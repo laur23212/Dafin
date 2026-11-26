@@ -89,3 +89,8 @@ Otherwise it stays constant-speed, Approximated, with "It was not mapped because
 C11 test renamed and inverted for D-013). All pass in the scratch build, normally and under
 ASan + UBSan. Mutation checks: disabling the ramp length gate, widening the kept-rate tolerance,
 and ignoring the partial hash each made tests fail.
+
+The 5 tests that need a symbolic link (4 in `tst_confinedpath`, `symlinksInTheSearchedFolderAreNotCandidates`)
+make it with `tests/TestSymlink.h`: `QFile::link` on Linux/macOS, `CreateSymbolicLinkW` on Windows (which
+needs Developer Mode or elevation; `QFile::link` there only writes a `.lnk` shortcut). If the system refuses,
+the test is skipped with the reason, never failed. The Windows branch of the helper has not been compiled here.

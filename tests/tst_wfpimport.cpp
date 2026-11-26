@@ -3,6 +3,7 @@
 // background import with one single apply at the end (D-003). Real temporary files, no GUI, no GL,
 // no media decoder: the media probe is injected.
 #include "TestZip.h"
+#include "TestSymlink.h"
 
 #include "core/interchange/ImportPipeline.h"
 #include "core/interchange/ImportedTimelineProject.h"
@@ -345,7 +346,7 @@ private slots:
         QTemporaryDir dir;
         const QString real = put(dir, QStringLiteral("a/clip.mp4"), bytesOf('a', 100));
         QDir().mkpath(dir.filePath(QStringLiteral("b")));
-        QVERIFY(QFile::link(real, dir.filePath(QStringLiteral("b/clip.mp4"))));
+        MAKE_SYMLINK_OR_SKIP(real, dir.filePath(QStringLiteral("b/clip.mp4")));
         MediaRelinker finder(dir.filePath(QStringLiteral("p.wfp")));
         const RelinkOutcome r = finder.find(QStringLiteral("D:/gone/clip.mp4"), QString(), MediaNeed{});
         QCOMPARE(r.how, RelinkHow::ByNameUnique);

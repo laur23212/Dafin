@@ -2,6 +2,7 @@
 // point inside the folder the effect came from. Real folders, real symlinks, no GL, no media.
 #include "core/base/ConfinedPath.h"
 #include "engine/packages/GpuPackageParse.h"
+#include "TestSymlink.h"
 
 #include <QDir>
 #include <QFile>
@@ -83,7 +84,7 @@ private slots:
         QTemporaryDir dir;
         QVERIFY(touch(dir.filePath(QStringLiteral("pkg/a.png"))));
         QVERIFY(touch(dir.filePath(QStringLiteral("secret.png"))));
-        QVERIFY(QFile::link(dir.filePath(QStringLiteral("secret.png")), dir.filePath(QStringLiteral("pkg/link.png"))));
+        MAKE_SYMLINK_OR_SKIP(dir.filePath(QStringLiteral("secret.png")), dir.filePath(QStringLiteral("pkg/link.png")));
         const auto r = resolveConfined(dir.filePath(QStringLiteral("pkg")), QStringLiteral("link.png"));
         QVERIFY(!r.ok());
         QCOMPARE(r.error, ConfineError::SymlinkEscapes);
@@ -94,7 +95,7 @@ private slots:
         QTemporaryDir dir;
         QVERIFY(touch(dir.filePath(QStringLiteral("pkg/a.png"))));
         QVERIFY(touch(dir.filePath(QStringLiteral("outside/secret.png"))));
-        QVERIFY(QFile::link(dir.filePath(QStringLiteral("outside")), dir.filePath(QStringLiteral("pkg/tex"))));
+        MAKE_SYMLINK_OR_SKIP(dir.filePath(QStringLiteral("outside")), dir.filePath(QStringLiteral("pkg/tex")));
         QCOMPARE(resolveConfined(dir.filePath(QStringLiteral("pkg")), QStringLiteral("tex/secret.png")).error,
                  ConfineError::SymlinkEscapes);
     }
@@ -103,7 +104,7 @@ private slots:
     {
         QTemporaryDir dir;
         QVERIFY(touch(dir.filePath(QStringLiteral("pkg/real/a.png"))));
-        QVERIFY(QFile::link(dir.filePath(QStringLiteral("pkg/real")), dir.filePath(QStringLiteral("pkg/alias"))));
+        MAKE_SYMLINK_OR_SKIP(dir.filePath(QStringLiteral("pkg/real")), dir.filePath(QStringLiteral("pkg/alias")));
         QVERIFY(resolveConfined(dir.filePath(QStringLiteral("pkg")), QStringLiteral("alias/a.png")).ok());
     }
 
@@ -111,7 +112,7 @@ private slots:
     {
         QTemporaryDir dir;
         QVERIFY(touch(dir.filePath(QStringLiteral("real/pkg/a.png"))));
-        QVERIFY(QFile::link(dir.filePath(QStringLiteral("real")), dir.filePath(QStringLiteral("alias"))));
+        MAKE_SYMLINK_OR_SKIP(dir.filePath(QStringLiteral("real")), dir.filePath(QStringLiteral("alias")));
         QVERIFY(resolveConfined(dir.filePath(QStringLiteral("alias/pkg")), QStringLiteral("a.png")).ok());
     }
 
