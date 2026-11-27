@@ -12,6 +12,12 @@
 #include <QString>
 
 #ifdef Q_OS_WIN
+#  ifndef NOMINMAX
+#    define NOMINMAX // windows.h must not turn std::min / std::max into macros
+#  endif
+#  ifndef WIN32_LEAN_AND_MEAN
+#    define WIN32_LEAN_AND_MEAN
+#  endif
 #  include <windows.h>
 #endif
 

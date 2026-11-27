@@ -92,5 +92,6 @@ and ignoring the partial hash each made tests fail.
 
 The 5 tests that need a symbolic link (4 in `tst_confinedpath`, `symlinksInTheSearchedFolderAreNotCandidates`)
 make it with `tests/TestSymlink.h`: `QFile::link` on Linux/macOS, `CreateSymbolicLinkW` on Windows (which
-needs Developer Mode or elevation; `QFile::link` there only writes a `.lnk` shortcut). If the system refuses,
+needs Developer Mode or elevation; on Windows `QFile::link` writes a shortcut file under exactly the name given, so
+these tests saw an ordinary file where they expected a link). If the system refuses,
 the test is skipped with the reason, never failed. The Windows branch of the helper has not been compiled here.
