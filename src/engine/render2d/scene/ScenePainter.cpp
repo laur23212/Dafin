@@ -430,6 +430,36 @@ std::vector<GlyphRun> basicLayout(const SkFont &font, const QString &text, doubl
     return shapedLayout(font, text, 0.0, false, advance);
 }
 
+// mask1x letterSpacing, as render.py's Mask1x.text_mask draws it: one code point at a time (a
+// surrogate pair stays whole), the pen starting at `penX` and moving by the character's advance on
+// hb-ft's 26.6 grid plus the spacing, in double and in the reference's order (x += adv + sp). Each
+// character goes on the pixel PIL snaps that pen to (pilPenPixel), which is not floor(x + 0.5):
+// 10.495 is pixel 11 in PIL. Glyph positions stay relative to `penX`, as maskText's origin.
+std::vector<GlyphRun> spacedLayout(const SkFont &font, const QString &text, double letterSpacing, double penX,
+                                   std::vector<int> *pens = nullptr)
+{
+    std::vector<GlyphRun> out;
+    double x = penX;
+    for (qsizetype i = 0; i < text.size();) {
+        const qsizetype len =
+            text.at(i).isHighSurrogate() && i + 1 < text.size() && text.at(i + 1).isLowSurrogate() ? 2 : 1;
+        const QString ch = text.mid(i, len);
+        i += len;
+        double adv = 0.0;
+        std::vector<GlyphRun> one = shapedLayout(font, ch, 0.0, true, &adv); // adv: pen26 / 64, exact
+        const int px = pilPenPixel(x);
+        if (pens)
+            pens->push_back(px);
+        for (GlyphRun &r : one) {
+            for (SkPoint &p : r.pos)
+                p.fX += SkScalar(double(px) - penX);
+            out.push_back(std::move(r));
+        }
+        x += adv + letterSpacing;
+    }
+    return out;
+}
+
 // PIL's textbbox / getbbox of a basic layout, pen at 0 and the baseline at 0 (anchor "ls"): the
 // glyphs' boxes (FT_GLYPH_BBOX_PIXELS), widened to the pen on the left, to the rounded advance on
 // the right and to the baseline below/above.
@@ -699,7 +729,8 @@ TextArt sprite1xText(const SkFont &font1x, const QString &text, const Rgba &colo
 TextArt maskText(const SkFont &font, const QString &text, double letterSpacing, QPointF pen)
 {
     TextArt art;
-    const std::vector<GlyphRun> runs = shapedLayout(font, text, letterSpacing, true);
+    const std::vector<GlyphRun> runs =
+        letterSpacing == 0.0 ? shapedLayout(font, text, 0.0, true) : spacedLayout(font, text, letterSpacing, pen.x());
     const SkPoint origin{SkScalar(pen.x()), SkScalar(pen.y())};
     const SkIRect bounds = layoutBounds(runs, origin);
     const SkBitmap cov = coverage(runs, origin, bounds);
@@ -1357,6 +1388,25 @@ QImage compositeOverMatte(const QImage &frame, const QImage &matte)
         }
     }
     return out;
+}
+
+int pilPenPixel(double x)
+{
+    const double t = std::trunc(x);
+    const qint64 f26 = std::llround((x - t) * 64.0); // half away from zero
+    const qint64 v = f26 + 32;
+    return int(t) + int(v >= 0 ? v / 64 : -((-v + 63) / 64)); // >> 6, flooring
+}
+
+QVector<int> spacedPenPixels(const QString &fontPath, double size, const QString &text, double letterSpacing,
+                             double penX)
+{
+    const sk_sp<SkTypeface> tf = sceneFontMgr()->makeFromFile(QFile::encodeName(fontPath).constData());
+    if (!tf)
+        return {};
+    std::vector<int> pens;
+    spacedLayout(pixelFont(tf, size), text, letterSpacing, penX, &pens);
+    return QVector<int>(pens.begin(), pens.end());
 }
 
 QHash<QString, QRectF> sceneRestBoxes(const SceneRenderer &renderer)

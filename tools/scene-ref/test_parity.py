@@ -12,6 +12,8 @@ any encoding. Needs the scripts from the design archive (not in the repo):
                             [--keycaps13 <Stage13_PracticalOverlays .../source> --keycaps13c <Stage13C .../source>]
 
 Exit code 0 only if every compared frame is identical. Skips an example whose script is not given.
+Always run (no archive needed): letterSpacing, the spaced 03b test scene against its golden frames
+(tests/data/scene-titles/03b_LT_B_25_spaced, the frames tst_scenetitle compares the native with).
 """
 from __future__ import annotations
 
@@ -324,6 +326,21 @@ def check_keycaps13d(src: Path, frames, font_dir: Path, symbols: Path | None):
     return res
 
 
+def check_letter_spacing():
+    """The spaced 03b scene (letterSpacing 2.42, pens snapped as PIL does: scene_core.pil_pen_px)
+    against the golden frames the native painter is gated on, exactly."""
+    data = HERE.parent.parent / 'tests' / 'data' / 'scene-titles'
+    from PIL import Image
+    job = render.Job(core.load_scene(data / '03b_LT_B_25_spaced.scene.json'))
+    bad = []
+    for png in sorted((data / '03b_LT_B_25_spaced').glob('*.png')):
+        i = int(png.stem)
+        mx, n = diff(np.asarray(Image.open(png).convert('RGBA')), job.alpha_frame(i))
+        if mx:
+            bad.append({'frame': i, 'max': mx, 'pixels': n})
+    return {'example': '03b_LT_B_25_spaced (letterSpacing)', 'frames': 5, 'mismatched': bad}
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--stage15', type=Path)
@@ -334,7 +351,6 @@ def main():
     ap.add_argument('--stage03b', type=Path)
     ap.add_argument('--stage13', type=Path, help='folder with frozen_stage13_approved_renderer_reference.py')
     ap.add_argument('--stage03b-crev', type=Path, help='folder with C_25fps_refined_source.py')
-    ap.add_argument('--stage14', type=Path, help='Stage14_TutorialUtility_Delta_v6.1.2/source')
     ap.add_argument('--stage13c', type=Path, help='folder with render_stage13C_universal_shortcut.py + its frozen copy')
     ap.add_argument('--keycaps13', type=Path, help='Stage13_PracticalOverlays .../source (render_stage13_practical_overlays.py)')
     ap.add_argument('--keycaps13c', type=Path, help='Stage13C_UniversalShortcut .../source (render_stage13C_universal_shortcut.py + frozen copy)')
@@ -348,7 +364,7 @@ def main():
 
     def fps_frames(fps):  # the 60 fps proofs have 360 frames
         return range(int(round(6 * fps))) if o.frames == 'all' else frames
-    res = []
+    res = [check_letter_spacing()]
     if o.stage15:
         res.extend(check_stage15(o.stage15, frames))
     if o.stage14:
