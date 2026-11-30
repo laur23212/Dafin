@@ -16,6 +16,7 @@
 #include "engine/packages/effects/EffectCatalog.h"
 #include "engine/render3d/models/ModelClipTransform.h"
 #include "engine/compositor/PreviewSnap.h"
+#include "engine/compositor/FrameCompositor.h"
 #include "engine/compositor/layers/TransformLayer.h"
 #include "app/editor/AppController.h"
 #include "app/editor/AppControllerDetail.h"
@@ -1397,44 +1398,82 @@ QVariantMap PreviewController::clipAtCanvasPoint(double canvasX, double canvasY,
         // reaches the clips it moves.
         if (box.value(QStringLiteral("kind")).toString() == QLatin1String("transform"))
             continue;
-        // With a camera the box is already projected into canvas space by previewClipsAtPlayhead,
-        // parents and all, so the pointer is tested against those corners directly rather than
-        // being mapped back into the clip's own frame — there is no flat frame left to map into.
-        if (box.value(QStringLiteral("cameraActive")).toBool()) {
-            QPolygonF quad;
-            for (const QVariant &corner : box.value(QStringLiteral("quad")).toList())
-                quad << corner.toPointF();
-            if (quad.size() == 4 && quad.containsPoint(QPointF(canvasX, canvasY), Qt::OddEvenFill))
-                return box;
-            continue;
-        }
-        const QPointF local = mapToClipSpace(box, canvasX, canvasY);
-        const double x = box.value(QStringLiteral("x")).toDouble();
-        const double y = box.value(QStringLiteral("y")).toDouble();
-        const double w = box.value(QStringLiteral("width")).toDouble();
-        const double h = box.value(QStringLiteral("height")).toDouble();
-        const drift::ClipPose3d pose = previewBoxPose(box);
-        if (pose.isActive()) {
-            const QPolygonF quad = drift::projectedClipQuad(
-                QRectF(x, y, w, h), box.value(QStringLiteral("rotation")).toDouble(), pose,
-                QSizeF(box.value(QStringLiteral("canvasWidth")).toDouble(),
-                       box.value(QStringLiteral("canvasHeight")).toDouble()));
-            if (quad.containsPoint(local, Qt::OddEvenFill))
-                return box;
-            continue;
-        }
-        const double radians = qDegreesToRadians(box.value(QStringLiteral("rotation")).toDouble());
-        const double cx = x + w / 2.0;
-        const double cy = y + h / 2.0;
-        // Into the box's own frame: undo its rotation about its centre.
-        const double dx = local.x() - cx;
-        const double dy = local.y() - cy;
-        const double lx = dx * std::cos(-radians) - dy * std::sin(-radians);
-        const double ly = dx * std::sin(-radians) + dy * std::cos(-radians);
-        if (qAbs(lx) <= w / 2.0 && qAbs(ly) <= h / 2.0)
+        if (boxContainsCanvasPoint(box, canvasX, canvasY))
             return box;
     }
     return {};
+}
+
+QVariantMap PreviewController::visibleClipAtCanvasPoint(double canvasX, double canvasY, int viewport) const
+{
+    // A few canvas px of slack, so thin strokes and the gaps inside letters still count.
+    const double radius = qMax(4.0, m_app.m_project.height() / 270.0);
+    const QList<drift::Track> &tracks = m_app.m_project.tracks();
+    QVariantMap topBox;
+    for (const QVariant &item : clipsAtPlayhead(viewport)) {
+        const QVariantMap box = item.toMap();
+        if (box.value(QStringLiteral("kind")).toString() == QLatin1String("transform"))
+            continue;
+        if (!boxContainsCanvasPoint(box, canvasX, canvasY))
+            continue;
+        if (topBox.isEmpty())
+            topBox = box;
+        const int t = box.value(QStringLiteral("track")).toInt();
+        const int c = box.value(QStringLiteral("clip")).toInt();
+        if (t < 0 || t >= tracks.size() || c < 0 || c >= tracks.at(t).clips.size())
+            return box;
+        // Under a camera or a parent the drawn picture is not where the flat render puts it.
+        if (box.value(QStringLiteral("cameraActive")).toBool()
+            || box.value(QStringLiteral("parentActive")).toBool())
+            return box;
+        const double coverage = FrameCompositor::clipCoverageAt(m_app.m_project, tracks.at(t).clips.at(c),
+                                                                m_app.m_playheadUs, QPointF(canvasX, canvasY),
+                                                                radius);
+        if (coverage < 0.0 || coverage >= 0.08)
+            return box;
+    }
+    return topBox;
+}
+
+bool PreviewController::boxContainsCanvasPoint(const QVariantMap &box, double canvasX, double canvasY) const
+{
+    // With a camera the box is already projected into canvas space by previewClipsAtPlayhead,
+    // parents and all, so the pointer is tested against those corners directly rather than
+    // being mapped back into the clip's own frame — there is no flat frame left to map into.
+    if (box.value(QStringLiteral("cameraActive")).toBool()) {
+        QPolygonF quad;
+        for (const QVariant &corner : box.value(QStringLiteral("quad")).toList())
+            quad << corner.toPointF();
+        if (quad.size() == 4 && quad.containsPoint(QPointF(canvasX, canvasY), Qt::OddEvenFill))
+            return true;
+        return false;
+    }
+    const QPointF local = mapToClipSpace(box, canvasX, canvasY);
+    const double x = box.value(QStringLiteral("x")).toDouble();
+    const double y = box.value(QStringLiteral("y")).toDouble();
+    const double w = box.value(QStringLiteral("width")).toDouble();
+    const double h = box.value(QStringLiteral("height")).toDouble();
+    const drift::ClipPose3d pose = previewBoxPose(box);
+    if (pose.isActive()) {
+        const QPolygonF quad = drift::projectedClipQuad(
+            QRectF(x, y, w, h), box.value(QStringLiteral("rotation")).toDouble(), pose,
+            QSizeF(box.value(QStringLiteral("canvasWidth")).toDouble(),
+                   box.value(QStringLiteral("canvasHeight")).toDouble()));
+        if (quad.containsPoint(local, Qt::OddEvenFill))
+            return true;
+        return false;
+    }
+    const double radians = qDegreesToRadians(box.value(QStringLiteral("rotation")).toDouble());
+    const double cx = x + w / 2.0;
+    const double cy = y + h / 2.0;
+    // Into the box's own frame: undo its rotation about its centre.
+    const double dx = local.x() - cx;
+    const double dy = local.y() - cy;
+    const double lx = dx * std::cos(-radians) - dy * std::sin(-radians);
+    const double ly = dx * std::sin(-radians) + dy * std::cos(-radians);
+    if (qAbs(lx) <= w / 2.0 && qAbs(ly) <= h / 2.0)
+        return true;
+    return false;
 }
 
 QVariantMap PreviewController::planDrop(const QString &kind, const QString &payload,

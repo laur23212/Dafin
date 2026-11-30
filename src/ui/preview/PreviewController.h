@@ -256,6 +256,12 @@ public:
     Q_INVOKABLE QVariantList clipsAtPlayhead(int viewport = 0) const;
     // Topmost visible clip under a canvas point at the playhead, rotation-aware; empty if none.
     Q_INVOKABLE QVariantMap clipAtCanvasPoint(double canvasX, double canvasY, int viewport = 0) const;
+    // Dafin: the clip a click at this canvas point means, Filmora style: the topmost clip whose
+    // drawn pixels are under it (a title's letters, a sticker's shape, an image's opaque part),
+    // so a sliver of a bottom layer showing between the ones above is still one click away.
+    // Clips whose pixels can't be read cheaply (video, 3D…) count as solid boxes. With nothing
+    // drawn under the point, the topmost box; empty if no box has it.
+    Q_INVOKABLE QVariantMap visibleClipAtCanvasPoint(double canvasX, double canvasY, int viewport = 0) const;
     // Canvas px ↔ the box's own (child) canvas px, through its parent.
     Q_INVOKABLE QPointF mapToClipSpace(const QVariantMap &box, double x, double y) const;
     Q_INVOKABLE QPointF mapFromClipSpace(const QVariantMap &box, double x, double y) const;
@@ -323,6 +329,8 @@ signals:
     void handlesVisibleChanged();
 
 private:
+    // Whether a clipsAtPlayhead box covers a canvas point (pose, rotation, parent and camera aware).
+    bool boxContainsCanvasPoint(const QVariantMap &box, double canvasX, double canvasY) const;
     // The scene camera at the playhead in canvas pixels (renderScale 1, which is the space the
     // overlay measures in). `active` reports whether a camera clip covers the playhead at all;
     // when it does not, the camera comes back at rest and every caller keeps its old path.

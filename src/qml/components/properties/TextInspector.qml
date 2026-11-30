@@ -341,6 +341,31 @@ Item {
         function onSelectionChanged() { root.clipDataRevision++; root.refreshFields() }
         function onSelectedClipDataChanged() { root.clipDataRevision++; root.refreshFields() }
         function onTracksChanged() { root.clipDataRevision++; root.refreshFields() }
+        // Dafin: while the title is edited on the preview, the Text field shows the same words,
+        // caret and selection (Filmora does the same), without taking the keyboard.
+        function onInlineEditGeometryChanged() { root.mirrorInlineEdit() }
+        function onInlineTextEditingChanged() {
+            if (!EditorState.inlineTextEditing && !textPage.contentField.activeFocus)
+                textPage.contentField.deselect()
+        }
+    }
+
+    function mirrorInlineEdit() {
+        const field = textPage.contentField
+        if (!EditorState.inlineTextEditing || field.activeFocus || root.clipKind !== "text")
+            return
+        const st = EditorState.inlineEditState()
+        if (!st.active || st.composing || st.track !== EditorState.selectedTrack
+                || st.clip !== EditorState.selectedClip)
+            return
+        if (field.text !== st.text)
+            field.text = st.text
+        if (st.selStart >= 0 && st.selEnd > st.selStart) {
+            field.select(st.selStart, st.selEnd)
+        } else {
+            field.deselect()
+            field.cursorPosition = st.cursor
+        }
     }
 
     Component.onCompleted: refreshFields()

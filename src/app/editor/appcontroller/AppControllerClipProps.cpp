@@ -952,6 +952,20 @@ int AppController::inlineLineEdge(int pos, bool toEnd) const
     return inlineModelPos(drift::text::lineEdge(*geometry.set, inlineRenderedPos(pos), toEnd));
 }
 
+QVariantMap AppController::inlineEditState() const
+{
+    return QVariantMap{
+        {QStringLiteral("active"), m_inlineEdit.active},
+        {QStringLiteral("track"), m_inlineEdit.track},
+        {QStringLiteral("clip"), m_inlineEdit.clip},
+        {QStringLiteral("text"), m_inlineEdit.text},
+        {QStringLiteral("cursor"), m_inlineEdit.cursor},
+        {QStringLiteral("selStart"), m_inlineEdit.selStart},
+        {QStringLiteral("selEnd"), m_inlineEdit.selEnd},
+        {QStringLiteral("composing"), !m_inlineEdit.preedit.isEmpty()},
+    };
+}
+
 void AppController::setSubtitleCues(int trackIndex, int clipIndex, const QVariantList &cues)
 {
     commitSubtitleCues(trackIndex, clipIndex, subtitleCuesFromMap(cues), tr("Subtitles updated"));
