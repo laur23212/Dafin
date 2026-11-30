@@ -24,6 +24,18 @@ from scene_core import SceneError  # noqa: E402
 
 S15 = HERE / 'scenes' / '15_A_Step_Focus.scene.json'
 S03 = HERE / 'scenes' / '03b_LT_B_25.scene.json'
+# 03b_LT_B_25 with letterSpacing 2.42 on both texts (test data, not a shipped scene).
+SPACED = HERE.parent.parent / 'tests' / 'data' / 'scene-titles' / '03b_LT_B_25_spaced.scene.json'
+
+# PIL's pen for a fractional x (scene_core.pil_pen_px), measured with ImageDraw.text. The same
+# table is in tst_scenetitle.cpp (pilPenPixelIsPils).
+PEN_RULE = [(10.0, 10), (10.49, 10), (10.495, 11), (10 + 31.49 / 64, 10), (10 + 31.5 / 64, 11),
+            (210.4999, 211), (-9.49, -9), (-9.5, -9), (-9 - 32.5 / 64, -10), (-9.51, -10)]
+# The pens of SPACED's texts. roleText's 4th and 11th land where floor(x + 0.5) is one pixel short.
+# Same numbers in tst_scenetitle.cpp (spacedPensMatchReference).
+SPACED_PENS = {'nameText': [157, 200, 225, 263, 288, 325, 364, 381, 418, 435, 478, 515, 540, 577, 616],
+               'roleText': [158, 184, 207, 232, 243, 265, 289, 312, 328, 351, 364, 388, 411, 424, 448, 472,
+                            495, 519, 553, 576, 600, 614, 637, 653]}
 
 
 def fonts_ok(path):
@@ -219,6 +231,56 @@ class Pixels03b(unittest.TestCase):
             text_only = (a[763:871, 127:1500, :3].astype(int).sum(2) > 600) & (strap > 0)
             if strap.max() == 0:
                 self.assertFalse(text_only.any(), i)
+
+
+class LetterSpacingPenRule(unittest.TestCase):
+    def test_pil_pen_px_table(self):
+        for x, px in PEN_RULE:
+            self.assertEqual(core.pil_pen_px(x), px, x)
+
+
+@unittest.skipUnless(fonts_ok(SPACED), 'Inter not installed')
+class LetterSpacing(unittest.TestCase):
+    """mask1x letterSpacing: advances on hb-ft's 26.6 grid, then the spacing, each character on the
+    pixel PIL snaps its pen to. ScenePainter's spacedLayout does the same (tst_scenetitle)."""
+
+    def setUp(self):
+        self.sc = core.load_scene(SPACED)
+        self.r = render.make_renderer(self.sc)
+        self.assertIsInstance(self.r, render.Mask1x)
+
+    def test_pen_rule_is_pils(self):
+        from PIL import Image, ImageDraw
+        f = self.r.font('role', 36)
+
+        def draw(x):
+            m = Image.new('L', (160, 60)); ImageDraw.Draw(m).text((x, 5), 'W', font=f, fill=255, anchor='lt')
+            return np.asarray(m)
+        xs = [x for x, _ in PEN_RULE if x > -20] + [k / 64 + e for k in range(0, 2000, 37) for e in (0, 0.5 / 64, -0.3 / 64)]
+        for x in xs:
+            self.assertTrue(np.array_equal(draw(x), draw(float(core.pil_pen_px(x)))), x)
+
+    def test_spaced_pens(self):
+        from PIL import Image, ImageDraw
+        d = ImageDraw.Draw(Image.new('L', (1, 1)))
+        for aid, want in SPACED_PENS.items():
+            a = self.r.by_id[aid]
+            f = self.r.font(a['font'], a['size'])
+            x, pens = self.r.text_xy(a)[0], []
+            for c in a['text']:
+                pens.append(core.pil_pen_px(x)); x += d.textlength(c, font=f) + a['letterSpacing']
+            self.assertEqual(pens, want, aid)
+
+    def test_mask_equals_drawing_at_the_fractional_pens(self):
+        from PIL import Image, ImageDraw
+        for aid in SPACED_PENS:
+            a = self.r.by_id[aid]
+            f = self.r.font(a['font'], a['size'])
+            m = Image.new('L', (self.sc.width, self.sc.height)); d = ImageDraw.Draw(m)
+            x, y = self.r.text_xy(a)
+            for c in a['text']:
+                d.text((x, y), c, font=f, fill=255, anchor='lt'); x += d.textlength(c, font=f) + a['letterSpacing']
+            self.assertTrue(np.array_equal(np.asarray(self.r.text_mask(a)), np.asarray(m)), aid)
 
 
 if __name__ == '__main__':

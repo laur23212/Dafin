@@ -14,6 +14,7 @@
 #include "core/scene/SceneTitle.h"
 #include "engine/render2d/scene/ScenePainter.h"
 
+#include <QDirIterator>
 #include <QFile>
 #include <QImage>
 #include <QJsonArray>
@@ -651,6 +652,10 @@ private slots:
             QTest::newRow(n) << scenePath(n) << QString::fromLatin1(n) << ports << QString();
         QTest::newRow("12B_C blank") << scenePath("12B_C_Anchor_Index_Manual") << QStringLiteral("12B_C_Anchor_Index_Manual_blank")
                                      << ports << QStringLiteral(R"({"badge1":"","badge2":""})");
+        // letterSpacing (mask1x): 03b_LT_B_25 with 2.42 px on both texts, a test scene (not shipped);
+        // frames from render.py render tests/data/scene-titles/03b_LT_B_25_spaced.scene.json.
+        QTest::newRow("03b spaced") << QStringLiteral(DRIFT_TEST_DATA_DIR "/scene-titles/03b_LT_B_25_spaced.scene.json")
+                                    << QStringLiteral("03b_LT_B_25_spaced") << ports << QString();
     }
 
     // Reference frames: tools/scene-ref/render.py render <scene> --frames <frames> --no-mp4.
@@ -849,6 +854,57 @@ private slots:
                                  "13B_A4_Wide_Spacebar", "13D_U1_Universal_Horizontal_Copy_EN",
                                  "13D_U2_Universal_Vertical_Paste_EN", "13D_U3_Mac_Dual_Names_Force_Quit_EN"})
             QVERIFY2(scene::loadScene(readJson(scenePath(name))).has_value(), name);
+    }
+
+    // PIL's pen for a fractional x, measured with ImageDraw.text; the same table is test_scene_ref.py's
+    // PEN_RULE. Not floor(x + 0.5): the fraction goes to 26.6 first.
+    void pilPenPixelIsPils()
+    {
+        const QList<QPair<double, int>> rule{{10.0, 10},           {10.49, 10},          {10.495, 11},
+                                             {10 + 31.49 / 64, 10}, {10 + 31.5 / 64, 11}, {210.4999, 211},
+                                             {-9.49, -9},          {-9.5, -9},           {-9 - 32.5 / 64, -10},
+                                             {-9.51, -10}};
+        for (const auto &[x, px] : rule)
+            QVERIFY2(skia::pilPenPixel(x) == px, qPrintable(QString::number(x, 'g', 17)));
+    }
+
+    // letterSpacing pens, whole px, against render.py's (test_scene_ref.py SPACED_PENS): advances on
+    // hb-ft's 26.6 grid, then the spacing, each character on PIL's pixel. roleText's 4th and 11th
+    // pens are where floor(x + 0.5) falls one pixel short. A surrogate pair is one character.
+    void spacedPensMatchReference_data()
+    {
+        QTest::addColumn<QString>("file");
+        QTest::addColumn<int>("size");
+        QTest::addColumn<QString>("text");
+        QTest::addColumn<double>("penX");
+        QTest::addColumn<QList<int>>("pens");
+        QTest::newRow("nameText") << QStringLiteral("InterDisplay-SemiBold.otf") << 64 << QStringLiteral("Ștefania Țăranu") << 157.0
+                                  << QList<int>{157, 200, 225, 263, 288, 325, 364, 381, 418, 435, 478, 515, 540, 577, 616};
+        QTest::newRow("roleText") << QStringLiteral("Inter-Regular.otf") << 36 << QStringLiteral("Regizoare de documentare") << 158.0
+                                  << QList<int>{158, 184, 207, 232, 243, 265, 289, 312, 328, 351, 364, 388,
+                                                411, 424, 448, 472, 495, 519, 553, 576, 600, 614, 637, 653};
+        QTest::newRow("surrogate pair") << QStringLiteral("InterDisplay-SemiBold.otf") << 64
+                                        << QString::fromUtf8("A\xF0\x9D\x90\x80" "B") << 157.0 << QList<int>{157, 204, 248};
+    }
+
+    void spacedPensMatchReference()
+    {
+        QFETCH(QString, file);
+        QFETCH(int, size);
+        QFETCH(QString, text);
+        QFETCH(double, penX);
+        QFETCH(QList<int>, pens);
+        QString path;
+        for (const QString &dir : skia::sceneFontDirs()) {
+            QDirIterator it(dir, {file}, QDir::Files, QDirIterator::Subdirectories);
+            if (it.hasNext()) {
+                path = it.next();
+                break;
+            }
+        }
+        if (path.isEmpty())
+            QSKIP("Inter (fonts-inter) not installed");
+        QCOMPARE(skia::spacedPenPixels(path, size, text, 2.42, penX), pens);
     }
 
     void missingFontIsAnError()

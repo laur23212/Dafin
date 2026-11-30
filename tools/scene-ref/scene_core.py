@@ -532,3 +532,20 @@ def channels(actor: dict, t: float) -> dict:
 def legacy_round(v: float) -> int:
     """Python's round(): half to even. The approved scripts snap offsets this way."""
     return int(round(v))
+
+
+def pil_pen_px(x: float) -> int:
+    """The whole pixel PIL puts a pen on when ImageDraw.text gets a fractional coordinate.
+
+    ImageDraw keeps int(x) (towards zero) and hands the fraction to FreeType, which takes it to
+    26.6 (half away from zero) and snaps with PIXEL(): (v + 32) >> 6. So 10.495 lands on 11
+    (31.68/64 -> 32/64), where round-half-up of the float would give 10, and -9.5078125 on -10.
+    letterSpacing pens (Mask1x) are placed with this; ScenePainter's pilPenPixel is the same rule.
+    """
+    t = int(x)
+    f = (x - t) * 64.0
+    a = abs(f)
+    r = math.floor(a)
+    r += 1 if a - r >= 0.5 else 0  # C llround: exact, unlike floor(a + 0.5)
+    f26 = int(r) if f >= 0 else -int(r)
+    return t + ((f26 + 32) >> 6)

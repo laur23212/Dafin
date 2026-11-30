@@ -28,7 +28,7 @@ from PIL import Image, ImageDraw, ImageFont
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import scene_core as core  # noqa: E402
-from scene_core import SceneError, legacy_round  # noqa: E402
+from scene_core import SceneError, legacy_round, pil_pen_px  # noqa: E402
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parent.parent
@@ -577,9 +577,13 @@ class Mask1x:
         if not sp:
             d.text(xy, a['text'], font=f, fill=255, anchor='lt', stroke_width=0)
         else:
+            # One character at a time, as the proofs did: the pen moves by the character's advance
+            # (textlength, already on hb-ft's 26.6 grid) plus the spacing, in float, and each
+            # character is drawn on the pixel PIL would snap that pen to (pil_pen_px: the same
+            # pixels as drawing at the fractional x). ScenePainter's spacedLayout mirrors this.
             x, y = xy
             for c in a['text']:
-                d.text((x, y), c, font=f, fill=255, anchor='lt'); x += d.textlength(c, font=f) + sp
+                d.text((pil_pen_px(x), y), c, font=f, fill=255, anchor='lt'); x += d.textlength(c, font=f) + sp
         return m
 
     def mask(self, a):

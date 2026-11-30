@@ -23,6 +23,7 @@
 #include <QRectF>
 #include <QSize>
 #include <QStringList>
+#include <QVector>
 
 #include <memory>
 
@@ -63,6 +64,18 @@ QImage scenePreviewMatte(const scene::Scene &scene, QSize size);
 
 // The frame laid over a matte the way the proofs did (uint8(clip(dst·(1−a) + src·a))).
 QImage compositeOverMatte(const QImage &premultipliedFrame, const QImage &matte);
+
+// The whole pixel PIL puts a pen on when ImageDraw.text gets a fractional coordinate: int(x)
+// towards zero, the fraction taken to 26.6 half away from zero, then FreeType's PIXEL()
+// ((v + 32) >> 6). 10.495 → 11 (not floor(x + 0.5) = 10), −9.5078125 → −10. render.py's
+// pil_pen_px is the same rule; mask1x letterSpacing places every character with it.
+int pilPenPixel(double x);
+
+// The pens of a letterSpaced mask1x text, whole design px, one per code point, as render.py
+// draws it: x from `penX`, each character at pilPenPixel(x), then x += advance + letterSpacing.
+// Empty when the font file cannot be read. For tests.
+QVector<int> spacedPenPixels(const QString &fontPath, double size, const QString &text, double letterSpacing,
+                             double penX);
 
 // Rest boxes of every drawn actor in design px, for comparisons and the inspector.
 QHash<QString, QRectF> sceneRestBoxes(const SceneRenderer &renderer);
