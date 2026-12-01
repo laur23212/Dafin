@@ -23,6 +23,26 @@ Item {
 
     property real lastPreviewDesired: -1
     property int lastPreviewTrack: -1
+    property bool lastPreviewPinned: false
+    // Dafin: the start the last move update pinned to the very start of the timeline, or -1.
+    // Kept here because the drag state is already reset when the release arrives.
+    property real lastPinnedStart: -1
+
+    // Dafin: a clip dragged left into the track labels, or whose start is within a few pixels of
+    // 0, lands at the very start of the timeline (the leader of a multi-selection at the earliest
+    // start that keeps the others at or after 0). Alt bypasses it, like every other snap. Returns
+    // the pinned start, or -1 when the ordinary rules apply. Desktop only: the Android panel has
+    // neither labels beside the view nor `zeroSnapPx`.
+    function pinnedStart(info, rawStart) {
+        if (!info || area.panel.zeroSnapPx === undefined
+                || (Qt.application.keyboardModifiers & Qt.AltModifier))
+            return -1
+        const inLabels = renderer.dragPointer.x - area.panel.timelineViewX < 0
+        if (!inLabels && rawStart * area.panel.pxPerSecond > area.panel.zeroSnapPx)
+            return -1
+        return EditorState.selectionCount > 1
+               ? Math.max(0, info.start - EditorState.selectionEarliestStartSeconds()) : 0
+    }
 
     TimelineTrackClips {
         id: renderer
@@ -43,6 +63,8 @@ Item {
         onMoveStarted: (clipIndex) => {
             area.lastPreviewDesired = -1
             area.lastPreviewTrack = -1
+            area.lastPinnedStart = -1
+            area.lastPreviewPinned = false
             area.panel.beginMoveFollow(area.trackIndex, clipIndex)
         }
         onMoveUpdated: (clipIndex, rect, dx, dy) => {
@@ -51,7 +73,10 @@ Item {
             if (typeof area.panel.noteDragReach === "function")
                 area.panel.noteDragReach(rect.x + rect.width)
             const info = renderer.clipInfo(clipIndex)
-            const desired = Math.max(0, (rect.x - Theme.clipSelectionRingWidth) / area.panel.pxPerSecond)
+            const rawDesired = Math.max(0, (rect.x - Theme.clipSelectionRingWidth) / area.panel.pxPerSecond)
+            const pinned = area.pinnedStart(info, rawDesired)
+            area.lastPinnedStart = pinned
+            const desired = pinned >= 0 ? pinned : rawDesired
             const pos = renderer.mapToItem(area.timelineColumn, rect.x + rect.width / 2,
                                              rect.y + rect.height / 2)
             // Dafin: a track edge, the space past the tracks or a busy stretch of another track
@@ -63,7 +88,8 @@ Item {
                 area.panel.pendingDropKind = info.kind || ""
                 area.panel.dropNewTrackIndex = plan.insertIndex
                 area.panel.dropTrackIndex = -1
-                area.panel.dropStartSeconds = area.panel.snapClipStart(desired, info.duration, info.id).start
+                area.panel.dropStartSeconds = pinned >= 0 ? desired
+                                              : area.panel.snapClipStart(desired, info.duration, info.id).start
                 area.panel.dropDurationSeconds = info.duration
                 area.panel.dropCreatesNewTrack = true
                 return
@@ -75,10 +101,12 @@ Item {
             const targetTrack = plan ? plan.track : area.panel.trackIndexAtY(pos.y)
             const effTrack = targetTrack >= 0 ? targetTrack : area.trackIndex
             if (Math.abs(desired - area.lastPreviewDesired) * area.panel.pxPerSecond >= 1
-                    || effTrack !== area.lastPreviewTrack) {
+                    || effTrack !== area.lastPreviewTrack
+                    || (pinned >= 0) !== area.lastPreviewPinned) {
                 area.lastPreviewDesired = desired
                 area.lastPreviewTrack = effTrack
-                area.panel.showLandingPreview(effTrack, desired, info.duration, info.id)
+                area.lastPreviewPinned = pinned >= 0
+                area.panel.showLandingPreview(effTrack, desired, info.duration, info.id, pinned >= 0)
             }
         }
         onMoveCanceled: {
@@ -87,6 +115,8 @@ Item {
             area.panel.pendingDropKind = ""
             area.lastPreviewDesired = -1
             area.lastPreviewTrack = -1
+            area.lastPinnedStart = -1
+            area.lastPreviewPinned = false
         }
         onMoveFinished: (clipIndex, rect) => area.finishMove(clipIndex, rect)
         onContextMenuRequested: (clipIndex) => area.openContextMenu(clipIndex)
@@ -156,6 +186,9 @@ Item {
     // Same decision tree the per-clip delegate ran on release, with the indices captured at press.
     function finishMove(originClip, rect) {
         const originTrack = area.trackIndex
+        const pinned = lastPinnedStart
+        lastPinnedStart = -1
+        lastPreviewPinned = false
         panel.clearMoveFollow()
         panel.clearLandingPreview()
         panel.pendingDropKind = ""
@@ -165,7 +198,8 @@ Item {
         const info = renderer.clipInfo(originClip)
         // Snapped here, not only in the preview, so the clip lands on the outline it was showing.
         const rawStart = Math.max(0, (rect.x - Theme.clipSelectionRingWidth) / panel.pxPerSecond)
-        const newStart = panel.snapClipStart(rawStart, info.duration, info.id).start
+        // A clip pinned to the start while dragging lands there, exactly as the ghost showed.
+        const newStart = pinned >= 0 ? pinned : panel.snapClipStart(rawStart, info.duration, info.id).start
         const pos = renderer.mapToItem(timelineColumn, rect.x + rect.width / 2,
                                          rect.y + rect.height / 2)
         const target = typeof panel.dropTargetAtY === "function"
