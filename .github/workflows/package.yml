@@ -944,9 +944,17 @@ jobs:
           Copy-Item .deps\ffmpeg\bin\*.dll dist\bin -Force
           # Bundled effect/transition/template packages: a POST_BUILD step already put them beside
           # the exe, and the app resolves them relative to it.
-          foreach ($dir in "effects", "transitions", "effect-templates", "audio-effects", "looks", "fonts") {
+          foreach ($dir in "effects", "transitions", "effect-templates", "audio-effects", "looks", "fonts", "scene-fonts") {
             if (Test-Path "build\$dir") {
               Copy-Item "build\$dir" dist\bin -Recurse -Force
+            }
+          }
+          # Dafin: Scene Titles (Titles > Scenes, Keyboard Shortcuts...) name their exact font files and
+          # Windows has no system copy of Noto Sans Display; without scene-fonts every one of them says
+          # "cannot be drawn: font file NotoSansDisplay-Regular.ttf not found". Fail the build instead.
+          foreach ($f in "NotoSansDisplay-Regular.ttf", "NotoSansSymbols2-Regular.ttf", "InterDisplay-Regular.otf") {
+            if (-not (Test-Path "dist\bin\scene-fonts\$f")) {
+              throw "dist\bin\scene-fonts\$f missing: Scene Titles could not be drawn on Windows"
             }
           }
 
