@@ -88,6 +88,13 @@ class UpdateChecker : public QObject
     // The update download as a row for the Downloads window, in the same shape as a marketplace
     // job. Empty when there is nothing to show.
     Q_PROPERTY(QVariantMap downloadJob READ downloadJob NOTIFY downloadJobChanged)
+    // Dafin: one word for every place that shows the update (bell row, header pill, gear menu,
+    // Settings, Downloads): "idle", "checking", "available", "downloading", "preparing",
+    // "ready" or "failed". "failed" covers a download that failed and an install that did not
+    // take (the downloaded installer is kept, so Retry installs it again).
+    Q_PROPERTY(QString phase READ phase NOTIFY phaseChanged)
+    // The last install attempt did not take (declined UAC prompt, installer error, rollback).
+    Q_PROPERTY(bool installFailed READ installFailed NOTIFY statusChanged)
 
 public:
     explicit UpdateChecker(QObject *parent = nullptr);
@@ -122,6 +129,14 @@ public:
     QString status() const;
     QString error() const;
     QVariantMap downloadJob() const;
+    QString phase() const;
+    bool installFailed() const { return !m_installError.isEmpty(); }
+
+    // Dafin: a Dafin started while an install helper is still at work (the user reopened it
+    // right after closing, or a permission prompt is still waiting) would hold the files the
+    // installer replaces. Asks whether to wait; true means go on starting, false means quit now
+    // (the helper then opens Dafin when it is done). Call once, before the window is built.
+    static bool continueWhileInstalling();
 
     // User pressed "Check now": ignores the once-a-day throttle and the skipped version, and
     // reports failures and "you are up to date" through status().
@@ -136,6 +151,12 @@ public:
     // when Drift is next closed; without, installReady() asks what to do once it is staged.
     Q_INVOKABLE void downloadAndInstall(bool installOnQuit);
     Q_INVOKABLE void retryDownload();
+    // Dafin: "Restart and update now" from anywhere. Ready: restarts into the update. Not
+    // downloaded yet: starts the download (the ready prompt then offers the restart).
+    Q_INVOKABLE void installNow();
+    // Dafin: Retry for the "failed" phase: installs the kept installer again when only the
+    // install failed, downloads again otherwise.
+    Q_INVOKABLE void retryUpdate();
     Q_INVOKABLE void cancelDownload();
     // Forgets a failed or cancelled download so the Downloads window can drop its row.
     Q_INVOKABLE void clearDownloadState();
@@ -180,6 +201,9 @@ signals:
     void installReady();
     // The user chose to restart. QML closes the window, which is what runs the unsaved-changes prompt.
     void quitRequested();
+    void phaseChanged();
+    // Dafin: the start after an install attempt that did not take. Main.qml shows a toast with Retry.
+    void installAttemptFailed(const QString &message);
 
 private:
     void scheduleStartup();
@@ -191,6 +215,15 @@ private:
     void runStageStep(const QString &program, const QStringList &arguments,
                       const std::function<void(int, const QString &)> &done);
     void restorePending();
+    // Dafin: the downloaded, verified installer and "install when I close" survive a restart.
+    void restoreStaged();
+    void storeStaged();
+    void discardStaged(bool deleteFile);
+    void setInstallError(const QString &message);
+    static QString helperRunningPath();
+    static QString relaunchRequestPath();
+    static QString installResultPath();
+    static bool helperRunning();
     void storePending();
     void clearPending();
     void publishRelease(const QString &version, const QString &notes, const QString &htmlUrl,
@@ -217,7 +250,7 @@ private:
     void abandonInstall();
     void finishStage();
     void launchStagedInstall();
-    QString updatesDir() const;
+    static QString updatesDir();
     QString startedMarkerPath() const;
     QString macBundleName() const;
     QString appImagePath() const;
@@ -252,6 +285,10 @@ private:
     QString m_announcedVersion;
     QString m_status;
     QString m_error;
+    // Dafin: why the last install attempt did not take; kept apart from m_error, which every
+    // check clears.
+    QString m_installError;
+    QString m_pendingAttemptFailure;
     QNetworkAccessManager *m_network = nullptr;
     QNetworkReply *m_reply = nullptr;
     QFile *m_downloadFile = nullptr;

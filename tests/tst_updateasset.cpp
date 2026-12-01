@@ -26,6 +26,8 @@ private slots:
     void fileChecksumIsChecked();
     void installScriptsKeepThePreviousVersion();
     void noInstallDuringExport();
+    void installScriptsReportTheirResult();
+    void installResultsReadAsMessages();
 };
 
 void UpdateAssetTest::versionText()
@@ -218,17 +220,24 @@ void UpdateAssetTest::installScriptsKeepThePreviousVersion()
     args.installDir = QStringLiteral("'C:\\Dafin'");
     args.exe = QStringLiteral("'C:\\Dafin\\dafin.exe'");
     args.marker = QStringLiteral("'/c/started-ok'");
+    args.result = QStringLiteral("'/c/install-result'");
+    args.running = QStringLiteral("'/c/install-running'");
+    args.relaunchRequest = QStringLiteral("'/c/relaunch'");
 
     // Install on close: the old version is kept, nothing is started or rolled back.
     args.relaunch = false;
     const QString quietLinux = drift::linuxInstallScript(args);
     QVERIFY(quietLinux.contains(QStringLiteral("cp -f '/a/Dafin.AppImage' '/a/Dafin.AppImage.previous'")));
     QVERIFY(quietLinux.contains(QStringLiteral("mv -f '/a/Dafin.AppImage.drift-update' '/a/Dafin.AppImage'")));
-    QVERIFY(!quietLinux.contains(QStringLiteral("nohup")));
+    // Nothing is started unless a Dafin opened meanwhile asked to be opened again.
+    QVERIFY(!quietLinux.contains(QStringLiteral("while [ \"$waited\"")));
+    QVERIFY(quietLinux.contains(QStringLiteral("if [ -f '/c/relaunch' ]; then\n  rm -f '/c/relaunch'\n  nohup")));
     const QString quietWindows = drift::windowsInstallScript(args);
     QVERIFY(quietWindows.contains(QStringLiteral("robocopy.exe $installDir $previous /MIR")));
     QVERIFY(!quietWindows.contains(QStringLiteral("/DRIFTUPDATE=1")));
     QVERIFY(!quietWindows.contains(QStringLiteral("Start-Process -FilePath $exe")));
+    QVERIFY(!quietWindows.contains(QStringLiteral("$i -lt 60")));
+    QVERIFY(quietWindows.contains(QStringLiteral("if (Test-Path -LiteralPath $relaunchRequest) {")));
 
     // Restart and install: the new copy is watched and the old one restored if it dies.
     args.relaunch = true;
@@ -241,7 +250,8 @@ void UpdateAssetTest::installScriptsKeepThePreviousVersion()
     QVERIFY(windowsScript.contains(QStringLiteral("Start-Process -FilePath $exe")));
     for (const QString &text : {linuxScript, windowsScript})
         for (const char *placeholder : {"{PID}", "{STAGED}", "{TARGET}", "{TEMP}", "{PREVIOUS}",
-                                        "{INSTALLDIR}", "{EXE}", "{MARKER}", "{TIMEOUT}"})
+                                        "{INSTALLDIR}", "{EXE}", "{MARKER}", "{TIMEOUT}", "{RESULT}",
+                                        "{RUNNING}", "{RELAUNCHREQ}"})
             QVERIFY(!text.contains(QLatin1String(placeholder)));
 }
 
@@ -249,6 +259,55 @@ void UpdateAssetTest::noInstallDuringExport()
 {
     QVERIFY(drift::installAllowed(false));
     QVERIFY(!drift::installAllowed(true));
+}
+
+// Dafin: an install that did not take used to look exactly like "downloaded". Each helper now
+// marks itself as running and leaves a result the next start reads.
+void UpdateAssetTest::installScriptsReportTheirResult()
+{
+    drift::InstallScriptArgs args;
+    args.pid = QStringLiteral("4242");
+    args.staged = QStringLiteral("'/c/new'");
+    args.target = QStringLiteral("'/a/Dafin.AppImage'");
+    args.temp = QStringLiteral("'/a/Dafin.AppImage.drift-update'");
+    args.previous = QStringLiteral("'/a/Dafin.AppImage.previous'");
+    args.installDir = QStringLiteral("'C:\\Dafin'");
+    args.exe = QStringLiteral("'C:\\Dafin\\dafin.exe'");
+    args.marker = QStringLiteral("'/c/started-ok'");
+    args.result = QStringLiteral("'/c/install-result'");
+    args.running = QStringLiteral("'/c/install-running'");
+    args.relaunchRequest = QStringLiteral("'/c/relaunch'");
+
+    for (const bool relaunch : {false, true}) {
+        args.relaunch = relaunch;
+        const QString linux = drift::linuxInstallScript(args);
+        QVERIFY(linux.startsWith(QStringLiteral("#!/bin/sh\nrunning='/c/install-running'\necho $$ > \"$running\"\n")));
+        QVERIFY(linux.contains(QStringLiteral("trap 'rm -f \"$running\"' EXIT")));
+        QVERIFY(linux.contains(QStringLiteral("echo failed:copy > '/c/install-result'")));
+        QVERIFY(linux.contains(QStringLiteral("echo ok > '/c/install-result'")));
+        QCOMPARE(linux.contains(QStringLiteral("echo rolledback")), relaunch);
+
+        const QString windows = drift::windowsInstallScript(args);
+        QVERIFY(windows.contains(QStringLiteral("[System.IO.File]::WriteAllText($running, [string]$PID)")));
+        QVERIFY(windows.contains(QStringLiteral("-Verb RunAs -PassThru -ErrorAction Stop")));
+        QVERIFY(windows.contains(QStringLiteral("$native -eq 1223")));
+        QVERIFY(windows.contains(QStringLiteral("Set-Result 'cancelled'")));
+        QVERIFY(windows.contains(QStringLiteral("Set-Result ('failed:' + $code)")));
+        QVERIFY(windows.contains(QStringLiteral("Set-Result 'ok'")));
+        QVERIFY(windows.trimmed().endsWith(QStringLiteral(
+                "} finally {\r\n    Remove-Item -LiteralPath $running -Force -ErrorAction SilentlyContinue\r\n}")));
+        QCOMPARE(windows.contains(QStringLiteral("Set-Result 'rolledback'")), relaunch);
+    }
+}
+
+void UpdateAssetTest::installResultsReadAsMessages()
+{
+    QVERIFY(drift::installResultMessage(QStringLiteral("ok\n")).isEmpty());
+    QVERIFY(drift::installResultMessage(QStringLiteral("cancelled")).contains(QStringLiteral("permission")));
+    QVERIFY(drift::installResultMessage(QStringLiteral("failed:5")).contains(QStringLiteral("code 5")));
+    QVERIFY(drift::installResultMessage(QStringLiteral("rolledback")).contains(QStringLiteral("previous one")));
+    // No result: the helper never reached the end. Still a message, never "fine".
+    QVERIFY(!drift::installResultMessage(QString()).isEmpty());
 }
 
 QTEST_GUILESS_MAIN(UpdateAssetTest)

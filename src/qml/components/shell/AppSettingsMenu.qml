@@ -40,6 +40,16 @@ ThemedContextMenu {
         onTriggered: EditorState.exportDiagnostics()
     }
 
+    // Dafin: a downloaded update is one click from here too, not only behind the bell.
+    ThemedMenuItem {
+        visible: Updates.phase === "ready" || Updates.phase === "failed"
+        height: visible ? implicitHeight : 0
+        text: Updates.phase === "failed" ? qsTr("Retry update to Dafin %1").arg(Updates.latestVersion)
+                                         : qsTr("Restart and update now (Dafin %1)").arg(Updates.latestVersion)
+        icon.name: Updates.phase === "failed" ? Theme.icons.warning : Theme.icons.download
+        onTriggered: Updates.phase === "failed" ? Updates.retryUpdate() : Updates.requestQuit()
+    }
+
     ThemedMenuItem {
         visible: Updates.canCheck
         height: visible ? implicitHeight : 0

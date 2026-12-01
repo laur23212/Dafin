@@ -842,6 +842,12 @@ int main(int argc, char *argv[])
     }
 #endif
 
+    // Dafin: reopened while an update installs (right after closing, or with the permission
+    // prompt still waiting): this copy would hold the files the installer replaces. The user can
+    // wait (the helper opens Dafin when it is done) or open it anyway.
+    if (previewNames.isEmpty() && !UpdateChecker::continueWhileInstalling())
+        return 0;
+
     StartupSplash *splash = nullptr;
 #if !defined(Q_OS_ANDROID) && !defined(Q_OS_WASM)
     if (previewNames.isEmpty()) {

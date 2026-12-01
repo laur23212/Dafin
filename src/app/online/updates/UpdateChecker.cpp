@@ -4,6 +4,7 @@
 #include "app/online/updates/UpdateAsset.h"
 #include "app/online/updates/UpdateSafety.h"
 #include "core/base/VersionCompare.h"
+#include "app/platform/RunningInstances.h"
 
 #include <QCoreApplication>
 #include <QCryptographicHash>
@@ -15,6 +16,10 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#if !defined(Q_OS_ANDROID) && !defined(Q_OS_WASM)
+#include <QMessageBox>
+#include <QPushButton>
+#endif
 #include <QNetworkAccessManager>
 #include <QNetworkReply>
 #include <QNetworkRequest>
@@ -63,6 +68,10 @@ constexpr int kTransferTimeoutMs = 15000;
 
 // Aborts a download that stops moving. Large installers are fine; a hung socket is not.
 constexpr int kDownloadIdleTimeoutMs = 60 * 1000;
+
+// Dafin: a helper's running marker older than this is a leftover (the helper was killed), not
+// an install still in progress. Generous: a UAC prompt can wait in the taskbar for a while.
+constexpr qint64 kHelperMarkerMaxAgeSeconds = 2 * 60 * 60;
 
 const QString kFeedUrl = QStringLiteral(DRIFT_UPDATE_FEED_URL);
 const QString kCurrentVersion = QStringLiteral(DRIFT_VERSION);
@@ -137,6 +146,7 @@ UpdateChecker::UpdateChecker(QObject *parent)
     // Before restorePending(), which forgets the release this version was installed from.
     detectUpdatedVersion();
     restorePending();
+    restoreStaged();
 
     // The helper has to be started from aboutToQuit: the installer cannot replace a binary that
     // is still mapped, and the unsaved-changes prompt has to be allowed to cancel the quit.
@@ -147,6 +157,22 @@ UpdateChecker::UpdateChecker(QObject *parent)
     for (auto changed : {&UpdateChecker::activityChanged, &UpdateChecker::progressChanged,
                          &UpdateChecker::statusChanged, &UpdateChecker::resultChanged})
         connect(this, changed, this, &UpdateChecker::downloadJobChanged);
+    for (auto changed : {&UpdateChecker::activityChanged, &UpdateChecker::statusChanged,
+                         &UpdateChecker::resultChanged})
+        connect(this, changed, this, &UpdateChecker::phaseChanged);
+
+    // A restored "ready" update shows in Downloads from the start, and a failed attempt is
+    // announced once the window is up (Main.qml's toast has a Retry).
+    QTimer::singleShot(0, this, [this] {
+        if (m_readyToInstall)
+            emit downloadJobChanged();
+    });
+    if (!m_pendingAttemptFailure.isEmpty()) {
+        QTimer::singleShot(kStartupDelayMs, this, [this] {
+            emit installAttemptFailed(m_pendingAttemptFailure);
+            m_pendingAttemptFailure.clear();
+        });
+    }
 
     scheduleStartup();
 
@@ -415,7 +441,24 @@ QString UpdateChecker::status() const
 
 QString UpdateChecker::error() const
 {
-    return m_error;
+    return m_error.isEmpty() ? m_installError : m_error;
+}
+
+QString UpdateChecker::phase() const
+{
+    if (m_downloading)
+        return QStringLiteral("downloading");
+    if (m_preparing)
+        return QStringLiteral("preparing");
+    if (m_readyToInstall)
+        return m_installError.isEmpty() ? QStringLiteral("ready") : QStringLiteral("failed");
+    if (m_downloadOutcome == QLatin1String("failed"))
+        return QStringLiteral("failed");
+    if (m_checking)
+        return QStringLiteral("checking");
+    if (updateAvailable())
+        return QStringLiteral("available");
+    return QStringLiteral("idle");
 }
 
 QVariantMap UpdateChecker::downloadJob() const
@@ -426,7 +469,7 @@ QVariantMap UpdateChecker::downloadJob() const
     else if (m_preparing)
         status = QStringLiteral("preparing");
     else if (m_readyToInstall)
-        status = QStringLiteral("done");
+        status = m_installError.isEmpty() ? QStringLiteral("done") : QStringLiteral("failed");
     else
         status = m_downloadOutcome;
     if (status.isEmpty())
@@ -438,7 +481,7 @@ QVariantMap UpdateChecker::downloadJob() const
         {QStringLiteral("itemId"), QStringLiteral("drift-update")},
         {QStringLiteral("kind"), QStringLiteral("update")},
         {QStringLiteral("mediaKind"), QStringLiteral("update")},
-        {QStringLiteral("title"), tr("Drift %1 update").arg(m_latestVersion)},
+        {QStringLiteral("title"), tr("Dafin %1 update").arg(m_latestVersion)},
         {QStringLiteral("status"), status},
         {QStringLiteral("running"), running},
         {QStringLiteral("finished"), !running},
@@ -447,9 +490,11 @@ QVariantMap UpdateChecker::downloadJob() const
         {QStringLiteral("bytesReceived"), m_bytesReceived},
         {QStringLiteral("bytesTotal"), m_bytesTotal},
         {QStringLiteral("speed"), m_downloading && seconds > 0.5 ? m_bytesReceived / seconds : 0.0},
-        {QStringLiteral("errorMessage"), m_error},
+        {QStringLiteral("errorMessage"), error()},
+        // Dafin: the installer is downloaded and verified; the row offers "Restart and update now".
+        {QStringLiteral("readyToInstall"), m_readyToInstall},
         {QStringLiteral("phase"), tr("Preparing the update…")},
-        {QStringLiteral("doneDetail"), m_installOnQuit ? tr("Installs when you close Drift")
+        {QStringLiteral("doneDetail"), m_installOnQuit ? tr("Ready to install · installs when you close Dafin")
                                                        : tr("Ready to install")},
         {QStringLiteral("destinationDir"), QString()},
     };
@@ -547,7 +592,8 @@ void UpdateChecker::skipVersion()
     m_installOnQuit = false;
     m_restartWhenIdle = false;
     m_downloadOutcome.clear();
-    setReadyToInstall(false);
+    discardStaged(true);
+    setInstallError(QString());
     if (m_latestVersion.isEmpty())
         return;
     m_skippedVersion = m_latestVersion;
@@ -567,6 +613,7 @@ void UpdateChecker::downloadAndInstall(bool installOnQuit)
         return;
     m_installOnQuit = installOnQuit;
     m_relaunch = false;
+    setInstallError(QString());
     emit activityChanged();
     beginDownload();
 }
@@ -576,6 +623,39 @@ void UpdateChecker::retryDownload()
     if (!canInstall() || m_downloading || m_preparing || m_readyToInstall)
         return;
     beginDownload();
+}
+
+void UpdateChecker::installNow()
+{
+    if (m_readyToInstall) {
+        requestQuit();
+        return;
+    }
+    if (m_downloading || m_preparing)
+        return;
+    if (!canInstall()) {
+        openDownloadPage();
+        return;
+    }
+    if (!m_downloadOutcome.isEmpty()) {
+        m_downloadOutcome.clear();
+        emit downloadJobChanged();
+    }
+    downloadAndInstall(false);
+}
+
+void UpdateChecker::retryUpdate()
+{
+    // The installer is still here and verified: only the install failed, so install it again.
+    if (m_readyToInstall) {
+        requestQuit();
+        return;
+    }
+    if (!m_downloadOutcome.isEmpty()) {
+        m_downloadOutcome.clear();
+        emit downloadJobChanged();
+    }
+    retryDownload();
 }
 
 void UpdateChecker::clearDownloadState()
@@ -592,6 +672,7 @@ void UpdateChecker::requestQuit()
 {
     if (!m_readyToInstall || m_stagedPath.isEmpty())
         return;
+    setInstallError(QString());
     m_installOnQuit = true;
     m_relaunch = true;
     if (!drift::installAllowed(m_exportRunning)) {
@@ -617,12 +698,14 @@ void UpdateChecker::setExportRunning(bool running)
 
 void UpdateChecker::scheduleInstallOnQuit()
 {
-    if (m_installOnQuit)
+    if (m_installOnQuit && m_installError.isEmpty())
         return;
+    setInstallError(QString());
     m_installOnQuit = true;
+    QSettings().setValue(settingsKey("installOnQuit"), true);
     emit activityChanged();
     if (m_readyToInstall)
-        setStatus(tr("Drift %1 will install when you close Drift.").arg(m_latestVersion));
+        setStatus(tr("Dafin %1 will install when you close Dafin.").arg(m_latestVersion));
 }
 
 void UpdateChecker::markAnnounced()
@@ -792,6 +875,12 @@ void UpdateChecker::publishRelease(const QString &version, const QString &notes,
                                    const QString &assetName, const QString &assetUrl,
                                    const QString &sha256, qint64 assetSize)
 {
+    // A newer release than the one downloaded: that installer is out of date.
+    if (version != m_latestVersion) {
+        if (m_readyToInstall)
+            discardStaged(true);
+        setInstallError(QString());
+    }
     m_latestVersion = version;
     m_releaseNotes = notes;
     m_releaseUrl = htmlUrl;
@@ -805,6 +894,9 @@ void UpdateChecker::publishRelease(const QString &version, const QString &notes,
 
 void UpdateChecker::clearRelease()
 {
+    if (m_readyToInstall)
+        discardStaged(true);
+    setInstallError(QString());
     m_latestVersion.clear();
     m_releaseNotes.clear();
     m_releaseUrl.clear();
@@ -859,6 +951,177 @@ void UpdateChecker::clearPending()
     settings.remove(settingsKey("pendingAssetSize"));
 }
 
+// ─── Staged update across restarts (Dafin) ───────────────────────────────────────────────────
+//
+// The root cause of "closing and reopening never installs it": the downloaded installer, "install
+// when I close" and the install attempt itself lived only in memory. If the first close did not
+// get the update in (UAC prompt declined or left behind other windows, Dafin reopened while the
+// installer waited), every later close did nothing, and each start verified the cached file again
+// and showed it as downloaded. Now all three are in the settings and the helper writes how it
+// went, so a start after an attempt either clears everything (the version changed) or says why
+// not and offers Retry, and an install scheduled for close stays scheduled until it happens.
+
+void UpdateChecker::restoreStaged()
+{
+    QSettings settings;
+    const QString attempt = settings.value(settingsKey("attemptVersion")).toString();
+    // An install helper still at work (this start came while it waits): judge it next time.
+    const bool helperBusy = helperRunning();
+    if (!attempt.isEmpty() && !helperBusy) {
+        QString result;
+        QFile resultFile(installResultPath());
+        if (resultFile.open(QIODevice::ReadOnly))
+            result = QString::fromUtf8(resultFile.readAll()).trimmed();
+        resultFile.close();
+        QFile::remove(installResultPath());
+        settings.remove(settingsKey("attemptVersion"));
+        if (drift::compareVersions(kCurrentVersion, attempt) < 0) {
+            // Still the old version. Kept downloaded, not scheduled again on its own: the user
+            // retries with "Restart and update now" (or picks "install when I close" again).
+            settings.remove(settingsKey("installOnQuit"));
+            QString message = drift::installResultMessage(result);
+            if (message.isEmpty())
+                message = tr("The update to Dafin %1 didn’t take effect.").arg(attempt);
+            m_installError = message;
+            m_pendingAttemptFailure = message;
+        }
+    }
+
+    const QString stagedVersion = settings.value(settingsKey("stagedVersion")).toString();
+    const QString stagedPath = settings.value(settingsKey("stagedPath")).toString();
+    if (stagedVersion.isEmpty() || stagedPath.isEmpty()) {
+        if (!m_installError.isEmpty() && updateAvailable())
+            m_downloadOutcome = QStringLiteral("failed");
+        else {
+            m_installError.clear();
+            m_pendingAttemptFailure.clear();
+        }
+        return;
+    }
+    const bool current = drift::compareVersions(kCurrentVersion, stagedVersion) >= 0;
+    if (current || stagedVersion != m_latestVersion || !QFileInfo::exists(stagedPath)) {
+        // Installed (or superseded, or the file is gone): the "downloaded" state ends here.
+        m_stagedPath = stagedPath;
+        discardStaged(!helperBusy);
+        if (current) {
+            m_installError.clear();
+            m_pendingAttemptFailure.clear();
+        } else if (!m_installError.isEmpty()) {
+            // The attempt failed and its installer is gone: Retry downloads it again.
+            m_downloadOutcome = QStringLiteral("failed");
+        }
+        return;
+    }
+    m_packagePath = stagedPath;
+    m_stagedPath = stagedPath;
+    m_readyToInstall = true;
+    m_progress = 1;
+    m_installOnQuit = settings.value(settingsKey("installOnQuit"), false).toBool();
+    m_status = m_installOnQuit ? tr("Dafin %1 will install when you close Dafin.").arg(m_latestVersion)
+                               : tr("Dafin %1 is ready to install.").arg(m_latestVersion);
+}
+
+void UpdateChecker::storeStaged()
+{
+    QSettings settings;
+    settings.setValue(settingsKey("stagedVersion"), m_latestVersion);
+    settings.setValue(settingsKey("stagedPath"), m_stagedPath);
+    if (m_installOnQuit)
+        settings.setValue(settingsKey("installOnQuit"), true);
+    else
+        settings.remove(settingsKey("installOnQuit"));
+}
+
+void UpdateChecker::discardStaged(bool deleteFile)
+{
+    QSettings settings;
+    settings.remove(settingsKey("stagedVersion"));
+    settings.remove(settingsKey("stagedPath"));
+    settings.remove(settingsKey("installOnQuit"));
+    if (deleteFile && !m_stagedPath.isEmpty()) {
+        QFile::remove(m_stagedPath);
+        QFile::remove(m_stagedPath + QStringLiteral(".part"));
+    }
+    m_stagedPath.clear();
+    m_installOnQuit = false;
+    if (m_readyToInstall) {
+        m_readyToInstall = false;
+        emit activityChanged();
+    }
+}
+
+void UpdateChecker::setInstallError(const QString &message)
+{
+    if (m_installError == message)
+        return;
+    m_installError = message;
+    emit statusChanged();
+}
+
+QString UpdateChecker::helperRunningPath()
+{
+    return updatesDir() + QStringLiteral("/install-running");
+}
+
+QString UpdateChecker::relaunchRequestPath()
+{
+    return updatesDir() + QStringLiteral("/relaunch-after-install");
+}
+
+QString UpdateChecker::installResultPath()
+{
+    return updatesDir() + QStringLiteral("/install-result");
+}
+
+bool UpdateChecker::helperRunning()
+{
+    const QFileInfo info(helperRunningPath());
+    if (!info.exists())
+        return false;
+    if (info.lastModified().secsTo(QDateTime::currentDateTime()) > kHelperMarkerMaxAgeSeconds) {
+        QFile::remove(info.absoluteFilePath());
+        return false;
+    }
+    QFile file(info.absoluteFilePath());
+    if (!file.open(QIODevice::ReadOnly))
+        return false;
+    bool ok = false;
+    const qint64 pid = QString::fromUtf8(file.readAll()).trimmed().toLongLong(&ok);
+    if (!ok || pid <= 0 || pid == QCoreApplication::applicationPid())
+        return false;
+    return drift::instances::processAlive(pid);
+}
+
+bool UpdateChecker::continueWhileInstalling()
+{
+    if (kFeedUrl.isEmpty() || !helperRunning())
+        return true;
+#if !defined(Q_OS_ANDROID) && !defined(Q_OS_WASM)
+    QMessageBox box;
+    box.setIcon(QMessageBox::Information);
+    box.setWindowTitle(QStringLiteral("Dafin"));
+    box.setText(tr("Dafin is installing an update."));
+#if defined(Q_OS_WIN)
+    box.setInformativeText(tr("If Windows is asking for permission, approve it (look for a flashing "
+                              "shield in the taskbar). Dafin opens by itself when the update is done."));
+#else
+    box.setInformativeText(tr("Dafin opens by itself when the update is done."));
+#endif
+    QPushButton *wait = box.addButton(tr("Wait for the update"), QMessageBox::AcceptRole);
+    box.addButton(tr("Open Dafin now"), QMessageBox::RejectRole);
+    box.setDefaultButton(wait);
+    box.exec();
+    if (box.clickedButton() != wait)
+        return true;
+    QFile request(relaunchRequestPath());
+    if (request.open(QIODevice::WriteOnly | QIODevice::Truncate))
+        request.write("1");
+    return false;
+#else
+    return true;
+#endif
+}
+
 void UpdateChecker::announceIfNeeded()
 {
     // Dafin: a portable copy is told as well; its dialog opens the release page.
@@ -869,7 +1132,7 @@ void UpdateChecker::announceIfNeeded()
     emit updateReady();
 }
 
-QString UpdateChecker::updatesDir() const
+QString UpdateChecker::updatesDir()
 {
     QString base = drift::cacheRoot();
     if (base.isEmpty())
@@ -910,6 +1173,7 @@ void UpdateChecker::cancelDownload()
 void UpdateChecker::beginDownload()
 {
     setError(QString());
+    setInstallError(QString());
     setReadyToInstall(false);
     m_downloadOutcome.clear();
     m_stagedPath.clear();
@@ -1169,6 +1433,7 @@ void UpdateChecker::abandonInstall()
     m_installOnQuit = false;
     m_relaunch = false;
     m_restartWhenIdle = false;
+    QSettings().remove(settingsKey("installOnQuit"));
     emit activityChanged();
 }
 
@@ -1188,10 +1453,11 @@ void UpdateChecker::finishStage()
     setPreparing(false);
     setReadyToInstall(true);
     setProgress(1);
+    storeStaged();
     if (m_installOnQuit) {
-        setStatus(tr("Drift %1 will install when you close Drift.").arg(m_latestVersion));
+        setStatus(tr("Dafin %1 will install when you close Dafin.").arg(m_latestVersion));
     } else {
-        setStatus(tr("Drift %1 is ready to install.").arg(m_latestVersion));
+        setStatus(tr("Dafin %1 is ready to install.").arg(m_latestVersion));
         emit installReady();
     }
 }
@@ -1210,13 +1476,23 @@ void UpdateChecker::launchStagedInstall()
     // The installer sat in the cache between its download and now; run it only if it is still
     // the file whose hash was checked. A changed one is deleted and nothing is installed.
     if (!drift::fileMatchesSha256(m_stagedPath, m_assetSha256)) {
-        QFile::remove(m_stagedPath);
+        discardStaged(true);
         return;
     }
 #endif
 
     const QString dir = updatesDir();
     const qint64 pid = QCoreApplication::applicationPid();
+    // Dafin: remembered so the next start can tell whether the version actually changed, and
+    // say why not (the helper's result file) instead of showing "downloaded" again.
+    {
+        QSettings settings;
+        settings.setValue(settingsKey("attemptVersion"), m_latestVersion);
+        settings.remove(settingsKey("installOnQuit"));
+        settings.sync();
+    }
+    QFile::remove(installResultPath());
+    QFile::remove(relaunchRequestPath());
 
 #if defined(Q_OS_WIN)
     const QString scriptPath = dir + QStringLiteral("/install-update.ps1");
@@ -1232,7 +1508,14 @@ void UpdateChecker::launchStagedInstall()
     args.exe = powerShellQuote(QDir::toNativeSeparators(QCoreApplication::applicationFilePath()));
     args.previous = powerShellQuote(QDir::toNativeSeparators(dir + QStringLiteral("/previous")));
     args.marker = powerShellQuote(QDir::toNativeSeparators(startedMarkerPath()));
+    args.result = powerShellQuote(QDir::toNativeSeparators(installResultPath()));
+    args.running = powerShellQuote(QDir::toNativeSeparators(helperRunningPath()));
+    args.relaunchRequest = powerShellQuote(QDir::toNativeSeparators(relaunchRequestPath()));
     args.relaunch = m_relaunch;
+    // Windows PowerShell 5.1 reads a script without a byte-order mark in the ANSI code page, which
+    // garbles any non-ASCII letter in a path (a user folder like C:\Users\Ștefan): the installer is
+    // then "not found" and nothing installs. The BOM makes it read the file as UTF-8.
+    script.write("\xEF\xBB\xBF");
     script.write(drift::windowsInstallScript(args).toUtf8());
     script.close();
 
@@ -1303,6 +1586,9 @@ void UpdateChecker::launchStagedInstall()
     args.temp = shellSingleQuote(target + QStringLiteral(".drift-update"));
     args.previous = shellSingleQuote(target + QStringLiteral(".previous"));
     args.marker = shellSingleQuote(startedMarkerPath());
+    args.result = shellSingleQuote(installResultPath());
+    args.running = shellSingleQuote(helperRunningPath());
+    args.relaunchRequest = shellSingleQuote(relaunchRequestPath());
     args.relaunch = m_relaunch;
     script.write(drift::linuxInstallScript(args).toUtf8());
     script.close();

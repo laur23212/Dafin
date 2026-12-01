@@ -47,7 +47,8 @@ void bridgeUpdates(DownloadCenter *center, UpdateChecker *updates)
     QObject::connect(updates, &UpdateChecker::downloadJobChanged, center, sync);
     center->registerHandler(
         QStringLiteral("update"), [updates](const QString &) { updates->cancelDownload(); },
-        [updates](const QString &) { updates->retryDownload(); });
+        // Dafin: retries the install when only the install failed (the installer is kept).
+        [updates](const QString &) { updates->retryUpdate(); });
 }
 
 void bridgeAddons(DownloadCenter *center, AddonManager *addons)

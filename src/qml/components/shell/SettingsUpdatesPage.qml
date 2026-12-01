@@ -14,11 +14,10 @@ SettingsPage {
     pageId: "updates"
     title: qsTr("Updates")
 
-    readonly property string phase: Updates.downloading ? "downloading"
-                                    : Updates.preparing ? "preparing"
-                                    : Updates.readyToInstall ? "ready"
-                                    : Updates.updateAvailable ? "available"
-                                    : "idle"
+    // Dafin: the updater's own phase ("checking" reads as idle or available here).
+    readonly property string phase: Updates.phase === "checking"
+                                    ? (Updates.updateAvailable ? "available" : "idle")
+                                    : Updates.phase
 
     // Hours between automatic checks, the slider's stops. 0 is every start.
     readonly property var intervalStops: [0, 6, 12, 24, 72, 168, 336, 720]
@@ -107,6 +106,10 @@ SettingsPage {
                 return qsTr("Downloading Dafin %1…").arg(Updates.latestVersion)
             case "preparing":
                 return qsTr("Preparing the update…")
+            case "failed":
+                return Updates.error.length > 0
+                        ? qsTr("%1 Press Retry to try again.").arg(Updates.error)
+                        : qsTr("The update to Dafin %1 failed. Press Retry to try again.").arg(Updates.latestVersion)
             case "ready":
                 return Updates.installScheduled
                         ? qsTr("Dafin %1 will install when you close Dafin.").arg(Updates.latestVersion)
@@ -138,18 +141,21 @@ SettingsPage {
 
             ThemedButton {
                 variant: "primary"
-                glyph: page.phase === "ready" ? Theme.icons.refresh : Theme.icons.download
-                text: page.phase === "ready" ? qsTr("Restart and install")
+                glyph: page.phase === "ready" || page.phase === "failed" ? Theme.icons.refresh : Theme.icons.download
+                text: page.phase === "ready" ? qsTr("Restart and update now")
+                      : page.phase === "failed" ? qsTr("Retry")
                       : page.phase === "downloading" ? qsTr("Downloading… %1%").arg(Math.round(Updates.progress * 100))
                       : page.phase === "preparing" ? qsTr("Preparing…")
                       : Updates.canInstall ? qsTr("Download and install")
                       : qsTr("Open download page")
-                enabled: page.phase === "available" || page.phase === "ready"
+                enabled: page.phase === "available" || page.phase === "ready" || page.phase === "failed"
                 onClicked: {
-                    if (page.phase === "ready")
+                    if (page.phase === "failed")
+                        Updates.retryUpdate()
+                    else if (page.phase === "ready")
                         Updates.requestQuit()
                     else if (Updates.canInstall)
-                        Updates.downloadAndInstall(false)
+                        Updates.downloadAndInstall(true) // Dafin: installs on close; "Restart and update now" installs at once
                     else
                         Updates.openDownloadPage()
                 }

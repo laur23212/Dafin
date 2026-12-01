@@ -35,6 +35,55 @@ Rectangle {
 
     HoverHandler { id: rowHover }
 
+    // Dafin: the app update's row is where it lands after its download, so it can be installed
+    // from here: a button when it is ready, and a right-click menu with every update action.
+    readonly property bool isUpdate: job && job.kind === "update"
+    readonly property string updatePhase: isUpdate ? Updates.phase : ""
+
+    TapHandler {
+        acceptedButtons: Qt.RightButton
+        enabled: root.isUpdate
+        onTapped: updateMenu.popup()
+    }
+
+    ThemedContextMenu {
+        id: updateMenu
+
+        ThemedMenuItem {
+            visible: root.updatePhase === "ready"
+            height: visible ? implicitHeight : 0
+            text: qsTr("Restart and update now")
+            icon.name: Theme.icons.refresh
+            onTriggered: Updates.requestQuit()
+        }
+        ThemedMenuItem {
+            visible: root.updatePhase === "ready" && !Updates.installScheduled
+            height: visible ? implicitHeight : 0
+            text: qsTr("Install when I close Dafin")
+            icon.name: Theme.icons.download
+            onTriggered: Updates.scheduleInstallOnQuit()
+        }
+        ThemedMenuItem {
+            visible: root.updatePhase === "failed"
+            height: visible ? implicitHeight : 0
+            text: qsTr("Retry")
+            icon.name: Theme.icons.refresh
+            onTriggered: Updates.retryUpdate()
+        }
+        ThemedMenuItem {
+            visible: root.updatePhase === "downloading"
+            height: visible ? implicitHeight : 0
+            text: qsTr("Cancel download")
+            icon.name: Theme.icons.x
+            onTriggered: Updates.cancelDownload()
+        }
+        ThemedMenuItem {
+            text: qsTr("Release notes…")
+            icon.name: Theme.icons.help
+            onTriggered: ShellBridge.main.openUpdateDialog()
+        }
+    }
+
     RowLayout {
         id: rowLayout
         anchors.fill: parent
@@ -139,13 +188,23 @@ Rectangle {
             font.pixelSize: Theme.fontSizeXs
         }
 
+        ThemedButton {
+            Layout.alignment: Qt.AlignVCenter
+            visible: root.updatePhase === "ready"
+            variant: "primary"
+            glyph: Theme.icons.refresh
+            text: qsTr("Restart and update now")
+            tooltip: qsTr("Closes Dafin (you can save first), installs the update and opens Dafin again")
+            onClicked: Updates.requestQuit()
+        }
+
         IconButton {
             Layout.alignment: Qt.AlignVCenter
             visible: root.job.retryable
             glyph: Theme.icons.refresh
             tooltip: qsTr("Try again")
             onClicked: root.job.kind === "update"
-                       ? Updates.retryDownload()
+                       ? Updates.retryUpdate()
                        : Downloads.retry(root.job.itemId)
         }
 
