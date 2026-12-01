@@ -127,7 +127,6 @@ struct Actor
     // pin (Stage06 Location): ring (radius·scale), dot, stem (stem·scale) below the ring
     double pinStem = 0.0, pinDot = 4.0;
     Rgba ringColor, dotColor, stemColor;
-    bool truncOffsets = false; // "offsetSnap": "trunc" — the Stage13 keycaps snapped dy with int()
 
     // text
     QString text, font;

@@ -1051,6 +1051,7 @@ public:
     {
         const QJsonObject &e = a_.effect;
         MF fill(r_.w, r_.h), lines(r_.w, r_.h);
+        M8 contours(r_.w, r_.h);
         const double exitA = phase(e, "out", t);
         for (size_t i = 0; i < glyphs_.size(); ++i) {
             const double start = num(e, "trace", 0) + num(e, "trace", 2) * double(i);
@@ -1062,87 +1063,38 @@ public:
             if (outline > 0 && fillP < .98)
                 for (const auto &c : chains_[i]) {
                     const int count = std::max(1, int(c.size() * outline));
-                    for (int k = 1; k < count; ++k)
-                        strokeAA(lines, c[size_t(k - 1)].first, c[size_t(k - 1)].second, c[size_t(k)].first, c[size_t(k)].second);
+                    if (count > 1)
+                        polylineAA(contours, c, size_t(count), 255, 2);
                 }
         }
-        const float k = float((1 - phase(e, "tracer", t)) * (1 - exitA));
-        for (float &v : lines.p)
-            v *= k;
+        const double tracer = 1 - phase(e, "tracer", t);
+        for (size_t q = 0; q < lines.p.size(); ++q)
+            lines.p[q] = float(contours.p[q] / 255.0 * tracer * (1 - exitA));
         double tc[3];
         rgb(e, "tracerColor", tc);
         comp30(f, r_, {{&fill, a_.color}, {&lines, tc}});
     }
 
 private:
-    using Chain = std::vector<std::pair<int, int>>;
-    // The glyph's borders as cv2.findContours lists them: each outer border from its top-left
-    // pixel, down the left side first (Moore tracing, counter-clockwise on screen), and each
-    // counter's border the same way. Longest first.
+    using Chain = Contour;
+    // cv2.findContours(gm > 50, RETR_LIST, CHAIN_APPROX_NONE), sorted by closed arc length, longest
+    // first (a stable sort, as Python's sorted()).
     static std::vector<Chain> chainsOf(const M8 &gm)
     {
-        const int w = gm.w, h = gm.h;
-        const auto inside = [&](const Img<std::uint8_t> &m, int x, int y) { return x >= 0 && y >= 0 && x < w && y < h && m.at(x, y); };
-        Img<std::uint8_t> fg(w, h), seen(w, h);
-        for (size_t q = 0; q < fg.p.size(); ++q)
-            fg.p[q] = gm.p[q] > 50;
-        // the counters: background not reaching the edge (4-connected)
-        Img<std::uint8_t> hole(w, h, 1);
-        std::vector<int> stack;
-        for (int y = 0; y < h; ++y)
-            for (int x = 0; x < w; ++x)
-                if ((x == 0 || y == 0 || x == w - 1 || y == h - 1) && !fg.at(x, y) && hole.at(x, y)) {
-                    hole.at(x, y) = 0;
-                    stack.push_back(y * w + x);
-                    while (!stack.empty()) {
-                        const int q = stack.back();
-                        stack.pop_back();
-                        const int qx = q % w, qy = q / w;
-                        const int nb[4][2] = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}};
-                        for (const auto &d : nb) {
-                            const int nx = qx + d[0], ny = qy + d[1];
-                            if (nx >= 0 && ny >= 0 && nx < w && ny < h && !fg.at(nx, ny) && hole.at(nx, ny)) {
-                                hole.at(nx, ny) = 0;
-                                stack.push_back(ny * w + nx);
-                            }
-                        }
-                    }
-                }
-        for (size_t q = 0; q < hole.p.size(); ++q)
-            hole.p[q] = hole.p[q] && !fg.p[q];
-        // counter-clockwise on screen (y down): E, NE, N, NW, W, SW, S, SE
-        static const int dirs[8][2] = {{1, 0}, {1, -1}, {0, -1}, {-1, -1}, {-1, 0}, {-1, 1}, {0, 1}, {1, 1}};
-        std::vector<Chain> out;
-        for (const Img<std::uint8_t> *m : {&fg, &hole}) {
-            for (int y0 = 0; y0 < h; ++y0)
-                for (int x0 = 0; x0 < w; ++x0) {
-                    if (!m->at(x0, y0) || seen.at(x0, y0) || inside(*m, x0, y0 - 1))
-                        continue; // a border pixel with nothing above it starts a border
-                    Chain c;
-                    int x = x0, y = y0, from = 2; // came looking from the north
-                    const size_t limit = size_t(w) * size_t(h) * 4;
-                    for (size_t steps = 0; steps < limit; ++steps) {
-                        c.push_back({x, y});
-                        seen.at(x, y) = 1;
-                        int k = 0;
-                        for (; k < 8; ++k) {
-                            const int d = (from + 1 + k) % 8;
-                            if (inside(*m, x + dirs[d][0], y + dirs[d][1])) {
-                                x += dirs[d][0];
-                                y += dirs[d][1];
-                                from = (d + 4) % 8;
-                                break;
-                            }
-                        }
-                        if (k == 8 || (x == x0 && y == y0))
-                            break;
-                    }
-                    if (c.size() > 1)
-                        out.push_back(std::move(c));
-                }
-        }
-        std::sort(out.begin(), out.end(), [](const Chain &p, const Chain &q) { return p.size() > q.size(); });
-        return out;
+        M8 bin(gm.w, gm.h);
+        for (size_t q = 0; q < bin.p.size(); ++q)
+            bin.p[q] = gm.p[q] > 50;
+        std::vector<Chain> out = findContoursList(bin);
+        std::vector<double> len(out.size());
+        std::vector<size_t> order(out.size());
+        for (size_t i = 0; i < out.size(); ++i)
+            len[i] = arcLengthClosed(out[i]), order[i] = i;
+        std::stable_sort(order.begin(), order.end(), [&](size_t p, size_t q) { return len[p] > len[q]; });
+        std::vector<Chain> sorted;
+        sorted.reserve(out.size());
+        for (const size_t i : order)
+            sorted.push_back(std::move(out[i]));
+        return sorted;
     }
     GoldActor a_;
     Region30 r_;

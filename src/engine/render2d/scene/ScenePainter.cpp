@@ -13,7 +13,9 @@
 #include "include/core/SkPaint.h"
 #include "include/core/SkPathBuilder.h"
 #include "include/core/SkRRect.h"
+#include "include/core/SkRegion.h"
 #include "include/core/SkSamplingOptions.h"
+#include "include/core/SkStream.h"
 #include "include/core/SkSurface.h"
 #include "include/core/SkSurfaceProps.h"
 #include "include/core/SkTypeface.h"
@@ -40,6 +42,17 @@
 #include <cmath>
 #include <cstring>
 #include <vector>
+
+#ifdef DAFIN_SCENE_FREETYPE
+// Dafin's private FreeType 2.14.3 (cmake/DafinFreeType.cmake), its symbols renamed dafin_*.
+#include "dafin_ft_prefix.h"
+#include <ft2build.h>
+#include FT_FREETYPE_H
+#include FT_GLYPH_H
+#include FT_OUTLINE_H
+#include FT_STROKER_H
+#include FT_TRUETYPE_TABLES_H
+#endif
 
 namespace drift::skia {
 
@@ -529,13 +542,203 @@ int pilAscender(const SkFont &font)
     return int(std::ceil(-m.fAscent - 1e-9));
 }
 
+#ifdef DAFIN_SCENE_FREETYPE
+// The scene profiles copy Pillow scripts pixel for pixel, so their text is rasterised and measured
+// with FreeType itself, the version Pillow ships (2.14.3, cmake/DafinFreeType.cmake): the glyph
+// bitmaps (hinted at any size; Skia draws glyphs above 256 px as unhinted paths), FreeType's
+// control boxes for getbbox, its size ascender for the 'a' anchors and its stroker for
+// stroke_width. Glyphs and pens still come from the shaped layout. Without DAFIN_SCENE_FREETYPE
+// (Android, wasm) coverage() and SkiaGoldText fall back to Skia's rasteriser.
+class PilFreeType
+{
+public:
+    PilFreeType() { FT_Init_FreeType(&lib_); }
+    ~PilFreeType()
+    {
+        for (FT_Face f : std::as_const(faces_))
+            FT_Done_Face(f);
+        if (lib_)
+            FT_Done_FreeType(lib_);
+    }
+    PilFreeType(const PilFreeType &) = delete;
+    PilFreeType &operator=(const PilFreeType &) = delete;
+
+    // The face of `tf` at px pixels (its font file read through Skia), or null.
+    FT_Face face(const sk_sp<SkTypeface> &tf, int px) const
+    {
+        if (!lib_ || !tf)
+            return nullptr;
+        const QString key = QString::number(tf->uniqueID()) + QLatin1Char('/') + QString::number(px);
+        if (const auto it = faces_.constFind(key); it != faces_.constEnd())
+            return *it;
+        const QString dk = QString::number(tf->uniqueID());
+        if (!data_.contains(dk)) {
+            int index = 0;
+            const std::unique_ptr<SkStreamAsset> st = tf->openStream(&index);
+            QByteArray bytes;
+            if (st && st->getLength() > 0) {
+                bytes.resize(qsizetype(st->getLength()));
+                bytes.resize(qsizetype(st->read(bytes.data(), size_t(bytes.size()))));
+            }
+            data_.insert(dk, bytes);
+            index_.insert(dk, index);
+        }
+        const QByteArray &bytes = data_[dk];
+        FT_Face f = nullptr;
+        if (bytes.isEmpty() || FT_New_Memory_Face(lib_, reinterpret_cast<const FT_Byte *>(bytes.constData()), FT_Long(bytes.size()),
+                                                  index_.value(dk), &f))
+            return nullptr;
+        FT_Set_Pixel_Sizes(f, 0, FT_UInt(px));
+        // FreeType 2.14 (Pillow's) auto-hints a TrueType font that carries no bytecode (Fugaz One).
+        FT_ULong len = 0;
+        const bool glyf = FT_Load_Sfnt_Table(f, FT_MAKE_TAG('g', 'l', 'y', 'f'), 0, nullptr, &len) == 0;
+        len = 0;
+        const bool fpgm = FT_Load_Sfnt_Table(f, FT_MAKE_TAG('f', 'p', 'g', 'm'), 0, nullptr, &len) == 0;
+        autohint_.insert(f, glyf && !fpgm);
+        faces_.insert(key, f);
+        return f;
+    }
+    // font_render's 'L' merge: v + MULDIV255(target, 255 − v), or v on an empty pixel.
+    static quint8 blendL(int target, int v)
+    {
+        if (!target)
+            return quint8(v);
+        const int tmp = target * (255 - v) + 128;
+        return quint8(qMin(255, v + (((tmp >> 8) + tmp) >> 8)));
+    }
+    FT_Int32 flags(FT_Face f, FT_Int32 base) const { return autohint_.value(f) ? base | FT_LOAD_FORCE_AUTOHINT : base; }
+
+    // size->metrics.ascender in whole pixels (PIL's 'a' anchors and getmetrics()[0]).
+    static int ascender(FT_Face f) { return int(f->size->metrics.ascender >> 6); }
+
+    // getbbox(text, anchor='ls'): the glyphs' pixel control boxes at their pens, the pen line from
+    // 0 to the advance, and the baseline.
+    scene::gold::TextBox bbox(FT_Face f, const std::vector<GlyphRun> &runs, const std::vector<double> &pens, double advance) const
+    {
+        int l = 0, t = 0, r = int(std::floor(advance + 0.5)), b = 0;
+        size_t k = 0;
+        for (const GlyphRun &run : runs)
+            for (size_t g = 0; g < run.glyphs.size(); ++g, ++k) {
+                if (FT_Load_Glyph(f, run.glyphs[g], flags(f, FT_LOAD_DEFAULT | FT_LOAD_NO_BITMAP)) || f->glyph->format != FT_GLYPH_FORMAT_OUTLINE)
+                    continue;
+                FT_BBox cb;
+                FT_Outline_Get_CBox(&f->glyph->outline, &cb);
+                const int px = int(std::floor(pens[k] + 0.5)), py = int(std::floor(run.pos[g].fY + 0.5f));
+                l = std::min(l, px + int(cb.xMin >> 6)), r = std::max(r, px + int((cb.xMax + 63) >> 6));
+                t = std::min(t, py - int((cb.yMax + 63) >> 6)), b = std::max(b, py - int(cb.yMin >> 6));
+            }
+        return {l, t, r, b};
+    }
+
+    // ImageDraw.text((x, y), text, fill=255, anchor='ls', stroke_width=stroke) into an 8-bit mask:
+    // the stroked glyphs first (FT_Glyph_Stroke, round caps and joins), then the glyphs, each glyph
+    // put over what is there.
+    void draw(FT_Face f, const std::vector<GlyphRun> &runs, const std::vector<double> &pens, scene::gold::M8 &into, double x,
+              double y, int stroke) const
+    {
+        FT_Stroker st = nullptr;
+        if (stroke > 0) {
+            FT_Stroker_New(lib_, &st);
+            FT_Stroker_Set(st, FT_Fixed(stroke) * 64, FT_STROKER_LINECAP_ROUND, FT_STROKER_LINEJOIN_ROUND, 0);
+        }
+        for (int pass = st ? 0 : 1; pass < 2; ++pass) {
+            size_t k = 0;
+            for (const GlyphRun &run : runs)
+                for (size_t g = 0; g < run.glyphs.size(); ++g, ++k) {
+                    if (FT_Load_Glyph(f, run.glyphs[g], flags(f, st ? FT_LOAD_NO_BITMAP : FT_LOAD_DEFAULT)))
+                        continue;
+                    FT_Glyph gl = nullptr;
+                    if (FT_Get_Glyph(f->glyph, &gl))
+                        continue;
+                    if (pass == 0)
+                        FT_Glyph_Stroke(&gl, st, 1);
+                    if (FT_Glyph_To_Bitmap(&gl, FT_RENDER_MODE_NORMAL, nullptr, 1) == 0) {
+                        const FT_BitmapGlyph bg = reinterpret_cast<FT_BitmapGlyph>(gl);
+                        const int ox = int(std::floor(x + pens[k] + 0.5)) + bg->left;
+                        const int oy = int(y) + int(std::floor(run.pos[g].fY + 0.5f)) - bg->top;
+                        const FT_Bitmap &bm = bg->bitmap;
+                        for (unsigned j = 0; j < bm.rows; ++j) {
+                            const int Y = oy + int(j);
+                            if (Y < 0 || Y >= into.h)
+                                continue;
+                            const unsigned char *row = bm.buffer + qptrdiff(j) * bm.pitch;
+                            for (unsigned i = 0; i < bm.width; ++i) {
+                                const int X = ox + int(i), v = row[i];
+                                if (X < 0 || X >= into.w || !v)
+                                    continue;
+                                into.at(X, Y) = blendL(into.at(X, Y), v);
+                            }
+                        }
+                    }
+                    FT_Done_Glyph(gl);
+                }
+        }
+        if (st)
+            FT_Stroker_Done(st);
+    }
+
+    // ImageDraw.text into an 'L' mask: each run's glyphs at their whole-pixel pens.
+    bool coverage(const std::vector<GlyphRun> &runs, SkPoint origin, const SkIRect &bounds, SkBitmap &bm) const
+    {
+        for (const GlyphRun &r : runs)
+            if (!face(r.font.refTypeface(), int(r.font.getSize())))
+                return false;
+        for (const GlyphRun &r : runs) {
+            const FT_Face f = face(r.font.refTypeface(), int(r.font.getSize()));
+            for (size_t g = 0; g < r.glyphs.size(); ++g) {
+                if (FT_Load_Glyph(f, r.glyphs[g], flags(f, FT_LOAD_DEFAULT | FT_LOAD_RENDER)))
+                    continue;
+                const FT_GlyphSlot slot = f->glyph;
+                const FT_Bitmap &b = slot->bitmap;
+                if (b.pixel_mode != FT_PIXEL_MODE_GRAY)
+                    continue;
+                const int ox = int(std::floor(origin.fX + r.pos[g].fX + 0.5f)) + slot->bitmap_left - bounds.left();
+                const int oy = int(std::floor(origin.fY + r.pos[g].fY + 0.5f)) - slot->bitmap_top - bounds.top();
+                for (unsigned j = 0; j < b.rows; ++j) {
+                    const int Y = oy + int(j);
+                    if (Y < 0 || Y >= bm.height())
+                        continue;
+                    const unsigned char *row = b.buffer + qptrdiff(j) * b.pitch;
+                    auto *dst = static_cast<quint8 *>(bm.getAddr(0, Y));
+                    for (unsigned i = 0; i < b.width; ++i) {
+                        const int X = ox + int(i);
+                        if (X >= 0 && X < bm.width() && row[i])
+                            dst[X] = blendL(dst[X], row[i]);
+                    }
+                }
+            }
+        }
+        return true;
+    }
+
+private:
+    FT_Library lib_ = nullptr;
+    mutable QHash<QString, FT_Face> faces_;
+    mutable QHash<QString, QByteArray> data_;
+    mutable QHash<QString, int> index_;
+    mutable QHash<FT_Face, bool> autohint_;
+};
+#endif
+#ifdef DAFIN_SCENE_FREETYPE
+// One FreeType library per thread (FT_Library objects are not shared between threads).
+const PilFreeType &pilFreeType()
+{
+    thread_local PilFreeType ft;
+    return ft;
+}
+#endif
+
 // Coverage of a glyph layout drawn with its pen at `origin` on an A8 surface the size of `bounds`
 // (integer px). Pen positions are put on whole pixels (FreeType's PIXEL()), as PIL does.
-SkBitmap coverage(const std::vector<GlyphRun> &runs, SkPoint origin, const SkIRect &bounds, int stroke = 0)
+SkBitmap coverage(const std::vector<GlyphRun> &runs, SkPoint origin, const SkIRect &bounds)
 {
     SkBitmap bm;
     bm.allocPixels(SkImageInfo::MakeA8(qMax(1, bounds.width()), qMax(1, bounds.height())));
     bm.eraseColor(SK_ColorTRANSPARENT);
+#ifdef DAFIN_SCENE_FREETYPE
+    if (pilFreeType().coverage(runs, origin, bounds, bm))
+        return bm;
+#endif
     // Linear coverage, as FreeType renders it for PIL: no text contrast and gamma 1. Skia's default
     // (contrast 0.5, sRGB, applied to A8 masks) left every proof text ~3.5 % lighter, which
     // moved the centroid of 15_B's definition line by 0.55 px (gate 0.5).
@@ -545,12 +748,6 @@ SkBitmap coverage(const std::vector<GlyphRun> &runs, SkPoint origin, const SkIRe
     SkPaint paint;
     paint.setAntiAlias(true);
     paint.setColor(SK_ColorBLACK);
-    if (stroke > 0) { // PIL's stroke_width: FreeType's stroker, round joins, the fill included
-        paint.setStyle(SkPaint::kStrokeAndFill_Style);
-        paint.setStrokeWidth(SkScalar(2 * stroke));
-        paint.setStrokeJoin(SkPaint::kRound_Join);
-        paint.setStrokeCap(SkPaint::kRound_Cap);
-    }
     for (const GlyphRun &r : runs) {
         std::vector<SkPoint> pos(r.pos.size());
         for (size_t i = 0; i < pos.size(); ++i)
@@ -750,12 +947,17 @@ TextArt maskText(const SkFont &font, const QString &text, double letterSpacing, 
 }
 
 // pil1x text: the scripts' 1x PIL sprite (basic layout: kerning, no ligatures), as an A8 mask at
-// the pen; drawn in the actor's colour like mask1x.
+// the pen; drawn in the actor's colour like mask1x. art.ink is the sprite's textbbox (the sprite is
+// that plus its padding).
 TextArt pilText(const SkFont &font, const QString &text, QPointF pen)
 {
+    // Rendered with the pen on whole pixels, as inside the script's sprite; the sprite itself lands
+    // at round(pen + box − pad + offset) when drawn (drawPilText), so the art keeps pen's fraction.
     TextArt art;
     const std::vector<GlyphRun> runs = basicLayout(font, text);
-    const SkPoint origin{SkScalar(pen.x()), SkScalar(pen.y())};
+    const QPointF whole(std::floor(pen.x()), std::floor(pen.y()));
+    const QPointF frac = pen - whole;
+    const SkPoint origin{SkScalar(whole.x()), SkScalar(whole.y())};
     const SkIRect bounds = layoutBounds(runs, origin);
     const SkBitmap cov = coverage(runs, origin, bounds);
     const SkIRect ink = alphaBox(cov);
@@ -771,8 +973,14 @@ TextArt pilText(const SkFont &font, const QString &text, QPointF pen)
     crop.setImmutable();
     art.mask = crop;
     art.image = crop.asImage();
-    art.origin = QPointF(bounds.left() + ink.left(), bounds.top() + ink.top());
-    art.ink = QRectF(art.origin, QSizeF(ink.width(), ink.height()));
+    const QPointF o(bounds.left() + ink.left(), bounds.top() + ink.top());
+    // The sprite's box is textbbox(), not the ink: from the pen (or the ink left of it) to the
+    // advance (or the ink beyond it), and from the ink top down to the baseline or the ink below.
+    const double l = qMin(whole.x(), o.x()), t = qMin(whole.y(), o.y());
+    const double r = qMax(whole.x() + std::floor(pilAdvance(font, text) + 0.5), o.x() + ink.width());
+    const double b = qMax(whole.y(), o.y() + ink.height());
+    art.origin = o + frac;
+    art.ink = QRectF(l + frac.x(), t + frac.y(), r - l, b - t);
     art.valid = true;
     return art;
 }
@@ -1007,7 +1215,9 @@ std::vector<float> edt(const std::vector<quint8> &feature, int w, int h)
 }
 
 // cv2.GaussianBlur on a float image: kernel size round(8σ + 1) | 1, BORDER_REFLECT_101.
-std::vector<float> gaussBlur(const std::vector<float> &src, int w, int h, double sigma)
+// cv2.GaussianBlur(src, (0, 0), sigma) with BORDER_REFLECT_101. With `frame`, src is the part
+// `rect` of a frame-sized image that is zero outside it: the border reflects at the frame's edges.
+std::vector<float> gaussBlur(const std::vector<float> &src, int w, int h, double sigma, const SkIRect *rect = nullptr, int frameW = 0, int frameH = 0)
 {
     const int k = int(std::lround(sigma * 8.0 + 1.0)) | 1, r = k / 2;
     std::vector<double> ker(static_cast<size_t>(k));
@@ -1026,19 +1236,29 @@ std::vector<float> gaussBlur(const std::vector<float> &src, int w, int h, double
             i = i < 0 ? -i : 2 * n - 2 - i;
         return i;
     };
+    // the source index for i (in rect coordinates) along an axis, or -1 for a zero outside rect
+    const auto index = [&](int i, int n, int origin, int frame) {
+        if (!rect)
+            return refl(i, n);
+        const int f = refl(origin + i, frame) - origin;
+        return f >= 0 && f < n ? f : -1;
+    };
+    const int ox = rect ? rect->left() : 0, oy = rect ? rect->top() : 0;
     std::vector<float> tmp(src.size()), out(src.size());
     for (int y = 0; y < h; ++y)
         for (int x = 0; x < w; ++x) {
             double s = 0.0;
             for (int i = 0; i < k; ++i)
-                s += ker[size_t(i)] * src[size_t(y) * size_t(w) + size_t(refl(x + i - r, w))];
+                if (const int q = index(x + i - r, w, ox, frameW); q >= 0)
+                    s += ker[size_t(i)] * src[size_t(y) * size_t(w) + size_t(q)];
             tmp[size_t(y) * size_t(w) + size_t(x)] = float(s);
         }
     for (int y = 0; y < h; ++y)
         for (int x = 0; x < w; ++x) {
             double s = 0.0;
             for (int i = 0; i < k; ++i)
-                s += ker[size_t(i)] * tmp[size_t(refl(y + i - r, h)) * size_t(w) + size_t(x)];
+                if (const int q = index(y + i - r, h, oy, frameH); q >= 0)
+                    s += ker[size_t(i)] * tmp[size_t(q) * size_t(w) + size_t(x)];
             out[size_t(y) * size_t(w) + size_t(x)] = float(s);
         }
     return out;
@@ -1088,6 +1308,7 @@ double fxEase(const QJsonObject &e, const char *k, double t)
                : x * x * (3.0 - 2.0 * x);
 }
 
+
 // gold1x: the Golden Run effects' text, drawn as PIL drew it (basic layout on hb-ft's 26.6 grid).
 class SkiaGoldText : public scene::gold::GoldText
 {
@@ -1098,22 +1319,74 @@ public:
     bool has(const QString &font) const override { return face(font) != nullptr; }
     scene::gold::TextBox bbox(const QString &font, int px, const QString &text) const override
     {
-        const PilBox b = pilBBox(font_(font, px), text, layout(font));
-        return {b.left, b.top, b.right, b.bottom};
+        const SkFont f = font_(font, px);
+        const PilBox b = pilBBox(f, text, layout(font));
+#ifdef DAFIN_SCENE_FREETYPE
+        if (FT_Face ft = pilFreeType().face(face(font), px)) {
+            double end = 0.0;
+            const std::vector<GlyphRun> runs = pilLayout(f, text, layout(font), &end);
+            std::vector<double> pens;
+            quantisedPens(runs, end, &pens);
+            return pilFreeType().bbox(ft, runs, pens, b.advance);
+        }
+#endif
+        // PIL's getbbox is FreeType's control box of the hinted outline, which for these fonts is
+        // the ink of what it draws (checked over the scene fonts at 29…658 px); Skia's glyph
+        // bounds are looser at display sizes (7 px at Baloo 2's 658 px). So the box is measured
+        // on the coverage itself, then given PIL's rules: the pen origin and the advance count.
+        const int pad = 8 + px / 8;
+        const int w = b.right - b.left + 2 * pad, h = b.bottom - b.top + 2 * pad;
+        if (w <= 0 || h <= 0 || qint64(w) * h > 64LL * 1024 * 1024)
+            return {b.left, b.top, b.right, b.bottom};
+        const SkBitmap bm = coverage(pilLayout(f, text, layout(font)), {SkScalar(pad - b.left), SkScalar(pad - b.top)},
+                                     SkIRect::MakeWH(w, h));
+        int x0 = w, y0 = h, x1 = -1, y1 = -1;
+        for (int j = 0; j < bm.height(); ++j) {
+            const quint8 *row = static_cast<const quint8 *>(bm.getAddr(0, j));
+            for (int i = 0; i < bm.width(); ++i)
+                if (row[i])
+                    x0 = std::min(x0, i), x1 = std::max(x1, i), y0 = std::min(y0, j), y1 = std::max(y1, j);
+        }
+        if (x1 < 0)
+            return {0, 0, int(std::floor(b.advance + 0.5)), 0};
+        const int ox = pad - b.left, oy = pad - b.top;
+        return {std::min(0, x0 - ox), std::min(0, y0 - oy), std::max(int(std::floor(b.advance + 0.5)), x1 + 1 - ox),
+                std::max(0, y1 + 1 - oy)};
     }
     double length(const QString &font, int px, const QString &text) const override
     {
         return pilAdvance(font_(font, px), text, layout(font));
     }
-    int ascender(const QString &font, int px) const override { return pilAscender(font_(font, px)); }
+    int ascender(const QString &font, int px) const override
+    {
+#ifdef DAFIN_SCENE_FREETYPE
+        if (FT_Face ft = pilFreeType().face(face(font), px))
+            return PilFreeType::ascender(ft);
+#endif
+        return pilAscender(font_(font, px));
+    }
     void draw(scene::gold::M8 &into, const QString &font, int px, const QString &text, double x, double y, int stroke) const override
     {
         if (into.empty() || !face(font))
             return;
         // PIL puts the pen on whole pixels with x half up but y half down (100.5 draws at 100).
         y = std::ceil(y - 0.5);
+#ifdef DAFIN_SCENE_FREETYPE
+        if (FT_Face ft = pilFreeType().face(face(font), px)) {
+            double end = 0.0;
+            const std::vector<GlyphRun> runs = pilLayout(font_(font, px), text, layout(font), &end);
+            std::vector<double> pens;
+            quantisedPens(runs, end, &pens);
+            pilFreeType().draw(ft, runs, pens, into, x, y, stroke);
+            return;
+        }
+#endif
+        if (stroke > 0) {
+            strokeInto(into, font, px, text, x, y, stroke);
+            return;
+        }
         const SkBitmap bm = coverage(pilLayout(font_(font, px), text, layout(font)), {SkScalar(x), SkScalar(y)},
-                                     SkIRect::MakeWH(into.w, into.h), stroke);
+                                     SkIRect::MakeWH(into.w, into.h));
         for (int j = 0; j < bm.height() && j < into.h; ++j) {
             const quint8 *row = static_cast<const quint8 *>(bm.getAddr(0, j));
             for (int i = 0; i < bm.width() && i < into.w; ++i) {
@@ -1124,6 +1397,187 @@ public:
     }
 
 private:
+    // PIL's stroke_width: FreeType's stroker (ftstroke.c) runs both borders of every contour, with
+    // round joins on the outer side and the offset lines' intersection on the inner side, and the
+    // borders are filled by the nonzero rule; then the text is drawn over them. Where a counter is
+    // smaller than the stroke its inner border turns inside out and leaves the counter's middle
+    // open (Art 27's "A"); Skia's stroker routes inner joins through the corner and fills it.
+    // So the borders are built here from the glyph outlines, as FreeType builds them.
+    void strokeInto(scene::gold::M8 &into, const QString &font, int px, const QString &text, double x, double y, int stroke) const
+    {
+        const SkFont f = font_(font, px);
+        const std::vector<GlyphRun> runs = pilLayout(f, text, layout(font));
+        const double d = stroke;
+        std::vector<std::vector<SkPoint>> borders;
+        for (const GlyphRun &r : runs)
+            for (size_t g = 0; g < r.glyphs.size(); ++g) {
+                const std::optional<SkPath> path = r.font.getPath(r.glyphs[g]);
+                if (!path)
+                    continue;
+                const SkPoint at{SkScalar(std::floor(x + r.pos[g].fX + 0.5f)), SkScalar(std::floor(y + r.pos[g].fY + 0.5f))};
+                for (const std::vector<SkPoint> &c : flatten(*path, at))
+                    strokeContour(c, d, borders);
+            }
+        // The text itself, then the borders' nonzero fill, both "fill 255 over" into the mask.
+        draw(into, font, px, text, x, y, 0);
+        fillNonzero(into, borders);
+    }
+    // The outline as closed polylines (quadratics in 8 steps, cubics in 16), offset to `at`.
+    static std::vector<std::vector<SkPoint>> flatten(const SkPath &p, SkPoint at)
+    {
+        std::vector<std::vector<SkPoint>> out;
+        const SkSpan<const SkPoint> pts = p.points();
+        const SkSpan<const float> weights = p.conicWeights();
+        size_t k = 0, w = 0;
+        SkPoint last{0, 0};
+        auto add = [&](SkPoint q) {
+            if (!out.empty())
+                out.back().push_back(q + at);
+            last = q;
+        };
+        for (const SkPathVerb v : p.verbs()) {
+            switch (v) {
+            case SkPathVerb::kMove:
+                out.emplace_back();
+                add(pts[k++]);
+                break;
+            case SkPathVerb::kLine:
+                add(pts[k++]);
+                break;
+            case SkPathVerb::kQuad:
+            case SkPathVerb::kConic: { // a conic weight ≠ 1 is drawn as its quadratic (glyphs have none)
+                const SkPoint a = last, b = pts[k], c = pts[k + 1];
+                for (int i = 1; i <= 8; ++i) {
+                    const float t = i / 8.0f, u = 1 - t;
+                    add({u * u * a.fX + 2 * u * t * b.fX + t * t * c.fX, u * u * a.fY + 2 * u * t * b.fY + t * t * c.fY});
+                }
+                k += 2;
+                if (v == SkPathVerb::kConic)
+                    ++w;
+                break;
+            }
+            case SkPathVerb::kCubic: {
+                const SkPoint a = last, b = pts[k], c = pts[k + 1], e = pts[k + 2];
+                for (int i = 1; i <= 16; ++i) {
+                    const float t = i / 16.0f, u = 1 - t;
+                    add({u * u * u * a.fX + 3 * u * u * t * b.fX + 3 * u * t * t * c.fX + t * t * t * e.fX,
+                         u * u * u * a.fY + 3 * u * u * t * b.fY + 3 * u * t * t * c.fY + t * t * t * e.fY});
+                }
+                k += 3;
+                break;
+            }
+            case SkPathVerb::kClose:
+                break;
+            }
+        }
+        (void)w;
+        for (auto &c : out) { // closed: drop a repeated last point and zero-length edges
+            std::vector<SkPoint> q;
+            for (const SkPoint &p0 : c)
+                if (q.empty() || SkPoint::Distance(q.back(), p0) > 1e-4f)
+                    q.push_back(p0);
+            while (q.size() > 1 && SkPoint::Distance(q.front(), q.back()) <= 1e-4f)
+                q.pop_back();
+            c = q;
+        }
+        return out;
+    }
+    // Both borders of a closed polyline at distance d: the left one forward, the right one backward.
+    static void strokeContour(const std::vector<SkPoint> &c, double d, std::vector<std::vector<SkPoint>> &out)
+    {
+        const size_t n = c.size();
+        if (n < 2)
+            return;
+        for (int side : {1, -1}) {
+            std::vector<SkPoint> b;
+            for (size_t i = 0; i < n; ++i) {
+                const SkPoint p = c[i], p0 = c[(i + n - 1) % n], p1 = c[(i + 1) % n];
+                double ax = p.fX - p0.fX, ay = p.fY - p0.fY, bx = p1.fX - p.fX, by = p1.fY - p.fY;
+                const double la = std::hypot(ax, ay), lb = std::hypot(bx, by);
+                ax /= la, ay /= la, bx /= lb, by /= lb;
+                const double nax = -ay * side, nay = ax * side, nbx = -by * side, nby = bx * side;
+                const double cross = ax * by - ay * bx, dot = ax * bx + ay * by;
+                const double turn = std::atan2(cross, dot); // signed turn from a to b
+                const bool inner = side * turn > 0;          // this side is inside the turn
+                if (std::abs(turn) < 1e-6) {
+                    b.push_back({SkScalar(p.fX + d * nbx), SkScalar(p.fY + d * nby)});
+                } else if (inner) {
+                    // ft_stroker_inside: the offset lines' intersection, unless the turn is about
+                    // 180° or a segment is shorter than radius·tan(θ/2); then straight across.
+                    const double theta = std::abs(turn) / 2, minLen = d * std::tan(theta);
+                    if (theta < 89.6 * M_PI / 180 && la >= minLen && lb >= minLen) {
+                        const double mx = nax + nbx, my = nay + nby, ml = std::hypot(mx, my);
+                        const double r = d / std::cos(theta);
+                        b.push_back({SkScalar(p.fX + mx / ml * r), SkScalar(p.fY + my / ml * r)});
+                    } else {
+                        b.push_back({SkScalar(p.fX + d * nax), SkScalar(p.fY + d * nay)});
+                        b.push_back({SkScalar(p.fX + d * nbx), SkScalar(p.fY + d * nby)});
+                    }
+                } else { // round join: the arc around the corner
+                    const double a0 = std::atan2(nay, nax);
+                    const int steps = std::max(1, int(std::ceil(std::abs(turn) / (M_PI / 32))));
+                    for (int k = 0; k <= steps; ++k) {
+                        const double ang = a0 + turn * k / steps;
+                        b.push_back({SkScalar(p.fX + d * std::cos(ang)), SkScalar(p.fY + d * std::sin(ang))});
+                    }
+                }
+            }
+            if (side < 0)
+                std::reverse(b.begin(), b.end());
+            out.push_back(std::move(b));
+        }
+    }
+    // Nonzero fill of closed polygons, 4 × 4 samples a pixel, "fill 255 over" into the mask.
+    static void fillNonzero(scene::gold::M8 &into, const std::vector<std::vector<SkPoint>> &polys)
+    {
+        struct Edge { double x0, y0, x1, y1; int dir; };
+        std::vector<Edge> edges;
+        double top = 1e18, bottom = -1e18;
+        for (const auto &p : polys)
+            for (size_t i = 0; i < p.size(); ++i) {
+                const SkPoint a = p[i], b = p[(i + 1) % p.size()];
+                if (a.fY == b.fY)
+                    continue;
+                edges.push_back(a.fY < b.fY ? Edge{a.fX, a.fY, b.fX, b.fY, 1} : Edge{b.fX, b.fY, a.fX, a.fY, -1});
+                top = std::min(top, double(std::min(a.fY, b.fY))), bottom = std::max(bottom, double(std::max(a.fY, b.fY)));
+            }
+        if (edges.empty())
+            return;
+        std::sort(edges.begin(), edges.end(), [](const Edge &a, const Edge &b) { return a.y0 < b.y0; });
+        const int y0 = std::max(0, int(std::floor(top))), y1 = std::min(into.h, int(std::ceil(bottom)) + 1);
+        std::vector<int> count(size_t(into.w));
+        std::vector<std::pair<double, int>> xs;
+        for (int y = y0; y < y1; ++y) {
+            std::fill(count.begin(), count.end(), 0);
+            for (int sy = 0; sy < 4; ++sy) {
+                const double yy = y + (sy + 0.5) / 4;
+                xs.clear();
+                for (const Edge &e : edges) {
+                    if (e.y0 > yy)
+                        break;
+                    if (yy < e.y1)
+                        xs.push_back({e.x0 + (yy - e.y0) * (e.x1 - e.x0) / (e.y1 - e.y0), e.dir});
+                }
+                std::sort(xs.begin(), xs.end());
+                int wind = 0;
+                for (size_t i = 0; i + 1 < xs.size(); ++i) {
+                    wind += xs[i].second;
+                    if (!wind)
+                        continue;
+                    // samples at x + (sx + ½)/4 between xs[i] and xs[i+1]
+                    const double l = xs[i].first, r = xs[i + 1].first;
+                    const int s0 = std::max(0, int(std::ceil(l * 4 - 0.5))), s1 = std::min(into.w * 4 - 1, int(std::ceil(r * 4 - 0.5)) - 1);
+                    for (int s = s0; s <= s1; ++s)
+                        ++count[size_t(s / 4)];
+                }
+            }
+            for (int xx = 0; xx < into.w; ++xx)
+                if (count[size_t(xx)]) {
+                    const int v = std::min(255, count[size_t(xx)] * 255 / 16), o = into.at(xx, y);
+                    into.at(xx, y) = quint8(o + (255 - o) * v / 255);
+                }
+        }
+    }
     sk_sp<SkTypeface> face(const QString &font) const { return faces_.value(font.section(QLatin1Char('+'), 0, 0)); }
     // PIL's FreeType (2.14) auto-hints a TrueType font that has no bytecode (no fpgm; Fugaz One):
     // so does draft1x, whatever FreeType Skia was built with.
@@ -1149,15 +1603,39 @@ private:
 
 // PIL's ImageDraw.line: not anti-aliased, square ends at the end points, pixel centres on whole
 // coordinates. Width 1 is a thin line.
-void pilLine(SkCanvas &c, double ax, double ay, double bx, double by, double width, SkColor color)
+// ImageDraw.line((ax, ay, bx, by), fill, width): Pillow's own pixels (Bresenham, or the wide-line
+// polygon), each drawn once with the paint.
+void pilLine(SkCanvas &c, double ax, double ay, double bx, double by, double width, SkColor color,
+             SkBlendMode blend = SkBlendMode::kSrcOver)
 {
+    std::vector<SkIRect> dots;
+    const int h = c.getBaseLayerSize().height();
+    scene::draft::pil::lines({{ax, ay}, {bx, by}}, int(std::trunc(width)), h, [&](int x, int y) { dots.push_back(SkIRect::MakeXYWH(x, y, 1, 1)); });
+    SkRegion px;
+    px.setRects(dots.data(), int(dots.size()));
     SkPaint paint;
     paint.setAntiAlias(false);
-    paint.setStyle(SkPaint::kStroke_Style);
-    paint.setStrokeWidth(SkScalar(qMax(1.0, std::trunc(width))));
-    paint.setStrokeCap(SkPaint::kButt_Cap);
+    paint.setBlendMode(blend);
     paint.setColor(color);
-    c.drawLine(SkScalar(ax + 0.5), SkScalar(ay + 0.5), SkScalar(bx + 0.5), SkScalar(by + 0.5), paint);
+    c.drawRegion(px, paint);
+}
+
+// ImageDraw.ellipse((x0, y0, x1, y1), fill=…) or (…, outline=…, width=w): Pillow's pixels.
+void pilEllipse(SkCanvas &c, double x0, double y0, double x1, double y1, bool fill, int width, SkColor color,
+                SkBlendMode blend = SkBlendMode::kSrcOver)
+{
+    std::vector<SkIRect> spans;
+    scene::draft::pil::ellipse(int(x0), int(y0), int(x1), int(y1), fill, width, [&](int l, int r, int y) {
+        if (r >= l)
+            spans.push_back(SkIRect::MakeLTRB(l, y, r + 1, y + 1));
+    });
+    SkRegion px;
+    px.setRects(spans.data(), int(spans.size()));
+    SkPaint paint;
+    paint.setAntiAlias(false);
+    paint.setBlendMode(blend);
+    paint.setColor(color);
+    c.drawRegion(px, paint);
 }
 
 SkColor skColor(const Rgba &c, double alphaScale = 1.0)
@@ -1275,6 +1753,7 @@ public:
                 da.text = a.text;
                 if (a.effect.contains(QStringLiteral("secondary")))
                     da.secondary = a.effect.value(QStringLiteral("secondary")).toString();
+                da.effect = a.effect; // 69A/B/C carry their measured graphic
                 std::shared_ptr<const scene::draft::DraftEffect> effect = scene::draft::makeDraftEffect(gt, da);
                 if (!effect)
                     continue;
@@ -1338,7 +1817,7 @@ public:
                         continue;
                     art.rect = b;
                     art.mask = cellMask(f, a.text, a.baseline - QPointF(b.left(), b.top()), b.width(), b.height());
-                    art.soft = gaussBlur(art.mask, b.width(), b.height(), sig);
+                    art.soft = gaussBlur(art.mask, b.width(), b.height(), sig, &b, scene.width, scene.height);
                     art.xmax = std::trunc(a.baseline.x() + advanceOf(f, a.text) + fxNum(e, "beam", 1));
                 } else if (art.kind == QLatin1String("focusMix")) {
                     const int cw = int(fxNum(e, "cell", 0)), ch = int(fxNum(e, "cell", 1));
@@ -1382,16 +1861,15 @@ public:
                 const auto place = [&a](TextArt art) {
                     if (a.anchorLeft) { // Stage09 text_layer(): the sprite's top-left corner
                         const QPointF o(a.anchorLeftX + a.spritePad, a.anchorTopY + a.spritePad);
-                        const QPointF d = o - art.ink.topLeft();
-                        art.ink.translate(d);
-                        art.origin += d;
+                        art.origin += o - art.ink.topLeft();
+                        art.ink.moveTopLeft(o); // exactly: the trunc offsets snap from it
                         return art;
                     }
                     if (!a.anchorRight)
                         return art;
                     const QPointF o(a.anchorRightX - 8 - art.ink.width(), a.anchorTopY + 8);
-                    art.ink.moveTopLeft(o);
-                    art.origin = o;
+                    art.origin += o - art.ink.topLeft();
+                    art.ink.moveTopLeft(o); // exactly: the trunc offsets snap from it
                     return art;
                 };
                 texts.insert(a.id, place(pilText(f1, a.text, a.baseline)));
@@ -1765,22 +2243,35 @@ private:
         c.drawImage(bm.asImage(), SkScalar(ink.left()), SkScalar(ink.top()), sampling, nullptr);
     }
 
-    // fx1x (Stage10): each effect as render_stage10.py mixed it, composited into one layer
-    // (colour·(1 − a) + ink·a in order; the light's halo as a warm layer under the text).
+    // fx1x (Stage10): the effects drawn as render_stage10.py drew them, over a black and a white
+    // frame (float32 mixes, uint8 after each composite), and the layer solved from the two as
+    // render.py's Fx1x.draw() does: a = 255 − max(white − black), colour = black·255 / a.
     void paintFx(SkCanvas &c, const SkSamplingOptions &sampling) const
     {
         const Scene &sc = r->scene;
-        struct Px
-        {
-            int x, y;
-            float a, rgb[3];
-        };
-        std::vector<Px> ops;
+        const int W = sc.width, H = sc.height;
+        std::vector<quint8> K(size_t(W) * size_t(H) * 3, 0), Wh(size_t(W) * size_t(H) * 3, 255);
         SkIRect all = SkIRect::MakeEmpty();
-        const auto put = [&](int x, int y, float a, float r0, float g0, float b0) {
-            if (a <= 0.0f || x < 0 || y < 0 || x >= sc.width || y >= sc.height)
+        // roi = clip(roi·(1 − a) + val·a, 0, 255).astype(uint8), in float32
+        const auto over = [&](int x, int y, float a, const float val[3]) {
+            if (a == 0.0f || x < 0 || y < 0 || x >= W || y >= H)
                 return;
-            ops.push_back({x, y, qMin(a, 1.0f), {r0, g0, b0}});
+            for (std::vector<quint8> *buf : {&K, &Wh}) {
+                quint8 *p = buf->data() + (size_t(y) * size_t(W) + size_t(x)) * 3;
+                for (int k = 0; k < 3; ++k)
+                    p[k] = quint8(qBound(0.0f, float(p[k]) * (1.0f - a) + val[k] * a, 255.0f));
+            }
+            all.join(SkIRect::MakeXYWH(x, y, 1, 1));
+        };
+        // roi = clip(roi + boost·light, 0, 255).astype(uint8)
+        const auto plus = [&](int x, int y, const float add[3]) {
+            if (x < 0 || y < 0 || x >= W || y >= H)
+                return;
+            for (std::vector<quint8> *buf : {&K, &Wh}) {
+                quint8 *p = buf->data() + (size_t(y) * size_t(W) + size_t(x)) * 3;
+                for (int k = 0; k < 3; ++k)
+                    p[k] = quint8(qBound(0.0f, float(p[k]) + add[k], 255.0f));
+            }
             all.join(SkIRect::MakeXYWH(x, y, 1, 1));
         };
         for (const Actor &a : sc.actors) {
@@ -1790,6 +2281,7 @@ private:
             const FxArt &art = *it;
             const QJsonObject &e = a.effect;
             const auto col = [](const QJsonValue &v, int k) { return float(v.toArray().at(k).toDouble()); };
+            const float ink[3] = {float(a.color.r), float(a.color.g), float(a.color.b)};
             if (art.kind == QLatin1String("sdfMorph")) {
                 const double enter = fxEase(e, "enter", t), morph = fxEase(e, "morph", t), leave = fxEase(e, "leave", t);
                 const double shape = morph * (1 - leave) + leave * fxNum(e, "leaveShape");
@@ -1802,7 +2294,7 @@ private:
                 double x = fxNum(e, "centerX") - (wsum + tracking * double(adv.size() - 1)) / 2.0;
                 const double rise = fxNum(e, "rise"), lift = fxNum(e, "lift");
                 const double base = fxNum(e, "baselineY") + (rise + (0 - rise) * enter) + (0 + lift * leave);
-                const double op = enter * (1 - fxEase(e, "fade", t));
+                const float op = float(enter * (1 - fxEase(e, "fade", t))), sh = float(shape), sh1 = float(1 - shape);
                 const int cw = int(fxNum(e, "cell", 0)), ch = int(fxNum(e, "cell", 1));
                 const double gx = fxNum(e, "origin", 0), gb = fxNum(e, "origin", 1);
                 for (int i = 0; i < a.text.size() && size_t(i) < adv.size(); ++i) {
@@ -1811,74 +2303,69 @@ private:
                     for (int yy = 0; yy < ch; ++yy)
                         for (int xx = 0; xx < cw; ++xx) {
                             const size_t q = size_t(yy) * size_t(cw) + size_t(xx);
-                            const double s = pair[0][q] * (1 - shape) + pair[1][q] * shape;
-                            put(ox + xx, oy + yy, float(qBound(0.0, (s + 0.8) / 1.6, 1.0) * op), float(a.color.r), float(a.color.g), float(a.color.b));
+                            const float s = pair[0][q] * sh1 + pair[1][q] * sh;
+                            over(ox + xx, oy + yy, qBound(0.0f, (s + 0.8f) / 1.6f, 1.0f) * op, ink);
                         }
                     x += adv[size_t(i)] + tracking;
                 }
             } else if (art.kind == QLatin1String("maskedLight")) {
                 const double reveal = fxEase(e, "reveal", t), b0 = fxNum(e, "beam", 0);
-                const double beam = b0 + (art.xmax - b0) * reveal;
-                const double op = 1 - fxEase(e, "fade", t);
+                const float beam = float(b0 + (art.xmax - b0) * reveal);
+                const float op = float(1 - fxEase(e, "fade", t));
                 const QJsonArray roi = e.value(QStringLiteral("roi")).toArray();
                 SkIRect box = SkIRect::MakeLTRB(roi.at(2).toInt(), roi.at(0).toInt(), roi.at(3).toInt(), roi.at(1).toInt());
                 if (!box.intersect(art.rect))
                     continue;
-                const double add[3] = {col(e.value(QStringLiteral("haloAdd")), 0), col(e.value(QStringLiteral("haloAdd")), 1), col(e.value(QStringLiteral("haloAdd")), 2)};
-                const double top = qMax(add[0], qMax(add[1], add[2]));
-                const QJsonValue lit = e.value(QStringLiteral("lit"));
+                const QJsonValue haloAdd = e.value(QStringLiteral("haloAdd")), lit = e.value(QStringLiteral("lit"));
+                const float spread = float(fxNum(e, "haloSpread")), edge = float(fxNum(e, "edge")), bias = float(fxNum(e, "edgeBias"));
+                const float glowS = float(fxNum(e, "glowSigma")), warm = float(fxNum(e, "warm"));
                 for (int y = box.top(); y < box.bottom(); ++y)
                     for (int x = box.left(); x < box.right(); ++x) {
                         const size_t q = size_t(y - art.rect.top()) * size_t(art.rect.width()) + size_t(x - art.rect.left());
-                        const double L = art.soft[q] * std::exp(-0.5 * std::pow((x - beam) / fxNum(e, "haloSpread"), 2.0));
-                        if (top > 0.0) // additive light, drawn as a warm layer
-                            put(x, y, float(top * L / 255.0), float(255.0 * add[0] / top), float(255.0 * add[1] / top), float(255.0 * add[2] / top));
+                        const float d = (float(x) - beam) / spread;
+                        const float L = art.soft[q] * std::exp(-0.5f * d * d);
+                        const float add[3] = {col(haloAdd, 0) * L, col(haloAdd, 1) * L, col(haloAdd, 2) * L};
+                        plus(x, y, add);
                     }
                 for (int y = box.top(); y < box.bottom(); ++y)
                     for (int x = box.left(); x < box.right(); ++x) {
                         const size_t q = size_t(y - art.rect.top()) * size_t(art.rect.width()) + size_t(x - art.rect.left());
-                        const double v = qBound(0.0, (beam - x) / fxNum(e, "edge") + fxNum(e, "edgeBias"), 1.0);
-                        const double g = std::exp(-0.5 * std::pow((x - beam) / fxNum(e, "glowSigma"), 2.0)) * fxNum(e, "warm");
-                        const float am = float(art.mask[q] * v * op);
-                        put(x, y, am, float(a.color.r + (col(lit, 0) - a.color.r) * g), float(a.color.g + (col(lit, 1) - a.color.g) * g),
-                            float(a.color.b + (col(lit, 2) - a.color.b) * g));
+                        const float v = qBound(0.0f, (beam - float(x)) / edge + bias, 1.0f);
+                        const float dg = (float(x) - beam) / glowS;
+                        const float g = std::exp(-0.5f * dg * dg) * warm;
+                        const float val[3] = {ink[0] + (col(lit, 0) - ink[0]) * g, ink[1] + (col(lit, 1) - ink[1]) * g, ink[2] + (col(lit, 2) - ink[2]) * g};
+                        over(x, y, art.mask[q] * v * op, val);
                     }
             } else if (art.kind == QLatin1String("focusMix")) {
                 const double enter = fxEase(e, "enter", t), move = fxEase(e, "move", t), resolve = fxEase(e, "resolve", t);
                 const double outfade = 1 - fxEase(e, "fade", t);
                 const double fc = e.value(QStringLiteral("order")).toInt() == 0 ? (1 - move) * (1 - resolve) + resolve : move * (1 - resolve) + resolve;
-                const double factor = 0.57 + 0.43 * fc;
                 const QJsonValue soft = e.value(QStringLiteral("soft"));
-                const float rgb[3] = {static_cast<float>(std::trunc(col(soft, 0) + (a.color.r - col(soft, 0)) * fc)), static_cast<float>(std::trunc(col(soft, 1) + (a.color.g - col(soft, 1)) * fc)),
-                                      static_cast<float>(std::trunc(col(soft, 2) + (a.color.b - col(soft, 2)) * fc))};
+                const float rgb[3] = {float(std::trunc(col(soft, 0) + (a.color.r - col(soft, 0)) * fc)), float(std::trunc(col(soft, 1) + (a.color.g - col(soft, 1)) * fc)),
+                                      float(std::trunc(col(soft, 2) + (a.color.b - col(soft, 2)) * fc))};
+                // al = (blur·(1 − fc) + raw·fc)·enter·outfade, then ·(0.57 + 0.43 fc), all float32
+                const float f = float(fc), f1 = float(1 - fc), en = float(enter), of = float(outfade), factor = float(0.57 + 0.43 * fc);
                 for (int y = 0; y < art.rect.height(); ++y)
                     for (int x = 0; x < art.rect.width(); ++x) {
                         const size_t q = size_t(y) * size_t(art.rect.width()) + size_t(x);
-                        const double al = (art.soft[q] * (1 - fc) + art.mask[q] * fc) * enter * outfade * factor;
-                        put(art.rect.left() + x, art.rect.top() + y, float(al), rgb[0], rgb[1], rgb[2]);
+                        const float al = (art.soft[q] * f1 + art.mask[q] * f) * en * of;
+                        over(art.rect.left() + x, art.rect.top() + y, al * factor, rgb);
                     }
             }
         }
-        if (ops.empty())
+        if (all.isEmpty())
             return;
         const int w = all.width(), h = all.height();
-        std::vector<float> accA(size_t(w) * size_t(h), 0.0f), accC(size_t(w) * size_t(h) * 3, 0.0f);
-        for (const Px &p : ops) {
-            const size_t i = size_t(p.y - all.top()) * size_t(w) + size_t(p.x - all.left());
-            for (int k = 0; k < 3; ++k)
-                accC[i * 3 + k] = accC[i * 3 + k] * (1.0f - p.a) + p.rgb[k] * p.a;
-            accA[i] = accA[i] * (1.0f - p.a) + p.a;
-        }
         SkBitmap bm;
         bm.allocPixels(SkImageInfo::Make(w, h, kRGBA_8888_SkColorType, kUnpremul_SkAlphaType));
         for (int y = 0; y < h; ++y) {
             auto *row = static_cast<quint8 *>(bm.getAddr(0, y));
             for (int x = 0; x < w; ++x) {
-                const size_t i = size_t(y) * size_t(w) + size_t(x);
-                const float a = accA[i];
+                const size_t i = (size_t(all.top() + y) * size_t(W) + size_t(all.left() + x)) * 3;
+                const int a = qBound(0, 255 - qMax(int(Wh[i]) - int(K[i]), qMax(int(Wh[i + 1]) - int(K[i + 1]), int(Wh[i + 2]) - int(K[i + 2]))), 255);
                 for (int k = 0; k < 3; ++k)
-                    row[x * 4 + k] = a > 0.0f ? quint8(qBound(0.0f, accC[i * 3 + k] / qMax(a, 1e-6f), 255.0f)) : 0;
-                row[x * 4 + 3] = quint8(qBound(0.0f, a * 255.0f, 255.0f));
+                    row[x * 4 + k] = a > 0 ? quint8(qMin(255, int(K[i + size_t(k)]) * 255 / a)) : 0;
+                row[x * 4 + 3] = quint8(a);
             }
         }
         bm.setImmutable();
@@ -2069,6 +2556,8 @@ private:
         return false;
     }
 
+    mutable SkBlendMode paneBlend_ = SkBlendMode::kSrcOver; // kSrc while drawing a pane group's shapes
+
     void drawPilActors(SkCanvas &c, double t, bool base) const
     {
         const Scene &sc = r->scene;
@@ -2082,10 +2571,13 @@ private:
             if ((group && !a.pane) || !pilVisible(a, t))
                 continue;
             if (group) {
+                // One ImageDraw on the pane: each shape replaces the pixels under it.
                 c.saveLayer(nullptr, nullptr);
+                paneBlend_ = SkBlendMode::kSrc;
                 for (const Actor &k : sc.actors)
                     if (k.parent == a.id && pilVisible(k, t))
                         drawPilShape(c, k, scene::drawChannels(sc, k, t, nullptr));
+                paneBlend_ = SkBlendMode::kSrcOver;
                 c.restore();
                 continue;
             }
@@ -2154,31 +2646,37 @@ private:
         if (!a.reveal.isEmpty() && sc.revealCrop) {
             // Stage07 put(): the sprite cropped to max(1, int(w·v)) px from its left edge.
             const double v = qBound(0.0, ch.wipe, 1.0);
-            const double x = roundHalfEven(ch.dx), y = roundHalfEven(ch.dy);
-            const double L = art.ink.left() - 8 + x, w = art.ink.width() + 16;
+            // the sprite's top-left at round(box − pad + offset); the ink sits at a whole-pixel offset in it
+            const double pad = std::trunc(a.spritePad);
+            const double L = roundHalfEven(art.ink.left() - pad + ch.dx), T = roundHalfEven(art.ink.top() - pad + ch.dy);
+            const double w = art.ink.width() + 2 * pad;
             c.save();
             if (v < sc.fullReveal)
                 c.clipRect(SkRect::MakeLTRB(SkScalar(L), -1e6f, SkScalar(L + qMax(1.0, std::trunc(w * v))), 1e6f));
             SkPaint paint;
             paint.setColor(skColor(a.color, op));
-            c.drawImage(art.image, SkScalar(art.origin.x() + x), SkScalar(art.origin.y() + y), SkSamplingOptions(), &paint);
+            c.drawImage(art.image, SkScalar(L + pad + std::round(art.origin.x() - art.ink.left())), SkScalar(T + pad + std::round(art.origin.y() - art.ink.top())),
+                        SkSamplingOptions(), &paint);
             c.restore();
             return;
         }
-        const double x = a.truncOffsets ? std::trunc(ch.dx) : roundHalfEven(ch.dx);
-        const double y = a.truncOffsets ? std::trunc(ch.dy) : roundHalfEven(ch.dy);
+        // the sprite's top-left: round(box − pad + offset), or int(box − pad + int(offset)) (offsetSnap trunc)
+        const double pad = std::trunc(a.spritePad);
+        const double sx = a.snapTrunc ? std::trunc(art.ink.left() - pad + std::trunc(ch.dx)) : roundHalfEven(art.ink.left() - pad + ch.dx);
+        const double sy = a.snapTrunc ? std::trunc(art.ink.top() - pad + std::trunc(ch.dy)) : roundHalfEven(art.ink.top() - pad + ch.dy);
+        const double ix = sx + pad + std::round(art.origin.x() - art.ink.left()), iy = sy + pad + std::round(art.origin.y() - art.ink.top());
         c.save();
         if (a.hasClipRect) // Stage09 C: the sprite cropped to a canvas rect (right/bottom exclusive)
             c.clipRect(SkRect::MakeLTRB(SkScalar(a.clipRect[0]), SkScalar(a.clipRect[1]), SkScalar(a.clipRect[2]), SkScalar(a.clipRect[3])));
         if (!a.reveal.isEmpty()) {
-            // The scripts revealed the whole sprite (ink plus 8 px of padding) from one side.
+            // The scripts revealed the whole sprite (box plus its padding) from one side.
             const double v = qBound(0.0, ch.wipe, 1.0);
             if (v == 0.0) {
                 c.restore();
                 return;
             }
-            const double L = art.ink.left() - 8 + x, T = art.ink.top() - 8 + y;
-            const double w = art.ink.width() + 16, h = art.ink.height() + 16;
+            const double L = sx, T = sy;
+            const double w = art.ink.width() + 2 * pad, h = art.ink.height() + 2 * pad;
             if (a.reveal == QLatin1String("x"))
                 c.clipRect(SkRect::MakeLTRB(SkScalar(L), SkScalar(T), SkScalar(L + qMax(0.0, roundHalfEven(w * v))), SkScalar(T + h + 1)));
             else
@@ -2186,7 +2684,7 @@ private:
         }
         SkPaint paint;
         paint.setColor(skColor(a.color, op));
-        c.drawImage(art.image, SkScalar(art.origin.x() + x), SkScalar(art.origin.y() + y), SkSamplingOptions(), &paint);
+        c.drawImage(art.image, SkScalar(ix), SkScalar(iy), SkSamplingOptions(), &paint);
         c.restore();
     }
 
@@ -2221,6 +2719,7 @@ private:
             }
             SkPaint paint;
             paint.setAntiAlias(false);
+            paint.setBlendMode(paneBlend_);
             const SkRect rr = SkRect::MakeLTRB(SkScalar(x0), SkScalar(y0), SkScalar(x1 + 1), SkScalar(y1 + 1));
             if (!a.hasFill && a.hasStroke && tp == QLatin1String("rect")) { // outline only
                 paint.setStyle(SkPaint::kStroke_Style);
@@ -2261,7 +2760,7 @@ private:
                 ay = top + (L * p) * (1.0 - v) / 2.0;
                 by = top + (L * p) * (1.0 + v) / 2.0;
             }
-            pilLine(c, ax, ay, bx, by, a.width, skColor(a.color, ch.opacity));
+            pilLine(c, ax, ay, bx, by, a.width, skColor(a.color, ch.opacity), paneBlend_);
         } else if (tp == QLatin1String("route")) {
             const double p = qBound(0.0, ch.progress, 1.0);
             const int n = int(a.points.size()) - 1;
@@ -2272,45 +2771,28 @@ private:
                 if (i == n - 1 || p <= start + wgt) {
                     const double q = (p - start) / wgt;
                     pilLine(c, q0.x(), q0.y(), q0.x() + (q1.x() - q0.x()) * q, q0.y() + (q1.y() - q0.y()) * q, a.width,
-                            skColor(a.color, ch.opacity));
+                            skColor(a.color, ch.opacity), paneBlend_);
                     break;
                 }
-                pilLine(c, q0.x(), q0.y(), q1.x(), q1.y(), a.width, skColor(a.color, ch.opacity));
+                pilLine(c, q0.x(), q0.y(), q1.x(), q1.y(), a.width, skColor(a.color, ch.opacity), paneBlend_);
                 start += wgt;
             }
-        } else if (tp == QLatin1String("pin")) {
+        } else if (tp == QLatin1String("pin")) { // Stage06 Location: ring, dot and stem, one scaled motif
             const double rad = roundHalfEven(a.circleRadius * ch.scale);
-            const double cx = a.center.x(), cy = a.center.y();
-            SkPaint paint;
-            paint.setAntiAlias(false);
-            const SkRect ring = SkRect::MakeLTRB(SkScalar(cx - rad), SkScalar(cy - rad), SkScalar(cx + rad + 1), SkScalar(cy + rad + 1));
-            SkRRect outer = SkRRect::MakeOval(ring), inner;
-            outer.inset(SkScalar(a.stroke), SkScalar(a.stroke), &inner);
-            paint.setColor(skColor(a.ringColor, ch.opacity));
-            c.drawDRRect(outer, inner, paint);
-            paint.setColor(skColor(a.dotColor, ch.opacity));
-            c.drawOval(SkRect::MakeLTRB(SkScalar(cx - a.pinDot), SkScalar(cy - a.pinDot), SkScalar(cx + a.pinDot + 1), SkScalar(cy + a.pinDot + 1)), paint);
-            pilLine(c, cx, cy + rad, cx, cy + rad + roundHalfEven(a.pinStem * ch.scale), a.stroke, skColor(a.stemColor, ch.opacity));
+            const double cx = a.center.x(), cy = a.center.y(), dr = a.pinDot;
+            pilEllipse(c, cx - rad, cy - rad, cx + rad, cy + rad, false, int(a.stroke), skColor(a.ringColor, ch.opacity), paneBlend_);
+            pilEllipse(c, cx - dr, cy - dr, cx + dr, cy + dr, true, 1, skColor(a.dotColor, ch.opacity), paneBlend_);
+            pilLine(c, cx, cy + rad, cx, cy + rad + roundHalfEven(a.pinStem * ch.scale), a.stroke, skColor(a.stemColor, ch.opacity), paneBlend_);
         } else if (tp == QLatin1String("ellipse") || tp == QLatin1String("ring")) {
-            SkRect bb;
+            double x0 = a.box[0], y0 = a.box[1], x1 = a.box[2], y1 = a.box[3];
             if (a.hasCenter) {
                 const double rad = roundHalfEven(a.circleRadius * ch.scale);
-                bb = SkRect::MakeLTRB(SkScalar(a.center.x() - rad), SkScalar(a.center.y() - rad),
-                                      SkScalar(a.center.x() + rad + 1), SkScalar(a.center.y() + rad + 1));
-            } else {
-                bb = SkRect::MakeLTRB(SkScalar(a.box[0]), SkScalar(a.box[1]), SkScalar(a.box[2] + 1), SkScalar(a.box[3] + 1));
+                x0 = a.center.x() - rad, y0 = a.center.y() - rad, x1 = a.center.x() + rad, y1 = a.center.y() + rad;
             }
-            SkPaint paint;
-            paint.setAntiAlias(false);
-            if (tp == QLatin1String("ring")) {
-                SkRRect outer = SkRRect::MakeOval(bb), inner;
-                outer.inset(SkScalar(a.stroke), SkScalar(a.stroke), &inner);
-                paint.setColor(skColor(a.color, ch.opacity));
-                c.drawDRRect(outer, inner, paint);
-            } else {
-                paint.setColor(skColor(a.fill, ch.opacity));
-                c.drawOval(bb, paint);
-            }
+            if (tp == QLatin1String("ring"))
+                pilEllipse(c, x0, y0, x1, y1, false, int(a.stroke), skColor(a.color, ch.opacity), paneBlend_);
+            else
+                pilEllipse(c, x0, y0, x1, y1, true, 1, skColor(a.fill, ch.opacity), paneBlend_);
         }
     }
 

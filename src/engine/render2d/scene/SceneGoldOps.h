@@ -12,6 +12,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstddef>
 #include <cstdint>
 #include <vector>
 
@@ -541,6 +542,402 @@ inline void strokeAA(MF &m, double x0, double y0, double x1, double y1)
             const double d = std::hypot(x - (x0 + u * dx), y - (y0 + u * dy));
             m.at(x, y) = std::max(m.at(x, y), float(clamp01(2.2 - d)));
         }
+}
+
+// ---- cv2.polylines(img, [pts], False, 255, thickness, cv2.LINE_AA) on a uint8 mask -----------------
+// OpenCV's drawing.cpp (PolyLine → ThickLine → FillConvexPoly + LineAA, round caps as EllipseEx
+// polygons), for one channel and an integer polyline. Every segment's quad and cap blends over what
+// the earlier segments drew, so a contour's pixels build up the way cv2's did.
+namespace cv2aa {
+inline constexpr int XY_SHIFT = 16;
+inline constexpr std::int64_t XY_ONE = std::int64_t(1) << XY_SHIFT;
+struct P
+{
+    std::int64_t x = 0, y = 0;
+};
+inline int cvRound(double v) { return int(std::nearbyint(v)); } // half to even, as cvRound under the default FP mode
+
+inline bool clipLine(std::int64_t width, std::int64_t height, P &pt1, P &pt2)
+{
+    const std::int64_t right = width - 1, bottom = height - 1;
+    if (width <= 0 || height <= 0)
+        return false;
+    std::int64_t &x1 = pt1.x, &y1 = pt1.y, &x2 = pt2.x, &y2 = pt2.y;
+    int c1 = (x1 < 0) + (x1 > right) * 2 + (y1 < 0) * 4 + (y1 > bottom) * 8;
+    int c2 = (x2 < 0) + (x2 > right) * 2 + (y2 < 0) * 4 + (y2 > bottom) * 8;
+    if ((c1 & c2) == 0 && (c1 | c2) != 0) {
+        std::int64_t a;
+        if (c1 & 12) {
+            a = c1 < 8 ? 0 : bottom;
+            x1 += std::int64_t(double(a - y1) * double(x2 - x1) / double(y2 - y1));
+            y1 = a;
+            c1 = (x1 < 0) + (x1 > right) * 2;
+        }
+        if (c2 & 12) {
+            a = c2 < 8 ? 0 : bottom;
+            x2 += std::int64_t(double(a - y2) * double(x2 - x1) / double(y2 - y1));
+            y2 = a;
+            c2 = (x2 < 0) + (x2 > right) * 2;
+        }
+        if ((c1 & c2) == 0 && (c1 | c2) != 0) {
+            if (c1) {
+                a = c1 == 1 ? 0 : right;
+                y1 += std::int64_t(double(a - x1) * double(y2 - y1) / double(x2 - x1));
+                x1 = a;
+                c1 = 0;
+            }
+            if (c2) {
+                a = c2 == 1 ? 0 : right;
+                y2 += std::int64_t(double(a - x2) * double(y2 - y1) / double(x2 - x1));
+                x2 = a;
+                c2 = 0;
+            }
+        }
+    }
+    return (c1 | c2) == 0;
+}
+
+inline void lineAA(M8 &img, P pt1, P pt2, int cb)
+{
+    static const std::uint8_t SlopeCorrTable[] = {181, 181, 181, 182, 182, 183, 184, 185, 187, 188, 190, 192, 194, 196, 198, 201,
+                                                  203, 206, 209, 211, 214, 218, 221, 224, 227, 231, 235, 238, 242, 246, 250, 254};
+    static const int FilterTable[] = {168, 177, 185, 194, 202, 210, 218, 224, 231, 236, 241, 246, 249, 252, 254, 254,
+                                      254, 254, 252, 249, 246, 241, 236, 231, 224, 218, 210, 202, 194, 185, 177, 168,
+                                      158, 149, 140, 131, 122, 114, 105, 97,  89,  82,  75,  68,  62,  56,  50,  45,
+                                      40,  36,  32,  28,  25,  22,  19,  16,  14,  12,  11,  9,   8,   7,   5,   5};
+    const std::int64_t W = img.w, H = img.h;
+    if (!clipLine(W << XY_SHIFT, H << XY_SHIFT, pt1, pt2))
+        return;
+    std::int64_t dx = pt2.x - pt1.x, dy = pt2.y - pt1.y;
+    std::int64_t j = dx < 0 ? -1 : 0, i = dy < 0 ? -1 : 0;
+    const std::int64_t ax = (dx ^ j) - j, ay = (dy ^ i) - i;
+    std::int64_t x_step, y_step;
+    int ecount, scount = 0, slope;
+    const auto swapIf = [](P &a, P &b, std::int64_t m) {
+        a.x ^= b.x & m, b.x ^= a.x & m, a.x ^= b.x & m;
+        a.y ^= b.y & m, b.y ^= a.y & m, a.y ^= b.y & m;
+    };
+    if (ax > ay) {
+        dy = (dy ^ j) - j;
+        swapIf(pt1, pt2, j);
+        x_step = XY_ONE;
+        y_step = std::int64_t(std::uint64_t(dy) << XY_SHIFT) / (ax | 1);
+        pt2.x += XY_ONE;
+        ecount = int((pt2.x >> XY_SHIFT) - (pt1.x >> XY_SHIFT));
+        j = -(pt1.x & (XY_ONE - 1));
+        pt1.y += ((y_step * j) >> XY_SHIFT) + (XY_ONE >> 1);
+        slope = int((y_step >> (XY_SHIFT - 5)) & 0x3f);
+        slope ^= (y_step < 0 ? 0x3f : 0);
+        i = (pt1.x >> (XY_SHIFT - 7)) & 0x78;
+        j = (pt2.x >> (XY_SHIFT - 7)) & 0x78;
+    } else {
+        dx = (dx ^ i) - i;
+        swapIf(pt1, pt2, i);
+        x_step = std::int64_t(std::uint64_t(dx) << XY_SHIFT) / (ay | 1);
+        y_step = XY_ONE;
+        pt2.y += XY_ONE;
+        ecount = int((pt2.y >> XY_SHIFT) - (pt1.y >> XY_SHIFT));
+        j = -(pt1.y & (XY_ONE - 1));
+        pt1.x += ((x_step * j) >> XY_SHIFT) + (XY_ONE >> 1);
+        slope = int((x_step >> (XY_SHIFT - 5)) & 0x3f);
+        slope ^= (x_step < 0 ? 0x3f : 0);
+        i = (pt1.y >> (XY_SHIFT - 7)) & 0x78;
+        j = (pt2.y >> (XY_SHIFT - 7)) & 0x78;
+    }
+    slope = (slope & 0x20) ? 0x100 : SlopeCorrTable[slope];
+    int ep_table[9];
+    {
+        const int t0 = slope << 7, t1 = ((0x78 - int(i)) | 4) * slope, t2 = (int(j) | 4) * slope;
+        ep_table[0] = 0;
+        ep_table[8] = slope;
+        ep_table[1] = ep_table[3] = (((int((j - i) & 0x78) | 4) * slope) >> 8) & 0x1ff;
+        ep_table[2] = (t1 >> 8) & 0x1ff;
+        ep_table[4] = (((int((j - i) + 0x80) | 4) * slope) >> 8) & 0x1ff;
+        ep_table[5] = ((t1 + t0) >> 8) & 0x1ff;
+        ep_table[6] = (t2 >> 8) & 0x1ff;
+        ep_table[7] = ((t2 + t0) >> 8) & 0x1ff;
+    }
+    const auto put = [&](int x, int y, int a) {
+        std::uint8_t &t = img.at(x, y);
+        int c = t;
+        c += ((cb - c) * a + 127) >> 8;
+        c += ((cb - c) * a + 127) >> 8;
+        t = std::uint8_t(c);
+    };
+    if (ax > ay) {
+        for (int x = int(pt1.x >> XY_SHIFT); ecount >= 0; x++, pt1.y += y_step, scount++, ecount--) {
+            if (unsigned(x) >= unsigned(W))
+                continue;
+            const int y = int((pt1.y >> XY_SHIFT) - 1);
+            const int ep_corr = ep_table[(((scount >= 2) + 1) & (scount | 2)) * 3 + (((ecount >= 2) + 1) & (ecount | 2))];
+            const int dist = int((pt1.y >> (XY_SHIFT - 5)) & 31);
+            if (unsigned(y) < unsigned(H))
+                put(x, y, (ep_corr * FilterTable[dist + 32] >> 8) & 0xff);
+            if (unsigned(y + 1) < unsigned(H))
+                put(x, y + 1, (ep_corr * FilterTable[dist] >> 8) & 0xff);
+            if (unsigned(y + 2) < unsigned(H))
+                put(x, y + 2, (ep_corr * FilterTable[63 - dist] >> 8) & 0xff);
+        }
+    } else {
+        for (int y = int(pt1.y >> XY_SHIFT); ecount >= 0; y++, pt1.x += x_step, scount++, ecount--) {
+            if (unsigned(y) >= unsigned(H))
+                continue;
+            const int x = int((pt1.x >> XY_SHIFT) - 1);
+            const int ep_corr = ep_table[(((scount >= 2) + 1) & (scount | 2)) * 3 + (((ecount >= 2) + 1) & (ecount | 2))];
+            const int dist = int((pt1.x >> (XY_SHIFT - 5)) & 31);
+            if (unsigned(x) < unsigned(W))
+                put(x, y, (ep_corr * FilterTable[dist + 32] >> 8) & 0xff);
+            if (unsigned(x + 1) < unsigned(W))
+                put(x + 1, y, (ep_corr * FilterTable[dist] >> 8) & 0xff);
+            if (unsigned(x + 2) < unsigned(W))
+                put(x + 2, y, (ep_corr * FilterTable[63 - dist] >> 8) & 0xff);
+        }
+    }
+}
+
+// FillConvexPoly(…, LINE_AA, shift = XY_SHIFT): the edges anti-aliased, the inside filled solid.
+inline void fillConvexPolyAA(M8 &img, const P *v, int npts, int color)
+{
+    struct Edge
+    {
+        int idx, di;
+        std::int64_t x, dx;
+        int ye;
+    } edge[2];
+    const int shift = XY_SHIFT;
+    const std::int64_t delta = std::int64_t(1) << shift >> 1, delta1 = XY_ONE - 1, delta2 = 0;
+    int imin = 0, edges = npts;
+    std::int64_t xmin = v[0].x, xmax = v[0].x, ymin = v[0].y, ymax = v[0].y;
+    P p0 = v[npts - 1];
+    for (int i = 0; i < npts; i++) {
+        const P p = v[i];
+        if (p.y < ymin) {
+            ymin = p.y;
+            imin = i;
+        }
+        ymax = std::max(ymax, p.y);
+        xmax = std::max(xmax, p.x);
+        xmin = std::min(xmin, p.x);
+        lineAA(img, p0, p, color);
+        p0 = p;
+    }
+    xmin = (xmin + delta) >> shift;
+    xmax = (xmax + delta) >> shift;
+    ymin = (ymin + delta) >> shift;
+    ymax = (ymax + delta) >> shift;
+    if (npts < 3 || int(xmax) < 0 || int(ymax) < 0 || int(xmin) >= img.w || int(ymin) >= img.h)
+        return;
+    ymax = std::min<std::int64_t>(ymax, img.h - 1);
+    edge[0].idx = edge[1].idx = imin;
+    int y = int(ymin);
+    edge[0].ye = edge[1].ye = y;
+    edge[0].di = 1;
+    edge[1].di = npts - 1;
+    edge[0].x = edge[1].x = -XY_ONE;
+    edge[0].dx = edge[1].dx = 0;
+    do {
+        if (y < int(ymax) || y == int(ymin)) {
+            for (int i = 0; i < 2; i++) {
+                if (y >= edge[i].ye) {
+                    int idx0 = edge[i].idx, di = edge[i].di;
+                    int idx = idx0 + di;
+                    if (idx >= npts)
+                        idx -= npts;
+                    for (; edges-- > 0;) {
+                        const int ty = int((v[idx].y + delta) >> shift);
+                        if (ty > y) {
+                            const std::int64_t xs = v[idx0].x, xe = v[idx].x;
+                            edge[i].ye = ty;
+                            edge[i].dx = ((xe - xs) * 2 + (std::int64_t(ty) - y)) / (2 * (std::int64_t(ty) - y));
+                            edge[i].x = xs;
+                            edge[i].idx = idx;
+                            break;
+                        }
+                        idx0 = idx;
+                        idx += di;
+                        if (idx >= npts)
+                            idx -= npts;
+                    }
+                }
+            }
+        }
+        if (edges < 0)
+            break;
+        if (y >= 0) {
+            int left = 0, right = 1;
+            if (edge[0].x > edge[1].x)
+                left = 1, right = 0;
+            int xx1 = int((edge[left].x + delta1) >> XY_SHIFT), xx2 = int((edge[right].x + delta2) >> XY_SHIFT);
+            if (xx2 >= 0 && xx1 < img.w) {
+                xx1 = std::max(xx1, 0);
+                xx2 = std::min(xx2, img.w - 1);
+                for (int x = xx1; x <= xx2; ++x)
+                    img.at(x, y) = std::uint8_t(color);
+            }
+        }
+        edge[0].x += edge[0].dx;
+        edge[1].x += edge[1].dx;
+    } while (++y <= int(ymax));
+}
+
+// EllipseEx(img, center, (r, r), 0, 0, 360, color, -1, LINE_AA): the filled cap.
+inline void capAA(M8 &img, P c, std::int64_t r, int color)
+{
+    int delta = int((r + (XY_ONE >> 1)) >> XY_SHIFT);
+    delta = delta < 3 ? 90 : delta < 10 ? 30 : delta < 15 ? 18 : 5;
+    std::vector<P> v;
+    P prev{std::int64_t(0xFFFFFFFFFFFFFFFFull), std::int64_t(0xFFFFFFFFFFFFFFFFull)};
+    for (int a = 0; a < 360 + delta; a += delta) {
+        const int ang = std::min(a, 360);
+        // ellipse2Poly's SinTable at whole degrees (single precision)
+        const double s = double(float(std::sin(double(ang) * 3.14159265358979323846 / 180.0))), co = double(float(std::cos(double(ang) * 3.14159265358979323846 / 180.0)));
+        const double fx = double(c.x) + double(r) * co, fy = double(c.y) + double(r) * s;
+        P pt;
+        pt.x = std::int64_t(cvRound(fx / double(XY_ONE))) << XY_SHIFT;
+        pt.y = std::int64_t(cvRound(fy / double(XY_ONE))) << XY_SHIFT;
+        pt.x += cvRound(fx - double(pt.x));
+        pt.y += cvRound(fy - double(pt.y));
+        if (pt.x != prev.x || pt.y != prev.y) {
+            v.push_back(pt);
+            prev = pt;
+        }
+    }
+    if (v.size() <= 1)
+        v.assign(2, c);
+    fillConvexPolyAA(img, v.data(), int(v.size()), color);
+}
+
+inline void thickLineAA(M8 &img, P p0, P p1, int color, int thickness, int flags)
+{
+    p0.x <<= XY_SHIFT, p0.y <<= XY_SHIFT, p1.x <<= XY_SHIFT, p1.y <<= XY_SHIFT;
+    if (thickness <= 1) {
+        lineAA(img, p0, p1, color);
+        return;
+    }
+    const double dx = double(p0.x - p1.x) / double(XY_ONE), dy = double(p1.y - p0.y) / double(XY_ONE);
+    double r = dx * dx + dy * dy;
+    const int odd = thickness & 1;
+    const std::int64_t th = std::int64_t(thickness) << (XY_SHIFT - 1);
+    if (std::fabs(r) > 2.220446049250313e-16) {
+        r = (double(th) + odd * double(XY_ONE) * 0.5) / std::sqrt(r);
+        const std::int64_t dpx = cvRound(dy * r), dpy = cvRound(dx * r);
+        const P pt[4] = {{p0.x + dpx, p0.y + dpy}, {p0.x - dpx, p0.y - dpy}, {p1.x - dpx, p1.y - dpy}, {p1.x + dpx, p1.y + dpy}};
+        fillConvexPolyAA(img, pt, 4, color);
+    }
+    for (int i = 0; i < 2; i++) {
+        if (flags & (i + 1))
+            capAA(img, p0, th, color);
+        p0 = p1;
+    }
+}
+} // namespace cv2aa
+
+// cv2.polylines(img, [pts[:count]], False, color, thickness, cv2.LINE_AA), all points inside img.
+template <typename Pt>
+void polylineAA(M8 &img, const std::vector<Pt> &pts, size_t count, int color, int thickness)
+{
+    count = std::min(count, pts.size());
+    if (!count)
+        return;
+    int flags = 3;
+    cv2aa::P p0{pts[0].first, pts[0].second};
+    for (size_t i = 1; i < count; ++i) {
+        const cv2aa::P p{pts[i].first, pts[i].second};
+        cv2aa::thickLineAA(img, p0, p, color, thickness, flags);
+        p0 = p;
+        flags = 2;
+    }
+}
+
+// ---- cv2.findContours(mask, RETR_LIST, CHAIN_APPROX_NONE) and cv2.arcLength(c, True) -------------
+// OpenCV's Suzuki border following (contours_new.cpp, the "simple" mode): the image padded by one
+// zero pixel, scanned row by row; an outer border starts at a 0→1 step, a hole border at a 1→0
+// step whose left pixel is not yet a right border. Each border's every pixel is listed (direct
+// mode), and the list comes out newest border first, as the contour tree returns RETR_LIST.
+using Contour = std::vector<std::pair<int, int>>;
+inline std::vector<Contour> findContoursList(const Img<std::uint8_t> &bin)
+{
+    const int W = bin.w + 2, H = bin.h + 2;
+    std::vector<std::int8_t> im(size_t(W) * size_t(H), 0);
+    for (int y = 0; y < bin.h; ++y)
+        for (int x = 0; x < bin.w; ++x)
+            im[size_t(y + 1) * size_t(W) + size_t(x + 1)] = bin.at(x, y) ? 1 : 0;
+    static const int dx8[8] = {1, 1, 0, -1, -1, -1, 0, 1}, dy8[8] = {0, -1, -1, -1, 0, 1, 1, 1};
+    const auto delta = [&](int s) { return dx8[s % 8] + dy8[s % 8] * W; };
+    constexpr std::int8_t RIGHT = std::int8_t(0x82), NEWF = 2;
+    std::vector<Contour> found;
+    const auto fetch = [&](int sx, int sy, bool hole) {
+        Contour c;
+        int px = sx - 1, py = sy - 1; // origin + offset(-1, -1)
+        const std::ptrdiff_t i0 = std::ptrdiff_t(sy) * W + sx;
+        std::ptrdiff_t i1 = 0, i3, i4 = 0;
+        int s_end = hole ? 0 : 4, s = s_end;
+        do {
+            s = (s - 1) & 7;
+            i1 = i0 + delta(s);
+        } while (!im[size_t(i1)] && s != s_end);
+        if (s == s_end) {
+            im[size_t(i0)] = RIGHT;
+            c.push_back({px, py});
+        } else {
+            i3 = i0;
+            for (;;) {
+                s_end = s;
+                s = std::min(s, 15);
+                while (s < 15) {
+                    ++s;
+                    i4 = i3 + delta(s);
+                    if (im[size_t(i4)])
+                        break;
+                }
+                s &= 7;
+                if (unsigned(s - 1) < unsigned(s_end))
+                    im[size_t(i3)] = RIGHT;
+                else if (im[size_t(i3)] == 1)
+                    im[size_t(i3)] = NEWF;
+                c.push_back({px, py});
+                px += dx8[s], py += dy8[s];
+                if (i4 == i0 && i3 == i1)
+                    break;
+                i3 = i4;
+                s = (s + 4) & 7;
+            }
+        }
+        found.push_back(std::move(c));
+    };
+    for (int y = 1; y < H - 1; ++y) {
+        int prev = 0;
+        for (int x = 1; x < W - 1; ++x) {
+            const int p = im[size_t(y) * size_t(W) + size_t(x)];
+            if (p == prev)
+                continue;
+            if (prev == 0 && p == 1)
+                fetch(x, y, false);
+            else if (p == 0 && prev >= 1)
+                fetch(x - 1, y, true);
+            else {
+                prev = p;
+                continue;
+            }
+            // the scan goes on from x + 1, reading its left neighbour again
+            prev = im[size_t(y) * size_t(W) + size_t(x)];
+        }
+    }
+    std::reverse(found.begin(), found.end());
+    return found;
+}
+inline double arcLengthClosed(const Contour &c)
+{
+    if (c.size() <= 1)
+        return 0.0;
+    double perimeter = 0.0;
+    std::pair<int, int> prev = c.back();
+    for (const auto &p : c) {
+        const float dx = float(p.first - prev.first), dy = float(p.second - prev.second);
+        perimeter += double(std::sqrt(dx * dx + dy * dy));
+        prev = p;
+    }
+    return perimeter;
 }
 
 // ---- composites into the frame ------------------------------------------------------------------

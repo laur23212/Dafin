@@ -17,6 +17,7 @@
 #include <array>
 #include <cmath>
 #include <cstdint>
+#include <cstdlib>
 #include <utility>
 #include <vector>
 
@@ -279,24 +280,8 @@ inline std::vector<std::pair<double, double>> snap3(const std::vector<std::pair<
     return p;
 }
 
-// line_layer(points, width, colour): the line as a tile with its origin.
-inline Layer lineLayer(const std::vector<std::pair<double, double>> &pts, double width, Rgb col)
-{
-    Layer out;
-    if (pts.size() < 2)
-        return out;
-    const auto p = snap3(pts);
-    const double hw = std::nearbyint(width * 3) / 6.0;
-    double l = 1e9, t = 1e9, r = -1e9, b = -1e9;
-    for (const auto &q : p)
-        l = std::min(l, q.first), t = std::min(t, q.second), r = std::max(r, q.first), b = std::max(b, q.second);
-    out.x = int(std::floor(l - hw - 2)), out.y = int(std::floor(t - hw - 2));
-    Coverage c(out.x, out.y, int(std::ceil(r + hw + 2)) - out.x, int(std::ceil(b + hw + 2)) - out.y);
-    c.polyline(p, hw);
-    out.im = Rgba(c.c.w, c.c.h);
-    c.paintOver(out.im, out.x, out.y, col);
-    return out;
-}
+// line_layer(points, width, colour): drawn as the scripts draw it (Draw3x, below).
+inline Layer lineLayer(const std::vector<std::pair<double, double>> &pts, double width, Rgb col);
 
 inline void paste(Rgba &dst, const Layer &l, double a = 1.0) { paste(dst, l.im, l.x, l.y, a); }
 
@@ -589,6 +574,405 @@ inline void polygonFill(gold::M8 &m, const std::vector<std::pair<double, double>
             for (int x = std::max(0, int(std::ceil(xs[i] - 1e-9))); x <= std::min(m.w - 1, int(std::floor(xs[i + 1] + 1e-9))); ++x)
                 m.at(x, y) = std::uint8_t(value);
     }
+}
+
+
+// ---- The scripts' 3× drawings: ImageDraw at 3 × 3 pixels a pixel, then resize(LANCZOS) ----------
+// Pillow's Resample.c (8 bpc, 22-bit fixed-point weights, premultiplied RGBa) for a factor-3
+// reduction of a full 5760 × 3240 drawing, evaluated only over the frame pixels a drawing touches.
+namespace lanczos3 {
+inline double sinc(double x)
+{
+    if (x == 0.0)
+        return 1.0;
+    x *= kPi;
+    return std::sin(x) / x;
+}
+inline double filter(double x) { return (x > -3.0 && x < 3.0) ? sinc(x) * sinc(x / 3.0) : 0.0; }
+constexpr int kBits = 32 - 8 - 2;
+// The weights of frame pixel xx (absolute) over the full 3× axis of length in.
+struct Taps
+{
+    int xmin = 0, n = 0;
+    int k[24] = {};
+};
+inline Taps taps(int xx, int in)
+{
+    const double scale = 3.0, support = 9.0, center = (xx + 0.5) * scale;
+    Taps t;
+    int xmin = int(center - support + 0.5), xmax = int(center + support + 0.5);
+    xmin = std::max(xmin, 0), xmax = std::min(xmax, in);
+    t.xmin = xmin, t.n = xmax - xmin;
+    double w[24], ww = 0;
+    for (int x = 0; x < t.n; ++x)
+        ww += (w[x] = filter((x + xmin - center + 0.5) / scale));
+    for (int x = 0; x < t.n; ++x) {
+        const double v = (ww != 0.0 ? w[x] / ww : w[x]) * (1 << kBits);
+        t.k[x] = int(v < 0 ? v - 0.5 : v + 0.5);
+    }
+    return t;
+}
+inline std::uint8_t clip8(long long v)
+{
+    v >>= kBits;
+    return std::uint8_t(v < 0 ? 0 : (v > 255 ? 255 : v));
+}
+} // namespace lanczos3
+
+// Pillow's Draw.c, for drawings whose pixels go through set(x, y) (one ink, no blending).
+namespace pil {
+inline int roundUp(double f) { return int(f >= 0.0 ? std::floor(f + 0.5) : -std::floor(std::fabs(f) + 0.5)); }
+inline int roundDown(double f) { return int(f >= 0.0 ? std::ceil(f - 0.5) : -std::ceil(std::fabs(f) - 0.5)); }
+// polygon_generic (the non-blending handler): scanlines through the edges in float, the corner
+// fix-up, spans from ROUND_UP to ROUND_DOWN, horizontal edges drawn whole. hImg: the image height.
+template <typename Set>
+void polygon(const int (*v)[2], int n, int hImg, Set &&set)
+{
+    struct Edge { int xmin, xmax, ymin, ymax, x0, y0; float dx; };
+    std::vector<Edge> all, table;
+    for (int i = 0; i < n; ++i) {
+        const int ax = v[i][0], ay = v[i][1], bx = v[(i + 1) % n][0], by = v[(i + 1) % n][1];
+        Edge e{std::min(ax, bx), std::max(ax, bx), std::min(ay, by), std::max(ay, by), ax, ay, 0.0f};
+        if (ay != by)
+            e.dx = float(bx - ax) / float(by - ay);
+        all.push_back(e);
+    }
+    int ymin = hImg - 1, ymax = 0;
+    for (const Edge &e : all) {
+        ymin = std::min(ymin, e.ymin), ymax = std::max(ymax, e.ymax);
+        if (e.ymin == e.ymax) {
+            for (int x = e.xmin; x <= e.xmax; ++x)
+                set(x, e.ymin);
+            continue;
+        }
+        table.push_back(e);
+    }
+    ymin = std::max(ymin, 0), ymax = std::min(ymax, hImg);
+    std::vector<float> xx;
+    for (; ymin <= ymax; ++ymin) {
+        xx.clear();
+        for (size_t i = 0; i < table.size(); ++i) {
+            const Edge &cur = table[i];
+            if (ymin < cur.ymin || ymin > cur.ymax)
+                continue;
+            xx.push_back(float(ymin - cur.y0) * cur.dx + float(cur.x0));
+            if (ymin == cur.ymax && ymin < ymax) {
+                xx.push_back(xx.back());
+            } else if ((ymin == cur.ymin || ymin == cur.ymax) && cur.dx != 0) {
+                for (size_t k = 0; k < i; ++k) {
+                    const Edge &o = table[k];
+                    if ((ymin != o.ymin && ymin != o.ymax) || o.dx == 0)
+                        continue;
+                    if (std::round(xx.back()) == std::round(float(ymin - o.y0) * o.dx + float(o.x0))) {
+                        const int off = ymin == cur.ymax ? -1 : 1;
+                        const float adj = float(ymin + off - cur.y0) * cur.dx + float(cur.x0);
+                        if (ymin + off >= o.ymin && ymin + off <= o.ymax) {
+                            const float adjO = float(ymin + off - o.y0) * o.dx + float(o.x0);
+                            if (xx.back() > adj + 1 && xx.back() > adjO + 1)
+                                xx.back() = std::round(std::fmax(adj, adjO)) + 1;
+                            else if (xx.back() < adj - 1 && xx.back() < adjO - 1)
+                                xx.back() = std::round(std::fmin(adj, adjO)) - 1;
+                            break;
+                        }
+                    }
+                }
+            }
+        }
+        std::sort(xx.begin(), xx.end());
+        for (size_t i = 1; i < xx.size(); i += 2)
+            for (int x = roundUp(xx[i - 1]); x <= roundDown(xx[i]); ++x)
+                set(x, ymin);
+    }
+}
+// ImagingDrawWideLine: the line's quadrilateral, filled by polygon_generic. Points as ints.
+template <typename Set>
+void wideLine(double fx0, double fy0, double fx1, double fy1, int width, int hImg, Set &&set)
+{
+    const int x0 = int(fx0), y0 = int(fy0), x1 = int(fx1), y1 = int(fy1);
+    const int dx = x1 - x0, dy = y1 - y0;
+    if (dx == 0 && dy == 0) {
+        set(x0, y0);
+        return;
+    }
+    const double big = std::hypot(dx, dy), small = (width - 1) / 2.0;
+    const double rmax = roundUp(small) / big, rmin = roundDown(small) / big;
+    const int dxmin = roundDown(rmin * dy), dxmax = roundDown(rmax * dy), dymin = roundDown(rmin * dx), dymax = roundDown(rmax * dx);
+    const int v[4][2] = {{x0 - dxmin, y0 + dymax}, {x1 - dxmin, y1 + dymax}, {x1 + dxmax, y1 - dymin}, {x0 + dxmax, y0 - dymin}};
+    polygon(v, 4, hImg, set);
+}
+// ImagingDrawLine's Bresenham (the end point left out, as draw->line leaves it).
+template <typename Set>
+void thinLine(int x0, int y0, int x1, int y1, Set &&set)
+{
+    int dx = x1 - x0, dy = y1 - y0, xs = 1, ys = 1;
+    if (dx < 0)
+        dx = -dx, xs = -1;
+    if (dy < 0)
+        dy = -dy, ys = -1;
+    if (dx == 0) {
+        for (int i = 0; i < dy; i++, y0 += ys)
+            set(x0, y0);
+    } else if (dy == 0) {
+        for (int i = 0; i < dx; i++, x0 += xs)
+            set(x0, y0);
+    } else if (dx > dy) {
+        const int n = dx;
+        dy += dy;
+        int e = dy - dx;
+        dx += dx;
+        for (int i = 0; i < n; i++) {
+            set(x0, y0);
+            if (e >= 0)
+                y0 += ys, e -= dx;
+            e += dy;
+            x0 += xs;
+        }
+    } else {
+        const int n = dy;
+        dx += dx;
+        int e = dx - dy;
+        dy += dy;
+        for (int i = 0; i < n; i++) {
+            set(x0, y0);
+            if (e >= 0)
+                x0 += xs, e -= dy;
+            e += dx;
+            y0 += ys;
+        }
+    }
+}
+// ImageDraw.ellipse((x0, y0, x1, y1), fill) / (…, outline, width): Draw.c's ellipseNew, two
+// quarter-ellipse walkers on a doubled grid joined into horizontal spans, handed to
+// span(xl, xr, y) (both ends included). Corners as ints.
+namespace ellipse_detail {
+struct Quarter
+{
+    std::int32_t a = 0, b = 0, cx = 0, cy = 0, ex = 0, ey = 0;
+    std::int64_t a2 = 0, b2 = 0, a2b2 = 0;
+    bool finished = true;
+    void init(std::int32_t a_, std::int32_t b_)
+    {
+        if (a_ < 0 || b_ < 0) {
+            finished = true;
+            return;
+        }
+        a = a_, b = b_, cx = a_, cy = b_ % 2, ex = a_ % 2, ey = b_;
+        a2 = std::int64_t(a_) * a_, b2 = std::int64_t(b_) * b_, a2b2 = a2 * b2;
+        finished = false;
+    }
+    std::int64_t delta(std::int64_t x, std::int64_t y) const { return std::llabs(a2 * y * y + b2 * x * x - a2b2); }
+    bool next(std::int32_t &rx, std::int32_t &ry)
+    {
+        if (finished)
+            return false;
+        rx = cx, ry = cy;
+        if (cx == ex && cy == ey) {
+            finished = true;
+        } else {
+            std::int32_t nx = cx, ny = cy + 2;
+            std::int64_t nd = delta(nx, ny);
+            if (nx > 1) {
+                std::int64_t d = delta(cx - 2, cy + 2);
+                if (nd > d)
+                    nx = cx - 2, ny = cy + 2, nd = d;
+                d = delta(cx - 2, cy);
+                if (nd > d)
+                    nx = cx - 2, ny = cy;
+            }
+            cx = nx, cy = ny;
+        }
+        return true;
+    }
+};
+} // namespace ellipse_detail
+template <typename Span>
+void ellipse(int x0, int y0, int x1, int y1, bool fill, int width, Span &&hline)
+{
+    const int a = x1 - x0, b = y1 - y0;
+    if (a < 0 || b < 0)
+        return;
+    if (fill)
+        width = a + b;
+    ellipse_detail::Quarter o, in;
+    const std::int32_t leftmost = a % 2;
+    std::int32_t py = 0, pl = 0, pr = 0;
+    o.init(a, b);
+    bool finished = width < 1 || !o.next(pr, py);
+    if (!finished) {
+        in.init(a - 2 * (width - 1), b - 2 * (width - 1));
+        pl = leftmost;
+    }
+    const auto span = [&](std::int32_t X0, std::int32_t Y, std::int32_t X1) { hline(x0 + (X0 + a) / 2, x0 + (X1 + a) / 2, y0 + (Y + b) / 2); };
+    while (!finished) {
+        const std::int32_t y = py, r = pr;
+        std::int32_t l = pl, cx = 0, cy = 0;
+        bool got;
+        while ((got = o.next(cx, cy)) && cy <= y) {
+        }
+        if (!got)
+            finished = true;
+        else
+            pr = cx, py = cy;
+        while ((got = in.next(cx, cy)) && cy <= y)
+            l = cx;
+        pl = !got ? leftmost : cx;
+        // ellipse_next hands the spans out last-buffered first; the pixel set is the same
+        if ((l > 0 || l < r) && y > 0)
+            span(l == 0 ? 2 : l, y, r);
+        if (y > 0)
+            span(-r, y, -l);
+        if (l > 0 || l < r)
+            span(l == 0 ? 2 : l, -y, r);
+        span(-r, -y, -l);
+    }
+}
+
+// ImageDraw.line(pts, width=w) (no joint): draw_lines.
+template <typename Set>
+void lines(const std::vector<std::pair<double, double>> &pts, int width, int hImg, Set &&set)
+{
+    if (pts.size() < 2)
+        return;
+    if (width <= 1) {
+        for (size_t i = 0; i + 1 < pts.size(); ++i)
+            thinLine(int(pts[i].first), int(pts[i].second), int(pts[i + 1].first), int(pts[i + 1].second), set);
+        set(int(pts.back().first), int(pts.back().second));
+    } else {
+        for (size_t i = 0; i + 1 < pts.size(); ++i)
+            wideLine(pts[i].first, pts[i].second, pts[i + 1].first, pts[i + 1].second, width, hImg, set);
+    }
+}
+} // namespace pil
+
+class Draw3x
+{
+public:
+    // A drawing on a W × H image (the frame, or a script's own tile) whose 3× pixels all lie in its
+    // pixels [x0, x1) × [y0, y1) (any margin is fine).
+    Draw3x(int x0, int y0, int x1, int y1, int W = FW, int H = FH) : W_(W), H_(H)
+    {
+        fx0_ = std::clamp(x0, 0, W), fy0_ = std::clamp(y0, 0, H), fx1_ = std::clamp(x1, fx0_, W), fy1_ = std::clamp(y1, fy0_, H);
+        bx0_ = std::max(0, fx0_ * 3 - 9), by0_ = std::max(0, fy0_ * 3 - 9);
+        big_ = Rgba(std::min(W * 3, fx1_ * 3 + 9) - bx0_, std::min(H * 3, fy1_ * 3 + 9) - by0_);
+    }
+    // ImageDraw.line(points (3× px), width, ink, joint='curve' when round): each segment as Pillow's
+    // wide-line polygon, the joints as the pieslice discs (diameter width − 2).
+    void line(const std::vector<std::pair<double, double>> &pts, int width, Rgb c, bool round)
+    {
+        for (size_t i = 0; i + 1 < pts.size(); ++i)
+            segment(pts[i].first, pts[i].second, pts[i + 1].first, pts[i + 1].second, width, c);
+        if (round && width > 4)
+            for (size_t i = 1; i + 1 < pts.size(); ++i)
+                ellipse(pts[i].first - width / 2.0 + 1, pts[i].second - width / 2.0 + 1, pts[i].first + width / 2.0 - 1,
+                        pts[i].second + width / 2.0 - 1, c);
+    }
+    // ImageDraw.ellipse((l, t, r, b), fill): the pixels whose centres lie inside, ends included.
+    void ellipse(double l, double t, double r, double b, Rgb c)
+    {
+        const double cx = (l + r) / 2, cy = (t + b) / 2, rx = (r - l + 1) / 2, ry = (b - t + 1) / 2;
+        for (int y = int(std::ceil(t - 0.5)); y <= int(std::floor(b + 0.5)); ++y)
+            for (int x = int(std::ceil(l - 0.5)); x <= int(std::floor(r + 0.5)); ++x) {
+                const double dx = (x - cx) / rx, dy = (y - cy) / ry;
+                if (dx * dx + dy * dy <= 1)
+                    set(x, y, c);
+            }
+    }
+    // ImageDraw.rounded_rectangle((l, t, r, b), radius, outline=ink, width=w).
+    void roundedOutline(int l, int t, int r, int b, double radius, int w, Rgb c)
+    {
+        const Rgba outer = rect(r - l + 1, b - t + 1, c, radius), inner = rect(r - l + 1 - 2 * w, b - t + 1 - 2 * w, c, std::max(0.0, radius - w));
+        for (int y = 0; y < outer.h; ++y)
+            for (int x = 0; x < outer.w; ++x) {
+                const int ix = x - w, iy = y - w;
+                const bool in = ix >= 0 && iy >= 0 && ix < inner.w && iy < inner.h && inner.px(ix, iy)[3];
+                if (outer.px(x, y)[3] && !in)
+                    set(l + x, t + y, c);
+            }
+    }
+    // resize((1920, 1080), LANCZOS) of the whole 3× drawing, as the frame tile [x0, x1) × [y0, y1).
+    Layer reduce() const
+    {
+        Layer out;
+        out.x = fx0_, out.y = fy0_;
+        const int w = fx1_ - fx0_, h = fy1_ - fy0_;
+        if (w <= 0 || h <= 0)
+            return out;
+        Rgba pre = big_; // RGBa
+        for (size_t i = 0; i < pre.p.size(); i += 4)
+            for (int k = 0; k < 3; ++k) {
+                const int tmp = pre.p[i + size_t(k)] * pre.p[i + 3] + 128;
+                pre.p[i + size_t(k)] = std::uint8_t(((tmp >> 8) + tmp) >> 8);
+            }
+        // horizontal: frame columns, 3× rows of the drawing
+        Rgba hz(w, pre.h);
+        for (int xx = 0; xx < w; ++xx) {
+            const lanczos3::Taps t = lanczos3::taps(fx0_ + xx, W_ * 3);
+            for (int y = 0; y < pre.h; ++y)
+                for (int ch = 0; ch < 4; ++ch) {
+                    long long ss = 1LL << (lanczos3::kBits - 1);
+                    for (int x = 0; x < t.n; ++x) {
+                        const int bx = t.xmin + x - bx0_;
+                        if (bx >= 0 && bx < pre.w)
+                            ss += (long long)pre.px(bx, y)[ch] * t.k[x];
+                    }
+                    hz.px(xx, y)[ch] = lanczos3::clip8(ss);
+                }
+        }
+        out.im = Rgba(w, h);
+        for (int yy = 0; yy < h; ++yy) {
+            const lanczos3::Taps t = lanczos3::taps(fy0_ + yy, H_ * 3);
+            for (int x = 0; x < w; ++x)
+                for (int ch = 0; ch < 4; ++ch) {
+                    long long ss = 1LL << (lanczos3::kBits - 1);
+                    for (int y = 0; y < t.n; ++y) {
+                        const int by = t.xmin + y - by0_;
+                        if (by >= 0 && by < hz.h)
+                            ss += (long long)hz.px(x, by)[ch] * t.k[y];
+                    }
+                    out.im.px(x, yy)[ch] = lanczos3::clip8(ss);
+                }
+        }
+        for (size_t i = 0; i < out.im.p.size(); i += 4) { // RGBa → RGBA
+            const int a = out.im.p[i + 3];
+            if (a == 0 || a == 255)
+                continue;
+            for (int k = 0; k < 3; ++k)
+                out.im.p[i + size_t(k)] = std::uint8_t(std::min(255, 255 * out.im.p[i + size_t(k)] / a));
+        }
+        return out;
+    }
+
+private:
+    void set(int x, int y, Rgb c)
+    {
+        x -= bx0_, y -= by0_;
+        if (x < 0 || y < 0 || x >= big_.w || y >= big_.h)
+            return;
+        std::uint8_t *q = big_.px(x, y);
+        q[0] = std::uint8_t(c.r), q[1] = std::uint8_t(c.g), q[2] = std::uint8_t(c.b), q[3] = 255;
+    }
+    void segment(double fx0, double fy0, double fx1, double fy1, int width, Rgb c)
+    {
+        pil::wideLine(fx0, fy0, fx1, fy1, width, big_.h + by0_, [&](int x, int y) { set(x, y, c); });
+    }
+    int W_ = FW, H_ = FH, fx0_ = 0, fy0_ = 0, fx1_ = 0, fy1_ = 0, bx0_ = 0, by0_ = 0;
+    Rgba big_;
+};
+
+// line_layer(): ImageDraw.line at 3× (points × 3, width round(3w), joint='curve'), then LANCZOS.
+inline Layer lineLayer(const std::vector<std::pair<double, double>> &pts, double width, Rgb col)
+{
+    if (pts.size() < 2)
+        return {};
+    double l = 1e9, t = 1e9, r = -1e9, b = -1e9;
+    std::vector<std::pair<double, double>> p3;
+    for (const auto &q : pts)
+        l = std::min(l, q.first), t = std::min(t, q.second), r = std::max(r, q.first), b = std::max(b, q.second),
+        p3.push_back({double(pyRound(q.first * 3)), double(pyRound(q.second * 3))});
+    const int m = int(std::ceil(width)) + 4;
+    Draw3x d(int(std::floor(l)) - m, int(std::floor(t)) - m, int(std::ceil(r)) + m, int(std::ceil(b)) + m);
+    d.line(p3, pyRound(width * 3), col, true);
+    return d.reduce();
 }
 
 } // namespace drift::scene::draft

@@ -467,16 +467,8 @@ public:
     {
         const double DIM[3] = {107, 124, 127}, ACC[3] = {141, 221, 190};
         const Rgb col{pyRound(mix(DIM[0], ACC[0], p)), pyRound(mix(DIM[1], ACC[1], p)), pyRound(mix(DIM[2], ACC[2], p))};
-        Rgba im(64, 64);
-        for (int y = 0; y < 64; ++y)
-            for (int x = 0; x < 64; ++x) {
-                const double c = rrectCoverage(x + .5, y + .5, 2, 2, 60 + 1 / 3.0, 60 + 1 / 3.0, 12)
-                                 - rrectCoverage(x + .5, y + .5, 5, 5, 57 + 1 / 3.0, 57 + 1 / 3.0, 9);
-                if (c <= 0)
-                    continue;
-                std::uint8_t *q = im.px(x, y);
-                q[0] = std::uint8_t(col.r), q[1] = std::uint8_t(col.g), q[2] = std::uint8_t(col.b), q[3] = std::uint8_t(pyRound(c * 255));
-            }
+        Draw3x d(0, 0, 64, 64, 64, 64); // a 64 px tile drawn at 3×, reduced with LANCZOS
+        d.roundedOutline(6, 6, 180, 180, 36, 9, col);
         if (p > 0) {
             const std::pair<double, double> pts[3] = {{16, 30}, {27, 41}, {46, 18}};
             const double ls[2] = {std::hypot(11, 11), std::hypot(19, 23)};
@@ -491,10 +483,11 @@ public:
                 path.push_back(pts[i + 1]);
                 dist -= ls[i];
             }
-            const Layer l = lineLayer(path, 5, {141, 221, 190});
-            composite(im, l.im, l.x, l.y);
+            for (auto &e : path)
+                e = {double(pyRound(e.first * 3)), double(pyRound(e.second * 3))};
+            d.line(path, 15, {141, 221, 190}, true);
         }
-        return im;
+        return d.reduce().im;
     }
     void draw(Rgba &f, double t) const override
     {
@@ -801,8 +794,11 @@ public:
         const double p = ease(t, .12, .92), q = ease(t, .70, 1.46), v = 1 - ease(t, 4.83, 5.76);
         const double theta = -kPi / 2 * (1 - p), l = length_ * (.15 + .85 * p);
         const int sz = length_ + 16, ox = 7, oy = length_ + 7;
-        const double ex = std::nearbyint((ox + l * std::cos(theta)) * 3) / 3, ey = std::nearbyint((oy + l * std::sin(theta)) * 3) / 3;
-        const Rgba rule = intoTile(lineLayer({{ox, oy}, {ex, ey}}, 5, {110, 211, 207}), sz, sz);
+        // drawn at 3× on its own sz × sz tile (no joint), reduced with LANCZOS
+        Draw3x d(0, 0, sz, sz, sz, sz);
+        d.line({{ox * 3.0, oy * 3.0}, {double(pyRound((ox + l * std::cos(theta)) * 3)), double(pyRound((oy + l * std::sin(theta)) * 3))}}, 15,
+               {110, 211, 207}, false);
+        const Rgba rule = d.reduce().im;
         paste(f, rule, X - ox, ay_ - oy, p * v);
         paste(f, b_.im, X, Y - 64 + 12 * (1 - p), p * v);
         clip(f, a_.im, X, Y + 34 * (1 - q), X - 2, Y - 3, FW - 50, ay_ - 10, q * v);
@@ -1096,29 +1092,27 @@ public:
             }
         const double f = (d - ds_[j - 1]) / (ds_[j] - ds_[j - 1]);
         const std::pair<double, double> q{mix(pts_[j - 1].first, pts_[j].first, f), mix(pts_[j - 1].second, pts_[j].second, f)};
-        auto local = [&](std::vector<std::pair<double, double>> v) {
-            for (auto &e : v)
-                e.first -= ox, e.second -= oy;
-            return snap3(v);
+        // The script draws the route on its own 1440 × 205 tile at 3× and reduces it with LANCZOS.
+        auto coords = [&](const std::vector<std::pair<double, double>> &v) {
+            std::vector<std::pair<double, double>> o;
+            for (const auto &e : v)
+                o.push_back({double(pyRound((e.first - ox) * 3)), double(pyRound((e.second - oy) * 3))});
+            return o;
         };
         const Rgb ACC{244, 186, 111}, DIM{94, 103, 112};
-        Rgba im(1440, 205);
-        Coverage dim(0, 0, im.w, im.h);
-        dim.polyline(local(pts_), 2.5);
-        dim.paintOver(im, 0, 0, DIM);
+        Draw3x dr(0, 0, 1440, 205, 1440, 205);
+        dr.line(coords(pts_), 15, DIM, true);
         if (p > 0) {
             std::vector<std::pair<double, double>> part(pts_.begin(), pts_.begin() + long(j));
             part.push_back(q);
-            Coverage acc(0, 0, im.w, im.h);
-            acc.polyline(local(part), 2.5);
-            acc.paintOver(im, 0, 0, ACC);
+            dr.line(coords(part), 15, ACC, true);
         }
         const struct { double x, y, r; Rgb c; } discs[3] = {{270, 515, 8, ACC}, {1650, 515, 8, p >= 1 ? ACC : DIM}, {q.first, q.second, 12, ACC}};
         for (const auto &e : discs) {
-            Coverage c(0, 0, im.w, im.h);
-            c.disc(e.x - ox, e.y - oy, e.r + 1 / 6.0);
-            c.paintOver(im, 0, 0, e.c);
+            const double xx = (e.x - ox) * 3, yy = (e.y - oy) * 3, r = e.r * 3;
+            dr.ellipse(pyRound(xx - r), pyRound(yy - r), pyRound(xx + r), pyRound(yy + r), e.c);
         }
+        Rgba im = dr.reduce().im;
         return im;
     }
     void draw(Rgba &f, double t) const override

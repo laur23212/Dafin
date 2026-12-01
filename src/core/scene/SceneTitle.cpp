@@ -1245,6 +1245,12 @@ struct Loader
             if (colorCarriesAlpha(jsonToValue(r.value(QStringLiteral("color"))), palette))
                 a.alpha = a.color.a;
             a.mixWith = r.value(QStringLiteral("opacityMode")).toString() == QLatin1String("mixWith");
+            // Stage06's rules grow to base + round(L·p) (render.py draw_shape)
+            a.progressSnapRound = r.value(QStringLiteral("progressSnap")).toString() == QLatin1String("round");
+            if (r.contains(QStringLiteral("progressBase"))) {
+                a.hasProgressBase = true;
+                a.progressBase = r.value(QStringLiteral("progressBase")).toDouble();
+            }
         } else if (t == QLatin1String("circle")) {
             // cv2.circle takes ints: the reference truncates centre and radius (int()).
             const QPointF c = pointOf(r.value(QStringLiteral("center")), a.id + QStringLiteral(": center"));
@@ -1255,11 +1261,6 @@ struct Loader
             a.color = colorOf(r.value(QStringLiteral("color")), palette, a.id);
             a.mixWith = r.value(QStringLiteral("opacityMode")).toString() == QLatin1String("mixWith");
             a.mixTrunc = r.value(QStringLiteral("mix")).toString() == QLatin1String("trunc");
-            a.progressSnapRound = r.value(QStringLiteral("progressSnap")).toString() == QLatin1String("round");
-            if (r.contains(QStringLiteral("progressBase"))) {
-                a.hasProgressBase = true;
-                a.progressBase = r.value(QStringLiteral("progressBase")).toDouble();
-            }
         } else if (t == QLatin1String("route")) {
             for (const QJsonValue &p : r.value(QStringLiteral("points")).toArray())
                 a.points << pointOf(p, a.id + QStringLiteral(": points"));
@@ -1921,8 +1922,9 @@ std::optional<Scene> loadScene(const QJsonObject &doc, const QJsonObject &overri
             he = anyOut ? qMin(he, sc.exitWipe.start) : sc.exitWipe.start;
             anyOut = true;
         }
-        if (he < hs)
-            fail(QStringLiteral("exits start (%1s) before the last entrance ends (%2s)").arg(pyFloatStr(he), pyFloatStr(hs)));
+        // Exits may start before the last entrance ends (a word relay hands over mid-scene): the
+        // scene still plays at its design length, as scene_core.scene_events() only objects when
+        // the timeline has to be stretched (timeMap then scales it uniformly).
         sc.holdStart = hs;
         sc.holdEnd = he;
     } catch (const Fail &f) {
@@ -2031,6 +2033,8 @@ double timeMap(const Scene &scene, double clipDuration, double t)
         return t;
     const double hs = scene.holdStart, he = scene.holdEnd;
     const double d = clipDuration;
+    if (he < hs) // no hold to stretch (the reference refuses such a clip length)
+        return t * d0 / d;
     const double tail = d0 - he;
     const double dmin = hs + tail;
     if (d >= dmin) {
