@@ -1011,6 +1011,10 @@ public:
     Q_INVOKABLE int inlineMoveCaretLines(int pos, int deltaLines);
     // Home/End of the line holding pos.
     Q_INVOKABLE int inlineLineEdge(int pos, bool toEnd) const;
+    // Dafin: the edit as the preview holds it, so the Text field in Properties can show the same
+    // caret and selection: {active, track, clip, text (no preedit), cursor, selStart, selEnd,
+    // composing}. selStart/selEnd are -1 with no selection.
+    Q_INVOKABLE QVariantMap inlineEditState() const;
     Q_INVOKABLE void setSubtitleCues(int trackIndex, int clipIndex, const QVariantList &cues);
     Q_INVOKABLE void previewSetSubtitleCues(int trackIndex, int clipIndex, const QVariantList &cues);
     Q_INVOKABLE double subtitleLocalPlayheadSeconds(int trackIndex, int clipIndex) const;

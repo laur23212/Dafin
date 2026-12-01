@@ -283,7 +283,8 @@ PanelFrame {
         id: transformTool
         TransformOverlay {
             canvas: panelViewport.canvas
-            onTextEditRequested: (track, clip) => panelViewport.textEditor.start(track, clip, false)
+            onTextEditRequested: (track, clip, scenePos, selectAll) =>
+                                     panelViewport.textEditor.start(track, clip, selectAll, scenePos)
             onVectorTextEditRequested: (track, clip) => panelViewport.vectorTextEditor.start(track, clip)
         }
     }

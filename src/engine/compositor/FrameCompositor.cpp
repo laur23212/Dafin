@@ -39,6 +39,7 @@
 #include "engine/render2d/scene/ScenePainter.h"
 #include "engine/render2d/shapes/SkiaShapePainter.h"
 #include "engine/render2d/text/SkiaTextPainter.h"
+#include "engine/render2d/skia/SkiaRuntime.h"
 #endif
 
 #include <QBrush>
@@ -2095,6 +2096,95 @@ FrameCompositor::TextEditGeometry FrameCompositor::textEditGeometry(const drift:
     Q_UNUSED(renderedText);
 #endif
     return out;
+}
+
+double FrameCompositor::clipCoverageAt(const drift::Project &project, const drift::Clip &clip,
+                                       drift::TimeUs timelineUs, const QPointF &canvasPoint, double radiusPx)
+{
+    switch (clip.type) {
+    case drift::ClipType::Text:
+    case drift::ClipType::Shape:
+    case drift::ClipType::Vector:
+    case drift::ClipType::Scene:
+    case drift::ClipType::Image:
+        break;
+    default:
+        return -1.0;
+    }
+    const int projectW = project.width();
+    const int projectH = project.height();
+    if (projectW <= 0 || projectH <= 0)
+        return -1.0;
+    // A coarse render is plenty to tell ink from air, and keeps a click cheap.
+    const double scale = qMin(1.0, 720.0 / double(projectH));
+    const int canvasW = qMax(1, qRound(projectW * scale));
+    const int canvasH = qMax(1, qRound(projectH * scale));
+    const GpuLayer layer = buildGpuLayer(project, clip, timelineUs, projectW, projectH, scale, canvasW, canvasH,
+                                         project.fps());
+    if (!layer.valid || !layer.hasPixels())
+        return clip.type == drift::ClipType::Image ? -1.0 : 0.0; // an unreadable image stays clickable
+    if (layer.opacity < 0.02)
+        return 0.0;
+    if (layer.screenSpace || layer.hasParent || layer.pose3d.isActive() || layer.rect.width() < 0.5
+        || layer.rect.height() < 0.5)
+        return -1.0;
+
+    QImage image;
+    QRectF crop(0, 0, 1, 1);
+    if (layer.vector) {
+#ifdef DRIFT_WITH_SKIA
+        image = drift::skia::SkiaRuntime::rasterize(*layer.vector);
+#endif
+    } else if (!layer.source.isNull()) {
+        image = layer.source;
+        crop = layer.videoCrop;
+    }
+    if (image.isNull())
+        return -1.0;
+
+    // Canvas point -> the layer's own unit square: undo its turn about the centre, then its flips.
+    const QPointF p = canvasPoint * scale;
+    const QPointF c = layer.rect.center();
+    const double r = qDegreesToRadians(-layer.rotation);
+    const double dx = p.x() - c.x();
+    const double dy = p.y() - c.y();
+    double u = (dx * std::cos(r) - dy * std::sin(r)) / layer.rect.width() + 0.5;
+    double v = (dx * std::sin(r) + dy * std::cos(r)) / layer.rect.height() + 0.5;
+    if (layer.flipH)
+        u = 1.0 - u;
+    if (layer.flipV)
+        v = 1.0 - v;
+
+    const double imgX = (crop.x() + u * crop.width()) * image.width();
+    const double imgY = (crop.y() + v * crop.height()) * image.height();
+    const double pxPerCanvasX = image.width() * crop.width() / layer.rect.width() * scale;
+    const double pxPerCanvasY = image.height() * crop.height() / layer.rect.height() * scale;
+    const int rx = qBound(0, qCeil(radiusPx * pxPerCanvasX), 24);
+    const int ry = qBound(0, qCeil(radiusPx * pxPerCanvasY), 24);
+    const int cx = qFloor(imgX);
+    const int cy = qFloor(imgY);
+    // A cut-away crop edge counts as empty, like the area outside the picture.
+    const int minX = qMax(0, qFloor(crop.left() * image.width()));
+    const int maxX = qMin(image.width() - 1, qCeil(crop.right() * image.width()) - 1);
+    const int minY = qMax(0, qFloor(crop.top() * image.height()));
+    const int maxY = qMin(image.height() - 1, qCeil(crop.bottom() * image.height()) - 1);
+    if (!image.hasAlphaChannel()) {
+        const bool inside = cx + rx >= minX && cx - rx <= maxX && cy + ry >= minY && cy - ry <= maxY;
+        return inside ? layer.opacity : 0.0;
+    }
+    int best = 0;
+    for (int y = qMax(minY, cy - ry); y <= qMin(maxY, cy + ry) && best < 255; ++y) {
+        for (int x = qMax(minX, cx - rx); x <= qMin(maxX, cx + rx); ++x) {
+            if (rx > 0 && ry > 0) {
+                const double ex = double(x - cx) / rx;
+                const double ey = double(y - cy) / ry;
+                if (ex * ex + ey * ey > 1.0)
+                    continue;
+            }
+            best = qMax(best, qAlpha(image.pixel(x, y)));
+        }
+    }
+    return layer.opacity * best / 255.0;
 }
 
 void FrameCompositor::clearStillImageCache()

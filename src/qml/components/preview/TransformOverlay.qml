@@ -19,8 +19,9 @@ Item {
     // grab, so refreshes are suppressed until the drag ends.
     property bool interacting: false
 
-    // A text clip was double-clicked: the panel opens its inline editor.
-    signal textEditRequested(int track, int clip)
+    // A text clip was double-clicked: the panel opens its inline editor. Dafin: scenePos is
+    // where the click landed (the caret goes there), selectAll for a double-click (Filmora).
+    signal textEditRequested(int track, int clip, point scenePos, bool selectAll)
     // Dafin: a click on a selected Lottie clip; the preview offers its text slot, if it has one.
     signal vectorTextEditRequested(int track, int clip)
 
@@ -189,6 +190,39 @@ Item {
             }
         }
         return true
+    }
+
+    // Dafin: which box a click at this canvas point belongs to. A TapHandler only takes a
+    // passive grab, so every box under the pointer sees the same click and the last one to
+    // select used to win: a title over a full-frame background flipped between the two on each
+    // click. Now only the owner acts: a selected group frame, else what is drawn under the
+    // pointer (Filmora style: the letters of a title, a sliver of a bottom layer showing between
+    // the ones above), else the box on top. Null when no box has the point. Every box asks at
+    // the same press, so the answer is kept for that point.
+    property string _ownerKey: ""
+    property var _owner: null
+    function tapOwner(cx, cy) {
+        const key = cx.toFixed(2) + "," + cy.toFixed(2)
+        if (key === _ownerKey)
+            return _owner
+        let owner = null
+        for (const b of overlayClips) {
+            if (b.kind === "transform" && b.track === EditorState.selectedTrack
+                    && b.clip === EditorState.selectedClip && b.quad && b.quad.length === 4
+                    && pointInQuad(b.quad, cx, cy)) {
+                owner = b
+                break
+            }
+        }
+        if (!owner) {
+            const hit = EditorState.preview.visibleClipAtCanvasPoint(cx, cy, viewport)
+            owner = hit && hit.track !== undefined ? hit : null
+        }
+        _ownerKey = key
+        _owner = owner
+        // Only the boxes of this one press share it; the next click asks afresh.
+        Qt.callLater(() => { root._ownerKey = "" })
+        return owner
     }
 
     // True when a press at this canvas point lands on a clip box or the group frame, which own it.
@@ -609,13 +643,22 @@ Item {
                     // a click on a selected title edits it (Filmora/PowerPoint style) while the
                     // first click only selects.
                     property bool pressedSelected: false
+                    // Dafin: decided at the press, before any box's tap changes the selection.
+                    property bool ownsTap: true
                     onPressedChanged: {
                         if (pressed) {
                             boxTap.pressMods = boxTap.point.modifiers
                             boxTap.pressedSelected = handle.selected && !root.groupMode
+                            const sp = boxTap.point.scenePressPosition
+                            const p = stage.mapFromItem(null, sp.x, sp.y)
+                            const owner = root.tapOwner(p.x / handle.sx, p.y / handle.sy)
+                            boxTap.ownsTap = !owner || (owner.track === handle.box.track
+                                                        && owner.clip === handle.box.clip)
                         }
                     }
                     onTapped: (eventPoint) => {
+                        if (!boxTap.ownsTap)
+                            return
                         if (!handle.isTransform && (boxTap.pressMods & (Qt.ShiftModifier | Qt.ControlModifier))) {
                             root.toggleSelected(handle.box.track, handle.box.clip)
                             handle.forceActiveFocus()
@@ -626,7 +669,7 @@ Item {
                         if (handle.isTransform) {
                             const p = stage.mapFromItem(null, eventPoint.scenePosition.x,
                                                        eventPoint.scenePosition.y)
-                            const hit = EditorState.preview.clipAtCanvasPoint(p.x / handle.sx, p.y / handle.sy, root.viewport)
+                            const hit = EditorState.preview.visibleClipAtCanvasPoint(p.x / handle.sx, p.y / handle.sy, root.viewport)
                             if (hit && hit.track !== undefined) {
                                 EditorState.selectClip(hit.track, hit.clip)
                                 return
@@ -636,7 +679,8 @@ Item {
                         handle.forceActiveFocus()
                         const editGesture = tapCount === 2 || (tapCount === 1 && boxTap.pressedSelected)
                         if (editGesture && handle.isText && !root.mode3d)
-                            root.textEditRequested(handle.box.track, handle.box.clip)
+                            root.textEditRequested(handle.box.track, handle.box.clip,
+                                                   eventPoint.scenePosition, tapCount === 2)
                         // Dafin: a Lottie title's words (its text slot) are edited the same way.
                         else if (editGesture && handle.box.kind === "vector" && !root.mode3d)
                             root.vectorTextEditRequested(handle.box.track, handle.box.clip)

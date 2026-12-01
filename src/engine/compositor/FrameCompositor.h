@@ -121,6 +121,14 @@ public:
                                              drift::TimeUs timelineUs, int projectWidth, int projectHeight,
                                              double renderScale);
 
+    // Dafin: how much of `clip` is drawn at a canvas point (project px) at `timelineUs`, as the
+    // preview shows it: the most opaque pixel within `radiusPx`, 0..1 (fades and opacity
+    // included). So a click picks what is visible under the pointer, Filmora style, rather than
+    // the topmost box. -1 when the pixels are not cheap to read here (video, 3D, composites,
+    // parented or tilted layers): the caller then counts the whole box as solid.
+    static double clipCoverageAt(const drift::Project &project, const drift::Clip &clip,
+                                 drift::TimeUs timelineUs, const QPointF &canvasPoint, double radiusPx);
+
     void setProject(const drift::Project *project) { m_project = project; }
     // Nested sequence views are built from the project and reused across composites of it. The
     // owner calls this whenever the project behind the pointer changes; comparing pointers here

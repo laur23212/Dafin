@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import QtQuick.Shapes
 import Drift
 
 // In-place editing of a text clip on the preview, where the compositor's render is the only
@@ -75,8 +76,32 @@ Item {
     property bool _ready: false
     property bool _dirty: false
     property bool _starting: false
+    // Dafin: the click that opened the editor, so a second click there makes a double-click.
+    property real _startTapTime: 0
+    property point _startTapPos: Qt.point(0, 0)
 
-    function start(trackIndex, clipIndex, selectAllText) {
+    // Dafin: the edited clip's box (canvas px quad), drawn dashed while editing, as Filmora does,
+    // so it is plain which title is being edited and how far it reaches.
+    readonly property var editQuad: {
+        void geometryRevision
+        if (!active)
+            return []
+        for (const b of EditorState.preview.clipsAtPlayhead()) {
+            if (b.track === editTrack && b.clip === editClip)
+                return b.quad && b.quad.length === 4 ? b.quad : []
+        }
+        return []
+    }
+    readonly property var framePath: {
+        if (editQuad.length !== 4 || !canvas)
+            return []
+        const pts = editQuad.map(q => toItem(q))
+        pts.push(pts[0])
+        return pts
+    }
+
+    // scenePos (optional): where the click that opened the editor landed; the caret goes there.
+    function start(trackIndex, clipIndex, selectAllText, scenePos) {
         const data = EditorState.clipAt(trackIndex, clipIndex)
         if (!data || data.kind !== "text")
             return
@@ -106,6 +131,14 @@ Item {
         root._ready = true
         root._dirty = true
         root.flush()
+        root._startTapTime = 0
+        if (scenePos !== undefined && scenePos !== null) {
+            const p = root.mapFromItem(null, scenePos.x, scenePos.y)
+            if (!selectAllText)
+                root.moveCaret(root.hitAt(p), false)
+            root._startTapTime = Date.now()
+            root._startTapPos = p
+        }
         if (root.touchMode)
             Qt.inputMethod.show()
         // Whatever took focus in the same gesture gets it back; focus lost after this is the
@@ -205,10 +238,23 @@ Item {
         if (!root.active || root.overHandle(pos))
             return
         root.touchMode = fromTouch
-        if (!root.insideClip(root.toCanvas(pos))) {
+        const cp = root.toCanvas(pos)
+        if (!root.insideClip(cp)) {
             root.commit()
+            // Dafin: the same click picks what is under it (another title, the background), so
+            // moving on to the next title takes one click, not two.
+            const other = EditorState.preview.visibleClipAtCanvasPoint(cp.x, cp.y)
+            if (other && other.track !== undefined)
+                EditorState.selectClip(other.track, other.clip)
             return
         }
+        // Dafin: the click that opened the editor and this one make a double-click.
+        if (count === 1 && root._startTapTime > 0
+                && Date.now() - root._startTapTime <= Qt.styleHints.mouseDoubleClickInterval
+                && Math.hypot(pos.x - root._startTapPos.x, pos.y - root._startTapPos.y)
+                   <= Qt.styleHints.startDragDistance)
+            count = 2
+        root._startTapTime = 0
         const hit = root.hitAt(pos)
         if (count >= 3) {
             proxy.selectAll()
@@ -335,6 +381,20 @@ Item {
             if (event.key === Qt.Key_Escape
                     || (ctrl && (event.key === Qt.Key_Return || event.key === Qt.Key_Enter)))
                 event.accepted = true
+        }
+    }
+
+    Shape {
+        id: editFrame
+        anchors.fill: parent
+        visible: root.active && root.framePath.length === 5
+        ShapePath {
+            strokeColor: Theme.c.transformOverlayBoxBorder.borderSelected
+            strokeWidth: 1
+            strokeStyle: ShapePath.DashLine
+            dashPattern: [4, 3]
+            fillColor: "transparent"
+            PathPolyline { path: root.framePath }
         }
     }
 
