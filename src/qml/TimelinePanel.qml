@@ -435,8 +435,11 @@ PanelFrame {
 
     // Shared by library drops and in-timeline clip moves so both snap and show
     // the same outline the same way.
-    function showLandingPreview(trackIndex, desiredStart, duration, excludeClipId) {
-        const snapped = snapClipStart(desiredStart, duration, excludeClipId)
+    // `exactStart` (Dafin): the start is already decided (a clip dragged into the track labels,
+    // pinned to 0), so the ghost shows it as it is instead of snapping it again.
+    function showLandingPreview(trackIndex, desiredStart, duration, excludeClipId, exactStart) {
+        const snapped = exactStart === true ? { "start": desiredStart, "guide": desiredStart <= 0 ? 0 : -1 }
+                                            : snapClipStart(desiredStart, duration, excludeClipId)
         dropTrackIndex = trackIndex
         dropStartSeconds = snapped.start
         dropDurationSeconds = duration
