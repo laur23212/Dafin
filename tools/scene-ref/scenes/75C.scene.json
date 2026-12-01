@@ -1,0 +1,100 @@
+{
+ "format": "dafin.scene-title",
+ "version": 1,
+ "id": "dafin.library.balance",
+ "label": "Balance",
+ "category": "Creative",
+ "source": {
+  "asset": "75C",
+  "version": "75C_BALANCE_v1",
+  "sha256": "c5e1112e06d7f136a1ef49fe84f85ecb6d2a77f903aad11a3ffb5060ba583f36",
+  "script": "drafts/75/render.py",
+  "status": "DESIGN_DRAFT; positive batch response (no explicit per-title pass)"
+ },
+ "canvas": {
+  "width": 1920,
+  "height": 1080
+ },
+ "timing": {
+  "duration": 6.0,
+  "fps": 25,
+  "cadence": "match"
+ },
+ "render": {
+  "profile": "draft1x"
+ },
+ "preview": {
+  "background": {
+   "kind": "base"
+  },
+  "encode": {
+   "preset": "veryfast",
+   "crf": 18
+  }
+ },
+ "fonts": {
+  "main": {
+   "file": "InterDisplay-ExtraBold.otf",
+   "sha256": "0c69ed0a858246e986f4205947fdb631cf0e0eda00bee13e3665e0745d47786b",
+   "package": "Inter 4.1 (github.com/rsms/inter v4.1, extras/otf)"
+  },
+  "small": {
+   "file": "InterDisplay-Medium.otf",
+   "sha256": "9a17712bbd6da13b7ce9beb056d19fe15648799a11d5c35f8086a1270a0d13b2",
+   "package": "Inter 4.1 (github.com/rsms/inter v4.1, extras/otf)"
+  }
+ },
+ "params": [
+  {
+   "id": "text",
+   "type": "text",
+   "default": "Change from baseline",
+   "label": "Text"
+  },
+  {
+   "id": "secondary",
+   "type": "text",
+   "default": "PERFORMANCE OVER THE LAST 30 DAYS",
+   "label": "Second line"
+  },
+  {
+   "id": "value",
+   "type": "text",
+   "default": "-18.5",
+   "label": "Value"
+  },
+  {
+   "id": "limit",
+   "type": "text",
+   "default": "30",
+   "label": "Limit"
+  }
+ ],
+ "actors": [
+  {
+   "id": "title",
+   "role": "title",
+   "type": "text",
+   "text": "{text}",
+   "font": "main",
+   "size": 112,
+   "color": [
+    255,
+    255,
+    255
+   ],
+   "at": {
+    "baseline": [
+     960,
+     540
+    ]
+   },
+   "effect": {
+    "type": "balance",
+    "secondary": "{secondary}",
+    "value": "{value}",
+    "limit": "{limit}"
+   }
+  }
+ ]
+}

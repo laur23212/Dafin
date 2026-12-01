@@ -1,0 +1,74 @@
+{
+ "format": "dafin.scene-title",
+ "version": 1,
+ "id": "dafin.library.doublemarker",
+ "label": "Double Marker",
+ "category": "Highlights",
+ "source": {
+  "asset": "70F",
+  "version": "70F_DOUBLE_MARKER_v2",
+  "sha256": "4c3893383452a24afa456982c7a1b6ea8a9b62517029a623ddc05090ee5985ed",
+  "script": "drafts/70/render.py",
+  "status": "DESIGN_DRAFT; creator verdict PASS_EXTERNAL_MP4 (collective)"
+ },
+ "canvas": {
+  "width": 1920,
+  "height": 1080
+ },
+ "timing": {
+  "duration": 6.0,
+  "fps": 25,
+  "cadence": "match"
+ },
+ "render": {
+  "profile": "draft1x"
+ },
+ "preview": {
+  "background": {
+   "kind": "base"
+  },
+  "encode": {
+   "preset": "veryfast",
+   "crf": 18
+  }
+ },
+ "fonts": {
+  "main": {
+   "file": "InterDisplay-Bold.otf",
+   "sha256": "d7a7394984bbb3bc3c3e507a6618d34e006c94f27c7105d0ef4376667aeaf4ee",
+   "package": "Inter 4.1 (github.com/rsms/inter v4.1, extras/otf)"
+  }
+ },
+ "params": [
+  {
+   "id": "text",
+   "type": "text",
+   "default": "Make the message\nimpossible to miss.",
+   "label": "Text"
+  }
+ ],
+ "actors": [
+  {
+   "id": "title",
+   "role": "title",
+   "type": "text",
+   "text": "{text}",
+   "font": "main",
+   "size": 112,
+   "color": [
+    255,
+    255,
+    255
+   ],
+   "at": {
+    "baseline": [
+     960,
+     540
+    ]
+   },
+   "effect": {
+    "type": "doublemarker"
+   }
+  }
+ ]
+}

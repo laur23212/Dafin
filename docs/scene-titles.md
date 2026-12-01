@@ -431,6 +431,29 @@ reference, with FreeType + HarfBuzz standing in for Skia (`gold_check/compare_dr
 have SSIM ≥ 0.987 over their ink on black and on grey (54 of them 1.000), and so do the smart
 titles with other inputs (0 %, 100 %, a fall, a midnight wrap, a decimal distance) and Romanian text.
 
+#### Stages 70–76 (smart highlights and creative titles)
+
+The same profile carries the Stage 70 v2, 71 and 72 smart highlights (18 titles) and the Stage
+73–76 creative titles (16). Each stage has one shared script, kept verbatim: `drafts/70/render.py`
+(which is also the `base_renderer.py` the Stage 71 and 72 scripts import), `drafts/71/render_new.py`,
+`drafts/72/render_new.py`, and `drafts/73`, `73B` (INITIAL v2; v1 is superseded), `74`, `75`, `76`
+`render.py`. Each asset keeps its own config beside them (`drafts/<asset>/config.json` for 70–72,
+`drafts/<asset>/inputs/settings.json` for 73–76). The highlights mark the whole text, one marker per
+wrapped line (up to four lines); a new text is highlighted in full, as the scripts' `--text` does,
+and the hold repeats the first hold frame (n = 85) as their encode loop did. The creative titles
+take their text and second line, plus their own settings as scene params (the date of DATECARD, the
+previous word of FLIPBOARD, count/total of TALLY, the mark of PUNCTUATE, value/limit of BALANCE,
+original/sale of DISCOUNT, the rating of RATING), checked as the scripts check them; a title whose
+settings the script would refuse draws nothing.
+
+Native: `SceneDraftHighlights.h` (one layout core, a marker per style; Pillow's resampling for the
+2× shapes and the bicubic noise grids, numpy's PCG64 for the seeded textures) and
+`SceneDraftCreative.h` (sprites of shaped text laid out per frame, ImageDraw shapes written into the
+frame, the affine bicubic transform for STAMP and LENS). The reference matches each package's
+archived alpha on the tested frames exactly; the native ports pass tst_scenetitle's SSIM ≥ 0.97 and
+0.5 px gates on frames 10, 20, 40, 65 and 135. Not covered: optional range selection (the scripts'
+`--range`/`--select`), colour overrides, other durations, mixed scripts and RTL.
+
 ### cov1x (Chapter A v4 / B v4, RECONSTRUCTED_APPROX)
 
 The original v4 scripts are SOURCE_MISSING; the reference is `dafin_chapters_v4_recon.py`, rebuilt

@@ -1,4 +1,5 @@
-"""draft1x: the Stage 54–67 library titles (DESIGN_DRAFT, creator verdict PASS_EXTERNAL_MP4).
+"""draft1x: the Stage 54–67 library titles (DESIGN_DRAFT, creator verdict PASS_EXTERNAL_MP4), the
+favourite Filmora styles, the Stage 70–72 smart highlights and the Stage 73–76 creative titles.
 
 Each title's frozen renderer is kept verbatim in drafts/d<asset>.py; this module only runs it. A
 scene names the renderer by its effect type, gives it the two editable strings (the actor's text
@@ -42,6 +43,64 @@ STAGE69 = {'film03': '69A_FILM_FRAME_03', 'clean14': '69B_CLEAN_TITLE_14', 'lowe
            'basic24': '69D_BASIC_FONT_24', 'oldtexture': '69E_OLD_TEXTURE'}
 
 
+# Stages 70–72 (smart highlights) and 73–76 (creative titles): one shared script per stage, the
+# asset's own config beside it (drafts/<asset>/config.json for 70–72, inputs/settings.json for
+# 73–76). effect type -> (asset folder, script folder).
+STAGE7X = {
+    'naturalmarker': ('70A_NATURAL_MARKER_v2', '70'), 'editorialblock': ('70B_EDITORIAL_BLOCK_v2', '70'),
+    'brushswipe': ('70C_BRUSH_SWIPE_v2', '70'), 'kineticemphasis': ('70D_KINETIC_EMPHASIS_v2', '70'),
+    'handunderline': ('70E_HAND_DRAWN_UNDERLINE_v2', '70'), 'doublemarker': ('70F_DOUBLE_MARKER_v2', '70'),
+    'chisel': ('71A_CHISEL_v1', '71'), 'rise': ('71B_RISE_v1', '71'), 'framemark': ('71C_FRAME_v1', '71'),
+    'swell': ('71D_SWELL_v1', '71'), 'hatch': ('71E_HATCH_v1', '71'), 'rails': ('71F_RAILS_v1', '71'),
+    'dryink': ('72A_DRY_INK_v1', '72'), 'watercolor': ('72B_WATERCOLOR_v1', '72'), 'ribbon': ('72C_RIBBON_v1', '72'),
+    'pastel': ('72D_PASTEL_v1', '72'), 'inkbleed': ('72E_INK_BLEED_v1', '72'),
+    'highlighterpen': ('72F_HIGHLIGHTER_PEN_v1', '72'),
+    'crossline': ('73A_CROSSLINE_v1', '73'), 'initial': ('73B_INITIAL_v2', '73B'), 'cast': ('73C_CAST_v1', '73'),
+    'datecard': ('73D_DATECARD_v1', '73'),
+    'inkset': ('74A_INKSET_v1', '74'), 'flipboard': ('74B_FLIPBOARD_v1', '74'), 'tally': ('74C_TALLY_v1', '74'),
+    'trackset': ('74D_TRACKSET_v1', '74'),
+    'stamp': ('75A_STAMP_v1', '75'), 'punctuate': ('75B_PUNCTUATE_v1', '75'), 'balance': ('75C_BALANCE_v1', '75'),
+    'lens': ('75D_LENS_v1', '75'),
+    'halftone': ('76A_HALFTONE_v1', '76'), 'reflect': ('76B_REFLECT_v1', '76'), 'discount': ('76C_DISCOUNT_v1', '76'),
+    'rating': ('76D_RATING_v1', '76'),
+}
+# The 73–76 settings a scene may set besides its text and "secondary" (strings, as on their command
+# lines; numbers are converted the way each script's argparse did).
+STAGE7X_ARGS = {'date': str, 'previous': str, 'count': int, 'total': int, 'mark': str, 'value': float,
+                'limit': float, 'original': str, 'sale': str, 'rating': str}
+
+
+def load_highlights(stage):
+    """drafts/70/render.py is the Stage 70 renderer and, unchanged, the base_renderer.py that the
+    Stage 71 and 72 scripts import."""
+    import sys
+    base = sys.modules.get('base_renderer')
+    if base is None:
+        spec = importlib.util.spec_from_file_location('base_renderer', HERE / 'drafts' / '70' / 'render.py')
+        base = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(base)
+        sys.modules['base_renderer'] = base
+    if stage == '70':
+        return base
+    name = f'highlights_{stage}'
+    if name not in sys.modules:
+        spec = importlib.util.spec_from_file_location(name, HERE / 'drafts' / stage / 'render_new.py')
+        m = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(m)
+        sys.modules[name] = m
+    return sys.modules[name]
+
+
+def load_creative(asset, stage):
+    """One instance of the Stage 73–76 script per asset: it reads ROOT/inputs/settings.json, with
+    ROOT taken from its own path, at import."""
+    src = HERE / 'drafts' / stage / 'render.py'
+    m = type(os)(f'creative_{asset}')
+    m.__file__ = str(HERE / 'drafts' / asset / 'render' / 'render.py')
+    exec(compile(src.read_text(), m.__file__, 'exec'), m.__dict__)
+    return m
+
+
 def load_stage69(asset_id):
     import sys
     src = HERE / 'drafts' / '69' / 'render.py'
@@ -81,6 +140,9 @@ class Draft1x:
         self.items = []
         for a in sc.actors:
             e = a.get('effect') or {}
+            if a['type'] == 'text' and e.get('type') in STAGE7X:
+                self.items.append(self.stage7x(a, e, find_font))
+                continue
             if a['type'] == 'text' and e.get('type') in STAGE69:
                 self.items.append(self.stage69(a, e, find_font))
                 continue
@@ -113,6 +175,44 @@ class Draft1x:
         data = Path(find_font(spec['file'], spec['sha256'])).read_bytes()
         im, _ = m.render(data, a['text'])
         return (lambda t: im), None, {}
+
+    def stage7x(self, a, e, find_font):
+        import json
+        asset, stage = STAGE7X[e['type']]
+        env = a.get('_env') or {}
+        fonts = self.sc.raw['fonts']
+        if stage in ('70', '71', '72'):
+            m = load_highlights(stage)
+            c = json.loads((HERE / 'drafts' / asset / 'config.json').read_text())
+            if a['text'] != c['text']:  # as --text: the whole new text, highlighted in full
+                c['text'] = a['text']
+                c['selection_mode'] = 'all'
+                c.pop('ranges', None)
+            spec = fonts[a['font']]
+            r = m.Renderer(c, Path(find_font(spec['file'], spec['sha256'])))
+            first_hold = next(n for n in range(r.frames) if 3.4 <= n / 25)
+            last = r.duration - .72
+
+            def render(t):
+                n = int(round(t * 25))
+                if 3.4 <= n / 25 <= last:  # the script's encode loop repeats its first hold frame
+                    n = first_hold
+                return r.frame(n)
+            return render, None, {}
+        m = load_creative(asset, stage)
+        d = Path(tempfile.mkdtemp(prefix='dafin-draft-fonts-'))
+        for spec in fonts.values():
+            p = find_font(spec['file'], spec['sha256'])
+            if p:
+                os.symlink(p, d / spec['file'])
+        os.environ['DAFIN_FONT_DIR'] = str(d)
+        if 'secondary' in e:
+            m.S['secondary'] = core.format_text(e['secondary'], env)
+        for k, conv in STAGE7X_ARGS.items():
+            if k in e:
+                m.S[k] = conv(core.format_text(str(e[k]), env))
+        text = a['text']
+        return (lambda t: m.frame(t, text)[0]), None, {}
 
     def stage69(self, a, e, find_font):
         m = load_stage69(STAGE69[e['type']])

@@ -5,6 +5,9 @@
 // script's own command line passes it, because a few scripts draw their default differently.
 #pragma once
 
+#include "SceneDraftBase.h"
+#include "SceneDraftCreative.h"
+#include "SceneDraftHighlights.h"
 #include "SceneDraftOps.h"
 #include "SceneNumpyNormal.h"
 
@@ -21,32 +24,6 @@
 #include <optional>
 
 namespace drift::scene::draft {
-
-struct DraftActor
-{
-    QString kind;
-    QString font; // the scene's font key, for the favourites (one font each)
-    std::optional<QString> text, secondary;
-    QJsonObject effect; // the scene's effect object (69A/B/C carry their measured graphic here)
-};
-
-class DraftEffect
-{
-public:
-    virtual ~DraftEffect() = default;
-    virtual void draw(Rgba &f, double t) const = 0;
-    // Scripts written after Stage 60 froze their hold on its first frame.
-    double holdA = -1, holdB = -1, holdT = 0;
-    void freeze(double a, double b)
-    {
-        holdA = a, holdB = b;
-        int n = 0;
-        while (n / 25.0 < a)
-            ++n;
-        holdT = n / 25.0;
-    }
-    double timeFor(double t) const { return holdA >= 0 && t >= holdA && t <= holdB ? holdT : t; }
-};
 
 namespace d {
 
@@ -2764,6 +2741,20 @@ std::shared_ptr<const DraftEffect> makeAs(const GoldText &g, const DraftActor &a
     return std::make_shared<T>(g, a);
 }
 
+// A Stage 70–72 highlight of `style`; the text as given (the default when not)
+inline std::function<std::shared_ptr<const DraftEffect>(const GoldText &, const DraftActor &)> highlight(const char *style, const char *def, int size)
+{
+    return [style, def, size](const GoldText &g, const DraftActor &a) -> std::shared_ptr<const DraftEffect> {
+        return std::make_shared<Highlight>(g, d::val(a.text, def), QString::fromLatin1(style), size);
+    };
+}
+
+// A Stage 73–76 creative title
+inline std::function<std::shared_ptr<const DraftEffect>(const GoldText &, const DraftActor &)> creative(Creative::Settings s)
+{
+    return [s](const GoldText &g, const DraftActor &a) -> std::shared_ptr<const DraftEffect> { return std::make_shared<Creative>(g, a, s); };
+}
+
 inline const std::vector<DraftKind> &draftTable()
 {
     using namespace d;
@@ -2843,6 +2834,42 @@ inline const std::vector<DraftKind> &draftTable()
         {"revision", "perfection", "progress", makeAs<Revision>},
         {"convert", "Distance travelled", "120", makeAs<Convert>},
         {"trail", "Keep moving", nullptr, makeAs<Trail>},
+        // Stages 70–72: the smart highlights (one engine, a marker per style)
+        {"naturalmarker", "Make the important visible.", nullptr, highlight("natural", "Make the important visible.", 112)},
+        {"editorialblock", "Make the important visible.", nullptr, highlight("editorial", "Make the important visible.", 112)},
+        {"brushswipe", "Make the important visible.", nullptr, highlight("brush", "Make the important visible.", 112)},
+        {"kineticemphasis", "Make the message\nimpossible to miss.", nullptr, highlight("kinetic", "Make the message\nimpossible to miss.", 112)},
+        {"handunderline", "Make the important visible.", nullptr, highlight("underline", "Make the important visible.", 112)},
+        {"doublemarker", "Make the message\nimpossible to miss.", nullptr, highlight("double", "Make the message\nimpossible to miss.", 112)},
+        {"chisel", "Make every word count.", nullptr, highlight("chisel", "Make every word count.", 112)},
+        {"rise", "Ideas worth remembering.", nullptr, highlight("rise", "Ideas worth remembering.", 112)},
+        {"framemark", "See the bigger picture.", nullptr, highlight("frame", "See the bigger picture.", 112)},
+        {"swell", "Find your own rhythm.", nullptr, highlight("swell", "Find your own rhythm.", 112)},
+        {"hatch", "Learn by doing.", nullptr, highlight("hatch", "Learn by doing.", 118)},
+        {"rails", "Clarity changes\neverything.", nullptr, highlight("rails", "Clarity changes\neverything.", 112)},
+        {"dryink", "Make a lasting impression.", nullptr, highlight("dry_ink", "Make a lasting impression.", 108)},
+        {"watercolor", "Find beauty in the details.", nullptr, highlight("watercolor", "Find beauty in the details.", 108)},
+        {"ribbon", "The next chapter starts here.", nullptr, highlight("ribbon", "The next chapter starts here.", 104)},
+        {"pastel", "Small steps. Big changes.", nullptr, highlight("pastel", "Small steps. Big changes.", 110)},
+        {"inkbleed", "Let the idea\nsink in.", nullptr, highlight("ink_bleed", "Let the idea\nsink in.", 112)},
+        {"highlighterpen", "Remember what matters.", nullptr, highlight("highlighter_pen", "Remember what matters.", 112)},
+        // Stages 73–76: the creative titles
+        {"crossline", "The road ahead", "A NEW PERSPECTIVE", creative({"crossline", "The road ahead", "A NEW PERSPECTIVE", {30, 49, 48, 255}, {53, 119, 110, 255}})},
+        {"initial", "Begin again.", "A FRESH START", creative({"initial", "Begin again.", "A FRESH START", {249, 245, 233, 255}, {222, 178, 104, 255}})},
+        {"cast", "MAKE IT COUNT", "TURN INTENTION INTO ACTION", creative({"cast", "MAKE IT COUNT", "TURN INTENTION INTO ACTION", {25, 55, 48, 255}, {145, 184, 151, 255}})},
+        {"datecard", "A day to remember", nullptr, creative({"datecard", "A day to remember", "", {245, 242, 233, 255}, {239, 191, 107, 255}})},
+        {"inkset", "Make it matter.", "THE POWER OF INTENTION", creative({"inkset", "Make it matter.", "THE POWER OF INTENTION", {36, 49, 45, 255}, {49, 108, 92, 255}})},
+        {"flipboard", "On the move", "A CHANGE OF PACE", creative({"flipboard", "On the move", "A CHANGE OF PACE", {246, 243, 231, 255}, {40, 66, 76, 255}})},
+        {"tally", "Milestones reached", "A LITTLE BETTER EVERY DAY", creative({"tally", "Milestones reached", "A LITTLE BETTER EVERY DAY", {30, 51, 49, 255}, {46, 119, 101, 255}})},
+        {"trackset", "STAY CURIOUS", "THERE IS ALWAYS MORE TO LEARN", creative({"trackset", "STAY CURIOUS", "THERE IS ALWAYS MORE TO LEARN", {248, 244, 232, 255}, {225, 177, 104, 255}})},
+        {"stamp", "FIELD NOTES", "AN OBSERVATION WORTH KEEPING", creative({"stamp", "FIELD NOTES", "AN OBSERVATION WORTH KEEPING", {38, 69, 58, 255}, {119, 83, 51, 255}})},
+        {"punctuate", "What comes next", "THE QUESTION THAT CHANGES EVERYTHING", creative({"punctuate", "What comes next", "THE QUESTION THAT CHANGES EVERYTHING", {247, 243, 230, 255}, {235, 178, 91, 255}})},
+        {"balance", "Change from baseline", "PERFORMANCE OVER THE LAST 30 DAYS", creative({"balance", "Change from baseline", "PERFORMANCE OVER THE LAST 30 DAYS", {30, 48, 46, 255}, {38, 117, 96, 255}})},
+        {"lens", "Look a little closer.", "THE DETAILS MAKE THE DIFFERENCE", creative({"lens", "Look a little closer.", "THE DETAILS MAKE THE DIFFERENCE", {27, 48, 60, 255}, {67, 137, 145, 255}})},
+        {"halftone", "MAKE IT REAL", "FROM IDEA TO REALITY", creative({"halftone", "MAKE IT REAL", "FROM IDEA TO REALITY", {28, 45, 61, 255}, {219, 100, 68, 255}})},
+        {"reflect", "A moment of stillness", "FIND THE SPACE BETWEEN", creative({"reflect", "A moment of stillness", "FIND THE SPACE BETWEEN", {244, 240, 227, 255}, {142, 191, 188, 255}})},
+        {"discount", "A little more for less", "SEASONAL OFFER", creative({"discount", "A little more for less", "SEASONAL OFFER", {29, 46, 43, 255}, {32, 116, 91, 255}})},
+        {"rating", "Worth a closer look", "MY REVIEW", creative({"rating", "Worth a closer look", "MY REVIEW", {247, 243, 228, 255}, {237, 184, 90, 255}})},
     };
     return t;
 }

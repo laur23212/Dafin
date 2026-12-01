@@ -1020,6 +1020,20 @@ public:
         return (x >> r) | (x << ((64u - r) & 63u));
     }
     double nextDouble() { return double(next64() >> 11) * (1.0 / 9007199254740992.0); }
+    // pcg64_next32: the high half of a 64-bit draw waits for the next call
+    std::uint32_t next32()
+    {
+        if (hasHalf_) {
+            hasHalf_ = false;
+            return half_;
+        }
+        const std::uint64_t v = next64();
+        hasHalf_ = true;
+        half_ = std::uint32_t(v >> 32);
+        return std::uint32_t(v);
+    }
+    // rng.random(dtype=np.float32)
+    float nextFloat() { return float(next32() >> 8) * (1.0f / 16777216.0f); }
     // rng.uniform(lo, hi, n)
     std::vector<double> uniform(double lo, double hi, int n)
     {
@@ -1036,16 +1050,7 @@ public:
         const std::uint64_t rng = std::uint64_t(hi - lo - 1);
         if (rng == 0)
             return v;
-        const auto n32 = [this]() -> std::uint32_t { // pcg64_next32: the high half waits for the next call
-            if (hasHalf_) {
-                hasHalf_ = false;
-                return half_;
-            }
-            const std::uint64_t v = next64();
-            hasHalf_ = true;
-            half_ = std::uint32_t(v >> 32);
-            return std::uint32_t(v);
-        };
+        const auto n32 = [this]() { return next32(); };
         const std::uint32_t ex = std::uint32_t(rng + 1);
         for (auto &x : v) {
             std::uint64_t m = std::uint64_t(n32()) * ex;

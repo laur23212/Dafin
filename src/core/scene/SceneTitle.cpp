@@ -1050,14 +1050,28 @@ struct Loader
             QStringLiteral("total"), QStringLiteral("labelshift"), QStringLiteral("relay"),
             QStringLiteral("radiance"), QStringLiteral("countdown"), QStringLiteral("rulefit"),
             QStringLiteral("matchword"), QStringLiteral("revision"), QStringLiteral("convert"),
-            QStringLiteral("trail")};
+            QStringLiteral("trail"),
+            // Stages 70–72 (smart highlights) and 73–76 (creative titles)
+            QStringLiteral("naturalmarker"), QStringLiteral("editorialblock"), QStringLiteral("brushswipe"),
+            QStringLiteral("kineticemphasis"), QStringLiteral("handunderline"), QStringLiteral("doublemarker"),
+            QStringLiteral("chisel"), QStringLiteral("rise"), QStringLiteral("framemark"), QStringLiteral("swell"),
+            QStringLiteral("hatch"), QStringLiteral("rails"), QStringLiteral("dryink"), QStringLiteral("watercolor"),
+            QStringLiteral("ribbon"), QStringLiteral("pastel"), QStringLiteral("inkbleed"), QStringLiteral("highlighterpen"),
+            QStringLiteral("crossline"), QStringLiteral("initial"), QStringLiteral("cast"), QStringLiteral("datecard"),
+            QStringLiteral("inkset"), QStringLiteral("flipboard"), QStringLiteral("tally"), QStringLiteral("trackset"),
+            QStringLiteral("stamp"), QStringLiteral("punctuate"), QStringLiteral("balance"), QStringLiteral("lens"),
+            QStringLiteral("halftone"), QStringLiteral("reflect"), QStringLiteral("discount"), QStringLiteral("rating")};
         if (sc.profile == Profile::Draft1x && t == QLatin1String("text")) {
             if (!draftKinds.contains(effType))
                 fail(QStringLiteral("%1: draft1x needs a known effect, not '%2'").arg(a.id, effType));
             a.effect = eff;
-            if (a.effect.contains(QStringLiteral("secondary")))
-                a.effect.insert(QStringLiteral("secondary"),
-                                formatTextOrFail(a.effect.value(QStringLiteral("secondary")).toString(), env));
+            // "secondary" and the Stage 73–76 settings (date, count, value …) take params
+            for (const QString &k : {QStringLiteral("secondary"), QStringLiteral("date"), QStringLiteral("previous"),
+                                     QStringLiteral("count"), QStringLiteral("total"), QStringLiteral("mark"),
+                                     QStringLiteral("value"), QStringLiteral("limit"), QStringLiteral("original"),
+                                     QStringLiteral("sale"), QStringLiteral("rating")})
+                if (a.effect.value(k).isString())
+                    a.effect.insert(k, formatTextOrFail(a.effect.value(k).toString(), env));
         }
         if (reservedEffect && sc.profile == Profile::Fx1x)
             a.effect = eff;
