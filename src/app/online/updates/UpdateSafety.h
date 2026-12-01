@@ -29,6 +29,14 @@ struct InstallScriptArgs
     QString installDir;   // Windows: the install folder
     QString exe;          // Windows: the program, for the "is it running" check
     QString marker;       // written by the new copy once it has started
+    // Dafin: the helper writes how the install went here ("ok", "cancelled", "failed:<why>",
+    // "rolledback"), so the next start can say so instead of silently showing "downloaded".
+    QString result;
+    // Holds the helper's own pid while it works. A Dafin started meanwhile sees it and waits.
+    QString running;
+    // Created by a Dafin started while the helper works: the helper opens Dafin once it is done,
+    // even for an install on close.
+    QString relaunchRequest;
     bool relaunch = false;
 };
 
@@ -42,5 +50,9 @@ QString linuxInstallScript(const InstallScriptArgs &args);
 // `marker`; if the new copy is gone without writing it, the old folder is copied back (UAC) and
 // started.
 QString windowsInstallScript(const InstallScriptArgs &args);
+
+// The helper's result file in words for the user, or empty when it says the install went fine.
+// An empty or missing result after an attempt means the helper never got to the end.
+QString installResultMessage(const QString &result);
 
 } // namespace drift

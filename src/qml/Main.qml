@@ -675,6 +675,11 @@ ApplicationWindow {
         function onQuitRequested() {
             window.close()
         }
+        // Dafin: the last install attempt did not take (declined permission prompt, installer
+        // error, rollback). Said once, with the fix one click away.
+        function onInstallAttemptFailed(message) {
+            Toasts.post("error", message, 0, qsTr("Retry"), function () { Updates.retryUpdate() })
+        }
         function onActivityChanged() {
             if (!Updates.checking && window.manualUpdateCheck) {
                 window.manualUpdateCheck = false

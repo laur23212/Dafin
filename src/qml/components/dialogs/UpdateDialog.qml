@@ -10,7 +10,12 @@ import Drift
 ThemedDialog {
     id: root
 
-    title: Updates.readyToInstall ? qsTr("Update ready") : qsTr("Update available")
+    // Dafin: "failed" is a download that failed or an install that did not take; Retry is the
+    // main button then.
+    readonly property bool failed: Updates.phase === "failed"
+
+    title: failed ? qsTr("Update failed")
+           : Updates.readyToInstall ? qsTr("Update ready") : qsTr("Update available")
     preferredWidth: Theme.dialogWidthMd
     showFooter: false
     acceptOnReturn: false
@@ -33,12 +38,16 @@ ThemedDialog {
 
     readonly property string progressText: {
         if (Updates.downloading)
-            return qsTr("Downloading Drift %1…").arg(Updates.latestVersion)
+            return Updates.progress > 0
+                    ? qsTr("Downloading Dafin %1… %2%").arg(Updates.latestVersion).arg(Math.round(Updates.progress * 100))
+                    : qsTr("Downloading Dafin %1…").arg(Updates.latestVersion)
         if (Updates.preparing)
             return qsTr("Preparing the update…")
+        if (Updates.error.length > 0)
+            return Updates.error
         if (Updates.readyToInstall && Updates.installScheduled)
-            return qsTr("Drift %1 will install when you close Drift.").arg(Updates.latestVersion)
-        return Updates.error
+            return qsTr("Dafin %1 will install when you close Dafin. Or restart now to update right away.").arg(Updates.latestVersion)
+        return ""
     }
 
     contentItem: Column {
@@ -50,10 +59,10 @@ ThemedDialog {
             size: "base"
             tone: "default"
             text: Updates.readyToInstall
-                  ? qsTr("Drift %1 is downloaded and ready to install").arg(Updates.latestVersion)
+                  ? qsTr("Dafin %1 is downloaded and ready to install").arg(Updates.latestVersion)
                   : Updates.latestVersion.length > 0
-                    ? qsTr("Drift %1 is available").arg(Updates.latestVersion)
-                    : qsTr("A new Drift update is available")
+                    ? qsTr("Dafin %1 is available").arg(Updates.latestVersion)
+                    : qsTr("A new Dafin update is available")
         }
 
         ThemedLabel {
@@ -105,7 +114,7 @@ ThemedDialog {
             width: parent.width
             visible: Updates.canInstall && !root.busy && !Updates.readyToInstall
             checked: true
-            text: qsTr("Install automatically when I close Drift")
+            text: qsTr("Install automatically when I close Dafin")
             tooltip: qsTr("Downloads in the background and installs the next time you close Drift. "
                           + "Unchecked, you choose when to install once the download finishes.")
         }
@@ -116,6 +125,7 @@ ThemedDialog {
             tone: "default"
             visible: root.progressText.length > 0
             text: root.progressText
+            color: root.failed ? Theme.c.downloadsJobRow.destructive : Theme.c.themedLabel.foreground
         }
 
         Item {
@@ -146,8 +156,8 @@ ThemedDialog {
 
                 ThemedButton {
                     variant: "secondary"
-                    visible: Updates.readyToInstall && !Updates.installScheduled
-                    text: qsTr("Install when I close Drift")
+                    visible: Updates.readyToInstall && (!Updates.installScheduled || root.failed)
+                    text: qsTr("Install when I close Dafin")
                     onClicked: {
                         Updates.scheduleInstallOnQuit()
                         root.close()
@@ -157,18 +167,25 @@ ThemedDialog {
                 ThemedButton {
                     id: actionButton
                     variant: "primary"
-                    glyph: Updates.readyToInstall ? Theme.icons.refresh : Theme.icons.download
+                    glyph: Updates.readyToInstall || root.failed ? Theme.icons.refresh : Theme.icons.download
                     enabled: !root.busy
-                    text: Updates.readyToInstall ? qsTr("Restart and install")
+                    text: root.failed ? qsTr("Retry")
+                          : Updates.readyToInstall ? qsTr("Restart and update now")
                           : root.busy ? qsTr("Downloading…")
                           : qsTr("Update")
-                    tooltip: Updates.readyToInstall
-                             ? qsTr("Closes Drift, installs the update and opens Drift again")
+                    tooltip: root.failed ? qsTr("Try the update again")
+                             : Updates.readyToInstall
+                             ? qsTr("Closes Dafin (you can save first), installs the update and opens Dafin again")
                              : Updates.canInstall
                                ? qsTr("Downloads the update in the background")
                                : qsTr("Opens the release page in your browser")
                     onClicked: {
-                        if (Updates.readyToInstall) {
+                        if (root.failed) {
+                            // A kept installer restarts into the update: close first, as below.
+                            if (Updates.readyToInstall)
+                                root.close()
+                            Updates.retryUpdate()
+                        } else if (Updates.readyToInstall) {
                             root.close()
                             Updates.requestQuit()
                         } else {
