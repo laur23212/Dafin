@@ -656,6 +656,49 @@ private slots:
         // frames from render.py render tests/data/scene-titles/03b_LT_B_25_spaced.scene.json.
         QTest::newRow("03b spaced") << QStringLiteral(DRIFT_TEST_DATA_DIR "/scene-titles/03b_LT_B_25_spaced.scene.json")
                                     << QStringLiteral("03b_LT_B_25_spaced") << ports << QString();
+        // Golden Run 18 (gold1x; identical to render_stage25.py … render_stage30.py on all 150 frames).
+        for (const char *n : {"25A", "25B", "25C", "26A", "26B", "26C", "27A", "27B", "27C", "28A", "28B", "28C", "29A", "29B", "29C", "30A", "30B", "30C"})
+            QTest::newRow(n) << scenePath(n) << QString::fromLatin1(n) << ports << QString();
+        // The later Golden Run stages (gold1x; identical to their scripts on all 150 frames).
+        for (const char *n : {"32A", "32B", "33A", "33B", "34A", "34B", "35A", "35B", "39A", "48A", "49A"})
+            QTest::newRow(n) << scenePath(n) << QString::fromLatin1(n) << ports << QString();
+        // draft1x: the Stage 54–67 library (the frozen scripts in tools/scene-ref/drafts/).
+        for (const char *n : {"54B", "55A", "55B", "56A", "56B", "56D", "57A", "57B", "57C", "57D", "57E", "57F", "58A",
+                            "58B", "58C", "58D", "58E", "58F", "59A", "59C", "59D", "59E", "59F", "60A", "60C", "60D",
+                            "61A", "61B", "61C", "61D", "61E", "62A", "62B", "62C", "62D", "63A", "63B", "63C", "63D",
+                            "64A", "64B", "64C", "64D", "65A", "65B", "65C", "65D", "66A", "66B", "66C", "66D", "67A",
+                            "67B", "67C", "67D"})
+            QTest::newRow(n) << scenePath(n) << QString::fromLatin1(n) << ports << QString();
+        // draft1x: the favourite Filmora styles that stand still (5 s).
+        for (const char *n : {"68_Art27", "68_Art30", "68_Art33", "69E_OLD_TEXTURE"})
+            QTest::newRow(n) << scenePath(n) << QString::fromLatin1(n) << QList<int>{10, 40, 100} << QString();
+        // draft1x: the animated Stage 69 favourites (5 s; frames in, holding, out).
+        for (const char *n : {"69A_FILM_FRAME_03", "69B_CLEAN_TITLE_14", "69C_LOWER_THIRDS_22", "69D_BASIC_FONT_24"})
+            QTest::newRow(n) << scenePath(n) << QString::fromLatin1(n) << QList<int>{5, 15, 40, 100, 120} << QString();
+        // Batch 1 ports, Part5 Stage05 to Stage11 (identical to their scripts on all 150 frames).
+        QTest::newRow("05_TutorialStep") << scenePath("05_TutorialStep") << QStringLiteral("05_TutorialStep") << ports << QString();
+        QTest::newRow("05_PrecisionCallout") << scenePath("05_PrecisionCallout") << QStringLiteral("05_PrecisionCallout") << ports << QString();
+        QTest::newRow("05_PullQuote") << scenePath("05_PullQuote") << QStringLiteral("05_PullQuote") << ports << QString();
+        QTest::newRow("06_Metric") << scenePath("06_Metric") << QStringLiteral("06_Metric") << ports << QString();
+        QTest::newRow("06_Location") << scenePath("06_Location") << QStringLiteral("06_Location") << ports << QString();
+        QTest::newRow("07_Kinetic") << scenePath("07_Kinetic") << QStringLiteral("07_Kinetic") << ports << QString();
+        QTest::newRow("07_Insights_v2") << scenePath("07_Insights_v2") << QStringLiteral("07_Insights_v2") << ports << QString();
+        QTest::newRow("07_QA_v3") << scenePath("07_QA_v3") << QStringLiteral("07_QA_v3") << ports << QString();
+        QTest::newRow("08_Cinematic_Garamond") << scenePath("08_Cinematic_Garamond") << QStringLiteral("08_Cinematic_Garamond") << ports << QString();
+        QTest::newRow("08_Cinematic_Inter") << scenePath("08_Cinematic_Inter") << QStringLiteral("08_Cinematic_Inter") << ports << QString();
+        QTest::newRow("08_Cinematic_RobotoSlab") << scenePath("08_Cinematic_RobotoSlab") << QStringLiteral("08_Cinematic_RobotoSlab") << ports << QString();
+        QTest::newRow("08_Cinematic_Lato") << scenePath("08_Cinematic_Lato") << QStringLiteral("08_Cinematic_Lato") << ports << QString();
+        QTest::newRow("10_TypographyMorph") << scenePath("10_TypographyMorph") << QStringLiteral("10_TypographyMorph") << ports << QString();
+        QTest::newRow("10_MaskedLightReveal") << scenePath("10_MaskedLightReveal") << QStringLiteral("10_MaskedLightReveal") << ports << QString();
+        QTest::newRow("10_PrecisionFocus") << scenePath("10_PrecisionFocus") << QStringLiteral("10_PrecisionFocus") << ports << QString();
+        QTest::newRow("11_ArcResolve") << scenePath("11_ArcResolve") << QStringLiteral("11_ArcResolve") << ports << QString();
+        QTest::newRow("11_PhraseReflow") << scenePath("11_PhraseReflow") << QStringLiteral("11_PhraseReflow") << ports << QString();
+        QTest::newRow("09_WordRelay_A1") << scenePath("09_WordRelay_A1") << QStringLiteral("09_WordRelay_A1") << ports << QString();
+        QTest::newRow("09_SplitMotion_C1") << scenePath("09_SplitMotion_C1") << QStringLiteral("09_SplitMotion_C1") << ports << QString();
+        QTest::newRow("09_WordShift_B7") << scenePath("09_WordShift_B7") << QStringLiteral("09_WordShift_B7") << ports << QString();
+        QTest::newRow("04_Chapter_A_v4") << scenePath("04_Chapter_A_v4") << QStringLiteral("04_Chapter_A_v4") << ports << QString();
+        QTest::newRow("04_Chapter_B_v4") << scenePath("04_Chapter_B_v4") << QStringLiteral("04_Chapter_B_v4") << ports << QString();
+        QTest::newRow("04_Dark_Chapter_A_v2") << scenePath("04_Dark_Chapter_A_v2") << QStringLiteral("04_Dark_Chapter_A_v2") << ports << QString();
     }
 
     // Reference frames: tools/scene-ref/render.py render <scene> --frames <frames> --no-mp4.

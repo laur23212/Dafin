@@ -1339,6 +1339,19 @@ if(DRIFT_WITH_SKIA)
     # DRIFT_WITH_SKIA), so the defines and the include root stay out of the rest of the build.
     target_link_libraries(driftengine PRIVATE Skia::Skia)
     target_compile_definitions(driftengine PUBLIC DRIFT_WITH_SKIA)
+    # Scene titles: Pillow's FreeType (2.14.3) for the profiles that copy Pillow scripts pixel for
+    # pixel (cmake/DafinFreeType.cmake). Off, ScenePainter falls back to Skia's rasteriser.
+    if(ANDROID OR EMSCRIPTEN)
+        set(_dafin_scene_ft_default OFF)
+    else()
+        set(_dafin_scene_ft_default ON)
+    endif()
+    option(DAFIN_SCENE_FREETYPE "Scene titles: rasterise Pillow-profile text with a private FreeType 2.14.3" ${_dafin_scene_ft_default})
+    if(DAFIN_SCENE_FREETYPE)
+        include(cmake/DafinFreeType.cmake)
+        target_link_libraries(driftengine PRIVATE dafin_freetype)
+        target_compile_definitions(driftengine PRIVATE DAFIN_SCENE_FREETYPE)
+    endif()
     # Qt's `foreach` keyword macro collides with SkTHash::foreach(), which the Skottie headers
     # pull in. Nothing in Drift writes foreach; Q_FOREACH stays available.
     target_compile_definitions(driftengine PRIVATE QT_NO_FOREACH)

@@ -1,6 +1,8 @@
 #include "engine/render2d/scene/ScenePainter.h"
 
 #include "core/scene/SceneKeycaps.h"
+#include "engine/render2d/scene/SceneDraftEffects.h"
+#include "engine/render2d/scene/SceneGoldEffects.h"
 #include "engine/render2d/text/fonts/SkiaFonts.h"
 
 #include "include/core/SkBitmap.h"
@@ -11,7 +13,9 @@
 #include "include/core/SkPaint.h"
 #include "include/core/SkPathBuilder.h"
 #include "include/core/SkRRect.h"
+#include "include/core/SkRegion.h"
 #include "include/core/SkSamplingOptions.h"
+#include "include/core/SkStream.h"
 #include "include/core/SkSurface.h"
 #include "include/core/SkSurfaceProps.h"
 #include "include/core/SkTypeface.h"
@@ -29,13 +33,26 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QHash>
+#include <QJsonArray>
 #include <QMutex>
 #include <QStandardPaths>
 
+#include <array>
 #include <cfenv>
 #include <cmath>
 #include <cstring>
 #include <vector>
+
+#ifdef DAFIN_SCENE_FREETYPE
+// Dafin's private FreeType 2.14.3 (cmake/DafinFreeType.cmake), its symbols renamed dafin_*.
+#include "dafin_ft_prefix.h"
+#include <ft2build.h>
+#include FT_FREETYPE_H
+#include FT_GLYPH_H
+#include FT_OUTLINE_H
+#include FT_STROKER_H
+#include FT_TRUETYPE_TABLES_H
+#endif
 
 namespace drift::skia {
 
@@ -44,6 +61,7 @@ using scene::Channels;
 using scene::Profile;
 using scene::Rgba;
 using scene::Scene;
+using scene::TimedBlock;
 
 namespace {
 
@@ -376,7 +394,7 @@ qint64 quantizeLikeHbFt(GlyphRun &r, const SkFont &shapedWith, SkScalar atX, qin
 // those features are off. mask1x is RAQM: HarfBuzz's default features.
 // letterSpacing draws one character at a time, as the proofs did.
 std::vector<GlyphRun> shapedLayout(const SkFont &font, const QString &text, double letterSpacing, bool ligatures,
-                                   double *advance = nullptr)
+                                   double *advance = nullptr, const QStringList &extraFeatures = {})
 {
     static const sk_sp<SkUnicode> unicode = SkUnicodes::ICU::Make();
     static QMutex mutex; // one shaper, not thread-safe
@@ -403,6 +421,9 @@ std::vector<GlyphRun> shapedLayout(const SkFont &font, const QString &text, doub
         if (!ligatures)
             for (const char *tag : {"liga", "clig", "calt", "rlig", "dlig"})
                 features.push_back({SkSetFourByteTag(tag[0], tag[1], tag[2], tag[3]), 0, 0, n});
+        for (const QString &f : extraFeatures) // features=['tnum'], …: on over the whole text
+            if (f.size() == 4)
+                features.push_back({SkSetFourByteTag(char(f[0].unicode()), char(f[1].unicode()), char(f[2].unicode()), char(f[3].unicode())), 1, 0, n});
         shaper->shape(utf8.constData(), n, fonts, bidi, *script, language, features.data(), features.size(), 1e9f, &h);
         qint64 pen26 = 0;
         for (GlyphRun &r : h.runs) {
@@ -460,6 +481,19 @@ std::vector<GlyphRun> spacedLayout(const SkFont &font, const QString &text, doub
     return out;
 }
 
+// Which layout PIL used: basic (no ligatures or contextual alternates), or RAQM (HarfBuzz's
+// defaults, plus any features the script asked for).
+struct PilLayout
+{
+    bool raqm = false;
+    QStringList features;
+};
+
+std::vector<GlyphRun> pilLayout(const SkFont &font, const QString &text, const PilLayout &l, double *advance = nullptr)
+{
+    return l.raqm ? shapedLayout(font, text, 0.0, true, advance, l.features) : basicLayout(font, text, advance);
+}
+
 // PIL's textbbox / getbbox of a basic layout, pen at 0 and the baseline at 0 (anchor "ls"): the
 // glyphs' boxes (FT_GLYPH_BBOX_PIXELS), widened to the pen on the left, to the rounded advance on
 // the right and to the baseline below/above.
@@ -491,18 +525,18 @@ double quantisedPens(const std::vector<GlyphRun> &runs, double end, std::vector<
     return x.empty() ? end : q;
 }
 
-double pilAdvance(const SkFont &font, const QString &text)
+double pilAdvance(const SkFont &font, const QString &text, const PilLayout &l = {})
 {
     double end = 0.0;
-    const std::vector<GlyphRun> runs = basicLayout(font, text, &end);
+    const std::vector<GlyphRun> runs = pilLayout(font, text, l, &end);
     return quantisedPens(runs, end, nullptr);
 }
 
-PilBox pilBBox(const SkFont &font, const QString &text)
+PilBox pilBBox(const SkFont &font, const QString &text, const PilLayout &l = {})
 {
     PilBox box;
     double end = 0.0;
-    const std::vector<GlyphRun> runs = basicLayout(font, text, &end);
+    const std::vector<GlyphRun> runs = pilLayout(font, text, l, &end);
     std::vector<double> pens;
     box.advance = quantisedPens(runs, end, &pens);
     SkRect u = SkRect::MakeEmpty();
@@ -538,6 +572,192 @@ int pilAscender(const SkFont &font)
     return int(std::ceil(-m.fAscent - 1e-9));
 }
 
+#ifdef DAFIN_SCENE_FREETYPE
+// The scene profiles copy Pillow scripts pixel for pixel, so their text is rasterised and measured
+// with FreeType itself, the version Pillow ships (2.14.3, cmake/DafinFreeType.cmake): the glyph
+// bitmaps (hinted at any size; Skia draws glyphs above 256 px as unhinted paths), FreeType's
+// control boxes for getbbox, its size ascender for the 'a' anchors and its stroker for
+// stroke_width. Glyphs and pens still come from the shaped layout. Without DAFIN_SCENE_FREETYPE
+// (Android, wasm) coverage() and SkiaGoldText fall back to Skia's rasteriser.
+class PilFreeType
+{
+public:
+    PilFreeType() { FT_Init_FreeType(&lib_); }
+    ~PilFreeType()
+    {
+        for (FT_Face f : std::as_const(faces_))
+            FT_Done_Face(f);
+        if (lib_)
+            FT_Done_FreeType(lib_);
+    }
+    PilFreeType(const PilFreeType &) = delete;
+    PilFreeType &operator=(const PilFreeType &) = delete;
+
+    // The face of `tf` at px pixels (its font file read through Skia), or null.
+    FT_Face face(const sk_sp<SkTypeface> &tf, int px) const
+    {
+        if (!lib_ || !tf)
+            return nullptr;
+        const QString key = QString::number(tf->uniqueID()) + QLatin1Char('/') + QString::number(px);
+        if (const auto it = faces_.constFind(key); it != faces_.constEnd())
+            return *it;
+        const QString dk = QString::number(tf->uniqueID());
+        if (!data_.contains(dk)) {
+            int index = 0;
+            const std::unique_ptr<SkStreamAsset> st = tf->openStream(&index);
+            QByteArray bytes;
+            if (st && st->getLength() > 0) {
+                bytes.resize(qsizetype(st->getLength()));
+                bytes.resize(qsizetype(st->read(bytes.data(), size_t(bytes.size()))));
+            }
+            data_.insert(dk, bytes);
+            index_.insert(dk, index);
+        }
+        const QByteArray &bytes = data_[dk];
+        FT_Face f = nullptr;
+        if (bytes.isEmpty() || FT_New_Memory_Face(lib_, reinterpret_cast<const FT_Byte *>(bytes.constData()), FT_Long(bytes.size()),
+                                                  index_.value(dk), &f))
+            return nullptr;
+        FT_Set_Pixel_Sizes(f, 0, FT_UInt(px));
+        // FreeType 2.14 (Pillow's) auto-hints a TrueType font that carries no bytecode (Fugaz One).
+        FT_ULong len = 0;
+        const bool glyf = FT_Load_Sfnt_Table(f, FT_MAKE_TAG('g', 'l', 'y', 'f'), 0, nullptr, &len) == 0;
+        len = 0;
+        const bool fpgm = FT_Load_Sfnt_Table(f, FT_MAKE_TAG('f', 'p', 'g', 'm'), 0, nullptr, &len) == 0;
+        autohint_.insert(f, glyf && !fpgm);
+        faces_.insert(key, f);
+        return f;
+    }
+    // font_render's 'L' merge: v + MULDIV255(target, 255 − v), or v on an empty pixel.
+    static quint8 blendL(int target, int v)
+    {
+        if (!target)
+            return quint8(v);
+        const int tmp = target * (255 - v) + 128;
+        return quint8(qMin(255, v + (((tmp >> 8) + tmp) >> 8)));
+    }
+    FT_Int32 flags(FT_Face f, FT_Int32 base) const { return autohint_.value(f) ? base | FT_LOAD_FORCE_AUTOHINT : base; }
+
+    // size->metrics.ascender in whole pixels (PIL's 'a' anchors and getmetrics()[0]).
+    static int ascender(FT_Face f) { return int(f->size->metrics.ascender >> 6); }
+
+    // getbbox(text, anchor='ls'): the glyphs' pixel control boxes at their pens, the pen line from
+    // 0 to the advance, and the baseline.
+    scene::gold::TextBox bbox(FT_Face f, const std::vector<GlyphRun> &runs, const std::vector<double> &pens, double advance) const
+    {
+        int l = 0, t = 0, r = int(std::floor(advance + 0.5)), b = 0;
+        size_t k = 0;
+        for (const GlyphRun &run : runs)
+            for (size_t g = 0; g < run.glyphs.size(); ++g, ++k) {
+                if (FT_Load_Glyph(f, run.glyphs[g], flags(f, FT_LOAD_DEFAULT | FT_LOAD_NO_BITMAP)) || f->glyph->format != FT_GLYPH_FORMAT_OUTLINE)
+                    continue;
+                FT_BBox cb;
+                FT_Outline_Get_CBox(&f->glyph->outline, &cb);
+                const int px = int(std::floor(pens[k] + 0.5)), py = int(std::floor(run.pos[g].fY + 0.5f));
+                l = std::min(l, px + int(cb.xMin >> 6)), r = std::max(r, px + int((cb.xMax + 63) >> 6));
+                t = std::min(t, py - int((cb.yMax + 63) >> 6)), b = std::max(b, py - int(cb.yMin >> 6));
+            }
+        return {l, t, r, b};
+    }
+
+    // ImageDraw.text((x, y), text, fill=255, anchor='ls', stroke_width=stroke) into an 8-bit mask:
+    // the stroked glyphs first (FT_Glyph_Stroke, round caps and joins), then the glyphs, each glyph
+    // put over what is there.
+    void draw(FT_Face f, const std::vector<GlyphRun> &runs, const std::vector<double> &pens, scene::gold::M8 &into, double x,
+              double y, int stroke) const
+    {
+        FT_Stroker st = nullptr;
+        if (stroke > 0) {
+            FT_Stroker_New(lib_, &st);
+            FT_Stroker_Set(st, FT_Fixed(stroke) * 64, FT_STROKER_LINECAP_ROUND, FT_STROKER_LINEJOIN_ROUND, 0);
+        }
+        for (int pass = st ? 0 : 1; pass < 2; ++pass) {
+            size_t k = 0;
+            for (const GlyphRun &run : runs)
+                for (size_t g = 0; g < run.glyphs.size(); ++g, ++k) {
+                    if (FT_Load_Glyph(f, run.glyphs[g], flags(f, st ? FT_LOAD_NO_BITMAP : FT_LOAD_DEFAULT)))
+                        continue;
+                    FT_Glyph gl = nullptr;
+                    if (FT_Get_Glyph(f->glyph, &gl))
+                        continue;
+                    if (pass == 0)
+                        FT_Glyph_Stroke(&gl, st, 1);
+                    if (FT_Glyph_To_Bitmap(&gl, FT_RENDER_MODE_NORMAL, nullptr, 1) == 0) {
+                        const FT_BitmapGlyph bg = reinterpret_cast<FT_BitmapGlyph>(gl);
+                        const int ox = int(std::floor(x + pens[k] + 0.5)) + bg->left;
+                        const int oy = int(y) + int(std::floor(run.pos[g].fY + 0.5f)) - bg->top;
+                        const FT_Bitmap &bm = bg->bitmap;
+                        for (unsigned j = 0; j < bm.rows; ++j) {
+                            const int Y = oy + int(j);
+                            if (Y < 0 || Y >= into.h)
+                                continue;
+                            const unsigned char *row = bm.buffer + qptrdiff(j) * bm.pitch;
+                            for (unsigned i = 0; i < bm.width; ++i) {
+                                const int X = ox + int(i), v = row[i];
+                                if (X < 0 || X >= into.w || !v)
+                                    continue;
+                                into.at(X, Y) = blendL(into.at(X, Y), v);
+                            }
+                        }
+                    }
+                    FT_Done_Glyph(gl);
+                }
+        }
+        if (st)
+            FT_Stroker_Done(st);
+    }
+
+    // ImageDraw.text into an 'L' mask: each run's glyphs at their whole-pixel pens.
+    bool coverage(const std::vector<GlyphRun> &runs, SkPoint origin, const SkIRect &bounds, SkBitmap &bm) const
+    {
+        for (const GlyphRun &r : runs)
+            if (!face(r.font.refTypeface(), int(r.font.getSize())))
+                return false;
+        for (const GlyphRun &r : runs) {
+            const FT_Face f = face(r.font.refTypeface(), int(r.font.getSize()));
+            for (size_t g = 0; g < r.glyphs.size(); ++g) {
+                if (FT_Load_Glyph(f, r.glyphs[g], flags(f, FT_LOAD_DEFAULT | FT_LOAD_RENDER)))
+                    continue;
+                const FT_GlyphSlot slot = f->glyph;
+                const FT_Bitmap &b = slot->bitmap;
+                if (b.pixel_mode != FT_PIXEL_MODE_GRAY)
+                    continue;
+                const int ox = int(std::floor(origin.fX + r.pos[g].fX + 0.5f)) + slot->bitmap_left - bounds.left();
+                const int oy = int(std::floor(origin.fY + r.pos[g].fY + 0.5f)) - slot->bitmap_top - bounds.top();
+                for (unsigned j = 0; j < b.rows; ++j) {
+                    const int Y = oy + int(j);
+                    if (Y < 0 || Y >= bm.height())
+                        continue;
+                    const unsigned char *row = b.buffer + qptrdiff(j) * b.pitch;
+                    auto *dst = static_cast<quint8 *>(bm.getAddr(0, Y));
+                    for (unsigned i = 0; i < b.width; ++i) {
+                        const int X = ox + int(i);
+                        if (X >= 0 && X < bm.width() && row[i])
+                            dst[X] = blendL(dst[X], row[i]);
+                    }
+                }
+            }
+        }
+        return true;
+    }
+
+private:
+    FT_Library lib_ = nullptr;
+    mutable QHash<QString, FT_Face> faces_;
+    mutable QHash<QString, QByteArray> data_;
+    mutable QHash<QString, int> index_;
+    mutable QHash<FT_Face, bool> autohint_;
+};
+#endif
+#ifdef DAFIN_SCENE_FREETYPE
+// One FreeType library per thread (FT_Library objects are not shared between threads).
+const PilFreeType &pilFreeType()
+{
+    thread_local PilFreeType ft;
+    return ft;
+}
+#endif
+
 // Coverage of a glyph layout drawn with its pen at `origin` on an A8 surface the size of `bounds`
 // (integer px). Pen positions are put on whole pixels (FreeType's PIXEL()), as PIL does.
 SkBitmap coverage(const std::vector<GlyphRun> &runs, SkPoint origin, const SkIRect &bounds)
@@ -545,6 +765,10 @@ SkBitmap coverage(const std::vector<GlyphRun> &runs, SkPoint origin, const SkIRe
     SkBitmap bm;
     bm.allocPixels(SkImageInfo::MakeA8(qMax(1, bounds.width()), qMax(1, bounds.height())));
     bm.eraseColor(SK_ColorTRANSPARENT);
+#ifdef DAFIN_SCENE_FREETYPE
+    if (pilFreeType().coverage(runs, origin, bounds, bm))
+        return bm;
+#endif
     // Linear coverage, as FreeType renders it for PIL: no text contrast and gamma 1. Skia's default
     // (contrast 0.5, sRGB, applied to A8 masks) left every proof text ~3.5 % lighter, which
     // moved the centroid of 15_B's definition line by 0.55 px (gate 0.5).
@@ -753,6 +977,698 @@ TextArt maskText(const SkFont &font, const QString &text, double letterSpacing, 
     return art;
 }
 
+// pil1x text: the scripts' 1x PIL sprite (basic layout: kerning, no ligatures), as an A8 mask at
+// the pen; drawn in the actor's colour like mask1x. art.ink is the sprite's textbbox (the sprite is
+// that plus its padding).
+TextArt pilText(const SkFont &font, const QString &text, QPointF pen)
+{
+    // Rendered with the pen on whole pixels, as inside the script's sprite; the sprite itself lands
+    // at round(pen + box − pad + offset) when drawn (drawPilText), so the art keeps pen's fraction.
+    TextArt art;
+    const std::vector<GlyphRun> runs = basicLayout(font, text);
+    const QPointF whole(std::floor(pen.x()), std::floor(pen.y()));
+    const QPointF frac = pen - whole;
+    const SkPoint origin{SkScalar(whole.x()), SkScalar(whole.y())};
+    const SkIRect bounds = layoutBounds(runs, origin);
+    const SkBitmap cov = coverage(runs, origin, bounds);
+    const SkIRect ink = alphaBox(cov);
+    if (ink.isEmpty()) {
+        art.origin = pen;
+        art.ink = QRectF(pen, QSizeF(0, 0));
+        art.valid = true;
+        return art;
+    }
+    SkBitmap crop;
+    crop.allocPixels(SkImageInfo::MakeA8(ink.width(), ink.height()));
+    cov.readPixels(crop.pixmap(), ink.left(), ink.top());
+    crop.setImmutable();
+    art.mask = crop;
+    art.image = crop.asImage();
+    const QPointF o(bounds.left() + ink.left(), bounds.top() + ink.top());
+    // The sprite's box is textbbox(), not the ink: from the pen (or the ink left of it) to the
+    // advance (or the ink beyond it), and from the ink top down to the baseline or the ink below.
+    const double l = qMin(whole.x(), o.x()), t = qMin(whole.y(), o.y());
+    const double r = qMax(whole.x() + std::floor(pilAdvance(font, text) + 0.5), o.x() + ink.width());
+    const double b = qMax(whole.y(), o.y() + ink.height());
+    art.origin = o + frac;
+    art.ink = QRectF(l + frac.x(), t + frac.y(), r - l, b - t);
+    art.valid = true;
+    return art;
+}
+
+// Stage08 tracked text: each glyph laid out alone, at round(pen), pen += its advance + tracking.
+// The art is placed as the script's sprite: ink left 8 px + bearing, ink top 9 px from its top;
+// `spriteW`/`spriteH` (in art.ink of a QRectF built here) give the sprite's own size.
+struct TrackedArt
+{
+    TextArt art;
+    double spriteW = 0.0, spriteH = 0.0;
+};
+
+TrackedArt trackedText(const SkFont &font, const QString &text, double tracking)
+{
+    TrackedArt out;
+    std::vector<GlyphRun> runs;
+    double pen = 8.0, sumAdv = 0.0;
+    for (int i = 0; i < text.size(); ++i) {
+        const QString ch = text.mid(i, 1);
+        std::vector<GlyphRun> one = basicLayout(font, ch);
+        double adv = 0.0;
+        for (GlyphRun &r : one) {
+            for (SkPoint &p : r.pos)
+                p.fX += SkScalar(std::round(pen));
+            runs.push_back(std::move(r));
+        }
+        adv = pilAdvance(font, ch); // getlength(ch), on hb-ft's 26.6 grid
+        sumAdv += adv;
+        pen += adv + tracking;
+    }
+    const SkIRect bounds = layoutBounds(runs, {0, 0});
+    const SkBitmap cov = coverage(runs, {0, 0}, bounds);
+    const SkIRect ink = alphaBox(cov);
+    out.spriteW = std::ceil(sumAdv + tracking * qMax(0, int(text.size()) - 1)) + 16;
+    if (ink.isEmpty()) {
+        out.spriteH = 20;
+        return out;
+    }
+    SkBitmap crop;
+    crop.allocPixels(SkImageInfo::MakeA8(ink.width(), ink.height()));
+    cov.readPixels(crop.pixmap(), ink.left(), ink.top());
+    crop.setImmutable();
+    out.art.mask = crop;
+    out.art.image = crop.asImage();
+    // In sprite coordinates: x as laid out from pen 8, ink top at 9.
+    out.art.origin = QPointF(bounds.left() + ink.left(), 9.0);
+    out.art.ink = QRectF(out.art.origin, QSizeF(ink.width(), ink.height()));
+    out.art.valid = true;
+    out.spriteH = ink.height() + 20;
+    return out;
+}
+
+// Dark Chapter A v2: glyphs at pen + Σ(advance + tracking) from the baseline anchor; the script's
+// sprite starts 4 px left of the pen and is ceil(Σ(adv + tracking) − tracking) + 11 px wide.
+TrackedArt chapterText(const SkFont &font, const QString &text, double tracking, QPointF pen)
+{
+    TrackedArt out;
+    std::vector<GlyphRun> runs;
+    double x = 0.0;
+    for (int i = 0; i < text.size(); ++i) {
+        std::vector<GlyphRun> one = basicLayout(font, text.mid(i, 1));
+        double adv = 0.0;
+        for (GlyphRun &r : one) {
+            for (SkPoint &p : r.pos)
+                p.fX += SkScalar(x);
+            runs.push_back(std::move(r));
+        }
+        adv = pilAdvance(font, text.mid(i, 1)); // getlength(ch), on hb-ft's 26.6 grid
+        x += adv + tracking;
+    }
+    const SkPoint origin{SkScalar(pen.x()), SkScalar(pen.y())};
+    const SkIRect bounds = layoutBounds(runs, origin);
+    const SkBitmap cov = coverage(runs, origin, bounds);
+    const SkIRect ink = alphaBox(cov);
+    out.spriteW = std::ceil(x - (text.isEmpty() ? 0.0 : tracking)) + 11;
+    if (ink.isEmpty())
+        return out;
+    SkBitmap crop;
+    crop.allocPixels(SkImageInfo::MakeA8(ink.width(), ink.height()));
+    cov.readPixels(crop.pixmap(), ink.left(), ink.top());
+    crop.setImmutable();
+    out.art.mask = crop;
+    out.art.image = crop.asImage();
+    out.art.origin = QPointF(bounds.left() + ink.left(), bounds.top() + ink.top());
+    out.art.ink = QRectF(out.art.origin, QSizeF(ink.width(), ink.height()));
+    out.art.valid = true;
+    out.spriteH = ink.height() + 11;
+    return out;
+}
+
+// ---- cov1x (Chapter A/B v4, RECONSTRUCTED_APPROX): float coverage maps, composited in order ----
+struct CovMap
+{
+    SkIRect rect = SkIRect::MakeEmpty(); // design px
+    std::vector<quint8> px;              // rect.width() × rect.height(), row-major
+    quint8 at(int x, int y) const
+    {
+        if (!rect.contains(x, y))
+            return 0;
+        return px[size_t(y - rect.top()) * size_t(rect.width()) + size_t(x - rect.left())];
+    }
+};
+
+// An A8 bitmap whose (0, 0) is at `origin` (supersampled px), reduced by `ss` with a box filter
+// onto the design grid, as PIL's resize(BOX) of the whole ss× frame did.
+CovMap boxReduce(const SkBitmap &bm, SkIPoint origin, int ss)
+{
+    CovMap m;
+    if (bm.width() <= 0 || bm.height() <= 0)
+        return m;
+    const auto fdiv = [](int v, int d) { return v >= 0 ? v / d : -((-v + d - 1) / d); };
+    const int x0 = fdiv(origin.x(), ss), y0 = fdiv(origin.y(), ss);
+    const int x1 = fdiv(origin.x() + bm.width() + ss - 1, ss), y1 = fdiv(origin.y() + bm.height() + ss - 1, ss);
+    m.rect = SkIRect::MakeLTRB(x0, y0, x1, y1);
+    m.px.assign(size_t(m.rect.width()) * size_t(m.rect.height()), 0);
+    const int n = ss * ss;
+    for (int Y = y0; Y < y1; ++Y)
+        for (int X = x0; X < x1; ++X) {
+            int sum = 0;
+            for (int j = 0; j < ss; ++j) {
+                const int by = Y * ss + j - origin.y();
+                if (by < 0 || by >= bm.height())
+                    continue;
+                const quint8 *row = static_cast<const quint8 *>(bm.getAddr(0, by));
+                for (int i = 0; i < ss; ++i) {
+                    const int bx = X * ss + i - origin.x();
+                    if (bx >= 0 && bx < bm.width())
+                        sum += row[bx];
+                }
+            }
+            m.px[size_t(Y - y0) * size_t(m.rect.width()) + size_t(X - x0)] = quint8((sum + n / 2) / n);
+        }
+    return m;
+}
+
+// Advance-rounded text: each glyph at (round(pen), ascender line), pen += advance + tracking,
+// all on an ss× grid; PIL's anchor 'la' puts the baseline one (whole-px) ascender lower.
+CovMap covText(const sk_sp<SkTypeface> &tf, const Actor &a, int ss)
+{
+    const SkFont font = pixelFont(tf, roundHalfEven(a.size * ss));
+    SkFontMetrics fm;
+    font.getMetrics(&fm);
+    std::vector<GlyphRun> runs;
+    double pen = roundHalfEven(a.ascender.x() * ss);
+    for (int i = 0; i < a.text.size(); ++i) {
+        const int len = (a.text.at(i).isHighSurrogate() && i + 1 < a.text.size()) ? 2 : 1;
+        std::vector<GlyphRun> one = basicLayout(font, a.text.mid(i, len));
+        i += len - 1;
+        const double px = roundHalfEven(pen);
+        double adv = 0.0;
+        adv = pilAdvance(font, a.text.mid(i - (len - 1), len)); // getlength(ch), on hb-ft's 26.6 grid
+        for (GlyphRun &g : one) {
+            for (SkPoint &p : g.pos)
+                p.fX += SkScalar(px);
+            runs.push_back(std::move(g));
+        }
+        pen += adv + a.letterSpacing * ss;
+    }
+    const SkPoint origin{0, SkScalar(roundHalfEven(a.ascender.y() * ss) + std::ceil(-fm.fAscent))};
+    const SkIRect bounds = layoutBounds(runs, origin);
+    return boxReduce(coverage(runs, origin, bounds), {bounds.left(), bounds.top()}, ss);
+}
+
+// A box: the (inclusive) pixel rect as a rounded rect drawn at 4×, box-reduced.
+CovMap covBox(const Actor &a)
+{
+    const int x0 = int(a.box[0]), y0 = int(a.box[1]);
+    const int w = int(a.box[2]) - x0 + 1, h = int(a.box[3]) - y0 + 1;
+    SkBitmap bm;
+    bm.allocPixels(SkImageInfo::MakeA8(qMax(1, w * 4), qMax(1, h * 4)));
+    bm.eraseColor(SK_ColorTRANSPARENT);
+    SkCanvas canvas(bm);
+    SkPaint paint;
+    paint.setAntiAlias(false);
+    paint.setColor(SK_ColorBLACK);
+    const SkRect r = SkRect::MakeWH(SkScalar(w * 4), SkScalar(h * 4));
+    canvas.drawRRect(SkRRect::MakeRectXY(r, SkScalar(a.radius * 4), SkScalar(a.radius * 4)), paint);
+    return boxReduce(bm, {x0 * 4, y0 * 4}, 4);
+}
+
+// ---- fx1x (Stage10 effects) -----------------------------------------------------------------
+// Exact Euclidean distance to the nearest feature pixel (Felzenszwalb & Huttenlocher), as
+// scipy's distance_transform_edt measured it.
+std::vector<float> edt(const std::vector<quint8> &feature, int w, int h)
+{
+    const double inf = 1e20;
+    std::vector<double> g(size_t(w) * size_t(h));
+    std::vector<double> f(size_t(qMax(w, h))), d(size_t(qMax(w, h)));
+    std::vector<int> v(size_t(qMax(w, h)));
+    std::vector<double> z(size_t(qMax(w, h)) + 1);
+    const auto pass = [&](int n) {
+        int k = 0;
+        v[0] = 0;
+        z[0] = -inf;
+        z[1] = inf;
+        for (int q = 1; q < n; ++q) {
+            double s = ((f[size_t(q)] + double(q) * q) - (f[size_t(v[size_t(k)])] + double(v[size_t(k)]) * v[size_t(k)])) / (2.0 * q - 2.0 * v[size_t(k)]);
+            while (s <= z[size_t(k)]) {
+                --k;
+                s = ((f[size_t(q)] + double(q) * q) - (f[size_t(v[size_t(k)])] + double(v[size_t(k)]) * v[size_t(k)])) / (2.0 * q - 2.0 * v[size_t(k)]);
+            }
+            ++k;
+            v[size_t(k)] = q;
+            z[size_t(k)] = s;
+            z[size_t(k) + 1] = inf;
+        }
+        k = 0;
+        for (int q = 0; q < n; ++q) {
+            while (z[size_t(k) + 1] < q)
+                ++k;
+            const double r = q - v[size_t(k)];
+            d[size_t(q)] = r * r + f[size_t(v[size_t(k)])];
+        }
+    };
+    for (int x = 0; x < w; ++x) {
+        for (int y = 0; y < h; ++y)
+            f[size_t(y)] = feature[size_t(y) * size_t(w) + size_t(x)] ? 0.0 : inf;
+        pass(h);
+        for (int y = 0; y < h; ++y)
+            g[size_t(y) * size_t(w) + size_t(x)] = d[size_t(y)];
+    }
+    std::vector<float> out(g.size());
+    for (int y = 0; y < h; ++y) {
+        for (int x = 0; x < w; ++x)
+            f[size_t(x)] = g[size_t(y) * size_t(w) + size_t(x)];
+        pass(w);
+        for (int x = 0; x < w; ++x)
+            out[size_t(y) * size_t(w) + size_t(x)] = float(std::sqrt(qMin(d[size_t(x)], 1e18)));
+    }
+    return out;
+}
+
+// cv2.GaussianBlur on a float image: kernel size round(8σ + 1) | 1, BORDER_REFLECT_101.
+// cv2.GaussianBlur(src, (0, 0), sigma) with BORDER_REFLECT_101. With `frame`, src is the part
+// `rect` of a frame-sized image that is zero outside it: the border reflects at the frame's edges.
+std::vector<float> gaussBlur(const std::vector<float> &src, int w, int h, double sigma, const SkIRect *rect = nullptr, int frameW = 0, int frameH = 0)
+{
+    const int k = int(std::lround(sigma * 8.0 + 1.0)) | 1, r = k / 2;
+    std::vector<double> ker(static_cast<size_t>(k));
+    double sum = 0.0;
+    for (int i = 0; i < k; ++i) {
+        const double x = i - r;
+        ker[size_t(i)] = std::exp(-x * x / (2.0 * sigma * sigma));
+        sum += ker[size_t(i)];
+    }
+    for (double &v : ker)
+        v /= sum;
+    const auto refl = [](int i, int n) {
+        if (n == 1)
+            return 0;
+        while (i < 0 || i >= n)
+            i = i < 0 ? -i : 2 * n - 2 - i;
+        return i;
+    };
+    // the source index for i (in rect coordinates) along an axis, or -1 for a zero outside rect
+    const auto index = [&](int i, int n, int origin, int frame) {
+        if (!rect)
+            return refl(i, n);
+        const int f = refl(origin + i, frame) - origin;
+        return f >= 0 && f < n ? f : -1;
+    };
+    const int ox = rect ? rect->left() : 0, oy = rect ? rect->top() : 0;
+    std::vector<float> tmp(src.size()), out(src.size());
+    for (int y = 0; y < h; ++y)
+        for (int x = 0; x < w; ++x) {
+            double s = 0.0;
+            for (int i = 0; i < k; ++i)
+                if (const int q = index(x + i - r, w, ox, frameW); q >= 0)
+                    s += ker[size_t(i)] * src[size_t(y) * size_t(w) + size_t(q)];
+            tmp[size_t(y) * size_t(w) + size_t(x)] = float(s);
+        }
+    for (int y = 0; y < h; ++y)
+        for (int x = 0; x < w; ++x) {
+            double s = 0.0;
+            for (int i = 0; i < k; ++i)
+                if (const int q = index(y + i - r, h, oy, frameH); q >= 0)
+                    s += ker[size_t(i)] * tmp[size_t(q) * size_t(w) + size_t(x)];
+            out[size_t(y) * size_t(w) + size_t(x)] = float(s);
+        }
+    return out;
+}
+
+// A text's coverage (0..1) in a w × h cell with its pen (baseline) at `pen`.
+std::vector<float> cellMask(const SkFont &font, const QString &text, QPointF pen, int w, int h)
+{
+    std::vector<float> m(size_t(qMax(1, w)) * size_t(qMax(1, h)), 0.0f);
+    const SkBitmap bm = coverage(basicLayout(font, text), {SkScalar(pen.x()), SkScalar(pen.y())}, SkIRect::MakeWH(qMax(1, w), qMax(1, h)));
+    for (int y = 0; y < bm.height(); ++y) {
+        const quint8 *row = static_cast<const quint8 *>(bm.getAddr(0, y));
+        for (int x = 0; x < bm.width(); ++x)
+            m[size_t(y) * size_t(w) + size_t(x)] = row[x] / 255.0f;
+    }
+    return m;
+}
+
+double advanceOf(const SkFont &font, const QString &text)
+{
+    return pilAdvance(font, text); // getlength, on hb-ft's 26.6 grid
+}
+
+struct FxArt
+{
+    QString kind;
+    QHash<QString, std::array<std::vector<float>, 2>> fields; // sdfMorph: per letter, both weights
+    std::vector<double> adv0, adv1;
+    std::vector<float> mask, soft; // maskedLight: text mask + halo (rect); focusMix: sharp + blurred (cell)
+    SkIRect rect = SkIRect::MakeEmpty();
+    double xmax = 0.0;
+};
+
+double fxNum(const QJsonObject &o, const char *k, int i = -1)
+{
+    const QJsonValue v = o.value(QLatin1String(k));
+    return i < 0 ? v.toDouble() : v.toArray().at(i).toDouble();
+}
+
+// A Stage10 timing block {start, dur, ease}: smoothstep or easeOutCubic of the clamped phase.
+double fxEase(const QJsonObject &e, const char *k, double t)
+{
+    const QJsonObject b = e.value(QLatin1String(k)).toObject();
+    const double x = qBound(0.0, (t - b.value(QStringLiteral("start")).toDouble()) / b.value(QStringLiteral("dur")).toDouble(), 1.0);
+    return b.value(QStringLiteral("ease")).toString(QStringLiteral("smoothstep")) == QLatin1String("easeOutCubic")
+               ? 1.0 - std::pow(1.0 - x, 3.0)
+               : x * x * (3.0 - 2.0 * x);
+}
+
+
+// gold1x: the Golden Run effects' text, drawn as PIL drew it (basic layout on hb-ft's 26.6 grid).
+class SkiaGoldText : public scene::gold::GoldText
+{
+public:
+    // raqm: the draft1x scripts opened their fonts with layout_engine=RAQM; a font key may end in
+    // "+tnum" (and so on) for features=['tnum'].
+    explicit SkiaGoldText(QHash<QString, sk_sp<SkTypeface>> faces, bool raqm = false) : faces_(std::move(faces)), raqm_(raqm) {}
+    bool has(const QString &font) const override { return face(font) != nullptr; }
+    scene::gold::TextBox bbox(const QString &font, int px, const QString &text) const override
+    {
+        const SkFont f = font_(font, px);
+        const PilBox b = pilBBox(f, text, layout(font));
+#ifdef DAFIN_SCENE_FREETYPE
+        if (FT_Face ft = pilFreeType().face(face(font), px)) {
+            double end = 0.0;
+            const std::vector<GlyphRun> runs = pilLayout(f, text, layout(font), &end);
+            std::vector<double> pens;
+            quantisedPens(runs, end, &pens);
+            return pilFreeType().bbox(ft, runs, pens, b.advance);
+        }
+#endif
+        // PIL's getbbox is FreeType's control box of the hinted outline, which for these fonts is
+        // the ink of what it draws (checked over the scene fonts at 29…658 px); Skia's glyph
+        // bounds are looser at display sizes (7 px at Baloo 2's 658 px). So the box is measured
+        // on the coverage itself, then given PIL's rules: the pen origin and the advance count.
+        const int pad = 8 + px / 8;
+        const int w = b.right - b.left + 2 * pad, h = b.bottom - b.top + 2 * pad;
+        if (w <= 0 || h <= 0 || qint64(w) * h > 64LL * 1024 * 1024)
+            return {b.left, b.top, b.right, b.bottom};
+        const SkBitmap bm = coverage(pilLayout(f, text, layout(font)), {SkScalar(pad - b.left), SkScalar(pad - b.top)},
+                                     SkIRect::MakeWH(w, h));
+        int x0 = w, y0 = h, x1 = -1, y1 = -1;
+        for (int j = 0; j < bm.height(); ++j) {
+            const quint8 *row = static_cast<const quint8 *>(bm.getAddr(0, j));
+            for (int i = 0; i < bm.width(); ++i)
+                if (row[i])
+                    x0 = std::min(x0, i), x1 = std::max(x1, i), y0 = std::min(y0, j), y1 = std::max(y1, j);
+        }
+        if (x1 < 0)
+            return {0, 0, int(std::floor(b.advance + 0.5)), 0};
+        const int ox = pad - b.left, oy = pad - b.top;
+        return {std::min(0, x0 - ox), std::min(0, y0 - oy), std::max(int(std::floor(b.advance + 0.5)), x1 + 1 - ox),
+                std::max(0, y1 + 1 - oy)};
+    }
+    double length(const QString &font, int px, const QString &text) const override
+    {
+        return pilAdvance(font_(font, px), text, layout(font));
+    }
+    int ascender(const QString &font, int px) const override
+    {
+#ifdef DAFIN_SCENE_FREETYPE
+        if (FT_Face ft = pilFreeType().face(face(font), px))
+            return PilFreeType::ascender(ft);
+#endif
+        return pilAscender(font_(font, px));
+    }
+    void draw(scene::gold::M8 &into, const QString &font, int px, const QString &text, double x, double y, int stroke) const override
+    {
+        if (into.empty() || !face(font))
+            return;
+        // PIL puts the pen on whole pixels with x half up but y half down (100.5 draws at 100).
+        y = std::ceil(y - 0.5);
+#ifdef DAFIN_SCENE_FREETYPE
+        if (FT_Face ft = pilFreeType().face(face(font), px)) {
+            double end = 0.0;
+            const std::vector<GlyphRun> runs = pilLayout(font_(font, px), text, layout(font), &end);
+            std::vector<double> pens;
+            quantisedPens(runs, end, &pens);
+            pilFreeType().draw(ft, runs, pens, into, x, y, stroke);
+            return;
+        }
+#endif
+        if (stroke > 0) {
+            strokeInto(into, font, px, text, x, y, stroke);
+            return;
+        }
+        const SkBitmap bm = coverage(pilLayout(font_(font, px), text, layout(font)), {SkScalar(x), SkScalar(y)},
+                                     SkIRect::MakeWH(into.w, into.h));
+        for (int j = 0; j < bm.height() && j < into.h; ++j) {
+            const quint8 *row = static_cast<const quint8 *>(bm.getAddr(0, j));
+            for (int i = 0; i < bm.width() && i < into.w; ++i) {
+                const int o = into.at(i, j), v = row[i];
+                into.at(i, j) = quint8(o + (255 - o) * v / 255); // fill 255 over what is there
+            }
+        }
+    }
+
+private:
+    // PIL's stroke_width: FreeType's stroker (ftstroke.c) runs both borders of every contour, with
+    // round joins on the outer side and the offset lines' intersection on the inner side, and the
+    // borders are filled by the nonzero rule; then the text is drawn over them. Where a counter is
+    // smaller than the stroke its inner border turns inside out and leaves the counter's middle
+    // open (Art 27's "A"); Skia's stroker routes inner joins through the corner and fills it.
+    // So the borders are built here from the glyph outlines, as FreeType builds them.
+    void strokeInto(scene::gold::M8 &into, const QString &font, int px, const QString &text, double x, double y, int stroke) const
+    {
+        const SkFont f = font_(font, px);
+        const std::vector<GlyphRun> runs = pilLayout(f, text, layout(font));
+        const double d = stroke;
+        std::vector<std::vector<SkPoint>> borders;
+        for (const GlyphRun &r : runs)
+            for (size_t g = 0; g < r.glyphs.size(); ++g) {
+                const std::optional<SkPath> path = r.font.getPath(r.glyphs[g]);
+                if (!path)
+                    continue;
+                const SkPoint at{SkScalar(std::floor(x + r.pos[g].fX + 0.5f)), SkScalar(std::floor(y + r.pos[g].fY + 0.5f))};
+                for (const std::vector<SkPoint> &c : flatten(*path, at))
+                    strokeContour(c, d, borders);
+            }
+        // The text itself, then the borders' nonzero fill, both "fill 255 over" into the mask.
+        draw(into, font, px, text, x, y, 0);
+        fillNonzero(into, borders);
+    }
+    // The outline as closed polylines (quadratics in 8 steps, cubics in 16), offset to `at`.
+    static std::vector<std::vector<SkPoint>> flatten(const SkPath &p, SkPoint at)
+    {
+        std::vector<std::vector<SkPoint>> out;
+        const SkSpan<const SkPoint> pts = p.points();
+        const SkSpan<const float> weights = p.conicWeights();
+        size_t k = 0, w = 0;
+        SkPoint last{0, 0};
+        auto add = [&](SkPoint q) {
+            if (!out.empty())
+                out.back().push_back(q + at);
+            last = q;
+        };
+        for (const SkPathVerb v : p.verbs()) {
+            switch (v) {
+            case SkPathVerb::kMove:
+                out.emplace_back();
+                add(pts[k++]);
+                break;
+            case SkPathVerb::kLine:
+                add(pts[k++]);
+                break;
+            case SkPathVerb::kQuad:
+            case SkPathVerb::kConic: { // a conic weight ≠ 1 is drawn as its quadratic (glyphs have none)
+                const SkPoint a = last, b = pts[k], c = pts[k + 1];
+                for (int i = 1; i <= 8; ++i) {
+                    const float t = i / 8.0f, u = 1 - t;
+                    add({u * u * a.fX + 2 * u * t * b.fX + t * t * c.fX, u * u * a.fY + 2 * u * t * b.fY + t * t * c.fY});
+                }
+                k += 2;
+                if (v == SkPathVerb::kConic)
+                    ++w;
+                break;
+            }
+            case SkPathVerb::kCubic: {
+                const SkPoint a = last, b = pts[k], c = pts[k + 1], e = pts[k + 2];
+                for (int i = 1; i <= 16; ++i) {
+                    const float t = i / 16.0f, u = 1 - t;
+                    add({u * u * u * a.fX + 3 * u * u * t * b.fX + 3 * u * t * t * c.fX + t * t * t * e.fX,
+                         u * u * u * a.fY + 3 * u * u * t * b.fY + 3 * u * t * t * c.fY + t * t * t * e.fY});
+                }
+                k += 3;
+                break;
+            }
+            case SkPathVerb::kClose:
+                break;
+            }
+        }
+        (void)w;
+        for (auto &c : out) { // closed: drop a repeated last point and zero-length edges
+            std::vector<SkPoint> q;
+            for (const SkPoint &p0 : c)
+                if (q.empty() || SkPoint::Distance(q.back(), p0) > 1e-4f)
+                    q.push_back(p0);
+            while (q.size() > 1 && SkPoint::Distance(q.front(), q.back()) <= 1e-4f)
+                q.pop_back();
+            c = q;
+        }
+        return out;
+    }
+    // Both borders of a closed polyline at distance d: the left one forward, the right one backward.
+    static void strokeContour(const std::vector<SkPoint> &c, double d, std::vector<std::vector<SkPoint>> &out)
+    {
+        const size_t n = c.size();
+        if (n < 2)
+            return;
+        for (int side : {1, -1}) {
+            std::vector<SkPoint> b;
+            for (size_t i = 0; i < n; ++i) {
+                const SkPoint p = c[i], p0 = c[(i + n - 1) % n], p1 = c[(i + 1) % n];
+                double ax = p.fX - p0.fX, ay = p.fY - p0.fY, bx = p1.fX - p.fX, by = p1.fY - p.fY;
+                const double la = std::hypot(ax, ay), lb = std::hypot(bx, by);
+                ax /= la, ay /= la, bx /= lb, by /= lb;
+                const double nax = -ay * side, nay = ax * side, nbx = -by * side, nby = bx * side;
+                const double cross = ax * by - ay * bx, dot = ax * bx + ay * by;
+                const double turn = std::atan2(cross, dot); // signed turn from a to b
+                const bool inner = side * turn > 0;          // this side is inside the turn
+                if (std::abs(turn) < 1e-6) {
+                    b.push_back({SkScalar(p.fX + d * nbx), SkScalar(p.fY + d * nby)});
+                } else if (inner) {
+                    // ft_stroker_inside: the offset lines' intersection, unless the turn is about
+                    // 180° or a segment is shorter than radius·tan(θ/2); then straight across.
+                    const double theta = std::abs(turn) / 2, minLen = d * std::tan(theta);
+                    if (theta < 89.6 * M_PI / 180 && la >= minLen && lb >= minLen) {
+                        const double mx = nax + nbx, my = nay + nby, ml = std::hypot(mx, my);
+                        const double r = d / std::cos(theta);
+                        b.push_back({SkScalar(p.fX + mx / ml * r), SkScalar(p.fY + my / ml * r)});
+                    } else {
+                        b.push_back({SkScalar(p.fX + d * nax), SkScalar(p.fY + d * nay)});
+                        b.push_back({SkScalar(p.fX + d * nbx), SkScalar(p.fY + d * nby)});
+                    }
+                } else { // round join: the arc around the corner
+                    const double a0 = std::atan2(nay, nax);
+                    const int steps = std::max(1, int(std::ceil(std::abs(turn) / (M_PI / 32))));
+                    for (int k = 0; k <= steps; ++k) {
+                        const double ang = a0 + turn * k / steps;
+                        b.push_back({SkScalar(p.fX + d * std::cos(ang)), SkScalar(p.fY + d * std::sin(ang))});
+                    }
+                }
+            }
+            if (side < 0)
+                std::reverse(b.begin(), b.end());
+            out.push_back(std::move(b));
+        }
+    }
+    // Nonzero fill of closed polygons, 4 × 4 samples a pixel, "fill 255 over" into the mask.
+    static void fillNonzero(scene::gold::M8 &into, const std::vector<std::vector<SkPoint>> &polys)
+    {
+        struct Edge { double x0, y0, x1, y1; int dir; };
+        std::vector<Edge> edges;
+        double top = 1e18, bottom = -1e18;
+        for (const auto &p : polys)
+            for (size_t i = 0; i < p.size(); ++i) {
+                const SkPoint a = p[i], b = p[(i + 1) % p.size()];
+                if (a.fY == b.fY)
+                    continue;
+                edges.push_back(a.fY < b.fY ? Edge{a.fX, a.fY, b.fX, b.fY, 1} : Edge{b.fX, b.fY, a.fX, a.fY, -1});
+                top = std::min(top, double(std::min(a.fY, b.fY))), bottom = std::max(bottom, double(std::max(a.fY, b.fY)));
+            }
+        if (edges.empty())
+            return;
+        std::sort(edges.begin(), edges.end(), [](const Edge &a, const Edge &b) { return a.y0 < b.y0; });
+        const int y0 = std::max(0, int(std::floor(top))), y1 = std::min(into.h, int(std::ceil(bottom)) + 1);
+        std::vector<int> count(size_t(into.w));
+        std::vector<std::pair<double, int>> xs;
+        for (int y = y0; y < y1; ++y) {
+            std::fill(count.begin(), count.end(), 0);
+            for (int sy = 0; sy < 4; ++sy) {
+                const double yy = y + (sy + 0.5) / 4;
+                xs.clear();
+                for (const Edge &e : edges) {
+                    if (e.y0 > yy)
+                        break;
+                    if (yy < e.y1)
+                        xs.push_back({e.x0 + (yy - e.y0) * (e.x1 - e.x0) / (e.y1 - e.y0), e.dir});
+                }
+                std::sort(xs.begin(), xs.end());
+                int wind = 0;
+                for (size_t i = 0; i + 1 < xs.size(); ++i) {
+                    wind += xs[i].second;
+                    if (!wind)
+                        continue;
+                    // samples at x + (sx + ½)/4 between xs[i] and xs[i+1]
+                    const double l = xs[i].first, r = xs[i + 1].first;
+                    const int s0 = std::max(0, int(std::ceil(l * 4 - 0.5))), s1 = std::min(into.w * 4 - 1, int(std::ceil(r * 4 - 0.5)) - 1);
+                    for (int s = s0; s <= s1; ++s)
+                        ++count[size_t(s / 4)];
+                }
+            }
+            for (int xx = 0; xx < into.w; ++xx)
+                if (count[size_t(xx)]) {
+                    const int v = std::min(255, count[size_t(xx)] * 255 / 16), o = into.at(xx, y);
+                    into.at(xx, y) = quint8(o + (255 - o) * v / 255);
+                }
+        }
+    }
+    sk_sp<SkTypeface> face(const QString &font) const { return faces_.value(font.section(QLatin1Char('+'), 0, 0)); }
+    // PIL's FreeType (2.14) auto-hints a TrueType font that has no bytecode (no fpgm; Fugaz One):
+    // so does draft1x, whatever FreeType Skia was built with.
+    SkFont font_(const QString &font, int px) const
+    {
+        const sk_sp<SkTypeface> tf = face(font);
+        SkFont f = pixelFont(tf, px);
+        if (raqm_ && tf && tf->getTableSize(SkSetFourByteTag('g', 'l', 'y', 'f')) > 0
+            && tf->getTableSize(SkSetFourByteTag('f', 'p', 'g', 'm')) == 0)
+            f.setForceAutoHinting(true);
+        return f;
+    }
+    PilLayout layout(const QString &font) const
+    {
+        PilLayout l;
+        l.raqm = raqm_;
+        l.features = font.split(QLatin1Char('+')).mid(1);
+        return l;
+    }
+    QHash<QString, sk_sp<SkTypeface>> faces_;
+    bool raqm_ = false;
+};
+
+// PIL's ImageDraw.line: not anti-aliased, square ends at the end points, pixel centres on whole
+// coordinates. Width 1 is a thin line.
+// ImageDraw.line((ax, ay, bx, by), fill, width): Pillow's own pixels (Bresenham, or the wide-line
+// polygon), each drawn once with the paint.
+void pilLine(SkCanvas &c, double ax, double ay, double bx, double by, double width, SkColor color,
+             SkBlendMode blend = SkBlendMode::kSrcOver)
+{
+    std::vector<SkIRect> dots;
+    const int h = c.getBaseLayerSize().height();
+    scene::draft::pil::lines({{ax, ay}, {bx, by}}, int(std::trunc(width)), h, [&](int x, int y) { dots.push_back(SkIRect::MakeXYWH(x, y, 1, 1)); });
+    SkRegion px;
+    px.setRects(dots.data(), int(dots.size()));
+    SkPaint paint;
+    paint.setAntiAlias(false);
+    paint.setBlendMode(blend);
+    paint.setColor(color);
+    c.drawRegion(px, paint);
+}
+
+// ImageDraw.ellipse((x0, y0, x1, y1), fill=…) or (…, outline=…, width=w): Pillow's pixels.
+void pilEllipse(SkCanvas &c, double x0, double y0, double x1, double y1, bool fill, int width, SkColor color,
+                SkBlendMode blend = SkBlendMode::kSrcOver)
+{
+    std::vector<SkIRect> spans;
+    scene::draft::pil::ellipse(int(x0), int(y0), int(x1), int(y1), fill, width, [&](int l, int r, int y) {
+        if (r >= l)
+            spans.push_back(SkIRect::MakeLTRB(l, y, r + 1, y + 1));
+    });
+    SkRegion px;
+    px.setRects(spans.data(), int(spans.size()));
+    SkPaint paint;
+    paint.setAntiAlias(false);
+    paint.setBlendMode(blend);
+    paint.setColor(color);
+    c.drawRegion(px, paint);
+}
+
 SkColor skColor(const Rgba &c, double alphaScale = 1.0)
 {
     const int a = int(std::lround(qBound(0.0, c.a * alphaScale, 255.0)));
@@ -767,6 +1683,12 @@ public:
     Scene scene;
     quint64 key = 0;
     QHash<QString, TextArt> texts;
+    QHash<QString, QSizeF> trackedSprites; // Stage08: the sprite size the centring uses
+    QHash<QString, CovMap> covs;           // cov1x: each actor's coverage on the design grid
+    QHash<QString, FxArt> fx;              // fx1x: the Stage10 effects' masks and fields
+    QHash<QString, std::shared_ptr<const scene::gold::GoldEffect>> gold; // gold1x: one per text actor
+    QHash<QString, SkIRect> goldBoxes;     // gold1x: where each effect has ink at rest (frame 65)
+    QHash<QString, std::shared_ptr<const scene::draft::DraftEffect>> draft; // draft1x: one per text actor
 
     void build(const QStringList &dirs, QString *error)
     {
@@ -822,10 +1744,171 @@ public:
             if (!scene::resolveLayout(scene, fns, error))
                 return;
         }
+        if (scene.profile == Profile::Gold1x) {
+            const SkiaGoldText gt(faces);
+            for (const Actor &a : std::as_const(scene.actors)) {
+                if (a.type != QLatin1String("text") || a.effect.isEmpty())
+                    continue;
+                scene::gold::GoldActor ga;
+                ga.font = a.font;
+                ga.size = int(a.size);
+                ga.text = a.text;
+                ga.color[0] = a.color.r;
+                ga.color[1] = a.color.g;
+                ga.color[2] = a.color.b;
+                ga.effect = a.effect;
+                std::shared_ptr<const scene::gold::GoldEffect> effect = scene::gold::makeGoldEffect(gt, ga);
+                if (!effect)
+                    continue;
+                scene::gold::Frame rest;
+                effect->draw(rest, 2.6);
+                SkIRect box = SkIRect::MakeEmpty();
+                for (int y = 0; y < scene::gold::FH; ++y)
+                    for (int x = 0; x < scene::gold::FW; ++x) {
+                        const quint8 *p = rest.px(x, y);
+                        if (qMax(p[0], qMax(p[1], p[2])) > 8)
+                            box.join(SkIRect::MakeXYWH(x, y, 1, 1));
+                    }
+                goldBoxes.insert(a.id, box.isEmpty() ? SkIRect::MakeWH(scene.width, scene.height) : box.makeOutset(20, 20));
+                gold.insert(a.id, effect);
+            }
+        }
+        if (scene.profile == Profile::Draft1x) {
+            const SkiaGoldText gt(faces, true);
+            for (const Actor &a : std::as_const(scene.actors)) {
+                if (a.type != QLatin1String("text") || a.effect.isEmpty())
+                    continue;
+                scene::draft::DraftActor da;
+                da.kind = a.effect.value(QStringLiteral("type")).toString();
+                da.font = a.font;
+                da.text = a.text;
+                if (a.effect.contains(QStringLiteral("secondary")))
+                    da.secondary = a.effect.value(QStringLiteral("secondary")).toString();
+                da.effect = a.effect; // 69A/B/C carry their measured graphic
+                std::shared_ptr<const scene::draft::DraftEffect> effect = scene::draft::makeDraftEffect(gt, da);
+                if (!effect)
+                    continue;
+                scene::draft::Rgba rest(scene::draft::FW, scene::draft::FH);
+                effect->draw(rest, effect->timeFor(2.6));
+                SkIRect box = SkIRect::MakeEmpty();
+                for (int y = 0; y < rest.h; ++y)
+                    for (int x = 0; x < rest.w; ++x)
+                        if (rest.px(x, y)[3] > 8)
+                            box.join(SkIRect::MakeXYWH(x, y, 1, 1));
+                goldBoxes.insert(a.id, box.isEmpty() ? SkIRect::MakeWH(scene.width, scene.height) : box.makeOutset(20, 20));
+                draft.insert(a.id, effect);
+            }
+        }
+        if (scene.profile == Profile::Fx1x) {
+            for (const Actor &a : std::as_const(scene.actors)) {
+                if (a.type != QLatin1String("text") || a.effect.isEmpty())
+                    continue;
+                const QJsonObject &e = a.effect;
+                FxArt art;
+                art.kind = e.value(QStringLiteral("type")).toString();
+                const SkFont f = pixelFont(faces.value(a.font), int(a.size));
+                if (art.kind == QLatin1String("sdfMorph")) {
+                    const SkFont f2 = pixelFont(faces.value(e.value(QStringLiteral("fontTo")).toString()), int(a.size));
+                    const int cw = int(fxNum(e, "cell", 0)), ch = int(fxNum(e, "cell", 1));
+                    const QPointF o(fxNum(e, "origin", 0), fxNum(e, "origin", 1));
+                    for (int i = 0; i < a.text.size(); ++i) {
+                        const QString l = a.text.mid(i, 1);
+                        art.adv0.push_back(advanceOf(f, l));
+                        art.adv1.push_back(advanceOf(f2, l));
+                        if (art.fields.contains(l))
+                            continue;
+                        std::array<std::vector<float>, 2> pair;
+                        for (int k = 0; k < 2; ++k) {
+                            const std::vector<float> m = cellMask(k ? f2 : f, l, o, cw, ch);
+                            std::vector<quint8> in(m.size()), out(m.size());
+                            for (size_t q = 0; q < m.size(); ++q) {
+                                in[q] = m[q] > 0.5f;
+                                out[q] = !in[q];
+                            }
+                            // edt(inside) − edt(outside): distance to the nearest outside / inside pixel
+                            const std::vector<float> din = edt(out, cw, ch), dout = edt(in, cw, ch);
+                            pair[size_t(k)].resize(m.size());
+                            for (size_t q = 0; q < m.size(); ++q)
+                                pair[size_t(k)][q] = din[q] - dout[q];
+                        }
+                        art.fields.insert(l, pair);
+                    }
+                    double w0 = 0.0;
+                    for (double v : art.adv0)
+                        w0 += v;
+                    w0 += fxNum(e, "tracking", 0) * double(qMax<qsizetype>(0, a.text.size() - 1));
+                    const double x0 = fxNum(e, "centerX") - w0 / 2.0 - o.x();
+                    art.rect = SkIRect::MakeXYWH(int(x0), int(fxNum(e, "baselineY") - o.y()), int(w0) + cw, ch);
+                } else if (art.kind == QLatin1String("maskedLight")) {
+                    const double sig = fxNum(e, "haloSigma");
+                    const int m = int(std::ceil(sig * 4.0)) + 2;
+                    const std::vector<GlyphRun> runs = basicLayout(f, a.text);
+                    SkIRect b = layoutBounds(runs, {SkScalar(a.baseline.x()), SkScalar(a.baseline.y())}).makeOutset(m, m);
+                    if (!b.intersect(SkIRect::MakeWH(scene.width, scene.height)))
+                        continue;
+                    art.rect = b;
+                    art.mask = cellMask(f, a.text, a.baseline - QPointF(b.left(), b.top()), b.width(), b.height());
+                    art.soft = gaussBlur(art.mask, b.width(), b.height(), sig, &b, scene.width, scene.height);
+                    art.xmax = std::trunc(a.baseline.x() + advanceOf(f, a.text) + fxNum(e, "beam", 1));
+                } else if (art.kind == QLatin1String("focusMix")) {
+                    const int cw = int(fxNum(e, "cell", 0)), ch = int(fxNum(e, "cell", 1));
+                    const QPointF o(fxNum(e, "origin", 0), fxNum(e, "origin", 1));
+                    art.mask = cellMask(f, a.text, o, cw, ch);
+                    art.soft = gaussBlur(art.mask, cw, ch, fxNum(e, "sigma"));
+                    art.rect = SkIRect::MakeXYWH(int(a.baseline.x() - o.x()), int(a.baseline.y() - o.y()), cw, ch);
+                }
+                fx.insert(a.id, art);
+            }
+        }
+        if (scene.profile == Profile::Cov1x) {
+            for (const Actor &a : std::as_const(scene.actors)) {
+                if (a.type == QLatin1String("text"))
+                    covs.insert(a.id, covText(faces.value(a.font), a, a.ss > 0 ? a.ss : scene.supersample));
+                else if (a.type == QLatin1String("rect") || a.type == QLatin1String("roundRect"))
+                    covs.insert(a.id, covBox(a));
+            }
+        }
         for (const Actor &a : std::as_const(scene.actors)) {
-            if (a.type != QLatin1String("text"))
+            if (a.type != QLatin1String("text") || scene.profile == Profile::Cov1x || scene.profile == Profile::Fx1x
+                || scene.profile == Profile::Gold1x || scene.profile == Profile::Draft1x)
                 continue;
             const sk_sp<SkTypeface> tf = faces.value(a.font);
+            if (scene.profile == Profile::Pil1x && a.spriteChapter) {
+                const TrackedArt ta = chapterText(pixelFont(tf, int(a.size)), a.text, a.letterSpacing, a.baseline);
+                texts.insert(a.id, ta.art);
+                trackedSprites.insert(a.id, QSizeF(ta.spriteW, ta.spriteH));
+                continue;
+            }
+            if (scene.profile == Profile::Pil1x && a.tracked) {
+                const TrackedArt ta = trackedText(pixelFont(tf, int(a.size)), a.text, a.tracking);
+                texts.insert(a.id, ta.art);
+                trackedSprites.insert(a.id, QSizeF(ta.spriteW, ta.spriteH));
+                continue;
+            }
+            if (scene.profile == Profile::Pil1x) {
+                const SkFont f1 = pixelFont(tf, int(a.size));
+                // at.right/top: the script's sprite (ink + 8 px padding) has its right edge and top
+                // there, whatever the text is (the Stage06 counter).
+                const auto place = [&a](TextArt art) {
+                    if (a.anchorLeft) { // Stage09 text_layer(): the sprite's top-left corner
+                        const QPointF o(a.anchorLeftX + a.spritePad, a.anchorTopY + a.spritePad);
+                        art.origin += o - art.ink.topLeft();
+                        art.ink.moveTopLeft(o); // exactly: the trunc offsets snap from it
+                        return art;
+                    }
+                    if (!a.anchorRight)
+                        return art;
+                    const QPointF o(a.anchorRightX - 8 - art.ink.width(), a.anchorTopY + 8);
+                    art.origin += o - art.ink.topLeft();
+                    art.ink.moveTopLeft(o); // exactly: the trunc offsets snap from it
+                    return art;
+                };
+                texts.insert(a.id, place(pilText(f1, a.text, a.baseline)));
+                if (a.hasCounter)
+                    for (int n = 0; n <= a.counterTo; ++n)
+                        texts.insert(a.id + QLatin1Char('#') + QString::number(n), place(pilText(f1, QString::number(n), a.baseline)));
+                continue;
+            }
             const Actor *flat = flatGroupOf(a);
             if (scene.profile == Profile::Sprite2x || flat) {
                 QPointF pen = a.baseline;
@@ -859,6 +1942,43 @@ public:
                 texts.insert(a.id, maskText(pixelFont(tf, size), a.text, a.letterSpacing, a.baseline));
             }
         }
+        // pil1x "row" (Stage09 A_Crisp): pens getlength + gap apart, the run centred in row.width.
+        QList<QPair<QString, TimedBlock>> enters; // added after the walk: the list must not change under it
+        for (const Actor &g : std::as_const(scene.actors)) {
+            if (!g.hasRow || scene.profile != Profile::Pil1x)
+                continue;
+            std::vector<const Actor *> kids;
+            std::vector<double> lens;
+            double sum = 0.0;
+            for (const Actor &k : std::as_const(scene.actors)) {
+                if (k.parent != g.id || k.type != QLatin1String("text"))
+                    continue;
+                const SkFont f1 = pixelFont(faces.value(k.font), int(k.size));
+                const double len = pilAdvance(f1, k.text); // getlength, on hb-ft's 26.6 grid
+                kids.push_back(&k);
+                lens.push_back(len);
+                sum += len;
+            }
+            if (kids.empty())
+                continue;
+            double x = (g.rowWidth - (sum + g.rowGap * double(kids.size() - 1))) / 2.0;
+            if (g.rowRoundLeft)
+                x = roundHalfEven(x);
+            for (size_t i = 0; i < kids.size(); ++i) {
+                const Actor &k = *kids[i];
+                texts.insert(k.id, pilText(pixelFont(faces.value(k.font), int(k.size)), k.text, QPointF(x, g.rowBaseline)));
+                if (g.rowEnter.present) { // Stage11 Phrase Reflow: from the word's own centred place
+                    TimedBlock b = g.rowEnter;
+                    b.values = {{QStringLiteral("dx"), (g.rowWidth / 2.0 - lens[i] / 2.0) - x}};
+                    enters.append({k.id, b});
+                }
+                x += lens[i] + g.rowGap;
+            }
+        }
+        for (const auto &[id, b] : std::as_const(enters))
+            for (Actor &m : scene.actors)
+                if (m.id == id)
+                    m.inMore.append(b);
         const scene::InkFn ink = [this](const Actor &t) -> std::optional<QRectF> {
             const auto it = texts.constFind(t.id);
             if (it == texts.constEnd())
@@ -1026,6 +2146,31 @@ public:
         c.scale(SkScalar(s), SkScalar(s));
         const bool exact = s == 1.0 && offX == std::floor(offX);
         const SkSamplingOptions sampling = exact ? SkSamplingOptions() : SkSamplingOptions(SkCubicResampler::Mitchell());
+        if (sc.profile == Profile::Pil1x) {
+            paintPil(c);
+            c.restore();
+            return;
+        }
+        if (sc.profile == Profile::Cov1x) {
+            paintCov(c, sampling);
+            c.restore();
+            return;
+        }
+        if (sc.profile == Profile::Fx1x) {
+            paintFx(c, sampling);
+            c.restore();
+            return;
+        }
+        if (sc.profile == Profile::Gold1x) {
+            paintGold(c, sampling);
+            c.restore();
+            return;
+        }
+        if (sc.profile == Profile::Draft1x) {
+            paintDraft(c, sampling);
+            c.restore();
+            return;
+        }
         const bool sprite = sc.profile == Profile::Sprite2x;
         for (const Actor &a : sc.actors) {
             if (a.hidden) // Smart Keycaps: a "+" that would start a wrapped row
@@ -1058,6 +2203,630 @@ public:
     }
 
 private:
+    // draft1x: the scripts' straight-alpha RGBA frame, effect over effect.
+    void paintDraft(SkCanvas &c, const SkSamplingOptions &sampling) const
+    {
+        const Scene &sc = r->scene;
+        scene::draft::Rgba f(scene::draft::FW, scene::draft::FH);
+        bool any = false;
+        for (const Actor &a : sc.actors) {
+            const auto it = r->draft.constFind(a.id);
+            if (it == r->draft.constEnd())
+                continue;
+            (*it)->draw(f, (*it)->timeFor(t));
+            any = true;
+        }
+        if (!any)
+            return;
+        SkIRect ink = SkIRect::MakeEmpty();
+        for (int y = 0; y < f.h; ++y)
+            for (int x = 0; x < f.w; ++x)
+                if (f.px(x, y)[3])
+                    ink.join(SkIRect::MakeXYWH(x, y, 1, 1));
+        if (ink.isEmpty())
+            return;
+        SkBitmap bm;
+        bm.allocPixels(SkImageInfo::Make(ink.width(), ink.height(), kRGBA_8888_SkColorType, kUnpremul_SkAlphaType));
+        for (int y = 0; y < ink.height(); ++y)
+            std::memcpy(bm.getAddr(0, y), f.px(ink.left(), ink.top() + y), size_t(ink.width()) * 4);
+        bm.setImmutable();
+        c.drawImage(bm.asImage(), SkScalar(ink.left()), SkScalar(ink.top()), sampling, nullptr);
+    }
+
+    // gold1x (Golden Run 18): every effect lights a black frame as the proofs did; the frame is
+    // keyed on black (alpha = the brightest channel, colour = frame / alpha).
+    void paintGold(SkCanvas &c, const SkSamplingOptions &sampling) const
+    {
+        const Scene &sc = r->scene;
+        scene::gold::Frame f;
+        bool any = false;
+        for (const Actor &a : sc.actors) {
+            const auto it = r->gold.constFind(a.id);
+            if (it == r->gold.constEnd())
+                continue;
+            (*it)->draw(f, t);
+            any = true;
+        }
+        if (!any)
+            return;
+        SkIRect ink = SkIRect::MakeEmpty();
+        for (int y = 0; y < scene::gold::FH; ++y)
+            for (int x = 0; x < scene::gold::FW; ++x) {
+                const quint8 *p = f.px(x, y);
+                if (p[0] | p[1] | p[2])
+                    ink.join(SkIRect::MakeXYWH(x, y, 1, 1));
+            }
+        if (ink.isEmpty())
+            return;
+        SkBitmap bm;
+        bm.allocPixels(SkImageInfo::Make(ink.width(), ink.height(), kRGBA_8888_SkColorType, kUnpremul_SkAlphaType));
+        for (int y = 0; y < ink.height(); ++y) {
+            auto *row = static_cast<quint8 *>(bm.getAddr(0, y));
+            for (int x = 0; x < ink.width(); ++x) {
+                const quint8 *p = f.px(ink.left() + x, ink.top() + y);
+                const int a = qMax(int(p[0]), qMax(int(p[1]), int(p[2])));
+                for (int k = 0; k < 3; ++k)
+                    row[x * 4 + k] = a > 0 ? quint8(qMin(255, p[k] * 255 / a)) : 0;
+                row[x * 4 + 3] = quint8(a);
+            }
+        }
+        bm.setImmutable();
+        c.drawImage(bm.asImage(), SkScalar(ink.left()), SkScalar(ink.top()), sampling, nullptr);
+    }
+
+    // fx1x (Stage10): the effects drawn as render_stage10.py drew them, over a black and a white
+    // frame (float32 mixes, uint8 after each composite), and the layer solved from the two as
+    // render.py's Fx1x.draw() does: a = 255 − max(white − black), colour = black·255 / a.
+    void paintFx(SkCanvas &c, const SkSamplingOptions &sampling) const
+    {
+        const Scene &sc = r->scene;
+        const int W = sc.width, H = sc.height;
+        std::vector<quint8> K(size_t(W) * size_t(H) * 3, 0), Wh(size_t(W) * size_t(H) * 3, 255);
+        SkIRect all = SkIRect::MakeEmpty();
+        // roi = clip(roi·(1 − a) + val·a, 0, 255).astype(uint8), in float32
+        const auto over = [&](int x, int y, float a, const float val[3]) {
+            if (a == 0.0f || x < 0 || y < 0 || x >= W || y >= H)
+                return;
+            for (std::vector<quint8> *buf : {&K, &Wh}) {
+                quint8 *p = buf->data() + (size_t(y) * size_t(W) + size_t(x)) * 3;
+                for (int k = 0; k < 3; ++k)
+                    p[k] = quint8(qBound(0.0f, float(p[k]) * (1.0f - a) + val[k] * a, 255.0f));
+            }
+            all.join(SkIRect::MakeXYWH(x, y, 1, 1));
+        };
+        // roi = clip(roi + boost·light, 0, 255).astype(uint8)
+        const auto plus = [&](int x, int y, const float add[3]) {
+            if (x < 0 || y < 0 || x >= W || y >= H)
+                return;
+            for (std::vector<quint8> *buf : {&K, &Wh}) {
+                quint8 *p = buf->data() + (size_t(y) * size_t(W) + size_t(x)) * 3;
+                for (int k = 0; k < 3; ++k)
+                    p[k] = quint8(qBound(0.0f, float(p[k]) + add[k], 255.0f));
+            }
+            all.join(SkIRect::MakeXYWH(x, y, 1, 1));
+        };
+        for (const Actor &a : sc.actors) {
+            const auto it = r->fx.constFind(a.id);
+            if (it == r->fx.constEnd())
+                continue;
+            const FxArt &art = *it;
+            const QJsonObject &e = a.effect;
+            const auto col = [](const QJsonValue &v, int k) { return float(v.toArray().at(k).toDouble()); };
+            const float ink[3] = {float(a.color.r), float(a.color.g), float(a.color.b)};
+            if (art.kind == QLatin1String("sdfMorph")) {
+                const double enter = fxEase(e, "enter", t), morph = fxEase(e, "morph", t), leave = fxEase(e, "leave", t);
+                const double shape = morph * (1 - leave) + leave * fxNum(e, "leaveShape");
+                const double tr0 = fxNum(e, "tracking", 0), tr1 = fxNum(e, "tracking", 1);
+                const double tracking = tr0 + (tr1 - tr0) * shape;
+                double wsum = 0.0;
+                std::vector<double> adv(art.adv0.size());
+                for (size_t i = 0; i < adv.size(); ++i)
+                    wsum += adv[i] = art.adv0[i] + (art.adv1[i] - art.adv0[i]) * shape;
+                double x = fxNum(e, "centerX") - (wsum + tracking * double(adv.size() - 1)) / 2.0;
+                const double rise = fxNum(e, "rise"), lift = fxNum(e, "lift");
+                const double base = fxNum(e, "baselineY") + (rise + (0 - rise) * enter) + (0 + lift * leave);
+                const float op = float(enter * (1 - fxEase(e, "fade", t))), sh = float(shape), sh1 = float(1 - shape);
+                const int cw = int(fxNum(e, "cell", 0)), ch = int(fxNum(e, "cell", 1));
+                const double gx = fxNum(e, "origin", 0), gb = fxNum(e, "origin", 1);
+                for (int i = 0; i < a.text.size() && size_t(i) < adv.size(); ++i) {
+                    const auto &pair = art.fields.value(a.text.mid(i, 1));
+                    const int ox = int(roundHalfEven(x - gx)), oy = int(roundHalfEven(base - gb));
+                    for (int yy = 0; yy < ch; ++yy)
+                        for (int xx = 0; xx < cw; ++xx) {
+                            const size_t q = size_t(yy) * size_t(cw) + size_t(xx);
+                            const float s = pair[0][q] * sh1 + pair[1][q] * sh;
+                            over(ox + xx, oy + yy, qBound(0.0f, (s + 0.8f) / 1.6f, 1.0f) * op, ink);
+                        }
+                    x += adv[size_t(i)] + tracking;
+                }
+            } else if (art.kind == QLatin1String("maskedLight")) {
+                const double reveal = fxEase(e, "reveal", t), b0 = fxNum(e, "beam", 0);
+                const float beam = float(b0 + (art.xmax - b0) * reveal);
+                const float op = float(1 - fxEase(e, "fade", t));
+                const QJsonArray roi = e.value(QStringLiteral("roi")).toArray();
+                SkIRect box = SkIRect::MakeLTRB(roi.at(2).toInt(), roi.at(0).toInt(), roi.at(3).toInt(), roi.at(1).toInt());
+                if (!box.intersect(art.rect))
+                    continue;
+                const QJsonValue haloAdd = e.value(QStringLiteral("haloAdd")), lit = e.value(QStringLiteral("lit"));
+                const float spread = float(fxNum(e, "haloSpread")), edge = float(fxNum(e, "edge")), bias = float(fxNum(e, "edgeBias"));
+                const float glowS = float(fxNum(e, "glowSigma")), warm = float(fxNum(e, "warm"));
+                for (int y = box.top(); y < box.bottom(); ++y)
+                    for (int x = box.left(); x < box.right(); ++x) {
+                        const size_t q = size_t(y - art.rect.top()) * size_t(art.rect.width()) + size_t(x - art.rect.left());
+                        const float d = (float(x) - beam) / spread;
+                        const float L = art.soft[q] * std::exp(-0.5f * d * d);
+                        const float add[3] = {col(haloAdd, 0) * L, col(haloAdd, 1) * L, col(haloAdd, 2) * L};
+                        plus(x, y, add);
+                    }
+                for (int y = box.top(); y < box.bottom(); ++y)
+                    for (int x = box.left(); x < box.right(); ++x) {
+                        const size_t q = size_t(y - art.rect.top()) * size_t(art.rect.width()) + size_t(x - art.rect.left());
+                        const float v = qBound(0.0f, (beam - float(x)) / edge + bias, 1.0f);
+                        const float dg = (float(x) - beam) / glowS;
+                        const float g = std::exp(-0.5f * dg * dg) * warm;
+                        const float val[3] = {ink[0] + (col(lit, 0) - ink[0]) * g, ink[1] + (col(lit, 1) - ink[1]) * g, ink[2] + (col(lit, 2) - ink[2]) * g};
+                        over(x, y, art.mask[q] * v * op, val);
+                    }
+            } else if (art.kind == QLatin1String("focusMix")) {
+                const double enter = fxEase(e, "enter", t), move = fxEase(e, "move", t), resolve = fxEase(e, "resolve", t);
+                const double outfade = 1 - fxEase(e, "fade", t);
+                const double fc = e.value(QStringLiteral("order")).toInt() == 0 ? (1 - move) * (1 - resolve) + resolve : move * (1 - resolve) + resolve;
+                const QJsonValue soft = e.value(QStringLiteral("soft"));
+                const float rgb[3] = {float(std::trunc(col(soft, 0) + (a.color.r - col(soft, 0)) * fc)), float(std::trunc(col(soft, 1) + (a.color.g - col(soft, 1)) * fc)),
+                                      float(std::trunc(col(soft, 2) + (a.color.b - col(soft, 2)) * fc))};
+                // al = (blur·(1 − fc) + raw·fc)·enter·outfade, then ·(0.57 + 0.43 fc), all float32
+                const float f = float(fc), f1 = float(1 - fc), en = float(enter), of = float(outfade), factor = float(0.57 + 0.43 * fc);
+                for (int y = 0; y < art.rect.height(); ++y)
+                    for (int x = 0; x < art.rect.width(); ++x) {
+                        const size_t q = size_t(y) * size_t(art.rect.width()) + size_t(x);
+                        const float al = (art.soft[q] * f1 + art.mask[q] * f) * en * of;
+                        over(art.rect.left() + x, art.rect.top() + y, al * factor, rgb);
+                    }
+            }
+        }
+        if (all.isEmpty())
+            return;
+        const int w = all.width(), h = all.height();
+        SkBitmap bm;
+        bm.allocPixels(SkImageInfo::Make(w, h, kRGBA_8888_SkColorType, kUnpremul_SkAlphaType));
+        for (int y = 0; y < h; ++y) {
+            auto *row = static_cast<quint8 *>(bm.getAddr(0, y));
+            for (int x = 0; x < w; ++x) {
+                const size_t i = (size_t(all.top() + y) * size_t(W) + size_t(all.left() + x)) * 3;
+                const int a = qBound(0, 255 - qMax(int(Wh[i]) - int(K[i]), qMax(int(Wh[i + 1]) - int(K[i + 1]), int(Wh[i + 2]) - int(K[i + 2]))), 255);
+                for (int k = 0; k < 3; ++k)
+                    row[x * 4 + k] = a > 0 ? quint8(qMin(255, int(K[i + size_t(k)]) * 255 / a)) : 0;
+                row[x * 4 + 3] = quint8(a);
+            }
+        }
+        bm.setImmutable();
+        c.drawImage(bm.asImage(), SkScalar(all.left()), SkScalar(all.top()), sampling, nullptr);
+    }
+
+    // cov1x: m = coverage · alpha · group · fade · crop wipe (· the clipTo actor's wiped box);
+    // colour = c·(1 − m) + ink·m in actor order; drawn as one unpremultiplied image.
+    void paintCov(SkCanvas &c, const SkSamplingOptions &sampling) const
+    {
+        const Scene &sc = r->scene;
+        struct Layer
+        {
+            const CovMap *map;
+            const CovMap *clip;
+            double op, edge, clipEdge;
+            bool wipe, clipWipe;
+            int dy;
+            float rgb[3];
+        };
+        std::vector<Layer> layers;
+        SkIRect all = SkIRect::MakeEmpty();
+        const auto edgeOf = [](const Actor &a, const Channels &ch) {
+            return a.wipeRange[0] + (a.wipeRange[1] - a.wipeRange[0]) * ch.wipe;
+        };
+        for (const Actor &a : sc.actors) {
+            const auto it = r->covs.constFind(a.id);
+            if (it == r->covs.constEnd() || it->rect.isEmpty())
+                continue;
+            const Channels ch = scene::drawChannels(sc, a, t, nullptr);
+            const double op = a.covAlpha * ch.opacity;
+            if (op <= 0.0)
+                continue;
+            Layer l{&*it, nullptr, op, 0.0, 0.0, a.hasWipeRange, false, int(roundHalfEven(ch.dy)),
+                    {float(a.color.r), float(a.color.g), float(a.color.b)}};
+            if (a.type != QLatin1String("text"))
+                l.rgb[0] = float(a.fill.r), l.rgb[1] = float(a.fill.g), l.rgb[2] = float(a.fill.b);
+            if (a.type == QLatin1String("rect")) // a rect keeps its colour in both fields
+                l.rgb[0] = float(a.color.r), l.rgb[1] = float(a.color.g), l.rgb[2] = float(a.color.b);
+            if (l.wipe)
+                l.edge = edgeOf(a, ch);
+            if (!a.clipActor.isEmpty()) {
+                const Actor *ca = sc.actor(a.clipActor);
+                const auto ct = r->covs.constFind(a.clipActor);
+                if (ca && ct != r->covs.constEnd()) {
+                    l.clip = &*ct;
+                    l.clipWipe = ca->hasWipeRange;
+                    if (l.clipWipe)
+                        l.clipEdge = edgeOf(*ca, scene::drawChannels(sc, *ca, t, nullptr));
+                }
+            }
+            all.join(it->rect.makeOffset(0, l.dy));
+            layers.push_back(l);
+        }
+        if (!all.intersect(SkIRect::MakeWH(sc.width, sc.height)) || layers.empty())
+            return;
+        const int w = all.width(), h = all.height();
+        std::vector<float> accA(size_t(w) * size_t(h), 0.0f), accC(size_t(w) * size_t(h) * 3, 0.0f);
+        for (const Layer &l : layers) {
+            const SkIRect lr = l.map->rect.makeOffset(0, l.dy);
+            for (int y = qMax(lr.top(), all.top()); y < qMin(lr.bottom(), all.bottom()); ++y)
+                for (int x = qMax(lr.left(), all.left()); x < qMin(lr.right(), all.right()); ++x) {
+                    float m = float(l.map->at(x, y - l.dy)) / 255.0f * float(l.op);
+                    if (l.wipe)
+                        m *= float(qBound(0.0, l.edge - x, 1.0));
+                    if (l.clip) {
+                        if (!l.clip->at(x, y))
+                            continue;
+                        if (l.clipWipe)
+                            m *= float(qBound(0.0, l.clipEdge - x, 1.0));
+                    }
+                    if (m <= 0.0f)
+                        continue;
+                    const size_t i = size_t(y - all.top()) * size_t(w) + size_t(x - all.left());
+                    for (int k = 0; k < 3; ++k)
+                        accC[i * 3 + k] = accC[i * 3 + k] * (1.0f - m) + l.rgb[k] * m;
+                    accA[i] = accA[i] * (1.0f - m) + m;
+                }
+        }
+        SkBitmap bm;
+        bm.allocPixels(SkImageInfo::Make(w, h, kRGBA_8888_SkColorType, kUnpremul_SkAlphaType));
+        for (int y = 0; y < h; ++y) {
+            auto *row = static_cast<quint8 *>(bm.getAddr(0, y));
+            for (int x = 0; x < w; ++x) {
+                const size_t i = size_t(y) * size_t(w) + size_t(x);
+                const float a = accA[i];
+                for (int k = 0; k < 3; ++k)
+                    row[x * 4 + k] = a > 0.0f ? quint8(qBound(0.0f, accC[i * 3 + k] / qMax(a, 1e-6f), 255.0f)) : 0;
+                row[x * 4 + 3] = quint8(qBound(0.0f, a * 255.0f, 255.0f));
+            }
+        }
+        bm.setImmutable();
+        c.drawImage(bm.asImage(), SkScalar(all.left()), SkScalar(all.top()), sampling, nullptr);
+    }
+
+    // ---- pil1x (Part5 Stage05-08): every part on its own layer, in order; scene exitWipe ----
+    static double channelValue(const Channels &ch, const QString &name)
+    {
+        if (name == QLatin1String("opacity"))
+            return ch.opacity;
+        if (name == QLatin1String("wipe"))
+            return ch.wipe;
+        if (name == QLatin1String("progress"))
+            return ch.progress;
+        if (name == QLatin1String("scale"))
+            return ch.scale;
+        if (name == QLatin1String("vscale"))
+            return ch.vscale;
+        if (name == QLatin1String("dx"))
+            return ch.dx;
+        return ch.dy;
+    }
+
+    bool pilVisible(const Actor &a, double t) const
+    {
+        const Scene &sc = r->scene;
+        for (const Actor *node = &a; node; node = node->parent.isEmpty() ? nullptr : sc.actor(node->parent)) {
+            for (const Actor::Condition &cond : node->visibleWhen) {
+                const Actor *other = cond.actor.isEmpty() ? node : sc.actor(cond.actor);
+                if (!other)
+                    continue;
+                if (!(channelValue(scene::drawChannels(sc, *other, t, nullptr), cond.channel) > cond.gt))
+                    return false;
+            }
+        }
+        return true;
+    }
+
+    void paintPil(SkCanvas &c) const
+    {
+        const Scene &sc = r->scene;
+        if (sc.exitSlide.present && t >= sc.exitSlide.start) {
+            // Stage06 rigid exit: the title as it stood at `hold`, cropped, slides down whole.
+            const TimedBlock &s = sc.exitSlide;
+            if (t >= s.start + s.dur)
+                return;
+            const double p = s.dur <= 0.0 ? 1.0 : s.ease((t - s.start) / s.dur);
+            const double dy = roundHalfEven(sc.exitSlideDistance * p);
+            const double x = sc.exitSlideRect[0], y = sc.exitSlideRect[1], w = sc.exitSlideRect[2], h = sc.exitSlideRect[3];
+            const double vis = qBound(0.0, double(sc.height) - (y + dy), h);
+            if (vis <= 0.0)
+                return;
+            c.save();
+            c.translate(0, SkScalar(dy));
+            c.clipRect(SkRect::MakeXYWH(SkScalar(x), SkScalar(y), SkScalar(w), SkScalar(vis)));
+            paintPilAt(c, sc.exitSlideHold);
+            c.restore();
+            return;
+        }
+        paintPilAt(c, t);
+    }
+
+    void paintPilAt(SkCanvas &c, double at) const
+    {
+        const Scene &sc = r->scene;
+        const double t = at; // the frame's own time, or the exitSlide's frozen hold
+        // layer "base" (Stage07 matte) first, outside the exit wipe; then everything else.
+        drawPilActors(c, t, true);
+        SkRect keep = SkRect::MakeWH(SkScalar(sc.width), SkScalar(sc.height));
+        if (sc.exitWipe.present) {
+            const TimedBlock &w = sc.exitWipe;
+            const double p = w.dur <= 0.0 ? (t >= w.start ? 1.0 : 0.0) : w.ease((t - w.start) / w.dur);
+            if (p >= 1.0)
+                return;
+            if (p > 0.0) {
+                const double W = sc.width, H = sc.height;
+                if (sc.exitWipeMode == QLatin1String("right"))
+                    keep = SkRect::MakeLTRB(0, 0, SkScalar(roundHalfEven(W * (1.0 - p)) + 1), SkScalar(H));
+                else if (sc.exitWipeMode == QLatin1String("left"))
+                    keep = SkRect::MakeLTRB(SkScalar(roundHalfEven(W * p)), 0, SkScalar(W), SkScalar(H));
+                else if (sc.exitWipeMode == QLatin1String("top"))
+                    keep = SkRect::MakeLTRB(0, SkScalar(roundHalfEven(H * p)), SkScalar(W), SkScalar(H));
+                else
+                    keep = SkRect::MakeLTRB(0, 0, SkScalar(qMax(0.0, roundHalfEven(sc.exitWipeRight - (sc.exitWipeRight - sc.exitWipeLeft) * p)) + 1), SkScalar(H));
+            }
+        }
+        c.save();
+        c.clipRect(keep);
+        drawPilActors(c, t, false);
+        c.restore();
+    }
+
+    static bool inBase(const Scene &sc, const Actor &a)
+    {
+        for (const Actor *node = &a; node; node = node->parent.isEmpty() ? nullptr : sc.actor(node->parent))
+            if (node->layerBase)
+                return true;
+        return false;
+    }
+
+    mutable SkBlendMode paneBlend_ = SkBlendMode::kSrcOver; // kSrc while drawing a pane group's shapes
+
+    void drawPilActors(SkCanvas &c, double t, bool base) const
+    {
+        const Scene &sc = r->scene;
+        for (const Actor &a : sc.actors) {
+            if (inBase(sc, a) != base)
+                continue;
+            const Actor *parent = a.parent.isEmpty() ? nullptr : sc.actor(a.parent);
+            if (parent && parent->pane)
+                continue; // drawn with its pane
+            const bool group = a.type == QLatin1String("group");
+            if ((group && !a.pane) || !pilVisible(a, t))
+                continue;
+            if (group) {
+                // One ImageDraw on the pane: each shape replaces the pixels under it.
+                c.saveLayer(nullptr, nullptr);
+                paneBlend_ = SkBlendMode::kSrc;
+                for (const Actor &k : sc.actors)
+                    if (k.parent == a.id && pilVisible(k, t))
+                        drawPilShape(c, k, scene::drawChannels(sc, k, t, nullptr));
+                paneBlend_ = SkBlendMode::kSrcOver;
+                c.restore();
+                continue;
+            }
+            const Channels ch = scene::drawChannels(sc, a, t, nullptr);
+            if (a.type == QLatin1String("text"))
+                drawPilText(c, a, ch, t);
+            else
+                drawPilShape(c, a, ch);
+        }
+    }
+
+    void drawPilText(SkCanvas &c, const Actor &a, const Channels &ch, double t) const
+    {
+        const Scene &sc = r->scene;
+        if (a.spriteChapter) {
+            const TextArt art = r->texts.value(a.id);
+            const double w = r->trackedSprites.value(a.id).width();
+            if (!art.image || ch.opacity <= 0.0 || ch.wipe <= 0.0 || ch.opacity < sc.minOpacity
+                || (sc.skipAtThreshold && ch.opacity <= sc.minOpacity))
+                return;
+            const double cw = qBound(0.0, roundHalfEven(w * ch.wipe), w);
+            if (cw < 1.0)
+                return;
+            const double x = roundHalfEven(ch.dx), y = roundHalfEven(ch.dy);
+            const double left = a.baseline.x() - 4 + x;
+            c.save();
+            c.clipRect(SkRect::MakeLTRB(SkScalar(left), -1e6f, SkScalar(left + cw), 1e6f));
+            SkPaint paint;
+            paint.setColor(skColor(a.color, qMin(1.0, ch.opacity)));
+            c.drawImage(art.image, SkScalar(art.origin.x() + x), SkScalar(art.origin.y() + y), SkSamplingOptions(), &paint);
+            c.restore();
+            return;
+        }
+        if (a.tracked) {
+            // Stage08: centred sprite, left-to-right crop int(w·ent), opacity 1 − exit.
+            const TextArt art = r->texts.value(a.id);
+            const QSizeF sp = r->trackedSprites.value(a.id);
+            if (!art.image || ch.wipe <= 0.0 || ch.opacity <= 0.0)
+                return;
+            const double x = std::trunc(a.centerAt.x() - sp.width() / 2.0);
+            const double y = std::trunc(roundHalfEven(a.centerAt.y() - sp.height() / 2.0 + ch.dy));
+            const double vis = std::trunc(sp.width() * ch.wipe);
+            if (vis <= 0.0)
+                return;
+            c.save();
+            c.clipRect(SkRect::MakeXYWH(SkScalar(x), SkScalar(y), SkScalar(vis), SkScalar(sp.height())));
+            SkPaint paint;
+            paint.setColor(skColor(a.color, qMin(1.0, ch.opacity)));
+            c.drawImage(art.image, SkScalar(x + art.origin.x()), SkScalar(y + art.origin.y()), SkSamplingOptions(), &paint);
+            c.restore();
+            return;
+        }
+        QString key = a.id;
+        if (a.hasCounter) {
+            const TimedBlock &k = a.counter;
+            const double p = k.dur <= 0.0 ? (t >= k.start ? 1.0 : 0.0) : k.ease((t - k.start) / k.dur);
+            key += QLatin1Char('#') + QString::number(qBound(0, int(roundHalfEven(a.counterTo * p)), a.counterTo));
+        }
+        const TextArt art = r->texts.value(key);
+        const double op = qBound(0.0, ch.opacity, 1.0);
+        if (!art.image || op < sc.minOpacity || (sc.skipAtThreshold && op <= sc.minOpacity))
+            return;
+        if (!a.reveal.isEmpty() && sc.minReveal > 0.0
+            && (sc.skipAtThreshold ? ch.wipe <= sc.minReveal : qBound(0.0, ch.wipe, 1.0) < sc.minReveal))
+            return;
+        if (!a.reveal.isEmpty() && sc.revealCrop) {
+            // Stage07 put(): the sprite cropped to max(1, int(w·v)) px from its left edge.
+            const double v = qBound(0.0, ch.wipe, 1.0);
+            // the sprite's top-left at round(box − pad + offset); the ink sits at a whole-pixel offset in it
+            const double pad = std::trunc(a.spritePad);
+            const double L = roundHalfEven(art.ink.left() - pad + ch.dx), T = roundHalfEven(art.ink.top() - pad + ch.dy);
+            const double w = art.ink.width() + 2 * pad;
+            c.save();
+            if (v < sc.fullReveal)
+                c.clipRect(SkRect::MakeLTRB(SkScalar(L), -1e6f, SkScalar(L + qMax(1.0, std::trunc(w * v))), 1e6f));
+            SkPaint paint;
+            paint.setColor(skColor(a.color, op));
+            c.drawImage(art.image, SkScalar(L + pad + std::round(art.origin.x() - art.ink.left())), SkScalar(T + pad + std::round(art.origin.y() - art.ink.top())),
+                        SkSamplingOptions(), &paint);
+            c.restore();
+            return;
+        }
+        // the sprite's top-left: round(box − pad + offset), or int(box − pad + int(offset)) (offsetSnap trunc)
+        const double pad = std::trunc(a.spritePad);
+        const double sx = a.snapTrunc ? std::trunc(art.ink.left() - pad + std::trunc(ch.dx)) : roundHalfEven(art.ink.left() - pad + ch.dx);
+        const double sy = a.snapTrunc ? std::trunc(art.ink.top() - pad + std::trunc(ch.dy)) : roundHalfEven(art.ink.top() - pad + ch.dy);
+        const double ix = sx + pad + std::round(art.origin.x() - art.ink.left()), iy = sy + pad + std::round(art.origin.y() - art.ink.top());
+        c.save();
+        if (a.hasClipRect) // Stage09 C: the sprite cropped to a canvas rect (right/bottom exclusive)
+            c.clipRect(SkRect::MakeLTRB(SkScalar(a.clipRect[0]), SkScalar(a.clipRect[1]), SkScalar(a.clipRect[2]), SkScalar(a.clipRect[3])));
+        if (!a.reveal.isEmpty()) {
+            // The scripts revealed the whole sprite (box plus its padding) from one side.
+            const double v = qBound(0.0, ch.wipe, 1.0);
+            if (v == 0.0) {
+                c.restore();
+                return;
+            }
+            const double L = sx, T = sy;
+            const double w = art.ink.width() + 2 * pad, h = art.ink.height() + 2 * pad;
+            if (a.reveal == QLatin1String("x"))
+                c.clipRect(SkRect::MakeLTRB(SkScalar(L), SkScalar(T), SkScalar(L + qMax(0.0, roundHalfEven(w * v))), SkScalar(T + h + 1)));
+            else
+                c.clipRect(SkRect::MakeLTRB(SkScalar(L), SkScalar(T + h - qMax(0.0, roundHalfEven(h * v))), SkScalar(L + w + 1), SkScalar(T + h + 1)));
+        }
+        SkPaint paint;
+        paint.setColor(skColor(a.color, op));
+        c.drawImage(art.image, SkScalar(ix), SkScalar(iy), SkSamplingOptions(), &paint);
+        c.restore();
+    }
+
+    void drawPilShape(SkCanvas &c, const Actor &actor, const Channels &channels) const
+    {
+        // "draw": "direct" (Stage07) wrote straight on the RGB frame: opaque in the result.
+        Actor a = actor;
+        Channels ch = channels;
+        if (a.drawDirect) {
+            for (Rgba *col : {&a.color, &a.fill, &a.strokeColor, &a.ringColor, &a.dotColor, &a.stemColor})
+                col->a = 255;
+            ch.opacity = 1.0;
+        }
+        const QString &tp = a.type;
+        if (tp == QLatin1String("rect") || tp == QLatin1String("roundRect")) {
+            double x0 = a.box[0], y0 = a.box[1], x1 = a.box[2], y1 = a.box[3];
+            const double w = x1 - x0, h = y1 - y0;
+            if (a.wipeDown && a.wipeSnapRound) // Stage09 B guide bar: y0 + round(h·p)
+                y1 = y0 + roundHalfEven(h * ch.wipe);
+            else if (a.wipeSnapInt1)
+                x1 = x0 + qMax(1.0, std::trunc(w * ch.wipe));
+            else if (a.wipeSnapRound)
+                x1 = x0 + roundHalfEven(w * ch.wipe);
+            else if (ch.wipe != 1.0)
+                x1 = x0 + w * ch.wipe;
+            if (r->scene.skipEmptyRects && (x1 <= x0 || y1 <= y0))
+                return;
+            if (ch.vscale != 1.0) {
+                const double trim = h * (1.0 - ch.vscale) / 2.0;
+                y0 += trim;
+                y1 -= trim;
+            }
+            SkPaint paint;
+            paint.setAntiAlias(false);
+            paint.setBlendMode(paneBlend_);
+            const SkRect rr = SkRect::MakeLTRB(SkScalar(x0), SkScalar(y0), SkScalar(x1 + 1), SkScalar(y1 + 1));
+            if (!a.hasFill && a.hasStroke && tp == QLatin1String("rect")) { // outline only
+                paint.setStyle(SkPaint::kStroke_Style);
+                paint.setStrokeWidth(SkScalar(qMax(1.0, a.stroke)));
+                paint.setColor(skColor(a.strokeColor, ch.opacity));
+                c.drawRect(rr.makeInset(SkScalar(a.stroke / 2.0), SkScalar(a.stroke / 2.0)), paint);
+                return;
+            }
+            paint.setColor(skColor(tp == QLatin1String("roundRect") ? a.fill : a.color, ch.opacity));
+            if (a.radius > 0) {
+                const SkRRect outer = SkRRect::MakeRectXY(rr, SkScalar(a.radius), SkScalar(a.radius));
+                if (a.hasStroke && a.stroke > 0 && tp == QLatin1String("roundRect")) {
+                    // Dark Chapter A v2: PIL's outline replaced the fill on its own pane, so the
+                    // fill stops inside the hairline and the hairline is a ring of its own.
+                    SkRRect inner;
+                    outer.inset(SkScalar(a.stroke), SkScalar(a.stroke), &inner);
+                    c.drawRRect(inner, paint);
+                    paint.setColor(skColor(a.strokeColor, ch.opacity));
+                    c.drawDRRect(outer, inner, paint);
+                } else {
+                    c.drawRRect(outer, paint);
+                }
+            } else {
+                c.drawRect(rr, paint);
+            }
+        } else if (tp == QLatin1String("line")) {
+            double ax = a.from.x(), ay = a.from.y(), bx = a.to.x(), by = a.to.y();
+            const double p = ch.progress, v = ch.vscale;
+            if (a.progressSnapRound) {
+                const double base = a.hasProgressBase ? a.progressBase : ax;
+                bx = base + roundHalfEven((bx - base) * p);
+            } else if (a.collapseEnds) {
+                const double L = by - ay;
+                ay += L * (1.0 - v) / 2.0;
+                by -= L * (1.0 - v) / 2.0;
+            } else if (p != 1.0 || v != 1.0) {
+                const double L = by - ay, top = ay;
+                ay = top + (L * p) * (1.0 - v) / 2.0;
+                by = top + (L * p) * (1.0 + v) / 2.0;
+            }
+            pilLine(c, ax, ay, bx, by, a.width, skColor(a.color, ch.opacity), paneBlend_);
+        } else if (tp == QLatin1String("route")) {
+            const double p = qBound(0.0, ch.progress, 1.0);
+            const int n = int(a.points.size()) - 1;
+            double start = 0.0;
+            for (int i = 0; i < n; ++i) {
+                const QPointF q0 = a.points.at(i), q1 = a.points.at(i + 1);
+                const double wgt = i < a.segmentWeights.size() ? a.segmentWeights.at(i) : 1.0 / n;
+                if (i == n - 1 || p <= start + wgt) {
+                    const double q = (p - start) / wgt;
+                    pilLine(c, q0.x(), q0.y(), q0.x() + (q1.x() - q0.x()) * q, q0.y() + (q1.y() - q0.y()) * q, a.width,
+                            skColor(a.color, ch.opacity), paneBlend_);
+                    break;
+                }
+                pilLine(c, q0.x(), q0.y(), q1.x(), q1.y(), a.width, skColor(a.color, ch.opacity), paneBlend_);
+                start += wgt;
+            }
+        } else if (tp == QLatin1String("pin")) { // Stage06 Location: ring, dot and stem, one scaled motif
+            const double rad = roundHalfEven(a.circleRadius * ch.scale);
+            const double cx = a.center.x(), cy = a.center.y(), dr = a.pinDot;
+            pilEllipse(c, cx - rad, cy - rad, cx + rad, cy + rad, false, int(a.stroke), skColor(a.ringColor, ch.opacity), paneBlend_);
+            pilEllipse(c, cx - dr, cy - dr, cx + dr, cy + dr, true, 1, skColor(a.dotColor, ch.opacity), paneBlend_);
+            pilLine(c, cx, cy + rad, cx, cy + rad + roundHalfEven(a.pinStem * ch.scale), a.stroke, skColor(a.stemColor, ch.opacity), paneBlend_);
+        } else if (tp == QLatin1String("ellipse") || tp == QLatin1String("ring")) {
+            double x0 = a.box[0], y0 = a.box[1], x1 = a.box[2], y1 = a.box[3];
+            if (a.hasCenter) {
+                const double rad = roundHalfEven(a.circleRadius * ch.scale);
+                x0 = a.center.x() - rad, y0 = a.center.y() - rad, x1 = a.center.x() + rad, y1 = a.center.y() + rad;
+            }
+            if (tp == QLatin1String("ring"))
+                pilEllipse(c, x0, y0, x1, y1, false, int(a.stroke), skColor(a.color, ch.opacity), paneBlend_);
+            else
+                pilEllipse(c, x0, y0, x1, y1, true, 1, skColor(a.fill, ch.opacity), paneBlend_);
+        }
+    }
+
     void drawSpriteText(SkCanvas &c, const Actor &a, const Channels &ch, const SkSamplingOptions &sampling,
                         double ox, double oy) const
     {
@@ -1329,9 +3098,21 @@ std::shared_ptr<const VectorPainter> makeScenePainter(std::shared_ptr<const Scen
     };
     for (const Actor &a : renderer->scene.actors) {
         const Channels ch = scene::drawChannels(renderer->scene, a, designT, nullptr);
-        for (double v : {ch.opacity, ch.wipe, ch.progress, ch.scale, ch.dx, ch.dy})
+        for (double v : {ch.opacity, ch.wipe, ch.progress, ch.scale, ch.dx, ch.dy, ch.vscale})
             mix(v);
     }
+    // The pil1x exit wipe moves while every actor rests: it must change the key too.
+    for (const TimedBlock *ew : {&renderer->scene.exitWipe, &renderer->scene.exitSlide})
+        if (ew->present)
+            mix(ew->dur <= 0.0 ? (designT >= ew->start ? 1.0 : 0.0) : ew->ease((designT - ew->start) / ew->dur));
+    // fx1x and gold1x effects keep their own timing, outside the channels: every time is its own frame.
+    if (renderer->scene.profile == Profile::Fx1x || renderer->scene.profile == Profile::Gold1x
+        || renderer->scene.profile == Profile::Draft1x)
+        mix(designT);
+    // A counter's value moves while its channels may rest.
+    for (const Actor &a : renderer->scene.actors)
+        if (a.hasCounter)
+            mix(a.counter.dur <= 0.0 ? (designT >= a.counter.start ? 1.0 : 0.0) : a.counter.ease((designT - a.counter.start) / a.counter.dur));
     p->key = h ? h : 1;
     p->r = std::move(renderer);
     return p;
@@ -1423,6 +3204,21 @@ QHash<QString, QRectF> sceneRestBoxes(const SceneRenderer &renderer)
         QPointF off;
         for (const Actor *g = sc.actor(a.parent); g; g = sc.actor(g->parent))
             off += g->groupAt;
+        if (renderer.goldBoxes.contains(a.id)) { // gold1x: where the effect has ink at rest
+            const SkIRect c = renderer.goldBoxes.value(a.id);
+            boxes.insert(a.id, QRectF(c.left(), c.top(), c.width(), c.height()));
+            continue;
+        }
+        if (renderer.fx.contains(a.id)) { // fx1x: the effect's area
+            const SkIRect c = renderer.fx.value(a.id).rect;
+            boxes.insert(a.id, QRectF(c.left(), c.top(), c.width(), c.height()));
+            continue;
+        }
+        if (renderer.covs.contains(a.id)) { // cov1x: the actor's coverage rect
+            const SkIRect c = renderer.covs.value(a.id).rect;
+            boxes.insert(a.id, QRectF(c.left(), c.top(), c.width(), c.height()));
+            continue;
+        }
         if (a.type == QLatin1String("group")) {
             if (a.flatten)
                 boxes.insert(a.id, QRectF(a.groupAt + off, QSizeF(a.groupW, a.groupH)));
