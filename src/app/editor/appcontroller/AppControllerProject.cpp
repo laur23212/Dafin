@@ -46,6 +46,7 @@
 #include <QtConcurrent/QtConcurrentRun>
 
 #include <QCryptographicHash>
+#include <QSet>
 #include <QSettings>
 #include <QStandardPaths>
 #include <QDir>
@@ -376,6 +377,28 @@ QVariantList AppController::exportPresets() const
 QVariantList AppController::exportScaleOptions() const
 {
     return Exporter::scaleOptions(m_project.width(), m_project.height());
+}
+
+int AppController::exportNativeBitrateKbps() const
+{
+    qint64 best = 0;
+    QSet<QString> seen;
+    for (const auto &track : m_project.tracks()) {
+        for (const auto &clip : track.clips) {
+            if (clip.assetId.isEmpty() || seen.contains(clip.assetId))
+                continue;
+            seen.insert(clip.assetId);
+            const auto *asset = m_project.asset(clip.assetId);
+            if (!asset || asset->kind != drift::MediaKind::Video || asset->durationUs <= 0)
+                continue;
+            const qint64 bytes = QFileInfo(asset->path).size();
+            if (bytes <= 0)
+                continue;
+            const double seconds = double(asset->durationUs) / 1e6;
+            best = qMax<qint64>(best, qint64(double(bytes) * 8.0 / seconds / 1000.0));
+        }
+    }
+    return int(qMin<qint64>(best, 2000000));
 }
 
 QVariantList AppController::exportFrameRateOptions() const

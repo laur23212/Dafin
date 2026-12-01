@@ -30,6 +30,17 @@ ThemedDialog {
     property string platformPresetId: ""
     property int targetHeight: 0
     property int videoBitrateKbps: 12000
+
+    // Quality dropdown (ExportDialogQualitySection): "" = Custom, else low | medium | high |
+    // excessive | native. qualityStandardId "auto" follows the export size. qualityAppliedKbps is
+    // the bitrate the tier last set, so a hand-typed bitrate can be told apart and returns to Custom.
+    property string qualityTierId: ""
+    property string qualityStandardId: "auto"
+    property int qualityAppliedKbps: 0
+    onVideoBitrateKbpsChanged: {
+        if (qualityTierId !== "" && videoBitrateKbps !== qualityAppliedKbps)
+            qualityTierId = ""
+    }
     property string videoCodecId: "h264"
     property string rateControl: "crf"
     property int crf: 18
@@ -254,6 +265,8 @@ ThemedDialog {
     }
 
     function openDialog() {
+        qualityTierId = ""
+        qualityStandardId = "auto"
         videoCodecs = EditorState.exportVideoCodecs()
         audioCodecs = EditorState.exportAudioCodecs()
         scaleOptions = EditorState.exportScaleOptions()
