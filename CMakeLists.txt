@@ -2586,6 +2586,7 @@ qt_add_qml_module(drift
         src/qml/components/subtitles/SubtitleCueGridHeader.qml
         src/qml/components/subtitles/SubtitleCueGridRow.qml
         src/qml/components/subtitles/SubtitleTime.js
+        src/qml/components/dialogs/ExportQualityTiers.js
         src/qml/components/panels/SubtitleTimingPanel.qml
         src/qml/components/keyframes/KeyframesContextMenu.qml
         src/qml/components/keyframes/KeyframesCurvesInteraction.qml
@@ -3093,6 +3094,7 @@ qt_add_qml_module(drift
         src/qml/components/dialogs/LayoutChooserCategoryButton.qml
         src/qml/components/dialogs/ExportDialogWorkAreaCheck.qml
         src/qml/components/dialogs/ExportDialogVideoSection.qml
+        src/qml/components/dialogs/ExportDialogQualitySection.qml
         src/qml/components/dialogs/ExportDialogModeBar.qml
         src/qml/components/dialogs/ExportDialogGifSection.qml
         src/qml/components/dialogs/ExportDialogAudioSection.qml

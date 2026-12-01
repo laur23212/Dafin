@@ -79,7 +79,8 @@ Column {
                     dialog.platformPresetId = ""
                     dialog.scaleId = modelData.id
                     dialog.targetHeight = modelData.targetHeight
-                    if (modelData.videoBitrateKbps)
+                    // A chosen Quality tier keeps control of the bitrate (it re-adapts to the new size).
+                    if (modelData.videoBitrateKbps && dialog.qualityTierId === "")
                         dialog.videoBitrateKbps = modelData.videoBitrateKbps
                 }
             }
@@ -133,6 +134,10 @@ Column {
             height: visible ? implicitHeight : 0
             text: qsTr("Exporting above the project rate pulls extra frames from the source footage where it has them — this is what makes slowed clips look smooth. Where it doesn't, frames repeat.")
         }
+    }
+
+    ExportDialogQualitySection {
+        dialog: section.dialog
     }
 
     ThemedLabel {

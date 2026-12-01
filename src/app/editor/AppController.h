@@ -1891,6 +1891,9 @@ public:
     Q_INVOKABLE void releaseTransientCaches();
     Q_INVOKABLE QVariantList exportPresets() const; // legacy scale ids/labels
     Q_INVOKABLE QVariantList exportScaleOptions() const;
+    // Highest average bitrate (kbps) among the video media used on the timeline: file size over
+    // duration, no decoding. 0 when nothing on the timeline is a probed video file.
+    Q_INVOKABLE int exportNativeBitrateKbps() const;
     // Frame rate choices; the "project" entry is labelled with the current project fps.
     Q_INVOKABLE QVariantList exportFrameRateOptions() const;
     Q_INVOKABLE QVariantList exportVideoCodecs() const;
