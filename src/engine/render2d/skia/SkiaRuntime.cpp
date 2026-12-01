@@ -172,6 +172,74 @@ SkiaRuntime *SkiaRuntime::acquire(gl::GlRuntime &rt)
     return rt.skia.get();
 }
 
+// Skia's GL backend samples through sampler objects and leaves them bound on the units it used.
+// A bound sampler object overrides the texture's own filter parameters, which is all GlRuntime's
+// passes and GpuCompositor ever set: an image layer (Lottie PNG layers) left a mipmap-filtering
+// sampler on unit 0 and the compositor then read textures without mip levels as opaque black.
+// Dafin binds no sampler objects of its own, so "neutral" means sampler 0 on every unit Skia may
+// have used. Sampler objects are core from GL 3.3 / ES 3.0 (or ARB_sampler_objects); an older
+// context (the OpenGL 3.2 compatibility path) has neither the entry point nor Skia sampler objects.
+constexpr int kSamplerUnits = 4;
+
+static bool samplerObjectsAvailable()
+{
+    const QOpenGLContext *ctx = QOpenGLContext::currentContext();
+    if (!ctx)
+        return false;
+    const QSurfaceFormat f = ctx->format();
+    if (ctx->isOpenGLES())
+        return f.majorVersion() >= 3;
+    return f.majorVersion() > 3 || (f.majorVersion() == 3 && f.minorVersion() >= 3)
+           || ctx->hasExtension(QByteArrayLiteral("GL_ARB_sampler_objects"));
+}
+
+static void neutralizeSamplers(QOpenGLExtraFunctions *gl)
+{
+    for (int unit = 0; unit < kSamplerUnits; ++unit) {
+        gl->glActiveTexture(GL_TEXTURE0 + unit);
+        gl->glBindSampler(GLuint(unit), 0);
+    }
+    gl->glActiveTexture(GL_TEXTURE0);
+}
+
+// Hands the units back exactly as the caller had them, on every exit of paintToTarget (cache hit,
+// failed surface, failed blit, success): neutral while Skia and our own blit run, the caller's
+// previous bindings afterwards. GL_SAMPLER_BINDING is queried per active unit (it is not an
+// indexed state, so glGetIntegeri_v would not read it).
+class SamplerScope
+{
+public:
+    explicit SamplerScope(QOpenGLExtraFunctions *gl) : m_gl(gl), m_active(samplerObjectsAvailable())
+    {
+        if (!m_active)
+            return;
+        for (int unit = 0; unit < kSamplerUnits; ++unit) {
+            m_gl->glActiveTexture(GL_TEXTURE0 + unit);
+            GLint bound = 0;
+            m_gl->glGetIntegerv(GL_SAMPLER_BINDING, &bound);
+            m_saved[unit] = GLuint(bound);
+        }
+        neutralizeSamplers(m_gl);
+    }
+    ~SamplerScope()
+    {
+        if (!m_active)
+            return;
+        for (int unit = 0; unit < kSamplerUnits; ++unit) {
+            m_gl->glActiveTexture(GL_TEXTURE0 + unit);
+            m_gl->glBindSampler(GLuint(unit), m_saved[unit]);
+        }
+        m_gl->glActiveTexture(GL_TEXTURE0);
+    }
+    SamplerScope(const SamplerScope &) = delete;
+    SamplerScope &operator=(const SamplerScope &) = delete;
+
+private:
+    QOpenGLExtraFunctions *m_gl;
+    bool m_active;
+    GLuint m_saved[kSamplerUnits] = {};
+};
+
 // Put back the fixed-function state Skia changes and GlRuntime's own passes never re-set. Every
 // pass binds its program, textures, VAO, viewport and blend mode per draw, so this list is the
 // complete delta — a leaked scissor or stencil test here would clip every later pass.
@@ -187,6 +255,8 @@ static void restoreGlState(QOpenGLExtraFunctions *gl)
     gl->glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
     gl->glBindVertexArray(0);
     gl->glActiveTexture(GL_TEXTURE0);
+    if (samplerObjectsAvailable())
+        neutralizeSamplers(gl);
     gl->glBindTexture(GL_TEXTURE_2D, 0);
     gl->glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
     gl->glPixelStorei(GL_UNPACK_ROW_LENGTH, 0);
@@ -204,6 +274,7 @@ gl::GlTarget SkiaRuntime::paintToTarget(gl::GlRuntime &rt, QOpenGLExtraFunctions
     const QSize size = painter.size();
     if (size.isEmpty() || !d->ctx)
         return {};
+    const SamplerScope samplerScope(gl);
 
     const quint64 key = painter.cacheKey();
     if (key != 0) {
