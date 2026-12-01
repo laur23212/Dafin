@@ -1,0 +1,74 @@
+{
+ "format": "dafin.scene-title",
+ "version": 1,
+ "id": "dafin.library.inkbleed",
+ "label": "Ink Bleed",
+ "category": "Highlights",
+ "source": {
+  "asset": "72E",
+  "version": "72E_INK_BLEED_v1",
+  "sha256": "ac862f592202054c002c7734262df2c12beff9b293c00e5394a53d35d511beae",
+  "script": "drafts/72/render_new.py on drafts/70/render.py",
+  "status": "DESIGN_DRAFT; creator verdict PASS_EXTERNAL_MP4"
+ },
+ "canvas": {
+  "width": 1920,
+  "height": 1080
+ },
+ "timing": {
+  "duration": 6.0,
+  "fps": 25,
+  "cadence": "match"
+ },
+ "render": {
+  "profile": "draft1x"
+ },
+ "preview": {
+  "background": {
+   "kind": "base"
+  },
+  "encode": {
+   "preset": "veryfast",
+   "crf": 18
+  }
+ },
+ "fonts": {
+  "main": {
+   "file": "InterDisplay-Bold.otf",
+   "sha256": "d7a7394984bbb3bc3c3e507a6618d34e006c94f27c7105d0ef4376667aeaf4ee",
+   "package": "Inter 4.1 (github.com/rsms/inter v4.1, extras/otf)"
+  }
+ },
+ "params": [
+  {
+   "id": "text",
+   "type": "text",
+   "default": "Let the idea\nsink in.",
+   "label": "Text"
+  }
+ ],
+ "actors": [
+  {
+   "id": "title",
+   "role": "title",
+   "type": "text",
+   "text": "{text}",
+   "font": "main",
+   "size": 112,
+   "color": [
+    255,
+    255,
+    255
+   ],
+   "at": {
+    "baseline": [
+     960,
+     540
+    ]
+   },
+   "effect": {
+    "type": "inkbleed"
+   }
+  }
+ ]
+}

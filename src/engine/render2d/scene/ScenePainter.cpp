@@ -1754,6 +1754,7 @@ public:
                 if (a.effect.contains(QStringLiteral("secondary")))
                     da.secondary = a.effect.value(QStringLiteral("secondary")).toString();
                 da.effect = a.effect; // 69A/B/C carry their measured graphic
+                da.live = std::make_shared<SkiaGoldText>(gt);
                 std::shared_ptr<const scene::draft::DraftEffect> effect = scene::draft::makeDraftEffect(gt, da);
                 if (!effect)
                     continue;

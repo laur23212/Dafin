@@ -1,0 +1,86 @@
+{
+ "format": "dafin.scene-title",
+ "version": 1,
+ "id": "dafin.library.inkset",
+ "label": "Inkset",
+ "category": "Creative",
+ "source": {
+  "asset": "74A",
+  "version": "74A_INKSET_v1",
+  "sha256": "288cce4f7d92023b20bb675bcf52242342adfa1a9be2344f74c8462d81685cc1",
+  "script": "drafts/74/render.py",
+  "status": "DESIGN_DRAFT; positive batch response (no explicit per-title pass)"
+ },
+ "canvas": {
+  "width": 1920,
+  "height": 1080
+ },
+ "timing": {
+  "duration": 6.0,
+  "fps": 25,
+  "cadence": "match"
+ },
+ "render": {
+  "profile": "draft1x"
+ },
+ "preview": {
+  "background": {
+   "kind": "base"
+  },
+  "encode": {
+   "preset": "veryfast",
+   "crf": 18
+  }
+ },
+ "fonts": {
+  "main": {
+   "file": "NotoSerifDisplay-Medium.ttf",
+   "sha256": "ae125c4ab952dd4e9c70beb9b4b7a268ed541b4d5f609935c00ace16e7409d19",
+   "package": "Debian fonts-noto-core (https://github.com/notofonts/latin-greek-cyrillic)"
+  },
+  "small": {
+   "file": "InterDisplay-Medium.otf",
+   "sha256": "9a17712bbd6da13b7ce9beb056d19fe15648799a11d5c35f8086a1270a0d13b2",
+   "package": "Inter 4.1 (github.com/rsms/inter v4.1, extras/otf)"
+  }
+ },
+ "params": [
+  {
+   "id": "text",
+   "type": "text",
+   "default": "Make it matter.",
+   "label": "Text"
+  },
+  {
+   "id": "secondary",
+   "type": "text",
+   "default": "THE POWER OF INTENTION",
+   "label": "Second line"
+  }
+ ],
+ "actors": [
+  {
+   "id": "title",
+   "role": "title",
+   "type": "text",
+   "text": "{text}",
+   "font": "main",
+   "size": 112,
+   "color": [
+    255,
+    255,
+    255
+   ],
+   "at": {
+    "baseline": [
+     960,
+     540
+    ]
+   },
+   "effect": {
+    "type": "inkset",
+    "secondary": "{secondary}"
+   }
+  }
+ ]
+}

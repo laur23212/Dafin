@@ -1,0 +1,93 @@
+{
+ "format": "dafin.scene-title",
+ "version": 1,
+ "id": "dafin.library.rating",
+ "label": "Rating",
+ "category": "Creative",
+ "source": {
+  "asset": "76D",
+  "version": "76D_RATING_v1",
+  "sha256": "fd272ba1d11b11c9dd80db6fa65690ae5b7306e1694fcf5863d196cb0a9f47b4",
+  "script": "drafts/76/render.py",
+  "status": "DESIGN_DRAFT; positive batch response (no explicit per-title pass)"
+ },
+ "canvas": {
+  "width": 1920,
+  "height": 1080
+ },
+ "timing": {
+  "duration": 6.0,
+  "fps": 25,
+  "cadence": "match"
+ },
+ "render": {
+  "profile": "draft1x"
+ },
+ "preview": {
+  "background": {
+   "kind": "base"
+  },
+  "encode": {
+   "preset": "veryfast",
+   "crf": 18
+  }
+ },
+ "fonts": {
+  "main": {
+   "file": "InterDisplay-ExtraBold.otf",
+   "sha256": "0c69ed0a858246e986f4205947fdb631cf0e0eda00bee13e3665e0745d47786b",
+   "package": "Inter 4.1 (github.com/rsms/inter v4.1, extras/otf)"
+  },
+  "small": {
+   "file": "InterDisplay-Medium.otf",
+   "sha256": "9a17712bbd6da13b7ce9beb056d19fe15648799a11d5c35f8086a1270a0d13b2",
+   "package": "Inter 4.1 (github.com/rsms/inter v4.1, extras/otf)"
+  }
+ },
+ "params": [
+  {
+   "id": "text",
+   "type": "text",
+   "default": "Worth a closer look",
+   "label": "Text"
+  },
+  {
+   "id": "secondary",
+   "type": "text",
+   "default": "MY REVIEW",
+   "label": "Second line"
+  },
+  {
+   "id": "rating",
+   "type": "text",
+   "default": "4.5",
+   "label": "Rating"
+  }
+ ],
+ "actors": [
+  {
+   "id": "title",
+   "role": "title",
+   "type": "text",
+   "text": "{text}",
+   "font": "main",
+   "size": 112,
+   "color": [
+    255,
+    255,
+    255
+   ],
+   "at": {
+    "baseline": [
+     960,
+     540
+    ]
+   },
+   "effect": {
+    "type": "rating",
+    "secondary": "{secondary}",
+    "rating": "{rating}"
+   }
+  }
+ ]
+}

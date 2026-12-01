@@ -64,6 +64,7 @@ which lets documents and renders embed it freely; `COPYING-FreeFont.txt`), the P
 | inter-4.1/InterDisplay-Bold.otf | d7a7394984bbb3bc3c3e507a6618d34e006c94f27c7105d0ef4376667aeaf4ee | Inter 4.1 release (github.com/rsms/inter, Inter-4.1.zip extras/otf; Stage 54–67 library) |
 | inter-4.1/InterDisplay-Medium.otf | 9a17712bbd6da13b7ce9beb056d19fe15648799a11d5c35f8086a1270a0d13b2 | Inter 4.1 release (github.com/rsms/inter, Inter-4.1.zip extras/otf; Stage 54–67 library) |
 | inter-4.1/InterDisplay-Regular.otf | 35c1f7437dd6d63f4e60a49144df4b4e4edc190e13ffc1e54b86083747fe3acf | Inter 4.1 release (github.com/rsms/inter, Inter-4.1.zip extras/otf; Stage 54–67 library) |
+| inter-4.1/InterDisplay-ExtraBold.otf | 0c69ed0a858246e986f4205947fdb631cf0e0eda00bee13e3665e0745d47786b | Inter 4.1 release (github.com/rsms/inter, Inter-4.1.zip extras/otf; Stages 73–76) |
 | filmora/Baloo2-Bold.ttf | 31a2115ea92ea3ae2c5d3cec385be100fcf076c6507ff3ec60722ddfff884b91 | the creator's Filmora title 1_Art_Title_30 (Art 30), unmodified (OFL) |
 | filmora/Montserrat-ExtraBoldItalic.ttf | 0336d05365d450e7baf8e336428daeb0571d63da843312d1703c96015c0afbec | the creator's Filmora title 1_Art_Title_27 (Art 27), unmodified (OFL) |
 | filmora/RubikMonoOne-Regular.ttf | 09711b5ef181d57e357932e47f1dbd0aa0db66f0e6a8e1693ca96d849d9a298a | the creator's Filmora title 1_Art_Title_33 (Art 33), unmodified (OFL) |

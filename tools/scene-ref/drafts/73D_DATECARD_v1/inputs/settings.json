@@ -1,0 +1,58 @@
+{
+  "asset_id": "73D_DATECARD",
+  "kind": "datecard",
+  "text": "A day to remember",
+  "secondary": "",
+  "ink": [
+    245,
+    242,
+    233,
+    255
+  ],
+  "accent": [
+    239,
+    191,
+    107,
+    255
+  ],
+  "plate": [
+    24,
+    42,
+    43,
+    255
+  ],
+  "fonts": {
+    "main": {
+      "role": "main",
+      "family": "Inter Display",
+      "style": "Bold",
+      "weight": 700,
+      "file": "InterDisplay-Bold.otf",
+      "version": "Version 4.001;git-9221beed3",
+      "package_or_url": "Debian fonts-inter (https://rsms.me/inter/) ",
+      "sha256": "d7a7394984bbb3bc3c3e507a6618d34e006c94f27c7105d0ef4376667aeaf4ee",
+      "licence": "OFL-1.1",
+      "included_in_package": false,
+      "variable_axes": null
+    },
+    "small": {
+      "role": "small",
+      "family": "Inter Display Medium",
+      "style": "Regular",
+      "weight": 500,
+      "file": "InterDisplay-Medium.otf",
+      "version": "Version 4.001;git-9221beed3",
+      "package_or_url": "Debian fonts-inter (https://rsms.me/inter/) ",
+      "sha256": "9a17712bbd6da13b7ce9beb056d19fe15648799a11d5c35f8086a1270a0d13b2",
+      "licence": "OFL-1.1",
+      "included_in_package": false,
+      "variable_axes": null
+    }
+  },
+  "date": "2026-04-18",
+  "intent": "A smart calendar-date title for vlogs, documentaries and event videos.",
+  "hold_seconds": [
+    2.3,
+    5.55
+  ]
+}

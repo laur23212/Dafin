@@ -1,0 +1,67 @@
+{
+  "asset_id": "75C_BALANCE",
+  "kind": "balance",
+  "text": "Change from baseline",
+  "secondary": "PERFORMANCE OVER THE LAST 30 DAYS",
+  "ink": [
+    30,
+    48,
+    46,
+    255
+  ],
+  "accent": [
+    38,
+    117,
+    96,
+    255
+  ],
+  "plate": [
+    245,
+    242,
+    232,
+    255
+  ],
+  "fonts": {
+    "main": {
+      "role": "main",
+      "family": "Inter Display ExtraBold",
+      "style": "Regular",
+      "weight": 800,
+      "file": "InterDisplay-ExtraBold.otf",
+      "version": "Version 4.001;git-9221beed3",
+      "package_or_url": "Debian fonts-inter (https://rsms.me/inter/) ",
+      "sha256": "0c69ed0a858246e986f4205947fdb631cf0e0eda00bee13e3665e0745d47786b",
+      "licence": "OFL-1.1",
+      "included_in_package": false,
+      "variable_axes": null
+    },
+    "small": {
+      "role": "small",
+      "family": "Inter Display Medium",
+      "style": "Regular",
+      "weight": 500,
+      "file": "InterDisplay-Medium.otf",
+      "version": "Version 4.001;git-9221beed3",
+      "package_or_url": "Debian fonts-inter (https://rsms.me/inter/) ",
+      "sha256": "9a17712bbd6da13b7ce9beb056d19fe15648799a11d5c35f8086a1270a0d13b2",
+      "licence": "OFL-1.1",
+      "included_in_package": false,
+      "variable_axes": null
+    }
+  },
+  "intent": "balance",
+  "value": -18.5,
+  "limit": 30,
+  "negative": [
+    174,
+    78,
+    57,
+    255
+  ],
+  "inactive": [
+    218,
+    220,
+    210,
+    255
+  ]
+}

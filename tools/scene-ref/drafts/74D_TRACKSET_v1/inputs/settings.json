@@ -1,0 +1,53 @@
+{
+  "asset_id": "74D_TRACKSET",
+  "kind": "trackset",
+  "text": "STAY CURIOUS",
+  "secondary": "THERE IS ALWAYS MORE TO LEARN",
+  "ink": [
+    248,
+    244,
+    232,
+    255
+  ],
+  "accent": [
+    225,
+    177,
+    104,
+    255
+  ],
+  "plate": [
+    22,
+    35,
+    44,
+    255
+  ],
+  "fonts": {
+    "main": {
+      "role": "main",
+      "family": "Noto Serif Display Medium",
+      "style": "Regular",
+      "weight": 500,
+      "file": "NotoSerifDisplay-Medium.ttf",
+      "version": "Version 2.003; ttfautohint (v1.8.3) -l 8 -r 50 -G 200 -x 14 -D latn -f none -a qsq -X \"\"",
+      "package_or_url": "Debian fonts-noto-core (https://github.com/notofonts/latin-greek-cyrillic)",
+      "sha256": "ae125c4ab952dd4e9c70beb9b4b7a268ed541b4d5f609935c00ace16e7409d19",
+      "licence": "OFL-1.1",
+      "included_in_package": false,
+      "variable_axes": null
+    },
+    "small": {
+      "role": "small",
+      "family": "Inter Display Medium",
+      "style": "Regular",
+      "weight": 500,
+      "file": "InterDisplay-Medium.otf",
+      "version": "Version 4.001;git-9221beed3",
+      "package_or_url": "Debian fonts-inter (https://rsms.me/inter/) ",
+      "sha256": "9a17712bbd6da13b7ce9beb056d19fe15648799a11d5c35f8086a1270a0d13b2",
+      "licence": "OFL-1.1",
+      "included_in_package": false,
+      "variable_axes": null
+    }
+  },
+  "intent": "trackset"
+}

@@ -664,6 +664,12 @@ private slots:
                             "64A", "64B", "64C", "64D", "65A", "65B", "65C", "65D", "66A", "66B", "66C", "66D", "67A",
                             "67B", "67C", "67D"})
             QTest::newRow(n) << scenePath(n) << QString::fromLatin1(n) << ports << QString();
+        // draft1x: the Stage 70–72 smart highlights and the Stage 73–76 creative titles (their
+        // shared scripts in tools/scene-ref/drafts/70 … 76; identical to the archived alpha).
+        for (const char *n : {"70A", "70B", "70C", "70D", "70E", "70F", "71A", "71B", "71C", "71D", "71E", "71F", "72A", "72B",
+                            "72C", "72D", "72E", "72F", "73A", "73B", "73C", "73D", "74A", "74B", "74C", "74D", "75A", "75B",
+                            "75C", "75D", "76A", "76B", "76C", "76D"})
+            QTest::newRow(n) << scenePath(n) << QString::fromLatin1(n) << ports << QString();
         // draft1x: the favourite Filmora styles that stand still (5 s).
         for (const char *n : {"68_Art27", "68_Art30", "68_Art33", "69E_OLD_TEXTURE"})
             QTest::newRow(n) << scenePath(n) << QString::fromLatin1(n) << QList<int>{10, 40, 100} << QString();
