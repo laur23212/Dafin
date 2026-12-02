@@ -114,7 +114,8 @@ add_test(NAME GpuFenceGate COMMAND tst_gpufencegate)
 # shipped package that gates turning the warning into an error.
 qt_add_executable(tst_gpupackagealias
     tst_gpupackagealias.cpp
-    ../src/engine/packages/GpuPackageParse.cpp)
+    ../src/engine/packages/GpuPackageParse.cpp
+    ../src/core/base/ConfinedPath.cpp)
 target_include_directories(tst_gpupackagealias PRIVATE ../src)
 target_compile_definitions(tst_gpupackagealias PRIVATE DAFIN_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
 target_link_libraries(tst_gpupackagealias PRIVATE Qt6::Test Qt6::Core Qt6::Gui)
