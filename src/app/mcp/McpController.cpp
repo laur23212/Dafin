@@ -286,7 +286,7 @@ QString McpController::stdioSnippet() const
         {QStringLiteral("args"), QJsonArray{QStringLiteral("--mcp-stdio")}},
     };
     const QJsonObject root{
-        {QStringLiteral("mcpServers"), QJsonObject{{QStringLiteral("drift"), server}}},
+        {QStringLiteral("mcpServers"), QJsonObject{{QStringLiteral("dafin"), server}}},
     };
     return QString::fromUtf8(QJsonDocument(root).toJson(QJsonDocument::Indented));
 }
@@ -5510,7 +5510,7 @@ QJsonObject McpController::cloudUnavailable(const QString &provider) const
                                                         ? QStringLiteral("ELEVENLABS_API_KEY")
                                                         : QStringLiteral("FISH_API_KEY")));
     if (!m_app->m_cloud->consent(provider))
-        return err("consent_required", QStringLiteral("The user hasn't allowed Drift to send audio or text to %1 "
+        return err("consent_required", QStringLiteral("The user hasn't allowed Dafin to send audio or text to %1 "
                                                       "yet. Ask them to allow it in Settings → Cloud providers.")
                                            .arg(name));
     return {};

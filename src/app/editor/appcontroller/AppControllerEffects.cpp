@@ -1925,7 +1925,7 @@ drift::EffectStackPreset AppController::effectStackOnClipboard()
     const QString text = board->text();
     // A substring test before the parse: this runs when a context menu opens, and the clipboard
     // may well be holding a page of prose from another application.
-    if (!text.contains(QLatin1String("\"drift\"")))
+    if (!text.contains(QLatin1String("\"drift\"")) && !text.contains(QLatin1String("\"dafin\"")))
         return {};
     return drift::effectStackFromJson(QJsonDocument::fromJson(text.toUtf8()).object());
 }

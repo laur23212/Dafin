@@ -917,7 +917,7 @@ const QList<Op> &ops()
                         {QStringLiteral("author"), stringProp(QStringLiteral("Author name"))},
                         {QStringLiteral("description"), stringProp(QStringLiteral("Project description"))}}) },
         { "quit_instance", "project", "Quit an agent-launched instance",
-          "Quit this Drift process. Only an instance started by launch_instance (an isolated "
+          "Quit this Dafin process. Only an instance started by launch_instance (an isolated "
           "session) accepts it; the user's own editor answers not_isolated. Refuses busy while a "
           "save or load is running, and unsaved_changes when inspect.dirty is true unless "
           "discard:true. Through the stdio bridge, use close_instance({id}) instead.",
@@ -1091,7 +1091,7 @@ const QList<Op> &ops()
           "current is the theme on screen. To make a theme: export_theme a copy, edit the JSON file "
           "yourself, then import_theme it. There is no tool that edits theme tokens directly.",
           objectSchema({}), true, false, true },
-        { "export_theme", "ui", "Write a theme JSON to edit outside Drift",
+        { "export_theme", "ui", "Write a theme JSON to edit outside Dafin",
           "Write theme `theme` (default: the one on screen) to `path` renamed to `name`. mode copy "
           "(default) writes every resolved token (palette, semantic, components, metrics, typography, "
           "motion, window), about 3800 lines — edit any value and drop the rest unchanged. mode "
@@ -1292,7 +1292,7 @@ QStringList selectionBasedOps()
 QString agentGuideText()
 {
     return QStringLiteral(
-        "Drift MCP agent guide\n"
+        "Dafin MCP agent guide\n"
         "\n"
         "Workflow:\n"
         "1. Call catalog on POST /mcp (homepage), or search({q}) to find an op by keyword.\n"
@@ -1409,10 +1409,10 @@ QString agentGuideText()
         "the object-model addon — ai_capabilities reports what is installed; list_addons /\n"
         "install_addon can install a missing model from the addon store.\n"
         "\n"
-        "Finding media: import_media takes absolute paths only. Drift will not list folders. When\n"
+        "Finding media: import_media takes absolute paths only. Dafin will not list folders. When\n"
         "the user gives a partial name, glob or search the host with YOUR own tools (find, ls,\n"
         "whatever the client exposes), then pass those absolute paths to import_media and confirm\n"
-        "missing:[] is empty. Stock footage, Drift assets (3D models, Lottie, face props), sound effects and\n"
+        "missing:[] is empty. Stock footage, Dafin assets (3D models, Lottie, face props), sound effects and\n"
         "community add-ons (effects, looks, themes, templates) come from the market toolbox: market_status\n"
         "lists the sources, market_search finds items, market_preview shows one, and market_install({wait,\n"
         "place}) installs it and can drop it on the timeline in one call. market_downloads lists every\n"
@@ -1464,7 +1464,7 @@ QJsonObject catalogPayload(const QJsonObject &args)
         {"audio", "Waveforms, silence, loudness (LUFS, LRA, true peak, gaps), sound events and cut sync, the audio sheet image, sound tags, sound search and speech/music detection (audio.clap / audio.ast addons), ducking, beat detection, beat-synced cuts, clip volume."},
         {"scene", "Detect shots, read what is in them, and cut or assemble against them."},
         {"multicam", "Multi-camera session: set up angles, switch at the playhead, save separate or combined."},
-        {"market", "The Cutwire marketplace: stock media, Drift assets, sound effects and community add-ons. Browse sources, preview, install (optionally onto the timeline), and manage Downloads. Stock installs spend a per-machine quota."},
+        {"market", "The Cutwire marketplace: stock media, Dafin assets, sound effects and community add-ons. Browse sources, preview, install (optionally onto the timeline), and manage Downloads. Stock installs spend a per-machine quota."},
         {"transcript", "Transcript-first editing: transcribe once, read phrases/words with times, cut by words or by source ranges, assemble takes, label speakers."},
         {"voice", "Voices: ElevenLabs / Fish Audio text-to-speech and ElevenLabs sound effects (billable, need the user's API key), plus local Chatterbox TTS with a cloneable voice library and subtitle voiceovers (free, needs the tts-model addon)."},
     };
@@ -1854,9 +1854,9 @@ QString homepageHtml()
 {
     const QJsonObject cat = catalogPayload({{QStringLiteral("brief"), true}, {QStringLiteral("endpoints"), true}});
     QString body = QStringLiteral(
-        "<!doctype html><meta charset=utf-8><title>Drift MCP</title>"
+        "<!doctype html><meta charset=utf-8><title>Dafin MCP</title>"
         "<body style='font:14px/1.45 system-ui;max-width:42rem;margin:2rem auto;padding:0 1rem'>"
-        "<h1>Drift agent access</h1>"
+        "<h1>Dafin agent access</h1>"
         "<p>This editor is exposing an MCP server on localhost. Any local process with the "
         "session token can edit the open project and capture frames.</p>"
         "<p><strong>Workflow:</strong> catalog or search({q}) → toolbox({name}) → "

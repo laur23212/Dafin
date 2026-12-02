@@ -4,7 +4,7 @@ Date: 2026-11-19. Base: `dafin-edition` at f4ab88d. Static reading of the code o
 
 ## Measure first (10 minutes, on the weak PC)
 
-Start Dafin with `DRIFT_PERF_LOG=1`. Every second the log prints `DriftPerf <name> n= p50= p95= max=` for `seek.gui`, `seek.engine`, `seek.emit`, `composite.work`, `composite.work.approx`, `decode.wait`, `frame.latency.seek`. Scrub a 4K/HEVC clip, then a 1080p H.264 clip. If `decode.wait` dominates, causes 1 and 2 matter most. If `composite.work` dominates, cause 3. If `seek.gui` is high, cause 4.
+Start Dafin with `DRIFT_PERF_LOG=1`. Every second the log prints `DafinPerf <name> n= p50= p95= max=` for `seek.gui`, `seek.engine`, `seek.emit`, `composite.work`, `composite.work.approx`, `decode.wait`, `frame.latency.seek`. Scrub a 4K/HEVC clip, then a 1080p H.264 clip. If `decode.wait` dominates, causes 1 and 2 matter most. If `composite.work` dominates, cause 3. If `seek.gui` is high, cause 4.
 
 ## Part A: preview/scrub lag, ranked
 

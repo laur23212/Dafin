@@ -15,7 +15,12 @@ namespace drift {
 namespace {
 
 const QString kIdPrefix = QStringLiteral("user:");
+// Dafin: the marker is written under both names and read under either. "drift" is what upstream
+// and every earlier build wrote and look for, so files exported now still paste into them;
+// "dafin" is the name going forward, and a file that only has it (a later build may stop
+// writing the old one) is accepted too.
 const QString kMarkerKey = QStringLiteral("drift");
+const QString kBrandMarkerKey = QStringLiteral("dafin");
 const QString kMarkerValue = QStringLiteral("effectStack");
 constexpr int kPayloadVersion = 1;
 constexpr int kLibraryVersion = 1;
@@ -31,6 +36,7 @@ QJsonObject effectStackToJson(const EffectStackPreset &preset)
 {
     QJsonObject object{
         {kMarkerKey, kMarkerValue},
+        {kBrandMarkerKey, kMarkerValue},
         {QStringLiteral("version"), kPayloadVersion},
         {QStringLiteral("label"), preset.label},
         {QStringLiteral("sourceDurationUs"), static_cast<double>(preset.sourceDurationUs)},
@@ -45,7 +51,8 @@ QJsonObject effectStackToJson(const EffectStackPreset &preset)
 EffectStackPreset effectStackFromJson(const QJsonObject &object)
 {
     EffectStackPreset preset;
-    if (object.value(kMarkerKey).toString() != kMarkerValue)
+    if (object.value(kMarkerKey).toString() != kMarkerValue
+        && object.value(kBrandMarkerKey).toString() != kMarkerValue)
         return preset; // not ours: ordinary clipboard text, or an unrelated JSON file
     // A payload from a future version may carry fields this build would silently drop, and
     // pasting half a stack is worse than pasting none.

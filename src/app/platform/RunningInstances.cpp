@@ -92,7 +92,7 @@ std::unique_ptr<QLockFile> lockStartup(int timeoutMs)
         return lock;
     if (lock->error() != QLockFile::LockFailedError)
         return nullptr;
-    qWarning("Waiting for another Drift instance to finish its startup cleanup");
+    qWarning("Waiting for another Dafin instance to finish its startup cleanup");
     if (!lock->tryLock(-1))
         return nullptr;
     return lock;

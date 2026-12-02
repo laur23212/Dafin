@@ -541,7 +541,7 @@
                                   clipRefProps()),
                        {QStringLiteral("which")}) },
         { "import_text_animation", "text", "Import an After Effects / Lottie text animation as a preset",
-          "Reads a Lottie JSON (or .lottie) whose text layer carries animators, or a Drift preset "
+          "Reads a Lottie JSON (or .lottie) whose text layer carries animators, or a Dafin preset "
           "file, and saves it as a user preset in the given slot's Imported category. Returns {id, "
           "unsupported:[…]} — the list says what the importer had to drop (expressions, 3D rotation…).",
           objectSchema({{QStringLiteral("path"), stringProp(QStringLiteral("Absolute path to a .json / .lottie / .drifttextanim file"))},
@@ -1719,8 +1719,8 @@
                        {QStringLiteral("kind"), QStringLiteral("id")}), false, true },
         { "export_effect", "effects", "Save a shareable .driftfx",
           "Pack a My Effects package into a .driftfx the user can import elsewhere. Without path, or "
-          "when Drift is sandboxed (flatpak, snap) and path is outside its data folder, or the write "
-          "fails, the file goes to Drift's exports folder instead. Returns {path, fellBack, reason?} "
+          "when Dafin is sandboxed (flatpak, snap) and path is outside its data folder, or the write "
+          "fails, the file goes to Dafin's exports folder instead. Returns {path, fellBack, reason?} "
           "— tell the user the returned path.",
           objectSchema({{QStringLiteral("kind"), effectKindProp()},
                         {QStringLiteral("id"), stringProp(QStringLiteral("User effect id"))},
@@ -2146,7 +2146,7 @@
                         {QStringLiteral("layout"), boolProp(QStringLiteral("Include the pages and sections"))},
                         {QStringLiteral("refresh"), boolProp(QStringLiteral("Re-fetch the manifest from the server first"))}}),
           true, false, true },
-        { "market_search", "market", "Find stock media, Drift assets, sounds or community add-ons",
+        { "market_search", "market", "Find stock media, Dafin assets, sounds or community add-ons",
           "List one source, or run a section's own binding with section:\"page/section\" (its sort, category and "
           "page size become defaults). Returns {source, items:[{id, title, kind, dur?, w?, h?, by?, tags, category?, "
           "thumb, preview?, variants:n, installed}], next_cursor?, has_more, quota?, warnings?}. Omit q for the "
@@ -2196,7 +2196,7 @@
                        {QStringLiteral("source"), QStringLiteral("id")}),
           true, false, true },
         { "market_install", "market", "Install a listing into the project or the app",
-          "Install an item: stock media, Drift assets and sounds land in the media bin; community items install as an "
+          "Install an item: stock media, Dafin assets and sounds land in the media bin; community items install as an "
           "effect, theme, look or template; face props go to the face-prop library. Stock items SPEND the provider's "
           "per-machine quota (see market_search quota). Not undoable. Without wait it returns {job} at once; with wait:<seconds> "
           "(max 600) it blocks and returns {ok, job, result} where result is {asset} | {prop} | {effect} | {theme} | "
@@ -2207,7 +2207,7 @@
           objectSchema({{QStringLiteral("source"), stringProp(QStringLiteral("Source id"))},
                         {QStringLiteral("id"), stringProp(QStringLiteral("Item id from market_search or market_resolve"))},
                         {QStringLiteral("variant"), stringProp(QStringLiteral("Variant id from market_item (default: the source's default)"))},
-                        {QStringLiteral("dir"), stringProp(QStringLiteral("Absolute folder to save into (stock sources only; default: Drift's own media area)"))},
+                        {QStringLiteral("dir"), stringProp(QStringLiteral("Absolute folder to save into (stock sources only; default: Dafin's own media area)"))},
                         {QStringLiteral("wait"), propWithDefault(integerProp(QStringLiteral("Seconds to block for completion; 0 returns immediately"), 0, 600), 0)},
                         {QStringLiteral("place"), objectSchema({{QStringLiteral("at"), numberProp(QStringLiteral("Timeline seconds (default: playhead)"))},
                                                                 {QStringLiteral("track"), integerProp(QStringLiteral("Track index"))},

@@ -452,7 +452,7 @@ bool checkNextFeatures(const QJsonObject &root, QString *errorOut)
     }
     if (unsupported.isEmpty())
         return true;
-    fail(errorOut, QStringLiteral("needs a newer Drift (unsupported: %1)")
+    fail(errorOut, QStringLiteral("needs a newer Dafin (unsupported: %1)")
                        .arg(unsupported.join(QLatin1String(", "))));
     return false;
 }

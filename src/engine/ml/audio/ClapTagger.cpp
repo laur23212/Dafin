@@ -508,7 +508,7 @@ bool ClapTagger::Impl::ensureLoaded()
     const std::vector<std::string> inputs = ort::sessionNames(*session, true);
     const std::vector<std::string> outputs = ort::sessionNames(*session, false);
     if (inputs.size() != 1 || outputs.size() != 1) {
-        error = QStringLiteral("%1 is not the CLAP export Drift expects").arg(QLatin1String(kModelFile));
+        error = QStringLiteral("%1 is not the CLAP export Dafin expects").arg(QLatin1String(kModelFile));
         session.reset();
         return false;
     }

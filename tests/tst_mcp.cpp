@@ -539,7 +539,7 @@ void McpTest::protocolInitializeAndToolsList()
     QCOMPARE(init.toObject().value(QStringLiteral("result")).toObject()
                  .value(QStringLiteral("serverInfo")).toObject()
                  .value(QStringLiteral("name")).toString(),
-             QStringLiteral("drift"));
+             QStringLiteral("dafin"));
 
     const QString instructions = init.toObject().value(QStringLiteral("result")).toObject()
                                      .value(QStringLiteral("instructions")).toString();
@@ -1187,7 +1187,7 @@ void McpTest::serverInitializeWithToken()
     QCOMPARE(doc.object().value(QStringLiteral("result")).toObject()
                  .value(QStringLiteral("serverInfo")).toObject()
                  .value(QStringLiteral("name")).toString(),
-             QStringLiteral("drift"));
+             QStringLiteral("dafin"));
     QVERIFY(QFile::exists(dir.filePath(QStringLiteral("s.json"))));
     state.mcp()->setEnabled(false);
     QVERIFY(!QFile::exists(dir.filePath(QStringLiteral("s.json"))));

@@ -113,7 +113,7 @@ std::optional<TextRangeSelector> selectorFrom(const QJsonObject &s, const Comp &
     if (s.isEmpty())
         return std::nullopt;
     if (s.value(QStringLiteral("t")).toInt(0) != 0) {
-        warnings->append(QStringLiteral("expression selector skipped (Drift evaluates no expressions)"));
+        warnings->append(QStringLiteral("expression selector skipped (Dafin evaluates no expressions)"));
         return std::nullopt;
     }
     TextRangeSelector sel;

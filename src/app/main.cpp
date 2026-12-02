@@ -638,7 +638,7 @@ int main(int argc, char *argv[])
     dafin::installCrashReport();
     forceStderrLogging();
     applyLogLevel(verboseLoggingRequested(argc, argv));
-    // Per-frame polish/sync/render/swap from Qt's own render loop, next to DriftPerf's figures.
+    // Per-frame polish/sync/render/swap from Qt's own render loop, next to DafinPerf's figures.
     if (drift::perf::enabled() && qEnvironmentVariableIsEmpty("QT_LOGGING_RULES"))
         qputenv("QT_LOGGING_RULES", "qt.scenegraph.time.renderloop.debug=true");
 

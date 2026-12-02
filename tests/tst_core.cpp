@@ -5906,6 +5906,7 @@ void CoreTest::effectStackJsonRoundTrip()
     const QJsonObject object = drift::effectStackToJson(stack);
 
     QCOMPARE(object.value(QStringLiteral("drift")).toString(), QStringLiteral("effectStack"));
+    QCOMPARE(object.value(QStringLiteral("dafin")).toString(), QStringLiteral("effectStack"));
     QCOMPARE(object.value(QStringLiteral("version")).toInt(), 1);
     // An export carries no library id; only a stored preset does.
     QVERIFY(!object.contains(QStringLiteral("id")));
@@ -5928,7 +5929,16 @@ void CoreTest::effectStackRejectsForeignPayloads()
 
     QJsonObject stripped = drift::effectStackToJson(sampleStack());
     QVERIFY(!drift::effectStackFromJson(stripped).isEmpty()); // control
+    // Either marker is enough on its own: an older build writes only "drift", a later one may
+    // write only "dafin". With both gone it is foreign.
+    QJsonObject legacyOnly = stripped;
+    legacyOnly.remove(QStringLiteral("dafin"));
+    QVERIFY(!drift::effectStackFromJson(legacyOnly).isEmpty());
+    QJsonObject brandOnly = stripped;
+    brandOnly.remove(QStringLiteral("drift"));
+    QVERIFY(!drift::effectStackFromJson(brandOnly).isEmpty());
     stripped.remove(QStringLiteral("drift"));
+    stripped.remove(QStringLiteral("dafin"));
     QVERIFY(drift::effectStackFromJson(stripped).isEmpty());
 
     // A payload from a future build may carry fields this one would silently drop; pasting half a

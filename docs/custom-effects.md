@@ -1,6 +1,6 @@
 # Custom effects
 
-A custom effect is a folder holding a JSON manifest, plus shaders for the GPU kinds. Drift loads it
+A custom effect is a folder holding a JSON manifest, plus shaders for the GPU kinds. Dafin loads it
 the same way it loads the bundled packages. Folders under `<AppData>/effects`,
 `<AppData>/transitions` and `<AppData>/audio-effects` appear under **My Effects** in the browsers.
 They get there in one of three ways: imported from a `.driftfx` or a Drift Forge zip, dropped in by hand, or written by an
@@ -65,7 +65,7 @@ render time, a shader that fails to compile leaves the frame unchanged.
 
 ## Audio effects
 
-An audio effect has no DSP of its own. It either names one of the processors compiled into Drift,
+An audio effect has no DSP of its own. It either names one of the processors compiled into Dafin,
 or wires the compiled-in pedals into a graph. Both run in the mixer for preview and export alike,
 and their `float`, `int` and `bool` parameters can be keyframed on the timeline like a video
 effect's.
@@ -142,7 +142,7 @@ With `"processor": "graph"`, a `graph` object describes a pedalboard:
   PCM or 32-bit float, mono or stereo, up to 10 seconds and 10 MB). Paths outside the package are
   rejected.
 
-`prerollMs` is a floor here: Drift measures a graph's tails itself (delays, reverbs, the IR's
+`prerollMs` is a floor here: Dafin measures a graph's tails itself (delays, reverbs, the IR's
 length, envelope settling) and primes from whichever is longer.
 
 A graph that doesn't validate is skipped when the catalog loads, with the reason in the log:

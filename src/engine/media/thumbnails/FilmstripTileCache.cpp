@@ -41,7 +41,7 @@ FilmstripTileCache::FilmstripTileCache(QObject *parent)
     // Destroys the context and its timer on their own thread, as part of thread teardown.
     connect(&m_decodeThread, &QThread::finished, m_decodeContext, &QObject::deleteLater);
 
-    m_decodeThread.setObjectName(QStringLiteral("drift-filmstrip"));
+    m_decodeThread.setObjectName(QStringLiteral("dafin-filmstrip"));
     // Thumbnails are the least urgent decode in the process; they should never take a core from
     // playback. Low rather than Idle, so a paused timeline still fills in promptly.
     m_decodeThread.start(QThread::LowPriority);

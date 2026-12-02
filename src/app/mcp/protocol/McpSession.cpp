@@ -182,7 +182,7 @@ bool resolveAttachedSession(SessionInfo *attached, QString *error)
             return false;
         if (sessions.isEmpty()) {
             *error = QStringLiteral(
-                "Drift MCP is off. Open Drift and enable Agent access in Settings, or call "
+                "Dafin MCP is off. Open Dafin and enable Agent access in Settings, or call "
                 "launch_instance to start a new instance.");
         } else {
             QStringList list;
@@ -207,10 +207,10 @@ bool resolveAttachedSession(SessionInfo *attached, QString *error)
             ? QStringLiteral("pid %1").arg(attached->pid)
             : QStringLiteral("\"%1\", pid %2").arg(attached->projectName).arg(attached->pid);
         *error = drift::instances::processAlive(attached->pid)
-            ? QStringLiteral("Agent access is off in the Drift instance this bridge is attached "
+            ? QStringLiteral("Agent access is off in the Dafin instance this bridge is attached "
                              "to (%1). Enable it there again, or switch with use_instance({id}).")
                   .arg(which)
-            : QStringLiteral("The Drift instance this bridge was attached to (%1) has closed. "
+            : QStringLiteral("The Dafin instance this bridge was attached to (%1) has closed. "
                              "instances() lists the others; use_instance({id}) attaches to one.")
                   .arg(which);
     }

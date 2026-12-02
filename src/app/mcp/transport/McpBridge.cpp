@@ -39,7 +39,7 @@ QByteArray postJson(quint16 port, const QString &token, const QByteArray &body, 
     if (!socket.waitForConnected(2000)) {
         if (error)
             *error = QStringLiteral(
-                "Could not connect to Drift. Is the editor open with Agent access enabled?");
+                "Could not connect to Dafin. Is the editor open with Agent access enabled?");
         return {};
     }
 
@@ -95,7 +95,7 @@ QString instructions()
 {
     return initializeResult().value(QStringLiteral("instructions")).toString()
         + QStringLiteral(
-              " Several Drift instances can be open: instances() lists them, "
+              " Several Dafin instances can be open: instances() lists them, "
               "use_instance({id}) picks the one every other call goes to, and "
               "launch_instance({project?}) opens a new editor to work in without touching "
               "the user's session; close_instance({id}) quits one it launched when done. "
@@ -120,7 +120,7 @@ QJsonArray StdioBridge::bridgeTools()
     QJsonArray tools;
     tools.append(toolDef(
         kInstances,
-        QStringLiteral("When: Several Drift windows may be open, or a call said to pick one. Lists the "
+        QStringLiteral("When: Several Dafin windows may be open, or a call said to pick one. Lists the "
                        "running instances with Agent access on: id, name (project), project path, "
                        "headless, started, and which one this session is attached to."),
         objectSchema({}), toolAnnotations(true, false, true)));
@@ -133,7 +133,7 @@ QJsonArray StdioBridge::bridgeTools()
         toolAnnotations(false, false, true)));
     tools.append(toolDef(
         kLaunchInstance,
-        QStringLiteral("When: Work without disturbing the user's open editor. Starts a new Drift with "
+        QStringLiteral("When: Work without disturbing the user's open editor. Starts a new Dafin with "
                        "Agent access on, waits until it is up and project has finished opening, and "
                        "attaches to it. The new instance never restores the user's last session or "
                        "touches their recovery file. headless:true runs it with no window; it then "
@@ -250,7 +250,7 @@ QJsonValue StdioBridge::forward(const QJsonObject &request)
     if (!postError.isEmpty() && reply.isEmpty())
         error = postError;
     else if (status > 0 && (status < 200 || status >= 300))
-        error = QStringLiteral("Drift MCP HTTP %1").arg(status);
+        error = QStringLiteral("Dafin MCP HTTP %1").arg(status);
     if (!error.isEmpty()) {
         std::fprintf(stderr, "%s\n", qPrintable(error));
         return notification ? QJsonValue(QJsonValue::Undefined)
@@ -267,7 +267,7 @@ QJsonValue StdioBridge::forward(const QJsonObject &request)
     if (doc.isObject())
         return doc.object();
     return notification ? QJsonValue(QJsonValue::Undefined)
-                        : QJsonValue(jsonRpcError(id, -32000, QStringLiteral("Invalid reply from Drift MCP.")));
+                        : QJsonValue(jsonRpcError(id, -32000, QStringLiteral("Invalid reply from Dafin MCP.")));
 }
 
 QJsonObject StdioBridge::callBridgeTool(const QString &name, const QJsonObject &args)
@@ -367,7 +367,7 @@ QJsonObject StdioBridge::launchInstance(const QJsonObject &args)
             const QJsonObject row = sessionRow(session, pid);
             if (!project.isEmpty() && !session.loadOk) {
                 QJsonObject failed = err("load_failed",
-                                         QStringLiteral("Drift started (pid %1, attached) but could "
+                                         QStringLiteral("Dafin started (pid %1, attached) but could "
                                                         "not open %2: %3")
                                              .arg(pid)
                                              .arg(project, session.loadMessage));
@@ -378,19 +378,19 @@ QJsonObject StdioBridge::launchInstance(const QJsonObject &args)
         }
         if (!drift::instances::processAlive(pid)) {
             return err("launch_failed",
-                       QStringLiteral("Drift (pid %1) exited before enabling Agent access").arg(pid));
+                       QStringLiteral("Dafin (pid %1) exited before enabling Agent access").arg(pid));
         }
         QThread::msleep(200);
     }
     return err("launch_timeout",
                registered && !project.isEmpty()
-                   ? QStringLiteral("Drift started (pid %1) but was still opening %2 after %3 s; "
+                   ? QStringLiteral("Dafin started (pid %1) but was still opening %2 after %3 s; "
                                     "use_instance({id:%1}) once instances() no longer shows it "
                                     "loading.")
                          .arg(pid)
                          .arg(project)
                          .arg(deadline / 1000)
-                   : QStringLiteral("Drift started (pid %1) but did not enable Agent access within "
+                   : QStringLiteral("Dafin started (pid %1) but did not enable Agent access within "
                                     "%2 s; instances() shows it once it does.")
                          .arg(pid)
                          .arg(deadline / 1000));
@@ -447,7 +447,7 @@ QJsonObject StdioBridge::closeInstance(const QJsonObject &args)
             return ok({{QStringLiteral("closed"), pid}});
         }
         return err("close_failed", postError.isEmpty()
-                                       ? QStringLiteral("Drift MCP HTTP %1").arg(status)
+                                       ? QStringLiteral("Dafin MCP HTTP %1").arg(status)
                                        : postError);
     }
     const QJsonArray content = QJsonDocument::fromJson(reply)

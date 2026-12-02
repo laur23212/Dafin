@@ -52,7 +52,7 @@ void flush()
             over16 += ms > 16.7 ? 1 : 0;
             over33 += ms > 33.4 ? 1 : 0;
         }
-        qWarning("DriftPerf %s n=%lld p50=%.2f p95=%.2f max=%.2f sum=%.1f over16=%d over33=%d",
+        qWarning("DafinPerf %s n=%lld p50=%.2f p95=%.2f max=%.2f sum=%.1f over16=%d over33=%d",
               it.key().constData(), static_cast<long long>(v.size()), percentile(v, 0.5),
               percentile(v, 0.95), v.constLast(), sum, over16, over33);
     }
@@ -98,7 +98,7 @@ void install()
             record("gui.stall", lateMs);
     });
     stall->start();
-    qWarning("DriftPerf enabled");
+    qWarning("DafinPerf enabled");
 }
 
 void record(const char *name, double ms)

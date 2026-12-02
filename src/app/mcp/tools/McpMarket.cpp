@@ -673,7 +673,7 @@ QJsonObject marketPreview(const McpMarketContext &ctx, const QJsonObject &args)
     }
     const QImage image(path);
     if (image.isNull())
-        return err("market_error", QStringLiteral("The %1 is not an image Drift can decode (%2)").arg(what, mime));
+        return err("market_error", QStringLiteral("The %1 is not an image Dafin can decode (%2)").arg(what, mime));
     meta.insert(QStringLiteral("w"), image.width());
     meta.insert(QStringLiteral("h"), image.height());
     if (!args.value(QStringLiteral("image")).toBool(true))

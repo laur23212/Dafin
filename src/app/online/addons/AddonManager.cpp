@@ -1625,7 +1625,7 @@ QString validateCustomEffect(const QString &kind, const QString &dir)
         TransitionPackageLoader::loadPackage(dir, &error);
     else
         loadAudioEffectPackage(dir, &error);
-    return error.isEmpty() ? QString() : QStringLiteral("Drift cannot read it: %1").arg(error);
+    return error.isEmpty() ? QString() : QStringLiteral("Dafin cannot read it: %1").arg(error);
 }
 
 UserPackageResult extractUserPackage(const QString &packagePath, const QString &appData)
@@ -1858,7 +1858,7 @@ QVariantMap AddonManager::inspectAddonFile(const QUrl &url)
                     error = QStringLiteral("cannot read %1").arg(forge->path);
                 } else if (!minAppVersion.isEmpty()
                            && drift::compareVersions(QStringLiteral(DRIFT_VERSION), minAppVersion) < 0) {
-                    error = QStringLiteral("it requires Drift %1 or newer, but this is %2")
+                    error = QStringLiteral("it requires Dafin %1 or newer, but this is %2")
                                 .arg(minAppVersion, QStringLiteral(DRIFT_VERSION));
                 } else {
                     // Copied, since installUserPackage() deletes its file when done.

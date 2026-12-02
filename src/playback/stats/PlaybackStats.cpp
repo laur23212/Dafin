@@ -188,7 +188,7 @@ double PlaybackStats::audioMixLoadMax() const
 
 QString PlaybackStats::summaryLine() const
 {
-    return QStringLiteral("drift-stats delivered=%1 displayed=%2 refresh=%3 jitter=%4 "
+    return QStringLiteral("dafin-stats delivered=%1 displayed=%2 refresh=%3 jitter=%4 "
                           "composite=%5/%6 decodeWait=%7 dropped=%8 coalesced=%9 inFlight=%10 "
                           "upload=%11 guiTick=%12/%13 mixLoad=%14/%15 samples=%16")
         .arg(deliveredFps(), 0, 'f', 1)

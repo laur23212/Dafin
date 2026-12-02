@@ -1,7 +1,7 @@
-# Building Drift
+# Building Dafin
 
-Developer documentation for building, testing, packaging, and extending Drift. If you just want to
-*use* Drift, see the [README](../README.md) — installers are on the
+Developer documentation for building, testing, packaging, and extending Dafin. If you just want to
+*use* Dafin, see the [README](../README.md) — installers are on the
 [releases page](https://github.com/CutWire-Studios/Drift/releases/latest).
 
 Built with **Qt 6**, **QML**, and **FFmpeg**. Preview and export share one compositor, so what you
@@ -21,7 +21,7 @@ see is what you get.
 | SoundTouch | any (pitch shifting behind the voice effects) |
 | zlib | any (inflate for the Premiere / Kdenlive / Resolve / MOGRT project importers) |
 
-ONNX Runtime powers auto-subtitles (and related ML features). Drift does not link it — only its headers are needed to build, and the library itself is an addon the user installs from the Acceleration category, which is what makes the CPU / CUDA / WebGPU choice theirs rather than the packager's. The headers are downloaded automatically at configure time; pass `-DDRIFT_FETCH_ONNXRUNTIME=OFF` to use a system install instead. A development build also stages a CPU runtime into `<build>/onnxruntime` so it works before anything is installed — `-DDRIFT_BUNDLE_ONNXRUNTIME=OFF` (what the Flatpak manifests use) turns that off, and `DRIFT_ONNXRUNTIME_DIR` points at an extracted release instead.
+ONNX Runtime powers auto-subtitles (and related ML features). Dafin does not link it — only its headers are needed to build, and the library itself is an addon the user installs from the Acceleration category, which is what makes the CPU / CUDA / WebGPU choice theirs rather than the packager's. The headers are downloaded automatically at configure time; pass `-DDRIFT_FETCH_ONNXRUNTIME=OFF` to use a system install instead. A development build also stages a CPU runtime into `<build>/onnxruntime` so it works before anything is installed — `-DDRIFT_BUNDLE_ONNXRUNTIME=OFF` (what the Flatpak manifests use) turns that off, and `DRIFT_ONNXRUNTIME_DIR` points at an extracted release instead.
 
 Qt ImageFormats is a **runtime** dependency: nothing links against it, so a build without it
 succeeds and then decodes every `.webp` and `.tiff` still to a null `QImage` — a blank bin card
@@ -39,7 +39,7 @@ On Debian/Ubuntu install `libzstd-dev`, `libssl-dev`, `libsoundtouch-dev` and `z
 
 Optional: OpenCV for experimental background-removal builds (`-DWITH_BGREMOVAL=ON`). Only `core`, `imgproc`, and `imgcodecs` are linked.
 
-Skia draws text, shapes and Lottie/SVG clips on the GPU and is on by default (`-DDRIFT_WITH_SKIA=OFF` builds a video/image/audio-only editor: text, shape and Lottie/SVG clips draw nothing). Skia has no distro package Drift can rely on, so `third_party/build-skia.sh <target>` compiles a pinned milestone into `third_party/prebuilt/skia/<target>/` (linux-x64 by default; also `linux-arm64`, `mac-arm64`, `mac-x64` and `android-<abi>`). It needs `clang`, `ninja`, `python3` and `git`, plus on Linux the development packages for HarfBuzz, ICU, FreeType, fontconfig, expat, libpng and zlib (`gn` is downloaded by the script unless one is on `PATH`). The first build takes 20–40 minutes; the result is picked up by `cmake/FindSkia.cmake` automatically, or point `DRIFT_SKIA_DIR` at any directory holding a generated `SkiaConfig.cmake`. Windows CI uses vcpkg's `skia[gl,harfbuzz,icu,freetype,png]:x64-windows-static-md` instead, which pins the same commit. Every packaging lane builds with the option on.
+Skia draws text, shapes and Lottie/SVG clips on the GPU and is on by default (`-DDRIFT_WITH_SKIA=OFF` builds a video/image/audio-only editor: text, shape and Lottie/SVG clips draw nothing). Skia has no distro package Dafin can rely on, so `third_party/build-skia.sh <target>` compiles a pinned milestone into `third_party/prebuilt/skia/<target>/` (linux-x64 by default; also `linux-arm64`, `mac-arm64`, `mac-x64` and `android-<abi>`). It needs `clang`, `ninja`, `python3` and `git`, plus on Linux the development packages for HarfBuzz, ICU, FreeType, fontconfig, expat, libpng and zlib (`gn` is downloaded by the script unless one is on `PATH`). The first build takes 20–40 minutes; the result is picked up by `cmake/FindSkia.cmake` automatically, or point `DRIFT_SKIA_DIR` at any directory holding a generated `SkiaConfig.cmake`. Windows CI uses vcpkg's `skia[gl,harfbuzz,icu,freetype,png]:x64-windows-static-md` instead, which pins the same commit. Every packaging lane builds with the option on.
 
 **Nothing has to be placed by hand.** Fonts, emoji stickers, and speech models are addons (see below), so a clone builds and runs with no bundled assets.
 
@@ -234,7 +234,7 @@ These are CMake *cache* variables: changing the default in `CMakeLists.txt` does
 
 ### Marketplace
 
-Stock media (photos, video, audio) is fetched from `https://cutwire.studio/api/v1`. Drift has no per-store adapters; types and providers come from the catalog. Client notes: [docs/marketplace/README.md](marketplace/README.md).
+Stock media (photos, video, audio) is fetched from `https://cutwire.studio/api/v1`. Dafin has no per-store adapters; types and providers come from the catalog. Client notes: [docs/marketplace/README.md](marketplace/README.md).
 
 ```bash
 cmake -B build -DDRIFT_MARKET_API_URL=https://market.example.com/api/v1 \
@@ -258,7 +258,7 @@ This is local process control of the editor, not a sandbox. Any process on the m
 ```json
 {
   "mcpServers": {
-    "drift": {
+    "dafin": {
       "command": "/path/to/drift",
       "args": ["--mcp-stdio"]
     }

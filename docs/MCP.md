@@ -1,6 +1,6 @@
-# Agent access (Drift MCP)
+# Agent access (Dafin MCP)
 
-Drift can expose a localhost MCP server so Cursor, Claude Code, or other agents can edit the open project. Enable it in **Settings → Agent access** (off at every launch by default; a "Start agent on startup" switch there opts into starting it automatically instead, and resets itself the next time access is turned off).
+Dafin can expose a localhost MCP server so Cursor, Claude Code, or other agents can edit the open project. Enable it in **Settings → Agent access** (off at every launch by default; a "Start agent on startup" switch there opts into starting it automatically instead, and resets itself the next time access is turned off).
 
 ## Connect
 
@@ -11,7 +11,7 @@ Drift can expose a localhost MCP server so Cursor, Claude Code, or other agents 
 ```json
 {
   "mcpServers": {
-    "drift": {
+    "dafin": {
       "command": "/path/to/drift",
       "args": ["--mcp-stdio"]
     }
@@ -108,7 +108,7 @@ The stdio bridge adds four tools of its own to the homepage, and answers `initia
 | --- | --- |
 | `instances()` | Lists running instances: `id` (pid), `name` (project name), `project` (path, when saved), `headless`, `isolated` (started by `launch_instance`), `url`, `started`, `attached`. Never the token |
 | `use_instance({id})` | Attaches to that instance; every later call goes to it |
-| `launch_instance({project?, headless?, wait?})` | Starts a new Drift with Agent access on and attaches to it once it is up **and** the requested project has finished opening (up to `wait` seconds, default 60). A failed open comes back as `load_failed` with the reason, still attached to the instance. A window by default; `headless:true` runs `--headless --mcp-port 4731` instead, which keeps running until `close_instance` or a signal stops it |
+| `launch_instance({project?, headless?, wait?})` | Starts a new Dafin with Agent access on and attaches to it once it is up **and** the requested project has finished opening (up to `wait` seconds, default 60). A failed open comes back as `load_failed` with the reason, still attached to the instance. A window by default; `headless:true` runs `--headless --mcp-port 4731` instead, which keeps running until `close_instance` or a signal stops it |
 | `close_instance({id, discard?})` | Quits an instance that `launch_instance` started (`isolated:true` in `instances()`) and waits for it to exit; its registry record and instance marker go with it. Never the user's own editor (`not_isolated`). Refuses `busy` during a save or load, and `unsaved_changes` when the project is dirty unless `discard:true`. The instance-side op is `quit_instance`, which applies the same checks |
 
 Launched instances run with `--isolated-session` (the GUI also gets `--agent-access`, which
@@ -140,7 +140,7 @@ unattended automation. It needs no running editor, no session token and no open 
 ```json
 {
   "mcpServers": {
-    "drift": {
+    "dafin": {
       "command": "/path/to/drift",
       "args": ["--headless"]
     }
@@ -174,7 +174,7 @@ QT_QPA_PLATFORM=xcb xvfb-run -a drift --headless
 ```
 
 Mesa's llvmpipe covers 3.3 in software; a GPU host can use an EGL platform plugin
-instead. Started without a usable context, Drift still serves MCP and still edits
+instead. Started without a usable context, Dafin still serves MCP and still edits
 projects — it says so on stderr, and only render, capture and export fail.
 
 ## Workflow
@@ -257,7 +257,7 @@ All return `{started:true}` immediately. Every field below except `export` lives
 | `scene` | Shot detection, what is in each shot, scene-synced cuts |
 | `ui` | Theme, shortcuts, editor preferences, guides |
 | `multicam` | Multi-camera session: set up, switch at the playhead, save |
-| `market` | The Cutwire marketplace: stock media, Drift assets, sound effects and community add-ons; browse, preview, install (optionally onto the timeline), manage downloads |
+| `market` | The Cutwire marketplace: stock media, Dafin assets, sound effects and community add-ons; browse, preview, install (optionally onto the timeline), manage downloads |
 | `transcript` | Word-level transcripts stored on each asset, reading them (`get_transcript`), cutting by words (`cut_words`) or source ranges (`keep_ranges`), building a sequence from an edit list (`assemble`), speaker labels (`diarize`) — see [Editing speech](#editing-speech) |
 | `voice` | ElevenLabs / Fish Audio voiceover (`tts_generate`), ElevenLabs sound effects (`sfx_generate`), `list_voices`, `cloud_provider_status` — see [Cloud voices](#cloud-voices); local Chatterbox TTS, voice library and subtitle voiceovers — see [Local voices](#local-voices) |
 
@@ -464,7 +464,7 @@ downloadSize}`; `ids` is empty when everything was already installed or on its w
 at a time; poll `list_addons` for progress. If a download fails, add-ons queued behind it fail with
 "Needs <name>".
 
-**Finding files.** Drift does not list directories. When the user names a clip loosely
+**Finding files.** Dafin does not list directories. When the user names a clip loosely
 (`GX010023.mp4` in Downloads, “the wedding file”), glob or search with **your own filesystem
 tools**, pass the absolute path to `import_media`, and treat a non-empty `missing:[]` as
 “search again”, not as a bin problem.
@@ -748,7 +748,7 @@ and `add_audio_effect` as soon as it is created. The format is in
 
 5. `import_effect({path, overwrite?})` installs a `.driftfx` (from `export_effect` or Drift Forge) into
    My Effects and returns `{ids:[…], kind, name}`; the id works with `add_effect` / `add_transition` /
-   `add_audio_effect` straight away. Errors: `not_found` (no such file), `bad_package` (not a Drift
+   `add_audio_effect` straight away. Errors: `not_found` (no such file), `bad_package` (not a Dafin
    package), `exists` (that package folder is already installed; pass `overwrite:true` to replace it).
    It needs the running editor's add-on manager.
 
@@ -786,7 +786,7 @@ tree for experts.
 | `list_text_looks` / `apply_text_look({clip, look, params})` | One-click recipes (Plain, Shadow, Lift, Hollow, Splice, Outline, Echo, Glitch, Neon, Background, Curve, Gradient, Shine, Chrome, Holographic) that rewrite the stack; the style remembers the look, and re-applying the **same** look with `params` adjusts just those params (a different look starts from its defaults) |
 | `list_text_animations({which, q})` | The In / Out / Loop presets with their typed params and `flags` (`unitLocked`, `orderLocked`, `easeLocked`, `durationLocked` say which controls the preset ignores; `mirrorForOut`, `mode`). Every reveal preset takes `duration`, `stagger`, `unit` (block\|character\|word\|line), `order`, `ease`; loops take `period` (0 = one pass over the clip: hold motion such as `tracking-drift`) and `amount` |
 | `set_text_animation({clip, which, preset, …})` / `clear_text_animation` | Set or clear a slot. Switching to a different preset resets its params to that preset's defaults unless `keepControls:true`; `durationOverride` sets the slot's total length; `animators:[…]` installs an inline animator tree instead |
-| `import_text_animation({path, which})` | A Lottie / `.lottie` text layer's animators (After Effects export) or a Drift preset file, saved as a user preset under the slot's `imported` category; `unsupported` lists what was dropped |
+| `import_text_animation({path, which})` | A Lottie / `.lottie` text layer's animators (After Effects export) or a Dafin preset file, saved as a user preset under the slot's `imported` category; `unsupported` lists what was dropped |
 | `apply_text_style_to_all({clip, scope})` | Copy a caption clip's style to the other subtitle clips on its track (or `project`) |
 | `set_text({clip, style:{animation:{timing:{fit, maxReadMs}}}})` | Dafin readability rules: `fit` (default true) keeps In + Out within half the clip, `maxReadMs` makes the whole text readable by then. Title templates (`docs/template-authoring.md`) apply through `apply_text_preset` with their clip effects |
 

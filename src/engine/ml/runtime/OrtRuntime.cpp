@@ -293,7 +293,7 @@ bool ensureLoaded(QString *error)
             g_apiVersion = version;
     }
     if (!api) {
-        return fail(QStringLiteral("%1 is ONNX Runtime %2, which is older than this build of Drift "
+        return fail(QStringLiteral("%1 is ONNX Runtime %2, which is older than this build of Dafin "
                                    "can drive. Update it from the Addon Manager.")
                         .arg(chosen->libPath, QString::fromUtf8(base->GetVersionString())));
     }
@@ -322,7 +322,7 @@ Ort::Env &env()
     // ensureLoaded() succeeded. Plugin EPs are registered against it here because registering the
     // same library twice is an error, and this is the only place that can happen once.
     static Ort::Env instance = [] {
-        Ort::Env created{ORT_LOGGING_LEVEL_ERROR, "drift"};
+        Ort::Env created{ORT_LOGGING_LEVEL_ERROR, "dafin"};
         registerPluginEps(created);
         return created;
     }();
@@ -513,11 +513,11 @@ QString providerSetupProblem(const QString &variant)
         if (inFlatpak()) {
             return QStringLiteral(
                        "AMD graphics needs ROCm 7 with MIGraphX, and %1 could not be found from "
-                       "inside Drift's Flatpak sandbox. Install ROCm and MIGraphX from AMD "
+                       "inside Dafin's Flatpak sandbox. Install ROCm and MIGraphX from AMD "
                        "(https://rocm.docs.amd.com/projects/install-on-linux/), which puts them "
-                       "under /opt, then let Drift read them and reach the GPU with "
+                       "under /opt, then let Dafin read them and reach the GPU with "
                        "\"flatpak override --user --filesystem=/opt:ro --device=all %2\" and "
-                       "restart Drift. ROCm installed under /usr by distribution packages cannot "
+                       "restart Dafin. ROCm installed under /usr by distribution packages cannot "
                        "be reached from the sandbox.")
                 .arg(missing.join(QStringLiteral(" and ")), flatpakId());
         }
@@ -525,7 +525,7 @@ QString providerSetupProblem(const QString &variant)
                    "AMD graphics needs ROCm 7 with MIGraphX installed on this computer, and %1 "
                    "could not be found. Install ROCm and MIGraphX from AMD "
                    "(https://rocm.docs.amd.com/projects/install-on-linux/) or your "
-                   "distribution's rocm and migraphx packages, then restart Drift.")
+                   "distribution's rocm and migraphx packages, then restart Dafin.")
             .arg(missing.join(QStringLiteral(" and ")));
     }
 
@@ -533,9 +533,9 @@ QString providerSetupProblem(const QString &variant)
     if (!kfd.exists()) {
         if (inFlatpak()) {
             return QStringLiteral(
-                       "Drift's Flatpak sandbox cannot see the AMD compute device (/dev/kfd). "
+                       "Dafin's Flatpak sandbox cannot see the AMD compute device (/dev/kfd). "
                        "Allow it with \"flatpak override --user --device=all %1\" and restart "
-                       "Drift. If that is already done, the amdgpu driver is not loaded or this "
+                       "Dafin. If that is already done, the amdgpu driver is not loaded or this "
                        "graphics card is not supported by ROCm.")
                 .arg(flatpakId());
         }

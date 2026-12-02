@@ -123,7 +123,7 @@ bool AstClassifier::Impl::ensureLoaded()
     const std::vector<std::string> inputs = ort::sessionNames(*session, true);
     const std::vector<std::string> outputs = ort::sessionNames(*session, false);
     if (inputs.size() != 1 || std::find(outputs.begin(), outputs.end(), "probabilities") == outputs.end()) {
-        error = QStringLiteral("%1 is not the AST export Drift expects").arg(QLatin1String(kModelFile));
+        error = QStringLiteral("%1 is not the AST export Dafin expects").arg(QLatin1String(kModelFile));
         session.reset();
         return false;
     }

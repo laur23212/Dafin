@@ -520,7 +520,7 @@ bool write(const QString &path, const WriteRequest &request, const ProgressFn &p
         {QStringLiteral("format"),
          QJsonObject{
              {QStringLiteral("version"), formatVersionString()},
-             {QStringLiteral("app"), QStringLiteral("Drift")},
+             {QStringLiteral("app"), QStringLiteral("Dafin")},
              {QStringLiteral("appVersion"), QStringLiteral(DRIFT_VERSION)},
          }},
         {QStringLiteral("project"),

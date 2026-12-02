@@ -1,6 +1,6 @@
-# Theming Drift
+# Theming Dafin
 
-Drift paints from a JSON theme. `ThemeManager` (a C++ singleton) loads the document, resolves references, and exposes the result as `QQmlPropertyMap`s. `Theme.qml` is the facade the rest of the QML already binds to (`Theme.appBackground`, `Theme.c.themedButton.background`, and so on).
+Dafin paints from a JSON theme. `ThemeManager` (a C++ singleton) loads the document, resolves references, and exposes the result as `QQmlPropertyMap`s. `Theme.qml` is the facade the rest of the QML already binds to (`Theme.appBackground`, `Theme.c.themedButton.background`, and so on).
 
 Built-in themes (`dark`, `light`, `graphite`, `frost`) live in `resources/themes/<id>.json`. `graphite` and `frost` extend `dark` and `light` and use a translucent window. The shape is `resources/themes/theme.schema.json`. User themes live in `QStandardPaths::AppDataLocation + "/themes"`.
 
@@ -28,7 +28,7 @@ A document is deep-merged in this order, then references are resolved:
 
 `extends` names another theme (usually `dark` or `light`). The base is merged underneath this file. Missing keys fall through. `exportTheme` writes the fully resolved document with `extends` omitted, which is the starting point for a theme that should not track future built-in edits.
 
-After `extends` and variants are applied, the built-in theme of the document's variant is merged underneath once more, so a token added in a later Drift release is filled with its default instead of going missing. That is the migration path for older themes; the file on disk is not rewritten.
+After `extends` and variants are applied, the built-in theme of the document's variant is merged underneath once more, so a token added in a later Dafin release is filled with its default instead of going missing. That is the migration path for older themes; the file on disk is not rewritten.
 
 `schemaVersion` is the theme format the document was written for (currently `1`; omitted means a theme from before versioning). A theme whose version is newer than the running build still loads, with unknown keys ignored, and `ThemeManager.lastWarning` asks the user to update Drift. Bump `ThemeManager::kSchemaVersion` in `ThemeManager.h` when a release adds tokens or changes what a key means. `exportTheme` writes the current version.
 
@@ -95,12 +95,12 @@ Surfaces that should show the backdrop need an alpha below 255. `docs/themes/fro
 
 Per platform, something behind the window has to blur or tint:
 
-- **Linux.** A compositor is required. Drift only makes the window translucent and requests no blur itself; backdrop `blur` means a translucent window that the compositor may blur by its own rules. There is no KDE or xcb dependency. The Wayland app id is `org.cutwire.Drift`; on X11 the WM_CLASS instance is the executable name `drift`. **Hyprland:** `windowrulev2 = opacity 0.85, class:^(org\\.cutwire\\.Drift)$` and `windowrulev2 = blur on, class:^(org\\.cutwire\\.Drift)$` (or `decoration:blur = true` plus that window rule). **KWin:** a window rule or a blur script/effect that targets `org.cutwire.Drift`. **GNOME:** Blur my Shell (or a similar extension); GNOME does not blur ordinary client windows by itself. **picom:** `blur-background = true` and a `blur-background-exclude` list that does not exclude `drift`.
+- **Linux.** A compositor is required. Dafin only makes the window translucent and requests no blur itself; backdrop `blur` means a translucent window that the compositor may blur by its own rules. There is no KDE or xcb dependency. The Wayland app id is `org.cutwire.Drift`; on X11 the WM_CLASS instance is the executable name `drift`. **Hyprland:** `windowrulev2 = opacity 0.85, class:^(org\\.cutwire\\.Drift)$` and `windowrulev2 = blur on, class:^(org\\.cutwire\\.Drift)$` (or `decoration:blur = true` plus that window rule). **KWin:** a window rule or a blur script/effect that targets `org.cutwire.Drift`. **GNOME:** Blur my Shell (or a similar extension); GNOME does not blur ordinary client windows by itself. **picom:** `blur-background = true` and a `blur-background-exclude` list that does not exclude `drift`.
 - **Windows 11 22H2.** Mica (`mica`) or acrylic (`acrylic`) when `supportedBackdrops` lists them. Windows 10 has no mica; blur and acrylic use the accent-policy fallback (`SetWindowCompositionAttribute`).
 - **macOS.** `vibrancy` (system window material) or `blur` (HUD material) behind the window.
 - **Android.** The shell is not a composited desktop window. The switch is stored, but a backdrop may be unsupported.
 
-Changing the switch does not rebuild the window. Restart Drift.
+Changing the switch does not rebuild the window. Restart Dafin.
 
 ## QML overrides
 
@@ -108,7 +108,7 @@ A folder theme may contain `qml/<Slot>.qml`. The file is loaded only when the th
 
 `ThemeSlot` passes the host control as `control`. The override should declare `property var control` and read state from it (`control.down`, `control.hovered`, `control.checked`, …). See `docs/themes/override-example`.
 
-Overrides are ordinary QML. They run with Drift's permissions: they can import the app module, touch the filesystem the app can touch, and call into singletons. Trust a theme only after reading every file under its `qml/` directory. Revoke trust from the theme's row in Appearance; the JSON theme stays, the overrides unload. The command palette's per-theme command selects without prompting, which leaves an untrusted theme's overrides off. Appearance is what asks.
+Overrides are ordinary QML. They run with Dafin's permissions: they can import the app module, touch the filesystem the app can touch, and call into singletons. Trust a theme only after reading every file under its `qml/` directory. Revoke trust from the theme's row in Appearance; the JSON theme stays, the overrides unload. The command palette's per-theme command selects without prompting, which leaves an untrusted theme's overrides off. Appearance is what asks.
 
 `TimelineClipBody` is an additive overlay. Clip bodies are painted natively by `TimelineTrackClips`. Recolor clips with `components.timelineClipItem.*Background`, not with that slot.
 

@@ -1571,7 +1571,7 @@ void ThemeManager::apply(const Loaded &loaded)
     m_effectiveVariant = loaded.variant.isEmpty() ? QStringLiteral("dark") : loaded.variant;
     m_resolved = loaded.document;
     const QString warning = loaded.schemaVersion > kThemeSchemaVersion
-                                ? QStringLiteral("“%1” was made for a newer version of Drift. "
+                                ? QStringLiteral("“%1” was made for a newer version of Dafin. "
                                                  "Some parts may look wrong until you update.")
                                       .arg(loaded.name)
                                 : QString();

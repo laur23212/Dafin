@@ -1296,7 +1296,11 @@ QString PreferencesController::exportSettings(const QUrl &url)
         values.insert(key, json);
     }
 
-    const QJsonObject root{{QStringLiteral("drift_settings"), 1}, {QStringLiteral("values"), values}};
+    // Both markers: "drift_settings" is what earlier builds look for, "dafin_settings" is the name
+    // going forward. importSettings() accepts either.
+    const QJsonObject root{{QStringLiteral("dafin_settings"), 1},
+                           {QStringLiteral("drift_settings"), 1},
+                           {QStringLiteral("values"), values}};
     const QByteArray data = QJsonDocument(root).toJson(QJsonDocument::Indented);
     std::unique_ptr<QFile> file = AndroidUri::openForWrite(url);
     if (!file || file->write(data) != data.size())
@@ -1312,7 +1316,8 @@ QString PreferencesController::importSettings(const QUrl &url)
     QJsonParseError error;
     const QJsonObject root = QJsonDocument::fromJson(file->readAll(), &error).object();
     if (error.error != QJsonParseError::NoError
-        || root.value(QStringLiteral("drift_settings")).toInt() != 1)
+        || (root.value(QStringLiteral("dafin_settings")).toInt() != 1
+            && root.value(QStringLiteral("drift_settings")).toInt() != 1))
         return tr("That file is not a Drift settings export.");
 
     const QJsonObject values = root.value(QStringLiteral("values")).toObject();
