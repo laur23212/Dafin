@@ -12,8 +12,11 @@ Item {
     // the thing you came for is behind it.
     signal added()
 
-    // Dafin: opens on "all" (every title, Dafin's own first), then the sections.
-    property string section: "all"
+    // "builtin" is All (Dafin's own titles), "cat:<id>" one category of them (presets/title-index.json),
+    // else linked / installed / scenes / shortcuts / mine or a My list (favorites, groups).
+    property string section: "builtin"
+    // Dafin: cards per row, set by the header's 1 2 3 4 control (OnlineSwitchTab densityKey).
+    property int columns: 2
     // Dafin: My templates filter: "" = all, "__none__" = uncategorised, else a category id.
     property string category: ""
 
@@ -58,6 +61,26 @@ Item {
     // Dafin: Filmora titles converted from linked folders (Settings › Asset Providers).
     readonly property var linkedPresets: presets.filter(p => p.origin === "linked")
 
+    // Dafin: All = every title that ships with Dafin (text styles, then Scene Titles); a category chip
+    // shows one panelCategory of them. Category and hidden search tags come from the title index.
+    readonly property var sceneRows: scenes.map(s => Object.assign({ "_titleKind": "scene" }, s))
+    readonly property var dafinTitles: builtinPresets.map(p => Object.assign({ "_titleKind": "builtin" }, p))
+                                       .concat(sceneRows.filter(s => s.origin === "builtin"))
+    readonly property string titleCategory: section.indexOf("cat:") === 0 ? section.slice(4) : ""
+    readonly property bool showsDafin: section === "builtin" || titleCategory.length > 0
+    readonly property var dafinShown: titleCategory.length > 0
+                                      ? dafinTitles.filter(p => p.panelCategory === root.titleCategory)
+                                      : dafinTitles
+    // The chips: All, then each category that has titles, in the index's order.
+    readonly property var categoryChips: {
+        const counts = {}
+        for (const p of root.dafinTitles)
+            counts[p.panelCategory] = (counts[p.panelCategory] || 0) + 1
+        return [{ "id": "builtin", "label": qsTr("All") }]
+            .concat(EditorState.titleCategories().filter(c => counts[c.id] > 0)
+                    .map(c => ({ "id": "cat:" + c.id, "label": c.label })))
+    }
+
     property int userPresetsTick: 0
     readonly property var allUserPresets: {
         void root.userPresetsTick
@@ -77,6 +100,7 @@ Item {
     readonly property var allTitles: builtinPresets.concat(linkedPresets).map(p => Object.assign({ "_titleKind": "builtin" }, p))
                                      .concat(installedPresets.map(p => Object.assign({ "_titleKind": "installed" }, p)))
                                      .concat(allUserPresets.map(p => Object.assign({ "_titleKind": "user" }, p)))
+                                     .concat(sceneRows)
     readonly property bool showsMyList: AssetGroups.isMyList(root.section)
     readonly property var myTitles: showsMyList ? AssetGroups.pick("titles", root.section, root.allTitles, p => p.id) : []
     readonly property real topArea: myBar.y + myBar.height
@@ -86,20 +110,18 @@ Item {
     property alias searchText: titleSearch.text
     readonly property string query: titleSearch.text.trim().toLowerCase()
     readonly property bool searching: query.length > 0
-    readonly property var searchResults: {
-        const q = root.query
-        if (q.length === 0)
-            return []
-        return root.allTitles.filter(p => {
-            const hay = [p.label, p.name, p.id, p.category, p.description,
-                         Array.isArray(p.tags) ? p.tags.join(" ") : p.tags]
-                .filter(x => typeof x === "string").join(" ").toLowerCase()
-            return hay.indexOf(q) >= 0
-        })
-    }
+    // Dafin: ranked in C++ (TitleIndex.h): the name first, then the hidden tags (colour, mood, font
+    // look, use), then the description; every word of the query must match somewhere.
+    // Only the searched fields cross to C++ (not each title's whole style), built once per list change.
+    readonly property var searchRows: allTitles.map((p, i) => ({
+        "i": i, "label": p.label || p.name || "", "description": p.description || "", "category": p.category || "",
+        "searchTags": p.searchTags || [], "tags": Array.isArray(p.tags) ? p.tags : []
+    }))
+    readonly property var searchResults: query.length > 0
+                                         ? EditorState.rankTitles(root.searchRows, titleSearch.text).map(r => root.allTitles[r.i])
+                                         : []
     // What the shared card grid shows: search results, else Favorites / Recently used / a group.
-    readonly property bool showsAll: root.section === "all"
-    readonly property var shownTitles: searching ? searchResults : (showsAll ? allTitles : myTitles)
+    readonly property var shownTitles: searching ? searchResults : myTitles
 
     readonly property var activeCategory: {
         for (const c of root.categories)
@@ -185,15 +207,7 @@ Item {
                 anchors.verticalCenter: parent.verticalCenter
                 text: qsTr("All")
                 variant: "outline"
-                selected: root.section === "all"
-                onClicked: root.section = "all"
-            }
-
-            ThemedChip {
-                anchors.verticalCenter: parent.verticalCenter
-                text: qsTr("Built-in")
-                variant: "outline"
-                selected: root.section === "builtin"
+                selected: root.showsDafin
                 onClicked: root.section = "builtin"
             }
 
@@ -365,6 +379,7 @@ Item {
         searching: root.searching
         width: parent.width
         tabId: "titles"
+        categories: root.categoryChips
         activeCategory: root.section
         onCategoryActivated: (categoryId) => root.section = categoryId
     }
@@ -383,8 +398,8 @@ Item {
         id: packGrid
         // As many columns as fit at the nominal card size, rounded, with the cards stretched or
         // squeezed a little to fill the row — a fixed card left a column's worth of empty space.
-        // Dafin: two large previews per row.
-        readonly property int columnCount: 2
+        // Dafin: as many per row as the header's 1 2 3 4 control says (two by default).
+        readonly property int columnCount: Math.max(1, root.columns)
         readonly property real cardSize: Math.floor(width / columnCount) - Theme.assetCardGap
         x: Theme.pagePadding
         y: root.topArea + Theme.spacingSm
@@ -397,14 +412,41 @@ Item {
         acceptedButtons: Theme.touchUi ? Qt.LeftButton : Qt.NoButton
         ScrollBar.vertical: AppScrollBar { }
         cellWidth: Math.floor(width / columnCount)
-        cellHeight: Math.round(cardSize * 0.55) + Theme.spacingSm
+        // Scene cards are 16:9 (0.5625), text style cards 0.55: rows fit the taller one.
+        cellHeight: Math.round(cardSize * 0.5625) + Theme.spacingSm
                     + Math.ceil(labelMetrics.height) + Theme.assetCardGap
-        visible: (root.section === "builtin" || root.section === "linked") && !root.searching
-        model: root.section === "linked" ? root.linkedPresets : root.builtinPresets
+        visible: (root.showsDafin || root.section === "linked") && !root.searching
+        model: root.section === "linked" ? root.linkedPresets : root.dafinShown
 
-        delegate: TextStylePackCard {
-            cardSize: packGrid.cardSize
-            onAdded: root.added()
+        // Dafin: All and the categories mix text styles and Scene Titles.
+        delegate: Item {
+            id: packCell
+            required property var modelData
+            width: packGrid.cellWidth
+            height: packGrid.cellHeight
+
+            Loader {
+                sourceComponent: packCell.modelData._titleKind === "scene" ? packScene : packStyle
+            }
+
+            Component {
+                id: packStyle
+                TextStylePackCard {
+                    modelData: packCell.modelData
+                    cardSize: packGrid.cardSize
+                    onAdded: root.added()
+                }
+            }
+
+            Component {
+                id: packScene
+                SceneTitleCard {
+                    modelData: packCell.modelData
+                    cardSize: packGrid.cardSize
+                    onAdded: root.added()
+                    onDeleteRequested: (scene) => EditorState.uninstallSceneTitle(scene.id)
+                }
+            }
         }
     }
 
@@ -412,8 +454,8 @@ Item {
         id: userGrid
         // As many columns as fit at the nominal card size, rounded, with the cards stretched or
         // squeezed a little to fill the row — a fixed card left a column's worth of empty space.
-        // Dafin: two large previews per row.
-        readonly property int columnCount: 2
+        // Dafin: as many per row as the header's 1 2 3 4 control says (two by default).
+        readonly property int columnCount: Math.max(1, root.columns)
         readonly property real cardSize: Math.floor(width / columnCount) - Theme.assetCardGap
         x: Theme.pagePadding
         y: categoryBar.y + categoryBar.height
@@ -445,8 +487,8 @@ Item {
     // Templates installed from files (an external author's work): same cards, remove instead of edit.
     GridView {
         id: installedGrid
-        // Dafin: two large previews per row.
-        readonly property int columnCount: 2
+        // Dafin: as many per row as the header's 1 2 3 4 control says (two by default).
+        readonly property int columnCount: Math.max(1, root.columns)
         readonly property real cardSize: Math.floor(width / columnCount) - Theme.assetCardGap
         x: Theme.pagePadding
         y: root.topArea + Theme.spacingSm
@@ -475,7 +517,7 @@ Item {
     // Dafin: Titles › Scenes and Titles › Keyboard Shortcuts. One card per Scene Title; each lands as one clip.
     GridView {
         id: sceneGrid
-        readonly property int columnCount: 2
+        readonly property int columnCount: Math.max(1, root.columns)
         readonly property real cardSize: Math.floor(width / columnCount) - Theme.assetCardGap
         x: Theme.pagePadding
         y: root.topArea + Theme.spacingSm
@@ -503,7 +545,7 @@ Item {
     // Dafin: favorites or one of the user's groups, in the user's order; any kind of title card.
     GridView {
         id: myGrid
-        readonly property int columnCount: 2
+        readonly property int columnCount: Math.max(1, root.columns)
         readonly property real cardSize: Math.floor(width / columnCount) - Theme.assetCardGap
         x: Theme.pagePadding
         y: root.topArea + Theme.spacingSm
@@ -516,9 +558,9 @@ Item {
         acceptedButtons: Theme.touchUi ? Qt.LeftButton : Qt.NoButton
         ScrollBar.vertical: AppScrollBar { }
         cellWidth: Math.floor(width / columnCount)
-        cellHeight: Math.round(cardSize * 0.55) + Theme.spacingSm
+        cellHeight: Math.round(cardSize * 0.5625) + Theme.spacingSm
                     + Math.ceil(labelMetrics.height) + Theme.assetCardGap
-        visible: (root.showsMyList || root.showsAll || root.searching) && root.shownTitles.length > 0
+        visible: (root.showsMyList || root.searching) && root.shownTitles.length > 0
         model: root.shownTitles
 
         delegate: Item {
@@ -528,7 +570,18 @@ Item {
             height: myGrid.cellHeight
 
             Loader {
-                sourceComponent: myCell.modelData._titleKind === "builtin" ? myPackCard : myUserCard
+                sourceComponent: myCell.modelData._titleKind === "builtin" ? myPackCard
+                               : myCell.modelData._titleKind === "scene" ? mySceneCard : myUserCard
+            }
+
+            Component {
+                id: mySceneCard
+                SceneTitleCard {
+                    modelData: myCell.modelData
+                    cardSize: myGrid.cardSize
+                    onAdded: root.added()
+                    onDeleteRequested: (scene) => EditorState.uninstallSceneTitle(scene.id)
+                }
             }
 
             Component {
@@ -578,7 +631,7 @@ Item {
         title: root.searching ? qsTr("No titles match “%1”").arg(titleSearch.text.trim())
                : root.section === AssetGroups.recentId ? qsTr("No recently used titles")
                : root.section === AssetGroups.favoritesId ? qsTr("No favorite titles yet") : qsTr("This group is empty")
-        hint: root.searching ? qsTr("Try a different name.")
+        hint: root.searching ? qsTr("Try fewer or other words: a colour, a mood or a use, like “gold”, “retro” or “lower third”.")
               : root.section === AssetGroups.recentId ? qsTr("Titles you add show up here.")
               : root.section === AssetGroups.favoritesId
               ? qsTr("Star a title to keep it here.")

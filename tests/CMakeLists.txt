@@ -208,6 +208,14 @@ target_include_directories(tst_assetgroups PRIVATE ../src)
 target_link_libraries(tst_assetgroups PRIVATE Qt6::Test Qt6::Core)
 add_test(NAME AssetGroups COMMAND tst_assetgroups)
 
+# Dafin: Titles panel categories and search tags (presets/title-index.json) and the search ranking.
+qt_add_executable(tst_titleindex tst_titleindex.cpp ../src/core/text/TitleIndex.cpp)
+target_include_directories(tst_titleindex PRIVATE ../src)
+target_compile_definitions(tst_titleindex PRIVATE DAFIN_TITLE_INDEX_NO_RESOURCE
+    DAFIN_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
+target_link_libraries(tst_titleindex PRIVATE Qt6::Test Qt6::Core)
+add_test(NAME TitleIndex COMMAND tst_titleindex)
+
 qt_add_executable(tst_projectsafety tst_projectsafety.cpp ../src/app/editor/ProjectSafety.cpp)
 target_include_directories(tst_projectsafety PRIVATE ../src)
 target_link_libraries(tst_projectsafety PRIVATE Qt6::Test Qt6::Core)

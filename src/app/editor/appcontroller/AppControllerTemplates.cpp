@@ -8,6 +8,7 @@
 #include "core/text/TextPresetStore.h"
 #include "core/text/TextStyle.h"
 #include "core/text/TextTemplate.h"
+#include "core/text/TitleIndex.h"
 #include "engine/packages/assets/FontCatalog.h"
 #include "engine/packages/effects/EffectCatalog.h"
 
@@ -217,6 +218,10 @@ QVariantMap templateToMap(const drift::TextPreset &preset)
         {QStringLiteral("controlCount"), preset.controls.size()},
         {QStringLiteral("basedOn"), preset.basedOn},
     };
+    // Dafin: the Titles panel's category and the hidden search tags (index tags, then the file's own).
+    const drift::TitleIndex &index = drift::TitleIndex::instance();
+    row.insert(QStringLiteral("panelCategory"), index.categoryFor(preset.id, preset.category));
+    row.insert(QStringLiteral("searchTags"), index.tagsFor(preset.id) + preset.tags);
     // How fast the text is readable on a 3 s clip: the browser can sort and badge by it.
     const drift::ResolvedTextAnimation anim = drift::resolveTextAnimation(preset.style.animation);
     const drift::textanim::FittedTiming fit = drift::textanim::fittedTiming(
@@ -232,6 +237,42 @@ QVariantList AppController::textTemplates() const
     QVariantList out;
     for (const drift::TextPreset &preset : drift::allTextTemplates())
         out.append(templateToMap(preset));
+    return out;
+}
+
+QVariantList AppController::titleCategories() const
+{
+    QVariantList out;
+    for (const drift::TitleIndexCategory &c : drift::TitleIndex::instance().categories())
+        out.append(QVariantMap{{QStringLiteral("id"), c.id}, {QStringLiteral("name"), c.name},
+                               {QStringLiteral("label"), c.name}});
+    return out;
+}
+
+QVariantList AppController::rankTitles(const QVariantList &rows, const QString &query) const
+{
+    const QStringList words = drift::titleQueryWords(query);
+    if (words.isEmpty())
+        return {};
+    QList<std::pair<int, int>> scored; // score, position: equal scores keep the panel's order
+    for (int i = 0; i < rows.size(); ++i) {
+        const QVariantMap row = rows.at(i).toMap();
+        QStringList tags = row.value(QStringLiteral("searchTags")).toStringList();
+        if (tags.isEmpty()) // the user's own templates: their tags and category are what there is
+            tags = row.value(QStringLiteral("tags")).toStringList();
+        tags << row.value(QStringLiteral("category")).toString();
+        const QString name = row.value(QStringLiteral("label")).toString().isEmpty()
+                                 ? row.value(QStringLiteral("name")).toString()
+                                 : row.value(QStringLiteral("label")).toString();
+        const int score = drift::titleMatchScore(words, name, tags, row.value(QStringLiteral("description")).toString());
+        if (score > 0)
+            scored.append({score, i});
+    }
+    std::stable_sort(scored.begin(), scored.end(), [](const auto &a, const auto &b) { return a.first > b.first; });
+    QVariantList out;
+    out.reserve(scored.size());
+    for (const auto &s : std::as_const(scored))
+        out.append(rows.at(s.second));
     return out;
 }
 

@@ -7,6 +7,7 @@
 #include "core/scene/SceneCatalog.h"
 #include "core/scene/SceneTextSlots.h"
 #include "core/scene/SceneTitle.h"
+#include "core/text/TitleIndex.h"
 #ifdef DRIFT_WITH_SKIA
 #include "engine/render2d/scene/ScenePainter.h"
 #endif
@@ -14,7 +15,9 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QJsonArray>
 #include <QJsonDocument>
+#include <QJsonObject>
 #include <QSaveFile>
 #include <QUuid>
 
@@ -51,7 +54,13 @@ QVariantList AppController::sceneTitles() const
     QVariantList out;
     for (const drift::scene::SceneEntry &e : drift::scene::SceneCatalog::instance().entries()) {
         const drift::scene::Scene probe = *drift::scene::loadScene(e.document);
+        QStringList fileTags;
+        for (const QJsonValue &t : e.document.value(QStringLiteral("tags")).toArray())
+            fileTags << t.toString();
         out << QVariantMap{{QStringLiteral("id"), e.id},
+                           // Dafin: Titles panel category and hidden search tags (TitleIndex.h).
+                           {QStringLiteral("panelCategory"), drift::TitleIndex::instance().categoryFor(e.id, e.category)},
+                           {QStringLiteral("searchTags"), drift::TitleIndex::instance().tagsFor(e.id) + fileTags},
                            {QStringLiteral("label"), e.label},
                            {QStringLiteral("category"), e.category},
                            {QStringLiteral("origin"), e.origin},

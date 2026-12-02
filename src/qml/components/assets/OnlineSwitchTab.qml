@@ -57,6 +57,28 @@ Item {
     }
     readonly property bool online: root.mode === "online"
     // `on` false goes to the built-in side (Emoji, Text styles…), not the originals.
+    // Dafin: with a key ("text" for Titles), a 1 2 3 4 "per row" control sits at the right of the
+    // header and the choice is kept (LayoutMemory assets/<key>/columns). Both sides get it: the
+    // built-in tab as `columns`, the online browser as `titleColumns`.
+    property string densityKey: ""
+    property int columns: densityKey.length > 0
+                          ? Math.max(1, Math.min(4, Math.round(LayoutMemory.layoutNumber("assets/" + densityKey + "/columns", 2))))
+                          : 2
+    function setColumns(n) {
+        root.columns = n
+        LayoutMemory.setLayoutNumber("assets/" + root.densityKey + "/columns", n)
+    }
+    function pushColumns() {
+        const it = content.item
+        if (!it || root.densityKey.length === 0)
+            return
+        if (it.columns !== undefined)
+            it.columns = root.columns
+        if (it.titleColumns !== undefined)
+            it.titleColumns = root.columns
+    }
+    onColumnsChanged: pushColumns()
+
     function setOnline(on) {
         root.setMode(on ? "online" : "builtin")
     }
@@ -105,6 +127,47 @@ Item {
         }
     }
 
+    // Dafin: how many cards per row (Titles). Small and quiet; the hover tip says what it is.
+    Row {
+        id: density
+        visible: root.densityKey.length > 0
+        anchors.right: parent.right
+        anchors.rightMargin: Theme.spacingSm
+        anchors.verticalCenter: switcher.verticalCenter
+        height: 24
+        spacing: 1
+
+        Repeater {
+            model: [1, 2, 3, 4]
+            delegate: Rectangle {
+                required property int modelData
+                readonly property bool selected: root.columns === modelData
+                width: 22
+                height: density.height
+                radius: Theme.radiusSm
+                color: selected ? Theme.panelAccent : (densityHover.hovered ? Theme.c.assetsPanel.optionBackgroundHover : "transparent")
+                border.width: selected ? 1 : 0
+                border.color: Theme.panelBorder
+                Text {
+                    anchors.centerIn: parent
+                    text: parent.modelData
+                    color: parent.selected ? Theme.primary : Theme.mutedForeground
+                    font.pixelSize: Theme.fontSizeXs
+                    font.weight: parent.selected ? Font.DemiBold : Font.Normal
+                }
+                HoverHandler { id: densityHover; cursorShape: Qt.PointingHandCursor }
+                TapHandler { onTapped: root.setColumns(parent.modelData) }
+                ThemedToolTip {
+                    text: qsTr("%n per row", "", parent.modelData)
+                    visible: densityHover.hovered
+                }
+                Accessible.role: Accessible.RadioButton
+                Accessible.name: qsTr("%n per row", "", modelData)
+                Accessible.checked: selected
+            }
+        }
+    }
+
     Loader {
         id: content
         anchors.top: switcher.bottom
@@ -116,6 +179,7 @@ Item {
         sourceComponent: root.mode === "online" ? onlineComponent
                        : root.mode === "originals" ? root.originals : root.builtin
         onLoaded: {
+            root.pushColumns()
             if (root.mode === "builtin")
                 root.builtinLoaded(item)
         }

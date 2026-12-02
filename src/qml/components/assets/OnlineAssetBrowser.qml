@@ -23,6 +23,8 @@ Item {
     property var chips: []
     property string chipId: ""
     readonly property bool pinned: root.onlyBundled.length > 0
+    // Dafin: online titles per row, the Titles panel's density choice (OnlineSwitchTab densityKey).
+    property int titleColumns: 2
     property string searchText: ""
     // "<kind>" = everything of that kind, "<kind>|<providerId>" = one provider,
     // "<kind>|<providerId>|<group>" = one of the provider's own sub-categories (Dafin Sound Effects).
@@ -554,7 +556,7 @@ Item {
 
             readonly property bool audio: root.activeKind === "music" || root.activeKind === "sfx"
             readonly property real minCell: root.activeKind === "sticker" ? 104 : audio ? 230 : 156
-            readonly property int columns: root.activeKind === "title" ? 2 : Math.max(1, Math.floor(width / minCell))
+            readonly property int columns: root.activeKind === "title" ? Math.max(1, root.titleColumns) : Math.max(1, Math.floor(width / minCell))
             readonly property real aspect: root.activeKind === "sticker" ? 1.0 : audio ? 0.42 : 9 / 16
             cellWidth: Math.floor(width / columns)
             cellHeight: Math.round((cellWidth - Theme.spacingSm) * aspect) + 44

@@ -789,6 +789,7 @@ add_library(driftcore STATIC
     src/core/text/TemplateControl.h
     src/core/text/TextTemplate.h
     src/core/text/TextTemplate.cpp
+    src/core/text/TitleIndex.cpp
     src/core/effects/EffectStackStore.h
     src/core/effects/EffectStackStore.cpp
     src/core/shapes/ShapeStyle.h
@@ -889,6 +890,14 @@ qt_add_resources(driftcore "drift_text_styles"
     PREFIX "/text-styles"
     BASE "${CMAKE_SOURCE_DIR}/presets/text-styles"
     FILES ${DAFIN_TEXT_STYLE_FILES}
+)
+
+# Dafin: the Titles panel's categories and hidden search tags (TitleIndex.h), built by
+# tools/titles/build_title_index.py.
+qt_add_resources(driftcore "dafin_title_index"
+    PREFIX "/title-index"
+    BASE "${CMAKE_SOURCE_DIR}/presets"
+    FILES "${CMAKE_SOURCE_DIR}/presets/title-index.json"
 )
 
 # Dafin: the built-in Scene Titles (docs/scene-titles.md), the ports tools/scene-ref renders too.
