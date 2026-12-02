@@ -760,6 +760,16 @@ bool encodeWriteFrame(AVFormatContext *fmt, AVCodecContext *codec, AVStream *str
                 *errorOut = QStringLiteral("Failed to read an encoded packet");
             return false;
         }
+        // Dafin: libx264 and several other encoders hand back video packets with duration 0. The
+        // mp4 muxer then gives the LAST sample a zero length, the track (and its edit list) ends
+        // one frame early, and players and demuxers drop that frame: a 1 s export at 2 fps read
+        // back as one frame / 0.5 s, and at 24 fps as 23/24 s. One tick of the video time base is
+        // one frame (the pts is the frame index), so an unset duration is exactly one frame.
+        if (codec->codec_type == AVMEDIA_TYPE_VIDEO && pkt->duration <= 0) {
+            pkt->duration = (codec->framerate.num > 0 && codec->framerate.den > 0)
+                ? qMax<int64_t>(1, av_rescale_q(1, av_inv_q(codec->framerate), codec->time_base))
+                : 1;
+        }
         av_packet_rescale_ts(pkt, codec->time_base, stream->time_base);
         pkt->stream_index = stream->index;
         rc = av_interleaved_write_frame(fmt, pkt);

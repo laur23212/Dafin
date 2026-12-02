@@ -178,6 +178,11 @@ private slots:
     void exportEstimateFollowsBitrateAndDuration();
     void exportCancelLeavesTheOldFileAndNoTempFile();
     void exportFinishesThroughTheTempFile();
+    void exportTimingMatchesRangeAndFrameRate();
+    void exportCancelAtAnyPointKeepsTheOldFile();
+    void exportFailureKeepsTheOldFileAndLeavesNoTempFile();
+    void exportCleanupOnlyTouchesItsOwnStagingFile();
+    void exportSegmentedCancelDiscardsOnlyItsOwnJob();
     void splatPlyLoads();
     void splatPlyRejectsBadFiles();
     void splatSogRoundTrip();
@@ -19053,6 +19058,318 @@ void EngineTest::exportFinishesThroughTheTempFile()
     ClipReader reader;
     QVERIFY(reader.open(finalPath));
     QVERIFY(reader.hasVideo());
+}
+
+namespace {
+
+// Stream and container lengths as the demuxer reports them (after the mp4 edit list), so a last
+// frame the muxer gave no length shows up as a short stream.
+struct ExportTiming
+{
+    double videoSeconds = 0.0;
+    double audioSeconds = -1.0; // -1: no audio stream
+    double containerSeconds = 0.0;
+};
+
+bool probeExportTiming(const QString &path, ExportTiming &t)
+{
+    t = {};
+    AVFormatContext *fmt = nullptr;
+    if (avformat_open_input(&fmt, path.toUtf8().constData(), nullptr, nullptr) < 0)
+        return false;
+    const auto closeFmt = qScopeGuard([&] { avformat_close_input(&fmt); });
+    if (avformat_find_stream_info(fmt, nullptr) < 0)
+        return false;
+    const int videoIdx = av_find_best_stream(fmt, AVMEDIA_TYPE_VIDEO, -1, -1, nullptr, 0);
+    const int audioIdx = av_find_best_stream(fmt, AVMEDIA_TYPE_AUDIO, -1, -1, nullptr, 0);
+    if (videoIdx < 0)
+        return false;
+    t.containerSeconds = fmt->duration > 0 ? double(fmt->duration) / AV_TIME_BASE : 0.0;
+    const auto seconds = [&](int idx) {
+        const AVStream *st = fmt->streams[idx];
+        return st->duration > 0 ? double(st->duration) * av_q2d(st->time_base) : t.containerSeconds;
+    };
+    t.videoSeconds = seconds(videoIdx);
+    if (audioIdx >= 0)
+        t.audioSeconds = seconds(audioIdx);
+    return true;
+}
+
+ExportSettings timingTestSettings()
+{
+    ExportSettings settings = Exporter::defaultSettings();
+    settings.videoCodecId = QStringLiteral("h264");
+    settings.audioCodecId = QStringLiteral("aac");
+    settings.rateControl = QStringLiteral("crf");
+    settings.crf = 28;
+    return settings;
+}
+
+QStringList sortedFileNames(const QString &dirPath)
+{
+    QStringList names = QDir(dirPath).entryList(QDir::Files | QDir::Hidden);
+    names.sort();
+    return names;
+}
+
+} // namespace
+
+// A 24 fps project exported at other rates and lengths must come out with exactly the frames the
+// range asks for, and video, audio and container must all end where the range ends. The audio
+// stream is the exporter's own (silent here): it is always written, which is what is compared.
+// Lengths allow one frame, or 25 ms (one AAC frame) when a frame is shorter than that.
+void EngineTest::exportTimingMatchesRangeAndFrameRate()
+{
+    struct Rate
+    {
+        int num;
+        int den;
+        const char *label;
+    };
+    const Rate rates[] = {{2, 1, "2"},         {24, 1, "24"}, {25, 1, "25"},
+                          {30, 1, "30"},       {30000, 1001, "29.97"}, {60, 1, "60"}};
+    const double ranges[] = {1.0, 2.5, 10.0};
+
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+
+    QStringList table;
+    QStringList failures;
+    for (const Rate &rate : rates) {
+        for (const double range : ranges) {
+            drift::Project project = frameRateTestProject(24);
+            project.tracks()[0].clips[0].timelineDuration = drift::secondsToUs(range);
+
+            ExportSettings settings = timingTestSettings();
+            settings.fpsNum = rate.num;
+            settings.fpsDen = rate.den;
+            if (!useAvailableCodecs(settings))
+                QSKIP("No usable encoder in this FFmpeg build");
+
+            const QString out = dir.filePath(
+                QStringLiteral("t_%1_%2.%3")
+                    .arg(QLatin1String(rate.label))
+                    .arg(range)
+                    .arg(Exporter::defaultSuffix(
+                        Exporter::preferredContainer(settings.videoCodecId, settings.audioCodecId))));
+            QString error;
+            if (!Exporter::run(project, settings, out, &error)) {
+                if (error.contains(QStringLiteral("encoder")))
+                    QSKIP("No usable encoder in this FFmpeg build");
+                failures << QStringLiteral("%1 fps, %2 s: export failed: %3")
+                                .arg(QLatin1String(rate.label))
+                                .arg(range)
+                                .arg(error);
+                continue;
+            }
+
+            const double fps = double(rate.num) / double(rate.den);
+            const int64_t expectedFrames = std::llround(range * fps);
+            const double frameSeconds = 1.0 / fps;
+            const double tolerance = std::max(frameSeconds, 0.025);
+
+            AVRational probedRate{};
+            int64_t packets = 0;
+            int decoded = 0;
+            int changed = 0;
+            ExportTiming timing;
+            const bool probed = probeVideoRate(out, probedRate, packets)
+                && countDistinctFrames(out, decoded, changed) && probeExportTiming(out, timing);
+            if (!probed) {
+                failures << QStringLiteral("%1 fps, %2 s: the file could not be probed")
+                                .arg(QLatin1String(rate.label))
+                                .arg(range);
+                continue;
+            }
+
+            QStringList problems;
+            if (packets != expectedFrames)
+                problems << QStringLiteral("%1 video frames in the file, expected %2").arg(packets).arg(expectedFrames);
+            if (decoded != expectedFrames)
+                problems << QStringLiteral("%1 frames decoded, expected %2").arg(decoded).arg(expectedFrames);
+            if (std::abs(timing.videoSeconds - range) > tolerance)
+                problems << QStringLiteral("video stream %1 s, range %2 s").arg(timing.videoSeconds).arg(range);
+            // Strict: the stream must cover every frame it holds. A last frame with no length
+            // (the muxer's zero-duration sample) comes up exactly one frame short, which the
+            // one-frame range tolerance above would let through.
+            if (std::abs(timing.videoSeconds - double(expectedFrames) * frameSeconds) > frameSeconds * 0.25)
+                problems << QStringLiteral("video stream %1 s, %2 frames of %3 s")
+                                .arg(timing.videoSeconds)
+                                .arg(expectedFrames)
+                                .arg(frameSeconds);
+            if (std::abs(timing.containerSeconds - range) > tolerance)
+                problems << QStringLiteral("container %1 s, range %2 s").arg(timing.containerSeconds).arg(range);
+            if (timing.audioSeconds < 0.0)
+                problems << QStringLiteral("no audio stream");
+            else if (std::abs(timing.audioSeconds - range) > tolerance
+                     || std::abs(timing.audioSeconds - timing.videoSeconds) > tolerance)
+                problems << QStringLiteral("audio %1 s vs video %2 s, range %3 s")
+                                .arg(timing.audioSeconds)
+                                .arg(timing.videoSeconds)
+                                .arg(range);
+
+            const QString line = QStringLiteral("%1 %2 fps, %3 s: frames %4 (decoded %5) of %6, video %7 s, audio %8 s, container %9 s")
+                                     .arg(problems.isEmpty() ? QStringLiteral("PASS") : QStringLiteral("FAIL"))
+                                     .arg(QLatin1String(rate.label))
+                                     .arg(range)
+                                     .arg(packets)
+                                     .arg(decoded)
+                                     .arg(expectedFrames)
+                                     .arg(timing.videoSeconds)
+                                     .arg(timing.audioSeconds)
+                                     .arg(timing.containerSeconds);
+            table << line;
+            if (!problems.isEmpty())
+                failures << line + QStringLiteral(" -- ") + problems.join(QStringLiteral("; "));
+        }
+    }
+    for (const QString &line : table)
+        qInfo("%s", qPrintable(line));
+    QVERIFY2(failures.isEmpty(), qPrintable(failures.join(QLatin1Char('\n'))));
+}
+
+// Cancelling at the first frame, in the middle, and with no earlier file at the destination: the
+// export reports a cancel, an earlier file is byte-identical afterwards and nothing is left beside it.
+void EngineTest::exportCancelAtAnyPointKeepsTheOldFile()
+{
+    if (!Exporter::videoCodecById(QStringLiteral("h264")).value(QStringLiteral("available")).toBool())
+        QSKIP("No H.264 encoder available in this FFmpeg build");
+    if (!Exporter::audioCodecById(QStringLiteral("aac")).value(QStringLiteral("available")).toBool())
+        QSKIP("No AAC encoder available in this FFmpeg build");
+
+    const QByteArray earlier("the earlier export");
+    for (const int cancelOnCall : {1, 30}) {
+        for (const bool hadEarlierFile : {true, false}) {
+            QTemporaryDir dir;
+            QVERIFY(dir.isValid());
+            const QString finalPath = dir.filePath(QStringLiteral("keep.mp4"));
+            if (hadEarlierFile)
+                QVERIFY(writeText(finalPath, earlier));
+
+            ExportSettings settings = timingTestSettings();
+            QString error;
+            int calls = 0;
+            const bool ok = Exporter::run(smallTextProject(2.0), settings, finalPath, &error,
+                                          [&](double) { return ++calls < cancelOnCall; });
+            const QByteArray why = QByteArray("cancel on call ") + QByteArray::number(cancelOnCall)
+                + (hadEarlierFile ? ", earlier file" : ", no earlier file");
+            QVERIFY2(!ok, why.constData());
+            QCOMPARE(error, QStringLiteral("Export cancelled"));
+            QVERIFY2(!QFileInfo::exists(Exporter::stagingPathFor(finalPath)), why.constData());
+            if (hadEarlierFile) {
+                QCOMPARE(readAll(finalPath), earlier);
+                QCOMPARE(sortedFileNames(dir.path()), QStringList{QStringLiteral("keep.mp4")});
+            } else {
+                QVERIFY2(!QFileInfo::exists(finalPath), why.constData());
+                QVERIFY2(sortedFileNames(dir.path()).isEmpty(), why.constData());
+            }
+        }
+    }
+}
+
+// An export that fails (here: an encoder choice that does not exist) reports the failure and
+// leaves an earlier file at the destination byte-identical, with no staging file beside it.
+void EngineTest::exportFailureKeepsTheOldFileAndLeavesNoTempFile()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString finalPath = dir.filePath(QStringLiteral("keep.mp4"));
+    const QByteArray earlier("the earlier export");
+    QVERIFY(writeText(finalPath, earlier));
+
+    ExportSettings settings = timingTestSettings();
+    settings.videoCodecId = QStringLiteral("no-such-codec");
+    QString error;
+    QVERIFY(!Exporter::run(smallTextProject(0.5), settings, finalPath, &error));
+    QVERIFY(!error.isEmpty());
+    QVERIFY(error != QStringLiteral("Export cancelled"));
+    QCOMPARE(readAll(finalPath), earlier);
+    QVERIFY(!QFileInfo::exists(Exporter::stagingPathFor(finalPath)));
+    QCOMPARE(sortedFileNames(dir.path()), QStringList{QStringLiteral("keep.mp4")});
+}
+
+// The cleanup removes the staging file its own export made, by that exact path. A file that only
+// looks like one (another destination's staging name), and the parts of a retained segmented job
+// in the same folder, are never touched, whether the export is cancelled or fails.
+void EngineTest::exportCleanupOnlyTouchesItsOwnStagingFile()
+{
+    if (!Exporter::videoCodecById(QStringLiteral("h264")).value(QStringLiteral("available")).toBool())
+        QSKIP("No H.264 encoder available in this FFmpeg build");
+    if (!Exporter::audioCodecById(QStringLiteral("aac")).value(QStringLiteral("available")).toBool())
+        QSKIP("No AAC encoder available in this FFmpeg build");
+
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString finalPath = dir.filePath(QStringLiteral("keep.mp4"));
+    const QString otherStaging = dir.filePath(QStringLiteral(".other.dafin-part.mp4"));
+    const QString uuidStyle = dir.filePath(QStringLiteral(".dafin-part-0f8fad5b-d9cb-469f-a165-70867728950e.mp4"));
+    const QString jobDir = dir.filePath(QStringLiteral("jobs/retained-job"));
+    QVERIFY(QDir().mkpath(jobDir));
+    const QString jobPart = jobDir + QStringLiteral("/seg-00000.mp4");
+    const QString jobPartial = jobDir + QStringLiteral("/seg-00001.part.mp4");
+    const QByteArray earlier("the earlier export");
+    QVERIFY(writeText(finalPath, earlier));
+    QVERIFY(writeText(otherStaging, "another export's staging file"));
+    QVERIFY(writeText(uuidStyle, "an unrelated hidden file"));
+    QVERIFY(writeText(jobPart, "a finished part"));
+    QVERIFY(writeText(jobPartial, "a part being written"));
+
+    const auto untouched = [&] {
+        QCOMPARE(readAll(finalPath), earlier);
+        QCOMPARE(readAll(otherStaging), QByteArray("another export's staging file"));
+        QCOMPARE(readAll(uuidStyle), QByteArray("an unrelated hidden file"));
+        QCOMPARE(readAll(jobPart), QByteArray("a finished part"));
+        QCOMPARE(readAll(jobPartial), QByteArray("a part being written"));
+        QVERIFY(!QFileInfo::exists(Exporter::stagingPathFor(finalPath)));
+    };
+
+    ExportSettings settings = timingTestSettings();
+    QString error;
+    int calls = 0;
+    QVERIFY(!Exporter::run(smallTextProject(2.0), settings, finalPath, &error,
+                           [&](double) { return ++calls < 20; }));
+    QCOMPARE(error, QStringLiteral("Export cancelled"));
+    untouched();
+
+    settings.videoCodecId = QStringLiteral("no-such-codec");
+    QVERIFY(!Exporter::run(smallTextProject(0.5), settings, finalPath, &error));
+    untouched();
+}
+
+// A cancelled segmented export removes the job folder it made and nothing else: an earlier file at
+// the destination and another (retained) job under the same jobs root stay as they were.
+void EngineTest::exportSegmentedCancelDiscardsOnlyItsOwnJob()
+{
+    if (!Exporter::videoCodecById(QStringLiteral("h264")).value(QStringLiteral("available")).toBool())
+        QSKIP("No H.264 encoder available in this FFmpeg build");
+    if (!Exporter::audioCodecById(QStringLiteral("aac")).value(QStringLiteral("available")).toBool())
+        QSKIP("No AAC encoder available in this FFmpeg build");
+
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString finalPath = dir.filePath(QStringLiteral("keep.mp4"));
+    const QByteArray earlier("the earlier export");
+    QVERIFY(writeText(finalPath, earlier));
+
+    const QString jobsRoot = dir.filePath(QStringLiteral("jobs"));
+    const QString otherJob = jobsRoot + QStringLiteral("/other-job");
+    QVERIFY(QDir().mkpath(otherJob));
+    QVERIFY(writeText(otherJob + QStringLiteral("/seg-00000.mp4"), "a retained part"));
+
+    ExportSettings settings = timingTestSettings();
+    SegmentedExport::Options options;
+    options.segmentSeconds = 0.5;
+    options.minDurationSeconds = 0.0;
+    options.jobsRoot = jobsRoot;
+    QString error;
+    const bool ok = SegmentedExport::run(smallTextProject(2.0), settings, finalPath, options, &error,
+                                         [](double fraction) { return fraction < 0.3; });
+    QVERIFY(!ok);
+    QCOMPARE(error, QStringLiteral("Export cancelled"));
+    QVERIFY(!QFileInfo::exists(SegmentedExport::jobDirFor(jobsRoot, finalPath)));
+    QCOMPARE(readAll(otherJob + QStringLiteral("/seg-00000.mp4")), QByteArray("a retained part"));
+    QCOMPARE(readAll(finalPath), earlier);
+    QCOMPARE(sortedFileNames(dir.path()), QStringList{QStringLiteral("keep.mp4")});
 }
 
 QTEST_MAIN(EngineTest)
