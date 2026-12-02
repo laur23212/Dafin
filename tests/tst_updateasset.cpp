@@ -28,6 +28,7 @@ private slots:
     void noInstallDuringExport();
     void installScriptsReportTheirResult();
     void installResultsReadAsMessages();
+    void silentUpdateRelaunchIsNotElevated();
 };
 
 void UpdateAssetTest::versionText()
@@ -309,6 +310,27 @@ void UpdateAssetTest::installResultsReadAsMessages()
     QVERIFY(drift::installResultMessage(QStringLiteral("rolledback")).contains(QStringLiteral("previous one")));
     // No result: the helper never reached the end. Still a message, never "fine".
     QVERIFY(!drift::installResultMessage(QString()).isEmpty());
+}
+
+// Dafin: the in-app update runs the installer as administrator, and a Dafin started straight from
+// it ran as administrator too, so Windows blocked every drag and drop from File Explorer into it.
+// The relaunch after a silent update has to go through explorer.exe (the user's own shell).
+void UpdateAssetTest::silentUpdateRelaunchIsNotElevated()
+{
+    QFile iss(QStringLiteral(DAFIN_SOURCE_DIR "/installer/windows/Drift.iss"));
+    QVERIFY2(iss.open(QIODevice::ReadOnly | QIODevice::Text), qPrintable(iss.fileName()));
+    QStringList relaunchLines;
+    const QStringList lines = QString::fromUtf8(iss.readAll()).split(QLatin1Char('\n'));
+    for (const QString &line : lines) {
+        if (!line.trimmed().startsWith(QLatin1Char(';'))
+                && line.contains(QLatin1String("Check: LaunchAfterSilentUpdate")))
+            relaunchLines << line;
+    }
+    QCOMPARE(relaunchLines.size(), 1);
+    const QString line = relaunchLines.first();
+    QVERIFY2(line.startsWith(QLatin1String("Filename: \"{win}\\explorer.exe\";")), qPrintable(line));
+    QVERIFY2(line.contains(QLatin1String("Parameters: \"\"\"{app}\\{#MyAppExeName}\"\"\"")), qPrintable(line));
+    QVERIFY(!line.contains(QLatin1String("runascurrentuser")));
 }
 
 QTEST_GUILESS_MAIN(UpdateAssetTest)
