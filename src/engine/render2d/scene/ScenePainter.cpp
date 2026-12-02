@@ -456,10 +456,16 @@ std::vector<GlyphRun> basicLayout(const SkFont &font, const QString &text, doubl
 // hb-ft's 26.6 grid plus the spacing, in double and in the reference's order (x += adv + sp). Each
 // character goes on the pixel PIL snaps that pen to (pilPenPixel), which is not floor(x + 0.5):
 // 10.495 is pixel 11 in PIL. Glyph positions stay relative to `penX`, as maskText's origin.
+int pilTopLs(const SkFont &font, const QString &text);
+
+// Each character is drawn with anchor 'lt' (text_mask), so its own ink top, not the line's, sits
+// on the line's top: a character is lowered by (its top − the whole text's top), both getbbox
+// tops with anchor 'ls'. A lowercase letter comes out higher than a capital.
 std::vector<GlyphRun> spacedLayout(const SkFont &font, const QString &text, double letterSpacing, double penX,
                                    std::vector<int> *pens = nullptr)
 {
     std::vector<GlyphRun> out;
+    const int wholeTop = pilTopLs(font, text);
     double x = penX;
     for (qsizetype i = 0; i < text.size();) {
         const qsizetype len =
@@ -471,9 +477,10 @@ std::vector<GlyphRun> spacedLayout(const SkFont &font, const QString &text, doub
         const int px = pilPenPixel(x);
         if (pens)
             pens->push_back(px);
+        const int dy = wholeTop - pilTopLs(font, ch);
         for (GlyphRun &r : one) {
             for (SkPoint &p : r.pos)
-                p.fX += SkScalar(double(px) - penX);
+                p.fX += SkScalar(double(px) - penX), p.fY += SkScalar(dy);
             out.push_back(std::move(r));
         }
         x += adv + letterSpacing;
@@ -757,6 +764,23 @@ const PilFreeType &pilFreeType()
     return ft;
 }
 #endif
+
+// getbbox(text, anchor='ls')[1] for mask1x text (RAQM): the ink top, or the baseline when the ink
+// is all below it.
+int pilTopLs(const SkFont &font, const QString &text)
+{
+    const PilLayout raqm{true, {}};
+#ifdef DAFIN_SCENE_FREETYPE
+    if (FT_Face ft = pilFreeType().face(font.refTypeface(), int(font.getSize()))) {
+        double end = 0.0;
+        const std::vector<GlyphRun> runs = pilLayout(font, text, raqm, &end);
+        std::vector<double> pens;
+        const double advance = quantisedPens(runs, end, &pens);
+        return pilFreeType().bbox(ft, runs, pens, advance).top;
+    }
+#endif
+    return pilBBox(font, text, raqm).top;
+}
 
 // Coverage of a glyph layout drawn with its pen at `origin` on an A8 surface the size of `bounds`
 // (integer px). Pen positions are put on whole pixels (FreeType's PIXEL()), as PIL does.
