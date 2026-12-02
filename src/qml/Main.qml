@@ -388,11 +388,9 @@ ApplicationWindow {
             window.togglePreviewFullscreen()
     }
 
-    Shortcut {
-        sequence: "Esc"
-        enabled: window.previewFullscreen && !window.showStartScreen
-        onActivated: window.togglePreviewFullscreen()
-    }
+    // Esc leaving fullscreen preview is handled in dispatchAction (clearSelection), not by a
+    // second Shortcut here: two shortcuts on Escape (this one and the app-wide clearSelection
+    // binding) are ambiguous in Qt, and then neither fires.
 
     // The preference is stored as "not chosen" / portrait / landscape rather than a single
     // bool, so the canvas can keep driving it until the user takes the decision away — the
@@ -1748,6 +1746,11 @@ ApplicationWindow {
     // Escape (clearSelection): CapCut-style — if a timeline cut tool is active,
     // first press returns to Select; only then does Escape clear the selection.
     function dispatchAction(id) {
+        // Esc leaves fullscreen preview first, in the main window or a secondary one.
+        if (id === "clearSelection" && previewFullscreen) {
+            window.togglePreviewFullscreen()
+            return
+        }
         // Dafin motion tracking: its flow is QML (picking elements and the point), and Escape backs
         // out of the click it is waiting for before it clears anything.
         if (id === "motionTrack") {
@@ -1772,10 +1775,6 @@ ApplicationWindow {
             return
         if (id === "workspace.restoreWindows") {
             window.restoreWindows()
-            return
-        }
-        if (id === "clearSelection" && previewFullscreen && fullscreenWindow !== window) {
-            window.togglePreviewFullscreen()
             return
         }
         if (id === "clearSelection" && EditorState.preview.guideEditSetId !== "") {
