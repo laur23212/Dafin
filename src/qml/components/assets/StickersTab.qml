@@ -14,10 +14,15 @@ Item {
     property bool emojiPickerOpen: false
 
     readonly property string favoritesId: "__favorites__"
-    property var categories: EditorState.builtinStickerCategories()
+    // Dafin: the list opens on "All" (every sticker), then the user browses the categories.
+    readonly property string allId: "__all__"
+    function withAll(list) {
+        return list.length > 0 ? [{ "id": root.allId, "label": qsTr("All") }].concat(list) : list
+    }
+    property var categories: root.withAll(EditorState.builtinStickerCategories())
     property var allStickers: EditorState.builtinStickers()
     readonly property bool hasStickers: allStickers.length > 0
-    property string activeCategory: categories.length > 0 ? categories[0].id : ""
+    property string activeCategory: categories.length > 0 ? root.allId : ""
     property alias searchText: search.text
     readonly property string query: search.text.trim().toLowerCase()
     property int favoritesTick: 0
@@ -42,6 +47,8 @@ Item {
         // Dafin: favorites and the user's groups, in the user's order.
         if (AssetGroups.isMyList(root.activeCategory))
             return AssetGroups.pick("stickers", root.activeCategory, root.allStickers, s => s.id)
+        if (root.activeCategory === root.allId)
+            return root.allStickers
         return root.allStickers.filter(function(s) { return s.category === root.activeCategory })
     }
 
@@ -50,9 +57,9 @@ Item {
         function onKindChanged(kind) {
             if (kind !== "stickers")
                 return
-            root.categories = EditorState.builtinStickerCategories()
+            root.categories = root.withAll(EditorState.builtinStickerCategories())
             root.allStickers = EditorState.builtinStickers()
-            root.activeCategory = root.categories.length > 0 ? root.categories[0].id : ""
+            root.activeCategory = root.categories.length > 0 ? root.allId : ""
         }
     }
 

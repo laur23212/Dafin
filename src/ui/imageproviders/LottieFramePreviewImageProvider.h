@@ -1,5 +1,6 @@
 #pragma once
 
+#include <QCache>
 #include <QHash>
 #include <QImage>
 #include <QMutex>
@@ -9,7 +10,9 @@
 
 // One frame of a Lottie file on disk, drawn by Drift's own vector renderer, for the Stock Media
 // tab's hover previews. Requested as image://lottieframe/<percent-encoded path>?t=<0..1>; the
-// card asks for frames on a timer to animate. Probed documents are cached per path.
+// card asks for frames on a timer to animate. Probed documents are cached per path, and so are
+// the finished frames (a small memory cache), so scrolling a grid back over cards it has already
+// drawn, or a card resting again after a hover, costs no new render.
 class LottieFramePreviewImageProvider : public QQuickImageProvider
 {
 public:
@@ -20,4 +23,6 @@ public:
 private:
     QMutex m_mutex;
     QHash<QString, drift::VectorSource> m_sources;
+    // Finished frames by path, time and size; about 48 MB at most.
+    QCache<QString, QImage> m_frames{48 * 1024 * 1024};
 };

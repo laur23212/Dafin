@@ -248,6 +248,55 @@ private slots:
         QCOMPARE(page.items.first().id, QStringLiteral("heart"));
     }
 
+    void dafinLibraryGroupsAndBundledRequests()
+    {
+        QCOMPARE(DafinLibraryProvider::categoryForId(QStringLiteral("chatgpt-arrow-arc-turn")), QStringLiteral("arrows"));
+        QCOMPARE(DafinLibraryProvider::categoryForId(QStringLiteral("chatgpt-x-seal-x")), QStringLiteral("marks"));
+        QCOMPARE(DafinLibraryProvider::categoryForId(QStringLiteral("chatgpt-weather-rain-cloud")), QStringLiteral("weather"));
+        QCOMPARE(DafinLibraryProvider::categoryForId(QStringLiteral("heart-pop")), QStringLiteral("classics"));
+        QCOMPARE(DafinLibraryProvider::categoryForId(QStringLiteral("chatgpt-unknown-thing")), QStringLiteral("classics"));
+
+        SearchRequest r;
+        QVERIFY(!DafinLibraryProvider::isBundledRequest(r));
+        r.category = QStringLiteral("bundled");
+        QVERIFY(DafinLibraryProvider::isBundledRequest(r));
+        r.category = QStringLiteral("bundled/arrows");
+        QVERIFY(DafinLibraryProvider::isBundledRequest(r));
+        r.category = QStringLiteral("bundledX");
+        QVERIFY(!DafinLibraryProvider::isBundledRequest(r));
+
+        // The real library: every sticker lands in a known group, and a group narrows the list.
+        QFile f(QStringLiteral(DAFIN_SOURCE_DIR "/asset-library/index.json"));
+        QVERIFY(f.open(QIODevice::ReadOnly));
+        const QList<AssetItem> items = DafinLibraryProvider::parseIndex(
+            QJsonDocument::fromJson(f.readAll()), QUrl::fromLocalFile(QStringLiteral(DAFIN_SOURCE_DIR "/asset-library/index.json")));
+        const QSet<QString> known = {QStringLiteral("classics"), QStringLiteral("arrows"), QStringLiteral("circles"),
+                                     QStringLiteral("marks"), QStringLiteral("pointers"), QStringLiteral("underlines"),
+                                     QStringLiteral("emphasis"), QStringLiteral("interface"), QStringLiteral("social"),
+                                     QStringLiteral("weather")};
+        int stickers = 0;
+        for (const AssetItem &a : items) {
+            if (a.kind != AssetKind::Sticker)
+                continue;
+            ++stickers;
+            QVERIFY2(known.contains(a.extra.value(QStringLiteral("category")).toString()), qPrintable(a.id));
+        }
+        r = SearchRequest();
+        r.kind = AssetKind::Sticker;
+        r.pageSize = 500;
+        QCOMPARE(DafinLibraryProvider::filter(items, r).items.size(), stickers);
+        r.category = QStringLiteral("bundled");
+        QCOMPARE(DafinLibraryProvider::filter(items, r).items.size(), stickers);
+        r.category = QStringLiteral("bundled/arrows");
+        const SearchPage arrows = DafinLibraryProvider::filter(items, r);
+        QVERIFY(arrows.items.size() > 0 && arrows.items.size() < stickers);
+        for (const AssetItem &a : arrows.items)
+            QCOMPARE(a.extra.value(QStringLiteral("category")).toString(), QStringLiteral("arrows"));
+        // A category that is not ours (another provider's group) is still ignored.
+        r.category = QStringLiteral("air");
+        QCOMPARE(DafinLibraryProvider::filter(items, r).items.size(), stickers);
+    }
+
     void bundledLibraryIsValid()
     {
         // The generated library shipped in the app: every entry parses and points at a real file.

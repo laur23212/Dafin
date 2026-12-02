@@ -16,6 +16,13 @@ Item {
     // e.g. ["video"], ["music", "sfx"], ["sticker"], ["title"]
     property var kinds: ["video"]
     property bool allowLinks: true
+    // Dafin: a browser pinned to one provider's bundled items (the Dafin section of Stickers): no
+    // source sidebar, no links box, no provider notice, and nothing is fetched from the network.
+    // `chips` = [{id, name}] groups of that provider, with "All" in front.
+    property string onlyBundled: ""
+    property var chips: []
+    property string chipId: ""
+    readonly property bool pinned: root.onlyBundled.length > 0
     property string searchText: ""
     // "<kind>" = everything of that kind, "<kind>|<providerId>" = one provider,
     // "<kind>|<providerId>|<group>" = one of the provider's own sub-categories (Dafin Sound Effects).
@@ -138,20 +145,22 @@ Item {
         id: results
         kinds: [root.activeKind]
         providerId: root.activeProvider
-        category: root.activeGroup.length > 0 ? root.activeGroup + (root.activeSub.length > 0 ? "/" + root.activeSub : "") : ""
+        category: root.pinned ? "bundled" + (root.chipId.length > 0 ? "/" + root.chipId : "")
+                              : root.activeGroup.length > 0 ? root.activeGroup + (root.activeSub.length > 0 ? "/" + root.activeSub : "") : ""
         query: root.searchText.trim()
         pageSize: root.activeKind === "sticker" ? 40 : 30
     }
 
     Component.onCompleted: {
         if (!activeCategory)
-            activeCategory = kinds[0]
+            activeCategory = root.pinned ? kinds[0] + "|" + root.onlyBundled : kinds[0]
     }
 
     // ─── left: sources ──────────────────────────────────────────────────────────────────────
     Rectangle {
         id: sidebar
-        width: Math.min(176, Math.max(130, root.width * 0.3))
+        visible: !root.pinned
+        width: root.pinned ? 0 : Math.min(176, Math.max(130, root.width * 0.3))
         height: parent.height
         color: Theme.panelBackground
 
@@ -310,7 +319,7 @@ Item {
             width: parent.width
             spacing: Theme.spacingXs
 
-            AssetProvidersNotice { width: parent.width }
+            AssetProvidersNotice { width: parent.width; visible: !root.pinned; height: visible ? implicitHeight : 0 }
 
             AssetSearchBar {
                 width: parent.width
@@ -321,7 +330,7 @@ Item {
 
             Row {
                 // Not for the built-in sound effects: they are already here.
-                visible: root.allowLinks && root.activeProvider !== "dafin-sfx"
+                visible: root.allowLinks && !root.pinned && root.activeProvider !== "dafin-sfx"
                 width: parent.width
                 spacing: Theme.spacingXs
                 ThemedTextField {
@@ -341,6 +350,38 @@ Item {
                     onClicked: {
                         if (OnlineAssets.importLink(linkField.text))
                             linkField.text = ""
+                    }
+                }
+            }
+
+            // Dafin: the groups of the pinned provider (Arrows, Circles…), "All" first and open.
+            Flow {
+                visible: root.pinned && root.chips.length > 0
+                width: parent.width
+                spacing: Theme.spacingXs
+                Repeater {
+                    model: root.pinned ? [{ id: "", name: qsTr("All") }].concat(root.chips) : []
+                    delegate: Rectangle {
+                        required property var modelData
+                        readonly property bool selected: root.chipId === modelData.id
+                        width: pinnedChipLabel.implicitWidth + Theme.spacingMd * 2
+                        height: 24
+                        radius: 12
+                        color: selected ? Theme.panelAccent : (pinnedChipHover.hovered ? Theme.c.assetsPanel.optionBackgroundHover : "transparent")
+                        border.width: 1
+                        border.color: selected ? Theme.primary : Theme.panelBorder
+                        Text {
+                            id: pinnedChipLabel
+                            anchors.centerIn: parent
+                            text: parent.modelData.name
+                            color: parent.selected ? Theme.primary : Theme.panelForeground
+                            font.pixelSize: Theme.fontSizeXs
+                        }
+                        HoverHandler { id: pinnedChipHover; cursorShape: Qt.PointingHandCursor }
+                        TapHandler { onTapped: root.chipId = parent.modelData.id }
+                        Accessible.role: Accessible.RadioButton
+                        Accessible.name: modelData.name
+                        Accessible.checked: selected
                     }
                 }
             }
