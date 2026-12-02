@@ -15,6 +15,8 @@ Item {
     // "builtin" is All (Dafin's own titles), "cat:<id>" one category of them (presets/title-index.json),
     // else linked / installed / scenes / shortcuts / mine or a My list (favorites, groups).
     property string section: "builtin"
+    // Dafin: cards per row, set by the header's 1 2 3 4 control (OnlineSwitchTab densityKey).
+    property int columns: 2
     // Dafin: My templates filter: "" = all, "__none__" = uncategorised, else a category id.
     property string category: ""
 
@@ -396,8 +398,8 @@ Item {
         id: packGrid
         // As many columns as fit at the nominal card size, rounded, with the cards stretched or
         // squeezed a little to fill the row — a fixed card left a column's worth of empty space.
-        // Dafin: two large previews per row.
-        readonly property int columnCount: 2
+        // Dafin: as many per row as the header's 1 2 3 4 control says (two by default).
+        readonly property int columnCount: Math.max(1, root.columns)
         readonly property real cardSize: Math.floor(width / columnCount) - Theme.assetCardGap
         x: Theme.pagePadding
         y: root.topArea + Theme.spacingSm
@@ -452,8 +454,8 @@ Item {
         id: userGrid
         // As many columns as fit at the nominal card size, rounded, with the cards stretched or
         // squeezed a little to fill the row — a fixed card left a column's worth of empty space.
-        // Dafin: two large previews per row.
-        readonly property int columnCount: 2
+        // Dafin: as many per row as the header's 1 2 3 4 control says (two by default).
+        readonly property int columnCount: Math.max(1, root.columns)
         readonly property real cardSize: Math.floor(width / columnCount) - Theme.assetCardGap
         x: Theme.pagePadding
         y: categoryBar.y + categoryBar.height
@@ -485,8 +487,8 @@ Item {
     // Templates installed from files (an external author's work): same cards, remove instead of edit.
     GridView {
         id: installedGrid
-        // Dafin: two large previews per row.
-        readonly property int columnCount: 2
+        // Dafin: as many per row as the header's 1 2 3 4 control says (two by default).
+        readonly property int columnCount: Math.max(1, root.columns)
         readonly property real cardSize: Math.floor(width / columnCount) - Theme.assetCardGap
         x: Theme.pagePadding
         y: root.topArea + Theme.spacingSm
@@ -515,7 +517,7 @@ Item {
     // Dafin: Titles › Scenes and Titles › Keyboard Shortcuts. One card per Scene Title; each lands as one clip.
     GridView {
         id: sceneGrid
-        readonly property int columnCount: 2
+        readonly property int columnCount: Math.max(1, root.columns)
         readonly property real cardSize: Math.floor(width / columnCount) - Theme.assetCardGap
         x: Theme.pagePadding
         y: root.topArea + Theme.spacingSm
@@ -543,7 +545,7 @@ Item {
     // Dafin: favorites or one of the user's groups, in the user's order; any kind of title card.
     GridView {
         id: myGrid
-        readonly property int columnCount: 2
+        readonly property int columnCount: Math.max(1, root.columns)
         readonly property real cardSize: Math.floor(width / columnCount) - Theme.assetCardGap
         x: Theme.pagePadding
         y: root.topArea + Theme.spacingSm

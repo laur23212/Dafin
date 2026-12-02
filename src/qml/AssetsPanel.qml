@@ -1192,6 +1192,7 @@ PanelFrame {
                         onlineKinds: ["title"]
                         builtinLabel: qsTr("Text styles")
                         builtinFirst: true
+                        densityKey: "text"
                         allowLinks: false
                         onAdded: root.addCompleted()
                         builtin: Component {
