@@ -1082,6 +1082,9 @@ public:
     // presets/title-index.json (core/text/TitleIndex.h). Each title row carries its panelCategory
     // and hidden searchTags.
     Q_INVOKABLE QVariantList titleCategories() const;
+    // Dafin: the rows (titles, scenes, user templates) that match the query, best first: names
+    // before tags, every word must match (TitleIndex.h titleMatchScore). Empty query: none.
+    Q_INVOKABLE QVariantList rankTitles(const QVariantList &rows, const QString &query) const;
     // The template the clip came from ({} for a hand-made style), with isUser / missing.
     Q_INVOKABLE QVariantMap textTemplateInfo(int trackIndex, int clipIndex) const;
     // The template's quick controls with the clip's current values and the template's own.

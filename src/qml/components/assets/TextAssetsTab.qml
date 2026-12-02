@@ -100,6 +100,7 @@ Item {
     readonly property var allTitles: builtinPresets.concat(linkedPresets).map(p => Object.assign({ "_titleKind": "builtin" }, p))
                                      .concat(installedPresets.map(p => Object.assign({ "_titleKind": "installed" }, p)))
                                      .concat(allUserPresets.map(p => Object.assign({ "_titleKind": "user" }, p)))
+                                     .concat(sceneRows)
     readonly property bool showsMyList: AssetGroups.isMyList(root.section)
     readonly property var myTitles: showsMyList ? AssetGroups.pick("titles", root.section, root.allTitles, p => p.id) : []
     readonly property real topArea: myBar.y + myBar.height
@@ -109,17 +110,16 @@ Item {
     property alias searchText: titleSearch.text
     readonly property string query: titleSearch.text.trim().toLowerCase()
     readonly property bool searching: query.length > 0
-    readonly property var searchResults: {
-        const q = root.query
-        if (q.length === 0)
-            return []
-        return root.allTitles.filter(p => {
-            const hay = [p.label, p.name, p.id, p.category, p.description,
-                         Array.isArray(p.tags) ? p.tags.join(" ") : p.tags]
-                .filter(x => typeof x === "string").join(" ").toLowerCase()
-            return hay.indexOf(q) >= 0
-        })
-    }
+    // Dafin: ranked in C++ (TitleIndex.h): the name first, then the hidden tags (colour, mood, font
+    // look, use), then the description; every word of the query must match somewhere.
+    // Only the searched fields cross to C++ (not each title's whole style), built once per list change.
+    readonly property var searchRows: allTitles.map((p, i) => ({
+        "i": i, "label": p.label || p.name || "", "description": p.description || "", "category": p.category || "",
+        "searchTags": p.searchTags || [], "tags": Array.isArray(p.tags) ? p.tags : []
+    }))
+    readonly property var searchResults: query.length > 0
+                                         ? EditorState.rankTitles(root.searchRows, titleSearch.text).map(r => root.allTitles[r.i])
+                                         : []
     // What the shared card grid shows: search results, else Favorites / Recently used / a group.
     readonly property var shownTitles: searching ? searchResults : myTitles
 
@@ -558,7 +558,7 @@ Item {
         acceptedButtons: Theme.touchUi ? Qt.LeftButton : Qt.NoButton
         ScrollBar.vertical: AppScrollBar { }
         cellWidth: Math.floor(width / columnCount)
-        cellHeight: Math.round(cardSize * 0.55) + Theme.spacingSm
+        cellHeight: Math.round(cardSize * 0.5625) + Theme.spacingSm
                     + Math.ceil(labelMetrics.height) + Theme.assetCardGap
         visible: (root.showsMyList || root.searching) && root.shownTitles.length > 0
         model: root.shownTitles
@@ -570,7 +570,18 @@ Item {
             height: myGrid.cellHeight
 
             Loader {
-                sourceComponent: myCell.modelData._titleKind === "builtin" ? myPackCard : myUserCard
+                sourceComponent: myCell.modelData._titleKind === "builtin" ? myPackCard
+                               : myCell.modelData._titleKind === "scene" ? mySceneCard : myUserCard
+            }
+
+            Component {
+                id: mySceneCard
+                SceneTitleCard {
+                    modelData: myCell.modelData
+                    cardSize: myGrid.cardSize
+                    onAdded: root.added()
+                    onDeleteRequested: (scene) => EditorState.uninstallSceneTitle(scene.id)
+                }
             }
 
             Component {
@@ -620,7 +631,7 @@ Item {
         title: root.searching ? qsTr("No titles match “%1”").arg(titleSearch.text.trim())
                : root.section === AssetGroups.recentId ? qsTr("No recently used titles")
                : root.section === AssetGroups.favoritesId ? qsTr("No favorite titles yet") : qsTr("This group is empty")
-        hint: root.searching ? qsTr("Try a different name.")
+        hint: root.searching ? qsTr("Try fewer or other words: a colour, a mood or a use, like “gold”, “retro” or “lower third”.")
               : root.section === AssetGroups.recentId ? qsTr("Titles you add show up here.")
               : root.section === AssetGroups.favoritesId
               ? qsTr("Star a title to keep it here.")

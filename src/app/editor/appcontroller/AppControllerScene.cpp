@@ -53,9 +53,13 @@ QVariantList AppController::sceneTitles() const
     QVariantList out;
     for (const drift::scene::SceneEntry &e : drift::scene::SceneCatalog::instance().entries()) {
         const drift::scene::Scene probe = *drift::scene::loadScene(e.document);
+        QStringList fileTags;
+        for (const QJsonValue &t : e.document.value(QStringLiteral("tags")).toArray())
+            fileTags << t.toString();
         out << QVariantMap{{QStringLiteral("id"), e.id},
-                           // Dafin: Titles panel category (TitleIndex.h).
+                           // Dafin: Titles panel category and hidden search tags (TitleIndex.h).
                            {QStringLiteral("panelCategory"), drift::TitleIndex::instance().categoryFor(e.id, e.category)},
+                           {QStringLiteral("searchTags"), drift::TitleIndex::instance().tagsFor(e.id) + fileTags},
                            {QStringLiteral("label"), e.label},
                            {QStringLiteral("category"), e.category},
                            {QStringLiteral("origin"), e.origin},

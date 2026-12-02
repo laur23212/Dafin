@@ -45,11 +45,13 @@ Column {
         void root.favoritesTick
         const q = root.query
         if (q.length > 0) {
-            return root.catalog.filter(function(preset) {
-                const label = (preset.label || preset.displayName || "").toLowerCase()
-                const id = (preset.id || "").toLowerCase()
-                return label.indexOf(q) >= 0 || id.indexOf(q) >= 0
-            })
+            // Dafin: the Titles search (TitleIndex.h): name first, then category and id words;
+            // each word of the query must match ("warm film" finds warm film looks).
+            const rows = root.catalog.map((preset, i) => ({
+                "i": i, "label": preset.label || preset.displayName || "",
+                "searchTags": [preset.categoryLabel || "", (preset.id || "").replace(/[._-]+/g, " ")]
+            }))
+            return EditorState.rankTitles(rows, search.text).map(r => root.catalog[r.i])
         }
         // Dafin: favorites and the user's groups, in the user's order.
         if (AssetGroups.isMyList(root.activeCategory))
