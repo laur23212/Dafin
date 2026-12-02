@@ -108,7 +108,11 @@ Root: HKCR; Subkey: "Dafin.Project\shell\open\command"; ValueType: string; Value
 [Run]
 Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchProgram,{#MyAppName}}"; Flags: nowait postinstall skipifsilent
 ; Silent in-app updates pass /DRIFTUPDATE=1. skipifsilent would otherwise leave Drift closed.
-Filename: "{app}\{#MyAppExeName}"; Flags: nowait; Check: LaunchAfterSilentUpdate
+; Dafin: started through explorer.exe, not directly. The in-app update runs this installer as
+; administrator (-Verb RunAs), so a direct start made Dafin run as administrator too, and Windows
+; then blocks drag and drop from File Explorer into it (UIPI). explorer.exe hands the start to the
+; user's own shell, so Dafin runs at the normal level, like a start from the Start menu.
+Filename: "{win}\explorer.exe"; Parameters: """{app}\{#MyAppExeName}"""; Flags: nowait; Check: LaunchAfterSilentUpdate
 
 [Code]
 function LaunchAfterSilentUpdate: Boolean;

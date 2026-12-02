@@ -222,6 +222,7 @@ qt_add_executable(tst_updateasset tst_updateasset.cpp ../src/app/online/updates/
     ../src/app/online/updates/UpdateSafety.cpp)
 target_include_directories(tst_updateasset PRIVATE ../src)
 target_link_libraries(tst_updateasset PRIVATE Qt6::Test)
+target_compile_definitions(tst_updateasset PRIVATE DAFIN_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
 add_test(NAME UpdateAsset COMMAND tst_updateasset)
 
 qt_add_executable(tst_uifont tst_uifont.cpp)
