@@ -42,9 +42,11 @@ PanelFrame {
                 out.push({ id: name, label: name })
             }
         }
-        return out
+        // Dafin: the list opens on "All" (every look), then the categories.
+        return out.length > 0 ? [{ id: allId, label: qsTr("All looks") }].concat(out) : out
     }
-    property string activeCategory: categories.length > 0 ? categories[0].id : mineId
+    readonly property string allId: "__all__"
+    property string activeCategory: categories.length > 0 ? allId : mineId
 
     readonly property var visibleLooks: {
         void favoritesTick
@@ -72,7 +74,7 @@ PanelFrame {
         if (list.length > 0)
             out.push(list[0])
         for (let i = 1; i < list.length; ++i) {
-            if (!list[i].userInstalled && (list[i].category || qsTr("Looks")) === activeCategory)
+            if (!list[i].userInstalled && (activeCategory === allId || (list[i].category || qsTr("Looks")) === activeCategory))
                 out.push(list[i])
         }
         return out

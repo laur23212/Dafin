@@ -11,9 +11,14 @@ Item {
     signal added()
 
     readonly property string favoritesId: "__favorites__"
-    readonly property var categories: EditorState.builtinShapeCategories()
+    // Dafin: the list opens on "All" (every shape), then the categories.
+    readonly property string allId: "__all__"
+    readonly property var categories: {
+        const base = EditorState.builtinShapeCategories()
+        return base.length > 0 ? [{ "id": root.allId, "label": qsTr("All shapes") }].concat(base) : base
+    }
     readonly property var allShapes: EditorState.builtinShapes()
-    property string activeCategory: categories.length > 0 ? categories[0].id : ""
+    property string activeCategory: categories.length > 0 ? root.allId : ""
     property alias searchText: search.text
     readonly property string query: search.text.trim().toLowerCase()
     property int favoritesTick: 0
@@ -38,6 +43,8 @@ Item {
         // Dafin: favorites and the user's groups, in the user's order.
         if (AssetGroups.isMyList(root.activeCategory))
             return AssetGroups.pick("shapes", root.activeCategory, root.allShapes, s => s.id)
+        if (root.activeCategory === root.allId)
+            return root.allShapes
         return root.allShapes.filter(function(s) { return s.category === root.activeCategory })
     }
 
