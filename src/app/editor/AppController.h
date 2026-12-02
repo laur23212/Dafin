@@ -1078,6 +1078,10 @@ public:
     // Dafin title templates (AppControllerTemplates.cpp; format in core/text/TextTemplate.h).
     // Every template the browser lists: bundled JSON, the built-in packs, installed files.
     Q_INVOKABLE QVariantList textTemplates() const;
+    // Dafin: the Titles panel's category chips ({id, label, name}, in order) from
+    // presets/title-index.json (core/text/TitleIndex.h). Each title row carries its panelCategory
+    // and hidden searchTags.
+    Q_INVOKABLE QVariantList titleCategories() const;
     // The template the clip came from ({} for a hand-made style), with isUser / missing.
     Q_INVOKABLE QVariantMap textTemplateInfo(int trackIndex, int clipIndex) const;
     // The template's quick controls with the clip's current values and the template's own.

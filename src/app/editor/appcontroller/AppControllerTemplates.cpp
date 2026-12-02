@@ -8,6 +8,7 @@
 #include "core/text/TextPresetStore.h"
 #include "core/text/TextStyle.h"
 #include "core/text/TextTemplate.h"
+#include "core/text/TitleIndex.h"
 #include "engine/packages/assets/FontCatalog.h"
 #include "engine/packages/effects/EffectCatalog.h"
 
@@ -217,6 +218,9 @@ QVariantMap templateToMap(const drift::TextPreset &preset)
         {QStringLiteral("controlCount"), preset.controls.size()},
         {QStringLiteral("basedOn"), preset.basedOn},
     };
+    // Dafin: the Titles panel's category (presets/title-index.json).
+    const drift::TitleIndex &index = drift::TitleIndex::instance();
+    row.insert(QStringLiteral("panelCategory"), index.categoryFor(preset.id, preset.category));
     // How fast the text is readable on a 3 s clip: the browser can sort and badge by it.
     const drift::ResolvedTextAnimation anim = drift::resolveTextAnimation(preset.style.animation);
     const drift::textanim::FittedTiming fit = drift::textanim::fittedTiming(
@@ -232,6 +236,15 @@ QVariantList AppController::textTemplates() const
     QVariantList out;
     for (const drift::TextPreset &preset : drift::allTextTemplates())
         out.append(templateToMap(preset));
+    return out;
+}
+
+QVariantList AppController::titleCategories() const
+{
+    QVariantList out;
+    for (const drift::TitleIndexCategory &c : drift::TitleIndex::instance().categories())
+        out.append(QVariantMap{{QStringLiteral("id"), c.id}, {QStringLiteral("name"), c.name},
+                               {QStringLiteral("label"), c.name}});
     return out;
 }
 

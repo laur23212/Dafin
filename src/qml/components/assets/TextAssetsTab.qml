@@ -12,6 +12,8 @@ Item {
     // the thing you came for is behind it.
     signal added()
 
+    // "builtin" is All (Dafin's own titles), "cat:<id>" one category of them (presets/title-index.json),
+    // else linked / installed / scenes / shortcuts / mine or a My list (favorites, groups).
     property string section: "builtin"
     // Dafin: My templates filter: "" = all, "__none__" = uncategorised, else a category id.
     property string category: ""
@@ -56,6 +58,26 @@ Item {
     }
     // Dafin: Filmora titles converted from linked folders (Settings › Asset Providers).
     readonly property var linkedPresets: presets.filter(p => p.origin === "linked")
+
+    // Dafin: All = every title that ships with Dafin (text styles, then Scene Titles); a category chip
+    // shows one panelCategory of them. Category and hidden search tags come from the title index.
+    readonly property var sceneRows: scenes.map(s => Object.assign({ "_titleKind": "scene" }, s))
+    readonly property var dafinTitles: builtinPresets.map(p => Object.assign({ "_titleKind": "builtin" }, p))
+                                       .concat(sceneRows.filter(s => s.origin === "builtin"))
+    readonly property string titleCategory: section.indexOf("cat:") === 0 ? section.slice(4) : ""
+    readonly property bool showsDafin: section === "builtin" || titleCategory.length > 0
+    readonly property var dafinShown: titleCategory.length > 0
+                                      ? dafinTitles.filter(p => p.panelCategory === root.titleCategory)
+                                      : dafinTitles
+    // The chips: All, then each category that has titles, in the index's order.
+    readonly property var categoryChips: {
+        const counts = {}
+        for (const p of root.dafinTitles)
+            counts[p.panelCategory] = (counts[p.panelCategory] || 0) + 1
+        return [{ "id": "builtin", "label": qsTr("All") }]
+            .concat(EditorState.titleCategories().filter(c => counts[c.id] > 0)
+                    .map(c => ({ "id": "cat:" + c.id, "label": c.label })))
+    }
 
     property int userPresetsTick: 0
     readonly property var allUserPresets: {
@@ -183,7 +205,7 @@ Item {
                 anchors.verticalCenter: parent.verticalCenter
                 text: qsTr("Built-in")
                 variant: "outline"
-                selected: root.section === "builtin"
+                selected: root.showsDafin
                 onClicked: root.section = "builtin"
             }
 
@@ -355,6 +377,7 @@ Item {
         searching: root.searching
         width: parent.width
         tabId: "titles"
+        categories: root.categoryChips
         activeCategory: root.section
         onCategoryActivated: (categoryId) => root.section = categoryId
     }
@@ -387,14 +410,41 @@ Item {
         acceptedButtons: Theme.touchUi ? Qt.LeftButton : Qt.NoButton
         ScrollBar.vertical: AppScrollBar { }
         cellWidth: Math.floor(width / columnCount)
-        cellHeight: Math.round(cardSize * 0.55) + Theme.spacingSm
+        // Scene cards are 16:9 (0.5625), text style cards 0.55: rows fit the taller one.
+        cellHeight: Math.round(cardSize * 0.5625) + Theme.spacingSm
                     + Math.ceil(labelMetrics.height) + Theme.assetCardGap
-        visible: (root.section === "builtin" || root.section === "linked") && !root.searching
-        model: root.section === "linked" ? root.linkedPresets : root.builtinPresets
+        visible: (root.showsDafin || root.section === "linked") && !root.searching
+        model: root.section === "linked" ? root.linkedPresets : root.dafinShown
 
-        delegate: TextStylePackCard {
-            cardSize: packGrid.cardSize
-            onAdded: root.added()
+        // Dafin: All and the categories mix text styles and Scene Titles.
+        delegate: Item {
+            id: packCell
+            required property var modelData
+            width: packGrid.cellWidth
+            height: packGrid.cellHeight
+
+            Loader {
+                sourceComponent: packCell.modelData._titleKind === "scene" ? packScene : packStyle
+            }
+
+            Component {
+                id: packStyle
+                TextStylePackCard {
+                    modelData: packCell.modelData
+                    cardSize: packGrid.cardSize
+                    onAdded: root.added()
+                }
+            }
+
+            Component {
+                id: packScene
+                SceneTitleCard {
+                    modelData: packCell.modelData
+                    cardSize: packGrid.cardSize
+                    onAdded: root.added()
+                    onDeleteRequested: (scene) => EditorState.uninstallSceneTitle(scene.id)
+                }
+            }
         }
     }
 
