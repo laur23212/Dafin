@@ -3,6 +3,7 @@
 #include "core/project/media/MediaAsset.h"
 #include "app/bin/BinFolderListModel.h"
 
+#include <QVariantList>
 #include <QAtomicInt>
 #include <QObject>
 #include <QSet>
@@ -142,6 +143,16 @@ public:
     // name and, when the project knows it, size; relinks what it finds as one undoable edit, through
     // relinkSiblings. Returns how many files were found (0 = nothing changed).
     Q_INVOKABLE int relinkMissingFromFolder(const QUrl &folder);
+    // Dafin: the files the open project uses that are not on disk, one entry per path, from
+    // drift::refs::collectProject: { path, name, kind ("source", "model", "template", "derived"),
+    // regenerable, place, where, assetId }. Sources, models and templates come first; derived files
+    // (mattes, face tracks, depth maps) follow, since re-running their tool re-makes them. Caches
+    // (thumbnails, filmstrips) are rebuilt on load and never listed.
+    Q_INVOKABLE QVariantList missingMediaList() const;
+    // Points every use of the missing `oldPath` at `newFile`, as one undoable edit (relinkSiblings).
+    // False, changing nothing, when oldPath still exists, the project does not use it, or newFile
+    // is not a file.
+    Q_INVOKABLE bool relinkMissingFile(const QString &oldPath, const QUrl &newFile);
 
 signals:
     void currentFolderIdChanged();

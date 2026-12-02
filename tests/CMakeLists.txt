@@ -47,6 +47,12 @@ target_include_directories(tst_workspaces PRIVATE ../src)
 target_link_libraries(tst_workspaces PRIVATE Qt6::Test driftcore)
 add_test(NAME Workspaces COMMAND tst_workspaces)
 
+# Dafin: media references a project holds, and the guarded cleanup of the downloads folder.
+qt_add_executable(tst_mediareferences tst_mediareferences.cpp ../src/app/online/library/SessionFiles.cpp)
+target_include_directories(tst_mediareferences PRIVATE ../src)
+target_link_libraries(tst_mediareferences PRIVATE Qt6::Test driftcore)
+add_test(NAME MediaReferences COMMAND tst_mediareferences)
+
 qt_add_executable(tst_keyframeview
     tst_keyframeview.cpp
     ../src/app/editor/sessions/KeyframeCurves.cpp

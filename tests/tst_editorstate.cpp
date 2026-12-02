@@ -111,6 +111,7 @@
 #include "engine/encode/export/Exporter.h"
 #include "engine/encode/writers/MatteWriter.h"
 #include "app/editor/ProjectFileController.h"
+#include "core/project/MediaReferences.h"
 #include "app/editor/ProjectScanner.h"
 #include "TestZip.h"
 #include <QPainter>
@@ -180,6 +181,9 @@ private slots:
     void speedStripShowsOnRetimedClipsAndWithSpeedControl();
     void chromaKeyResetKeepsTheColourAndSwitchesInPlace();
     void workspacesKeepTimelinesAndUndoApart();
+    void missingMediaListedAndRelinkedUndoably();
+    void relinkSurvivesSaveAndReopen();
+    void redoHistoryReferenceKeepsADownload();
     void pastedEffectsKeepTheKeyframeGraphSelection();
     void copiedSingleEffectRoutesToTheRightList();
     void pastedAudioEffectsAreDroppedOnClipsWithNoAudio();
@@ -17390,6 +17394,163 @@ void EditorStateTest::projectScannerReadsFilmoraLengthAndPicture()
     QVERIFY(none.inspected);
     QCOMPARE(none.durationUs, qint64(0));
     QVERIFY(none.cover.isEmpty());
+}
+
+// ---- Dafin: missing media and the references that guard downloads -------------------------------
+
+void EditorStateTest::missingMediaListedAndRelinkedUndoably()
+{
+    QStandardPaths::setTestModeEnabled(true);
+    const auto restore = qScopeGuard([] { QStandardPaths::setTestModeEnabled(false); });
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    AssetLibrary library;
+    AppController state(&library);
+    if (state.m_project.tracks().isEmpty())
+        state.m_project.tracks().append(drift::Track{.type = drift::TrackType::Video});
+
+    const QString gone = dir.filePath(QStringLiteral("gone/shot.png"));
+    drift::MediaAsset asset;
+    asset.name = QStringLiteral("shot.png");
+    asset.path = gone;
+    asset.kind = drift::MediaKind::Image;
+    const QString id = state.m_project.addAsset(asset);
+    drift::Clip clip;
+    clip.id = QStringLiteral("missing-shot");
+    clip.type = drift::ClipType::Image;
+    clip.assetId = id;
+    clip.path = gone;
+    clip.timelineDuration = drift::secondsToUs(2.0);
+    clip.srcOut = clip.timelineDuration;
+    clip.mask.mediaPath = dir.filePath(QStringLiteral("gone/matte.mkv"));   // derived
+    clip.thumbnailPath = dir.filePath(QStringLiteral("gone/thumb.png"));    // cache
+    state.m_project.tracks()[0].clips.append(clip);
+    const auto clipPath = [&] { return state.m_project.tracks().at(0).clips.last().path; };
+
+    const QVariantList missing = state.bin()->missingMediaList();
+    QCOMPARE(missing.size(), 2); // the source, then the matte; the thumbnail is never listed
+    QCOMPARE(missing.at(0).toMap().value(QStringLiteral("path")).toString(), gone);
+    QCOMPARE(missing.at(0).toMap().value(QStringLiteral("assetId")).toString(), id);
+    QVERIFY(!missing.at(0).toMap().value(QStringLiteral("regenerable")).toBool());
+    QCOMPARE(missing.at(1).toMap().value(QStringLiteral("kind")).toString(), QStringLiteral("derived"));
+    QVERIFY(missing.at(1).toMap().value(QStringLiteral("regenerable")).toBool());
+
+    const QString found = dir.filePath(QStringLiteral("found/shot.png"));
+    QVERIFY(QDir().mkpath(QFileInfo(found).absolutePath()));
+    QVERIFY(QImage(4, 4, QImage::Format_RGB32).save(found, "PNG"));
+
+    // Nothing changes for a path the project does not use, or a target that is not a file.
+    const int undoBefore = state.m_undoStack.index();
+    QVERIFY(!state.bin()->relinkMissingFile(dir.filePath(QStringLiteral("gone/other.png")),
+                                            QUrl::fromLocalFile(found)));
+    QVERIFY(!state.bin()->relinkMissingFile(gone, QUrl::fromLocalFile(dir.filePath(QStringLiteral("found/none.png")))));
+    QCOMPARE(state.m_undoStack.index(), undoBefore);
+    QCOMPARE(state.m_project.asset(id)->path, gone);
+
+    QVERIFY(state.bin()->relinkMissingFile(gone, QUrl::fromLocalFile(found)));
+    QCOMPARE(state.m_undoStack.index(), undoBefore + 1); // one undo step
+    QCOMPARE(state.m_project.asset(id)->path, found);
+    QCOMPARE(clipPath(), found);
+    QCOMPARE(state.bin()->missingMediaList().size(), 1); // only the matte is left
+
+    state.undo();
+    QCOMPARE(state.m_project.asset(id)->path, gone);
+    QCOMPARE(clipPath(), gone);
+    state.redo();
+    QCOMPARE(state.m_project.asset(id)->path, found);
+    QCOMPARE(clipPath(), found);
+}
+
+void EditorStateTest::relinkSurvivesSaveAndReopen()
+{
+    QStandardPaths::setTestModeEnabled(true);
+    const auto restore = qScopeGuard([] { QStandardPaths::setTestModeEnabled(false); });
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    AssetLibrary library;
+    const QString gone = dir.filePath(QStringLiteral("gone/still.png"));
+    const QString found = dir.filePath(QStringLiteral("found/still.png"));
+    QVERIFY(QDir().mkpath(QFileInfo(found).absolutePath()));
+    QVERIFY(QImage(4, 4, QImage::Format_RGB32).save(found, "PNG"));
+    const QString path = dir.filePath(QStringLiteral("relink.drift"));
+
+    QString id;
+    {
+        AppController state(&library);
+        if (state.m_project.tracks().isEmpty())
+            state.m_project.tracks().append(drift::Track{.type = drift::TrackType::Video});
+        drift::MediaAsset asset;
+        asset.name = QStringLiteral("still.png");
+        asset.path = gone;
+        asset.kind = drift::MediaKind::Image;
+        id = state.m_project.addAsset(asset);
+        drift::Clip clip;
+        clip.id = QStringLiteral("still");
+        clip.type = drift::ClipType::Image;
+        clip.assetId = id;
+        clip.path = gone;
+        clip.timelineDuration = drift::secondsToUs(2.0);
+        clip.srcOut = clip.timelineDuration;
+        state.m_project.tracks()[0].clips.append(clip);
+        state.projectFile()->saveProject(QUrl::fromLocalFile(path));
+        state.projectFile()->waitForSave();
+    }
+
+    {
+        AppController reopened(&library);
+        reopened.projectFile()->loadProject(QUrl::fromLocalFile(path));
+        QTRY_VERIFY(!reopened.projectFile()->projectLoadPending());
+        QCOMPARE(reopened.project()->asset(id)->path, gone); // not repaired behind the user's back
+        QCOMPARE(reopened.bin()->missingMediaList().size(), 1);
+        QVERIFY(reopened.bin()->relinkMissingFile(gone, QUrl::fromLocalFile(found)));
+        reopened.projectFile()->saveProject(QUrl::fromLocalFile(path));
+        reopened.projectFile()->waitForSave();
+    }
+
+    AppController again(&library);
+    again.projectFile()->loadProject(QUrl::fromLocalFile(path));
+    QTRY_VERIFY(!again.projectFile()->projectLoadPending());
+    QCOMPARE(again.project()->asset(id)->path, found);
+    QVERIFY(again.bin()->missingMediaList().isEmpty());
+}
+
+void EditorStateTest::redoHistoryReferenceKeepsADownload()
+{
+    QStandardPaths::setTestModeEnabled(true);
+    const auto restore = qScopeGuard([] { QStandardPaths::setTestModeEnabled(false); });
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString download = dir.filePath(QStringLiteral("dafin-assets/session-test/lib/sticker.png"));
+    QVERIFY(QDir().mkpath(QFileInfo(download).absolutePath()));
+    QVERIFY(QImage(4, 4, QImage::Format_RGB32).save(download, "PNG"));
+
+    AssetLibrary library;
+    AppController state(&library);
+    if (state.m_project.tracks().isEmpty())
+        state.m_project.tracks().append(drift::Track{.type = drift::TrackType::Video});
+    const drift::Project before = state.m_project;
+    drift::Clip clip;
+    clip.id = QStringLiteral("sticker");
+    clip.type = drift::ClipType::Image;
+    clip.path = download;
+    clip.timelineDuration = drift::secondsToUs(2.0);
+    clip.srcOut = clip.timelineDuration;
+    state.m_project.tracks()[0].clips.append(clip);
+    state.pushProjectEdit(before, QStringLiteral("Add sticker"));
+    state.settleUndoRefresh();
+    state.undo();
+
+    // Only the redo state still has the sticker.
+    QVERIFY(!drift::refs::collectProject(state.m_project).mentions(download));
+    const drift::refs::Collection live = state.projectFile()->liveMediaReferences();
+    QVERIFY(live.complete);
+    bool inHistory = false;
+    for (const drift::refs::Reference &reference : live.references)
+        inHistory = inHistory || (reference.path == download && reference.place == drift::refs::Place::History);
+    QVERIFY(inHistory);
+    const drift::refs::KeepDecision decided = drift::refs::decideKeep({download}, live);
+    QVERIFY(decided.complete);
+    QVERIFY(decided.keep.contains(download));
 }
 
 QTEST_MAIN(EditorStateTest)

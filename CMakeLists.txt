@@ -828,6 +828,8 @@ add_library(driftcore STATIC
     src/core/project/RenderSnapshot.h
     src/core/project/RenderSnapshot.cpp
     src/core/project/ProjectWorkspaces.cpp
+    src/core/project/MediaReferences.h
+    src/core/project/MediaReferences.cpp
     src/core/interchange/ImportedTimeline.h
     src/core/interchange/CompatibilityReport.h
     src/core/interchange/CancelToken.h
