@@ -8,11 +8,17 @@ Item {
 
     // Bumped when an addon changes the transitions on disk (an imported .driftfx, a pack install).
     property int catalogTick: 0
-    readonly property var categories: { void catalogTick; return EditorState.transitionCategories() }
+    // Dafin: the list opens on "All" (every transition), then the categories.
+    readonly property string allId: "__all__"
+    readonly property var categories: {
+        void catalogTick
+        const base = EditorState.transitionCategories()
+        return base.length > 0 ? [{ "id": root.allId, "label": qsTr("All transitions") }].concat(base) : base
+    }
     readonly property var catalog: { void catalogTick; return EditorState.transitionKinds() }
     readonly property string favoritesId: "__favorites__"
     readonly property string mineId: "__mine__"
-    property string activeCategory: categories.length > 0 ? categories[0].id : ""
+    property string activeCategory: categories.length > 0 ? root.allId : ""
     property alias searchText: transitionSearch.text
     readonly property string query: transitionSearch.text.trim().toLowerCase()
     property int favoritesTick: 0
@@ -46,6 +52,8 @@ Item {
         // Dafin: favorites and the user's groups, in the user's order.
         if (AssetGroups.isMyList(root.activeCategory))
             return AssetGroups.pick("transitions", root.activeCategory, root.catalog, item => item.kind)
+        if (root.activeCategory === root.allId)
+            return root.catalog
         if (root.activeCategory === root.mineId)
             return root.catalog.filter(function(item) { return item.user === true })
         return root.catalog.filter(function(item) {

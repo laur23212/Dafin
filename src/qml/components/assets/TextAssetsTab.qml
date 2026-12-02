@@ -12,7 +12,8 @@ Item {
     // the thing you came for is behind it.
     signal added()
 
-    property string section: "builtin"
+    // Dafin: opens on "all" (every title, Dafin's own first), then the sections.
+    property string section: "all"
     // Dafin: My templates filter: "" = all, "__none__" = uncategorised, else a category id.
     property string category: ""
 
@@ -97,7 +98,8 @@ Item {
         })
     }
     // What the shared card grid shows: search results, else Favorites / Recently used / a group.
-    readonly property var shownTitles: searching ? searchResults : myTitles
+    readonly property bool showsAll: root.section === "all"
+    readonly property var shownTitles: searching ? searchResults : (showsAll ? allTitles : myTitles)
 
     readonly property var activeCategory: {
         for (const c of root.categories)
@@ -178,6 +180,14 @@ Item {
             y: Theme.pagePadding
             height: Theme.controlHeight
             spacing: Theme.spacingSm
+
+            ThemedChip {
+                anchors.verticalCenter: parent.verticalCenter
+                text: qsTr("All")
+                variant: "outline"
+                selected: root.section === "all"
+                onClicked: root.section = "all"
+            }
 
             ThemedChip {
                 anchors.verticalCenter: parent.verticalCenter
@@ -508,7 +518,7 @@ Item {
         cellWidth: Math.floor(width / columnCount)
         cellHeight: Math.round(cardSize * 0.55) + Theme.spacingSm
                     + Math.ceil(labelMetrics.height) + Theme.assetCardGap
-        visible: (root.showsMyList || root.searching) && root.shownTitles.length > 0
+        visible: (root.showsMyList || root.showsAll || root.searching) && root.shownTitles.length > 0
         model: root.shownTitles
 
         delegate: Item {
