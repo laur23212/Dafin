@@ -28,6 +28,17 @@ using namespace drift::appcontroller_detail;
 
 namespace {
 
+// The edit was applied (it is on the undo stack) but the clip it was about cannot be found any more.
+// A plain {ok: false} would read as "nothing happened" and invite a retry that applies it twice.
+QVariantMap committedButClipMissing(const QString &clipId)
+{
+    return {{QStringLiteral("ok"), false},
+            {QStringLiteral("committed"), true},
+            {QStringLiteral("id"), clipId},
+            {QStringLiteral("error"),
+             QStringLiteral("the change was applied (Ctrl+Z undoes it) but the clip could not be found afterwards")}};
+}
+
 // On an audio track only the sound of a transition exists, and "hold" has none.
 bool transitionKindFitsTrack(drift::TrackType type, const QString &kindId)
 {
@@ -480,15 +491,24 @@ QVariantMap AppController::addModel3dClip(const QString &path, int trackIndex, d
     const QStringList unknown = applyModel3dOptions(clip, options, m_project.height());
 
     track.clips.append(clip);
-    const int newClipIndex = track.clips.size() - 1;
     pushProjectEdit(before, tr("3D model added"));
     finishEdit(tr("3D model added"));
-    selectClip(target, newClipIndex);
+    // Normalisation can insert rows above the target: find the clip again by its id.
+    int placedTrack = -1;
+    int placedIndex = -1;
+    const QVariantList where = locateClip(clip.id);
+    if (where.size() == 2) {
+        placedTrack = where.at(0).toInt();
+        placedIndex = where.at(1).toInt();
+    }
+    selectClip(placedTrack, placedIndex);
 
     QVariantMap out = inspectModel3dPath(clip.model3d.path);
     out.insert(QStringLiteral("id"), clip.id);
-    out.insert(QStringLiteral("track"), target);
-    out.insert(QStringLiteral("index"), newClipIndex);
+    out.insert(QStringLiteral("track"), placedTrack);
+    out.insert(QStringLiteral("index"), placedIndex);
+    if (where.size() != 2)
+        out.insert(QStringLiteral("located"), false);
     out.insert(QStringLiteral("model3d"), model3dSourceToMap(clip.model3d, clip.timelineStart));
     if (!unknown.isEmpty())
         out.insert(QStringLiteral("unknownOptions"), unknown);
@@ -516,15 +536,21 @@ QVariantMap AppController::setModel3dSource(int trackIndex, int clipIndex, const
 
     const drift::Project before = m_project;
     drift::Clip &clip = m_project.tracks()[trackIndex].clips[clipIndex];
+    // The id is copied now: `clip` must not be read once the edit below has normalised the project.
+    const QString clipId = clip.id;
     clip.path = model.path;
     clip.model3d = model;
     const QStringList unknown = applyModel3dOptions(clip, opts, m_project.height());
     pushProjectEdit(before, tr("3D model replaced"));
     finishEdit(tr("3D model replaced"));
 
-    QVariantMap out = inspectModel3dPath(clip.model3d.path);
-    out.insert(QStringLiteral("id"), clip.id);
-    out.insert(QStringLiteral("model3d"), model3dSourceToMap(clip.model3d, clip.timelineStart));
+    const QVariantList where = locateClip(clipId);
+    if (where.size() != 2)
+        return committedButClipMissing(clipId);
+    const drift::Clip &placed = m_project.tracks().at(where.at(0).toInt()).clips.at(where.at(1).toInt());
+    QVariantMap out = inspectModel3dPath(placed.model3d.path);
+    out.insert(QStringLiteral("id"), clipId);
+    out.insert(QStringLiteral("model3d"), model3dSourceToMap(placed.model3d, placed.timelineStart));
     if (!unknown.isEmpty())
         out.insert(QStringLiteral("unknownOptions"), unknown);
     return out;
@@ -620,15 +646,24 @@ QVariantMap AppController::addVectorClip(const QString &source, int trackIndex, 
     fitClipLayoutToCanvas(clip, vector.width, vector.height, m_project.width(), m_project.height());
 
     track.clips.append(clip);
-    const int newClipIndex = track.clips.size() - 1;
     pushProjectEdit(before, tr("Animation added"));
     finishEdit(tr("Animation added"));
-    selectClip(target, newClipIndex);
+    // Normalisation can insert rows above the target: find the clip again by its id.
+    int placedTrack = -1;
+    int placedIndex = -1;
+    const QVariantList where = locateClip(clip.id);
+    if (where.size() == 2) {
+        placedTrack = where.at(0).toInt();
+        placedIndex = where.at(1).toInt();
+    }
+    selectClip(placedTrack, placedIndex);
 
     QVariantMap out = report.toJson().toVariantMap();
     out.insert(QStringLiteral("id"), clip.id);
-    out.insert(QStringLiteral("track"), target);
-    out.insert(QStringLiteral("index"), newClipIndex);
+    out.insert(QStringLiteral("track"), placedTrack);
+    out.insert(QStringLiteral("index"), placedIndex);
+    if (where.size() != 2)
+        out.insert(QStringLiteral("located"), false);
     if (!slotErrors.isEmpty())
         out.insert(QStringLiteral("slotErrors"), slotErrors);
     return out;
@@ -665,6 +700,8 @@ QVariantMap AppController::setVectorSource(int trackIndex, int clipIndex, const 
 
     const drift::Project before = m_project;
     drift::Clip &clip = m_project.tracks()[trackIndex].clips[clipIndex];
+    // Copied before the edit: `clip` is not read again once the project has been normalised.
+    const QString clipId = clip.id;
     clip.vector = vector;
     applyVectorOptions(clip, opts);
     clip.thumbnailPath = MediaThumbnail::generateVector(clip.vector);
@@ -673,7 +710,7 @@ QVariantMap AppController::setVectorSource(int trackIndex, int clipIndex, const 
     finishEdit(tr("Animation replaced"));
 
     QVariantMap out = report.toJson().toVariantMap();
-    out.insert(QStringLiteral("id"), clip.id);
+    out.insert(QStringLiteral("id"), clipId);
     return out;
 }
 
@@ -744,6 +781,12 @@ QVariantMap AppController::commitAiFill(const QVariantMap &region, const QString
     const drift::Project before = m_project;
     int targetTrack = -1;
     int targetClip = -1;
+    // The clip this edit is about, by id and copied before the edit. pushProjectEdit/finishEdit
+    // normalise the project (an effect left on another clip becomes an adjustment lane, which
+    // inserts a row), so the (track, clip) picked below is only good until then; the reply is built
+    // from a fresh lookup by this id.
+    QString placedId;
+    bool added = false;
 
     if (!clipId.isEmpty()) {
         // A new version of an AI Fill clip: the document changes, its place and length stay.
@@ -752,6 +795,7 @@ QVariantMap AppController::commitAiFill(const QVariantMap &region, const QString
             return aiFillFailure(QStringLiteral("the animation being changed is gone (deleted or undone)"));
         targetTrack = loc.at(0).toInt();
         targetClip = loc.at(1).toInt();
+        placedId = clipId;
         drift::Clip &clip = m_project.tracks()[targetTrack].clips[targetClip];
         if (clip.type != drift::ClipType::Vector || clip.vector.generated.isEmpty())
             return aiFillFailure(QStringLiteral("that clip was not made by AI Fill"));
@@ -805,19 +849,21 @@ QVariantMap AppController::commitAiFill(const QVariantMap &region, const QString
         clip.vector.generated.record(version);
         clip.thumbnailPath = MediaThumbnail::generateVector(clip.vector);
         clip.filmstripPath = clip.thumbnailPath;
-        drift::Track &track = m_project.tracks()[targetTrack];
-        track.clips.append(clip);
-        targetClip = track.clips.size() - 1;
+        placedId = clip.id;
+        added = true;
+        m_project.tracks()[targetTrack].clips.append(clip);
         pushProjectEdit(before, tr("AI Fill"));
         finishEdit(tr("AI Fill added"));
-        // Structural normalisation may have re-sorted the track: find the clip by id again.
-        const QVariantList loc = locateClip(clip.id);
-        if (loc.size() == 2) {
-            targetTrack = loc.at(0).toInt();
-            targetClip = loc.at(1).toInt();
-        }
-        selectClip(targetTrack, targetClip);
     }
+
+    // Normalisation may have inserted rows or re-sorted a track: look the clip up again by id.
+    const QVariantList where = locateClip(placedId);
+    if (where.size() != 2)
+        return committedButClipMissing(placedId);
+    targetTrack = where.at(0).toInt();
+    targetClip = where.at(1).toInt();
+    if (added)
+        selectClip(targetTrack, targetClip);
 
     const drift::Clip &placed = m_project.tracks().at(targetTrack).clips.at(targetClip);
     QVariantMap out = report.toJson().toVariantMap();
