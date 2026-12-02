@@ -2276,27 +2276,16 @@ private:
         }
         if (!any)
             return;
-        SkIRect ink = SkIRect::MakeEmpty();
-        for (int y = 0; y < scene::gold::FH; ++y)
-            for (int x = 0; x < scene::gold::FW; ++x) {
-                const quint8 *p = f.px(x, y);
-                if (p[0] | p[1] | p[2])
-                    ink.join(SkIRect::MakeXYWH(x, y, 1, 1));
-            }
-        if (ink.isEmpty())
+        // The lit box and the black-keyed pixels (alpha = brightest channel), as before; the
+        // helpers skip black runs by the word and divide by table (SceneGoldOps.h).
+        int x0 = 0, y0 = 0, x1 = -1, y1 = -1;
+        if (!scene::gold::litBounds(f, x0, y0, x1, y1))
             return;
+        const SkIRect ink = SkIRect::MakeLTRB(x0, y0, x1 + 1, y1 + 1);
         SkBitmap bm;
         bm.allocPixels(SkImageInfo::Make(ink.width(), ink.height(), kRGBA_8888_SkColorType, kUnpremul_SkAlphaType));
-        for (int y = 0; y < ink.height(); ++y) {
-            auto *row = static_cast<quint8 *>(bm.getAddr(0, y));
-            for (int x = 0; x < ink.width(); ++x) {
-                const quint8 *p = f.px(ink.left() + x, ink.top() + y);
-                const int a = qMax(int(p[0]), qMax(int(p[1]), int(p[2])));
-                for (int k = 0; k < 3; ++k)
-                    row[x * 4 + k] = a > 0 ? quint8(qMin(255, p[k] * 255 / a)) : 0;
-                row[x * 4 + 3] = quint8(a);
-            }
-        }
+        for (int y = 0; y < ink.height(); ++y)
+            scene::gold::blackKeyedRow(f.px(ink.left(), ink.top() + y), ink.width(), static_cast<quint8 *>(bm.getAddr(0, y)));
         bm.setImmutable();
         c.drawImage(bm.asImage(), SkScalar(ink.left()), SkScalar(ink.top()), sampling, nullptr);
     }

@@ -180,6 +180,8 @@ void applySvgOverrides(Document &doc, const SvgOverrides &overrides)
 class DocumentCache
 {
 public:
+    explicit DocumentCache(size_t maxEntries) : m_maxEntries(maxEntries) {}
+
     std::shared_ptr<Document> get(const VectorSource &source)
     {
         const QString key = cacheKey(source);
@@ -208,7 +210,7 @@ public:
         }
         m_lru.emplace_front(key, doc);
         m_index.insert(key, m_lru.begin());
-        while (m_lru.size() > kMaxEntries) {
+        while (m_lru.size() > m_maxEntries) {
             m_index.remove(m_lru.back().first);
             m_lru.pop_back();
         }
@@ -223,7 +225,7 @@ public:
     }
 
 private:
-    static constexpr size_t kMaxEntries = 8;
+    const size_t m_maxEntries;
 
     // Lottie slots are baked into the parsed animation, so they are part of the key; SVG
     // overrides are written onto the shared tree at paint time and are not.
@@ -348,7 +350,16 @@ private:
 
 DocumentCache &documentCache()
 {
-    static DocumentCache cache;
+    static DocumentCache cache(8);
+    return cache;
+}
+
+// Dafin: thumbnails (Stickers and Titles panel cards, Media pictures) parse into a cache of their
+// own. Sharing the small playback cache meant a panel of a hundred stickers pushed the document
+// the player was drawing out of it, so the next frame parsed the whole animation again.
+DocumentCache &thumbnailDocumentCache()
+{
+    static DocumentCache cache(24);
     return cache;
 }
 
@@ -427,13 +438,11 @@ private:
     bool m_keyframed;
 };
 
-} // namespace
-
-std::shared_ptr<const skia::VectorPainter> makePainter(const RenderRequest &request)
+std::shared_ptr<const skia::VectorPainter> makePainterFrom(DocumentCache &cache, const RenderRequest &request)
 {
     if (request.size.isEmpty() || request.source.isEmpty())
         return nullptr;
-    std::shared_ptr<Document> doc = documentCache().get(request.source);
+    std::shared_ptr<Document> doc = cache.get(request.source);
     if (!doc)
         return nullptr;
     TimeUs folded = 0;
@@ -446,6 +455,13 @@ std::shared_ptr<const skia::VectorPainter> makePainter(const RenderRequest &requ
         overrides = SvgOverrides::fromSource(request.source);
     return std::make_shared<DocumentPainter>(std::move(doc), usToSeconds(folded), request.size,
                                              request.source.fit, std::move(overrides), request.keyframed);
+}
+
+} // namespace
+
+std::shared_ptr<const skia::VectorPainter> makePainter(const RenderRequest &request)
+{
+    return makePainterFrom(documentCache(), request);
 }
 
 QImage renderToImage(const RenderRequest &request)
@@ -461,14 +477,16 @@ QImage renderThumbnail(const VectorSource &source, const QSize &size, double atF
     request.source.loop = VectorLoop::Hold;
     request.source.startOffsetUs = 0;
     request.size = size;
-    if (std::shared_ptr<Document> doc = documentCache().get(source))
+    if (std::shared_ptr<Document> doc = thumbnailDocumentCache().get(source))
         request.animUs = static_cast<TimeUs>(secondsToUs(doc->durationSec) * qBound(0.0, atFraction, 1.0));
-    return renderToImage(request);
+    const std::shared_ptr<const skia::VectorPainter> painter = makePainterFrom(thumbnailDocumentCache(), request);
+    return painter ? skia::SkiaRuntime::rasterize(*painter) : QImage();
 }
 
 void clearVectorDocumentCache()
 {
     documentCache().clear();
+    thumbnailDocumentCache().clear();
 }
 
 #else // !DRIFT_WITH_SKIA

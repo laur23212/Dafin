@@ -6,6 +6,7 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QMutex>
 
 #include "include/core/SkData.h"
 #include "include/core/SkImageInfo.h"
@@ -34,6 +35,34 @@ sk_sp<skresources::ImageAsset> imageAssetFromBytes(const QByteArray &bytes)
     return sk ? sk_make_sp<StillImageAsset>(std::move(sk)) : nullptr;
 }
 
+// Dafin: a Lottie's image is decoded the first time Skottie draws it, then kept. Skottie only asks
+// for the images of the layers that are on screen at that time, so a sticker made of many image
+// frames (an image sequence) no longer decodes every frame when the document is parsed — a panel
+// thumbnail decodes the one frame it shows, playback one frame at a time as it gets there. An
+// image that does not decode draws nothing, as an asset that failed to load did before.
+class LazyImageAsset final : public skresources::ImageAsset
+{
+public:
+    explicit LazyImageAsset(QByteArray bytes) : m_bytes(std::move(bytes)) {}
+    bool isMultiFrame() override { return false; }
+    sk_sp<SkImage> getFrame(float) override
+    {
+        const QMutexLocker lock(&m_mutex);
+        if (!m_bytes.isNull()) {
+            QImage image;
+            image.loadFromData(m_bytes);
+            m_image = imageFromQImage(image);
+            m_bytes = QByteArray();
+        }
+        return m_image;
+    }
+
+private:
+    QMutex m_mutex;
+    QByteArray m_bytes;
+    sk_sp<SkImage> m_image;
+};
+
 // Skia's resource paths are "<base>/<name>" pairs, exactly as Lottie's asset entries split them
 // ("u": directory, "p": file name). Documents exported with images embedded carry
 // "data:image/png;base64,..." as the name.
@@ -51,7 +80,8 @@ public:
     sk_sp<skresources::ImageAsset> loadImageAsset(const char resourcePath[], const char resourceName[],
                                                   const char[]) const override
     {
-        return imageAssetFromBytes(read(resourcePath, resourceName));
+        QByteArray bytes = read(resourcePath, resourceName);
+        return bytes.isEmpty() ? nullptr : sk_make_sp<LazyImageAsset>(std::move(bytes));
     }
 
     sk_sp<SkTypeface> loadTypeface(const char name[], const char url[]) const override

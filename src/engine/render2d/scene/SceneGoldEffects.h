@@ -16,6 +16,7 @@
 
 #include <functional>
 #include <memory>
+#include <mutex>
 
 namespace drift::scene::gold {
 
@@ -234,25 +235,54 @@ public:
         if (op <= 0)
             return;
         const double pi = 3.14159265358979323846;
-        const MF m = remapLinear(base_, bw, bh, [&](int x, int y, double &sx, double &sy) {
-            sy = y - amp * std::sin(2 * pi * (double(x) / bw) * f0 - ph);
-            sx = x - (amp * shear) * std::sin(2 * pi * (double(y) / bh) * f1 + ph + 1.0);
-        });
+        // Dafin (speed): the wave is separable — the vertical shift depends on the column only and
+        // the horizontal one on the row only — so each sine is taken once per column / row
+        // instead of twice per pixel (same expressions, same values). While the word rests
+        // (amp 0) the remap is the identity whatever the phase, so that grid is kept.
+        std::shared_ptr<const MF> m;
+        if (amp == 0.0) {
+            const std::lock_guard<std::mutex> lock(restMutex_);
+            if (!rest_)
+                rest_ = std::make_shared<const MF>(remapLinear(base_, bw, bh, [](int x, int y, double &sx, double &sy) {
+                    sy = y - 0.0;
+                    sx = x - 0.0;
+                }));
+            m = rest_;
+        } else {
+            std::vector<double> shiftY(static_cast<size_t>(bw)), shiftX(static_cast<size_t>(bh));
+            for (int x = 0; x < bw; ++x)
+                shiftY[size_t(x)] = amp * std::sin(2 * pi * (double(x) / bw) * f0 - ph);
+            for (int y = 0; y < bh; ++y)
+                shiftX[size_t(y)] = (amp * shear) * std::sin(2 * pi * (double(y) / bh) * f1 + ph + 1.0);
+            m = std::make_shared<const MF>(remapLinear(base_, bw, bh, [&](int x, int y, double &sx, double &sy) {
+                sy = y - shiftY[size_t(x)];
+                sx = x - shiftX[size_t(y)];
+            }));
+        }
         double to[3];
         rgb(e, "colorTo", to);
+        // The tint depends on the column only.
+        std::vector<std::array<double, 3>> tint(size_t(std::max(0, bw)));
+        for (int i = 0; i < bw; ++i) {
+            const double u = bw > 1 ? double(i) / (bw - 1) : 0.0;
+            for (int k = 0; k < 3; ++k)
+                tint[size_t(i)][size_t(k)] = a_.color[k] + (to[k] - a_.color[k]) * u;
+        }
         for (int y = std::max(0, by); y < std::min(FH, by + bh); ++y)
             for (int x = std::max(0, bx); x < std::min(FW, bx + bw); ++x) {
-                const double u = bw > 1 ? double(x - bx) / (bw - 1) : 0.0;
-                const double aa = std::round(m.at(x - bx, y - by)) / 255.0 * op;
+                const double aa = std::round(m->at(x - bx, y - by)) / 255.0 * op;
+                const std::array<double, 3> &c = tint[size_t(x - bx)];
                 std::uint8_t *p = f.px(x, y);
                 for (int k = 0; k < 3; ++k)
-                    p[k] = sat8(aa * (a_.color[k] + (to[k] - a_.color[k]) * u));
+                    p[k] = sat8(aa * c[size_t(k)]);
             }
     }
 
 private:
     GoldActor a_;
     M8 base_;
+    mutable std::mutex restMutex_;
+    mutable std::shared_ptr<const MF> rest_;
 };
 
 // ---- 25C Revolve: letters on an arc swing down onto a straight baseline ------------------------
@@ -479,22 +509,43 @@ public:
         const double center = (num(e, "pass", 0) + num(e, "pass", 1) * travel) * AW, wid = AW * num(e, "pass", 2);
         const double boundary = reveal * (AW + num(e, "edge", 0)) - num(e, "edge", 1), soft = num(e, "edge", 2);
         const QJsonArray bands = e.value(QStringLiteral("bands")).toArray(), tints = e.value(QStringLiteral("tints")).toArray();
+        // Dafin (speed): the reveal edge and the prism colour depend on the column only, so both are
+        // worked out once per column (same expressions, same values) instead of per pixel, and the
+        // bands are read out of the JSON once per frame instead of once per pixel.
+        std::vector<double> edge(size_t(m_.w));
+        for (int x = 0; x < m_.w; ++x)
+            edge[size_t(x)] = clamp01((boundary - x) / soft);
         M8 mask(m_.w, m_.h);
         for (int y = 0; y < m_.h; ++y)
             for (int x = 0; x < m_.w; ++x)
-                mask.at(x, y) = std::uint8_t(m_.at(x, y) * clamp01((boundary - x) / soft));
-        const int y = AY + int(roundEven((1 - outc((t - num(e, "rise", 0)) / num(e, "rise", 1))) * num(e, "rise", 2)));
-        blendRgbMap(f, mask, AX, y, [&](int x, float *c) {
+                mask.at(x, y) = std::uint8_t(m_.at(x, y) * edge[size_t(x)]);
+        struct Band
+        {
+            double offset, width, tint[3];
+        };
+        std::vector<Band> bandList;
+        for (int b = 0; b < bands.size() && b < tints.size(); ++b) {
+            const QJsonArray bd = bands.at(b).toArray(), tn = tints.at(b).toArray();
+            bandList.push_back({bd.at(0).toDouble(), bd.at(1).toDouble(), {tn.at(0).toDouble(), tn.at(1).toDouble(), tn.at(2).toDouble()}});
+        }
+        std::vector<std::array<float, 3>> colour(size_t(m_.w));
+        for (int x = 0; x < m_.w; ++x) {
             const double d = (x - center) / wid;
             double v[3] = {a_.color[0], a_.color[1], a_.color[2]};
-            for (int b = 0; b < bands.size() && b < tints.size(); ++b) {
-                const QJsonArray bd = bands.at(b).toArray(), tn = tints.at(b).toArray();
-                const double k = std::exp(-std::pow((d + bd.at(0).toDouble()) / bd.at(1).toDouble(), 2.0));
+            for (const Band &band : bandList) {
+                const double k = std::exp(-std::pow((d + band.offset) / band.width, 2.0));
                 for (int q = 0; q < 3; ++q)
-                    v[q] += k * tn.at(q).toDouble();
+                    v[q] += k * band.tint[q];
             }
             for (int q = 0; q < 3; ++q)
-                c[q] = float(v[q]);
+                colour[size_t(x)][size_t(q)] = float(v[q]);
+        }
+        const int y = AY + int(roundEven((1 - outc((t - num(e, "rise", 0)) / num(e, "rise", 1))) * num(e, "rise", 2)));
+        blendRgbMap(f, mask, AX, y, [&](int x, float *c) {
+            const std::array<float, 3> &col = colour[size_t(x)];
+            c[0] = col[0];
+            c[1] = col[1];
+            c[2] = col[2];
         }, departure);
     }
 
@@ -529,10 +580,27 @@ public:
             const double angle = (even ? num(e, "angle", 0) : num(e, "angle", 1)) * (1 - p);
             const double shift = (even ? num(e, "shift", 0) : num(e, "shift", 1)) * (1 - p);
             const M8 &m = glyphs_[i].m;
-            std::array<double, 6> M = rotationMatrix(m.w / 2.0, m.h / 2.0, angle);
-            M[2] += pad;
-            M[5] += pad;
-            const M8 warped = warpAffine(m, M, m.w + 2 * pad, m.h + 2 * pad, true);
+            const auto turn = [&] {
+                std::array<double, 6> M = rotationMatrix(m.w / 2.0, m.h / 2.0, angle);
+                M[2] += pad;
+                M[5] += pad;
+                return std::make_shared<const M8>(warpAffine(m, M, m.w + 2 * pad, m.h + 2 * pad, true));
+            };
+            // Dafin (speed): a settled glyph (angle 0) turns the same way every frame, and the
+            // bicubic warp is most of this effect's time, so that one is kept per glyph (the
+            // matrix depends on nothing else: the glyph, its pad and the angle).
+            std::shared_ptr<const M8> turned;
+            if (angle == 0.0) {
+                const std::lock_guard<std::mutex> lock(restMutex_);
+                if (rest_.size() != glyphs_.size())
+                    rest_.resize(glyphs_.size());
+                if (!rest_[i])
+                    rest_[i] = turn();
+                turned = rest_[i];
+            } else {
+                turned = turn();
+            }
+            const M8 &warped = *turned;
             double col[3];
             for (int k = 0; k < 3; ++k)
                 col[k] = roundEven((1 - p) * from[k] + p * a_.color[k]);
@@ -550,6 +618,8 @@ private:
     GoldActor a_;
     std::vector<Glyph> glyphs_;
     double bx_ = 0;
+    mutable std::mutex restMutex_;
+    mutable std::vector<std::shared_ptr<const M8>> rest_; // each glyph settled (angle 0)
 };
 
 // ---- 27C Mirror: the word unfolds upward from its reflection -------------------------------------
@@ -1360,12 +1430,24 @@ public:
             const int hh = gl.g.h, ww = gl.g.w;
             const double cx = ww / 2., cy = hh / 2.;
             const double aa = (1 - ssm((t - .17 - gl.j * .075) / 1.36)) + ssm((t - 4.45 - gl.j * .038) / .82);
-            maxInto(f, gl.x0, gl.y0, ww, hh, [&](int x, int y, float *c) {
+            // Dafin (speed): every sine and cosine below depends on the row only or the column
+            // only, so each is taken once per row / column instead of per pixel (same expressions).
+            std::vector<double> rowSin(static_cast<size_t>(std::max(hh, 0))), rowRidge(rowSin.size());
+            std::vector<double> colCos(static_cast<size_t>(std::max(ww, 0))), colSin(colCos.size());
+            for (int y = 0; y < hh; ++y) {
                 const double nrm = (y - cy) / std::max(hh, 1);
-                const double warp = aa * (36 * std::sin(nrm * pi * 2.05 + gl.j * .34) * (0.68 + 0.32 * std::cos((x - cx) / std::max(ww, 1) * pi)));
-                const double mx = (x - cx - warp) / (1 - 0.18 * aa) + cx, my = y - aa * 14 * std::sin((x - cx) / std::max(ww, 1) * pi * 1.3);
+                rowSin[size_t(y)] = std::sin(nrm * pi * 2.05 + gl.j * .34);
+                rowRidge[size_t(y)] = clamp01((std::cos(nrm * pi * 2.05 + gl.j * .34) + 1) * .5);
+            }
+            for (int x = 0; x < ww; ++x) {
+                colCos[size_t(x)] = std::cos((x - cx) / std::max(ww, 1) * pi);
+                colSin[size_t(x)] = std::sin((x - cx) / std::max(ww, 1) * pi * 1.3);
+            }
+            maxInto(f, gl.x0, gl.y0, ww, hh, [&](int x, int y, float *c) {
+                const double warp = aa * (36 * rowSin[size_t(y)] * (0.68 + 0.32 * colCos[size_t(x)]));
+                const double mx = (x - cx - warp) / (1 - 0.18 * aa) + cx, my = y - aa * 14 * colSin[size_t(x)];
                 const double al = std::round(bilinear(gl.g, mx, my)) * fade / 255.;
-                const double ridge = clamp01((std::cos(nrm * pi * 2.05 + gl.j * .34) + 1) * .5);
+                const double ridge = rowRidge[size_t(y)];
                 const double add[3] = {10, 7, 4};
                 for (int k = 0; k < 3; ++k)
                     c[k] = float(std::trunc(al * std::trunc(a_.color[k] + add[k] * ridge * aa)));
@@ -1559,19 +1641,27 @@ public:
         double oy[3];
         rgb(a_.effect, "slabColor", oy);
         const auto box = [](double qx, double qy, double r) { return std::hypot(std::max(qx, 0.0), std::max(qy, 0.0)) + std::min(std::max(qx, qy), 0.0) - r; };
+        // Dafin (speed): while the word rests in ink (finalInk 1, so `active` 0) the field `sg` is
+        // not used — the body is the mask and the highlight is 0 — so it is not worked out; and
+        // the growing box is only measured at the two ends, where it is used. Same values.
+        const bool needField = !(finalInk >= .999) || active != 0.0;
+        const bool needBox = t < .48 || t > 5.26;
         setInto(f, (FW - w) / 2, (FH - h) / 2, w, h, [&](int x, int y, float *c) {
             const size_t q = size_t(y) * size_t(w) + size_t(x);
-            const double slab0 = box(std::fabs(x - cx_) - (rw_ - 23), std::fabs(y - cy_) - (rh_ - 23), 23);
-            const double boxNow = box(std::fabs(x - cx_) - (ghw - 16), std::fabs(y - cy_) - ((gb_[3] - gb_[1]) * .5 + 19 - 16), 16);
-            const double slab = (t < .48 || t > 5.26) ? boxNow : slab0, sdf = sdf_.p[q];
-            double sg = ((1 - toSil) * slab + toSil * (sdf - 19.0)) * (1 - toInk) + sdf * toInk;
-            if (t > 4.43)
-                sg = (1 - rev) * sdf + rev * slab0;
-            if (t > 5.26)
-                sg = boxNow;
+            double sg = 0.0;
+            if (needField) {
+                const double slab0 = box(std::fabs(x - cx_) - (rw_ - 23), std::fabs(y - cy_) - (rh_ - 23), 23);
+                const double boxNow = needBox ? box(std::fabs(x - cx_) - (ghw - 16), std::fabs(y - cy_) - ((gb_[3] - gb_[1]) * .5 + 19 - 16), 16) : 0.0;
+                const double slab = needBox ? boxNow : slab0, sdf = sdf_.p[q];
+                sg = ((1 - toSil) * slab + toSil * (sdf - 19.0)) * (1 - toInk) + sdf * toInk;
+                if (t > 4.43)
+                    sg = (1 - rev) * sdf + rev * slab0;
+                if (t > 5.26)
+                    sg = boxNow;
+            }
             const double body = finalInk >= .999 ? alpha_.p[q] / 255. : clamp01(.5 - sg);
             const double yrel = std::clamp((y - cy_) / std::max(rh_, 1.0), -1.0, 1.0);
-            const double hl = std::exp(-std::pow(sg / 5.0, 2.0)) * active * 26 * clamp01(.48 - .45 * yrel);
+            const double hl = active == 0.0 ? 0.0 : std::exp(-std::pow(sg / 5.0, 2.0)) * active * 26 * clamp01(.48 - .45 * yrel);
             for (int i = 0; i < 3; ++i)
                 c[i] = float(std::clamp(body * (oy[i] * (1 - finalInk) + a_.color[i] * finalInk + hl), 0.0, 255.0) * k);
         });
@@ -1688,13 +1778,20 @@ public:
         if (t > 5.63)
             k *= 1 - ssm((t - 5.63) / .28);
         const double vc[3] = {81., 106., 114.};
-        setInto(f, (FW - w) / 2, (FH - h) / 2, w, h, [&](int x, int y, float *c) {
+        // Dafin (speed): the water line and its reflection depend on the column only, so their
+        // sines are taken once per column instead of per pixel (same expressions).
+        std::vector<double> surfAt(static_cast<size_t>(std::max(w, 0))), reflAt(surfAt.size());
+        for (int x = 0; x < w; ++x) {
             const double ph = 2 * pi * x / (w * .74), cap = 2 * pi * x / 138;
-            const double surf = bottom_ + 28.0 - (inkH + 63.0) * p + amp * (0.82 * std::sin(ph + 2.5 * t) + 0.18 * std::sin(cap - 3.5 * t));
+            surfAt[size_t(x)] = bottom_ + 28.0 - (inkH + 63.0) * p + amp * (0.82 * std::sin(ph + 2.5 * t) + 0.18 * std::sin(cap - 3.5 * t));
+            reflAt[size_t(x)] = (1 - dry) * 7.0 * std::sin(ph * .45 + 1.1 * t);
+        }
+        setInto(f, (FW - w) / 2, (FH - h) / 2, w, h, [&](int x, int y, float *c) {
+            const double surf = surfAt[size_t(x)];
             const double av = m_.at(x, y) / 255.0;
             const double ink = p > .999 ? av : av * clamp01((y - surf + 1.2) / 3.0);
             const double crest = std::exp(-std::pow((y - surf) / 2.5, 2.0));
-            const double refl = (1 - dry) * 7.0 * std::sin(ph * .45 + 1.1 * t);
+            const double refl = reflAt[size_t(x)];
             const double inside = (1 - dry) * 8.0 * clamp01((y - surf) / std::max(inkH, 1.0));
             for (int q = 0; q < 3; ++q) {
                 const double col = wet[q] * (1 - dry) + a_.color[q] * dry;
@@ -1734,6 +1831,12 @@ public:
         const auto pmod = [](double v, double m) { const double r = std::fmod(v, m); return r < 0 ? r + m : r; };
         setInto(f, (FW - w) / 2, (FH - h) / 2, w, h, [&](int x, int y, float *c) {
             const double av = m_.at(x, y) / 255.0;
+            // Dafin (speed): outside the letters every term below is scaled by av = 0, so the
+            // pixel is written as 0 (setInto's sat8 makes the ±0 sum 0 too) without the hatching maths.
+            if (av == 0.0) {
+                c[0] = c[1] = c[2] = 0.0f;
+                return;
+            }
             const double da = std::fabs(pmod((x + .64 * y) + pa * .5, pa) - pa * .5), db = std::fabs(pmod((x - .78 * y) + pb * .5, pb) - pb * .5);
             const double la = clamp01((wa - da + .85) / 1.15) * A, lb = clamp01((wb - db + .85) / 1.15) * B;
             double cov = (1 - (1 - la) * (1 - lb)) * av;
