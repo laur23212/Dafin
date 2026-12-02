@@ -38,9 +38,6 @@ namespace {
 #ifndef GL_UNPACK_ROW_LENGTH
 #define GL_UNPACK_ROW_LENGTH 0x0CF2
 #endif
-#ifndef GL_SAMPLER_BINDING
-#define GL_SAMPLER_BINDING 0x8919
-#endif
 #ifndef GL_PACK_ROW_LENGTH
 #define GL_PACK_ROW_LENGTH 0x0D02
 #endif
@@ -205,34 +202,25 @@ static void neutralizeSamplers(QOpenGLExtraFunctions *gl)
     gl->glActiveTexture(GL_TEXTURE0);
 }
 
-// Hands the units back exactly as the caller had them, on every exit of paintToTarget (cache hit,
-// failed surface, failed blit, success): neutral while Skia and our own blit run, the caller's
-// previous bindings afterwards. GL_SAMPLER_BINDING is queried per active unit (it is not an
-// indexed state, so glGetIntegeri_v would not read it).
+// Units 0..3 are neutral on every exit of paintToTarget (cache hit, failed surface, failed blit,
+// success): while Skia and our own blit run, and afterwards. Neutral is also what the caller had:
+// this is GlRuntime's own context (its own thread, not shared state with Qt Quick's), where
+// nothing but Skia binds sampler objects, and Skia's are cleared before this returns. So the
+// bindings are no longer read back first: glGetIntegerv(GL_SAMPLER_BINDING) four times per Skia
+// paint (every sticker and title, every frame) is a round trip to the driver, and on threaded
+// drivers (NVIDIA's default on Windows) each one waits for the GL thread to catch up.
 class SamplerScope
 {
 public:
     explicit SamplerScope(QOpenGLExtraFunctions *gl) : m_gl(gl), m_active(samplerObjectsAvailable())
     {
-        if (!m_active)
-            return;
-        for (int unit = 0; unit < kSamplerUnits; ++unit) {
-            m_gl->glActiveTexture(GL_TEXTURE0 + unit);
-            GLint bound = 0;
-            m_gl->glGetIntegerv(GL_SAMPLER_BINDING, &bound);
-            m_saved[unit] = GLuint(bound);
-        }
-        neutralizeSamplers(m_gl);
+        if (m_active)
+            neutralizeSamplers(m_gl);
     }
     ~SamplerScope()
     {
-        if (!m_active)
-            return;
-        for (int unit = 0; unit < kSamplerUnits; ++unit) {
-            m_gl->glActiveTexture(GL_TEXTURE0 + unit);
-            m_gl->glBindSampler(GLuint(unit), m_saved[unit]);
-        }
-        m_gl->glActiveTexture(GL_TEXTURE0);
+        if (m_active)
+            neutralizeSamplers(m_gl);
     }
     SamplerScope(const SamplerScope &) = delete;
     SamplerScope &operator=(const SamplerScope &) = delete;
@@ -240,7 +228,6 @@ public:
 private:
     QOpenGLExtraFunctions *m_gl;
     bool m_active;
-    GLuint m_saved[kSamplerUnits] = {};
 };
 
 // Put back the fixed-function state Skia changes and GlRuntime's own passes never re-set. Every

@@ -14,6 +14,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <cstring>
 #include <vector>
 
 namespace drift::scene::gold {
@@ -47,7 +48,79 @@ struct Frame
 {
     std::vector<std::uint8_t> p = std::vector<std::uint8_t>(size_t(FW) * FH * 3, 0);
     std::uint8_t *px(int x, int y) { return &p[(size_t(y) * FW + size_t(x)) * 3]; }
+    const std::uint8_t *px(int x, int y) const { return &p[(size_t(y) * FW + size_t(x)) * 3]; }
 };
+
+// ---- the black-keyed layer ScenePainter makes of a frame ---------------------------------------
+// The box of the lit pixels (any channel above 0), corners inclusive; false when all is black.
+// Same answer as testing every pixel; black runs are skipped eight bytes at a time, since most
+// of a 1920 × 1080 frame is black and this runs on every frame.
+inline bool litBounds(const Frame &f, int &x0, int &y0, int &x1, int &y1)
+{
+    constexpr int rowBytes = FW * 3;
+    static_assert(rowBytes % 8 == 0, "rows are scanned in 8-byte words");
+    x0 = FW;
+    y0 = -1;
+    x1 = -1;
+    y1 = -1;
+    for (int y = 0; y < FH; ++y) {
+        const std::uint8_t *row = f.p.data() + size_t(y) * size_t(rowBytes);
+        int first = -1;
+        for (int i = 0; i < rowBytes && first < 0; i += 8) {
+            std::uint64_t w;
+            std::memcpy(&w, row + i, 8);
+            if (w)
+                for (int j = i; j < i + 8; ++j)
+                    if (row[j]) {
+                        first = j;
+                        break;
+                    }
+        }
+        if (first < 0)
+            continue;
+        int last = first;
+        for (int i = rowBytes - 8; i >= first - first % 8; i -= 8) {
+            std::uint64_t w;
+            std::memcpy(&w, row + i, 8);
+            if (!w)
+                continue;
+            for (int j = i + 7; j >= i; --j)
+                if (row[j]) {
+                    last = j;
+                    break;
+                }
+            break;
+        }
+        if (y0 < 0)
+            y0 = y;
+        y1 = y;
+        x0 = std::min(x0, first / 3);
+        x1 = std::max(x1, last / 3);
+    }
+    return y0 >= 0;
+}
+
+// `n` pixels of a frame row as straight RGBA: alpha = the brightest channel, colour =
+// channel · 255 / alpha in integer maths (black stays 0). The divisions come from a table built
+// once, with the same integer result.
+inline void blackKeyedRow(const std::uint8_t *src, int n, std::uint8_t *dst)
+{
+    static const std::vector<std::uint8_t> quotient = [] {
+        std::vector<std::uint8_t> q(256 * 256, 0);
+        for (int a = 1; a < 256; ++a)
+            for (int v = 0; v < 256; ++v)
+                q[size_t(a) * 256 + size_t(v)] = std::uint8_t(std::min(255, v * 255 / a));
+        return q;
+    }();
+    for (int x = 0; x < n; ++x, src += 3, dst += 4) {
+        const int a = std::max(int(src[0]), std::max(int(src[1]), int(src[2])));
+        const std::uint8_t *q = quotient.data() + size_t(a) * 256;
+        dst[0] = q[src[0]];
+        dst[1] = q[src[1]];
+        dst[2] = q[src[2]];
+        dst[3] = std::uint8_t(a);
+    }
+}
 
 // ---- crops, borders ---------------------------------------------------------------------------
 // numpy m[max(0, ys.min() - before):ys.max() + after, …] of the pixels above `thr`.
@@ -244,11 +317,25 @@ inline double bicubic(const M8 &s, double x, double y)
 {
     const int ix = int(std::floor(x)), iy = int(std::floor(y));
     const double a = x - ix, b = y - iy;
+    // The column weights are the same for all four rows: worked out once, used in the same
+    // order, so the sum is bit for bit what it was.
+    const double wx[4] = {cubicW(-1 - a), cubicW(0 - a), cubicW(1 - a), cubicW(2 - a)};
     double v = 0;
+    if (ix >= 1 && iy >= 1 && ix + 2 < s.w && iy + 2 < s.h) {
+        // All 16 taps inside: read the rows directly (get() would return the same values).
+        for (int j = -1; j <= 2; ++j) {
+            const std::uint8_t *p = &s.p[size_t(iy + j) * size_t(s.w) + size_t(ix - 1)];
+            double row = 0;
+            for (int i = 0; i < 4; ++i)
+                row += wx[i] * p[i];
+            v += cubicW(j - b) * row;
+        }
+        return v;
+    }
     for (int j = -1; j <= 2; ++j) {
         double row = 0;
         for (int i = -1; i <= 2; ++i)
-            row += cubicW(i - a) * s.get(ix + i, iy + j);
+            row += wx[i + 1] * s.get(ix + i, iy + j);
         v += cubicW(j - b) * row;
     }
     return v;
