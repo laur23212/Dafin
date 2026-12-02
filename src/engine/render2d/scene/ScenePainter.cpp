@@ -1713,6 +1713,7 @@ public:
     QHash<QString, std::shared_ptr<const scene::gold::GoldEffect>> gold; // gold1x: one per text actor
     QHash<QString, SkIRect> goldBoxes;     // gold1x: where each effect has ink at rest (frame 65)
     QHash<QString, std::shared_ptr<const scene::draft::DraftEffect>> draft; // draft1x: one per text actor
+    QHash<QString, sk_sp<SkTypeface>> fontFaces; // the scene's fonts, for the editor's caret positions
 
     void build(const QStringList &dirs, QString *error)
     {
@@ -1728,6 +1729,7 @@ public:
             }
             faces.insert(it.key(), tf);
         }
+        fontFaces = faces;
         // Smart Keycaps, phase B (docs/scene-keycaps.md): widths, rows and anchors from the same ink
         // the sprites are placed by, before any text art is made from those anchors.
         if (scene.keycaps) {
@@ -3273,6 +3275,66 @@ QImage scenePreviewMatte(const scene::Scene &scene, QSize size)
         return out;
     }
     return sceneBaseMatte(size, scene.mixColor);
+}
+
+QHash<QString, SceneTextCaret> sceneTextCarets(const SceneRenderer &renderer)
+{
+    QHash<QString, SceneTextCaret> out;
+    const QHash<QString, QRectF> boxes = sceneRestBoxes(renderer);
+    for (const Actor &a : renderer.scene.actors) {
+        if (a.type != QLatin1String("text") || a.hidden || a.text.isEmpty() || !boxes.contains(a.id))
+            continue;
+        SceneTextCaret c;
+        c.box = boxes.value(a.id);
+        const sk_sp<SkTypeface> tf = renderer.fontFaces.value(a.font);
+        if (!tf || a.size <= 0.0) {
+            out.insert(a.id, c);
+            continue;
+        }
+        // One glyph per code point at the drawn size, each advancing by its linear width on PIL's
+        // 26.6 grid plus the letter spacing (or tracking), as the painter lays a line. Kerning and
+        // ligatures move a caret by a fraction of a pixel at most, so they are left out.
+        const SkFont font = pixelFont(tf, a.size);
+        const QString &text = a.text;
+        std::vector<SkGlyphID> glyphs;
+        std::vector<int> starts; // UTF-16 index of each code point
+        for (int i = 0; i < text.size(); ++i) {
+            char32_t cp = text.at(i).unicode();
+            starts.push_back(i);
+            if (text.at(i).isHighSurrogate() && i + 1 < text.size() && text.at(i + 1).isLowSurrogate()) {
+                cp = QChar::surrogateToUcs4(text.at(i), text.at(i + 1));
+                ++i;
+            }
+            glyphs.push_back(tf->unicharToGlyph(SkUnichar(cp)));
+        }
+        const size_t n = glyphs.size();
+        std::vector<SkScalar> widths(n);
+        std::vector<SkRect> inks(n);
+        font.getWidths({glyphs.data(), n}, {widths.data(), n});
+        font.getBounds({glyphs.data(), n}, {inks.data(), n}, nullptr);
+        const double spacing = a.letterSpacing + (a.tracked ? a.tracking : 0.0);
+        std::vector<double> pens(n + 1, 0.0);
+        for (size_t g = 0; g < n; ++g)
+            pens[g + 1] = pens[g] + double(std::llround(double(widths[g]) * 64.0)) / 64.0 + spacing;
+        // Put the run where the drawn ink is: the first inked glyph's left edge on the box's left.
+        double penX = c.box.left();
+        for (size_t g = 0; g < n; ++g) {
+            if (!inks[g].isEmpty()) {
+                penX = c.box.left() - (pens[g] + double(inks[g].left()));
+                break;
+            }
+        }
+        c.bounds.resize(text.size() + 1);
+        for (size_t g = 0; g < n; ++g) {
+            const int at = starts[g];
+            c.bounds[at] = penX + pens[g];
+            if (at + 1 < text.size() && text.at(at).isHighSurrogate())
+                c.bounds[at + 1] = c.bounds[at]; // inside a pair: never a caret stop
+        }
+        c.bounds[text.size()] = penX + pens[n];
+        out.insert(a.id, c);
+    }
+    return out;
 }
 
 } // namespace drift::skia

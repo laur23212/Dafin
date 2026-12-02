@@ -5,6 +5,7 @@
 #include "app/editor/appcontroller/AppControllerInternal.h"
 #include "core/edit/TimelineOps.h"
 #include "core/scene/SceneCatalog.h"
+#include "core/scene/SceneTextSlots.h"
 #include "core/scene/SceneTitle.h"
 #ifdef DRIFT_WITH_SKIA
 #include "engine/render2d/scene/ScenePainter.h"
@@ -241,3 +242,173 @@ bool AppController::resetSceneParams(int trackIndex, int clipIndex)
     finishEdit(tr("Scene title reset"));
     return true;
 }
+
+QVariantList AppController::sceneTextSlots(int trackIndex, int clipIndex) const
+{
+    if (!isValidClipIndex(trackIndex, clipIndex))
+        return {};
+    const drift::Clip &clip = m_project.tracks().at(trackIndex).clips.at(clipIndex);
+    if (clip.type != drift::ClipType::Scene)
+        return {};
+    const std::optional<drift::scene::Scene> sc = drift::scene::loadScene(clip.scene.document, clip.scene.params);
+    if (!sc)
+        return {};
+    QHash<QString, QRectF> boxes;
+    QHash<QString, QVector<double>> bounds;
+#ifdef DRIFT_WITH_SKIA
+    // Where the painter draws each text at rest, from the same cached build the preview uses.
+    const drift::skia::SceneBuild build = drift::skia::sceneRenderer(clip.scene.document, clip.scene.params);
+    if (build.renderer) {
+        boxes = drift::skia::sceneRestBoxes(*build.renderer);
+        const QHash<QString, drift::skia::SceneTextCaret> carets = drift::skia::sceneTextCarets(*build.renderer);
+        for (auto it = carets.begin(); it != carets.end(); ++it)
+            bounds.insert(it.key(), it.value().bounds);
+    }
+#endif
+    QVariantList out;
+    for (const drift::scene::TextSlot &s : drift::scene::textSlots(*sc)) {
+        QVariantMap row{{QStringLiteral("id"), s.id},
+                        {QStringLiteral("kind"), s.kind},
+                        {QStringLiteral("label"), s.label},
+                        {QStringLiteral("value"), s.value},
+                        {QStringLiteral("paramId"), s.paramId},
+                        {QStringLiteral("direct"), s.direct},
+                        {QStringLiteral("sceneWidth"), sc->width},
+                        {QStringLiteral("sceneHeight"), sc->height}};
+        QRectF box = boxes.value(s.actorId);
+        if (box.isEmpty()) // no Skia: the actor's own rect when it has one
+            for (const QString &a : s.drawn)
+                if (const drift::scene::Actor *actor = sc->actor(a); actor && actor->hasBox)
+                    box = drift::scene::currentBox(*actor, drift::scene::Channels{});
+        if (!box.isEmpty()) {
+            row.insert(QStringLiteral("box"), QVariantList{box.x(), box.y(), box.width(), box.height()});
+            // The caret stops: measured when the drawn words are the value, else spread over the box
+            // (a key prints "⌘" for "Cmd"; a text with a number in it shows more than the param).
+            QVector<double> b = s.direct ? bounds.value(s.actorId) : QVector<double>{};
+            if (b.size() != s.value.size() + 1) {
+                const double pad = s.kind == QLatin1String("key") ? qMin(box.width() * 0.2, 12.0) : 0.0;
+                b = drift::scene::evenBounds(box.left() + pad, box.right() - pad, s.value);
+            }
+            QVariantList list;
+            for (const double x : std::as_const(b))
+                list << x;
+            row.insert(QStringLiteral("bounds"), list);
+        }
+        out << row;
+    }
+    return out;
+}
+
+QVariantMap AppController::setSceneTextSlot(int trackIndex, int clipIndex, const QString &slotId, const QString &text)
+{
+    if (!isValidClipIndex(trackIndex, clipIndex)
+        || m_project.tracks().at(trackIndex).clips.at(clipIndex).type != drift::ClipType::Scene)
+        return {{QStringLiteral("ok"), false}, {QStringLiteral("error"), QStringLiteral("not a scene title clip")}};
+    const drift::Clip &current = m_project.tracks().at(trackIndex).clips.at(clipIndex);
+    QString error;
+    const std::optional<drift::scene::TextSlotEdit> edit =
+        drift::scene::applyTextSlot(current.scene.document, current.scene.params, slotId, text, &error);
+    if (!edit)
+        return {{QStringLiteral("ok"), false}, {QStringLiteral("error"), error}};
+    if (edit->doc == current.scene.document && edit->params == current.scene.params)
+        return {{QStringLiteral("ok"), true}};
+    const drift::Project before = m_project;
+    drift::Clip &clip = m_project.tracks()[trackIndex].clips[clipIndex];
+    clip.scene.document = edit->doc;
+    clip.scene.params = edit->params;
+    pushProjectEdit(before, tr("Title text changed"));
+    finishEdit(tr("Title text changed"));
+    return {{QStringLiteral("ok"), true}};
+}
+
+bool AppController::beginSceneTextEdit(int trackIndex, int clipIndex)
+{
+    if (!isValidClipIndex(trackIndex, clipIndex)
+        || m_project.tracks().at(trackIndex).clips.at(clipIndex).type != drift::ClipType::Scene)
+        return false;
+    if (m_sceneTextEdit.active)
+        endSceneTextEdit(true);
+    if (!m_previewDragActive)
+        beginPreviewDrag(tr("Title text changed"));
+    m_sceneTextEdit.active = true;
+    m_sceneTextEdit.track = trackIndex;
+    m_sceneTextEdit.clip = clipIndex;
+    m_sceneTextEdit.clipId = m_project.tracks().at(trackIndex).clips.at(clipIndex).id;
+    return true;
+}
+
+QVariantMap AppController::updateSceneTextEdit(const QString &slotId, const QString &text)
+{
+    const SceneTextEdit &e = m_sceneTextEdit;
+    if (!e.active || !isValidClipIndex(e.track, e.clip)
+        || m_project.tracks().at(e.track).clips.at(e.clip).id != e.clipId)
+        return {{QStringLiteral("ok"), false}, {QStringLiteral("error"), QStringLiteral("not editing")}};
+    drift::Clip &clip = m_project.tracks()[e.track].clips[e.clip];
+    QString error;
+    const std::optional<drift::scene::TextSlotEdit> edit =
+        drift::scene::applyTextSlot(clip.scene.document, clip.scene.params, slotId, text, &error);
+    if (!edit)
+        return {{QStringLiteral("ok"), false}, {QStringLiteral("error"), error}};
+    if (edit->doc != clip.scene.document || edit->params != clip.scene.params) {
+        clip.scene.document = edit->doc;
+        clip.scene.params = edit->params;
+        if (m_previewDragActive)
+            m_previewDragDirty = true;
+        emitPreviewFrame();
+    }
+    return {{QStringLiteral("ok"), true}};
+}
+
+void AppController::endSceneTextEdit(bool commit)
+{
+    if (!m_sceneTextEdit.active)
+        return;
+    m_sceneTextEdit = SceneTextEdit{};
+    if (!m_previewDragActive)
+        return;
+    // Nothing typed, or cancelled: no undo step (commitPreviewDrag skips a clean drag).
+    if (commit)
+        commitPreviewDrag();
+    else
+        cancelPreviewDrag();
+}
+
+QVariantMap AppController::sceneEditTime(int trackIndex, int clipIndex) const
+{
+    if (!isValidClipIndex(trackIndex, clipIndex))
+        return {};
+    const drift::Clip &clip = m_project.tracks().at(trackIndex).clips.at(clipIndex);
+    const std::optional<drift::scene::Scene> sc =
+        clip.type == drift::ClipType::Scene ? drift::scene::loadScene(clip.scene.document, clip.scene.params)
+                                            : std::nullopt;
+    const double start = drift::usToSeconds(clip.timelineStart);
+    const double length = drift::usToSeconds(clip.timelineDuration);
+    if (!sc || length <= 0.0)
+        return {{QStringLiteral("seconds"), start}, {QStringLiteral("from"), start}, {QStringLiteral("to"), start + length}};
+    // The texts stand at rest during the hold; the clip may stretch or squeeze it (timeMap), so the
+    // hold is found on the clip's own time.
+    const bool hasHold = sc->holdEnd > sc->holdStart;
+    const double lo = hasHold ? sc->holdStart : sc->duration * 0.5;
+    const double hi = hasHold ? sc->holdEnd : sc->duration * 0.5;
+    const int steps = 240;
+    double from = -1.0, to = -1.0, best = 0.0, bestDistance = 1e9;
+    for (int i = 0; i < steps; ++i) {
+        const double t = length * (i + 0.5) / steps;
+        const double d = drift::scene::timeMap(*sc, length, t);
+        if (d >= lo && d <= hi) {
+            if (from < 0.0)
+                from = t;
+            to = t;
+        }
+        const double distance = std::abs(d - (lo + hi) * 0.5);
+        if (distance < bestDistance) {
+            bestDistance = distance;
+            best = t;
+        }
+    }
+    const double seconds = from >= 0.0 ? (from + to) * 0.5 : best;
+    return {{QStringLiteral("seconds"), start + seconds},
+            {QStringLiteral("from"), start + (from >= 0.0 ? from : seconds)},
+            {QStringLiteral("to"), start + (to >= 0.0 ? to : seconds)}};
+}
+

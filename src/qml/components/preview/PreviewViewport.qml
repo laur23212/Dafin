@@ -23,6 +23,7 @@ Item {
     readonly property alias toolHost: toolHost
     readonly property alias textEditor: textEditor
     readonly property alias vectorTextEditor: vectorTextEditor
+    readonly property alias sceneTextEditor: sceneTextEditor
 
     readonly property real aspect: {
         void EditorState.tracksRevision
@@ -161,7 +162,7 @@ Item {
         z: 100
         canvas: canvasRect
         // The editor takes the pointer and the compositor draws the text; the grips would sit on it.
-        visible: !textEditor.active
+        visible: !textEditor.active && !sceneTextEditor.active
     }
 
     InlineTextEditor {
@@ -174,5 +175,12 @@ Item {
     VectorTextEditPopup {
         id: vectorTextEditor
         z: 160
+    }
+
+    // Dafin: a Scene Title's words and keys, edited in place on the preview.
+    SceneTextEditor {
+        id: sceneTextEditor
+        z: 150
+        canvas: canvasRect
     }
 }

@@ -76,9 +76,6 @@ Item {
     property bool _ready: false
     property bool _dirty: false
     property bool _starting: false
-    // Dafin: the click that opened the editor, so a second click there makes a double-click.
-    property real _startTapTime: 0
-    property point _startTapPos: Qt.point(0, 0)
 
     // Dafin: the edited clip's box (canvas px quad), drawn dashed while editing, as Filmora does,
     // so it is plain which title is being edited and how far it reaches.
@@ -131,14 +128,8 @@ Item {
         root._ready = true
         root._dirty = true
         root.flush()
-        root._startTapTime = 0
-        if (scenePos !== undefined && scenePos !== null) {
-            const p = root.mapFromItem(null, scenePos.x, scenePos.y)
-            if (!selectAllText)
-                root.moveCaret(root.hitAt(p), false)
-            root._startTapTime = Date.now()
-            root._startTapPos = p
-        }
+        if (scenePos !== undefined && scenePos !== null && !selectAllText)
+            root.moveCaret(root.hitAt(root.mapFromItem(null, scenePos.x, scenePos.y)), false)
         if (root.touchMode)
             Qt.inputMethod.show()
         // Whatever took focus in the same gesture gets it back; focus lost after this is the
@@ -248,13 +239,8 @@ Item {
                 EditorState.selectClip(other.track, other.clip)
             return
         }
-        // Dafin: the click that opened the editor and this one make a double-click.
-        if (count === 1 && root._startTapTime > 0
-                && Date.now() - root._startTapTime <= Qt.styleHints.mouseDoubleClickInterval
-                && Math.hypot(pos.x - root._startTapPos.x, pos.y - root._startTapPos.y)
-                   <= Qt.styleHints.startDragDistance)
-            count = 2
-        root._startTapTime = 0
+        // Dafin: the second click of the double-click that opened the editor only puts the caret
+        // where it landed (no word selection), so editing starts exactly there.
         const hit = root.hitAt(pos)
         if (count >= 3) {
             proxy.selectAll()

@@ -610,6 +610,36 @@ private slots:
         QCOMPARE(width(longName, "seam"), qMin(width(longName, "strapMain"), width(longName, "strapRole")));
     }
 
+    // Dafin: the preview editor's caret stops (sceneTextCarets) sit on the drawn words: one per UTF-16
+    // unit plus the end, never going back, the run starting at the ink's left edge (less the first
+    // glyph's bearing) and ending at its right edge (plus the last glyph's bearing and spacing).
+    void textCaretsFollowTheInk()
+    {
+        for (const char *name : {"T02_two-key-chord", "13_A_Shortcut_Keys", "03b_LT_B_25"}) {
+            const skia::SceneBuild b = skia::sceneRenderer(readJson(scenePath(name)));
+            QVERIFY2(b.renderer, qPrintable(b.error));
+            const QHash<QString, skia::SceneTextCaret> carets = skia::sceneTextCarets(*b.renderer);
+            QVERIFY(!carets.isEmpty());
+            for (auto it = carets.begin(); it != carets.end(); ++it) {
+                const scene::Actor *a = skia::sceneOf(*b.renderer).actor(it.key());
+                QVERIFY(a);
+                const QVector<double> &x = it.value().bounds;
+                const QRectF box = it.value().box;
+                const QString what = QStringLiteral("%1 %2 '%3'").arg(QLatin1String(name), a->id, a->text);
+                QVERIFY2(x.size() == a->text.size() + 1, qPrintable(what));
+                for (int i = 1; i < x.size(); ++i)
+                    QVERIFY2(x.at(i) >= x.at(i - 1), qPrintable(what));
+                if (box.isEmpty())
+                    continue;
+                const double bearing = a->size * 0.35 + std::abs(a->letterSpacing) + 2.0;
+                QVERIFY2(x.first() <= box.left() + 1.0 && x.first() >= box.left() - bearing,
+                         qPrintable(what + QStringLiteral(": starts at %1, ink at %2").arg(x.first()).arg(box.left())));
+                QVERIFY2(std::abs(x.last() - box.right()) <= bearing,
+                         qPrintable(what + QStringLiteral(": ends at %1, ink at %2").arg(x.last()).arg(box.right())));
+            }
+        }
+    }
+
     void nativeMatchesReference_data()
     {
         QTest::addColumn<QString>("scene");

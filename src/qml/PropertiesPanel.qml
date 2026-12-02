@@ -168,6 +168,8 @@ PanelFrame {
         { id: "text", label: qsTr("Text"), icon: Theme.icons.type, group: 0, needs: ["textStyled"], keyframes: true },
         // Dafin: a .mogrt title's own controls (MogrtInspector).
         { id: "template", label: qsTr("Template"), icon: Theme.icons.type, group: 0, needs: ["mogrt"] },
+        // Dafin: a Scene Title's texts and settings (SceneInspector), keyboard shortcut titles included.
+        { id: "scene", label: qsTr("Template"), icon: Theme.icons.type, group: 0, needs: ["scene"] },
         { id: "shape", label: qsTr("Shape"), icon: Theme.icons.shapes, group: 0, needs: ["shape"], keyframes: true },
         { id: "vector", label: qsTr("Motion"), icon: Theme.icons.layers, group: 0, needs: ["vector"], keyframes: true },
         { id: "model3d", label: qsTr("3D Model"), icon: Theme.icons.box, group: 0, needs: ["model3d"], keyframes: true },
@@ -247,7 +249,8 @@ PanelFrame {
             return
         if (root.hasSelection && !root.tabVisible(root.currentTabId))
             // Dafin: a template title opens on its own controls.
-            root.activeTab = root.tabVisible("template") ? Math.max(0, root.tabIndexOf("template")) : 0
+            root.activeTab = root.tabVisible("template") ? Math.max(0, root.tabIndexOf("template"))
+                           : root.tabVisible("scene") ? Math.max(0, root.tabIndexOf("scene")) : 0
     }
 
     // Dafin: selecting a different title — a text clip, a .mogrt template title or a Lottie title —
@@ -262,7 +265,7 @@ PanelFrame {
         root._lastSelectedClipId = id
         if (root.locked || id.length === 0)
             return
-        for (const tabId of ["splitScreen", "template", "text", "vector", "video"]) {
+        for (const tabId of ["splitScreen", "template", "scene", "text", "vector", "video"]) {
             if (root.tabVisible(tabId)) {
                 root.activeTab = root.tabIndexOf(tabId)
                 return
@@ -655,6 +658,12 @@ PanelFrame {
                     active: root.currentTabId === "template"
                     visible: active
                     sourceComponent: Component { MogrtInspector { width: tabColumn.width } }
+                }
+
+                Loader {
+                    active: root.currentTabId === "scene"
+                    visible: active
+                    sourceComponent: Component { SceneInspector { width: tabColumn.width } }
                 }
 
                 Loader {

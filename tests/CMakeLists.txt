@@ -400,6 +400,13 @@ endif()
 add_test(NAME AlphaComposite COMMAND tst_alphacomposite)
 drift_copy_transitions(tst_alphacomposite)
 
+# Dafin: the editable texts of Scene Titles (fields per scene, key tokens, caret index); no Skia.
+qt_add_executable(tst_scenetextslots tst_scenetextslots.cpp)
+target_include_directories(tst_scenetextslots PRIVATE ../src)
+target_link_libraries(tst_scenetextslots PRIVATE Qt6::Test driftcore)
+target_compile_definitions(tst_scenetextslots PRIVATE DAFIN_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
+add_test(NAME SceneTextSlots COMMAND tst_scenetextslots)
+
 if(DRIFT_WITH_SKIA)
     qt_add_executable(tst_skia tst_skia.cpp)
     target_include_directories(tst_skia PRIVATE ../src)
