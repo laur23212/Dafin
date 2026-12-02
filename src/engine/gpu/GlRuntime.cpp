@@ -4150,6 +4150,18 @@ GlTarget runPipeline(GlRuntime &rt, QOpenGLExtraFunctions *gl, const QString &ca
 
             gl->glActiveTexture(GL_TEXTURE0 + texUnit);
             gl->glBindTexture(GL_TEXTURE_2D, tex);
+            if (in.type == drift::GpuEffectPassInput::Type::Buffer && tex) {
+                // Sampling contract for intermediate buffers: bilinear, clamped, every time. The
+                // buffers are pooled targets that keep whatever filter their last user left (Qt
+                // creates them NEAREST, the compositor's layer write sets LINEAR), so without this
+                // the first render of an effect and a re-scrub could sample the same buffer
+                // differently (particle_wind "flow", pass 1 input 0). Source and package textures
+                // keep their own handling.
+                gl->glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+                gl->glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+                gl->glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+                gl->glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+            }
             if (texUnit == 0)
                 program->setUniformValue("u_currentTexture", 0);
             else
