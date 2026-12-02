@@ -484,8 +484,15 @@ void DownloadManager::fetchPreview(const AssetItem &item)
     if (url.scheme() == QLatin1String("qrc")) {
         const QString dest = sessionRoot() + QStringLiteral("/previews/") + util::safeFileName(key) + QStringLiteral(".json");
         QDir().mkpath(QFileInfo(dest).absolutePath());
+        // Already copied this session (the card was scrolled away and came back): reuse it.
+        const QString source = QLatin1Char(':') + url.path();
+        if (QFileInfo(dest).size() > 0 && QFileInfo(dest).size() == QFileInfo(source).size()) {
+            m_previews.insert(key, dest);
+            emit previewReady(key, dest);
+            return;
+        }
         QFile::remove(dest);
-        if (QFile::copy(QLatin1Char(':') + url.path(), dest)) {
+        if (QFile::copy(source, dest)) {
             QFile::setPermissions(dest, QFile::ReadOwner | QFile::WriteOwner);
             m_previews.insert(key, dest);
             emit previewReady(key, dest);

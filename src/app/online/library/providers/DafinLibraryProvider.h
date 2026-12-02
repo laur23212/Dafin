@@ -15,7 +15,8 @@ namespace dafin::assets {
 //
 // Index format (asset-library/index.json):
 //   { "version": 1, "items": [ { "id", "kind": "sticker"|"title", "title", "tags", "file",
-//     "license", "licenseUrl", "author", "authorUrl", "page", "editableText": bool } ] }
+//     "license", "licenseUrl", "author", "authorUrl", "page", "editableText": bool,
+//     "category" (optional; else taken from the id) } ] }
 // "file" is relative to the index URL.
 class DafinLibraryProvider : public AssetProvider
 {
@@ -31,13 +32,20 @@ public:
     // Index → items (relative files resolved against `base`). Public for tests.
     static QList<AssetItem> parseIndex(const QJsonDocument &doc, const QUrl &base);
     static SearchPage filter(const QList<AssetItem> &all, const SearchRequest &request);
+    // "classics", "arrows", "circles", "marks", "pointers", "underlines", "emphasis", "interface",
+    // "social" or "weather"; an index entry may set its own "category".
+    static QString categoryForId(const QString &id);
+    // SearchRequest::category "bundled" or "bundled/<category>": answered from the bundled index
+    // alone, with no network.
+    static bool isBundledRequest(const SearchRequest &request);
 
 private:
     void ensureIndex(std::function<void()> then);
     void loadBundled();
 
     QUrl m_remoteIndex;
-    QList<AssetItem> m_items;
+    QList<AssetItem> m_items;   // the bundled copy, replaced by the published index once fetched
+    QList<AssetItem> m_bundled; // always the copy inside the app
     QDateTime m_loadedAt;
     QList<std::function<void()>> m_waiting;
 };

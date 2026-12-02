@@ -5,6 +5,9 @@ import Drift
 // switch at the top. Online shows OnlineAssetBrowser for `onlineKinds`; the choice is remembered
 // per tab. `builtin` is the tab's original component, untouched.
 //
+// Dafin: Stickers also passes `originals` (Dafin's own bundled stickers) and opens on it:
+// Dafin | Emoji | Online. Nothing online is asked for until the Online section is opened.
+//
 // Dafin: files dragged onto the tab from the computer join the user's own library for it —
 // Lottie files go to My Lotties (Stickers), audio to My sounds (Audio), .mogrt templates (or a
 // .zip with one and its preview) to Titles — and the view jumps to them. The assets panel's own
@@ -17,6 +20,9 @@ Item {
     property var onlineKinds: []
     property string builtinLabel: qsTr("Built-in")
     property Component builtin
+    // Dafin: an optional first section, the stickers that come with Dafin, shown before everything else.
+    property Component originals
+    property string originalsLabel: qsTr("Dafin")
     property bool allowLinks: true
     // Dafin: Titles lists its built-in Text styles first and opens on them.
     property bool builtinFirst: false
@@ -38,12 +44,25 @@ Item {
     signal added()
     signal builtinLoaded(var item)
     // Dafin: the built-in side while it is shown (Titles' TextAssetsTab, say), else null.
-    readonly property Item builtinItem: !root.online ? content.item : null
+    readonly property Item builtinItem: root.mode === "builtin" ? content.item : null
 
-    property bool online: LayoutMemory.layoutString("assets/" + tabId + "/mode", builtinFirst ? "builtin" : "online") === "online"
+    // "originals" | "builtin" | "online". With an originals section the choice is kept under its own key,
+    // so a tab that used to open on Online now opens on the Dafin stickers once.
+    readonly property bool hasOriginals: !!root.originals
+    readonly property string modeKey: "assets/" + tabId + (hasOriginals ? "/section" : "/mode")
+    property string mode: {
+        const fallback = root.hasOriginals ? "originals" : (builtinFirst ? "builtin" : "online")
+        const saved = LayoutMemory.layoutString(root.modeKey, fallback)
+        return (saved === "originals" && !root.hasOriginals) ? fallback : saved
+    }
+    readonly property bool online: root.mode === "online"
+    // `on` false goes to the built-in side (Emoji, Text styles…), not the originals.
     function setOnline(on) {
-        root.online = on
-        LayoutMemory.setLayoutString("assets/" + root.tabId + "/mode", on ? "online" : "builtin")
+        root.setMode(on ? "online" : "builtin")
+    }
+    function setMode(next) {
+        root.mode = next
+        LayoutMemory.setLayoutString(root.modeKey, next)
     }
 
     Row {
@@ -54,12 +73,15 @@ Item {
         spacing: 2
 
         Repeater {
-            model: root.builtinFirst
-                   ? [{ online: false, label: root.builtinLabel }, { online: true, label: qsTr("Online") }]
-                   : [{ online: true, label: qsTr("Online") }, { online: false, label: root.builtinLabel }]
+            model: root.hasOriginals
+                   ? [{ mode: "originals", label: root.originalsLabel }, { mode: "builtin", label: root.builtinLabel },
+                      { mode: "online", label: qsTr("Online") }]
+                   : root.builtinFirst
+                     ? [{ mode: "builtin", label: root.builtinLabel }, { mode: "online", label: qsTr("Online") }]
+                     : [{ mode: "online", label: qsTr("Online") }, { mode: "builtin", label: root.builtinLabel }]
             delegate: Rectangle {
                 required property var modelData
-                readonly property bool selected: root.online === modelData.online
+                readonly property bool selected: root.mode === modelData.mode
                 width: segLabel.implicitWidth + Theme.spacingLg * 2
                 height: switcher.height
                 radius: Theme.radiusSm
@@ -75,7 +97,7 @@ Item {
                     font.weight: parent.selected ? Font.DemiBold : Font.Normal
                 }
                 HoverHandler { id: segHover; cursorShape: Qt.PointingHandCursor }
-                TapHandler { onTapped: root.setOnline(parent.modelData.online) }
+                TapHandler { onTapped: root.setMode(parent.modelData.mode) }
                 Accessible.role: Accessible.RadioButton
                 Accessible.name: modelData.label
                 Accessible.checked: selected
@@ -91,9 +113,10 @@ Item {
         anchors.right: parent.right
         anchors.bottom: dropHint.visible ? dropHint.top : parent.bottom
         anchors.bottomMargin: dropHint.visible ? Theme.spacingXs : 0
-        sourceComponent: root.online ? onlineComponent : root.builtin
+        sourceComponent: root.mode === "online" ? onlineComponent
+                       : root.mode === "originals" ? root.originals : root.builtin
         onLoaded: {
-            if (!root.online)
+            if (root.mode === "builtin")
                 root.builtinLoaded(item)
         }
     }

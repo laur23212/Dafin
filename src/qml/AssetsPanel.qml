@@ -1302,12 +1302,34 @@ PanelFrame {
                 height: parent.height - assetsHeader.height
                 clip: true
                 opacity: root.tabOpacity
-                // Stickers: online animated stickers (Lottie) or the built-in set.
+                // Stickers: Dafin's own animated stickers first (they come with the app, nothing
+                // is fetched), then the emoji packs, then the online sources (fetched only when
+                // that section is opened).
                 sourceComponent: Component {
                     OnlineSwitchTab {
                         tabId: "stickers"
                         onlineKinds: ["sticker"]
+                        builtinLabel: qsTr("Emoji")
                         onAdded: root.addCompleted()
+                        originals: Component {
+                            OnlineAssetBrowser {
+                                kinds: ["sticker"]
+                                onlyBundled: "dafin"
+                                chips: [
+                                    { id: "classics", name: qsTr("Classics") },
+                                    { id: "arrows", name: qsTr("Arrows") },
+                                    { id: "circles", name: qsTr("Circles") },
+                                    { id: "marks", name: qsTr("X marks & checks") },
+                                    { id: "pointers", name: qsTr("Pointers") },
+                                    { id: "underlines", name: qsTr("Underlines") },
+                                    { id: "emphasis", name: qsTr("Emphasis") },
+                                    { id: "interface", name: qsTr("Interface") },
+                                    { id: "social", name: qsTr("Social") },
+                                    { id: "weather", name: qsTr("Weather") }
+                                ]
+                                onAdded: root.addCompleted()
+                            }
+                        }
                         builtin: Component {
                             StickersTab {
                                 emojiPickerOpen: emojiPicker.opened

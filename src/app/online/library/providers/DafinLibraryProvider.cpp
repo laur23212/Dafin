@@ -1,6 +1,7 @@
 #include "app/online/library/providers/DafinLibraryProvider.h"
 
 #include <QFile>
+#include <QHash>
 #include <QJsonArray>
 #include <QJsonObject>
 #include <QNetworkAccessManager>
@@ -38,6 +39,33 @@ ProviderInfo DafinLibraryProvider::info() const
     return i;
 }
 
+// The ChatGPT batches are named chatgpt-<group>-<name>; the first stickers have no group.
+QString DafinLibraryProvider::categoryForId(const QString &id)
+{
+    static const QHash<QString, QString> groups = {
+        {QStringLiteral("arrow"), QStringLiteral("arrows")},
+        {QStringLiteral("circle"), QStringLiteral("circles")},
+        {QStringLiteral("x"), QStringLiteral("marks")},
+        {QStringLiteral("pointer"), QStringLiteral("pointers")},
+        {QStringLiteral("underline"), QStringLiteral("underlines")},
+        {QStringLiteral("emphasis"), QStringLiteral("emphasis")},
+        {QStringLiteral("interface"), QStringLiteral("interface")},
+        {QStringLiteral("social"), QStringLiteral("social")},
+        {QStringLiteral("weather"), QStringLiteral("weather")},
+    };
+    if (id.startsWith(QLatin1String("chatgpt-"))) {
+        const QString group = id.section(QLatin1Char('-'), 1, 1);
+        if (groups.contains(group))
+            return groups.value(group);
+    }
+    return QStringLiteral("classics");
+}
+
+bool DafinLibraryProvider::isBundledRequest(const SearchRequest &request)
+{
+    return request.category == QLatin1String("bundled") || request.category.startsWith(QLatin1String("bundled/"));
+}
+
 QList<AssetItem> DafinLibraryProvider::parseIndex(const QJsonDocument &doc, const QUrl &base)
 {
     QList<AssetItem> out;
@@ -69,6 +97,8 @@ QList<AssetItem> DafinLibraryProvider::parseIndex(const QJsonDocument &doc, cons
         a.durationSeconds = o.value(QStringLiteral("duration")).toDouble();
         a.extra.insert(QStringLiteral("tags"), o.value(QStringLiteral("tags")).toString());
         a.extra.insert(QStringLiteral("editableText"), o.value(QStringLiteral("editableText")).toBool());
+        a.extra.insert(QStringLiteral("category"),
+                       o.value(QStringLiteral("category")).toString(categoryForId(a.id)));
         out.append(a);
     }
     return out;
@@ -77,9 +107,14 @@ QList<AssetItem> DafinLibraryProvider::parseIndex(const QJsonDocument &doc, cons
 SearchPage DafinLibraryProvider::filter(const QList<AssetItem> &all, const SearchRequest &request)
 {
     const QStringList words = request.query.toLower().split(QLatin1Char(' '), Qt::SkipEmptyParts);
+    // "bundled/<category>" (the Dafin section of Stickers) narrows to one group; any other
+    // category string is not ours and is ignored, as before.
+    const QString category = isBundledRequest(request) ? request.category.section(QLatin1Char('/'), 1, 1) : QString();
     QList<AssetItem> matching;
     for (const AssetItem &a : all) {
         if (a.kind != request.kind)
+            continue;
+        if (!category.isEmpty() && a.extra.value(QStringLiteral("category")).toString() != category)
             continue;
         const QString hay = (a.title + QLatin1Char(' ') + a.extra.value(QStringLiteral("tags")).toString()
                              + QLatin1Char(' ') + a.author).toLower();
@@ -100,9 +135,13 @@ SearchPage DafinLibraryProvider::filter(const QList<AssetItem> &all, const Searc
 
 void DafinLibraryProvider::loadBundled()
 {
-    QFile f(QStringLiteral(":/asset-library/index.json"));
-    if (f.open(QIODevice::ReadOnly))
-        m_items = parseIndex(QJsonDocument::fromJson(f.readAll()), bundledIndex());
+    if (m_bundled.isEmpty()) {
+        QFile f(QStringLiteral(":/asset-library/index.json"));
+        if (f.open(QIODevice::ReadOnly))
+            m_bundled = parseIndex(QJsonDocument::fromJson(f.readAll()), bundledIndex());
+    }
+    if (m_items.isEmpty())
+        m_items = m_bundled;
 }
 
 void DafinLibraryProvider::ensureIndex(std::function<void()> then)
@@ -114,8 +153,7 @@ void DafinLibraryProvider::ensureIndex(std::function<void()> then)
     m_waiting.append(std::move(then));
     if (m_waiting.size() > 1)
         return; // a fetch is already running
-    if (m_items.isEmpty())
-        loadBundled(); // offline-first: the bundled copy answers even if the fetch fails
+    loadBundled(); // offline-first: the bundled copy answers even if the fetch fails
 
     QNetworkReply *reply = context()->network()->get(makeRequest(m_remoteIndex));
     QObject::connect(reply, &QNetworkReply::finished, reply, [this, reply]() {
@@ -136,6 +174,14 @@ RequestHandle DafinLibraryProvider::search(const SearchRequest &request, SearchC
 {
     RequestHandle handle;
     const auto cancelled = handle.flag();
+    // Dafin section of Stickers: the copy inside the app only. No fetch of the published index
+    // when the tab opens (that is the Online section's job), and every file is a resource, so
+    // previews need no network either.
+    if (isBundledRequest(request)) {
+        loadBundled();
+        callback(filter(m_bundled, request), ProviderError::none());
+        return handle;
+    }
     ensureIndex([this, request, callback, cancelled]() {
         if (*cancelled)
             return;
