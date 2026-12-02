@@ -331,6 +331,8 @@ signals:
 private:
     // Whether a clipsAtPlayhead box covers a canvas point (pose, rotation, parent and camera aware).
     bool boxContainsCanvasPoint(const QVariantMap &box, double canvasX, double canvasY) const;
+    // Dafin: whether a canvas point is on one of a Scene Title clip's texts or keys (sceneTextSlots).
+    bool sceneTextHit(const QVariantMap &box, int track, int clip, double canvasX, double canvasY) const;
     // The scene camera at the playhead in canvas pixels (renderScale 1, which is the space the
     // overlay measures in). `active` reports whether a camera clip covers the playhead at all;
     // when it does not, the camera comes back at rest and every caller keeps its old path.

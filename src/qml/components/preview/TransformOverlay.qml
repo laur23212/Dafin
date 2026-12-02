@@ -24,6 +24,26 @@ Item {
     signal textEditRequested(int track, int clip, point scenePos, bool selectAll)
     // Dafin: a click on a selected Lottie clip; the preview offers its text slot, if it has one.
     signal vectorTextEditRequested(int track, int clip)
+    // Dafin: a Scene Title's words or keys, edited on the preview (SceneTextEditor).
+    signal sceneTextEditRequested(int track, int clip, point scenePos)
+
+    // Dafin: the last tap on a box, so a double-click still counts when the first click selected the
+    // clip and its box was rebuilt in between (a new TapHandler starts counting from one).
+    property string _lastTapKey: ""
+    property real _lastTapTime: 0
+    property point _lastTapPos: Qt.point(0, 0)
+    function isDoubleTap(track, clip, scenePos, tapCount) {
+        const key = track + ":" + clip
+        const now = Date.now()
+        const again = key === _lastTapKey && now - _lastTapTime <= Qt.styleHints.mouseDoubleClickInterval
+                      && Math.hypot(scenePos.x - _lastTapPos.x, scenePos.y - _lastTapPos.y)
+                         <= Qt.styleHints.startDragDistance * 2
+        // A double-click ends the pair: the next click starts counting afresh.
+        _lastTapKey = (tapCount >= 2 || again) ? "" : key
+        _lastTapTime = now
+        _lastTapPos = scenePos
+        return tapCount >= 2 || again
+    }
 
     // In 3D mode the scene camera, as a gizmo box at its eye (see previewCameraBox).
     property var cameraBox: null
@@ -675,15 +695,23 @@ Item {
                                 return
                             }
                         }
+                        const doubleTap = root.isDoubleTap(handle.box.track, handle.box.clip,
+                                                           eventPoint.scenePosition, tapCount)
                         EditorState.selectClip(handle.box.track, handle.box.clip)
                         handle.forceActiveFocus()
-                        const editGesture = tapCount === 2 || (tapCount === 1 && boxTap.pressedSelected)
+                        // Dafin: a double-click edits at once, selected or not, with the caret where
+                        // it landed; a click on the title that is already selected does the same.
+                        const editGesture = doubleTap || (tapCount === 1 && boxTap.pressedSelected)
                         if (editGesture && handle.isText && !root.mode3d)
                             root.textEditRequested(handle.box.track, handle.box.clip,
-                                                   eventPoint.scenePosition, tapCount === 2)
+                                                   eventPoint.scenePosition, false)
                         // Dafin: a Lottie title's words (its text slot) are edited the same way.
                         else if (editGesture && handle.box.kind === "vector" && !root.mode3d)
                             root.vectorTextEditRequested(handle.box.track, handle.box.clip)
+                        // Dafin: a Scene Title's words and keys (keyboard shortcut titles included).
+                        else if (editGesture && handle.box.kind === "scene" && !root.mode3d)
+                            root.sceneTextEditRequested(handle.box.track, handle.box.clip,
+                                                        eventPoint.scenePosition)
                     }
                 }
 

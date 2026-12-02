@@ -1121,6 +1121,22 @@ public:
     Q_INVOKABLE QVariantList sceneParams(int trackIndex, int clipIndex) const;
     Q_INVOKABLE QVariantMap setSceneParam(int trackIndex, int clipIndex, const QString &paramId, const QVariant &value);
     Q_INVOKABLE bool resetSceneParams(int trackIndex, int clipIndex);
+    // Dafin: every editable text of a Scene Title (core/scene/SceneTextSlots): its words, fixed words
+    // such as "WINDOWS", each key of a keyboard shortcut. Rows: id, kind (param | literal | key), label,
+    // value, paramId, direct, and where it is drawn in the scene's design px (box [x, y, w, h], caret
+    // bounds), with sceneWidth / sceneHeight to map them onto the clip's box.
+    Q_INVOKABLE QVariantList sceneTextSlots(int trackIndex, int clipIndex) const;
+    // One field written as one undo step (fixed words become a param of the clip's copy of the scene).
+    Q_INVOKABLE QVariantMap setSceneTextSlot(int trackIndex, int clipIndex, const QString &slotId, const QString &text);
+    // Editing on the preview: begin, one update per keystroke (redraws, no undo step), end once —
+    // committed as one undo step, or cancelled back to what the clip had. An update the scene refuses
+    // (a key the dictionary does not know) answers ok = false with the reason and changes nothing.
+    Q_INVOKABLE bool beginSceneTextEdit(int trackIndex, int clipIndex);
+    Q_INVOKABLE QVariantMap updateSceneTextEdit(const QString &slotId, const QString &text);
+    Q_INVOKABLE void endSceneTextEdit(bool commit);
+    // Where the playhead has to be for the scene's texts to stand still (its hold): seconds, and the
+    // timeline range of the hold (from, to).
+    Q_INVOKABLE QVariantMap sceneEditTime(int trackIndex, int clipIndex) const;
     Q_INVOKABLE bool uninstallTextTemplate(const QString &templateId);
     Q_INVOKABLE void copyPlainTextToClipboard(const QString &text) const;
     Q_INVOKABLE bool renameUserTextPreset(const QString &presetId, const QString &label);
@@ -2656,6 +2672,15 @@ protected:
         int preferredFor = -1;
     };
     InlineTextEdit m_inlineEdit;
+    // Dafin: a Scene Title's text being edited on the preview (beginSceneTextEdit).
+    struct SceneTextEdit
+    {
+        bool active = false;
+        int track = -1;
+        int clip = -1;
+        QString clipId;
+    };
+    SceneTextEdit m_sceneTextEdit;
     drift::Clip *inlineEditClip();
     const drift::Clip *inlineEditClip() const;
     // The clip's laid-out block, and block-local render px -> canvas project px.

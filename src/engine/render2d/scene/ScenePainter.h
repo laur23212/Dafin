@@ -80,4 +80,14 @@ QVector<int> spacedPenPixels(const QString &fontPath, double size, const QString
 // Rest boxes of every drawn actor in design px, for comparisons and the inspector.
 QHash<QString, QRectF> sceneRestBoxes(const SceneRenderer &renderer);
 
+// Dafin: where the editor's caret goes in each drawn text actor, design px: its rest box and the x of
+// every caret position 0…text.size() (the left edge of each UTF-16 unit, then the end; both halves of
+// a surrogate pair share one x). Empty bounds when the font cannot be measured.
+struct SceneTextCaret
+{
+    QRectF box;
+    QVector<double> bounds;
+};
+QHash<QString, SceneTextCaret> sceneTextCarets(const SceneRenderer &renderer);
+
 } // namespace drift::skia

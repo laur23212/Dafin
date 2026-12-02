@@ -810,6 +810,8 @@ add_library(driftcore STATIC
     src/core/scene/SceneKeycaps.cpp
     src/core/scene/SceneCatalog.h
     src/core/scene/SceneCatalog.cpp
+    src/core/scene/SceneTextSlots.h
+    src/core/scene/SceneTextSlots.cpp
     src/core/base/ConfinedPath.h
     src/core/base/ConfinedPath.cpp
     src/core/base/ZipArchive.h
@@ -2301,6 +2303,7 @@ qt_add_qml_module(drift
         src/qml/components/preview/PreviewToolHost.qml
         src/qml/components/preview/InlineTextEditor.qml
         src/qml/components/preview/VectorTextEditPopup.qml
+        src/qml/components/preview/SceneTextEditor.qml
         src/qml/components/preview/PreviewOsd.qml
         src/qml/components/preview/PreviewOptionsMenu.qml
         src/qml/components/preview/PreviewTransportBar.qml
@@ -2367,6 +2370,7 @@ qt_add_qml_module(drift
         src/qml/components/properties/Transform3dInspector.qml
         src/qml/components/properties/PdfInspector.qml
         src/qml/components/properties/MogrtInspector.qml
+        src/qml/components/properties/SceneInspector.qml
         src/qml/components/properties/SplitScreenInspector.qml
         src/qml/components/properties/MasksInspector.qml
         src/qml/components/properties/VideoInspector.qml

@@ -1404,6 +1404,37 @@ QVariantMap PreviewController::clipAtCanvasPoint(double canvasX, double canvasY,
     return {};
 }
 
+bool PreviewController::sceneTextHit(const QVariantMap &box, int track, int clip, double canvasX, double canvasY) const
+{
+    // The scene's canvas is fitted into the clip's box by height and centred (makeScenePainter).
+    const QPointF local = mapToClipSpace(box, canvasX, canvasY);
+    const double x = box.value(QStringLiteral("x")).toDouble();
+    const double y = box.value(QStringLiteral("y")).toDouble();
+    const double w = box.value(QStringLiteral("width")).toDouble();
+    const double h = box.value(QStringLiteral("height")).toDouble();
+    const double radians = qDegreesToRadians(box.value(QStringLiteral("rotation")).toDouble());
+    const double dx = local.x() - (x + w / 2.0);
+    const double dy = local.y() - (y + h / 2.0);
+    const QPointF p(x + w / 2.0 + dx * std::cos(-radians) - dy * std::sin(-radians),
+                    y + h / 2.0 + dx * std::sin(-radians) + dy * std::cos(-radians));
+    const double slack = qMax(4.0, m_app.m_project.height() / 270.0);
+    for (const QVariant &item : m_app.sceneTextSlots(track, clip)) {
+        const QVariantMap slot = item.toMap();
+        const QVariantList r = slot.value(QStringLiteral("box")).toList();
+        const double sh = slot.value(QStringLiteral("sceneHeight")).toDouble();
+        const double sw = slot.value(QStringLiteral("sceneWidth")).toDouble();
+        if (r.size() != 4 || sh <= 0.0)
+            continue;
+        const double s = h / sh;
+        const double ox = x + (w - sw * s) / 2.0;
+        const QRectF onCanvas(ox + r.at(0).toDouble() * s, y + r.at(1).toDouble() * s, r.at(2).toDouble() * s,
+                              r.at(3).toDouble() * s);
+        if (onCanvas.adjusted(-slack, -slack, slack, slack).contains(p))
+            return true;
+    }
+    return false;
+}
+
 QVariantMap PreviewController::visibleClipAtCanvasPoint(double canvasX, double canvasY, int viewport) const
 {
     // A few canvas px of slack, so thin strokes and the gaps inside letters still count.
@@ -1425,6 +1456,15 @@ QVariantMap PreviewController::visibleClipAtCanvasPoint(double canvasX, double c
         // Under a camera or a parent the drawn picture is not where the flat render puts it.
         if (box.value(QStringLiteral("cameraActive")).toBool()
             || box.value(QStringLiteral("parentActive")).toBool())
+            return box;
+        // Dafin: a text title owns its whole box, gaps between letters and words included: aiming at
+        // the ink of a letter to start editing took several clicks.
+        const drift::Clip &clip = tracks.at(t).clips.at(c);
+        if (clip.type == drift::ClipType::Text)
+            return box;
+        // A Scene Title owns the boxes of its texts and keys (the rest of its full-frame layer stays
+        // see-through, so what is under it is still one click away).
+        if (clip.type == drift::ClipType::Scene && sceneTextHit(box, t, c, canvasX, canvasY))
             return box;
         const double coverage = FrameCompositor::clipCoverageAt(m_app.m_project, tracks.at(t).clips.at(c),
                                                                 m_app.m_playheadUs, QPointF(canvasX, canvasY),

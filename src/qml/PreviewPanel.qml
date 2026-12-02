@@ -286,6 +286,8 @@ PanelFrame {
             onTextEditRequested: (track, clip, scenePos, selectAll) =>
                                      panelViewport.textEditor.start(track, clip, selectAll, scenePos)
             onVectorTextEditRequested: (track, clip) => panelViewport.vectorTextEditor.start(track, clip)
+            onSceneTextEditRequested: (track, clip, scenePos) =>
+                                          panelViewport.sceneTextEditor.start(track, clip, scenePos)
         }
     }
 
