@@ -244,11 +244,12 @@ private slots:
     {
         QTemporaryDir dir;
         put(dir, QStringLiteral("backup/old/clip.mp4"), bytesOf('a', 300));
-        const QString near = put(dir, QStringLiteral("shoot/day1/clip.mp4"), bytesOf('a', 300));
+        // Not "near": windows.h defines that word as an empty macro.
+        const QString nearerCopy = put(dir, QStringLiteral("shoot/day1/clip.mp4"), bytesOf('a', 300));
         MediaRelinker finder(dir.filePath(QStringLiteral("p.wfp")));
         const RelinkOutcome r = finder.find(QStringLiteral("D:/Shoot/Day1/clip.mp4"), QString(), MediaNeed{});
         QCOMPARE(r.how, RelinkHow::ByNameIdenticalCopies);
-        QCOMPARE(r.path, near);
+        QCOMPARE(r.path, nearerCopy);
         QVERIFY(r.verifiedBy.contains(QStringLiteral("hash")));
     }
 
