@@ -280,12 +280,13 @@ void UpdateAssetTest::installScriptsReportTheirResult()
 
     for (const bool relaunch : {false, true}) {
         args.relaunch = relaunch;
-        const QString linux = drift::linuxInstallScript(args);
-        QVERIFY(linux.startsWith(QStringLiteral("#!/bin/sh\nrunning='/c/install-running'\necho $$ > \"$running\"\n")));
-        QVERIFY(linux.contains(QStringLiteral("trap 'rm -f \"$running\"' EXIT")));
-        QVERIFY(linux.contains(QStringLiteral("echo failed:copy > '/c/install-result'")));
-        QVERIFY(linux.contains(QStringLiteral("echo ok > '/c/install-result'")));
-        QCOMPARE(linux.contains(QStringLiteral("echo rolledback")), relaunch);
+        // Not "linux": GNU C++ predefines that macro as 1.
+        const QString linuxText = drift::linuxInstallScript(args);
+        QVERIFY(linuxText.startsWith(QStringLiteral("#!/bin/sh\nrunning='/c/install-running'\necho $$ > \"$running\"\n")));
+        QVERIFY(linuxText.contains(QStringLiteral("trap 'rm -f \"$running\"' EXIT")));
+        QVERIFY(linuxText.contains(QStringLiteral("echo failed:copy > '/c/install-result'")));
+        QVERIFY(linuxText.contains(QStringLiteral("echo ok > '/c/install-result'")));
+        QCOMPARE(linuxText.contains(QStringLiteral("echo rolledback")), relaunch);
 
         const QString windows = drift::windowsInstallScript(args);
         QVERIFY(windows.contains(QStringLiteral("[System.IO.File]::WriteAllText($running, [string]$PID)")));
