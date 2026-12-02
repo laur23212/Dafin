@@ -84,6 +84,43 @@ bool isOpenableProject(const QString &path)
 
 } // namespace
 
+namespace {
+// The controller whose references guard the session downloads folder. Several can exist (tests,
+// a reopened copy); the newest one answers, and only its own destruction removes the check.
+ProjectFileController *g_keepCheckOwner = nullptr;
+
+void installSessionKeepCheck(ProjectFileController *owner, ProjectFileController *leaving = nullptr)
+{
+    namespace session = dafin::assets::session;
+    if (!owner) {
+        if (leaving && g_keepCheckOwner == leaving) {
+            g_keepCheckOwner = nullptr;
+            session::setKeepCheck({});
+        }
+        return;
+    }
+    g_keepCheckOwner = owner;
+    QPointer<ProjectFileController> guard(owner);
+    session::setKeepCheck([guard](const QStringList &candidates) {
+        session::KeepDecision out;
+        if (!guard) {
+            out.reason = QStringLiteral("the project is already closed");
+            return out;
+        }
+        const drift::refs::KeepDecision decided =
+            drift::refs::decideKeep(candidates, guard->allMediaReferences());
+        out.complete = decided.complete;
+        out.reason = decided.reason;
+        out.keep = decided.keep;
+        out.why = decided.why;
+        return out;
+    });
+    // Folders left by earlier runs were skipped by the startup sweep while no check existed.
+    if (!QStandardPaths::isTestModeEnabled())
+        QTimer::singleShot(0, owner, [] { session::sweepStale(); });
+}
+} // namespace
+
 ProjectFileController::ProjectFileController(AppController *app, QObject *parent)
     : QObject(parent)
     , m_app(app)
@@ -140,10 +177,14 @@ ProjectFileController::ProjectFileController(AppController *app, QObject *parent
                 deleteRecoveryFile();
         }
     });
+
+    // Dafin: the downloads folder is only cleaned of files no project still uses (SessionFiles).
+    installSessionKeepCheck(this);
 }
 
 ProjectFileController::~ProjectFileController()
 {
+    installSessionKeepCheck(nullptr, this);
     // A Filmora import still reading: stop it and wait, so its queued hand-back never lands on a
     // deleted object.
     if (m_importCancel)
@@ -2340,6 +2381,92 @@ void ProjectFileController::setCurrentProjectPath(const QString &path)
     if (!m_isolatedSession)
         QSettings().setValue(QStringLiteral("lastSessionPath"), path);
     emit currentProjectPathChanged();
+}
+
+drift::refs::Collection ProjectFileController::liveMediaReferences() const
+{
+    using namespace drift::refs;
+    Collection all = collectProject(m_app->m_project, Place::Current);
+    const drift::HistoryCapture capture = drift::captureHistory(m_app->m_undoStack);
+    if (capture.steps.size() < m_app->m_undoStack.count())
+        all.markIncomplete(QStringLiteral("an undo step holds no project snapshot"));
+    int step = 0;
+    for (const drift::HistoryCapture::Step &s : capture.steps) {
+        const QString label = QStringLiteral("step %1").arg(++step);
+        if (s.before)
+            all.merge(collectProject(s.before->project(), Place::History, label));
+        if (s.after)
+            all.merge(collectProject(s.after->project(), Place::History, label));
+    }
+    // The worker writing a save still reads the media the captured copy names, which may differ
+    // from the live project by now.
+    if (m_saveInFlight || !m_queuedSaves.isEmpty() || m_saveWrite.isRunning())
+        all.markIncomplete(QStringLiteral("a project save is still being written"));
+    return all;
+}
+
+drift::refs::Collection ProjectFileController::allMediaReferences() const
+{
+    using namespace drift::refs;
+    Collection all = liveMediaReferences();
+    if (drift::instances::otherInstanceRunning())
+        all.markIncomplete(QStringLiteral("another Dafin is running"));
+
+    const auto readBundle = [&all](const QString &path, Place place) {
+        QString error;
+        const auto info = drift::bundle::readManifest(path, &error);
+        if (!info) {
+            all.markIncomplete(QStringLiteral("cannot read %1 (%2)").arg(QDir::toNativeSeparators(path), error));
+            return;
+        }
+        QList<ManifestEntry> media;
+        for (const drift::bundle::MediaEntry &entry : info->media) {
+            const bool derived = entry.role == drift::bundle::MediaRole::Matte
+                                 || entry.role == drift::bundle::MediaRole::FaceTrack
+                                 || entry.role == drift::bundle::MediaRole::Depth
+                                 || entry.role == drift::bundle::MediaRole::Stabilized;
+            media.append({entry.originalPath, entry.resourceOf, derived,
+                          entry.role == drift::bundle::MediaRole::Model3d});
+        }
+        all.merge(collectManifest(media, place, path));
+        all.merge(collectDocument(info->document, place, path));
+    };
+
+    QStringList projects;
+    for (const QVariant &entry : recentProjects())
+        projects.append(entry.toMap().value(QStringLiteral("path")).toString());
+    projects.append(m_currentProjectPath);
+    projects.removeAll(QString());
+    projects.removeDuplicates();
+    for (const QString &path : std::as_const(projects)) {
+        // A recent that cannot be found may be on a drive that is not plugged in: it still counts,
+        // so nothing is decided without it (as sweepExtractionDirs does).
+        readBundle(path, Place::SavedProject);
+        for (const QString &backup : dafin::project::backupsOf(path))
+            readBundle(backup, Place::Backup);
+    }
+
+    const QString recovery = recoveryFilePath();
+    if (QFileInfo::exists(recovery)) {
+        QString error;
+        const QByteArray json = readRecoveryJson(recovery, &error);
+        if (json.isEmpty())
+            all.markIncomplete(QStringLiteral("cannot read the recovery file (%1)").arg(error));
+        else
+            all.merge(collectDocument(json, Place::Recovery, recovery));
+    }
+
+    // Agent history snapshots (McpController) are project documents an agent can restore.
+    const QDir snapshots(AppController::historySnapshotDir());
+    for (const QFileInfo &file : snapshots.entryInfoList({QStringLiteral("*.json")}, QDir::Files)) {
+        QFile in(file.absoluteFilePath());
+        if (!in.open(QIODevice::ReadOnly)) {
+            all.markIncomplete(QStringLiteral("cannot read %1").arg(file.absoluteFilePath()));
+            continue;
+        }
+        all.merge(collectDocument(in.readAll(), Place::History, file.absoluteFilePath()));
+    }
+    return all;
 }
 
 QString ProjectFileController::recoveryFilePath()

@@ -2,6 +2,7 @@
 
 #include "core/edit/commands/ProjectCommands.h"
 #include "core/interchange/CancelToken.h"
+#include "core/project/MediaReferences.h"
 #include "core/project/Project.h"
 #include "engine/project/ProjectBundle.h"
 
@@ -99,6 +100,14 @@ public:
     bool recoveryAvailable() const { return m_recoveryAvailable; }
     QVariantMap recoveryInfo() const { return m_recoveryInfo; }
     QVariantList recentProjects() const;
+    // Dafin: every media path the open project uses — its open timeline, other workspaces,
+    // nested sequences and undo/redo history — tagged by place. Incomplete while a save is still
+    // being written. Reads nothing from disk.
+    drift::refs::Collection liveMediaReferences() const;
+    // The above plus every saved copy: recent projects, their backups, the recovery file and the
+    // agent history snapshots. Anything unreadable (or another Dafin running) makes it
+    // incomplete, and the session cleanup then deletes nothing.
+    drift::refs::Collection allMediaReferences() const;
     ProjectScanner *scanner() const { return m_scanner; }
     QObject *scannerObject() const;
 

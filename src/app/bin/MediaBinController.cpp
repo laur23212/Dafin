@@ -4,6 +4,7 @@
 #include "app/editor/AppControllerDetail.h"
 #include "app/bin/AssetLibrary.h"
 #include "app/editor/ProjectFileController.h"
+#include "core/project/MediaReferences.h"
 #include "engine/platform/AndroidUri.h"
 #include "engine/encode/MediaEditor.h"
 #include "engine/decode/probe/MediaProbe.h"
@@ -16,6 +17,7 @@
 #include <QSet>
 #include <QtConcurrent>
 
+#include <algorithm>
 #include <cmath>
 #include <memory>
 #include <utility>
@@ -1141,6 +1143,62 @@ int MediaBinController::relinkMissingFromFolder(const QUrl &folder)
     m_siblingRelink = remap;
     relinkSiblings();
     return int(remap.size());
+}
+
+QVariantList MediaBinController::missingMediaList() const
+{
+    using namespace drift::refs;
+    const Collection refs = collectProject(m_app->m_project, Place::Current);
+    QVariantList needed;
+    QVariantList regenerable;
+    QSet<QString> seen;
+    for (const Reference &reference : refs.references) {
+        if (reference.kind == Kind::Cache)
+            continue;
+        const QString key = normalizedPath(reference.path);
+        if (key.isEmpty() || seen.contains(key))
+            continue;
+        seen.insert(key);
+        if (QFileInfo::exists(key))
+            continue;
+        QString assetId;
+        for (const QString &id : m_app->m_project.assetOrder()) {
+            const drift::MediaAsset *asset = m_app->m_project.asset(id);
+            if (asset && asset->path == reference.path) {
+                assetId = id;
+                break;
+            }
+        }
+        const bool derived = reference.kind == Kind::Derived;
+        const QVariantMap entry{
+            {QStringLiteral("path"), reference.path},
+            {QStringLiteral("name"), QFileInfo(key).fileName()},
+            {QStringLiteral("kind"), kindName(reference.kind)},
+            {QStringLiteral("regenerable"), derived},
+            {QStringLiteral("place"), placeName(reference.place)},
+            {QStringLiteral("where"), reference.where},
+            {QStringLiteral("assetId"), assetId},
+        };
+        (derived ? regenerable : needed).append(entry);
+    }
+    return needed + regenerable;
+}
+
+bool MediaBinController::relinkMissingFile(const QString &oldPath, const QUrl &newFile)
+{
+    const QString newPath = newFile.isLocalFile() ? newFile.toLocalFile() : newFile.toString();
+    if (!m_app->m_assetLibrary || oldPath.isEmpty() || newPath.isEmpty() || !QFileInfo(newPath).isFile()
+        || QFileInfo::exists(oldPath))
+        return false;
+    // Only a path the project really uses: a relink never changes anything else.
+    const drift::refs::Collection refs = drift::refs::collectProject(m_app->m_project);
+    const bool used = std::any_of(refs.references.cbegin(), refs.references.cend(),
+                                  [&](const drift::refs::Reference &r) { return r.path == oldPath; });
+    if (!used)
+        return false;
+    m_siblingRelink = {{oldPath, QFileInfo(newPath).absoluteFilePath()}};
+    relinkSiblings();
+    return true;
 }
 
 int MediaBinController::rebindClipsToAsset(const QString &assetId, const drift::MediaAsset &asset,
