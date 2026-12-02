@@ -179,17 +179,24 @@ QVariantMap AppController::addSceneTitleClip(const QString &sceneId, double atSe
     clip.srcIn = 0;
     clip.srcOut = duration;
     track.clips.append(clip);
-    const int newIndex = int(track.clips.size()) - 1;
     pushProjectEdit(before, tr("Scene title added"));
     finishEdit(tr("Scene title added"));
-    selectClip(target, newIndex);
+    // Normalisation can insert rows above the target: find the clip again by its id.
+    int placedTrack = -1;
+    int placedIndex = -1;
+    const QVariantList where = locateClip(clip.id);
+    if (where.size() == 2) {
+        placedTrack = where.at(0).toInt();
+        placedIndex = where.at(1).toInt();
+    }
+    selectClip(placedTrack, placedIndex);
 #ifdef DRIFT_WITH_SKIA
     const drift::skia::SceneBuild build = drift::skia::sceneRenderer(clip.scene.document);
     if (!build.renderer)
         setLastMessage(tr("“%1” cannot be drawn: %2").arg(sc->label, build.error), QStringLiteral("error"));
 #endif
     return {{QStringLiteral("ok"), true}, {QStringLiteral("id"), clip.id},
-            {QStringLiteral("track"), target}, {QStringLiteral("index"), newIndex}};
+            {QStringLiteral("track"), placedTrack}, {QStringLiteral("index"), placedIndex}};
 }
 
 QVariantList AppController::sceneParams(int trackIndex, int clipIndex) const

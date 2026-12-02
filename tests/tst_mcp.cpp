@@ -264,6 +264,7 @@ private slots:
     void modelCatalogKeepsCurrent();
     void assistantModelListNeedsConsent();
     void aiFillPlacesExactlyAndKeepsVersions();
+    void vectorEditsFollowTheClipWhenARowIsInserted();
     void aiFillAssistantHasEveryTool();
     void aiFillNeedsSetupAndAKnownClip();
     void getWaveformImageReportsWords();
@@ -4057,6 +4058,75 @@ int totalClips(AppController &s)
     for (const QVariant &t : s.tracks())
         n += t.toMap().value(QStringLiteral("clips")).toList().size();
     return n;
+}
+
+// A mixed timeline whose next edit makes normalisation insert a row in front of the generated
+// clip's row. Two SVG clips sit on the row directly above it, each carrying an effect that has not
+// been hoisted onto an adjustment lane yet (what an older project file, an importer or a batch
+// with undo suspended hands the editor). The first pushProjectEdit hoists both onto ONE new lane
+// of two adjustment clips, inserted between the SVG row and the generated row, so every index from
+// the generated row down moves by one and a stale (track, clip) lands on a real but wrong clip
+// (an adjustment) instead of reading out of bounds.
+struct MixedTimeline
+{
+    QString generatedId;     // the second AI Fill clip on its row (clip index 1)
+    int generatedTrack = -1; // its row before the first edit
+    QString svgFirstId;
+    QString svgSecondId;
+};
+
+void buildMixedTimeline(AppController &state, const QString &doc, MixedTimeline *out)
+{
+    drift::mcp::McpDispatcher dispatcher(&state);
+    const QJsonObject svg = dispatcher.applyOne(
+        QStringLiteral("add_svg"),
+        {{QStringLiteral("svg"), QStringLiteral("<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"160\" height=\"90\">"
+                                                "<rect width=\"160\" height=\"90\" fill=\"#3366cc\"/></svg>")},
+         {QStringLiteral("at"), 0.0}});
+    QVERIFY2(svg.value(QStringLiteral("ok")).toBool(), qPrintable(QJsonDocument(svg).toJson(QJsonDocument::Compact)));
+    out->svgFirstId = svg.value(QStringLiteral("id")).toString();
+
+    // Two AI Fill clips on one row: the second is at clip index 1.
+    QVariantMap region{{QStringLiteral("start"), 0.0}, {QStringLiteral("end"), 1.0}, {QStringLiteral("track"), -1},
+                       {QStringLiteral("prompt"), QStringLiteral("first")}, {QStringLiteral("requestId"), QStringLiteral("m1")},
+                       {QStringLiteral("title"), QStringLiteral("One")}};
+    const QVariantMap first = state.commitAiFill(region, doc);
+    QVERIFY2(first.value(QStringLiteral("ok")).toBool(), qPrintable(first.value(QStringLiteral("error")).toString()));
+    region.insert(QStringLiteral("start"), 2.0);
+    region.insert(QStringLiteral("end"), 4.5);
+    region.insert(QStringLiteral("track"), first.value(QStringLiteral("track")));
+    region.insert(QStringLiteral("requestId"), QStringLiteral("m2"));
+    region.insert(QStringLiteral("title"), QStringLiteral("Two"));
+    const QVariantMap second = state.commitAiFill(region, doc);
+    QVERIFY2(second.value(QStringLiteral("ok")).toBool(), qPrintable(second.value(QStringLiteral("error")).toString()));
+    out->generatedId = second.value(QStringLiteral("id")).toString();
+    QCOMPARE(second.value(QStringLiteral("track")).toInt(), first.value(QStringLiteral("track")).toInt());
+    QCOMPARE(second.value(QStringLiteral("index")).toInt(), 1);
+
+    // Second SVG on the first SVG's row, clear of it in time.
+    drift::Project *project = state.project();
+    const QVariantList svgLoc = state.locateClip(out->svgFirstId);
+    QVERIFY(svgLoc.size() == 2);
+    QVERIFY2(svgLoc.at(0).toInt() != second.value(QStringLiteral("track")).toInt(), "the SVG must not share the generated row");
+    drift::Clip svgSecond = project->tracks().at(svgLoc.at(0).toInt()).clips.at(svgLoc.at(1).toInt());
+    svgSecond.id = QStringLiteral("mixed-svg-second");
+    svgSecond.timelineStart += svgSecond.timelineDuration + drift::secondsToUs(1.0);
+    project->tracks()[svgLoc.at(0).toInt()].clips.append(svgSecond);
+    out->svgSecondId = svgSecond.id;
+
+    // Put the SVG row directly in front of the generated row in list order.
+    QList<drift::Track> &tracks = project->tracks();
+    drift::Track svgRow = tracks.takeAt(svgLoc.at(0).toInt());
+    const int generatedRow = state.locateClip(out->generatedId).at(0).toInt();
+    tracks.insert(generatedRow, svgRow);
+    out->generatedTrack = generatedRow + 1;
+    QCOMPARE(state.locateClip(out->generatedId).at(0).toInt(), out->generatedTrack);
+
+    // The effects stay on the clips, un-hoisted: the next pushProjectEdit moves them.
+    drift::Effect effect;
+    effect.catalogId = QStringLiteral("adjust.contrast");
+    tracks[generatedRow].clips[0].effects.append(effect);
+    tracks[generatedRow].clips[1].effects.append(effect);
 }
 
 } // namespace
@@ -9293,6 +9363,106 @@ void McpTest::aiFillPlacesExactlyAndKeepsVersions()
         QStringLiteral("add_lottie"), {{QStringLiteral("json"), docA}, {QStringLiteral("at"), 8.0}});
     QVERIFY(plain.value(QStringLiteral("ok")).toBool());
     QVERIFY(!state.aiFillVersions(plain.value(QStringLiteral("id")).toString()).value(QStringLiteral("ok")).toBool());
+}
+
+// Normalisation can insert a row between the moment an edit picks its target (track, clip) and the
+// moment it reports it. commitAiFill / setVectorSource / addVectorClip used to keep the indices
+// from before the edit: a new AI Fill version read tracks().at(i).clips.at(j) out of range or
+// answered with another clip, setVectorSource held a Clip & across the edit. They now keep the id
+// and look the clip up again.
+void McpTest::vectorEditsFollowTheClipWhenARowIsInserted()
+{
+    AssetLibrary library;
+    AppController state(&library);
+    if (!state.vectorSupportAvailable())
+        QSKIP("built without Skia");
+    const QString docA = lottieFixture();
+    QVERIFY(!docA.isEmpty());
+    QString docB = docA;
+    docB.replace(QStringLiteral("\"nm\": \"Slide\""), QStringLiteral("\"nm\": \"Slide B\""));
+    QVERIFY(docB != docA);
+
+    // 1. A new version of an AI Fill clip, with a row inserted by the edit itself.
+    MixedTimeline mixed;
+    buildMixedTimeline(state, docA, &mixed);
+    if (QTest::currentTestFailed())
+        return;
+    QVariantMap region{{QStringLiteral("clipId"), mixed.generatedId}, {QStringLiteral("requestId"), QStringLiteral("m3")},
+                       {QStringLiteral("prompt"), QStringLiteral("again")}, {QStringLiteral("title"), QStringLiteral("Two")}};
+    const QVariantMap out = state.commitAiFill(region, docB);
+    QVERIFY2(out.value(QStringLiteral("ok")).toBool(), qPrintable(out.value(QStringLiteral("error")).toString()));
+    const QVariantList loc = state.locateClip(mixed.generatedId);
+    QCOMPARE(loc.size(), 2);
+    // Precondition of the whole test: the edit really did move the clip's row.
+    QVERIFY2(loc.at(0).toInt() != mixed.generatedTrack, "normalisation was expected to insert a row before the clip");
+    QCOMPARE(out.value(QStringLiteral("id")).toString(), mixed.generatedId);
+    QCOMPARE(out.value(QStringLiteral("track")).toInt(), loc.at(0).toInt());
+    QCOMPARE(out.value(QStringLiteral("index")).toInt(), loc.at(1).toInt());
+    QCOMPARE(out.value(QStringLiteral("version")).toInt(), 2);
+    QCOMPARE(out.value(QStringLiteral("versions")).toInt(), 2);
+    QVERIFY(state.vectorSourceText(loc.at(0).toInt(), loc.at(1).toInt()).contains(QStringLiteral("Slide B")));
+
+    // Undo takes the version back, redo returns it, and the clip is found each time.
+    state.undo();
+    QCOMPARE(state.aiFillVersions(mixed.generatedId).value(QStringLiteral("versions")).toList().size(), 1);
+    state.redo();
+    const QVariantMap redone = state.aiFillVersions(mixed.generatedId);
+    QVERIFY(redone.value(QStringLiteral("ok")).toBool());
+    QCOMPARE(redone.value(QStringLiteral("versions")).toList().size(), 2);
+    QCOMPARE(redone.value(QStringLiteral("track")).toInt(), loc.at(0).toInt());
+    QCOMPARE(redone.value(QStringLiteral("index")).toInt(), loc.at(1).toInt());
+
+    // Save and reopen: the same clip, with both versions, on the row the editor reported.
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString jsonPath = dir.filePath(QStringLiteral("mixed.json"));
+    state.projectFile()->saveProjectJson(QUrl::fromLocalFile(jsonPath));
+    QVERIFY(QFileInfo::exists(jsonPath));
+    AssetLibrary reopenedLibrary;
+    AppController reopened(&reopenedLibrary);
+    reopened.projectFile()->loadProjectJson(QUrl::fromLocalFile(jsonPath));
+    QTRY_VERIFY(!reopened.projectFile()->projectLoadPending());
+    const QVariantMap again = reopened.aiFillVersions(mixed.generatedId);
+    QVERIFY(again.value(QStringLiteral("ok")).toBool());
+    QCOMPARE(again.value(QStringLiteral("versions")).toList().size(), 2);
+    QCOMPARE(again.value(QStringLiteral("track")).toInt(), loc.at(0).toInt());
+    QCOMPARE(again.value(QStringLiteral("index")).toInt(), loc.at(1).toInt());
+
+    // 2. setVectorSource on the same layout: the reply names the clip it changed, which is still
+    // there afterwards (the Clip & it used to read from was held across the edit).
+    AssetLibrary libraryTwo;
+    AppController second(&libraryTwo);
+    MixedTimeline mixedTwo;
+    buildMixedTimeline(second, docA, &mixedTwo);
+    if (QTest::currentTestFailed())
+        return;
+    const QVariantMap replaced = second.setVectorSource(mixedTwo.generatedTrack, 1, docB);
+    QVERIFY2(replaced.value(QStringLiteral("ok"), true).toBool(), qPrintable(replaced.value(QStringLiteral("error")).toString()));
+    QCOMPARE(replaced.value(QStringLiteral("id")).toString(), mixedTwo.generatedId);
+    const QVariantList replacedAt = second.locateClip(mixedTwo.generatedId);
+    QCOMPARE(replacedAt.size(), 2);
+    QVERIFY(second.vectorSourceText(replacedAt.at(0).toInt(), replacedAt.at(1).toInt()).contains(QStringLiteral("Slide B")));
+    second.undo();
+    const QVariantList undoneAt = second.locateClip(mixedTwo.generatedId);
+    QCOMPARE(undoneAt.size(), 2);
+    QVERIFY(!second.vectorSourceText(undoneAt.at(0).toInt(), undoneAt.at(1).toInt()).contains(QStringLiteral("Slide B")));
+
+    // 3. addVectorClip onto the generated row: the reported track/index are where the clip is now.
+    AssetLibrary libraryThree;
+    AppController third(&libraryThree);
+    MixedTimeline mixedThree;
+    buildMixedTimeline(third, docA, &mixedThree);
+    if (QTest::currentTestFailed())
+        return;
+    const QVariantMap added = third.addVectorClip(
+        QStringLiteral("<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"20\" height=\"20\"><rect width=\"20\" height=\"20\"/></svg>"),
+        mixedThree.generatedTrack, 20.0);
+    QVERIFY2(added.value(QStringLiteral("ok"), true).toBool(), qPrintable(added.value(QStringLiteral("error")).toString()));
+    const QVariantList addedAt = third.locateClip(added.value(QStringLiteral("id")).toString());
+    QCOMPARE(addedAt.size(), 2);
+    QVERIFY2(addedAt.at(0).toInt() != mixedThree.generatedTrack, "normalisation was expected to insert a row before the clip");
+    QCOMPARE(added.value(QStringLiteral("track")).toInt(), addedAt.at(0).toInt());
+    QCOMPARE(added.value(QStringLiteral("index")).toInt(), addedAt.at(1).toInt());
 }
 
 // The AI Fill conversation can do whatever the chat can (the request may reach beyond the marked
