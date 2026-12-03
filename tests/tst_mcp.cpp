@@ -42,6 +42,7 @@
 
 #include "app/mcp/tools/McpCatalog.h"
 #include "app/mcp/tools/McpDispatcher.h"
+#include "app/mcp/tools/McpSkill.h"
 #include "app/mcp/protocol/McpJson.h"
 #include "app/mcp/protocol/McpProtocol.h"
 #include "app/mcp/protocol/McpSession.h"
@@ -82,6 +83,7 @@ class McpTest : public QObject
     Q_OBJECT
 
 private slots:
+    void skillOpsReadTheKnowledgeFolder();
     void catalogListsToolboxes();
     void sceneToolboxExposesSchemas();
     void sceneOpsRequireAnalysisFirst();
@@ -9690,6 +9692,77 @@ void McpTest::assistantModelListNeedsConsent()
     QVERIFY(!assistant.modelsLoading());
     QVERIFY(!assistant.modelOptions().isEmpty());
     QCOMPARE(assistant.modelOptions()[0].toMap().value("value").toString(), assistant.model());
+}
+
+void McpTest::skillOpsReadTheKnowledgeFolder()
+{
+    // Catalog: both ops exist, are read-only and live in the project toolbox.
+    for (const char *op : {"skill_list", "skill_read"}) {
+        QCOMPARE(drift::mcp::toolboxForOp(QLatin1String(op)), QStringLiteral("project"));
+        QVERIFY(drift::mcp::isReadOnlyOp(QLatin1String(op)));
+    }
+
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    auto write = [&](const QString &rel, const QByteArray &data) {
+        const QString path = dir.filePath(rel);
+        QVERIFY(QDir().mkpath(QFileInfo(path).absolutePath()));
+        QFile f(path);
+        QVERIFY(f.open(QIODevice::WriteOnly));
+        f.write(data);
+    };
+    write(QStringLiteral("SKILL.md"), "# My skill\n");
+    write(QStringLiteral("styles/tutorial.json"), "{\"name\":\"tutorial\"}");
+    write(QStringLiteral("notes.txt"), "not listed");
+    write(QStringLiteral("big.md"), QByteArray(30000, 'a'));
+
+    // A folder with a SKILL.md is the root; the listing has .md/.json files only, sorted.
+    QCOMPARE(drift::mcp::skillRootFor(dir.path()), dir.path());
+    const QJsonObject list = drift::mcp::skillList(dir.path());
+    QVERIFY(list.value(QStringLiteral("ok")).toBool());
+    QCOMPARE(list.value(QStringLiteral("source")).toString(), QStringLiteral("user-folder"));
+    QStringList paths;
+    for (const QJsonValue &v : list.value(QStringLiteral("files")).toArray())
+        paths << v.toObject().value(QStringLiteral("path")).toString();
+    QCOMPARE(paths, (QStringList{QStringLiteral("SKILL.md"), QStringLiteral("big.md"), QStringLiteral("styles/tutorial.json")}));
+
+    // No path reads SKILL.md.
+    const QJsonObject entry = drift::mcp::skillRead(dir.path(), {});
+    QVERIFY(entry.value(QStringLiteral("ok")).toBool());
+    QCOMPARE(entry.value(QStringLiteral("text")).toString(), QStringLiteral("# My skill\n"));
+    QVERIFY(!entry.value(QStringLiteral("truncated")).toBool());
+
+    // A long file comes in pages that add up to the file.
+    QJsonObject args{{QStringLiteral("path"), QStringLiteral("big.md")}};
+    QString joined;
+    int guard = 0;
+    for (;;) {
+        const QJsonObject page = drift::mcp::skillRead(dir.path(), args);
+        QVERIFY(page.value(QStringLiteral("ok")).toBool());
+        joined += page.value(QStringLiteral("text")).toString();
+        if (!page.value(QStringLiteral("truncated")).toBool())
+            break;
+        args.insert(QStringLiteral("offset"), page.value(QStringLiteral("next_offset")).toInt());
+        QVERIFY(++guard < 10);
+    }
+    QCOMPARE(joined.size(), 30000);
+
+    // Paths that leave the skill, or are not .md/.json, are refused; a missing file is not_found.
+    for (const char *bad : {"../etc/passwd.md", "/abs/SKILL.md", "C:/x.md", "a\\b.md", "notes.txt", "..", ""}) {
+        if (QLatin1String(bad).isEmpty())
+            continue; // empty means SKILL.md
+        const QJsonObject r = drift::mcp::skillRead(dir.path(), {{QStringLiteral("path"), QLatin1String(bad)}});
+        QVERIFY2(!r.value(QStringLiteral("ok")).toBool(), bad);
+        QCOMPARE(r.value(QStringLiteral("error")).toString(), QStringLiteral("bad_args"));
+    }
+    QCOMPARE(drift::mcp::skillRead(dir.path(), {{QStringLiteral("path"), QStringLiteral("nope.md")}})
+                 .value(QStringLiteral("error")).toString(), QStringLiteral("not_found"));
+
+    // A folder without SKILL.md, or none at all, falls back to the built-in skill.
+    QTemporaryDir empty;
+    QVERIFY(empty.isValid());
+    QCOMPARE(drift::mcp::skillRootFor(empty.path()), QStringLiteral(":/assistant-skill"));
+    QCOMPARE(drift::mcp::skillRootFor(QString()), QStringLiteral(":/assistant-skill"));
 }
 
 QTEST_MAIN(McpTest)

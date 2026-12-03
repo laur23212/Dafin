@@ -2243,4 +2243,18 @@
                         {QStringLiteral("item"), objectSchema({{QStringLiteral("source"), stringProp(QStringLiteral("Source id"))},
                                                                {QStringLiteral("id"), stringProp(QStringLiteral("Item id"))}},
                                                               {QStringLiteral("source"), QStringLiteral("id")})}}),
-          false, false, true }
+          false, false, true },
+        { "skill_list", "project", "List the editing knowledge (Taste Engine, Creator Style)",
+          "The text files of the editing skill AI Assist uses: the user's own knowledge folder when it holds a "
+          "SKILL.md, otherwise the skill built into Dafin. Returns {source: built-in|user-folder, entry: SKILL.md, "
+          "files:[{path, bytes}]}. Read-only. Start with skill_read (no path) for the entry file, then read the "
+          "files it points to.",
+          objectSchema({}), true, false, true },
+        { "skill_read", "project", "Read one editing-knowledge file",
+          "Reads a .md or .json file of the editing skill (Taste Engine, Creator Style, style presets). path is "
+          "relative to the skill root and defaults to SKILL.md. Long files come in 12000-character pages: pass "
+          "offset (next_offset from the previous page) for the rest. Returns {source, path, offset, total, text, "
+          "truncated, next_offset?}. Follow it where it applies; Dafin's own tool results win over it.",
+          objectSchema({{QStringLiteral("path"), stringProp(QStringLiteral("Relative .md/.json path from skill_list; default SKILL.md"))},
+                        {QStringLiteral("offset"), propWithDefault(integerProp(QStringLiteral("Character offset for the next page"), 0, 10000000), 0)}}),
+          true, false, true }

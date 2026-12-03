@@ -1780,6 +1780,7 @@ target_sources(driftapp PRIVATE
     src/app/mcp/protocol/McpValidate.h
     src/app/mcp/protocol/McpValidate.cpp
     src/app/mcp/tools/McpMarket.cpp
+    src/app/mcp/tools/McpSkill.cpp
 )
 
 # The HTTP listener needs QTcpServer, which a browser has no sockets for; McpController does not

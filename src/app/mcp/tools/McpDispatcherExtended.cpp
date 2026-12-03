@@ -10,6 +10,7 @@
 #include "app/mcp/McpController.h"
 #include "app/mcp/tools/McpDispatcher.h"
 
+#include <QSettings>
 #include <QColor>
 
 #include "core/shapes/ShapeStyle.h"
@@ -20,6 +21,7 @@
 #include "app/mcp/tools/McpEffectAuthoring.h"
 #include "app/mcp/protocol/McpJson.h"
 #include "app/mcp/tools/McpMarket.h"
+#include "app/mcp/tools/McpSkill.h"
 
 #include "app/editor/AppController.h"
 #include "app/bin/AssetLibrary.h"
@@ -3799,6 +3801,12 @@ QJsonObject McpDispatcher::applyOneExtended(const QString &tool, const QJsonObje
     if (tool == QLatin1String("save_multicam_combined")) {
         m_controller->saveMulticamCombined();
         return ok({{QStringLiteral("active"), m_controller->multicamActive()}});
+    }
+
+    if (tool == QLatin1String("skill_list") || tool == QLatin1String("skill_read")) {
+        // The same folder AI Assist reads (Assistant.knowledgeFolder); empty means the built-in skill.
+        const QString folder = QSettings().value(QStringLiteral("assistant/knowledgeFolder")).toString();
+        return tool == QLatin1String("skill_list") ? skillList(folder) : skillRead(folder, args);
     }
 
     if (tool.startsWith(QLatin1String("market_"))) {
