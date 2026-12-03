@@ -37,6 +37,7 @@
 
 #include <QCoreApplication>
 #include <QDateTime>
+#include <QCryptographicHash>
 #include <QDir>
 #include <QImage>
 #include <QImageReader>
@@ -657,9 +658,13 @@ drift::bundle::WriteRequest ProjectFileController::completeRequest(const SaveCap
             if (listed.contains(key))
                 continue;
             listed.insert(key);
+            // Dafin: a download that only an older undo state still uses is as temporary as a
+            // current one, so it travels too.
             if (!capture.embedSource
                 && (capture.embeddedSources.contains(entry.originalPath)
-                    || capture.embeddedSources.contains(entry.resourceOf)))
+                    || capture.embeddedSources.contains(entry.resourceOf)
+                    || dafin::assets::session::isSessionFile(entry.originalPath)
+                    || dafin::assets::session::isSessionFile(entry.resourceOf)))
                 entry.embedded = true;
             request.media.append(entry);
         }
@@ -722,8 +727,9 @@ void ProjectFileController::writeProjectBundle(const QUrl &url, const std::optio
     }
     // One write at a time, in the order asked. Each captures the document when it starts, so a
     // save queued behind a slow one still writes what is on screen by then.
+    ++m_saveRequests;
     if (m_saveInFlight) {
-        m_queuedSaves.append({url, adopt});
+        m_queuedSaves.append({url, adopt, m_documentSerial});
         return;
     }
     runBundleSave(url, adopt);
@@ -731,10 +737,20 @@ void ProjectFileController::writeProjectBundle(const QUrl &url, const std::optio
 
 void ProjectFileController::startNextQueuedSave()
 {
-    if (m_saveInFlight || m_queuedSaves.isEmpty())
-        return;
-    const QueuedSave next = m_queuedSaves.takeFirst();
-    runBundleSave(next.url, next.adopt);
+    while (!m_saveInFlight && !m_queuedSaves.isEmpty()) {
+        const QueuedSave next = m_queuedSaves.takeFirst();
+        if (next.document == m_documentSerial) {
+            runBundleSave(next.url, next.adopt);
+            return;
+        }
+        // Dafin: it captures the document when it starts, so after New or Open it would write the
+        // new document over the old one's file.
+        m_app->setLastMessage(tr("A waiting save was not written: another project is open now"),
+                              QStringLiteral("warning"));
+        ++m_savesSettled;
+        emit projectSaved(false);
+        emit saveSettled(m_savesSettled, false);
+    }
 }
 
 void ProjectFileController::waitForSave()
@@ -787,9 +803,10 @@ void ProjectFileController::runBundleSave(const QUrl &url, const std::optional<P
     }
 
     m_saveInFlight = true;
+    const quint64 document = m_documentSerial;
     // `adopt` is captured by value on both hops: it is a reference parameter, and the identity
     // has to outlive this call to reach the completion that applies it.
-    m_saveWrite = QtConcurrent::run([this, path, url, capture, adopt, modal]() {
+    m_saveWrite = QtConcurrent::run([this, path, url, capture, adopt, modal, document]() {
         Exporter::BackgroundHold hold(QStringLiteral("Saving project"));
         QString error;
         const drift::bundle::WriteRequest request = completeRequest(*capture);
@@ -838,7 +855,7 @@ void ProjectFileController::runBundleSave(const QUrl &url, const std::optional<P
             discardWriteTarget(path, url);
         QMetaObject::invokeMethod(
             this,
-            [this, ok, written, error, url, capture, media = request.media, adopt, modal]() {
+            [this, ok, written, error, url, capture, media = request.media, adopt, modal, document]() {
                 m_saveInFlight = false;
                 if (modal) {
                     m_packaging = false;
@@ -851,16 +868,19 @@ void ProjectFileController::runBundleSave(const QUrl &url, const std::optional<P
                     // the next Save ask for a location. Not on Save As: the document that
                     // failed is the copy, and the grant on it came from the picker moments
                     // ago — the remembered path still names the original, which is fine.
-                    if (written && !adopt && m_app->m_project.id() == capture->projectId)
+                    if (written && !adopt && m_documentSerial == document)
                         setCurrentProjectPath(QString());
                     m_app->setLastMessage(error, QStringLiteral("error"));
+                    ++m_savesSettled;
                     emit projectSaved(false);
+                    emit saveSettled(m_savesSettled, false);
                     startNextQueuedSave();
                     return;
                 }
                 // A load or New Project replaced the document while this was writing: the file
                 // is fine, but it says nothing about what is open now.
-                const bool sameDocument = m_app->m_project.id() == capture->projectId;
+                const bool sameDocument = m_documentSerial == document
+                                          && m_app->m_project.id() == capture->projectId;
                 if (sameDocument) {
                     rememberEmbeddedSources(media);
                     adoptProjectIdentity(adopt);
@@ -883,7 +903,9 @@ void ProjectFileController::runBundleSave(const QUrl &url, const std::optional<P
                 }
                 m_app->setLastMessage(adopt ? tr("Saved a copy") : tr("Project saved"),
                                       QStringLiteral("success"));
+                ++m_savesSettled;
                 emit projectSaved(true);
+                emit saveSettled(m_savesSettled, sameDocument && !m_dirty);
                 startNextQueuedSave();
             },
             Qt::QueuedConnection);
@@ -1209,6 +1231,15 @@ void ProjectFileController::finishFilmoraImport(int generation,
     }
     case Status::Ok:
         break;
+    }
+
+    // Dafin: Cancel pressed after the worker's last check but before this ran still counts: the
+    // apply below is the point of no return.
+    if (drift::interchange::isCancelled(m_importCancel)) {
+        const QString message = tr("Filmora import cancelled. The project was not changed.");
+        m_app->setLastMessage(message);
+        finishProjectLoad(false, message);
+        return;
     }
 
     // One apply, of a project that is complete.
@@ -1839,6 +1870,10 @@ void ProjectFileController::loadProject(const QUrl &url)
     });
 }
 
+namespace {
+QString keepUnreadableRecovery(const QString &path);
+} // namespace
+
 void ProjectFileController::finishLoad(int generation, const QUrl &url,
                                        const std::shared_ptr<LoadResult> &result)
 {
@@ -1847,9 +1882,20 @@ void ProjectFileController::finishLoad(int generation, const QUrl &url,
     if (!result->parsed) {
         m_backupBeingOpened.clear();
         m_backupStandsFor.clear();
-        m_app->setLastMessage(result->error, QStringLiteral("error"));
-        finishProjectLoad(false, result->error);
+        QString error = result->error;
+        // Dafin: autosave will write over the recovery file once the person edits again, so a
+        // copy of one that would not restore is put aside first. The question is then asked
+        // again, because Restore / New session is still unanswered.
+        if (result->kind == LoadResult::Kind::Recovery) {
+            if (const QString kept = keepUnreadableRecovery(recoveryFilePath()); !kept.isEmpty())
+                error = tr("%1 A copy of the recovery file was kept: %2")
+                            .arg(error, QDir::toNativeSeparators(kept));
+        }
+        m_app->setLastMessage(error, QStringLiteral("error"));
+        finishProjectLoad(false, error);
         offerBackupFor(url);
+        if (result->kind == LoadResult::Kind::Recovery && m_recoveryAvailable)
+            emit recoveryChanged();
         return;
     }
 
@@ -2523,6 +2569,23 @@ void promoteRecoveryTemp(const QString &tmpPath, const QString &path)
 {
     // One rename over the old file: there is never a moment with no recovery file.
     dafin::project::atomicReplace(tmpPath, path);
+}
+
+// Dafin: copies a recovery file that would not restore to a sibling named after its content, so
+// trying again does not pile up copies. Returns the copy's path, or an empty string.
+QString keepUnreadableRecovery(const QString &path)
+{
+    QFile file(path);
+    if (!file.open(QIODevice::ReadOnly))
+        return {};
+    QCryptographicHash hash(QCryptographicHash::Sha1);
+    if (!hash.addData(&file))
+        return {};
+    const QString kept = QFileInfo(path).absolutePath() + QStringLiteral("/unreadable-")
+                         + QString::fromLatin1(hash.result().toHex().left(12)) + QStringLiteral(".json");
+    if (QFile::exists(kept) || QFile::copy(path, kept))
+        return kept;
+    return {};
 }
 
 } // namespace

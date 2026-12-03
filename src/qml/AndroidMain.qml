@@ -70,6 +70,9 @@ ApplicationWindow {
     property bool inEditor: false
     property bool forceClose: false
     property var _pendingAfterUnsaved: null
+    // Dafin: the number of the save chosen in the unsaved-changes dialog; 0 when none is awaited.
+    // Only that save (or a later one) may run the pending action.
+    property int _awaitedSave: 0
     // A .drift launch intent parked until the recovery prompt has been answered. Loading a
     // project deletes the autosave snapshot, so opening the launched file first would throw
     // away the very work the prompt is asking about.
@@ -107,33 +110,45 @@ ApplicationWindow {
             return
         }
         window._pendingAfterUnsaved = action
+        window._awaitedSave = 0
         unsavedDialog.openDialog()
     }
 
-    function saveProject() {
+    function writeProject(url, forUnsaved) {
+        const before = EditorState.projectFile.saveRequestCount()
+        EditorState.projectFile.saveProject(url)
+        const request = EditorState.projectFile.saveRequestCount()
+        if (forUnsaved === true && request > before)
+            window._awaitedSave = request
+    }
+
+    function saveProject(forUnsaved) {
         if (EditorState.projectFile.currentProjectPath && EditorState.projectFile.currentProjectPath.length > 0) {
-            EditorState.projectFile.saveProject(EditorState.fileUrl(EditorState.projectFile.currentProjectPath))
+            window.writeProject(EditorState.fileUrl(EditorState.projectFile.currentProjectPath), forUnsaved)
             return !EditorState.projectFile.hasUnsavedChanges
         }
         // The name is the project's title, independent of the file name, so it is asked for
-        // before the picker. The save finishes later; onProjectSaved runs any queued action.
+        // before the picker. The save finishes later; onSaveSettled runs any queued action.
+        projectNameDialog.forUnsaved = forUnsaved === true
         projectNameDialog.openWith(qsTr("Name your project"), EditorState.projectFile.projectName)
         return false
     }
 
-    function saveProjectToNewFile() {
+    function saveProjectToNewFile(forUnsaved) {
         const url = FileDialogs.saveFile(qsTr("Save Project"), window.projectFilter,
                                          EditorState.projectFile.projectName, "drift")
         if (url !== "")
-            EditorState.projectFile.saveProject(url)
+            window.writeProject(url, forUnsaved)
     }
 
     NameDialog {
         id: projectNameDialog
         placeholder: qsTr("Untitled Project")
+        property bool forUnsaved: false
         onSubmitted: function (name) {
             EditorState.projectFile.projectName = name
-            Qt.callLater(window.saveProjectToNewFile)
+            const forDialog = projectNameDialog.forUnsaved
+            Qt.callLater(function () { window.saveProjectToNewFile(forDialog) })
         }
     }
 
@@ -758,19 +773,11 @@ ApplicationWindow {
 
     UnsavedChangesDialog {
         id: unsavedDialog
-        onSaveChosen: {
-            // False also means "still running" now: an embedded-media save finishes on a
-            // worker, and onProjectSaved below runs the queued action when it lands. Either
-            // way the dialog stays up and the action stays queued.
-            if (!window.saveProject())
-                return
-            const action = window._pendingAfterUnsaved
-            window._pendingAfterUnsaved = null
-            close()
-            if (action)
-                action()
-        }
+        // Saving runs on a worker: the dialog stays up and the action stays queued until
+        // onSaveSettled reports that this save landed and left nothing unsaved.
+        onSaveChosen: window.saveProject(true)
         onDiscardChosen: {
+            window._awaitedSave = 0
             const action = window._pendingAfterUnsaved
             window._pendingAfterUnsaved = null
             close()
@@ -778,7 +785,10 @@ ApplicationWindow {
             if (action)
                 action()
         }
-        onRejected: window._pendingAfterUnsaved = null
+        onRejected: {
+            window._pendingAfterUnsaved = null
+            window._awaitedSave = 0
+        }
     }
 
     function importUserPackage(url) {
@@ -1155,16 +1165,16 @@ ApplicationWindow {
         function onMissingAddons(addons) {
             missingAddonsDialogLoader.ensure().openFor(addons)
         }
-        // Saving a project whose media is embedded runs on a worker, so saveProject() returns
-        // before the result exists and the action queued behind the unsaved-changes dialog
-        // cannot ride on its return value. The synchronous path emits this too, while
-        // _pendingAfterUnsaved is still set, so the action still runs exactly once.
-        function onProjectSaved(ok) {
-            // unsavedDialog.visible is the guard that keeps this tied to a save the dialog asked
-            // for. Back dismisses that dialog with close(), which emits neither accepted nor
-            // rejected, so the parked action survives — and without this an ordinary Save minutes
-            // later would fire it and navigate away from under the user.
-            if (!ok || !unsavedDialog.visible || !window._pendingAfterUnsaved)
+        // Dafin: runs the action waiting behind the unsaved-changes dialog, once, and only for
+        // the save chosen there. unsavedDialog.visible covers a dialog dismissed with close().
+        function onSaveSettled(request, current) {
+            if (window._awaitedSave === 0 || request < window._awaitedSave)
+                return
+            // A later save is still waiting its turn; its own result decides.
+            if (request < EditorState.projectFile.saveRequestCount())
+                return
+            window._awaitedSave = 0
+            if (!current || !unsavedDialog.visible || !window._pendingAfterUnsaved)
                 return
             const action = window._pendingAfterUnsaved
             window._pendingAfterUnsaved = null

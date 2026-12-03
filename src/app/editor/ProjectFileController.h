@@ -36,6 +36,7 @@ class ProjectScanner;
 class ProjectFileController : public QObject
 {
     Q_OBJECT
+    friend class EditorStateTest;
 
     Q_PROPERTY(QVariantMap background READ background NOTIFY backgroundChanged)
     Q_PROPERTY(QString projectName READ projectName WRITE setProjectName NOTIFY projectNameChanged)
@@ -113,6 +114,8 @@ public:
 
     // Writes a .drift bundle keeping each asset's current storage mode, so a referencing project
     // stays instant to save and a packaged one stays self-contained.
+    // Dafin: how many Save / Save As requests have been accepted; the latest one's number.
+    Q_INVOKABLE int saveRequestCount() const { return m_saveRequests; }
     Q_INVOKABLE void saveProject(const QUrl &url);
     // Save As: the same write, but the copy gets its own project id and takes its title from the
     // chosen file name, and the open document only adopts that identity once the write lands. The
@@ -225,6 +228,8 @@ public:
     void sweepExtractionDirs();
     void sweepBrushMattes();
     void detectRecoveryFile();
+    // Dafin: another document replaced the open one; saves asked for the old one no longer apply.
+    void documentReplaced() { ++m_documentSerial; }
 
 signals:
     void projectNameChanged();
@@ -237,6 +242,11 @@ signals:
     // Save completion when saveProject took the Android streaming path (see saveProject). Never
     // emitted on desktop or for a plain, synchronous save — setLastMessage already covers those.
     void projectSaved(bool ok);
+    // Dafin: Save / Save As number `request` (see saveRequestCount) has finished. `current` is true
+    // only when it was written, belongs to the document still open and left nothing unsaved. The
+    // unsaved-changes prompt acts on this, never on projectSaved: that one also reports saves the
+    // person did not choose there.
+    void saveSettled(int request, bool current);
     // Addons the freshly opened project needs but that are not installed. Each entry is
     // id / name / version / kinds, for MissingAddonsDialog.
     void missingAddons(const QVariantList &addons);
@@ -378,10 +388,16 @@ private:
     {
         QUrl url;
         std::optional<ProjectIdentity> adopt;
+        quint64 document = 0; // m_documentSerial when asked
     };
     QFuture<void> m_saveWrite;
     bool m_saveInFlight = false;
     QList<QueuedSave> m_queuedSaves;
+    // Dafin: Save / Save As requests accepted and finished, in order, and a number that changes
+    // whenever another document replaces the open one (its project id can be the same).
+    int m_saveRequests = 0;
+    int m_savesSettled = 0;
+    quint64 m_documentSerial = 0;
     QTimer *m_autosaveTimer = nullptr;
     // The recovery write running on a worker, and a counter that deleteRecoveryFile() bumps so a
     // write that finishes after the file was meant to be gone does not bring it back.

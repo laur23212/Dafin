@@ -53,6 +53,9 @@ Item {
 
     // Action to run after Save or Don't Save resolves. Null when idle.
     property var _pendingAfterUnsaved: null
+    // Dafin: the number of the save chosen in the unsaved-changes dialog; 0 when none is awaited.
+    // Only that save (or a later one) may run the pending action.
+    property int _awaitedSave: 0
 
     // Runs `action` immediately when clean; otherwise opens the unsaved prompt.
     // Used by New / Open / Recent / Quit and the matching shortcuts.
@@ -90,6 +93,7 @@ Item {
             return
         }
         root._pendingAfterUnsaved = action
+        root._awaitedSave = 0
         unsavedDialog.openDialog()
     }
 
@@ -116,22 +120,31 @@ Item {
     // Returns true when the project is clean after the attempt. False if the write failed or is
     // still pending — callers must not continue. A first save asks for the project name before
     // the picker (the name is the title, independent of the file name), so it always returns
-    // false; onProjectSaved runs any action queued behind the unsaved-changes dialog.
-    function saveProject() {
+    // false; onSaveSettled runs any action queued behind the unsaved-changes dialog.
+    function writeProject(url, forUnsaved) {
+        const before = EditorState.projectFile.saveRequestCount()
+        EditorState.projectFile.saveProject(url)
+        const request = EditorState.projectFile.saveRequestCount()
+        if (forUnsaved === true && request > before)
+            root._awaitedSave = request
+    }
+
+    function saveProject(forUnsaved) {
         if (EditorState.projectFile.currentProjectPath && EditorState.projectFile.currentProjectPath.length > 0) {
-            EditorState.projectFile.saveProject(EditorState.fileUrl(EditorState.projectFile.currentProjectPath))
+            root.writeProject(EditorState.fileUrl(EditorState.projectFile.currentProjectPath), forUnsaved)
             return !EditorState.projectFile.hasUnsavedChanges
         }
+        projectNameDialog.forUnsaved = forUnsaved === true
         projectNameDialog.openWith(qsTr("Name your project"), EditorState.projectFile.projectName)
         return false
     }
 
-    function saveProjectToNewFile() {
+    function saveProjectToNewFile(forUnsaved) {
         var url = FileDialogs.saveFile(qsTr("Save Project"), root.projectFilter,
                                        EditorState.projectFile.projectName, "drift", "",
                                        root.projectMimeTypes)
         if (url != "")
-            EditorState.projectFile.saveProject(url)
+            root.writeProject(url, forUnsaved)
     }
 
     // Save As: writes the open project to a new .drift and keeps editing that one, leaving the
@@ -291,10 +304,16 @@ Item {
         function onSaveAsRequested() { root.saveProjectAs() }
         function onOpenRequested() { root.openProject() }
         function onNewProjectRequested() { root.requestNewProject() }
-        // A synchronous save also lands here while _pendingAfterUnsaved is set; onSaveChosen
-        // then finds it already cleared, so the action still runs once.
-        function onProjectSaved(ok) {
-            if (!ok || !unsavedDialog.visible || !root._pendingAfterUnsaved)
+        // Dafin: runs the action waiting behind the unsaved-changes dialog, once, and only for
+        // the save chosen there. unsavedDialog.visible covers a dialog dismissed with close().
+        function onSaveSettled(request, current) {
+            if (root._awaitedSave === 0 || request < root._awaitedSave)
+                return
+            // A later save is still waiting its turn; its own result decides.
+            if (request < EditorState.projectFile.saveRequestCount())
+                return
+            root._awaitedSave = 0
+            if (!current || !unsavedDialog.visible || !root._pendingAfterUnsaved)
                 return
             const action = root._pendingAfterUnsaved
             root._pendingAfterUnsaved = null
@@ -306,9 +325,11 @@ Item {
     NameDialog {
         id: projectNameDialog
         placeholder: qsTr("Untitled Project")
+        property bool forUnsaved: false
         onSubmitted: function (name) {
             EditorState.projectFile.projectName = name
-            Qt.callLater(root.saveProjectToNewFile)
+            const forDialog = projectNameDialog.forUnsaved
+            Qt.callLater(function () { root.saveProjectToNewFile(forDialog) })
         }
     }
 
@@ -369,23 +390,21 @@ Item {
 
         // Null pending *before* close(): Dialog.close() rejects, and onRejected
         // must not wipe an action we are about to run.
-        onSaveChosen: {
-            if (!root.saveProject())
-                return
-            const action = root._pendingAfterUnsaved
-            root._pendingAfterUnsaved = null
-            close()
-            if (action)
-                action()
-        }
+        // Saving runs on a worker: the dialog stays up and the action stays queued until
+        // onSaveSettled reports that this save landed and left nothing unsaved.
+        onSaveChosen: root.saveProject(true)
         onDiscardChosen: {
+            root._awaitedSave = 0
             const action = root._pendingAfterUnsaved
             root._pendingAfterUnsaved = null
             close()
             if (action)
                 action()
         }
-        onRejected: root._pendingAfterUnsaved = null
+        onRejected: {
+            root._pendingAfterUnsaved = null
+            root._awaitedSave = 0
+        }
     }
 
     // Every button here can be moved by pressing and holding it, then dragging (BarReorder).

@@ -52,7 +52,10 @@ ThemedDialog {
         if (!url || url.toString() === "")
             return
         var found = EditorState.bin.relinkMissingFromFolder(url)
-        if (found === 0)
+        const unsure = EditorState.bin.ambiguousRelinks()
+        if (unsure > 0)
+            Toasts.warning(qsTr("%n file(s) have more than one possible match there. Use Relink… to choose each.", "", unsure))
+        else if (found === 0)
             Toasts.warning(qsTr("No missing files were found in that folder."))
     }
 

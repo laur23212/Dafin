@@ -109,6 +109,10 @@ QJsonObject AppController::sessionJson() const
 
 void AppController::resetSessionState()
 {
+    // Dafin: both callers are about to replace the document (ProjectFileController).
+    if (m_projectFile)
+        m_projectFile->documentReplaced();
+
     // These end up editing the project, so they have to run while it is still the one they were
     // opened against.
     m_speedCurve->end();

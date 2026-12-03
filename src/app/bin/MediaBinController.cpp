@@ -1102,6 +1102,7 @@ void MediaBinController::relinkSiblings()
 int MediaBinController::relinkMissingFromFolder(const QUrl &folder)
 {
     AssetLibrary *library = m_app->m_assetLibrary;
+    m_ambiguousRelinks = 0;
     const QString root = folder.toLocalFile();
     if (!library || root.isEmpty() || !QFileInfo(root).isDir())
         return 0;
@@ -1117,11 +1118,14 @@ int MediaBinController::relinkMissingFromFolder(const QUrl &folder)
     if (wanted.isEmpty())
         return 0;
 
-    QHash<QString, QString> remap;
+    // Dafin: every candidate is collected before any is taken. A name and a size do not identify a
+    // file, so one is used only when it is the single best match for exactly one missing file.
+    QHash<QString, QStringList> candidates; // missing path -> files that could be it
     constexpr int kMaxFilesWalked = 200000;
     int walked = 0;
     QDirIterator it(root, QDir::Files | QDir::Readable, QDirIterator::Subdirectories);
-    while (it.hasNext() && walked++ < kMaxFilesWalked) {
+    while (it.hasNext() && walked < kMaxFilesWalked) {
+        ++walked;
         const QFileInfo candidate(it.next());
         const auto found = wanted.constFind(candidate.fileName().toLower());
         if (found == wanted.constEnd())
@@ -1130,12 +1134,56 @@ int MediaBinController::relinkMissingFromFolder(const QUrl &folder)
         if (library->indexOfPath(candidatePath) >= 0)
             continue;
         for (const drift::MediaAsset *asset : found.value()) {
-            if (remap.contains(asset->path))
-                continue;
-            // Projects from before fingerprints have no size to compare; a name match is taken.
+            // Projects from before fingerprints have no size to compare; the name has to do.
             if (asset->sourceSize > 0 && candidate.size() != asset->sourceSize)
                 continue;
-            remap.insert(asset->path, candidatePath);
+            candidates[asset->path].append(candidatePath);
+        }
+    }
+    // A search cut short cannot say a match is the only one.
+    if (it.hasNext()) {
+        m_app->setLastMessage(tr("That folder holds too many files to search. Pick a folder closer to the media."),
+                              QStringLiteral("warning"));
+        return 0;
+    }
+
+    // Between files of the same name, the one sharing more of the old folder names wins.
+    const auto sharedFolders = [](const QString &a, const QString &b) {
+        const QStringList x = QDir::fromNativeSeparators(a).split(QLatin1Char('/'));
+        const QStringList y = QDir::fromNativeSeparators(b).split(QLatin1Char('/'));
+        int n = 0;
+        while (n + 1 < x.size() && n + 1 < y.size()
+               && x.at(x.size() - 2 - n).compare(y.at(y.size() - 2 - n), Qt::CaseInsensitive) == 0)
+            ++n;
+        return n;
+    };
+    QHash<QString, QString> remap;
+    QHash<QString, int> claims; // found file -> how many missing files chose it
+    for (auto c = candidates.cbegin(); c != candidates.cend(); ++c) {
+        int best = -1;
+        QStringList top;
+        for (const QString &path : c.value()) {
+            const int score = sharedFolders(c.key(), path);
+            if (score > best) {
+                best = score;
+                top.clear();
+            }
+            if (score == best)
+                top.append(path);
+        }
+        if (top.size() != 1) {
+            ++m_ambiguousRelinks;
+            continue;
+        }
+        remap.insert(c.key(), top.first());
+        ++claims[top.first()];
+    }
+    for (auto r = remap.begin(); r != remap.end();) {
+        if (claims.value(r.value()) > 1) {
+            ++m_ambiguousRelinks;
+            r = remap.erase(r);
+        } else {
+            ++r;
         }
     }
     if (remap.isEmpty())

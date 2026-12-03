@@ -143,6 +143,8 @@ public:
     // name and, when the project knows it, size; relinks what it finds as one undoable edit, through
     // relinkSiblings. Returns how many files were found (0 = nothing changed).
     Q_INVOKABLE int relinkMissingFromFolder(const QUrl &folder);
+    // Dafin: missing files the last folder search left alone because more than one match fitted.
+    Q_INVOKABLE int ambiguousRelinks() const { return m_ambiguousRelinks; }
     // Dafin: the files the open project uses that are not on disk, one entry per path, from
     // drift::refs::collectProject: { path, name, kind ("source", "model", "template", "derived"),
     // regenerable, place, where, assetId }. Sources, models and templates come first; derived files
@@ -202,6 +204,7 @@ private:
     std::function<void(drift::MediaAsset &)> m_replaceAdjust;
     QSet<QString> m_refreshFailed;
     QHash<QString, QString> m_siblingRelink;
+    int m_ambiguousRelinks = 0;
     bool m_editing = false;
     double m_editProgress = 0.0;
     QString m_editStatus;

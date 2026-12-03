@@ -21,6 +21,10 @@
 #include "app/editor/sessions/SpeedCurveController.h"
 #include "ui/preview/PreviewController.h"
 #include "ui/preview/Outliner3dModel.h"
+#include "app/editor/ProjectFileController.h"
+#include "core/interchange/ImportPipeline.h"
+#include "app/editor/ProjectFileController.h"
+#include "app/online/library/SessionFiles.h"
 #include <QtTest>
 
 #include <QAccessible>
@@ -232,6 +236,12 @@ private slots:
     void savedBundleKeepsHistoryAndShrinksIt();
     void editDuringSaveKeepsProjectModified();
     void overlappingSavesRunInOrder();
+    void saveSettledIsCurrentOnlyWhenNothingIsUnsaved();
+    void waitingSaveIsDroppedWhenAnotherProjectReplacesTheDocument();
+    void downloadOnlyInUndoHistoryTravelsInTheProject();
+    void folderRelinkLeavesAmbiguousMatchesAlone();
+    void unreadableRecoveryIsKeptAndAskedAboutAgain();
+    void filmoraImportCancelledBeforeHandBackChangesNothing();
     void recoveryFileIsCompressedAndRestores();
     void legacyPlainRecoveryFileStillRestores();
     void bookmarkNavigationAndToggle();
@@ -2429,6 +2439,200 @@ void EditorStateTest::overlappingSavesRunInOrder()
     b.projectFile()->loadProject(QUrl::fromLocalFile(second));
     QTRY_VERIFY(!b.projectFile()->projectLoadPending());
     QCOMPARE(b.bookmarks().size(), 2);
+}
+
+// Dafin: the unsaved-changes prompt acts on saveSettled, so an older save must not report current.
+void EditorStateTest::saveSettledIsCurrentOnlyWhenNothingIsUnsaved()
+{
+    QStandardPaths::setTestModeEnabled(true);
+    const auto restore = qScopeGuard([] { QStandardPaths::setTestModeEnabled(false); });
+    AssetLibrary library;
+    AppController state(&library);
+    state.addBookmark(1.0, QStringLiteral("Captured"));
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QUrl url = QUrl::fromLocalFile(dir.filePath(QStringLiteral("settled.drift")));
+    QSignalSpy settled(state.projectFile(), &ProjectFileController::saveSettled);
+
+    state.projectFile()->saveProject(url);
+    state.addBookmark(2.0, QStringLiteral("Later"));
+    state.projectFile()->saveProject(url);
+    QCOMPARE(state.projectFile()->saveRequestCount(), 2);
+    state.projectFile()->waitForSave();
+
+    QCOMPARE(settled.size(), 2);
+    QCOMPARE(settled.at(0).at(0).toInt(), 1);
+    // The second save captures when it starts, after the first one's report.
+    QCOMPARE(settled.at(0).at(1).toBool(), false);
+    QCOMPARE(settled.at(1).at(0).toInt(), 2);
+    QCOMPARE(settled.at(1).at(1).toBool(), true);
+
+    // A rejected request gets no number.
+    state.projectFile()->saveProject(QUrl());
+    QCOMPARE(state.projectFile()->saveRequestCount(), 2);
+}
+
+void EditorStateTest::waitingSaveIsDroppedWhenAnotherProjectReplacesTheDocument()
+{
+    QStandardPaths::setTestModeEnabled(true);
+    const auto restore = qScopeGuard([] { QStandardPaths::setTestModeEnabled(false); });
+    AssetLibrary library;
+    AppController state(&library);
+    state.addBookmark(1.0, QStringLiteral("Old"));
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString first = dir.filePath(QStringLiteral("first.drift"));
+    const QString second = dir.filePath(QStringLiteral("second.drift"));
+    QSignalSpy settled(state.projectFile(), &ProjectFileController::saveSettled);
+
+    state.projectFile()->saveProject(QUrl::fromLocalFile(first));
+    state.projectFile()->saveProject(QUrl::fromLocalFile(second));
+    state.projectFile()->newProject(true);
+    state.projectFile()->waitForSave();
+
+    QVERIFY(QFileInfo::exists(first));
+    QVERIFY(!QFileInfo::exists(second));
+    QCOMPARE(state.projectFile()->currentProjectPath(), QString());
+    QCOMPARE(settled.size(), 2);
+    QCOMPARE(settled.at(0).at(1).toBool(), false);
+    QCOMPARE(settled.at(1).at(1).toBool(), false);
+}
+
+void EditorStateTest::downloadOnlyInUndoHistoryTravelsInTheProject()
+{
+    QStandardPaths::setTestModeEnabled(true);
+    const auto restore = qScopeGuard([] { QStandardPaths::setTestModeEnabled(false); });
+    const QString download = dafin::assets::session::root() + QStringLiteral("/history-only.png");
+    const auto cleanup = qScopeGuard([download] { QFile::remove(download); });
+    QImage image(8, 8, QImage::Format_ARGB32);
+    image.fill(Qt::red);
+    QVERIFY(image.save(download));
+
+    AssetLibrary library;
+    AppController state(&library);
+    const drift::Project empty = state.m_project;
+    drift::MediaAsset asset;
+    asset.id = QStringLiteral("download");
+    asset.name = QStringLiteral("history-only.png");
+    asset.path = download;
+    asset.kind = drift::MediaKind::Image;
+    state.m_project.addAsset(asset);
+    const drift::Project withDownload = state.m_project;
+    state.pushProjectEdit(empty, QStringLiteral("Add"));
+    state.m_project = empty;
+    state.pushProjectEdit(withDownload, QStringLiteral("Remove"));
+
+    const ProjectFileController::SaveCapture capture = state.projectFile()->captureSave(false);
+    const drift::bundle::WriteRequest request = ProjectFileController::completeRequest(capture);
+    bool found = false;
+    for (const drift::bundle::MediaEntry &entry : request.media) {
+        if (entry.originalPath == download) {
+            found = true;
+            QVERIFY(entry.embedded);
+        }
+    }
+    QVERIFY(found);
+}
+
+void EditorStateTest::folderRelinkLeavesAmbiguousMatchesAlone()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const auto put = [&dir](const QString &rel, const char *bytes) {
+        const QString path = dir.filePath(rel);
+        QDir().mkpath(QFileInfo(path).absolutePath());
+        QFile file(path);
+        if (file.open(QIODevice::WriteOnly))
+            file.write(bytes);
+        return path;
+    };
+    put(QStringLiteral("found/one/shot.wav"), "AAAA");
+    put(QStringLiteral("found/two/shot.wav"), "BBBB");
+    put(QStringLiteral("found/camB/clip.wav"), "CCCC");
+    put(QStringLiteral("found/spare/clip.wav"), "DDDD");
+    put(QStringLiteral("found/only.wav"), "EEEE");
+
+    AssetLibrary library;
+    AppController state(&library);
+    const auto missing = [&](const QString &id, const QString &rel) {
+        drift::MediaAsset asset;
+        asset.id = id;
+        asset.path = dir.filePath(QStringLiteral("gone/") + rel);
+        asset.name = QFileInfo(asset.path).fileName();
+        asset.kind = drift::MediaKind::Audio;
+        asset.sourceSize = 4;
+        state.m_project.addAsset(asset);
+    };
+    missing(QStringLiteral("ambiguous"), QStringLiteral("x/shot.wav"));
+    missing(QStringLiteral("byFolder"), QStringLiteral("camB/clip.wav"));
+    missing(QStringLiteral("unique"), QStringLiteral("x/only.wav"));
+    library.setProject(&state.m_project);
+
+    const int found = state.m_bin->relinkMissingFromFolder(
+        QUrl::fromLocalFile(dir.filePath(QStringLiteral("found"))));
+    QCOMPARE(found, 2);
+    QCOMPARE(state.m_bin->ambiguousRelinks(), 1);
+    QCOMPARE(state.m_project.asset(QStringLiteral("ambiguous"))->path, dir.filePath(QStringLiteral("gone/x/shot.wav")));
+    QCOMPARE(state.m_project.asset(QStringLiteral("byFolder"))->path, dir.filePath(QStringLiteral("found/camB/clip.wav")));
+    QCOMPARE(state.m_project.asset(QStringLiteral("unique"))->path, dir.filePath(QStringLiteral("found/only.wav")));
+}
+
+void EditorStateTest::unreadableRecoveryIsKeptAndAskedAboutAgain()
+{
+    QStandardPaths::setTestModeEnabled(true);
+    const auto restore = qScopeGuard([] { QStandardPaths::setTestModeEnabled(false); });
+    const QString recovery = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation)
+                           + QStringLiteral("/recovery/autosave.json");
+    const QDir folder(QFileInfo(recovery).absolutePath());
+    QDir().mkpath(folder.absolutePath());
+    const auto clear = [folder, recovery] {
+        QFile::remove(recovery);
+        for (const QString &name : folder.entryList({QStringLiteral("unreadable-*.json")}))
+            QFile::remove(folder.filePath(name));
+    };
+    clear();
+    const auto cleanup = qScopeGuard(clear);
+    const QByteArray damaged("\x28\xb5\x2f\xfd damaged", 12);
+    {
+        QFile file(recovery);
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        file.write(damaged);
+    }
+
+    AssetLibrary library;
+    AppController state(&library);
+    QVERIFY(state.projectFile()->recoveryAvailable());
+    QSignalSpy asked(state.projectFile(), &ProjectFileController::recoveryChanged);
+    for (int attempt = 0; attempt < 2; ++attempt) {
+        state.projectFile()->restoreAutosave();
+        QTRY_VERIFY(!state.projectFile()->projectLoadPending());
+    }
+    QCOMPARE(asked.size(), 2);
+    QVERIFY(state.projectFile()->recoveryAvailable());
+    const QStringList kept = folder.entryList({QStringLiteral("unreadable-*.json")});
+    QCOMPARE(kept.size(), 1);
+    // "New session" clears the snapshot; the copy stays.
+    state.projectFile()->discardAutosave();
+    QVERIFY(!QFileInfo::exists(recovery));
+    QFile copy(folder.filePath(kept.first()));
+    QVERIFY(copy.open(QIODevice::ReadOnly));
+    QCOMPARE(copy.readAll(), damaged);
+}
+
+void EditorStateTest::filmoraImportCancelledBeforeHandBackChangesNothing()
+{
+    AssetLibrary library;
+    AppController state(&library);
+    state.addBookmark(1.0, QStringLiteral("Keep"));
+    ProjectFileController *files = state.projectFile();
+    QVERIFY(files->beginProjectLoad());
+    files->m_importCancel = std::make_shared<drift::interchange::CancelToken>();
+    auto outcome = std::make_shared<drift::interchange::ImportOutcome>();
+    outcome->status = drift::interchange::ImportOutcome::Status::Ok;
+    files->cancelOtherEditorImport();
+    files->finishFilmoraImport(files->m_loadGeneration, outcome);
+    QVERIFY(!files->projectLoadPending());
+    QCOMPARE(state.bookmarks().size(), 1);
 }
 
 void EditorStateTest::recoveryFileIsCompressedAndRestores()
