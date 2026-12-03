@@ -817,6 +817,8 @@ add_library(driftcore STATIC
     src/core/base/ConfinedPath.cpp
     src/core/base/ZipArchive.h
     src/core/base/ZipArchive.cpp
+    src/core/base/zip/ZipStore.h
+    src/core/base/zip/ZipStore.cpp
     src/core/project/sources/DotLottie.h
     src/core/project/sources/DotLottie.cpp
     src/core/project/sources/LottieJson.cpp
@@ -1282,6 +1284,8 @@ add_library(driftengine STATIC
     src/engine/ml/speech/diarization/SpeakerDiarizer.cpp
     src/engine/project/ProjectBundle.h
     src/engine/project/ProjectBundle.cpp
+    src/engine/project/ZipProject.h
+    src/engine/project/ZipProject.cpp
     src/engine/project/ProjectDependencies.h
     src/engine/project/ProjectDependencies.cpp
     src/engine/gpu/device/GpuPreference.h
@@ -3381,6 +3385,7 @@ if(Qt6LinguistTools_FOUND)
             src/engine/encode/proxies/DafinProxyPolicy.cpp
             src/engine/encode/MediaEditor.cpp
             src/engine/project/ProjectBundle.cpp
+            src/engine/project/ZipProject.cpp
             src/engine/face/props/FacePropImport.cpp
             src/core/project/Project.cpp
             src/core/project/Transcript.cpp

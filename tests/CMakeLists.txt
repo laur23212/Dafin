@@ -353,6 +353,18 @@ target_include_directories(tst_projectbundle PRIVATE ../src)
 target_link_libraries(tst_projectbundle PRIVATE Qt6::Test driftengine ${DRIFT_ZSTD_TARGET})
 add_test(NAME ProjectBundle COMMAND tst_projectbundle)
 
+# Dafin: ZIP archives as project containers. tst_zipstore is plain C++ (no Qt): reading, zip64,
+# safe rewrite, and the crash matrix that proves an interrupted append is always rolled back.
+add_executable(tst_zipstore tst_zipstore.cpp ../src/core/base/zip/ZipStore.cpp)
+target_include_directories(tst_zipstore PRIVATE ../src)
+target_link_libraries(tst_zipstore PRIVATE ZLIB::ZLIB)
+add_test(NAME ZipStore COMMAND tst_zipstore)
+
+qt_add_executable(tst_zipproject tst_zipproject.cpp)
+target_include_directories(tst_zipproject PRIVATE ../src)
+target_link_libraries(tst_zipproject PRIVATE Qt6::Test driftengine ZLIB::ZLIB)
+add_test(NAME ZipProject COMMAND tst_zipproject)
+
 # Dafin's AI › Vocal remover: the streaming separation and the editor side (Vocals only / Both,
 # one undo step) with a stand-in model, so the 304 MB HTDemucs download is not needed. Built like
 # tst_editorstate, which also drives a real AppController.

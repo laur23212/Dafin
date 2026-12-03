@@ -123,6 +123,25 @@ bool isCompressedText(const QByteArray &data);
 // Needs the frame to state its content size, as compressText's frames do.
 bool decompressText(const QByteArray &stored, QByteArray *out, QString *error);
 
+// One file to embed, as write() lays them out.
+struct PlannedBlob
+{
+    QString sourcePath; // absolute path of the bytes
+    QString fileName;   // relative path inside the extraction dir
+    quint64 size = 0;   // stat size at planning time
+    MediaRole role = MediaRole::Source;
+};
+
+// Dafin: the layout shared by .drift and ZIP projects (ZipProject.h). Decides which entries are
+// embedded — media that is gone degrades to a reference, a resource travels only with its embedded
+// document — and the relative name each lands at on extraction, and fills `fileName` and `blob`
+// (an index into the result) of every embedded entry. Entries resolving to one file share a blob.
+QList<PlannedBlob> planLayout(QList<MediaEntry> &media);
+
+// An image-sequence entry: no bytes of its own, its frames are its resources. Extraction remaps
+// its path to the folder the frames land in.
+bool isSequenceMedia(const MediaEntry &entry);
+
 // Streams every embedded entry through a QSaveFile, so a cancel, a full disk or a crash cannot
 // destroy the bundle being overwritten. Entries whose originalPath resolves to the same file share
 // one blob.

@@ -383,15 +383,11 @@ bool decompressText(const QByteArray &stored, QByteArray *out, QString *error)
     return decompressBytes(stored, rawSize, out, error);
 }
 
-bool write(const QString &path, const WriteRequest &request, const ProgressFn &progress,
-           QString *error)
+QList<PlannedBlob> planLayout(QList<MediaEntry> &media)
 {
-    QList<MediaEntry> media = request.media;
-    QList<BlobRecord> blobs;
+    QList<PlannedBlob> blobs;
     QHash<QString, int> blobByPath; // same file named twice shares one blob
     QSet<QString> usedNames;
-    quint64 offset = 0;
-    quint64 totalRaw = 0;
 
     // Media that is already gone cannot be embedded. Degrade to a reference rather than refusing
     // the save: the bytes are lost either way, and blocking the save loses the edit too.
@@ -421,6 +417,7 @@ bool write(const QString &path, const WriteRequest &request, const ProgressFn &p
     }
 
     for (MediaEntry &entry : media) {
+        entry.blob = -1;
         if (!entry.embedded)
             continue;
 
@@ -447,38 +444,61 @@ bool write(const QString &path, const WriteRequest &request, const ProgressFn &p
             continue;
         }
 
-        BlobRecord blob;
-        blob.sourcePath = info.absoluteFilePath();
-        blob.size = quint64(info.size());
-        blob.compressed = shouldCompress(entry.role, info.filePath(), blob.size);
-        blob.offset = offset;
-        blob.storedSize = blob.size; // raw entries store what they are
-
-        if (blob.compressed) {
-            QFile source(blob.sourcePath);
-            if (!source.open(QIODevice::ReadOnly)) {
-                entry.embedded = false;
-                continue;
-            }
-            const QByteArray raw = source.readAll();
-            blob.packed = compressBytes(raw, 10);
-            if (blob.packed.isEmpty() && !raw.isEmpty())
-                return fail(error, QCoreApplication::translate("ProjectBundle", "cannot compress %1").arg(info.fileName()));
-            blob.digest = QCryptographicHash::hash(raw, QCryptographicHash::Sha256);
-            blob.size = quint64(raw.size()); // authoritative: stat can lag a just-written file
-            blob.storedSize = quint64(blob.packed.size());
-        }
-
         QString name = layoutName;
         if (name.isEmpty()) {
             name = uniqueName(info, usedNames);
             usedNames.insert(name);
         }
+        PlannedBlob blob;
+        blob.sourcePath = info.absoluteFilePath();
         blob.fileName = name;
+        blob.size = quint64(info.size());
+        blob.role = entry.role;
 
-        entry.blob = blobs.size();
+        entry.blob = int(blobs.size());
         entry.fileName = name;
         blobByPath.insert(key, entry.blob);
+        blobs.append(blob);
+    }
+    return blobs;
+}
+
+bool isSequenceMedia(const MediaEntry &entry)
+{
+    return isSequenceEntry(entry);
+}
+
+bool write(const QString &path, const WriteRequest &request, const ProgressFn &progress,
+           QString *error)
+{
+    QList<MediaEntry> media = request.media;
+    const QList<PlannedBlob> plan = planLayout(media);
+    QList<BlobRecord> blobs;
+    quint64 offset = 0;
+    quint64 totalRaw = 0;
+
+    for (const PlannedBlob &planned : plan) {
+        BlobRecord blob;
+        blob.sourcePath = planned.sourcePath;
+        blob.fileName = planned.fileName;
+        blob.size = planned.size;
+        blob.compressed = shouldCompress(planned.role, planned.sourcePath, blob.size);
+        blob.offset = offset;
+        blob.storedSize = blob.size; // raw entries store what they are
+
+        if (blob.compressed) {
+            QFile source(blob.sourcePath);
+            if (!source.open(QIODevice::ReadOnly))
+                return fail(error, QCoreApplication::translate("ProjectBundle", "cannot read %1").arg(blob.sourcePath));
+            const QByteArray raw = source.readAll();
+            blob.packed = compressBytes(raw, 10);
+            if (blob.packed.isEmpty() && !raw.isEmpty())
+                return fail(error, QCoreApplication::translate("ProjectBundle", "cannot compress %1").arg(QFileInfo(blob.sourcePath).fileName()));
+            blob.digest = QCryptographicHash::hash(raw, QCryptographicHash::Sha256);
+            blob.size = quint64(raw.size()); // authoritative: stat can lag a just-written file
+            blob.storedSize = quint64(blob.packed.size());
+        }
+
         blobs.append(blob);
         offset += blob.storedSize;
         totalRaw += blob.size;
