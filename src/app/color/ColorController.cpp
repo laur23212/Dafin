@@ -13,12 +13,15 @@
 #include "engine/packages/looks/LookImport.h"
 #include "playback/PlaybackEngine.h"
 
+#include <QCoreApplication>
 #include <QSet>
 #include <QStringList>
 #include <QtConcurrent>
 
 #include <cmath>
+#include <limits>
 #include <optional>
+#include <utility>
 
 namespace {
 
@@ -194,10 +197,18 @@ ColorController::ColorController(AppController *app, QObject *parent)
     // Runs on the GUI thread at render time, so the copy is taken from the live project.
     m_thumbs = new LookThumbnailService([app]() { return app->m_project.detachedCopy(); }, this);
     m_scopes = new ScopesController(app, this);
-    connect(m_thumbs, &LookThumbnailService::thumbnailsReady, this, [this](int serial) {
-        m_thumbnailSerial = serial;
+    connect(m_thumbs, &LookThumbnailService::baseChanged, this, [this]() {
+        bumpThumbnailSerial();
         emit thumbnailSerialChanged();
     });
+    connect(app, &AppController::projectReset, m_thumbs, &LookThumbnailService::reset);
+    // Queued: the signal comes before the next project is in place, and not every load says
+    // afterwards that the selection or tracks changed.
+    connect(app, &AppController::projectReset, this, &ColorController::refreshTarget, Qt::QueuedConnection);
+    // main() keeps the editor in a static, destroyed after the application object, so closing
+    // has to be caught while the application still exists.
+    if (QCoreApplication::instance())
+        connect(QCoreApplication::instance(), &QCoreApplication::aboutToQuit, this, &ColorController::retire);
     connect(app, &AppController::selectedClipDataChanged, this, &ColorController::refreshTarget);
     connect(app, &AppController::tracksChanged, this, &ColorController::refreshTarget);
     connect(app, &AppController::undoStackChanged, this, &ColorController::refreshTarget);
@@ -340,8 +351,52 @@ void ColorController::rebuildLooks()
                                 {QStringLiteral("userInstalled"), look.userInstalled}});
     }
     m_looks = list;
+    // The thumbnail URLs change with the list, so cards that stay on screen ask again and get the
+    // looks as they are now; the base frame itself is not rendered again for this. Both values are
+    // set before either signal, so a new card asks only once.
+    const bool shown = m_thumbnailSerial > 0;
+    if (shown)
+        bumpThumbnailSerial();
     emit looksChanged();
+    if (shown)
+        emit thumbnailSerialChanged();
     publishTarget();
+}
+
+void ColorController::bumpThumbnailSerial()
+{
+    m_thumbnailSerial = m_thumbnailSerial < std::numeric_limits<int>::max() ? m_thumbnailSerial + 1 : 1;
+}
+
+void ColorController::reloadLooks()
+{
+    drift::reloadLookCatalog();
+    rebuildLooks();
+    // A look the project uses may have changed on disk: draw the paused preview again, and the
+    // thumbnail frame too if a look is part of it.
+    if (usesLooks(false))
+        m_app->m_playback.notifyProjectEdited();
+    if (usesLooks(true))
+        requestThumbnails();
+}
+
+bool ColorController::usesLooks(bool ignoreTargetGrade) const
+{
+    const QString targetHost = ignoreTargetGrade ? hostIdFor(m_sourceClipId) : QString();
+    bool used = false;
+    // Nested timelines too: a composite on screen renders their grades.
+    std::as_const(m_app->m_project).forEachTrackList([&](const QList<drift::Track> &tracks) {
+        for (const drift::Track &track : tracks) {
+            for (const drift::Clip &clip : track.clips) {
+                for (const drift::Effect &effect : clip.effects) {
+                    if (!targetHost.isEmpty() && clip.id == targetHost && effect.catalogId == kGradeId)
+                        continue;
+                    used = used || !effect.parameters.value(QStringLiteral("look")).toString().isEmpty();
+                }
+            }
+        }
+    });
+    return used;
 }
 
 // ---- Edits -------------------------------------------------------------------------------
@@ -529,8 +584,23 @@ void ColorController::setLook(const QString &id)
 
 void ColorController::warmLook(const QString &id)
 {
-    if (!id.isEmpty())
-        (void)QtConcurrent::run([id]() { drift::bakedLutForId(id); });
+    if (id.isEmpty() || m_retired)
+        return;
+    m_warmups.removeIf([](const QFuture<void> &warmup) { return warmup.isFinished(); });
+    m_warmups.append(QtConcurrent::run([id]() { drift::bakedLutForId(id); }));
+}
+
+void ColorController::retire()
+{
+    if (m_retired)
+        return;
+    m_retired = true;
+    m_thumbs->retire();
+    for (QFuture<void> &warmup : m_warmups) {
+        warmup.cancel();
+        warmup.waitForFinished();
+    }
+    m_warmups.clear();
 }
 
 void ColorController::resetParams(const QStringList &groups, const QString &undoText)
@@ -605,8 +675,7 @@ void ColorController::importLooks(const QList<QUrl> &urls)
         return;
 
     const drift::LookImportResult result = drift::importCubeFiles(paths);
-    drift::reloadLookCatalog();
-    rebuildLooks();
+    reloadLooks();
     const int imported = result.importedIds.size();
     const int failed = result.errors.size();
     if (failed == 0)
@@ -619,8 +688,7 @@ void ColorController::importLooks(const QList<QUrl> &urls)
 QString ColorController::importLookFile(const QString &path, QString *error)
 {
     const drift::LookImportResult result = drift::importCubeFiles({path});
-    drift::reloadLookCatalog();
-    rebuildLooks();
+    reloadLooks();
     if (result.importedIds.isEmpty()) {
         if (error)
             *error = result.errors.value(0, tr("Could not import that look"));
@@ -651,8 +719,7 @@ void ColorController::removeLook(const QString &id)
         m_app->setLastMessage(tr("Could not remove the look"), QStringLiteral("error"));
         return;
     }
-    drift::reloadLookCatalog();
-    rebuildLooks();
+    reloadLooks();
     m_app->setLastMessage(tr("Look removed"), QStringLiteral("success"));
 }
 
@@ -662,8 +729,7 @@ void ColorController::renameLook(const QString &id, const QString &name)
         m_app->setLastMessage(tr("Could not rename the look"), QStringLiteral("error"));
         return;
     }
-    drift::reloadLookCatalog();
-    rebuildLooks();
+    reloadLooks();
     m_app->setLastMessage(tr("Look renamed"), QStringLiteral("success"));
 }
 
@@ -671,8 +737,7 @@ void ColorController::refreshForKind(const QString &kind)
 {
     if (kind != QLatin1String("looks"))
         return;
-    drift::reloadLookCatalog();
-    rebuildLooks();
+    reloadLooks();
 }
 
 // ---- Finishing ---------------------------------------------------------------------------

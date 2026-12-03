@@ -522,6 +522,10 @@ QString materializeContentUrl(const QUrl &url)
 
 AppController::~AppController()
 {
+    // Look thumbnails render on a worker. Join it while everything it renders with still exists;
+    // as a child object the colour controller would only go after the members below.
+    if (m_color)
+        m_color->retire();
     // Tile decode captures `this` and posts back to the GUI thread. Finish that
     // work, and point playback at m_project, before members start disappearing.
     // Otherwise a worker that outlives the controller — typical in the

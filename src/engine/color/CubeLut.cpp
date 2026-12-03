@@ -10,6 +10,7 @@
 #include <QtCore/qfloat16.h>
 
 #include <algorithm>
+#include <cfloat>
 #include <cmath>
 #include <cstdint>
 #include <utility>
@@ -50,6 +51,13 @@ bool parseFiniteDouble(const QString &token, double *out)
     return true;
 }
 
+// The lattice and its domain are sampled as 32-bit floats, so a value beyond their range would
+// turn into an infinity there.
+bool fitsFloat(double v)
+{
+    return std::abs(v) <= double(FLT_MAX);
+}
+
 // Linear interpolation along a 1D curve stored as n rows of three channels.
 double sampleCurve(const std::vector<double> &rows, size_t n, int channel, double x)
 {
@@ -87,6 +95,25 @@ void sampleTrilinear(const CubeLut &lut, const float in[3], float out[3])
         const size_t offset = ((size_t(idx[2]) * size_t(n) + size_t(idx[1])) * size_t(n) + size_t(idx[0])) * 3;
         for (int c = 0; c < 3; ++c)
             out[c] += weight * lut.rgb[offset + size_t(c)];
+    }
+    // Lattice values close to the float limit can round past it while the corners are summed. A
+    // weighted average never leaves the range of its corners, so redo that channel in double.
+    for (int c = 0; c < 3; ++c) {
+        if (std::isfinite(out[c]))
+            continue;
+        double sum = 0.0;
+        for (int corner = 0; corner < 8; ++corner) {
+            double weight = 1.0;
+            size_t idx[3];
+            for (int a = 0; a < 3; ++a) {
+                const bool high = ((corner >> a) & 1) != 0;
+                weight *= high ? double(frac[a]) : 1.0 - double(frac[a]);
+                idx[a] = size_t(base[a] + (high ? 1 : 0));
+            }
+            sum += weight * double(lut.rgb[((idx[2] * size_t(n) + idx[1]) * size_t(n) + idx[0]) * 3 + size_t(c)]);
+        }
+        if (std::isfinite(sum))
+            out[c] = float(std::clamp(sum, -double(FLT_MAX), double(FLT_MAX)));
     }
 }
 
@@ -136,6 +163,10 @@ QHash<QString, CachedLut> &cacheSlot()
     static QHash<QString, CachedLut> cache;
     return cache;
 }
+
+// Counts invalidations, guarded by cacheMutex(). Files are read outside the lock, so a read that
+// started before an invalidation must not be cached after it.
+quint64 g_generation = 0;
 
 } // namespace
 
@@ -199,6 +230,8 @@ bool parseCube(const QByteArray &data, CubeLut *out, QString *error)
             double value = 0.0;
             if (!parseFiniteDouble(token, &value))
                 return fail(error, QStringLiteral("invalid number '%1'").arg(token));
+            if (!fitsFloat(value))
+                return fail(error, QStringLiteral("number '%1' is out of range").arg(token));
             rows.push_back(value);
         }
     }
@@ -210,6 +243,12 @@ bool parseCube(const QByteArray &data, CubeLut *out, QString *error)
     for (int c = 0; c < 3; ++c) {
         if (!(domainMax[c] > domainMin[c]))
             return fail(error, QStringLiteral("DOMAIN_MAX must be greater than DOMAIN_MIN"));
+        // The same must still hold as floats: two close bounds can round to one value, and two
+        // far ones can be further apart than a float can say.
+        if (!fitsFloat(domainMin[c]) || !fitsFloat(domainMax[c])
+            || !(float(domainMax[c]) > float(domainMin[c]))
+            || !std::isfinite(float(domainMax[c]) - float(domainMin[c])))
+            return fail(error, QStringLiteral("DOMAIN_MIN and DOMAIN_MAX are out of the supported range"));
     }
 
     CubeLut lut;
@@ -397,7 +436,7 @@ QString resolveLutPath(const QString &lookId)
 
 namespace {
 
-CachedLut loadLutForPath(const QString &lookId, const QString &path)
+CachedLut loadLutForPath(const QString &lookId, const QString &path, quint64 generation)
 {
     if (path.isEmpty())
         return {};
@@ -425,31 +464,41 @@ CachedLut loadLutForPath(const QString &lookId, const QString &path)
     }
 
     QMutexLocker lock(&cacheMutex());
-    cacheSlot().insert(path, entry);
+    if (generation == g_generation)
+        cacheSlot().insert(path, entry);
     return entry;
 }
 
 CachedLut cachedLutForId(const QString &lookId, QString *outPath = nullptr)
 {
-    const qint64 now = QDateTime::currentMSecsSinceEpoch();
-    {
+    // An invalidation during the read means it may have seen the old catalog or file, so read
+    // again. Bounded: after the last try the result is returned but not cached.
+    constexpr int kAttempts = 3;
+    ResolvedLook resolved;
+    for (int attempt = 0; attempt < kAttempts; ++attempt) {
+        const qint64 now = QDateTime::currentMSecsSinceEpoch();
+        quint64 generation = 0;
+        {
+            QMutexLocker lock(&cacheMutex());
+            const auto it = resolvedSlot().constFind(lookId);
+            if (it != resolvedSlot().constEnd() && now - it->checkedMs < kResolveTrustMs) {
+                resolved = *it;
+                break;
+            }
+            generation = g_generation;
+        }
+
+        resolved.checkedMs = now;
+        resolved.path = resolveLutPath(lookId);
+        resolved.entry = loadLutForPath(lookId, resolved.path, generation);
         QMutexLocker lock(&cacheMutex());
-        const auto it = resolvedSlot().constFind(lookId);
-        if (it != resolvedSlot().constEnd() && now - it->checkedMs < kResolveTrustMs) {
-            if (outPath)
-                *outPath = it->path;
-            return it->entry;
+        if (generation == g_generation) {
+            resolvedSlot().insert(lookId, resolved);
+            break;
         }
     }
-
-    ResolvedLook resolved;
-    resolved.checkedMs = now;
-    resolved.path = resolveLutPath(lookId);
-    resolved.entry = loadLutForPath(lookId, resolved.path);
     if (outPath)
         *outPath = resolved.path;
-    QMutexLocker lock(&cacheMutex());
-    resolvedSlot().insert(lookId, resolved);
     return resolved.entry;
 }
 
@@ -458,7 +507,10 @@ CachedLut cachedLutForId(const QString &lookId, QString *outPath = nullptr)
 void invalidateLutLookups()
 {
     QMutexLocker lock(&cacheMutex());
+    ++g_generation;
     resolvedSlot().clear();
+    // A replaced file can keep its path and mtime, so parsed files go too.
+    cacheSlot().clear();
 }
 
 std::shared_ptr<const QByteArray> bakedLutForId(const QString &lookId, QString *outPath)

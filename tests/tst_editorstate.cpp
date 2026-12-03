@@ -1,6 +1,8 @@
 #include <algorithm>
 #include "app/bin/AssetPreviewController.h"
 #include "app/color/ColorController.h"
+#include "engine/gpu/effects/GpuEffectExecutor.h"
+#include "ui/imageproviders/color/ColorImageProvider.h"
 #include "app/jobs/audio/DenoiseController.h"
 #include "app/jobs/audio/AudioAlignController.h"
 #include "app/jobs/ai/AiToolsController.h"
@@ -260,6 +262,9 @@ private slots:
     void colorGradeCreatedOnFirstDragIsOneUndoStep();
     void colorApplyToAllReplacesExistingGrade();
     void colorBypassLeavesUndoAndDirtyUntouched();
+    void lookThumbnailsNeverShowTheReplacedProject();
+    void lookReloadRefreshesCardsWithoutRenderingAgain();
+    void closingTheEditorEndsTheLookRender();
     void setEffectTextParamRejectsNonTextParams();
     void deleteLeftRightActionsCutAtThePlayhead();
     void playbackRateStepsThroughTheOfferedRates();
@@ -15431,6 +15436,131 @@ void EditorStateTest::colorBypassLeavesUndoAndDirtyUntouched()
     QVERIFY(!state.color()->bypass());
     QCOMPARE(state.undoIndex(), undoBefore);
     QVERIFY(!state.projectFile()->hasUnsavedChanges());
+}
+
+namespace {
+
+// One still image on screen, selected, with the Looks panel's thumbnails switched on.
+void showStillWithThumbnails(AppController &state, const QString &path)
+{
+    state.project()->tracks().clear();
+    state.project()->tracks().append(drift::Track{.type = drift::TrackType::Video});
+    drift::Clip clip;
+    clip.id = QStringLiteral("still");
+    clip.type = drift::ClipType::Image;
+    clip.path = path;
+    clip.timelineDuration = drift::secondsToUs(4.0);
+    clip.srcOut = clip.timelineDuration;
+    state.project()->tracks()[0].clips.append(clip);
+    state.selectClip(0, 0);
+    state.color()->setThumbnailsActive(true);
+}
+
+QString solidPng(const QTemporaryDir &dir, const QString &name, const QColor &color)
+{
+    QImage image(320, 180, QImage::Format_RGB32);
+    image.fill(color);
+    const QString path = dir.filePath(name);
+    return image.save(path) ? path : QString();
+}
+
+QColor lookBaseCentre()
+{
+    const QImage base = publishedColorImage(QStringLiteral("look/none"));
+    return base.isNull() ? QColor() : base.pixelColor(base.width() / 2, base.height() / 2);
+}
+
+bool mostly(const QColor &color, int r, int g, int b)
+{
+    return color.isValid() && qAbs(color.red() - r) < 40 && qAbs(color.green() - g) < 40 && qAbs(color.blue() - b) < 40;
+}
+
+} // namespace
+
+void EditorStateTest::lookThumbnailsNeverShowTheReplacedProject()
+{
+    if (!GpuEffectExecutor::instance().isAvailable())
+        QSKIP("OpenGL offscreen context unavailable");
+    QTemporaryDir dir;
+    const QString red = solidPng(dir, QStringLiteral("red.png"), Qt::red);
+    const QString green = solidPng(dir, QStringLiteral("green.png"), Qt::green);
+    AssetLibrary library;
+    AppController state(&library);
+    showStillWithThumbnails(state, red);
+    QTRY_VERIFY_WITH_TIMEOUT(mostly(lookBaseCentre(), 255, 0, 0), 15000);
+
+    // The same project and clip ids, other media.
+    state.project()->tracks()[0].clips[0].path = green;
+    const QByteArray replacement = state.serializeProjectJson();
+    state.project()->tracks()[0].clips[0].path = red;
+
+    // Replace it while a render of the old one is on its way.
+    state.color()->requestThumbnails();
+    QTest::qWait(305);
+    QString error;
+    QVERIFY2(state.applyProjectJson(replacement, &error), qPrintable(error));
+    QVERIFY(publishedColorImage(QStringLiteral("look/none")).isNull());
+    bool sawOld = false;
+    const auto watch = connect(state.color(), &ColorController::thumbnailSerialChanged, this,
+                               [&] { sawOld = sawOld || mostly(lookBaseCentre(), 255, 0, 0); });
+    state.selectClip(0, 0);
+    QTRY_VERIFY_WITH_TIMEOUT(mostly(lookBaseCentre(), 0, 255, 0), 15000);
+    QVERIFY(!sawOld);
+    disconnect(watch);
+
+    // A project that fails to load leaves this one and its frame alone.
+    const qint64 kept = publishedColorImage(QStringLiteral("look/none")).cacheKey();
+    QVERIFY(!state.applyProjectJson("not a project", &error));
+    QCOMPARE(publishedColorImage(QStringLiteral("look/none")).cacheKey(), kept);
+}
+
+void EditorStateTest::lookReloadRefreshesCardsWithoutRenderingAgain()
+{
+    if (!GpuEffectExecutor::instance().isAvailable())
+        QSKIP("OpenGL offscreen context unavailable");
+    QTemporaryDir dir;
+    AssetLibrary library;
+    AppController state(&library);
+    showStillWithThumbnails(state, solidPng(dir, QStringLiteral("red.png"), Qt::red));
+    QTRY_VERIFY_WITH_TIMEOUT(mostly(lookBaseCentre(), 255, 0, 0), 15000);
+    QTest::qWait(1000); // let any queued request finish
+
+    const int serial = state.color()->thumbnailSerial();
+    const qint64 base = publishedColorImage(QStringLiteral("look/none")).cacheKey();
+    state.color()->refreshForKind(QStringLiteral("looks"));
+    QCOMPARE(state.color()->thumbnailSerial(), serial + 1);
+    QTest::qWait(1000);
+    QCOMPARE(publishedColorImage(QStringLiteral("look/none")).cacheKey(), base);
+    QCOMPARE(state.color()->thumbnailSerial(), serial + 1);
+}
+
+void EditorStateTest::closingTheEditorEndsTheLookRender()
+{
+    if (!GpuEffectExecutor::instance().isAvailable())
+        QSKIP("OpenGL offscreen context unavailable");
+    QTemporaryDir dir;
+    const QString red = solidPng(dir, QStringLiteral("red.png"), Qt::red);
+    AssetLibrary library;
+    // Delays on both sides of the debounce, so the editor goes before, during and after a render.
+    for (const int delayMs : {0, 295, 301, 305, 315, 340, 500}) {
+        auto state = std::make_unique<AppController>(&library);
+        showStillWithThumbnails(*state, red);
+        QTest::qWait(delayMs);
+        state.reset();
+        QVERIFY(publishedColorImage(QStringLiteral("look/none")).isNull());
+        QCoreApplication::processEvents();
+    }
+
+    // main() leaves the editor alive until after the application object, so quitting must do it.
+    AppController state(&library);
+    showStillWithThumbnails(state, red);
+    QTest::qWait(305);
+    QTimer::singleShot(0, qApp, &QCoreApplication::quit);
+    QCoreApplication::exec();
+    QVERIFY(publishedColorImage(QStringLiteral("look/none")).isNull());
+    state.color()->requestThumbnails();
+    QTest::qWait(450);
+    QVERIFY(publishedColorImage(QStringLiteral("look/none")).isNull());
 }
 
 void EditorStateTest::setEffectTextParamRejectsNonTextParams()

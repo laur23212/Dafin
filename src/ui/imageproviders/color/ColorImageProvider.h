@@ -10,6 +10,8 @@
 // the requesting (asynchronous Image) thread and cached.
 void publishColorImage(const QString &key, const QImage &img);
 QImage publishedColorImage(const QString &key);
+// Removes a published image. Removing look/none also drops the look thumbnails derived from it.
+void unpublishColorImage(const QString &key);
 
 class ColorImageProvider : public QQuickImageProvider
 {

@@ -41,6 +41,16 @@ target_include_directories(tst_snapsticky PRIVATE ../src)
 target_link_libraries(tst_snapsticky PRIVATE Qt6::Test driftcore)
 add_test(NAME SnapSticky COMMAND tst_snapsticky)
 
+# Dafin: look files, replaced looks and the Looks panel's thumbnail frame (no GPU).
+qt_add_executable(tst_looks
+    tst_looks.cpp
+    ../src/app/color/LookThumbnailService.cpp
+    ../src/ui/imageproviders/color/ColorImageProvider.cpp)
+target_include_directories(tst_looks PRIVATE ../src)
+target_link_libraries(tst_looks PRIVATE Qt6::Test Qt6::Quick Qt6::Concurrent driftengine)
+add_test(NAME Looks COMMAND tst_looks)
+set_tests_properties(Looks PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
 # Dafin: workspaces, separate timelines in one project.
 qt_add_executable(tst_workspaces tst_workspaces.cpp)
 target_include_directories(tst_workspaces PRIVATE ../src)

@@ -23,6 +23,9 @@ struct CubeLut
     bool isValid() const;
 };
 
+// Fails, leaving out untouched, on a malformed file, and on numbers a 32-bit float cannot hold:
+// every value and domain bound must be within its range, and DOMAIN_MAX - DOMAIN_MIN must still
+// be positive and finite as floats.
 bool parseCube(const QByteArray &data, CubeLut *out, QString *error = nullptr);
 bool loadCubeFile(const QString &path, CubeLut *out, QString *error = nullptr);
 CubeLut identityLut(int n);
@@ -46,9 +49,10 @@ QString resolveLutPath(const QString &lookId);
 // The look's .cube file resampled to 33^3 and baked, cached by path and mtime. Null when the look
 // does not resolve or its file does not parse.
 // A resolved id is trusted for about a second, or until invalidateLutLookups(), before the catalog
-// and the file's mtime are consulted again. outPath, when given, receives the resolved path.
+// and the file's mtime are consulted again. Each parse yields new objects, so a changed pointer
+// means the look was read again. outPath, when given, receives the resolved path.
 std::shared_ptr<const QByteArray> bakedLutForId(const QString &lookId, QString *outPath = nullptr);
-// Forget every resolved id; call when the look catalog changes.
+// Forget every resolved id and parsed file; call when the look catalog changes.
 void invalidateLutLookups();
 // The same look resampled to 33^3, for CPU previews. Shares bakedLutForId's cache.
 std::shared_ptr<const CubeLut> resampledLutForId(const QString &lookId);

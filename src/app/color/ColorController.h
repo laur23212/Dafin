@@ -2,6 +2,7 @@
 
 #include "app/color/ScopesController.h"
 
+#include <QFuture>
 #include <QList>
 #include <QObject>
 #include <QString>
@@ -75,6 +76,9 @@ public:
     // AddonManager::kindChanged. Looks are the only kind this controller shows.
     void refreshForKind(const QString &kind);
 
+    // The editor is closing: ends the background look work and waits for it. For good.
+    void retire();
+
 signals:
     void targetChanged();
     void bypassChanged();
@@ -86,7 +90,10 @@ private:
     void refreshTarget();
     void publishTarget();
     void rebuildLooks();
-    static void warmLook(const QString &id);
+    void reloadLooks();
+    bool usesLooks(bool ignoreTargetGrade) const;
+    void bumpThumbnailSerial();
+    void warmLook(const QString &id);
     void applyBypass();
     void resetParams(const QStringList &groups, const QString &undoText);
 
@@ -110,7 +117,10 @@ private:
     bool m_bypass = false;
     QString m_bypassedHostId;
     bool m_thumbnailsActive = false;
+    // Part of every thumbnail URL; 0 until there is a first frame.
     int m_thumbnailSerial = 0;
+    QList<QFuture<void>> m_warmups;
+    bool m_retired = false;
     // The edit in progress: the host adjustment and the effect within it that params write to.
     bool m_editing = false;
     QString m_editHostId;

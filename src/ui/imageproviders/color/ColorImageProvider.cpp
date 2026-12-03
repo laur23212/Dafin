@@ -7,6 +7,8 @@
 #include <QMutex>
 #include <QMutexLocker>
 
+#include <memory>
+
 namespace {
 
 QMutex &storeMutex()
@@ -21,12 +23,20 @@ QHash<QString, QImage> &store()
     return images;
 }
 
-// Look thumbnails derived from look/none, keyed by look id and the base frame's cacheKey so a
-// new base frame misses without an explicit flush. Bounded so a scrolled-through pack of
-// hundreds of looks doesn't keep every one.
-QCache<QString, QImage> &lookCache()
+struct LookThumbnail
 {
-    static QCache<QString, QImage> cache(256);
+    // The lattice the image was made with. Weak, so a thumbnail never keeps a replaced look alive.
+    std::weak_ptr<const drift::CubeLut> lut;
+    QImage image;
+};
+
+// Look thumbnails derived from look/none, keyed by look id and the base frame's cacheKey so a
+// new base frame misses without an explicit flush; a look that was read again misses through
+// LookThumbnail::lut. Bounded so a scrolled-through pack of hundreds of looks doesn't keep every
+// one.
+QCache<QString, LookThumbnail> &lookCache()
+{
+    static QCache<QString, LookThumbnail> cache(256);
     return cache;
 }
 
@@ -35,16 +45,18 @@ QImage lookThumbnail(const QString &lookId)
     const QImage base = publishedColorImage(QStringLiteral("look/none"));
     if (base.isNull())
         return {};
-    const QString key = lookId + QLatin1Char('@') + QString::number(base.cacheKey());
-    {
-        QMutexLocker lock(&storeMutex());
-        if (const QImage *hit = lookCache().object(key))
-            return *hit;
-    }
-
+    // A look that is missing or does not parse shows the ungraded frame, as the renderer does.
     const std::shared_ptr<const drift::CubeLut> lut = drift::resampledLutForId(lookId);
     if (!lut)
         return base;
+    const QString key = lookId + QLatin1Char('@') + QString::number(base.cacheKey());
+    {
+        QMutexLocker lock(&storeMutex());
+        const LookThumbnail *hit = lookCache().object(key);
+        if (hit && hit->lut.lock() == lut)
+            return hit->image;
+    }
+
     QImage graded = base.convertToFormat(QImage::Format_ARGB32);
     for (int y = 0; y < graded.height(); ++y) {
         QRgb *row = reinterpret_cast<QRgb *>(graded.scanLine(y));
@@ -53,7 +65,7 @@ QImage lookThumbnail(const QString &lookId)
     }
 
     QMutexLocker lock(&storeMutex());
-    lookCache().insert(key, new QImage(graded));
+    lookCache().insert(key, new LookThumbnail{lut, graded});
     return graded;
 }
 
@@ -63,6 +75,14 @@ void publishColorImage(const QString &key, const QImage &img)
 {
     QMutexLocker lock(&storeMutex());
     store().insert(key, img);
+}
+
+void unpublishColorImage(const QString &key)
+{
+    QMutexLocker lock(&storeMutex());
+    store().remove(key);
+    if (key == QLatin1String("look/none"))
+        lookCache().clear();
 }
 
 QImage publishedColorImage(const QString &key)
