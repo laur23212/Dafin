@@ -1705,7 +1705,7 @@ void AppController::toggleAssetFavorite(const QString &tabId, const QString &ite
 void AppController::noteAssetUsed(const QString &tabId, const QString &itemId)
 {
     if (m_assetGroups.noteUsed(tabId, itemId))
-        emit assetGroupsChanged();
+        emit assetRecentsChanged();
 }
 
 QStringList AppController::assetListItems(const QString &tabId, const QString &listId) const

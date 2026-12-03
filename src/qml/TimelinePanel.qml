@@ -2211,77 +2211,88 @@ PanelFrame {
                                         root.clearEffectDropHighlight()
                                         root.clearTransitionDropPreview()
                                     }
+                                    // Dafin: the event is read here; the work waits until the drag
+                                    // has closed (AssetDrag.afterDrop).
                                     onDropped: (drop) => {
                                         drop.accept(Qt.CopyAction)
+                                        const trackIndex = trackRow.trackIndex
+                                        const x = drop.x
+                                        // Track-column Y, so the drop resolves the same target
+                                        // this row saw.
+                                        const dropY = root.trackOffsetY(trackIndex) + drop.y
+                                        const atSeconds = Math.max(0, x / root.pxPerSecond)
                                         const kind = routedKind(drop)
                                         if (kind.length > 0 && !isTransitionDrag(drop)) {
-                                            root.dropRouter.drop(kind, AssetDrag.payloadFromDrop(drop, kind),
-                                                                 AssetDrag.labelFromDrop(drop, kind), drop.x,
-                                                                 root.trackOffsetY(trackRow.trackIndex) + drop.y)
+                                            const payload = AssetDrag.payloadFromDrop(drop, kind)
+                                            const label = AssetDrag.labelFromDrop(drop, kind)
+                                            AssetDrag.afterDrop(() => root.dropRouter.drop(kind, payload, label, x, dropY))
                                             return
                                         }
                                         if (isTransitionDrag(drop)) {
-                                            const kind = AssetDrag.payloadFromDrop(drop, "transition")
-                                            root.applyTransitionDrop(trackRow.trackIndex, drop.x, kind)
+                                            const transition = AssetDrag.payloadFromDrop(drop, "transition")
+                                            AssetDrag.afterDrop(() => root.applyTransitionDrop(trackIndex, x, transition))
                                             return
                                         }
                                         if (isMaskDrag(drop)) {
                                             const maskId = drop.getDataAsString("application/x-drift-mask")
-                                            const clipIndex = root.clipIndexAtPosition(trackRow.trackIndex, drop.x)
-                                            root.clearEffectDropHighlight()
-                                            root.clearLandingOutline()
-                                            if (maskId.length === 0 || !acceptsMask(trackRow.trackIndex))
-                                                return
-                                            // No selectClip here, unlike the effect branch: both
-                                            // calls select the mask clip they minted, which is
-                                            // what opens its inspector and preview handles.
-                                            if (clipIndex >= 0) {
-                                                EditorState.addMaskToClip(trackRow.trackIndex, clipIndex, maskId)
-                                            } else {
-                                                const atSec = Math.max(0, drop.x / root.pxPerSecond)
-                                                EditorState.addMaskLaneClip(trackRow.trackIndex, maskId, atSec)
-                                            }
+                                            const clipIndex = root.clipIndexAtPosition(trackIndex, x)
+                                            const accepts = acceptsMask(trackIndex)
+                                            AssetDrag.afterDrop(() => {
+                                                root.clearEffectDropHighlight()
+                                                root.clearLandingOutline()
+                                                if (maskId.length === 0 || !accepts)
+                                                    return
+                                                // No selectClip here, unlike the effect branch:
+                                                // both calls select the mask clip they minted,
+                                                // which is what opens its inspector and handles.
+                                                if (clipIndex >= 0)
+                                                    EditorState.addMaskToClip(trackIndex, clipIndex, maskId)
+                                                else
+                                                    EditorState.addMaskLaneClip(trackIndex, maskId, atSeconds)
+                                            })
                                             return
                                         }
                                         if (isEffectDrag(drop)) {
                                             const effectId = drop.getDataAsString("application/x-drift-effect")
-                                            const clipIndex = root.clipIndexAtPosition(trackRow.trackIndex, drop.x)
-                                            root.clearEffectDropHighlight()
-                                            root.clearLandingOutline()
-                                            // No selectClip: addEffect selects the adjustment it
-                                            // put the stack on, which is where the Effects tab is.
-                                            if (clipIndex >= 0 && effectId.length > 0) {
-                                                EditorState.addEffect(trackRow.trackIndex, clipIndex, effectId)
-                                            } else if (effectId.length > 0 && root.tracks[trackRow.trackIndex].type === "video") {
-                                                const atSec = Math.max(0, drop.x / root.pxPerSecond)
-                                                EditorState.addAdjustmentClipWithEffect(effectId, trackRow.trackIndex, atSec)
-                                            }
+                                            const clipIndex = root.clipIndexAtPosition(trackIndex, x)
+                                            const onVideo = root.tracks[trackIndex].type === "video"
+                                            AssetDrag.afterDrop(() => {
+                                                root.clearEffectDropHighlight()
+                                                root.clearLandingOutline()
+                                                // No selectClip: addEffect selects the adjustment it
+                                                // put the stack on, which is where the Effects tab is.
+                                                if (clipIndex >= 0 && effectId.length > 0)
+                                                    EditorState.addEffect(trackIndex, clipIndex, effectId)
+                                                else if (effectId.length > 0 && onVideo)
+                                                    EditorState.addAdjustmentClipWithEffect(effectId, trackIndex, atSeconds)
+                                            })
                                             return
                                         }
                                         if (isAudioEffectDrag(drop)) {
                                             const effectId = drop.getDataAsString("application/x-drift-audio-effect")
-                                            const clipIndex = root.clipIndexAtPosition(trackRow.trackIndex, drop.x)
-                                            root.clearEffectDropHighlight()
-                                            if (clipIndex >= 0 && effectId.length > 0)
-                                                EditorState.addAudioEffect(trackRow.trackIndex, clipIndex, effectId)
+                                            const clipIndex = root.clipIndexAtPosition(trackIndex, x)
+                                            AssetDrag.afterDrop(() => {
+                                                root.clearEffectDropHighlight()
+                                                if (clipIndex >= 0 && effectId.length > 0)
+                                                    EditorState.addAudioEffect(trackIndex, clipIndex, effectId)
+                                            })
                                             return
                                         }
                                         if (isShapeDrag(drop)) {
                                             const shapeId = drop.getDataAsString("application/x-drift-shape")
-                                            const atSeconds = Math.max(0, drop.x / root.pxPerSecond)
-                                            root.clearLandingPreview()
-                                            EditorState.addShapeClipAt(shapeId, trackRow.trackIndex, atSeconds)
+                                            AssetDrag.afterDrop(() => {
+                                                root.clearLandingPreview()
+                                                EditorState.addShapeClipAt(shapeId, trackIndex, atSeconds)
+                                            })
                                             return
                                         }
                                         const assetIndex = assetIndexFromDrop(drop)
                                         if (assetIndex < 0)
                                             return
-                                        root.clearLandingPreview()
-                                        // Reconstruct track-column Y so performAssetDrop
-                                        // resolves the same target this row saw.
-                                        const dropY = root.trackOffsetY(trackRow.trackIndex)
-                                                    + drop.y
-                                        root.performAssetDrop(assetIndex, drop.x, dropY)
+                                        AssetDrag.afterDrop(() => {
+                                            root.clearLandingPreview()
+                                            root.performAssetDrop(assetIndex, x, dropY)
+                                        })
                                     }
                                 }
 
@@ -2500,28 +2511,35 @@ PanelFrame {
                         }
 
                         // The drop itself at a content x / track-column y. Clamped to >= 0.
+                        // Dafin: the event is read here; the work waits until the drag has closed
+                        // (AssetDrag.afterDrop). The landing outline stays painted until then.
                         function dropAt(drop, x, y) {
                             x = Math.max(0, x)
                             if (drop.keys.indexOf(AssetDrag.onlineKey) !== -1) {
-                                root.performOnlineDrop(onlineItem(drop), x, y)
+                                const item = onlineItem(drop)
+                                AssetDrag.afterDrop(() => root.performOnlineDrop(item, x, y))
                                 return
                             }
                             if (isFileDrag(drop)) {
                                 // Not cleared first, unlike the branch below: performUrlDrop
                                 // keeps the outline on screen at the frozen spot for as long as
                                 // the import it starts is still running.
-                                root.performUrlDrop(drop.hasUrls ? drop.urls : [], x, y)
+                                const urls = AssetDrag.copyUrls(drop)
+                                AssetDrag.afterDrop(() => root.performUrlDrop(urls, x, y))
                                 return
                             }
                             const kind = placeableKind(drop)
                             if (kind.length > 0) {
-                                root.dropRouter.drop(kind, AssetDrag.payloadFromDrop(drop, kind),
-                                                     AssetDrag.labelFromDrop(drop, kind), x, y)
+                                const payload = AssetDrag.payloadFromDrop(drop, kind)
+                                const label = AssetDrag.labelFromDrop(drop, kind)
+                                AssetDrag.afterDrop(() => root.dropRouter.drop(kind, payload, label, x, y))
                                 return
                             }
                             const assetIndex = assetIndexFromDrop(drop)
-                            root.clearLandingPreview()
-                            root.performAssetDrop(assetIndex, x, y)
+                            AssetDrag.afterDrop(() => {
+                                root.clearLandingPreview()
+                                root.performAssetDrop(assetIndex, x, y)
+                            })
                         }
 
                         onEntered: (drop) => updateAssetDrag(drop)

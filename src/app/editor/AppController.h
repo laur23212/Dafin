@@ -2097,6 +2097,9 @@ signals:
     void shortcutsChanged();
     void assetFavoritesChanged();
     void assetGroupsChanged();
+    // Dafin: only a Recently Used list changed. Kept apart from assetGroupsChanged, which makes
+    // every favorites and group view rebuild its grid.
+    void assetRecentsChanged();
     void userTextPresetsChanged();
     void textTemplatesChanged();
     void sceneTitlesChanged();

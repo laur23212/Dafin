@@ -90,6 +90,44 @@ QtObject {
         return drop.getDataAsString(labelKey)
     }
 
+    // Dafin: a drop handler runs while the platform drag is still open (QDrag::exec), so whatever
+    // it does there keeps the drag picture stuck under the pointer until it is done. Drop targets
+    // queue the work here instead: the handler returns at once, the drag closes and the landing
+    // outline gets painted, and then the clip is made. `action` must not read the drop event (it
+    // is gone by then): read what it needs first.
+    property var pendingDrops: []
+    property Timer dropTimer: Timer {
+        interval: 30
+        onTriggered: assetDrag.runPendingDrops()
+    }
+
+    function afterDrop(action) {
+        pendingDrops.push(action)
+        dropTimer.restart()
+    }
+
+    function runPendingDrops() {
+        const actions = pendingDrops
+        pendingDrops = []
+        for (let i = 0; i < actions.length; ++i) {
+            try {
+                actions[i]()
+            } catch (error) {
+                console.warn("Drop failed:", error)
+            }
+        }
+    }
+
+    // The urls of a drop, copied out of the event so they outlive it.
+    function copyUrls(drop) {
+        const urls = []
+        if (drop.hasUrls) {
+            for (let i = 0; i < drop.urls.length; ++i)
+                urls.push(drop.urls[i])
+        }
+        return urls
+    }
+
     function begin(kind, payload, label, item) {
         current = { "kind": kind, "payload": String(payload), "label": label || "", "item": item || null }
         if (kind === "media")

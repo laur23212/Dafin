@@ -32,7 +32,7 @@ Item {
     readonly property string allId: "__all__"
     property string view: allId
     readonly property bool showsMyList: AssetGroups.isMyList(view)
-    onViewChanged: root.rebuild()
+    onViewChanged: root.refresh()
 
     function addFont() {
         const url = FileDialogs.openFile(qsTr("Add font"), [qsTr("Fonts (*.ttf *.otf *.ttc *.otc)")])
@@ -43,7 +43,22 @@ Item {
             root.familyPicked(families[0])
     }
 
+    // Dafin: the list holds every catalog and system font, and a Properties tab makes its picker
+    // the moment a title lands on the timeline. So it is filled when first needed (the popup, or
+    // stepping through fonts with the arrow keys), not when the picker is created.
+    property bool built: false
+    function ensureBuilt() {
+        if (!built)
+            rebuild()
+    }
+    // A change before the first use needs nothing: the first use reads it all.
+    function refresh() {
+        if (built)
+            rebuild()
+    }
+
     function rebuild() {
+        root.built = true
         const rows = []
         const needle = root.filter
         const matches = (name) => needle === "" || name.toLowerCase().indexOf(needle) >= 0
@@ -90,17 +105,19 @@ Item {
     Timer {
         id: filterDebounce
         interval: 150
-        onTriggered: root.rebuild()
+        onTriggered: root.refresh()
     }
-
-    Component.onCompleted: root.rebuild()
 
     Connections {
         target: EditorState
-        function onUserFontsChanged() { root.rebuild() }
+        function onUserFontsChanged() { root.refresh() }
         function onAssetGroupsChanged() {
             if (root.showsMyList)
-                Qt.callLater(root.rebuild)
+                Qt.callLater(root.refresh)
+        }
+        function onAssetRecentsChanged() {
+            if (root.view === AssetGroups.recentId)
+                Qt.callLater(root.refresh)
         }
     }
 
@@ -108,11 +125,12 @@ Item {
         target: Addons
         function onKindChanged(kind) {
             if (kind === "fonts")
-                root.rebuild()
+                root.refresh()
         }
     }
 
     function changeFontDelta(delta) {
+        ensureBuilt()
         if (familyModel.count === 0)
             return;
 
@@ -184,6 +202,7 @@ Item {
     Popup {
         id: popup
 
+        onAboutToShow: root.ensureBuilt()
         onOpened: {
             let idx = -1;
             for (let i = 0; i < familyModel.count; ++i) {

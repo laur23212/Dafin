@@ -49,8 +49,14 @@ Item {
             AssetGroups.noteUsed(root.groupTab, root.groupItem)
     }
     Drag.onDragFinished: (dropAction) => {
-        if (dropAction !== Qt.IgnoreAction)
-            root.noteUsed()
+        if (dropAction === Qt.IgnoreAction)
+            return
+        // Queued behind the drop itself, so the clip comes first. The ids are copied: the card
+        // may be recycled by then.
+        const tab = root.groupTab
+        const item = root.groupItem
+        if (tab.length > 0 && item.length > 0)
+            AssetDrag.afterDrop(() => AssetGroups.noteUsed(tab, item))
     }
 
     Drag.active: mouseDrag.active

@@ -400,13 +400,19 @@ PanelFrame {
                     onExited: previewDrop.clear()
                     onDropped: (drop) => {
                         drop.accept(Qt.CopyAction)
+                        // Dafin: the event is read here; the work waits until the drag has
+                        // closed (AssetDrag.afterDrop).
+                        const x = drop.x
+                        const y = drop.y
                         if (isFileDrag(drop)) {
-                            previewDrop.dropUrls(drop.hasUrls ? drop.urls : [], drop.x, drop.y)
+                            const urls = AssetDrag.copyUrls(drop)
+                            AssetDrag.afterDrop(() => previewDrop.dropUrls(urls, x, y))
                             return
                         }
                         const kind = kindOf(drop)
-                        previewDrop.drop(kind, payloadOf(drop, kind), AssetDrag.labelFromDrop(drop, kind),
-                                         drop.x, drop.y)
+                        const payload = payloadOf(drop, kind)
+                        const label = AssetDrag.labelFromDrop(drop, kind)
+                        AssetDrag.afterDrop(() => previewDrop.drop(kind, payload, label, x, y))
                     }
                 }
             }

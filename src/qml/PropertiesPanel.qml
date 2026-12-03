@@ -129,6 +129,8 @@ PanelFrame {
             Qt.callLater(() => {
                 if (textLoader.item)
                     textLoader.item.focusContent()
+                else
+                    textLoader.focusWhenReady = true
             })
         }
     }
@@ -247,6 +249,10 @@ PanelFrame {
     function syncActiveTab() {
         if (root.locked)
             return
+        // Dafin: a newly selected clip goes straight to its own tab. Falling back to General
+        // first built that whole inspector only to throw it away, on every title drop.
+        if (root.hasSelection)
+            root.openTitleTab()
         if (root.hasSelection && !root.tabVisible(root.currentTabId))
             // Dafin: a template title opens on its own controls.
             root.activeTab = root.tabVisible("template") ? Math.max(0, root.tabIndexOf("template"))
@@ -535,6 +541,9 @@ PanelFrame {
                 Loader {
                     active: root.currentTabId === "video"
                     visible: active
+                    // Dafin: built over a few frames, so selecting a clip (a drop does) never
+                    // stalls the window.
+                    asynchronous: true
                     sourceComponent: Component {
                         VideoInspector {
                             width: tabColumn.width
@@ -548,8 +557,18 @@ PanelFrame {
 
                 Loader {
                     id: textLoader
+                    property bool focusWhenReady: false
+                    onLoaded: {
+                        if (focusWhenReady)
+                            item.focusContent()
+                        focusWhenReady = false
+                    }
+                    onActiveChanged: if (!active) focusWhenReady = false
                     active: root.currentTabId === "text"
                     visible: active
+                    // Dafin: built over a few frames, so selecting a clip (a drop does) never
+                    // stalls the window.
+                    asynchronous: true
                     sourceComponent: Component {
                         TextInspector {
                             width: tabColumn.width

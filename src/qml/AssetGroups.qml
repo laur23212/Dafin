@@ -17,6 +17,9 @@ QtObject {
 
     // Bumped on every change, so a binding that reads lists through the functions below refreshes.
     property int tick: 0
+    // Bumped when a Recently Used list changes. Only those lists read it: using a card (every
+    // drop does) must not rebuild a Favorites or group grid, whose contents did not change.
+    property int recentTick: 0
 
     // tabId -> the list the tab shows now (a category, favorites or a group id). Cards read it for
     // "Remove from this group" and for whether a drag may reorder.
@@ -77,6 +80,8 @@ QtObject {
     // removed add-on) are skipped, not removed: they come back with their item.
     function pick(tabId, listId, all, keyOf) {
         void tick
+        if (listId === recentId)
+            void recentTick
         const byKey = Object.create(null)
         for (let i = 0; i < all.length; ++i) {
             const key = String(keyOf(all[i]))
@@ -147,6 +152,9 @@ QtObject {
         target: EditorState
         function onAssetGroupsChanged() {
             groups.tick++
+        }
+        function onAssetRecentsChanged() {
+            groups.recentTick++
         }
     }
 }
