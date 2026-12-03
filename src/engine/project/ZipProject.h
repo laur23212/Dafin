@@ -51,10 +51,14 @@ bool extract(const QString &path, const QString &destDir, const bundle::Progress
 struct WriteOptions
 {
     // Where this archive's media was unpacked when it was opened. A file there that is still the
-    // archive's own entry is kept rather than written again.
+    // archive's own entry is kept rather than written again (only when the archive holds the
+    // same project id as the request: a Save As over another project's archive copies everything).
     QString extractionDir;
     // Append instead of rewriting when that is possible (off by default: see docs/zip-projects.md).
     bool allowAppend = false;
+    // Whatever is at `path` is being replaced (Save As over another file): nothing of it is kept.
+    // Otherwise entries that are not the project's own (the user's files) stay in the archive.
+    bool replaceExisting = false;
     // Called once, just before a full rewrite replaces the file (the place to keep a backup of it).
     std::function<void()> beforeRewrite;
 };

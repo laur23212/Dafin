@@ -82,6 +82,20 @@ QtObject {
         return rest
     }
 
+    // Dafin: a ZIP dropped or picked as media is never imported as a file: a Dafin project in a
+    // ZIP opens (after the unsaved-work prompt), any other ZIP opens in the ZIP browser to preview
+    // and import what is inside. Returns the urls that are not ZIP archives.
+    function takeZipFiles(urls) {
+        let rest = []
+        for (let i = 0; i < urls.length; ++i) {
+            const name = String(urls[i]).toLowerCase()
+            if (name.endsWith(".zip") && EditorState.projectFile.openZip(urls[i]))
+                continue
+            rest.push(urls[i])
+        }
+        return rest
+    }
+
     // Set by the host window: opens Titles on the given section ("mine" or "installed").
     property var showTitles: null
 
@@ -89,6 +103,7 @@ QtObject {
         if (!urls || urls.length === 0)
             return false
         urls = mediaImport.takeTitleFiles(urls, mediaImport.showTitles)
+        urls = mediaImport.takeZipFiles(urls)
         // Nothing left to import: the callers already treat false as "nothing added".
         if (urls.length === 0)
             return false

@@ -64,7 +64,7 @@ Item {
 
     function locate(path) {
         const url = FileDialogs.openFile(qsTr("Locate project"), [
-            qsTr("Dafin projects (*.drift)"), qsTr("All files (*)")])
+            qsTr("Dafin projects (*.drift *.zip)"), qsTr("All files (*)")])
         if (url == "")
             return
         if (!EditorState.projectFile.relocateRecentProject(path, url))

@@ -11,6 +11,7 @@ Rectangle {
     signal closeProjectRequested()
     signal saveAsRequested()
     signal packageRequested()
+    signal saveZipRequested()
     signal saveJsonRequested()
     signal openJsonRequested()
     signal propertiesRequested()
@@ -103,6 +104,7 @@ Rectangle {
                 onCloseProjectRequested: projectsButton.closeProjectRequested()
                 onSaveAsRequested: projectsButton.saveAsRequested()
                 onPackageRequested: projectsButton.packageRequested()
+                onSaveZipRequested: projectsButton.saveZipRequested()
                 onSaveJsonRequested: projectsButton.saveJsonRequested()
                 onOpenJsonRequested: projectsButton.openJsonRequested()
                 // Disabled: external project imports. Uncomment with the open*() functions above.

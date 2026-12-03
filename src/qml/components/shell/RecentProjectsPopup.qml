@@ -15,6 +15,8 @@ Popup {
     signal openRecentRequested(string path)
     signal saveAsRequested()
     signal packageRequested()
+    // Dafin: the project and all its media as one ZIP archive (engine/project/ZipProject.h).
+    signal saveZipRequested()
     signal saveJsonRequested()
     signal openJsonRequested()
     // Disabled: external project imports need more fixing before shipping. Re-enable the signals
@@ -234,6 +236,13 @@ Popup {
             glyph: Theme.icons.package
             text: qsTr("Save with media…")
             onTriggered: root.packageRequested()
+        }
+
+        RecentProjectsActionRow {
+            popup: root
+            glyph: Theme.icons.package
+            text: qsTr("Save as ZIP…")
+            onTriggered: root.saveZipRequested()
         }
 
         RecentProjectsActionRow {

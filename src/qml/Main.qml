@@ -366,6 +366,7 @@ ApplicationWindow {
                         settingsDialogLoader.item, imageViewerDialogLoader.item, pasteAttributesDialogLoader.item, updateDialogLoader.item,
                         updateProgressDialogLoader.item,
                         missingAddonsDialogLoader.item, missingMediaDialogLoader.item, importRelinkDialogLoader.item,
+                        zipBrowserDialogLoader.item,
                         projectSetupDialogLoader.item, layoutChooserDialogLoader.item,
                         languageChooserDialogLoader.item, recoveryDialogLoader.item,
                         resumeExportDialogLoader.item,
@@ -598,6 +599,14 @@ ApplicationWindow {
         id: backupOfferDialogLoader
         sourceComponent: Component {
             BackupOfferDialog { }
+        }
+    }
+
+    // Dafin: a ZIP that is not a Dafin project, opened or dropped: browse, preview, import.
+    LazyLoader {
+        id: zipBrowserDialogLoader
+        sourceComponent: Component {
+            ZipBrowserDialog { }
         }
     }
 
@@ -1667,6 +1676,10 @@ ApplicationWindow {
         // Dafin: a project would not open but a rotating backup of it does.
         function onBackupAvailable(projectPath, backupPath, savedAt) {
             backupOfferDialogLoader.ensure().openFor(projectPath, backupPath, savedAt)
+        }
+
+        function onZipBrowseRequested(url) {
+            zipBrowserDialogLoader.ensure().openFor(url)
         }
 
         function onRecoveryChanged() {

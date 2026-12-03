@@ -29,6 +29,7 @@
 #include "engine/packages/effects/EffectCatalog.h"
 #include "engine/encode/export/Exporter.h"
 #include "engine/project/ProjectDependencies.h"
+#include "engine/project/ZipProject.h"
 #include "engine/face/tracking/FaceTrack.h"
 #include "engine/encode/writers/MatteWriter.h"
 #include "engine/encode/MediaEditor.h"
@@ -36,6 +37,7 @@
 #include "engine/packages/transitions/TransitionCatalog.h"
 
 #include <QCoreApplication>
+#include <QCryptographicHash>
 #include <QDateTime>
 #include <QCryptographicHash>
 #include <QDir>
@@ -50,6 +52,7 @@
 #include <QJsonObject>
 #include <QJsonValue>
 #include <QPointer>
+#include <QRegularExpression>
 #include <QSettings>
 #include <QStandardPaths>
 #include <QTimer>
@@ -76,11 +79,20 @@ QString materializeContentUrl(const QUrl &url);
 
 namespace {
 
+// Dafin: a project file is a .drift bundle or a ZIP project (engine/project/ZipProject.h); both
+// give the same manifest.
+std::optional<drift::bundle::BundleInfo> readProjectManifest(const QString &path, QString *error)
+{
+    if (drift::zipproject::isZipFile(path))
+        return drift::zipproject::readManifest(path, error);
+    return drift::bundle::readManifest(path, error);
+}
+
 // Whether a project bundle on disk still reads: its header and manifest are intact.
 bool isOpenableProject(const QString &path)
 {
     QString error;
-    return drift::bundle::readManifest(path, &error).has_value();
+    return readProjectManifest(path, &error).has_value();
 }
 
 } // namespace
@@ -287,7 +299,7 @@ void ProjectFileController::sweepExtractionDirs()
     for (const QVariant &entry : recentProjects()) {
         const QString path = entry.toMap().value(QStringLiteral("path")).toString();
         QString error;
-        const auto info = drift::bundle::readManifest(path, &error);
+        const auto info = readProjectManifest(path, &error);
         if (!info) {
             unreadableRecent = true;
             continue;
@@ -397,7 +409,7 @@ void ProjectFileController::sweepBrushMattes()
 
     for (const QVariant &entry : recentProjects()) {
         QString error;
-        const auto info = drift::bundle::readManifest(entry.toMap().value(QStringLiteral("path")).toString(), &error);
+        const auto info = readProjectManifest(entry.toMap().value(QStringLiteral("path")).toString(), &error);
         if (!info)
             return;
         for (const drift::bundle::MediaEntry &media : info->media)
@@ -768,9 +780,27 @@ void ProjectFileController::runBundleSave(const QUrl &url, const std::optional<P
 
     m_app->m_project.setModifiedAt(QDateTime::currentDateTimeUtc());
 
+    // Dafin: a project saved as .zip is one portable file, so every source travels inside it. Only
+    // what changed since the archive was opened is written again (ZipProject::write).
+    const bool zipTarget = url.fileName().endsWith(QLatin1String(".zip"), Qt::CaseInsensitive)
+                           || path.endsWith(QLatin1String(".zip"), Qt::CaseInsensitive);
+    drift::zipproject::WriteOptions zipOptions;
+    if (zipTarget) {
+        // The open archive's media was unpacked here; a file still there is its own entry.
+        zipOptions.extractionDir =
+            QDir(QStandardPaths::writableLocation(QStandardPaths::AppDataLocation))
+                .filePath(QStringLiteral("projects/%1/media").arg(m_app->m_project.id()));
+        // Only the archive this project was opened from is added to (or appended to) in place; a
+        // file anywhere else that the user chose to overwrite is replaced whole.
+        const bool inPlace = !adopt && url.isLocalFile() && !m_currentProjectPath.isEmpty()
+                             && QFileInfo(m_currentProjectPath) == QFileInfo(path);
+        zipOptions.replaceExisting = !inPlace;
+        zipOptions.allowAppend = inPlace && zipFastAppend();
+    }
+
     // Captured up front: the worker must not be reading the project while the timeline is free to
     // change under it.
-    auto capture = std::make_shared<SaveCapture>(captureSave(/*embedSource=*/false));
+    auto capture = std::make_shared<SaveCapture>(captureSave(/*embedSource=*/zipTarget));
     // Save As writes the copy's identity into the file but leaves the open document alone until
     // the write lands, so a failed one cannot strand the session under a name and an id that
     // belong to a file that does not exist — with the original still one Ctrl+S away.
@@ -806,7 +836,7 @@ void ProjectFileController::runBundleSave(const QUrl &url, const std::optional<P
     const quint64 document = m_documentSerial;
     // `adopt` is captured by value on both hops: it is a reference parameter, and the identity
     // has to outlive this call to reach the completion that applies it.
-    m_saveWrite = QtConcurrent::run([this, path, url, capture, adopt, modal, document]() {
+    m_saveWrite = QtConcurrent::run([this, path, url, capture, adopt, modal, document, zipTarget, zipOptions]() mutable {
         Exporter::BackgroundHold hold(QStringLiteral("Saving project"));
         QString error;
         const drift::bundle::WriteRequest request = completeRequest(*capture);
@@ -829,9 +859,21 @@ void ProjectFileController::runBundleSave(const QUrl &url, const std::optional<P
         // Dafin: the file about to be replaced is kept (last five, in a backups folder beside the
         // project). Only a file that still opens is kept, so a damaged one never pushes a good
         // backup out. Not for a content:// document, whose staged path is a cache copy.
-        if (!AndroidUri::isContentUri(url))
-            dafin::project::backupBeforeOverwrite(path, isOpenableProject);
-        const bool written = drift::bundle::write(path, request, progress, &error);
+        const auto keepBackup = [&path, &url]() {
+            if (!AndroidUri::isContentUri(url))
+                dafin::project::backupBeforeOverwrite(path, isOpenableProject);
+        };
+        bool written = false;
+        if (zipTarget) {
+            // The backup is a hard link to the archive, which an append would change along with
+            // it; ZipProject keeps the last manifests inside the archive instead, and asks for
+            // this backup only when it rewrites the file.
+            zipOptions.beforeRewrite = keepBackup;
+            written = drift::zipproject::write(path, request, progress, &error, zipOptions);
+        } else {
+            keepBackup();
+            written = drift::bundle::write(path, request, progress, &error);
+        }
         bool ok = written;
         if (ok) {
             // Reports progress but never returns false. commitWriteTarget opens the
@@ -1540,7 +1582,9 @@ void ProjectFileController::packageProject(const QUrl &url)
 {
     // The bundle writer needs a real file to seek in, so on Android this stages into app storage
     // and the finished bundle is streamed into the picked document below.
-    const QString path = writeTargetPath(url, QStringLiteral("drift"));
+    // Dafin: a shareable copy can also be a ZIP project (one file any unzip tool opens).
+    const bool zipTarget = url.fileName().endsWith(QLatin1String(".zip"), Qt::CaseInsensitive);
+    const QString path = writeTargetPath(url, zipTarget ? QStringLiteral("zip") : QStringLiteral("drift"));
     if (path.isEmpty()) {
         m_app->setLastMessage(tr("That save location isn’t valid"), QStringLiteral("error"));
         return;
@@ -1563,7 +1607,7 @@ void ProjectFileController::packageProject(const QUrl &url)
     // opens, so afterwards every document looks disposable.
     const bool disposable = writeTargetIsDisposable(url);
 
-    (void)QtConcurrent::run([this, path, url, capture, disposable]() {
+    (void)QtConcurrent::run([this, path, url, capture, disposable, zipTarget]() {
         Exporter::BackgroundHold hold(QStringLiteral("Saving project"));
         QString error;
         const drift::bundle::WriteRequest request = completeRequest(*capture);
@@ -1580,7 +1624,10 @@ void ProjectFileController::packageProject(const QUrl &url)
                 Qt::QueuedConnection);
             return true;
         };
-        bool ok = drift::bundle::write(path, request, progress, &error);
+        drift::zipproject::WriteOptions replace;
+        replace.replaceExisting = true;
+        bool ok = zipTarget ? drift::zipproject::write(path, request, progress, &error, replace)
+                            : drift::bundle::write(path, request, progress, &error);
         if (ok) {
             // See saveProject: commitWriteTarget has already truncated the destination by the time
             // it reports anything, so Cancel reaches the bundle writer above and no further.
@@ -1745,6 +1792,13 @@ void ProjectFileController::loadProject(const QUrl &url)
             loadFilmoraProject(url);
             return;
         }
+        // Dafin: a ZIP that is not a Dafin project (footage, a sticker pack) is browsed, not
+        // opened: the user picks what to preview or import from it.
+        if (url.isLocalFile() && drift::zipproject::isZipFile(local)
+            && !drift::zipproject::isZipProject(local)) {
+            emit zipBrowseRequested(url);
+            return;
+        }
     }
     if (!beginProjectLoad()) {
         m_app->setLastMessage(tr("Still opening a project — try again in a moment."),
@@ -1826,8 +1880,9 @@ void ProjectFileController::loadProject(const QUrl &url)
             return;
         }
 
+        const bool zip = drift::zipproject::isZipFile(path);
         const std::optional<drift::bundle::BundleInfo> info =
-            drift::bundle::readManifest(path, &result->error);
+            readProjectManifest(path, &result->error);
         if (!info) {
             deliver();
             return;
@@ -1859,7 +1914,10 @@ void ProjectFileController::loadProject(const QUrl &url)
             // bundle lands on the files it already unpacked.
             const QString destDir =
                 QDir(base).filePath(QStringLiteral("projects/%1/media").arg(info->projectId));
-            if (!drift::bundle::extract(path, destDir, progress, &result->remap, &result->error)) {
+            const bool extracted =
+                zip ? drift::zipproject::extract(path, destDir, progress, &result->remap, &result->error)
+                    : drift::bundle::extract(path, destDir, progress, &result->remap, &result->error);
+            if (!extracted) {
                 deliver();
                 return;
             }
@@ -2245,7 +2303,7 @@ QVariantList ProjectFileController::recentProjects() const
         QString id = ids.value(path).toString();
         if (id.isEmpty() && !isContent && QFileInfo::exists(path)) {
             QString error;
-            if (const auto manifest = drift::bundle::readManifest(path, &error)) {
+            if (const auto manifest = readProjectManifest(path, &error)) {
                 id = manifest->projectId;
                 ids.insert(path, id);
                 idsChanged = true;
@@ -2460,7 +2518,7 @@ drift::refs::Collection ProjectFileController::allMediaReferences() const
 
     const auto readBundle = [&all](const QString &path, Place place) {
         QString error;
-        const auto info = drift::bundle::readManifest(path, &error);
+        const auto info = readProjectManifest(path, &error);
         if (!info) {
             all.markIncomplete(QStringLiteral("cannot read %1 (%2)").arg(QDir::toNativeSeparators(path), error));
             return;
@@ -2798,3 +2856,179 @@ void ProjectFileController::discardUnsavedChanges()
 }
 
 #include "moc_ProjectFileController.cpp"
+
+// ── Dafin: ZIP archives ──────────────────────────────────────────────────────────────────────
+
+namespace {
+
+QString localPathOf(const QUrl &url)
+{
+    return url.isLocalFile() ? url.toLocalFile() : QString();
+}
+
+// One cache folder per archive version: its path, size and time, so a changed archive is
+// unpacked afresh rather than mixing its files with an older one's.
+QString zipCacheFolder(const QString &zipPath)
+{
+    const QFileInfo info(zipPath);
+    const QByteArray key = (info.canonicalFilePath() + QLatin1Char('\n') + QString::number(info.size())
+                            + QLatin1Char('\n') + QString::number(info.lastModified().toMSecsSinceEpoch()))
+                               .toUtf8();
+    const QString id = QString::fromLatin1(QCryptographicHash::hash(key, QCryptographicHash::Sha1).toHex().left(16));
+    return QDir(QStandardPaths::writableLocation(QStandardPaths::AppDataLocation))
+        .filePath(QStringLiteral("zip-media/%1-%2").arg(info.completeBaseName(), id));
+}
+
+} // namespace
+
+bool ProjectFileController::zipFastAppend() const
+{
+    if (qEnvironmentVariableIntValue("DAFIN_ZIP_FAST_APPEND") == 1)
+        return true;
+    return QSettings().value(QStringLiteral("Projects/zipFastAppend"), false).toBool();
+}
+
+void ProjectFileController::setZipFastAppend(bool enabled)
+{
+    if (QSettings().value(QStringLiteral("Projects/zipFastAppend"), false).toBool() == enabled)
+        return;
+    QSettings().setValue(QStringLiteral("Projects/zipFastAppend"), enabled);
+    emit zipFastAppendChanged();
+}
+
+bool ProjectFileController::isZipArchive(const QUrl &url) const
+{
+    const QString path = localPathOf(url);
+    return !path.isEmpty() && drift::zipproject::isZipFile(path);
+}
+
+bool ProjectFileController::openZip(const QUrl &url)
+{
+    const QString path = localPathOf(url);
+    if (path.isEmpty() || !drift::zipproject::isZipFile(path))
+        return false;
+    if (drift::zipproject::isZipProject(path))
+        emit m_app->externalProjectOpenRequested(url);
+    else
+        emit zipBrowseRequested(url);
+    return true;
+}
+
+QVariantList ProjectFileController::zipEntries(const QUrl &zip)
+{
+    const QString path = localPathOf(zip);
+    QString error;
+    const QList<drift::zipproject::ArchiveItem> items =
+        path.isEmpty() ? QList<drift::zipproject::ArchiveItem>() : drift::zipproject::listArchive(path, &error);
+    if (!error.isEmpty())
+        m_app->setLastMessage(error, QStringLiteral("error"));
+    QVariantList out;
+    out.reserve(items.size());
+    for (const drift::zipproject::ArchiveItem &item : items) {
+        out.append(QVariantMap{
+            {QStringLiteral("name"), item.name},
+            {QStringLiteral("fileName"), QFileInfo(item.name).fileName()},
+            {QStringLiteral("folder"), QFileInfo(item.name).path() == QLatin1String(".") ? QString()
+                                                                                       : QFileInfo(item.name).path()},
+            {QStringLiteral("kind"), item.kind},
+            {QStringLiteral("size"), double(item.size)},
+            {QStringLiteral("stored"), item.stored},
+            {QStringLiteral("readable"), item.readable},
+        });
+    }
+    return out;
+}
+
+void ProjectFileController::extractFromZip(const QUrl &zip, const QStringList &names, const QString &purpose)
+{
+    const QString path = localPathOf(zip);
+    if (path.isEmpty() || names.isEmpty()) {
+        emit zipEntriesReady(purpose, zip, {}, tr("Nothing to unpack"));
+        return;
+    }
+    const QString dest = zipCacheFolder(path);
+    ++m_zipBusy;
+    emit zipBusyChanged();
+    (void)QtConcurrent::run([this, path, names, purpose, zip, dest]() {
+        QString error;
+        const QStringList files = drift::zipproject::extractEntries(path, names, dest, {}, &error);
+        QVariantList urls;
+        for (const QString &file : files)
+            urls.append(QUrl::fromLocalFile(file));
+        QMetaObject::invokeMethod(
+            this,
+            [this, purpose, zip, urls, error]() {
+                --m_zipBusy;
+                emit zipBusyChanged();
+                if (!error.isEmpty())
+                    m_app->setLastMessage(error, QStringLiteral("error"));
+                emit zipEntriesReady(purpose, zip, urls, error);
+            },
+            Qt::QueuedConnection);
+    });
+}
+
+void ProjectFileController::keepImportedZipFiles(const QVariantList &fileUrls)
+{
+    for (const QVariant &value : fileUrls) {
+        const QUrl url = value.toUrl();
+        const QString path = url.isLocalFile() ? url.toLocalFile() : value.toString();
+        if (!path.isEmpty())
+            m_embeddedSources.insert(QFileInfo(path).absoluteFilePath());
+    }
+}
+
+void ProjectFileController::addFilesToZip(const QUrl &zip, const QList<QUrl> &files, const QString &folder)
+{
+    const QString path = localPathOf(zip);
+    if (path.isEmpty()) {
+        emit zipFilesAdded(zip, false, tr("That archive location isn’t valid"));
+        return;
+    }
+    QString prefix = QDir::cleanPath(folder.trimmed());
+    prefix.remove(QRegularExpression(QStringLiteral("^[./]+")));
+    if (prefix == QLatin1String("."))
+        prefix.clear();
+    if (!prefix.isEmpty() && !prefix.endsWith(QLatin1Char('/')))
+        prefix += QLatin1Char('/');
+
+    QList<QPair<QString, QString>> pairs;
+    QSet<QString> names;
+    for (const QUrl &file : files) {
+        const QString source = file.toLocalFile();
+        if (source.isEmpty() || !QFileInfo(source).isFile())
+            continue;
+        QString name = prefix + QFileInfo(source).fileName();
+        for (int n = 2; names.contains(name); ++n)
+            name = prefix + QFileInfo(source).completeBaseName() + QStringLiteral(" (%1).").arg(n)
+                   + QFileInfo(source).suffix();
+        names.insert(name);
+        pairs.append({name, source});
+    }
+    if (pairs.isEmpty()) {
+        emit zipFilesAdded(zip, false, tr("No files to add"));
+        return;
+    }
+
+    const bool append = zipFastAppend();
+    ++m_zipBusy;
+    emit zipBusyChanged();
+    (void)QtConcurrent::run([this, path, pairs, append, zip]() {
+        QString error;
+        drift::zipproject::SaveKind kind = drift::zipproject::SaveKind::Rewritten;
+        const bool ok = drift::zipproject::addFiles(path, pairs, append, {}, &error, &kind);
+        const int count = int(pairs.size());
+        QMetaObject::invokeMethod(
+            this,
+            [this, zip, ok, error, count]() {
+                --m_zipBusy;
+                emit zipBusyChanged();
+                const QString message =
+                    ok ? tr("Added %n file(s) to %1", nullptr, count).arg(QFileInfo(zip.toLocalFile()).fileName())
+                       : error;
+                m_app->setLastMessage(message, ok ? QStringLiteral("success") : QStringLiteral("error"));
+                emit zipFilesAdded(zip, ok, message);
+            },
+            Qt::QueuedConnection);
+    });
+}

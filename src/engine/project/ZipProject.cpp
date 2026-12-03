@@ -15,6 +15,7 @@
 #include <QJsonObject>
 #include <QSaveFile>
 #include <QSet>
+#include <QTimeZone>
 
 #include <algorithm>
 #include <memory>
@@ -92,12 +93,30 @@ std::optional<Opened> openArchive(const QString &path, QString *error)
     return opened;
 }
 
+// The file behind a media path (an image sequence's first frame), as planLayout reads it.
+QString backingPath(const QString &path)
+{
+    if (const std::optional<ImageSequence> sequence = parseImageSequencePath(path))
+        return QFileInfo(imageSequenceFramePath(*sequence, sequence->start)).absoluteFilePath();
+    return QFileInfo(path).absoluteFilePath();
+}
+
+qint64 modifiedMs(const QString &path)
+{
+    const QDateTime t = QFileInfo(path).lastModified(QTimeZone::UTC);
+    return t.isValid() ? t.toMSecsSinceEpoch() : -1;
+}
+
 // An embedded file's place in the archive.
 struct MediaRef
 {
     QString entry;
     QByteArray sha256; // raw bytes
     quint64 size = 0;
+    // The file it was copied from and that file's modification time then (ms since the epoch,
+    // -1 unknown): a later save of the same project keeps the entry while both still match.
+    QString source;
+    qint64 sourceModified = -1;
 };
 
 struct ProjectData
@@ -191,6 +210,8 @@ std::optional<ProjectData> parseProject(Opened &archive, QString *error)
                 ref.entry = object.value(QStringLiteral("entry")).toString();
                 ref.size = quint64(object.value(QStringLiteral("size")).toDouble());
                 ref.sha256 = QByteArray::fromHex(object.value(QStringLiteral("sha256")).toString().toLatin1());
+                ref.source = backingPath(entry.originalPath);
+                ref.sourceModified = qint64(object.value(QStringLiteral("sourceModified")).toDouble(-1));
                 const zs::Entry *zipEntry = archive.dir.find(utf8(ref.entry));
                 if (!zipEntry || zipEntry->size != ref.size || ref.sha256.size() != 32) {
                     fail(error, QCoreApplication::translate("ZipProject", "The project lists %1, which is missing or damaged in the archive")
@@ -411,7 +432,7 @@ bool write(const QString &path, const bundle::WriteRequest &request, const bundl
     // What is in the file now: media to keep rather than copy again, entries that are not ours.
     std::optional<Opened> previous;
     std::optional<ProjectData> previousProject;
-    if (QFileInfo(path).isFile() && isZipFile(path)) {
+    if (!options.replaceExisting && QFileInfo(path).isFile() && isZipFile(path)) {
         previous = openArchive(path, error);
         if (!previous)
             return false;
@@ -424,10 +445,21 @@ bool write(const QString &path, const bundle::WriteRequest &request, const bundl
     QSet<QString> previousMediaEntries;
     QHash<QString, MediaRef> reusable; // absolute path of an unpacked copy → its entry
     if (previousProject) {
+        // Only this project's own unpacked copies stand for its entries: another project's archive
+        // saved over may name files that happen to share a name and a size.
+        const bool sameProject = previousProject->info.projectId == request.projectId;
         for (auto it = previousProject->refs.constBegin(); it != previousProject->refs.constEnd(); ++it) {
             previousMediaEntries.insert(it->entry);
+            if (!sameProject)
+                continue;
+            // Its unpacked copy, as the archive was opened…
             if (!options.extractionDir.isEmpty())
                 reusable.insert(QFileInfo(QDir(options.extractionDir).filePath(it.key())).absoluteFilePath(), *it);
+            // …or the file it was copied from, untouched since (a project saved into the archive
+            // in this session, never reopened from it).
+            if (!it->source.isEmpty() && it->sourceModified >= 0 && modifiedMs(it->source) == it->sourceModified
+                && !reusable.contains(it->source))
+                reusable.insert(it->source, *it);
         }
     }
     QStringList keptBackups;
@@ -468,6 +500,7 @@ bool write(const QString &path, const bundle::WriteRequest &request, const bundl
         MediaRef ref;
         std::shared_ptr<QCryptographicHash> hash;
         std::shared_ptr<quint64> copied;
+        qint64 sourceModified = -1; // of the file as it is being copied
     };
     QList<Slot> fileSlots;
     for (const bundle::PlannedBlob &blob : plan) {
@@ -478,10 +511,13 @@ bool write(const QString &path, const bundle::WriteRequest &request, const bundl
             slot.reused = true;
             slot.ref = *reuse;
             slot.entry = reuse->entry;
+            slot.sourceModified = modifiedMs(blob.sourcePath);
         } else {
             slot.entry = uniqueEntryName(blob.fileName, usedNames);
             slot.hash = std::make_shared<QCryptographicHash>(QCryptographicHash::Sha256);
             slot.copied = std::make_shared<quint64>(0);
+            // Taken before the copy: a file changed while it is copied looks changed next time.
+            slot.sourceModified = modifiedMs(blob.sourcePath);
         }
         usedNames.insert(slot.entry);
         fileSlots.append(slot);
@@ -507,6 +543,8 @@ bool write(const QString &path, const bundle::WriteRequest &request, const bundl
                     object.insert(QStringLiteral("entry"), slot.entry);
                     object.insert(QStringLiteral("size"), double(size));
                     object.insert(QStringLiteral("sha256"), QString::fromLatin1(sha.toHex()));
+                    if (slot.sourceModified >= 0)
+                        object.insert(QStringLiteral("sourceModified"), double(slot.sourceModified));
                 }
             }
             mediaArray.append(object);

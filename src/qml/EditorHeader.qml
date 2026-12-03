@@ -31,13 +31,15 @@ Item {
     // functions below and the RecentProjectsPopup connections when the readers are stable.
     readonly property var projectFilter: [
         qsTr("Drift project (*.drift)"),
+        qsTr("Dafin project in a ZIP archive (*.zip)"),
         qsTr("JSON document (*.json)"),
         qsTr("All Files (*)")
     ]
     // Dafin: Open also reads Premiere Pro and Filmora projects (as an untitled Dafin project).
     readonly property var openProjectFilter: [
-        qsTr("All projects (*.drift *.prproj *.wfp)"),
+        qsTr("All projects (*.drift *.zip *.prproj *.wfp)"),
         qsTr("Drift project (*.drift)"),
+        qsTr("ZIP archive: a Dafin project, or files to browse (*.zip)"),
         qsTr("Premiere Pro project (*.prproj)"),
         qsTr("Filmora project (*.wfp)"),
         qsTr("JSON document (*.json)"),
@@ -266,6 +268,19 @@ Item {
                                        root.projectMimeTypes)
         if (url != "")
             EditorState.projectFile.packageProject(url)
+    }
+
+    // Dafin: Save As into a ZIP archive: one portable file with every source inside, which any
+    // unzip tool opens and Dafin keeps working in (later saves only add what changed).
+    function saveProjectAsZip() {
+        var url = FileDialogs.saveFile(qsTr("Save as ZIP"),
+                                       [qsTr("Dafin project in a ZIP archive (*.zip)")],
+                                       EditorState.projectFile.projectName, "zip", "",
+                                       ["application/zip"])
+        if (url == "")
+            return false
+        EditorState.projectFile.saveProjectAs(url)
+        return true
     }
 
     // The start screen offers these too, so they work before any project is open. The language
@@ -501,6 +516,7 @@ Item {
             onCloseProjectRequested: root.closeProject()
             onSaveAsRequested: root.saveProjectAs()
             onPackageRequested: root.packageProject()
+            onSaveZipRequested: root.saveProjectAsZip()
             onSaveJsonRequested: root.saveProjectJson()
             onOpenJsonRequested: root.openProjectJson()
             onPropertiesRequested: projectPropertiesDialogLoader.ensure().openDialog()

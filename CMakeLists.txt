@@ -3043,6 +3043,7 @@ qt_add_qml_module(drift
         src/qml/components/shell/CircularProgress.qml
         src/qml/components/dialogs/RecoveryDialog.qml
         src/qml/components/dialogs/BackupOfferDialog.qml
+        src/qml/components/dialogs/ZipBrowserDialog.qml
         src/qml/components/dialogs/ImportRelinkDialog.qml
         src/qml/components/dialogs/MissingMediaDialog.qml
         src/qml/components/dialogs/ResumeExportDialog.qml

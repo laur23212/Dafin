@@ -68,6 +68,12 @@ class ProjectFileController : public QObject
     // that session relies on alone: the crash-recovery file, lastSessionPath, recents. Set
     // before the QML engine loads and never changed after.
     Q_PROPERTY(bool isolatedSession READ isolatedSession CONSTANT)
+    // Dafin: saving a project kept in a .zip appends what changed instead of rewriting the archive
+    // (docs/zip-projects.md). Off by default until the append has proven itself in use; kept in
+    // the settings as Projects/zipFastAppend, and DAFIN_ZIP_FAST_APPEND=1 turns it on for a run.
+    Q_PROPERTY(bool zipFastAppend READ zipFastAppend WRITE setZipFastAppend NOTIFY zipFastAppendChanged)
+    // A ZIP is being read or written for the browser (listing, preview, import, adding files).
+    Q_PROPERTY(bool zipBusy READ zipBusy NOTIFY zipBusyChanged)
 
 public:
     explicit ProjectFileController(AppController *app, QObject *parent = nullptr);
@@ -214,6 +220,31 @@ public:
     bool isolatedSession() const { return m_isolatedSession; }
     void setIsolatedSession(bool isolated);
 
+    // ── Dafin: ZIP archives ──────────────────────────────────────────────────────────────────
+    bool zipFastAppend() const;
+    void setZipFastAppend(bool enabled);
+    bool zipBusy() const { return m_zipBusy > 0; }
+    // A .zip handed over by a drop or a file dialog: a Dafin project opens (after the unsaved
+    // prompt, through externalProjectOpenRequested); any other ZIP opens in the browser
+    // (zipBrowseRequested). False for a file that is not a ZIP.
+    Q_INVOKABLE bool openZip(const QUrl &url);
+    Q_INVOKABLE bool isZipArchive(const QUrl &url) const;
+    // The files in any ZIP: [{ name, kind, size, stored, readable }], read from its directory
+    // alone (nothing is unpacked). Empty on failure, with lastMessage saying why.
+    Q_INVOKABLE QVariantList zipEntries(const QUrl &zip);
+    // Unpacks just the named entries, each checked as it lands, into this archive's own cache
+    // folder (reused when they are already there), off the GUI thread; answers with
+    // zipEntriesReady(purpose, zip, fileUrls, error). `purpose` is passed back ("preview",
+    // "import", "timeline").
+    Q_INVOKABLE void extractFromZip(const QUrl &zip, const QStringList &names, const QString &purpose);
+    // Files from a ZIP that were imported travel inside the project from then on (a .drift or
+    // .zip save embeds them), so the project never depends on the cache folder.
+    Q_INVOKABLE void keepImportedZipFiles(const QVariantList &fileUrls);
+    // Adds files to any ZIP under `folder` (empty: the root) without unpacking it: appended when
+    // zipFastAppend is on, else the archive is rewritten with its entries copied as they are.
+    // Answers with zipFilesAdded.
+    Q_INVOKABLE void addFilesToZip(const QUrl &zip, const QList<QUrl> &files, const QString &folder);
+
     // C++ access for AppController. Not invokable.
     void setDirty(bool dirty);
     void setCurrentProjectPath(const QString &path);
@@ -283,6 +314,13 @@ signals:
     // checked} ]. QML (ImportRelinkDialog) answers with answerImportRelinkQuestions() or
     // cancelOtherEditorImport().
     void importRelinkQuestions(const QVariantList &questions);
+    // Dafin: ZIP archives (see openZip and the calls after it).
+    void zipFastAppendChanged();
+    void zipBusyChanged();
+    void zipBrowseRequested(const QUrl &zip);
+    void zipEntriesReady(const QString &purpose, const QUrl &zip, const QVariantList &fileUrls,
+                         const QString &error);
+    void zipFilesAdded(const QUrl &zip, bool ok, const QString &message);
 
 private:
     // Bracket every loadProject()/loadProjectJson()/restoreAutosave() call, sync or async, success or
@@ -414,6 +452,7 @@ private:
     bool m_uiReady = false;
     bool m_isolatedSession = false;
     ProjectScanner *m_scanner = nullptr;
+    int m_zipBusy = 0; // ZIP jobs running for the browser
 
     static constexpr int kAutosaveIntervalMs = 60000;
     static constexpr int kMaxRecentProjects = 10;

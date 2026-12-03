@@ -35,6 +35,8 @@ private slots:
     void rewriteKeepsMediaAndForeignEntries();
     void appendWritesOnlyWhatIsNew();
     void appendKeepsFiveManifestBackups();
+    void savingAgainReusesUnchangedSources();
+    void saveAsOverAnotherArchiveReplacesIt();
     void hardLinkedArchiveIsRewrittenNotAppended();
     void interruptedAppendIsRolledBackOnOpen();
     void corruptMediaIsRefused();
@@ -288,6 +290,44 @@ void TestZipProject::appendKeepsFiveManifestBackups()
         backups += entry.name.rfind("dafin/backups/", 0) == 0;
     QCOMPARE(backups, kKeepManifestBackups);
     QCOMPARE(zipproject::readManifest(zip, &error)->document.value(QStringLiteral("v")).toInt(), 8);
+}
+
+void TestZipProject::savingAgainReusesUnchangedSources()
+{
+    // Save As into a ZIP, keep editing, save again: the media is still the user's own files, never
+    // reopened from the archive, and nothing of it is written again.
+    const QString zip = m_tmp.filePath(QStringLiteral("session.zip"));
+    QString error;
+    QVERIFY(zipproject::write(zip, request(QJsonObject{{QStringLiteral("v"), 1}}), {}, &error));
+    const qint64 first = QFileInfo(zip).size();
+    WriteOptions options;
+    options.allowAppend = true;
+    SaveKind kind = SaveKind::Rewritten;
+    QVERIFY2(zipproject::write(zip, request(QJsonObject{{QStringLiteral("v"), 2}}), {}, &error, options, &kind),
+             qPrintable(error));
+    QCOMPARE(kind, SaveKind::Appended);
+    QVERIFY(QFileInfo(zip).size() - first < 100 * 1024);
+
+    // A source that changed is copied again.
+    QTest::qWait(1100); // a different modification time on coarse file systems
+    source(QStringLiteral("cache/face.json"), QByteArray(40000, 'g'));
+    QVERIFY(zipproject::write(zip, request(QJsonObject{{QStringLiteral("v"), 3}}), {}, &error, options));
+    QHash<QString, QString> remap;
+    QVERIFY2(zipproject::extract(zip, m_tmp.filePath(QStringLiteral("session-x")), {}, &remap, &error), qPrintable(error));
+    QCOMPARE(fileBytes(remap.value(m_face)), QByteArray(40000, 'g'));
+    QCOMPARE(fileBytes(remap.value(m_video)), fileBytes(m_video));
+}
+
+void TestZipProject::saveAsOverAnotherArchiveReplacesIt()
+{
+    const QString zip = m_tmp.filePath(QStringLiteral("other.zip"));
+    QString error;
+    QVERIFY(addFiles(zip, {{QStringLiteral("theirs/a.txt"), source(QStringLiteral("a.txt"), "theirs")}}, false, {}, &error));
+    WriteOptions options;
+    options.replaceExisting = true;
+    QVERIFY(zipproject::write(zip, request(QJsonObject{{QStringLiteral("v"), 1}}), {}, &error, options));
+    QVERIFY(entryBytes(zip, QStringLiteral("theirs/a.txt")).isEmpty());
+    QVERIFY(zipproject::readManifest(zip, &error));
 }
 
 void TestZipProject::hardLinkedArchiveIsRewrittenNotAppended()
