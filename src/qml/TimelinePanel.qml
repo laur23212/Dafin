@@ -1563,16 +1563,20 @@ PanelFrame {
     property var dragOwner: null
     property real dragViewX: 0
     property real dragColumnY: 0
+    // Set while the drag is over the track labels: the landing stays at 0:00:00 however far the
+    // edge auto-scroll has carried the view, instead of following the view's left edge.
+    property bool dragPinsToStart: false
     readonly property bool inAppDragLive: EditorState.draggingAssetIndex >= 0 || AssetDrag.active
 
     // Hover entry point for every timeline drop target. `previewer(x, y)` shows the landing at a
     // content x and track-column y; `viewX` is the pointer's x within the visible timeline (it is
-    // negative over the label column).
-    function trackAssetDrag(owner, previewer, contentX, columnY, viewX) {
+    // negative over the label column). `pinStart` keeps the landing at time 0.
+    function trackAssetDrag(owner, previewer, contentX, columnY, viewX, pinStart) {
         dragOwner = owner
         dragPreviewer = previewer
         dragViewX = viewX
         dragColumnY = columnY
+        dragPinsToStart = pinStart === true
         previewer(Math.max(0, contentX), columnY)
         if (inAppDragLive && !dragEdgeScrollTimer.running)
             dragEdgeScrollTimer.start()
@@ -1583,7 +1587,29 @@ PanelFrame {
             return
         dragOwner = null
         dragPreviewer = null
+        dragPinsToStart = false
         dragEdgeScrollTimer.stop()
+    }
+
+    // The two drop zones over the track labels (the add-track corner and the headers). A library
+    // drag is a native drag and cannot be captured, so without them a drag that crossed into the
+    // labels was over nothing that took a drop and was lost. They land it at 0:00:00 in the row
+    // under the pointer; `columnY` is that pointer's track-column y.
+    function labelsDragHover(owner, drop, columnY) {
+        trackAssetDrag(owner, timelineAssetDrop.previewerFor(drop), 0, columnY, -1, true)
+    }
+
+    function labelsDragExit(owner) {
+        stopAssetDragTracking(owner)
+        clearUrlDropState()
+        clearLandingPreview()
+        clearEffectDropHighlight()
+    }
+
+    function labelsDragDrop(owner, drop, columnY) {
+        drop.accept(Qt.CopyAction)
+        stopAssetDragTracking(owner)
+        timelineAssetDrop.dropAt(drop, 0, columnY)
     }
 
     Timer {
@@ -1612,8 +1638,10 @@ PanelFrame {
             if (applied.x === 0)
                 return
             // The pointer has not moved, so no hover event comes: re-preview against the view
-            // that just scrolled, or the outline would stay pinned to what scrolled away.
-            root.dragPreviewer(Math.max(0, root.dragViewX) + flick.contentX, root.dragColumnY)
+            // that just scrolled, or the outline would stay pinned to what scrolled away. Over the
+            // labels the landing is 0:00:00, wherever the view has got to.
+            root.dragPreviewer(root.dragPinsToStart ? 0 : Math.max(0, root.dragViewX) + flick.contentX,
+                               root.dragColumnY)
         }
     }
 
@@ -1775,6 +1803,23 @@ PanelFrame {
                         height: 1
                         color: Theme.c.timelinePanel.headerBorder
                     }
+
+                    // Labels drop zone, corner part: no track here, so it means the first row,
+                    // not the new-track band above it. Drops only; clicks reach the button.
+                    DropArea {
+                        id: cornerAssetDrop
+                        anchors.fill: parent
+                        keys: timelineAssetDrop.keys
+
+                        function columnY() {
+                            return root.newTrackEdge(0) + 1
+                        }
+
+                        onEntered: (drop) => root.labelsDragHover(cornerAssetDrop, drop, columnY())
+                        onPositionChanged: (drop) => root.labelsDragHover(cornerAssetDrop, drop, columnY())
+                        onExited: root.labelsDragExit(cornerAssetDrop)
+                        onDropped: (drop) => root.labelsDragDrop(cornerAssetDrop, drop, columnY())
+                    }
                 }
 
                 TrackHeaderColumn {
@@ -1793,57 +1838,25 @@ PanelFrame {
                         flick.contentY = Math.max(0, Math.min(flick.contentHeight - flick.height,
                                                               flick.contentY + dy))
                     }
-                }
 
-                // Drops over the track labels. A library drag is a native drag, so it cannot be
-                // captured: once the pointer crossed the left edge of the scrollable tracks it
-                // was over nothing that took a drop, and the whole drag was cancelled, which is
-                // why a clip could never be put at time 0. This zone takes it instead and lands
-                // it at the left edge of the view (time 0 once the view is scrolled to the start),
-                // and the edge auto-scroll walks the view there while the pointer rests on it.
-                //
-                // A zero-size host, so the Column lays out nothing for it; the area is placed back
-                // over the whole column from wherever the host ended up.
-                Item {
-                    id: labelsDropHost
-                    width: 0
-                    height: 0
-
+                    // Labels drop zone, headers part. Declared here, so it sits above the
+                    // header rows (z 0) and inside the column's clip; it takes drops only, so the
+                    // header buttons, the context menu and reorder-by-drag (mouse) are untouched.
+                    // The headers scroll with the tracks, so the pointer's y plus the scroll is
+                    // the track-column y.
                     DropArea {
-                        id: labelsAssetDrop
-                        x: 0
-                        y: -labelsDropHost.y
-                        width: labelsColumn.width
-                        height: labelsColumn.height
+                        id: headerAssetDrop
+                        anchors.fill: parent
                         keys: timelineAssetDrop.keys
 
-                        // Pointer y in the label column -> track-column y. Over the ruler corner
-                        // there is no track under the pointer, so it means the first row, not
-                        // the new-track band above it.
                         function columnY(dropY) {
-                            if (dropY < flick.headerHeight)
-                                return root.newTrackEdge(0) + 1
-                            return dropY - flick.headerHeight + flick.contentY
+                            return dropY + flick.contentY
                         }
 
-                        function hover(drop) {
-                            root.trackAssetDrag(labelsAssetDrop, timelineAssetDrop.previewerFor(drop),
-                                                flick.contentX, columnY(drop.y), -1)
-                        }
-
-                        onEntered: (drop) => hover(drop)
-                        onPositionChanged: (drop) => hover(drop)
-                        onExited: {
-                            root.stopAssetDragTracking(labelsAssetDrop)
-                            root.clearUrlDropState()
-                            root.clearLandingPreview()
-                            root.clearEffectDropHighlight()
-                        }
-                        onDropped: (drop) => {
-                            drop.accept(Qt.CopyAction)
-                            root.stopAssetDragTracking(labelsAssetDrop)
-                            timelineAssetDrop.dropAt(drop, flick.contentX, columnY(drop.y))
-                        }
+                        onEntered: (drop) => root.labelsDragHover(headerAssetDrop, drop, columnY(drop.y))
+                        onPositionChanged: (drop) => root.labelsDragHover(headerAssetDrop, drop, columnY(drop.y))
+                        onExited: root.labelsDragExit(headerAssetDrop)
+                        onDropped: (drop) => root.labelsDragDrop(headerAssetDrop, drop, columnY(drop.y))
                     }
                 }
             }
