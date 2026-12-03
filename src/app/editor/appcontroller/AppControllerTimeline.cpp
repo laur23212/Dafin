@@ -1,3 +1,4 @@
+#include "playback/stats/PerfLog.h"
 #include "app/editor/appcontroller/AppControllerInternal.h"
 #include "app/jobs/vision/TrackingController.h"
 #include "app/bin/AssetPreviewController.h"
@@ -753,6 +754,7 @@ double AppController::sourceTimeAtPlayhead() const
 
 void AppController::pushProjectEdit(const drift::Project &before, const QString &text)
 {
+    const drift::perf::Scope perfScope("edit.push");
     // Before the snapshot, not after: the structural invariants have to be part of the recorded
     // state, or a redo would restore a project with effects still sitting on their clips and the
     // representation would only settle on the next unrelated edit.
@@ -795,6 +797,9 @@ void AppController::settleUndoRefresh()
 
 void AppController::finishEdit(const QString &message)
 {
+    // Dafin: a drop's cost, stage by stage, for DRIFT_PERF_LOG=1 (see PerfLog.h). This runs on
+    // the window's own thread, so what it measures is what a drop is felt as.
+    const drift::perf::Scope perfScope("edit.finish");
     syncOverlapTransitions(m_project);
 
     // Catches edit paths that bypass pushProjectEdit (preview drags, MCP batches with undo

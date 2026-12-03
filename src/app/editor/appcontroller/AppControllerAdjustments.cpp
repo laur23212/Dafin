@@ -1,3 +1,4 @@
+#include "playback/stats/PerfLog.h"
 #include "core/scene/SceneCatalog.h"
 #include "app/editor/appcontroller/AppControllerInternal.h"
 #include "app/editor/sessions/MogrtTitleController.h"
@@ -1153,6 +1154,7 @@ QVariantMap AppController::planAssetDrop(const QString &kind, const QString &pay
 QVariantMap AppController::dropAsset(const QString &kind, const QString &payload, const QString &label,
                                      int trackIndex, double seconds, int newTrackIndex)
 {
+    const drift::perf::Scope perfScope("drop.place");
     const QVariantMap plan = planAssetDrop(kind, payload, trackIndex, seconds, newTrackIndex);
     // A refusal's message is the caller's to show: it knows whether a toast fits.
     if (!plan.value(QStringLiteral("accepted")).toBool())

@@ -94,35 +94,68 @@ PanelFrame {
         return Number(value || 0).toFixed(2)
     }
 
+    // Dafin: one refresh per turn, once the edit has settled. Adding a clip (every drop does)
+    // announces the timeline change while the clip it just made is not selected yet, and announces
+    // the selection after: refreshing on each signal re-read the whole selected clip three times —
+    // twice for the clip being replaced — and re-ran every binding in the open inspector each time.
+    // The refresh is queued instead, so it happens once, on the final selection, and the timeline
+    // paints the new clip before the panel rebuilds. Anything that must read the clip in the same
+    // turn calls runQueuedRefresh() first.
+    property bool refreshQueued: false
+    // Only a selection change may jump to an adjustment's own tab: on any other edit that would
+    // pull the user off a tab they picked by hand.
+    property bool adjustmentSyncQueued: false
+
+    function queueRefresh(selectionChanged) {
+        if (selectionChanged)
+            root.adjustmentSyncQueued = true
+        if (root.refreshQueued)
+            return
+        root.refreshQueued = true
+        Qt.callLater(root.runQueuedRefresh)
+    }
+
+    function runQueuedRefresh() {
+        if (!root.refreshQueued)
+            return
+        root.refreshQueued = false
+        const syncAdjustment = root.adjustmentSyncQueued
+        root.adjustmentSyncQueued = false
+        root.clipDataRevision++
+        if (syncAdjustment)
+            root.syncAdjustmentTab()
+        root.syncActiveTab()
+        root.openTitleTab()
+    }
+
     Connections {
         target: EditorState
         function onSelectionChanged() {
-            root.clipDataRevision++
-            root.syncAdjustmentTab()
-            root.syncActiveTab()
-            root.openTitleTab()
+            root.queueRefresh(true)
         }
         // Dafin: a title template just landed with its default words: its Text tab (text,
         // font, colours, speed) is what you came for.
         function onTitlePlaced(trackIndex, clipIndex) {
+            // Which tabs the new title has is read below, so the queued refresh lands first.
+            root.runQueuedRefresh()
             if (!root.locked && root.tabVisible("text"))
                 root.activeTab = root.textTabIndex
         }
         function onSelectedClipDataChanged() {
-            root.clipDataRevision++
-            root.syncActiveTab()
+            root.queueRefresh(false)
         }
         function onSelectedTransitionDataChanged() {
             if (root.hasTransitionSelection && !root.locked)
                 root.activeTab = root.transitionTabIndex
         }
         function onTracksChanged() {
-            root.clipDataRevision++
+            root.queueRefresh(false)
         }
         // A text clip added with no text lands in its content field. addTextClip has already
         // selected it, so the Text tab exists; callLater lets the tab switch settle before the
         // focus lands on a child of the page that was hidden a moment ago.
         function onInlineTextEditRequested(trackIndex, clipIndex) {
+            root.runQueuedRefresh()
             if (root.locked || !root.tabVisible("text"))
                 return
             root.activeTab = root.textTabIndex

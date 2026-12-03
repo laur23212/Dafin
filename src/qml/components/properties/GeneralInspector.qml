@@ -14,11 +14,15 @@ Item {
     readonly property bool hasSelection: !!clipData && Object.keys(clipData).length > 0
     readonly property string clipKind: hasSelection ? (clipData.kind || "") : ""
     readonly property int projectW: {
-        void EditorState.tracks
+        // Dafin: the revision, not the track list: reading the list here converted every track
+        // and clip of the project into JS just to depend on it.
+        void EditorState.tracksRevision
         return Math.max(1, EditorState.projectFile.projectWidth())
     }
     readonly property int projectH: {
-        void EditorState.tracks
+        // Dafin: the revision, not the track list: reading the list here converted every track
+        // and clip of the project into JS just to depend on it.
+        void EditorState.tracksRevision
         return Math.max(1, EditorState.projectFile.projectHeight())
     }
     readonly property int sourceDisplayW: {

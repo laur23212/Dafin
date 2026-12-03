@@ -1,3 +1,4 @@
+#include "playback/stats/PerfLog.h"
 #include "app/platform/DiagnosticsLog.h"
 #include "engine/platform/AndroidUri.h"
 #include "core/base/CacheRoot.h"
@@ -1011,6 +1012,7 @@ void AppController::notifyStabilizeStateChanged(const QString &clipId)
 
 void AppController::notifyTracksChanged()
 {
+    const drift::perf::Scope perfScope("edit.tracks");
     // Trims and the other full-path preview edits land here rather than in emitPreviewEdit.
     if (m_previewDragActive)
         m_previewDragDirty = true;

@@ -109,6 +109,7 @@ QtObject {
     function runPendingDrops() {
         const actions = pendingDrops
         pendingDrops = []
+        const started = Date.now()
         for (let i = 0; i < actions.length; ++i) {
             try {
                 actions[i]()
@@ -116,6 +117,12 @@ QtObject {
                 console.warn("Drop failed:", error)
             }
         }
+        // The window cannot draw while this runs, so a slow drop is felt as a hitch after the
+        // item is let go. Said once per drop, in the log, with the number to act on. The stages
+        // inside it are timed by DRIFT_PERF_LOG=1 (drop.place, edit.finish, edit.tracks).
+        const elapsed = Date.now() - started
+        if (elapsed >= 100)
+            console.warn("Drop took " + elapsed + " ms on the main thread")
     }
 
     // The urls of a drop, copied out of the event so they outlive it.

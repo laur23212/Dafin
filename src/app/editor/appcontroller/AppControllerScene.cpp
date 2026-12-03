@@ -19,6 +19,7 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QSaveFile>
+#include <QTimer>
 #include <QUuid>
 
 #include <cmath>
@@ -201,9 +202,18 @@ QVariantMap AppController::addSceneTitleClip(const QString &sceneId, double atSe
     }
     selectClip(placedTrack, placedIndex);
 #ifdef DRIFT_WITH_SKIA
-    const drift::skia::SceneBuild build = drift::skia::sceneRenderer(clip.scene.document);
-    if (!build.renderer)
-        setLastMessage(tr("“%1” cannot be drawn: %2").arg(sc->label, build.error), QStringLiteral("error"));
+    // Dafin: building the renderer loads the scene's fonts and its whole draw list, which on a
+    // drop ran inside the drop handler and held the window there. The preview needs it either
+    // way and builds it on its own thread, so this only has to report a scene that cannot be
+    // drawn — which it can do a turn later, once the clip is on the timeline. Both share one
+    // cache, so whichever gets there first does the work.
+    const QJsonObject document = clip.scene.document;
+    const QString label = sc->label;
+    QTimer::singleShot(0, this, [this, document, label] {
+        const drift::skia::SceneBuild build = drift::skia::sceneRenderer(document);
+        if (!build.renderer)
+            setLastMessage(tr("“%1” cannot be drawn: %2").arg(label, build.error), QStringLiteral("error"));
+    });
 #endif
     return {{QStringLiteral("ok"), true}, {QStringLiteral("id"), clip.id},
             {QStringLiteral("track"), placedTrack}, {QStringLiteral("index"), placedIndex}};
