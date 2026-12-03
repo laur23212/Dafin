@@ -2795,6 +2795,7 @@ qt_add_qml_module(drift
         src/qml/components/dialogs/AboutDialog.qml
         src/qml/components/dialogs/HelpDialog.qml
         src/qml/components/dialogs/UpdateDialog.qml
+        src/qml/components/dialogs/UpdateProgressDialog.qml
         src/qml/components/dialogs/MogrtTitleDialog.qml
         src/qml/components/dialogs/WhatsNewDialog.qml
         src/qml/components/dialogs/DebugInfoDialog.qml

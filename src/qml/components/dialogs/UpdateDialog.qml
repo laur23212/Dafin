@@ -26,9 +26,11 @@ ThemedDialog {
         onActivated: if (actionButton.enabled) actionButton.clicked()
     }
 
+    // Dafin: Update hands over to the progress window (opened by Updates.downloadStarted), which
+    // ends with "Open new version" and "Install when I close Dafin", so the choice is made there.
     function download() {
         if (Updates.canInstall)
-            Updates.downloadAndInstall(installOnCloseBox.checked)
+            Updates.downloadAndInstall(false)
         else
             Updates.openDownloadPage()
         close()
@@ -107,16 +109,6 @@ ThemedDialog {
             visible: root.busy
             indeterminate: Updates.downloading && Updates.progress <= 0
             value: Updates.progress
-        }
-
-        ThemedCheckBox {
-            id: installOnCloseBox
-            width: parent.width
-            visible: Updates.canInstall && !root.busy && !Updates.readyToInstall
-            checked: true
-            text: qsTr("Install automatically when I close Dafin")
-            tooltip: qsTr("Downloads in the background and installs the next time you close Drift. "
-                          + "Unchecked, you choose when to install once the download finishes.")
         }
 
         ThemedLabel {

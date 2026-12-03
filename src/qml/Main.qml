@@ -364,6 +364,7 @@ ApplicationWindow {
         }
         const modals = [shellSwitchDialogLoader.item, aboutDialogLoader.item, helpDialogLoader.item, debugInfoDialogLoader.item,
                         settingsDialogLoader.item, imageViewerDialogLoader.item, pasteAttributesDialogLoader.item, updateDialogLoader.item,
+                        updateProgressDialogLoader.item,
                         missingAddonsDialogLoader.item, missingMediaDialogLoader.item, importRelinkDialogLoader.item,
                         projectSetupDialogLoader.item, layoutChooserDialogLoader.item,
                         languageChooserDialogLoader.item, recoveryDialogLoader.item,
@@ -655,8 +656,9 @@ ApplicationWindow {
 
     Connections {
         target: Updates
+        // Dafin: the download is done. The progress window (hidden or not) shows the opened gift.
         function onInstallReady() {
-            window.openUpdateDialog()
+            window.openUpdateProgressDialog()
         }
         // Dafin: a newer release found in the background is announced once per version; the
         // bell keeps its update row until the update is installed or skipped. A manual check
@@ -668,8 +670,9 @@ ApplicationWindow {
             Toasts.post("info", qsTr("Drift %1 is available.").arg(Updates.latestVersion), 15000,
                         qsTr("Update…"), function () { window.openUpdateDialog() })
         }
+        // Dafin: Update opens the progress window instead of the Downloads window.
         function onDownloadStarted() {
-            window.openMarketplace("downloads")
+            window.openUpdateProgressDialog()
         }
         // Dafin: first start after an update, or Settings > Updates > What's new.
         function onWhatsNewReady() {
@@ -721,6 +724,14 @@ ApplicationWindow {
         id: updateDialogLoader
         sourceComponent: Component {
             UpdateDialog { }
+        }
+    }
+
+    // Dafin: progress bar while the update downloads, then the opened gift and "Open new version".
+    LazyLoader {
+        id: updateProgressDialogLoader
+        sourceComponent: Component {
+            UpdateProgressDialog { }
         }
     }
 
@@ -1305,7 +1316,20 @@ ApplicationWindow {
         // Android updates come from the store; the dialog installs a desktop package.
         if (Qt.platform.os === "android")
             return
+        // Dafin: while it downloads, or once it is ready, the update is the progress window.
+        if (Updates.downloading || Updates.preparing || Updates.readyToInstall) {
+            openUpdateProgressDialog()
+            return
+        }
         updateDialogLoader.ensure().open()
+    }
+
+    function openUpdateProgressDialog() {
+        if (Qt.platform.os === "android")
+            return
+        const dlg = updateProgressDialogLoader.ensure()
+        if (!dlg.opened)
+            dlg.open()
     }
 
     function openDebugInfo() {
