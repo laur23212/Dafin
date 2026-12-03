@@ -17678,9 +17678,11 @@ void EditorStateTest::copiedClipsPasteIntoAnotherWorkspace()
     state.selectAllClips();
     state.copySelection();
     QCOMPARE(state.clipClipboardCount(), 3);
-    const QString mainId = workspaces->activeId();
     const QString second = workspaces->addEmpty();
     QCOMPARE(workspaces->activeId(), second);
+    // The first workspace gets its id when the second one is made.
+    const QString mainId = project.workspaces().at(0).id;
+    QVERIFY(!mainId.isEmpty() && mainId != second);
     QCOMPARE(state.clipClipboardCount(), 3);
 
     state.pasteAtPlayhead();

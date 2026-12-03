@@ -1287,6 +1287,11 @@ void AppController::pasteAtPlayhead()
     for (const ClipboardItem &item : m_clipboard)
         anchor = qMin(anchor, item.clip.timelineStart);
     const drift::TimeUs shift = m_playheadUs - anchor;
+    // Tracks are told apart by id below, so a track without one gets one first.
+    for (drift::Track &track : m_project.tracks()) {
+        if (track.id.isEmpty())
+            track.id = QUuid::createUuid().toString(QUuid::WithoutBraces);
+    }
     // By id: a later clip can insert a track above an earlier one, and normalizing the edit can
     // reorder tracks, so positions taken here go stale.
     QStringList inserted;

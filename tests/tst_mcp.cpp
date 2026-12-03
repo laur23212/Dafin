@@ -1606,7 +1606,16 @@ void McpTest::lockedTrackRefusesPlacementAndAssembly()
     const QString asset = rows.at(0).toObject().value(QStringLiteral("id")).toString();
     QVERIFY(!asset.isEmpty());
 
-    // The lane this still would have landed on, locked before anything is placed.
+    // The lane this still would have landed on, locked before anything is placed. A new project
+    // starts without a lane that takes pictures, so one is added first.
+    bool hasImageLane = false;
+    for (int i = 0; i < state.project()->tracks().size(); ++i)
+        hasImageLane = hasImageLane || state.trackAcceptsKind(i, QStringLiteral("image"));
+    if (!hasImageLane) {
+        drift::Track lane{.type = drift::TrackType::Shape};
+        lane.id = QStringLiteral("image-lane");
+        state.project()->tracks().append(lane);
+    }
     int target = -1;
     for (int i = 0; i < state.project()->tracks().size(); ++i) {
         if (state.trackAcceptsKind(i, QStringLiteral("image"))) {

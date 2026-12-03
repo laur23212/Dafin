@@ -472,7 +472,7 @@ void TestAddonPackage::refusesUnknownNextFeature()
     QString error;
     EffectPackageLoader::loadPackage(dir, &error);
     QVERIFY2(error.contains(QLatin1String("param:hologram")), qPrintable(error));
-    QVERIFY2(error.contains(QLatin1String("needs a newer Drift")), qPrintable(error));
+    QVERIFY2(error.contains(QLatin1String("needs a newer Dafin")), qPrintable(error));
 }
 
 void TestAddonPackage::parsesNewParamTypeDefaults()
