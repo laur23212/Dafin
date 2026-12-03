@@ -1,3 +1,58 @@
+# HANDOFF: Projects in ZIP archives, branch `claude/zip-projects`
+
+Base: `origin/dafin-edition` (228443a). Four commits: ZipStore, ZipProject, editor integration, docs.
+Format, save paths and the recovery proof are in `docs/zip-projects.md`.
+
+## Done
+- `src/core/base/zip/ZipStore.*`: plain C++20 + zlib (no Qt). Covers:
+  - zip64 read and write; streaming CRC-checked reads; `storedRange` for read-in-place.
+  - `writeArchiveAtomically`: kept entries are copied as raw bytes.
+  - `appendEntries`: never writes below the old end, behind a flushed journal.
+  - `recoverInterruptedAppend`; hard-linked files are refused (`NeedsRewrite`).
+- `src/engine/project/ZipProject.*`: same API as ProjectBundle (`readManifest` / `extract` / `write`), plus
+  `listArchive`, `extractEntries`, `readEntry` and `addFiles` for any ZIP.
+- `ProjectBundle`: layout planning moved into `bundle::planLayout` (shared). The `.drift` output was checked to be
+  byte-identical before and after on a mixed request (embedded, referenced, duplicates, missing file, two Lotties
+  with resources, image sequence) with `QT_HASH_SEED=0`.
+  - Note: without a fixed seed, `.drift` document-folder names already depend on QHash order (pre-existing).
+- `ProjectFileController`:
+  - Opening: `.zip` projects open; plain ZIPs go to `zipBrowseRequested`; manifest reads accept ZIP projects.
+  - Saving: `.zip` saves (in place keeps the user's entries, Save As replaces); Save with media to a `.zip`.
+  - Fast append: `zipFastAppend`, off by default.
+  - ZIP browser calls: `openZip`, `zipEntries`, `extractFromZip`, `keepImportedZipFiles`, `addFilesToZip`.
+- QML:
+  - `ZipBrowserDialog.qml` (list, search, preview, Import, Add to timeline, Add files…).
+  - Dropped ZIPs routed in `MediaImport.takeZipFiles`.
+  - **Save as ZIP…** in the projects menu; ZIP added to the open and save filters.
+
+## Checked outside CI (Qt 6.10.3 gcc_64 + ICU 73 from the user's Drive "Dafin Qt" folder, Ubuntu 24.04)
+- `tst_zipstore` (also under ASan/UBSan): 426 checks, 0 failed.
+  - Append crash matrix: 16 points / 68 outcomes, with and without zip64 records.
+  - Rewrite matrix: 15 points / 30 outcomes.
+  - 4000 corrupted archives rejected without a crash.
+  - `ZIPSTORE_BIG=1`: a real 4.1 GiB zip64 archive appended past 4 GiB.
+- `tst_zipproject`: 16/16 pass.
+- Interop: Python `zipfile.testzip` and Info-ZIP `unzip -t` read appended, forced-zip64 and 4.1 GiB archives
+  and a saved project ZIP.
+- `ProjectFileController.cpp` compiles (`-fsyntax-only -Wall -Wextra`). QtMultimedia and FFmpeg headers were
+  stubbed, because the lab has only qtbase.
+
+## NOT run (IMPLEMENTED_UNTESTED)
+- The Windows file layer in ZipStore (`WinFile`, `MoveFileExW`, `FlushFileBuffers`): first compile and run is CI.
+- QML: there was no Qt Quick here, so `ZipBrowserDialog.qml`, the menu entry and the drop routing were never run.
+- The full app build and `tst_editorstate`; a real open → edit → save → reopen of a ZIP project in the app.
+
+## Things to know
+- Fast append stays off until CI's Windows test run passes and it has been used on real projects.
+  - Turn it on with `QSettings Projects/zipFastAppend=true` or `DAFIN_ZIP_FAST_APPEND=1`. No settings UI yet.
+- With fast append on, a save of a ZIP project does not make the hard-link backup (it would be changed by the
+  append). The archive keeps its last five manifests instead. The backup is made whenever it is rewritten.
+- Opening still unpacks media into `<AppData>/projects/<id>/media`, like `.drift`. Read-in-place (AVIO over
+  `storedRange`) is the next step.
+- Saving a project as `.zip` embeds every source (it is the portable form). The first save copies all media.
+
+---
+
 # HANDOFF: Smart Keycaps, native (C9n), branch `day11-fx-keycaps-native`
 
 Base: `origin/dafin-edition` (65561313) with `day10-fx-keycaps` (C9, Python reference, 3032d357) merged in
