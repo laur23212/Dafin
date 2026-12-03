@@ -68,9 +68,36 @@ Item {
                                        .concat(sceneRows.filter(s => s.origin === "builtin"))
     readonly property string titleCategory: section.indexOf("cat:") === 0 ? section.slice(4) : ""
     readonly property bool showsDafin: section === "builtin" || titleCategory.length > 0
+    // Dafin: the order of All. The creator's showcase first (the most useful titles mixed with the most
+    // creative ones), then every other Animated title, then the remaining categories in `restOrder`.
+    // A chip's own grid keeps the library order. Inside each group the library order is kept.
+    readonly property var showcaseOrder: [
+        "chatgpt.baloo-yellow-pill-title", "chatgpt.baloo2-ice-offset", "chatgpt.comparison-winner-label",
+        "chatgpt.creator-endscreen-link", "chatgpt.suite.creator-social-question-hook",
+        "chatgpt.suite.creator-social-quick-fact", "chatgpt.suite.product-reviews-product-nameplate",
+        "chatgpt.suite.product-reviews-verdict-card", "dafin.golden.become", "dafin.golden.unbound",
+        "dafin.golden.revolve", "dafin.golden.beyond"]
+    readonly property var restOrder: ["cinematic", "lower-thirds", "social", "elegant", "neon", "gaming", "business",
+                                      "editorial", "tutorial", "highlights", "playful", "sports", "retro", "basic",
+                                      "captions", "shortcuts", "credits", "western"]
+    readonly property var dafinAllOrdered: {
+        const pinned = root.showcaseOrder
+        const rank = p => {
+            const s = pinned.indexOf(p.id)
+            if (s >= 0)
+                return s
+            if (p.panelCategory === "animated")
+                return 100
+            const r = root.restOrder.indexOf(p.panelCategory)
+            return 200 + (r >= 0 ? r : root.restOrder.length)
+        }
+        return root.dafinTitles.map((p, i) => ({ "p": p, "rank": rank(p), "i": i }))
+                   .sort((a, b) => a.rank - b.rank || a.i - b.i)
+                   .map(x => x.p)
+    }
     readonly property var dafinShown: titleCategory.length > 0
                                       ? dafinTitles.filter(p => p.panelCategory === root.titleCategory)
-                                      : dafinTitles
+                                      : dafinAllOrdered
     // The chips: All, then each category that has titles, in the index's order.
     readonly property var categoryChips: {
         const counts = {}
