@@ -438,6 +438,7 @@ private slots:
     void adjustmentLayerDraggedToATrackEdgeGetsANewTrackThere();
     void keyframeButtonKeysAnAdjustmentLayersStrength();
     void assetWave1PackagesLoadAndApply();
+    void wiggleEffectsLoadWithAdjustableControls();
     void assetHandoffPackagesLoadAndApply();
     void clipEffectsLiveOnALinkedAdjustmentLane();
     void splittingAGradedClipKeepsEffectsOnBothHalves();
@@ -17739,6 +17740,48 @@ void EditorStateTest::copiedClipsPasteIntoAnotherWorkspace()
     QCOMPARE(clipTotal(), 3);
     state.undo();
     QCOMPARE(clipTotal(), 0);
+}
+
+// The five Wiggle effects (Impact): each must load through the real GPU package loader, sit in a
+// category the browser names, have a card picture, and offer the sliders that make the shake
+// adjustable. Ids are saved in project files, so they are listed here on purpose.
+void EditorStateTest::wiggleEffectsLoadWithAdjustableControls()
+{
+    struct Package
+    {
+        const char *id;
+        QStringList params;
+    };
+    const QList<Package> effects{
+        {"dafin.v3.fx.wiggle-creator",
+         {"amount", "speed", "snap", "rotation", "zoom", "blur", "split", "edge", "seed"}},
+        {"dafin.v3.fx.wiggle-sway", {"sway", "bob", "roll", "speed", "loose", "blur", "edge", "seed"}},
+        {"dafin.v3.fx.wiggle-tilt", {"angle", "speed", "random", "pivotY", "blur", "edge", "seed"}},
+        {"dafin.v3.fx.wiggle-jelly", {"amount", "waves", "speed", "squash", "edge", "seed"}},
+        {"dafin.v3.fx.wiggle-quake",
+         {"amount", "hits", "settle", "rumble", "rotation", "blur", "split", "edge", "seed"}},
+    };
+    QStringList builtInEffectCategories;
+    for (const auto &category : effectCategories())
+        builtInEffectCategories.append(category.first);
+    for (const Package &p : effects) {
+        const QString id = QString::fromLatin1(p.id);
+        const EffectPresetEntry *def = effectDefForId(id);
+        QVERIFY2(def, p.id);
+        QVERIFY2(def->isGpu && def->gpu.valid, qPrintable(id + QLatin1String(": ") + def->gpu.errorMessage));
+        QVERIFY2(!def->needsFace && !def->needsDepth && !def->needsMask, p.id);
+        QCOMPARE(def->meta.category, QStringLiteral("impact"));
+        QVERIFY2(builtInEffectCategories.contains(def->meta.category), p.id);
+        QVERIFY2(QFileInfo::exists(def->thumbnailPath), p.id);
+        QStringList keys;
+        for (const auto &spec : def->meta.parameters) {
+            keys.append(spec.key);
+            QVERIFY2(spec.min < spec.max, qPrintable(id + QLatin1Char('/') + spec.key));
+            QVERIFY2(spec.defaultValue >= spec.min && spec.defaultValue <= spec.max,
+                     qPrintable(id + QLatin1Char('/') + spec.key));
+        }
+        QCOMPARE(keys, p.params);
+    }
 }
 
 // Asset wave 1 from the curated ChatGPT pack (DAFIN.md, "Asset library audit"): three effects and

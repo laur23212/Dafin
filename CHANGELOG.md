@@ -14,6 +14,7 @@ Tracks work done on `main` **since the last public release**. Use this to see wh
 - Agent access: Copy for Codex, Connect to ChatGPT (web access through a tunnel, secret address, off by default), a Usage tab in the Agent log (calls, failures, repeats, time and reply sizes as Dafin measures them; the assistant's own tokens and price are not shown because they are not sent), and a model picker feeding copied Claude/Codex launch commands.
 - Tutorial: a Tutorial button left of the Marketplace button opens a scrollable feature list; each feature has a summary and a guided tour that dims the screen, outlines the real button or panel and explains it step by step. Small ? buttons on the Assets, Properties, Preview and Timeline panels open their page. A welcome offers it once on first start.
 - Text animations: **String Blur** and **String Blur (whole block)**, each with In and Out. The text starts blurred and transparent and sharpens into place together (Out reverses it); no letter-by-letter delay unless you raise Stagger.
+- Effects: five adjustable **Wiggle** effects under Impact. **Creator Wiggle** is the quick jitter YouTubers use (jolts, tilt, zoom, motion blur, RGB split); **Sway**, **Tilt**, **Jelly** and **Quake Wiggle** shake differently. Every one has sliders for how much and how fast it wiggles, and an Edge fill slider so the frame edge never shows
 
 ## 🎨 Improved
 

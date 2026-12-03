@@ -1,0 +1,90 @@
+{
+  "id": "dafin.v3.fx.wiggle-tilt",
+  "displayName": "Tilt Wiggle",
+  "category": "impact",
+  "thumbnail": "thumbnail.webp",
+  "order": 73,
+  "parameters": [
+    {
+      "identifier": "angle",
+      "displayName": "Angle (deg)",
+      "type": "float",
+      "minValue": 0,
+      "maxValue": 30,
+      "defaultValue": 4,
+      "group": "Motion"
+    },
+    {
+      "identifier": "speed",
+      "displayName": "Speed (Hz)",
+      "type": "float",
+      "minValue": 0.1,
+      "maxValue": 20,
+      "defaultValue": 3,
+      "group": "Motion"
+    },
+    {
+      "identifier": "random",
+      "displayName": "Randomness",
+      "type": "float",
+      "minValue": 0,
+      "maxValue": 1,
+      "defaultValue": 0.35,
+      "group": "Motion"
+    },
+    {
+      "identifier": "pivotY",
+      "displayName": "Pivot height",
+      "type": "float",
+      "minValue": 0,
+      "maxValue": 1,
+      "defaultValue": 0.5,
+      "group": "Motion"
+    },
+    {
+      "identifier": "blur",
+      "displayName": "Motion blur",
+      "type": "float",
+      "minValue": 0,
+      "maxValue": 1,
+      "defaultValue": 0.4,
+      "group": "Look"
+    },
+    {
+      "identifier": "edge",
+      "displayName": "Edge fill (%)",
+      "type": "float",
+      "minValue": 0,
+      "maxValue": 100,
+      "defaultValue": 100,
+      "group": "Look"
+    },
+    {
+      "identifier": "seed",
+      "displayName": "Seed",
+      "type": "float",
+      "minValue": 0,
+      "maxValue": 100,
+      "defaultValue": 11,
+      "group": "Motion"
+    }
+  ],
+  "backend": "gpu",
+  "pipeline": {
+    "intermediateBuffers": [],
+    "passes": [
+      {
+        "passIndex": 0,
+        "fragmentShader": "main.frag",
+        "inputs": [
+          {
+            "type": "source_texture"
+          }
+        ],
+        "output": {
+          "type": "canvas"
+        }
+      }
+    ]
+  }
+}

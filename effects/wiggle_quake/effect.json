@@ -1,0 +1,108 @@
+{
+  "id": "dafin.v3.fx.wiggle-quake",
+  "displayName": "Quake Wiggle",
+  "category": "impact",
+  "thumbnail": "thumbnail.webp",
+  "order": 76,
+  "parameters": [
+    {
+      "identifier": "amount",
+      "displayName": "Shake (%)",
+      "type": "float",
+      "minValue": 0,
+      "maxValue": 20,
+      "defaultValue": 4,
+      "group": "Motion"
+    },
+    {
+      "identifier": "hits",
+      "displayName": "Hits per second",
+      "type": "float",
+      "minValue": 0,
+      "maxValue": 10,
+      "defaultValue": 2,
+      "group": "Motion"
+    },
+    {
+      "identifier": "settle",
+      "displayName": "Settle speed",
+      "type": "float",
+      "minValue": 0.5,
+      "maxValue": 15,
+      "defaultValue": 5,
+      "group": "Motion"
+    },
+    {
+      "identifier": "rumble",
+      "displayName": "Rumble (jolts/s)",
+      "type": "float",
+      "minValue": 5,
+      "maxValue": 90,
+      "defaultValue": 36,
+      "group": "Motion"
+    },
+    {
+      "identifier": "rotation",
+      "displayName": "Tilt (deg)",
+      "type": "float",
+      "minValue": 0,
+      "maxValue": 20,
+      "defaultValue": 2,
+      "group": "Motion"
+    },
+    {
+      "identifier": "blur",
+      "displayName": "Motion blur",
+      "type": "float",
+      "minValue": 0,
+      "maxValue": 1,
+      "defaultValue": 0.7,
+      "group": "Look"
+    },
+    {
+      "identifier": "split",
+      "displayName": "RGB split",
+      "type": "float",
+      "minValue": 0,
+      "maxValue": 100,
+      "defaultValue": 15,
+      "group": "Look"
+    },
+    {
+      "identifier": "edge",
+      "displayName": "Edge fill (%)",
+      "type": "float",
+      "minValue": 0,
+      "maxValue": 100,
+      "defaultValue": 100,
+      "group": "Look"
+    },
+    {
+      "identifier": "seed",
+      "displayName": "Seed",
+      "type": "float",
+      "minValue": 0,
+      "maxValue": 100,
+      "defaultValue": 13,
+      "group": "Motion"
+    }
+  ],
+  "backend": "gpu",
+  "pipeline": {
+    "intermediateBuffers": [],
+    "passes": [
+      {
+        "passIndex": 0,
+        "fragmentShader": "main.frag",
+        "inputs": [
+          {
+            "type": "source_texture"
+          }
+        ],
+        "output": {
+          "type": "canvas"
+        }
+      }
+    ]
+  }
+}

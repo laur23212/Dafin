@@ -1,0 +1,99 @@
+{
+  "id": "dafin.v3.fx.wiggle-sway",
+  "displayName": "Sway Wiggle",
+  "category": "impact",
+  "thumbnail": "thumbnail.webp",
+  "order": 72,
+  "parameters": [
+    {
+      "identifier": "sway",
+      "displayName": "Sway (%)",
+      "type": "float",
+      "minValue": 0,
+      "maxValue": 10,
+      "defaultValue": 1.6,
+      "group": "Motion"
+    },
+    {
+      "identifier": "bob",
+      "displayName": "Bob (%)",
+      "type": "float",
+      "minValue": 0,
+      "maxValue": 10,
+      "defaultValue": 1.2,
+      "group": "Motion"
+    },
+    {
+      "identifier": "roll",
+      "displayName": "Roll (deg)",
+      "type": "float",
+      "minValue": 0,
+      "maxValue": 10,
+      "defaultValue": 1.2,
+      "group": "Motion"
+    },
+    {
+      "identifier": "speed",
+      "displayName": "Speed (Hz)",
+      "type": "float",
+      "minValue": 0.1,
+      "maxValue": 10,
+      "defaultValue": 1.1,
+      "group": "Motion"
+    },
+    {
+      "identifier": "loose",
+      "displayName": "Looseness",
+      "type": "float",
+      "minValue": 0,
+      "maxValue": 1,
+      "defaultValue": 0.35,
+      "group": "Motion"
+    },
+    {
+      "identifier": "blur",
+      "displayName": "Motion blur",
+      "type": "float",
+      "minValue": 0,
+      "maxValue": 1,
+      "defaultValue": 0.3,
+      "group": "Look"
+    },
+    {
+      "identifier": "edge",
+      "displayName": "Edge fill (%)",
+      "type": "float",
+      "minValue": 0,
+      "maxValue": 100,
+      "defaultValue": 100,
+      "group": "Look"
+    },
+    {
+      "identifier": "seed",
+      "displayName": "Seed",
+      "type": "float",
+      "minValue": 0,
+      "maxValue": 100,
+      "defaultValue": 3,
+      "group": "Motion"
+    }
+  ],
+  "backend": "gpu",
+  "pipeline": {
+    "intermediateBuffers": [],
+    "passes": [
+      {
+        "passIndex": 0,
+        "fragmentShader": "main.frag",
+        "inputs": [
+          {
+            "type": "source_texture"
+          }
+        ],
+        "output": {
+          "type": "canvas"
+        }
+      }
+    ]
+  }
+}
