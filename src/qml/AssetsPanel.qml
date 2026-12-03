@@ -1317,16 +1317,15 @@ PanelFrame {
                                 kinds: ["sticker"]
                                 onlyBundled: "dafin"
                                 chips: [
-                                    { id: "classics", name: qsTr("Classics") },
-                                    { id: "arrows", name: qsTr("Arrows") },
-                                    { id: "circles", name: qsTr("Circles") },
-                                    { id: "marks", name: qsTr("X marks & checks") },
-                                    { id: "pointers", name: qsTr("Pointers") },
-                                    { id: "underlines", name: qsTr("Underlines") },
-                                    { id: "emphasis", name: qsTr("Emphasis") },
-                                    { id: "interface", name: qsTr("Interface") },
-                                    { id: "social", name: qsTr("Social") },
-                                    { id: "weather", name: qsTr("Weather") }
+                                    { id: "celebrations", name: qsTr("Celebrations") },
+                                    { id: "nature", name: qsTr("Nature & animals") },
+                                    { id: "holidays", name: qsTr("Holidays") },
+                                    { id: "ui", name: qsTr("UI & utility") },
+                                    { id: "annotations", name: qsTr("Annotations") },
+                                    { id: "communication", name: qsTr("Communication") },
+                                    { id: "objects", name: qsTr("Everyday objects") },
+                                    { id: "travel", name: qsTr("Travel") },
+                                    { id: "classics", name: qsTr("Classics") }
                                 ]
                                 onAdded: root.addCompleted()
                             }

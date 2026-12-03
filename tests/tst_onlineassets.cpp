@@ -260,7 +260,7 @@ private slots:
         QVERIFY(!DafinLibraryProvider::isBundledRequest(r));
         r.category = QStringLiteral("bundled");
         QVERIFY(DafinLibraryProvider::isBundledRequest(r));
-        r.category = QStringLiteral("bundled/arrows");
+        r.category = QStringLiteral("bundled/nature");
         QVERIFY(DafinLibraryProvider::isBundledRequest(r));
         r.category = QStringLiteral("bundledX");
         QVERIFY(!DafinLibraryProvider::isBundledRequest(r));
@@ -270,10 +270,9 @@ private slots:
         QVERIFY(f.open(QIODevice::ReadOnly));
         const QList<AssetItem> items = DafinLibraryProvider::parseIndex(
             QJsonDocument::fromJson(f.readAll()), QUrl::fromLocalFile(QStringLiteral(DAFIN_SOURCE_DIR "/asset-library/index.json")));
-        const QSet<QString> known = {QStringLiteral("classics"), QStringLiteral("arrows"), QStringLiteral("circles"),
-                                     QStringLiteral("marks"), QStringLiteral("pointers"), QStringLiteral("underlines"),
-                                     QStringLiteral("emphasis"), QStringLiteral("interface"), QStringLiteral("social"),
-                                     QStringLiteral("weather")};
+        const QSet<QString> known = {QStringLiteral("celebrations"), QStringLiteral("nature"), QStringLiteral("holidays"),
+                                     QStringLiteral("ui"), QStringLiteral("annotations"), QStringLiteral("communication"),
+                                     QStringLiteral("objects"), QStringLiteral("travel"), QStringLiteral("classics")};
         int stickers = 0;
         for (const AssetItem &a : items) {
             if (a.kind != AssetKind::Sticker)
@@ -287,11 +286,11 @@ private slots:
         QCOMPARE(DafinLibraryProvider::filter(items, r).items.size(), stickers);
         r.category = QStringLiteral("bundled");
         QCOMPARE(DafinLibraryProvider::filter(items, r).items.size(), stickers);
-        r.category = QStringLiteral("bundled/arrows");
-        const SearchPage arrows = DafinLibraryProvider::filter(items, r);
-        QVERIFY(arrows.items.size() > 0 && arrows.items.size() < stickers);
-        for (const AssetItem &a : arrows.items)
-            QCOMPARE(a.extra.value(QStringLiteral("category")).toString(), QStringLiteral("arrows"));
+        r.category = QStringLiteral("bundled/nature");
+        const SearchPage nature = DafinLibraryProvider::filter(items, r);
+        QVERIFY(nature.items.size() > 0 && nature.items.size() < stickers);
+        for (const AssetItem &a : nature.items)
+            QCOMPARE(a.extra.value(QStringLiteral("category")).toString(), QStringLiteral("nature"));
         // A category that is not ours (another provider's group) is still ignored.
         r.category = QStringLiteral("air");
         QCOMPARE(DafinLibraryProvider::filter(items, r).items.size(), stickers);

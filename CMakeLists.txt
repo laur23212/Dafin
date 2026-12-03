@@ -2052,111 +2052,26 @@ qt_add_resources(drift "drift_asset_library"
         asset-library/stickers/live-indicator.json
         asset-library/stickers/speaker-bell.json
         asset-library/stickers/warning-triangle.json
-        asset-library/stickers/chatgpt_arrow_arc_turn.json
-        asset-library/stickers/chatgpt_arrow_detour_zigzag.json
-        asset-library/stickers/chatgpt_arrow_direction_block.json
-        asset-library/stickers/chatgpt_arrow_double_axis.json
-        asset-library/stickers/chatgpt_arrow_downshift_bounce.json
-        asset-library/stickers/chatgpt_arrow_edge_swoop.json
-        asset-library/stickers/chatgpt_arrow_gesture_scribble.json
-        asset-library/stickers/chatgpt_arrow_precision_needle.json
-        asset-library/stickers/chatgpt_arrow_return_u_turn.json
-        asset-library/stickers/chatgpt_arrow_route_trace.json
-        asset-library/stickers/chatgpt_arrow_split_fork.json
-        asset-library/stickers/chatgpt_arrow_threading_loop.json
-        asset-library/stickers/chatgpt_circle_closing_gap.json
-        asset-library/stickers/chatgpt_circle_corner_brackets.json
-        asset-library/stickers/chatgpt_circle_dash_spinner.json
-        asset-library/stickers/chatgpt_circle_double_encircle.json
-        asset-library/stickers/chatgpt_circle_offset_eclipse.json
-        asset-library/stickers/chatgpt_circle_orbit_dots.json
-        asset-library/stickers/chatgpt_circle_orbit_trace.json
-        asset-library/stickers/chatgpt_circle_pulse_target.json
-        asset-library/stickers/chatgpt_circle_rough_loop.json
-        asset-library/stickers/chatgpt_circle_rounded_highlight.json
-        asset-library/stickers/chatgpt_circle_spotlight_oval.json
-        asset-library/stickers/chatgpt_circle_water_ripple.json
-        asset-library/stickers/chatgpt_emphasis_arrowhead_burst.json
-        asset-library/stickers/chatgpt_emphasis_banner_tuck.json
-        asset-library/stickers/chatgpt_emphasis_contrast_diamond.json
-        asset-library/stickers/chatgpt_emphasis_data_fan.json
-        asset-library/stickers/chatgpt_emphasis_diamond_frame.json
-        asset-library/stickers/chatgpt_emphasis_focus_explode.json
-        asset-library/stickers/chatgpt_emphasis_high_priority_bars.json
-        asset-library/stickers/chatgpt_emphasis_impact_chevrons.json
-        asset-library/stickers/chatgpt_emphasis_radial_meter.json
-        asset-library/stickers/chatgpt_emphasis_vertical_marker.json
-        asset-library/stickers/chatgpt_interface_comparison_bracket.json
-        asset-library/stickers/chatgpt_interface_corner_measure.json
-        asset-library/stickers/chatgpt_interface_frame_corners.json
-        asset-library/stickers/chatgpt_interface_grid_pop.json
-        asset-library/stickers/chatgpt_interface_loading_dash.json
-        asset-library/stickers/chatgpt_interface_progress_arc.json
-        asset-library/stickers/chatgpt_interface_reveal_window.json
-        asset-library/stickers/chatgpt_interface_ruler_ticks.json
-        asset-library/stickers/chatgpt_interface_timeline_scrub.json
-        asset-library/stickers/chatgpt_interface_vertical_level.json
-        asset-library/stickers/chatgpt_pointer_bullseye_seek.json
-        asset-library/stickers/chatgpt_pointer_crosshair_lock.json
-        asset-library/stickers/chatgpt_pointer_drag_grip.json
-        asset-library/stickers/chatgpt_pointer_finger_poke.json
-        asset-library/stickers/chatgpt_pointer_hand_tap.json
-        asset-library/stickers/chatgpt_pointer_hold_progress.json
-        asset-library/stickers/chatgpt_pointer_look_here_eye.json
-        asset-library/stickers/chatgpt_pointer_map_drop.json
-        asset-library/stickers/chatgpt_pointer_pinch_hint.json
-        asset-library/stickers/chatgpt_pointer_pointer_drag.json
-        asset-library/stickers/chatgpt_pointer_swipe_direction.json
-        asset-library/stickers/chatgpt_pointer_tap_ripple.json
-        asset-library/stickers/chatgpt_social_applause_rays.json
-        asset-library/stickers/chatgpt_social_bookmark_slide.json
-        asset-library/stickers/chatgpt_social_bookmark_unfold.json
-        asset-library/stickers/chatgpt_social_folded_comment.json
-        asset-library/stickers/chatgpt_social_mood_reaction.json
-        asset-library/stickers/chatgpt_social_quote_pair.json
-        asset-library/stickers/chatgpt_social_reply_branch.json
-        asset-library/stickers/chatgpt_social_reply_stack.json
-        asset-library/stickers/chatgpt_social_star_rating.json
-        asset-library/stickers/chatgpt_social_thought_trail.json
-        asset-library/stickers/chatgpt_underline_chevron_wave.json
-        asset-library/stickers/chatgpt_underline_curved_bracket.json
-        asset-library/stickers/chatgpt_underline_highlighter_bar.json
-        asset-library/stickers/chatgpt_underline_ink_scribble.json
-        asset-library/stickers/chatgpt_underline_living_squiggle.json
-        asset-library/stickers/chatgpt_underline_marching_dash.json
-        asset-library/stickers/chatgpt_underline_paired_lines.json
-        asset-library/stickers/chatgpt_underline_single_stroke.json
-        asset-library/stickers/chatgpt_underline_spark_end.json
-        asset-library/stickers/chatgpt_underline_spring_settle.json
-        asset-library/stickers/chatgpt_underline_thick_marker.json
-        asset-library/stickers/chatgpt_underline_wave_runner.json
-        asset-library/stickers/chatgpt_weather_concern_mood.json
-        asset-library/stickers/chatgpt_weather_crescent_shine.json
-        asset-library/stickers/chatgpt_weather_droplet_glow.json
-        asset-library/stickers/chatgpt_weather_rain_cloud.json
-        asset-library/stickers/chatgpt_weather_smiling_mood.json
-        asset-library/stickers/chatgpt_weather_snow_crystal.json
-        asset-library/stickers/chatgpt_weather_sunrise_arc.json
-        asset-library/stickers/chatgpt_weather_temperature_rise.json
-        asset-library/stickers/chatgpt_weather_umbrella_open.json
-        asset-library/stickers/chatgpt_weather_wind_gust.json
-        asset-library/stickers/chatgpt_x_check_pulse.json
-        asset-library/stickers/chatgpt_x_checkbox_confirm.json
-        asset-library/stickers/chatgpt_x_correct_double_tick.json
-        asset-library/stickers/chatgpt_x_denied_ring.json
-        asset-library/stickers/chatgpt_x_editor_strikethrough.json
-        asset-library/stickers/chatgpt_x_exclamation_stack.json
-        asset-library/stickers/chatgpt_x_plus_to_minus.json
-        asset-library/stickers/chatgpt_x_question_pop.json
-        asset-library/stickers/chatgpt_x_seal_x.json
-        asset-library/stickers/chatgpt_x_strike_slash.json
-        asset-library/stickers/chatgpt_x_tick_circle.json
-        asset-library/stickers/chatgpt_x_two_stroke_x.json
         asset-library/titles/chapter-line.json
         asset-library/titles/corner-tag.json
         asset-library/titles/lower-third-slide.json
         asset-library/titles/pop-title.json
         asset-library/titles/title-fade-up.json
+)
+
+# Dafin textured sticker set (83 Lotties with embedded artwork, ~58 MB of JSON). It would make an
+# unusably large generated .cpp, so it is a BIG_RESOURCES object; no compression (the artwork is
+# base64 PNG, which does not shrink). Same /asset-library prefix as the Open Library above.
+file(GLOB DAFIN_TEXTURED_STICKERS CONFIGURE_DEPENDS RELATIVE "${CMAKE_SOURCE_DIR}"
+    "${CMAKE_SOURCE_DIR}/asset-library/stickers/CRAFT_*.json"
+    "${CMAKE_SOURCE_DIR}/asset-library/stickers/DOODLE_*.json")
+list(SORT DAFIN_TEXTURED_STICKERS)
+qt_add_resources(drift "drift_asset_library_textured"
+    PREFIX "/asset-library"
+    BASE asset-library
+    BIG_RESOURCES
+    OPTIONS -no-compress
+    FILES ${DAFIN_TEXTURED_STICKERS}
 )
 
 # Dafin Sound Effects (Audio › Online): 335 original Ogg Opus effects, ~8 MB, built into the binary

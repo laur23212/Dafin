@@ -32,8 +32,9 @@ public:
     // Index → items (relative files resolved against `base`). Public for tests.
     static QList<AssetItem> parseIndex(const QJsonDocument &doc, const QUrl &base);
     static SearchPage filter(const QList<AssetItem> &all, const SearchRequest &request);
-    // "classics", "arrows", "circles", "marks", "pointers", "underlines", "emphasis", "interface",
-    // "social" or "weather"; an index entry may set its own "category".
+    // "classics" unless the id is one of the old chatgpt-<group>-… batch names; the textured set
+    // and every newer entry set their own "category" in index.json (celebrations, nature, holidays,
+    // ui, annotations, communication, objects, travel).
     static QString categoryForId(const QString &id);
     // SearchRequest::category "bundled" or "bundled/<category>": answered from the bundled index
     // alone, with no network.
