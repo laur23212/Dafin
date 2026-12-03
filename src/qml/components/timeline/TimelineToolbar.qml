@@ -89,6 +89,8 @@ Item {
             label = qsTr("Beat markers — finding the beats…")
         else if (id === "beatMarkers" && toolbar.beatMarkersState.count > 0)
             label = qsTr("Beat markers — the selected music has %n beat marker(s). Click to remove them", "", toolbar.beatMarkersState.count)
+        else if (id === "learnStyle" && StyleLearner.learning)
+            label = qsTr("Learning your %1 style — click to stop and save it").arg(StyleLearner.category)
         else if (id === "autoDuck" && toolbar.autoDuckBusy)
             label = qsTr("Auto ducking — listening for speech…")
         else if (id === "autoDuck" && toolbar.autoDuckState.on)
@@ -170,6 +172,7 @@ Item {
         case "chromaKey": EditorState.toggleChromaKey(-1, -1); break
         case "beatMarkers": EditorState.toggleBeatMarkers(-1, -1); break
         case "autoDuck": EditorState.toggleAutoDuck(-1, -1); break
+        case "learnStyle": StyleLearner.toggle(); break
         case "motionTrack": ShellBridge.motionTrackingRequested(); break
         case "syncAudio":
             if (EditorState.audioAlign.running)
@@ -241,6 +244,7 @@ Item {
         case "syncAudio": return EditorState.audioAlign.running
         case "beatMarkers": return toolbar.beatMarkersBusy || toolbar.beatMarkersState.count > 0
         case "autoDuck": return toolbar.autoDuckBusy || toolbar.autoDuckState.on === true
+        case "learnStyle": return StyleLearner.learning
         case "trimStart": return panel.timelineTool === "trimStart"
         case "trimEnd": return panel.timelineTool === "trimEnd"
         case "markIn": return EditorState.workAreaInSeconds >= 0

@@ -3809,6 +3809,11 @@ QJsonObject McpDispatcher::applyOneExtended(const QString &tool, const QJsonObje
         return tool == QLatin1String("skill_list") ? skillList(folder) : skillRead(folder, args);
     }
 
+    if (tool == QLatin1String("style_list"))
+        return styleList();
+    if (tool == QLatin1String("style_read"))
+        return styleRead(args);
+
     if (tool.startsWith(QLatin1String("market_"))) {
         const McpMarketContext &market = m_controller->marketplace();
         if (tool == QLatin1String("market_status"))

@@ -1781,6 +1781,9 @@ target_sources(driftapp PRIVATE
     src/app/mcp/protocol/McpValidate.cpp
     src/app/mcp/tools/McpMarket.cpp
     src/app/mcp/tools/McpSkill.cpp
+    src/app/style/StyleProfile.cpp
+    src/app/style/StyleStore.cpp
+    src/app/style/StyleLearner.cpp
 )
 
 # The HTTP listener needs QTcpServer, which a browser has no sockets for; McpController does not
@@ -3179,6 +3182,7 @@ qt_add_qml_module(drift
         src/qml/components/shell/SettingsGroupHeader.qml
         src/qml/components/shell/SettingsKeymapPage.qml
         src/qml/components/shell/SettingsNetworkPage.qml
+        src/qml/components/shell/SettingsStylePage.qml
         src/qml/components/shell/SettingsAssetProvidersPage.qml
         src/qml/components/shell/AssetProviderSettingsCard.qml
         src/qml/components/shell/SettingsPage.qml

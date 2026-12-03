@@ -7,6 +7,7 @@
 #include "app/editor/ProjectFileController.h"
 #include "app/mcp/McpController.h"
 #include "app/assistant/AssistantController.h"
+#include "app/style/StyleLearner.h"
 #include "app/online/library/SecretStore.h"
 #include "engine/packages/assets/EmojiCatalog.h"
 #include "engine/packages/assets/FontCatalog.h"
@@ -971,6 +972,9 @@ int main(int argc, char *argv[])
     assistant.setSecretStore(dafin::assets::SecretStore::createBest(
         QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) + QStringLiteral("/credentials")));
     qmlRegisterSingletonInstance("Drift", 1, 0, "Assistant", &assistant);
+    // Dafin: learning mode ("Learn my style"). Records nothing until the user switches it on.
+    static dafin::style::StyleLearner styleLearner(&editorState);
+    qmlRegisterSingletonInstance("Drift", 1, 0, "StyleLearner", &styleLearner);
     qmlRegisterSingletonInstance("Drift", 1, 0, "EditorState", &editorState);
     qmlRegisterSingletonInstance("Drift", 1, 0, "AppController", &editorState);
     qmlRegisterSingletonInstance("Drift", 1, 0, "FileDialogs", &fileDialogs);

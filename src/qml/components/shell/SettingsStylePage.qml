@@ -1,0 +1,282 @@
+import QtQuick
+import QtQuick.Layouts
+import Drift
+
+// Dafin: learning mode. Learn my style (also a button on the timeline toolbar), the category a
+// session is filed under, the folder the learned style lives in, and export / import.
+SettingsPage {
+    id: page
+
+    pageId: "style"
+    title: qsTr("Style")
+
+    // Two-step choice before an import: replace what is stored, or merge into it.
+    property url pendingImport: ""
+
+    SettingsGroupHeader {
+        text: qsTr("Learn my style")
+        query: page.query
+    }
+
+    SettingsRow {
+        title: qsTr("Learn my style")
+        searchId: "style-learn"
+        description: StyleLearner.learning
+            ? qsTr("Learning your %1 style: %2 edit(s) so far. Switch off to save it.").arg(StyleLearner.category).arg(StyleLearner.sessionEdits)
+            : qsTr("Off. When it is on, Dafin notes how you edit (which actions, how often you undo, how long your shots are) so you or an AI you connect can read your style. Nothing is recorded while it is off, only numbers and action names are kept, and nothing leaves this computer.")
+        keywords: "learn learning style record teach ai taste editing habits"
+        query: page.query
+
+        ThemedSwitch {
+            checked: StyleLearner.learning
+            onToggled: checked ? StyleLearner.start() : StyleLearner.stop()
+        }
+    }
+
+    SettingsRow {
+        title: qsTr("Category")
+        searchId: "style-category"
+        description: qsTr("A tutorial is not a wedding or an AMV, so each category keeps its own style and they are never mixed. Pick one before you start, or type your own below.")
+        keywords: "category tutorial wedding event amv documentary cinematic"
+        query: page.query
+
+        ThemedComboBox {
+            id: categoryCombo
+            width: Theme.c.settingsRow.controlWidth
+            enabled: !StyleLearner.learning
+            model: StyleLearner.categories
+            currentIndex: Math.max(0, StyleLearner.categories.indexOf(StyleLearner.category))
+            onActivated: StyleLearner.category = model[currentIndex]
+        }
+    }
+
+    SettingsRow {
+        title: qsTr("Your own category")
+        searchId: "style-custom-category"
+        description: qsTr("For example birthday or product ad.")
+        keywords: "custom category own name"
+        stacked: true
+        query: page.query
+
+        ThemedTextField {
+            width: parent.width
+            enabled: !StyleLearner.learning
+            placeholderText: qsTr("Type a name and press Enter")
+            Accessible.name: qsTr("Your own style category")
+            onAccepted: {
+                if (text.trim().length > 0)
+                    StyleLearner.category = text
+                text = ""
+            }
+        }
+    }
+
+    SettingsRow {
+        title: qsTr("Mark a good moment")
+        searchId: "style-mark"
+        description: qsTr("While learning, flag a moment you are happy with. The edits alone show what you did, this shows what you liked.")
+        keywords: "mark good moment flag like"
+        available: StyleLearner.learning
+        query: page.query
+
+        ThemedButton {
+            variant: "secondary"
+            text: qsTr("This is good")
+            onClicked: StyleLearner.mark()
+        }
+    }
+
+    SettingsGroupHeader {
+        text: qsTr("Where it is kept")
+        query: page.query
+    }
+
+    SettingsRow {
+        title: qsTr("Style folder")
+        searchId: "style-folder"
+        description: StyleLearner.hasProfiles
+            ? qsTr("Found a learned style in this folder, so Dafin uses it. It stays here if you reinstall Dafin or change computers. Put the folder inside Google Drive, OneDrive or Dropbox to carry it to every computer.")
+            : qsTr("Your learned style is kept here, outside Dafin, so it survives a reinstall or a new computer. Put the folder inside Google Drive, OneDrive or Dropbox to carry it to every computer.")
+        keywords: "folder where saved location backup cloud sync reinstall new computer"
+        stacked: true
+        query: page.query
+
+        Row {
+            width: parent.width
+            spacing: Theme.spacingMd
+
+            ThemedTextField {
+                width: parent.width - chooseButton.width - parent.spacing
+                text: StyleLearner.folder
+                Accessible.name: qsTr("Style folder")
+                onEditingFinished: StyleLearner.folder = text
+            }
+
+            ThemedButton {
+                id: chooseButton
+                variant: "secondary"
+                text: qsTr("Choose…")
+                onClicked: {
+                    const url = FileDialogs.openDirectory(qsTr("Style folder"))
+                    if (url.toString().length > 0)
+                        StyleLearner.folder = url.toString()
+                }
+            }
+        }
+    }
+
+    SettingsGroupHeader {
+        text: qsTr("Export and import")
+        query: page.query
+    }
+
+    SettingsRow {
+        title: qsTr("Export my style")
+        searchId: "style-export"
+        description: qsTr("Saves everything learned (or one category) as one .dafinstyle file you can copy to another computer or keep as a backup.")
+        keywords: "export backup save style file dafinstyle"
+        stacked: true
+        query: page.query
+
+        Row {
+            spacing: Theme.spacingMd
+
+            ThemedButton {
+                variant: "secondary"
+                text: qsTr("Export all…")
+                enabled: StyleLearner.hasProfiles
+                onClicked: {
+                    const url = FileDialogs.saveFile(qsTr("Export my style"), [qsTr("Dafin style (*.dafinstyle)")],
+                                                     "my-style", "dafinstyle")
+                    if (url.toString().length > 0)
+                        StyleLearner.exportStyle(url, includeSessionsSwitch.checked)
+                }
+            }
+
+            ThemedButton {
+                variant: "ghost"
+                text: qsTr("Export this category…")
+                enabled: (StyleLearner.categories, StyleLearner.sessionCount(StyleLearner.category)) > 0
+                onClicked: {
+                    const url = FileDialogs.saveFile(qsTr("Export my style"), [qsTr("Dafin style (*.dafinstyle)")],
+                                                     StyleLearner.category, "dafinstyle")
+                    if (url.toString().length > 0)
+                        StyleLearner.exportStyle(url, includeSessionsSwitch.checked, StyleLearner.category)
+                }
+            }
+
+            ThemedButton {
+                variant: "ghost"
+                text: qsTr("As text for an AI…")
+                tooltip: qsTr("A readable summary of this category you can paste into ChatGPT, Claude or any AI")
+                enabled: (StyleLearner.categories, StyleLearner.sessionCount(StyleLearner.category)) > 0
+                onClicked: {
+                    const url = FileDialogs.saveFile(qsTr("Export style as text"), [qsTr("Text (*.md)")],
+                                                     StyleLearner.category + "-style", "md")
+                    if (url.toString().length > 0)
+                        StyleLearner.exportMarkdown(url, StyleLearner.category)
+                }
+            }
+        }
+    }
+
+    SettingsRow {
+        title: qsTr("Include the session summaries")
+        searchId: "style-export-sessions"
+        description: qsTr("Off exports only the merged profile. On also exports the summary of every session.")
+        keywords: "export sessions summaries"
+        query: page.query
+
+        ThemedSwitch {
+            id: includeSessionsSwitch
+            checked: false
+        }
+    }
+
+    SettingsRow {
+        title: qsTr("Import a style")
+        searchId: "style-import"
+        description: qsTr("Reads a .dafinstyle file. You choose whether it replaces the style you have or is merged into it, so a new computer never silently overwrites anything.")
+        keywords: "import restore style file dafinstyle new computer"
+        stacked: true
+        query: page.query
+
+        Column {
+            spacing: Theme.spacingMd
+
+            ThemedButton {
+                variant: "secondary"
+                text: qsTr("Import…")
+                visible: page.pendingImport.toString().length === 0
+                onClicked: page.pendingImport = FileDialogs.openFile(qsTr("Import a style"), [qsTr("Dafin style (*.dafinstyle)")])
+            }
+
+            Row {
+                spacing: Theme.spacingMd
+                visible: page.pendingImport.toString().length > 0
+
+                ThemedButton {
+                    variant: "primary"
+                    text: qsTr("Merge into my style")
+                    onClicked: { StyleLearner.importStyle(page.pendingImport, false); page.pendingImport = "" }
+                }
+                ThemedButton {
+                    variant: "secondary"
+                    text: qsTr("Replace what I have")
+                    onClicked: { StyleLearner.importStyle(page.pendingImport, true); page.pendingImport = "" }
+                }
+                ThemedButton {
+                    variant: "ghost"
+                    text: qsTr("Cancel")
+                    onClicked: page.pendingImport = ""
+                }
+            }
+        }
+    }
+
+    SettingsRow {
+        title: qsTr("Delete everything learned")
+        searchId: "style-delete"
+        description: qsTr("Removes the profiles and session summaries from the style folder. Other files in that folder are not touched. This cannot be undone, so export first if you want a copy.")
+        keywords: "delete remove erase forget style privacy"
+        stacked: true
+        query: page.query
+
+        Row {
+            spacing: Theme.spacingMd
+
+            ThemedButton {
+                id: deleteButton
+                variant: "secondary"
+                text: qsTr("Delete…")
+                visible: !confirmRow.visible
+                enabled: StyleLearner.hasProfiles
+                onClicked: confirmRow.visible = true
+            }
+
+            Row {
+                id: confirmRow
+                visible: false
+                spacing: Theme.spacingMd
+
+                ThemedButton {
+                    variant: "destructive"
+                    text: qsTr("Yes, delete it all")
+                    onClicked: { StyleLearner.deleteAll(); confirmRow.visible = false }
+                }
+                ThemedButton {
+                    variant: "ghost"
+                    text: qsTr("Keep it")
+                    onClicked: confirmRow.visible = false
+                }
+            }
+        }
+    }
+
+    ThemedLabel {
+        width: parent ? parent.width : implicitWidth
+        visible: StyleLearner.status.length > 0
+        wrapMode: Text.WordWrap
+        text: StyleLearner.status
+    }
+}

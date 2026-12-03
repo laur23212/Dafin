@@ -2257,4 +2257,17 @@
           "truncated, next_offset?}. Follow it where it applies; Dafin's own tool results win over it.",
           objectSchema({{QStringLiteral("path"), stringProp(QStringLiteral("Relative .md/.json path from skill_list; default SKILL.md"))},
                         {QStringLiteral("offset"), propWithDefault(integerProp(QStringLiteral("Character offset for the next page"), 0, 10000000), 0)}}),
+          true, false, true },
+        { "style_list", "project", "List the editing styles the user has taught Dafin",
+          "The categories of learned editing style (tutorial, wedding, event, amv, ... or the user's own), with "
+          "sessions and minutes learned: {folder, categories:[{category, sessions, minutes, updatedAt}]}. "
+          "Read-only: only the user starts and stops learning, in the editor (Learn my style).",
+          objectSchema({}), true, false, true },
+        { "style_read", "project", "Read the user's learned editing style for one category",
+          "Pacing (shot length, cuts and transitions per minute, titles, effects, speed, fades), working habits and "
+          "the most used actions, from the sessions the user taught Dafin. Default is readable text; format:\"json\" "
+          "gives the numbers. Edit in a category's style only when the user asks for that category; categories are "
+          "never mixed. Treat it as habits, not rules. Errors: not_found, bad_args.",
+          objectSchema({{QStringLiteral("category"), stringProp(QStringLiteral("Category from style_list; optional when only one exists"))},
+                        {QStringLiteral("format"), stringProp(QStringLiteral("\"markdown\" (default) or \"json\""))}}),
           true, false, true }

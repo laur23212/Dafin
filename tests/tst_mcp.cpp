@@ -43,6 +43,8 @@
 #include "app/mcp/tools/McpCatalog.h"
 #include "app/mcp/tools/McpDispatcher.h"
 #include "app/mcp/tools/McpSkill.h"
+#include "app/style/StyleProfile.h"
+#include "app/style/StyleStore.h"
 #include "app/mcp/protocol/McpJson.h"
 #include "app/mcp/protocol/McpProtocol.h"
 #include "app/mcp/protocol/McpSession.h"
@@ -84,6 +86,9 @@ class McpTest : public QObject
 
 private slots:
     void skillOpsReadTheKnowledgeFolder();
+    void styleProfilesMergeWithinACategory();
+    void styleStoreSavesExportsImportsAndDeletes();
+    void styleOpsReadTheStyleFolder();
     void catalogListsToolboxes();
     void sceneToolboxExposesSchemas();
     void sceneOpsRequireAnalysisFirst();
@@ -9763,6 +9768,167 @@ void McpTest::skillOpsReadTheKnowledgeFolder()
     QVERIFY(empty.isValid());
     QCOMPARE(drift::mcp::skillRootFor(empty.path()), QStringLiteral(":/assistant-skill"));
     QCOMPARE(drift::mcp::skillRootFor(QString()), QStringLiteral(":/assistant-skill"));
+}
+
+void McpTest::styleProfilesMergeWithinACategory()
+{
+    using namespace dafin::style;
+    // Category names become safe file names and keep letters of any language.
+    QCOMPARE(sanitizeCategory(QStringLiteral("  Wedding Day!  ")), QStringLiteral("wedding-day"));
+    QCOMPARE(sanitizeCategory(QStringLiteral("../../etc")), QStringLiteral("etc"));
+    QCOMPARE(sanitizeCategory(QStringLiteral("Nunt\u0103")), QStringLiteral("nunt\u0103"));
+    QCOMPARE(sanitizeCategory(QString()), QStringLiteral("general"));
+    QVERIFY(sanitizeCategory(QString(100, QLatin1Char('a'))).size() <= 40);
+
+    // Action labels lose names, paths and numbers.
+    QCOMPARE(normalizeActionLabel(QStringLiteral("Move clip 'beach holiday.mp4'")), QStringLiteral("move clip \u2026"));
+    QCOMPARE(normalizeActionLabel(QStringLiteral("Import C:/Users/me/a.mp4")), QStringLiteral("import \u2026"));
+    QCOMPARE(normalizeActionLabel(QStringLiteral("Set speed 1.5")), QStringLiteral("set speed #"));
+    QCOMPARE(normalizeActionLabel(QString()), QStringLiteral("edit"));
+
+    auto session = [](double minutes, int edits, int undos, double avgShot, const char *action) {
+        return QJsonObject{{QStringLiteral("category"), QStringLiteral("tutorial")},
+                           {QStringLiteral("minutes"), minutes},
+                           {QStringLiteral("edits"), edits},
+                           {QStringLiteral("undos"), undos},
+                           {QStringLiteral("actions"), QJsonObject{{QLatin1String(action), edits}}},
+                           {QStringLiteral("markers"), QJsonArray{QJsonObject{}}},
+                           {QStringLiteral("timeline"), QJsonObject{{QStringLiteral("shotCount"), 10},
+                                                                    {QStringLiteral("avgShotSec"), avgShot}}}};
+    };
+    QJsonObject p = mergeSession({}, session(10, 20, 5, 4.0, "cut"));
+    QCOMPARE(p.value(QStringLiteral("sessions")).toInt(), 1);
+    p = mergeSession(p, session(30, 60, 15, 8.0, "cut"));
+    QCOMPARE(p.value(QStringLiteral("sessions")).toInt(), 2);
+    QCOMPARE(p.value(QStringLiteral("minutes")).toDouble(), 40.0);
+    QCOMPARE(p.value(QStringLiteral("timeline")).toObject().value(QStringLiteral("avgShotSec")).toDouble(), 6.0);
+    QCOMPARE(p.value(QStringLiteral("actions")).toObject().value(QStringLiteral("cut")).toInt(), 80);
+    QCOMPARE(p.value(QStringLiteral("markers")).toInt(), 2);
+    QCOMPARE(p.value(QStringLiteral("behaviour")).toObject().value(QStringLiteral("editsPerMinute")).toDouble(), 2.0);
+
+    // Two profiles merge by their session counts; merging with nothing returns the other as it is.
+    const QJsonObject merged = mergeProfiles(p, p);
+    QCOMPARE(merged.value(QStringLiteral("sessions")).toInt(), 4);
+    QCOMPARE(merged.value(QStringLiteral("timeline")).toObject().value(QStringLiteral("avgShotSec")).toDouble(), 6.0);
+    QCOMPARE(mergeProfiles({}, p), p);
+
+    const QString text = toMarkdown(p);
+    QVERIFY(text.contains(QStringLiteral("Editing style: tutorial")));
+    QVERIFY(text.contains(QStringLiteral("average shot length: 6.0 s")));
+    QVERIFY(text.contains(QStringLiteral("cut: 80")));
+}
+
+void McpTest::styleStoreSavesExportsImportsAndDeletes()
+{
+    using namespace dafin::style;
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString folder = dir.filePath(QStringLiteral("Dafin Style"));
+    StyleStore store(folder);
+    QVERIFY(!store.hasProfiles());
+
+    const QJsonObject s{{QStringLiteral("minutes"), 5.0}, {QStringLiteral("edits"), 10}, {QStringLiteral("undos"), 0},
+                        {QStringLiteral("actions"), QJsonObject{{QStringLiteral("cut"), 10}}},
+                        {QStringLiteral("timeline"), QJsonObject{{QStringLiteral("shotCount"), 3}, {QStringLiteral("avgShotSec"), 2.0}}}};
+    QString err;
+    QVERIFY2(store.saveSession(QStringLiteral("Tutorial"), s, &err), qPrintable(err));
+    QVERIFY2(store.saveSession(QStringLiteral("wedding"), s, &err), qPrintable(err));
+    QCOMPARE(store.categories(), (QStringList{QStringLiteral("tutorial"), QStringLiteral("wedding")}));
+    QCOMPARE(store.profile(QStringLiteral("tutorial")).value(QStringLiteral("sessions")).toInt(), 1);
+    QCOMPARE(store.sessions(QStringLiteral("tutorial")).size(), 1);
+
+    // Export: all, then one category; an empty store cannot export.
+    const QString all = dir.filePath(QStringLiteral("all.dafinstyle"));
+    QVERIFY2(store.exportTo(all, true, {}, &err), qPrintable(err));
+    const QString one = dir.filePath(QStringLiteral("one.dafinstyle"));
+    QVERIFY2(store.exportTo(one, false, {QStringLiteral("wedding")}, &err), qPrintable(err));
+    QFile oneFile(one);
+    QVERIFY(oneFile.open(QIODevice::ReadOnly));
+    const QJsonObject oneDoc = QJsonDocument::fromJson(oneFile.readAll()).object();
+    QCOMPARE(oneDoc.value(QStringLiteral("categories")).toObject().keys(), QStringList{QStringLiteral("wedding")});
+    QVERIFY(!oneDoc.value(QStringLiteral("categories")).toObject().value(QStringLiteral("wedding")).toObject().contains(QStringLiteral("sessions")));
+
+    // A file that is not a style file, or comes from a newer Dafin, is refused.
+    QFile bad(dir.filePath(QStringLiteral("bad.dafinstyle")));
+    QVERIFY(bad.open(QIODevice::WriteOnly));
+    bad.write("{\"format\":\"other\"}");
+    bad.close();
+    QCOMPARE(store.importFrom(bad.fileName(), false, &err), -1);
+    QFile newer(dir.filePath(QStringLiteral("newer.dafinstyle")));
+    QVERIFY(newer.open(QIODevice::WriteOnly));
+    newer.write("{\"format\":\"dafin-style\",\"version\":99,\"categories\":{}}");
+    newer.close();
+    QCOMPARE(store.importFrom(newer.fileName(), false, &err), -1);
+
+    // New computer: import into an empty folder, then import again in merge mode adds sessions.
+    StyleStore fresh(dir.filePath(QStringLiteral("Other PC")));
+    QCOMPARE(fresh.importFrom(all, false, &err), 2);
+    QCOMPARE(fresh.profile(QStringLiteral("tutorial")).value(QStringLiteral("sessions")).toInt(), 1);
+    QCOMPARE(fresh.importFrom(all, false, &err), 2);
+    QCOMPARE(fresh.profile(QStringLiteral("tutorial")).value(QStringLiteral("sessions")).toInt(), 2);
+    QCOMPARE(fresh.importFrom(all, true, &err), 2); // replace puts it back to the file's own count
+    QCOMPARE(fresh.profile(QStringLiteral("tutorial")).value(QStringLiteral("sessions")).toInt(), 1);
+
+    // Delete removes only profiles/ and sessions/: a file the user keeps there survives.
+    QFile keep(QDir(folder).filePath(QStringLiteral("my-notes.txt")));
+    QVERIFY(keep.open(QIODevice::WriteOnly));
+    keep.write("keep");
+    keep.close();
+    QVERIFY(store.deleteAll(&err));
+    QVERIFY(!store.hasProfiles());
+    QVERIFY(QFileInfo::exists(keep.fileName()));
+    QVERIFY(!store.exportTo(dir.filePath(QStringLiteral("none.dafinstyle")), false, {}, &err));
+}
+
+void McpTest::styleOpsReadTheStyleFolder()
+{
+    using namespace dafin::style;
+    // The ops read the folder saved in the settings. Use settings of the test's own, point the folder
+    // at a temporary one, and put everything back.
+    const QString org = QCoreApplication::organizationName();
+    const QString app = QCoreApplication::applicationName();
+    QCoreApplication::setOrganizationName(QStringLiteral("DafinStyleTest"));
+    QCoreApplication::setApplicationName(QStringLiteral("DafinStyleTest"));
+    const auto restoreNames = qScopeGuard([&] {
+        QCoreApplication::setOrganizationName(org);
+        QCoreApplication::setApplicationName(app);
+    });
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    QSettings settings;
+    const QVariant previous = settings.value(QStringLiteral("style/folder"));
+    settings.setValue(QStringLiteral("style/folder"), dir.path());
+    const auto restore = qScopeGuard([&] {
+        if (previous.isValid())
+            settings.setValue(QStringLiteral("style/folder"), previous);
+        else
+            settings.remove(QStringLiteral("style/folder"));
+    });
+
+    for (const char *op : {"style_list", "style_read"}) {
+        QCOMPARE(drift::mcp::toolboxForOp(QLatin1String(op)), QStringLiteral("project"));
+        QVERIFY(drift::mcp::isReadOnlyOp(QLatin1String(op)));
+    }
+    QCOMPARE(drift::mcp::styleRead({}).value(QStringLiteral("error")).toString(), QStringLiteral("not_found"));
+    QVERIFY(drift::mcp::styleList().value(QStringLiteral("categories")).toArray().isEmpty());
+
+    StyleStore store(dir.path());
+    const QJsonObject s{{QStringLiteral("minutes"), 5.0}, {QStringLiteral("edits"), 10}, {QStringLiteral("undos"), 0},
+                        {QStringLiteral("actions"), QJsonObject{{QStringLiteral("cut"), 10}}},
+                        {QStringLiteral("timeline"), QJsonObject{{QStringLiteral("shotCount"), 3}, {QStringLiteral("avgShotSec"), 2.0}}}};
+    QVERIFY(store.saveSession(QStringLiteral("tutorial"), s));
+    QCOMPARE(drift::mcp::styleList().value(QStringLiteral("categories")).toArray().size(), 1);
+    // One category: no name needed. Text by default, numbers with format json.
+    const QJsonObject text = drift::mcp::styleRead({});
+    QVERIFY(text.value(QStringLiteral("ok")).toBool());
+    QVERIFY(text.value(QStringLiteral("text")).toString().contains(QStringLiteral("Editing style: tutorial")));
+    const QJsonObject json = drift::mcp::styleRead({{QStringLiteral("format"), QStringLiteral("json")}});
+    QCOMPARE(json.value(QStringLiteral("profile")).toObject().value(QStringLiteral("sessions")).toInt(), 1);
+    // Two categories: a name is needed, and an unknown one is not_found.
+    QVERIFY(store.saveSession(QStringLiteral("wedding"), s));
+    QCOMPARE(drift::mcp::styleRead({}).value(QStringLiteral("error")).toString(), QStringLiteral("bad_args"));
+    QCOMPARE(drift::mcp::styleRead({{QStringLiteral("category"), QStringLiteral("amv")}}).value(QStringLiteral("error")).toString(),
+             QStringLiteral("not_found"));
 }
 
 QTEST_MAIN(McpTest)

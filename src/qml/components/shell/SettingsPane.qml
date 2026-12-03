@@ -35,6 +35,8 @@ Item {
         { id: "audio", title: qsTr("Audio"), keywords: "sound speakers microphone output input" },
         { id: "ai", title: qsTr("AI & Cloud"), keywords: "agent mcp claude cursor api key elevenlabs voice scene detection" },
         { id: "assetproviders", title: qsTr("Asset Providers"), keywords: "asset providers accounts login api key stock music stickers pexels pixabay freesound jamendo openverse" },
+        // Dafin: learning mode, where the learned style is kept, and export / import.
+        { id: "style", title: qsTr("Style"), keywords: "learn my style learning ai taste category tutorial wedding amv export import backup" },
         { id: "network", title: qsTr("Network"), keywords: "proxy http socks internet firewall" },
         // Dafin: its own page, so checking for a new version is one click from the sidebar.
         { id: "updates", title: qsTr("Updates"), keywords: "update check version release new download install github" },
@@ -45,7 +47,7 @@ Item {
 
     readonly property bool searchHasMatches: {
         for (const slot of [generalSlot, appearanceSlot, workspacesSlot, timelineSlot, toolbarSlot, keymapSlot,
-                            previewSlot, performanceSlot, audioSlot, aiSlot, assetProvidersSlot, networkSlot,
+                            previewSlot, performanceSlot, audioSlot, aiSlot, assetProvidersSlot, styleSlot, networkSlot,
                             updatesSlot, aboutSlot]) {
             if (slot.hasMatches)
                 return true
@@ -262,6 +264,12 @@ Item {
                 id: assetProvidersSlot
                 pageId: "assetproviders"
                 sourceComponent: SettingsAssetProvidersPage { query: root.query }
+            }
+
+            PageSlot {
+                id: styleSlot
+                pageId: "style"
+                sourceComponent: SettingsStylePage { query: root.query }
             }
 
             PageSlot {

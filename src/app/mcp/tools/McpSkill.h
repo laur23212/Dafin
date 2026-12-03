@@ -20,4 +20,12 @@ QJsonObject skillList(const QString &knowledgeFolder);
 // {ok, source, path, offset, total, text, truncated, next_offset?}
 QJsonObject skillRead(const QString &knowledgeFolder, const QJsonObject &args);
 
+// Learned editing style (Dafin learning mode), read from the user's style folder. Read-only: only the
+// user starts and stops learning, in the editor.
+// {ok, folder, categories:[{category, sessions, minutes, updatedAt}]}
+QJsonObject styleList();
+// args: category (needed when more than one exists), format "markdown" (default) | "json".
+// {ok, category, sessions, text} for markdown, {ok, category, sessions, profile} for json.
+QJsonObject styleRead(const QJsonObject &args);
+
 } // namespace drift::mcp

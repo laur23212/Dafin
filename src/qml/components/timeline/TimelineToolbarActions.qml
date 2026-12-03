@@ -51,6 +51,9 @@ QtObject {
         "autoDuck": { glyph: Theme.icons.autoDuck, label: qsTr("Auto ducking"),
                       tip: qsTr("Auto ducking — select the music and click to turn it on: it goes quieter wherever a voice on another track speaks. The dips are dots on its volume line, so you can drag them afterwards. Click again to turn it off"),
                       shortcut: "autoDuck" },
+        // Dafin: learning mode. Off until clicked; while lit, Dafin notes how you edit (nothing leaves this computer).
+        "learnStyle": { glyph: Theme.icons.wand, label: qsTr("Learn my style"),
+                       tip: qsTr("Learn my style — click to start: Dafin notes how you edit, in the category chosen in Settings › Style. Click again to stop and save it. Nothing is recorded while it is off, and nothing leaves this computer") },
         "separateAudio": { glyph: Theme.icons.audioLines, label: qsTr("Show audio on separate track"),
                            shortcut: "separateAudio" },
         "unlink": { glyph: Theme.icons.unlink, label: qsTr("Unlink video and audio"),
@@ -107,13 +110,13 @@ QtObject {
     readonly property var defaultToolbarItems: [
         "select", "cut", "aiFill", "keyframe", "snap", "speedControl", "freezeFrame", "deleteLeft", "deleteRight",
         "separator", "undo", "redo", "history",
-        "separator", "chromaKey", "motionTrack", "syncAudio", "beatMarkers", "autoDuck", "separator",
+        "separator", "chromaKey", "motionTrack", "syncAudio", "beatMarkers", "autoDuck", "learnStyle", "separator",
         "separateAudio",
         "unlink", "link", "separator", "delete"
     ]
     // Dafin's tools, which join a toolbar arranged before they existed as a group after Delete
     // (or, when some are already there, right after the last of them).
-    readonly property var dafinTools: ["chromaKey", "motionTrack", "syncAudio", "beatMarkers", "autoDuck"]
+    readonly property var dafinTools: ["chromaKey", "motionTrack", "syncAudio", "beatMarkers", "autoDuck", "learnStyle"]
     readonly property var defaultMenuItems: [
         "trimStart", "trimEnd", "separator", "copy", "paste", "duplicate", "separator",
         "bookmark", "previousBookmark", "nextBookmark", "markIn", "markOut", "loop",

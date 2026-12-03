@@ -577,6 +577,8 @@ qt_add_executable(tst_mcp
     ../src/app/mcp/protocol/McpValidate.cpp
     ../src/app/mcp/tools/McpMarket.cpp
     ../src/app/mcp/tools/McpSkill.cpp
+    ../src/app/style/StyleProfile.cpp
+    ../src/app/style/StyleStore.cpp
     ../src/app/online/marketplace/MarketInstall.cpp
     ../src/app/online/marketplace/StockInstaller.cpp
     ../src/app/online/marketplace/MarketSourceBrowser.cpp
