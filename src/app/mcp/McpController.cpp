@@ -1234,8 +1234,22 @@ void McpController::beginBatch()
 {
     if (m_batchDepth++ == 0) {
         m_batchBefore = m_app->m_project.detachedCopy();
+        m_batchGeneration = m_app->documentGeneration();
+        m_batchTouched = false;
+        // A gesture already in flight belongs to the person holding the mouse, not to this
+        // batch: remembered here so the close knows which scope it is allowed to end.
+        m_batchAdoptedPreviewDrag = !m_app->m_previewDragActive;
         m_undoSuspended = true;
     }
+}
+
+void McpController::abandonBatch()
+{
+    m_batchDepth = 0;
+    m_undoSuspended = false;
+    m_batchTouched = false;
+    m_batchAdoptedPreviewDrag = false;
+    m_batchBefore = {};
 }
 
 void McpController::endBatch(const QString &text, bool pushUndo)
@@ -1245,17 +1259,39 @@ void McpController::endBatch(const QString &text, bool pushUndo)
     if (--m_batchDepth > 0)
         return;
     m_undoSuspended = false;
-    if (m_app->m_previewDragActive) {
+    const bool touched = m_batchTouched;
+    const bool stale = m_batchGeneration != m_app->documentGeneration();
+    m_batchTouched = false;
+    // Only a drag this batch started. Clearing one the person is still holding used to discard
+    // their gesture's baseline silently: the writes they had already made stopped being
+    // undoable, and their release then rolled back over whatever this batch had published.
+    if (m_app->m_previewDragActive && m_batchAdoptedPreviewDrag) {
         m_app->m_previewDragActive = false;
         m_app->m_previewDragAuto = false;
         m_app->m_previewDragDirty = false;
+        m_app->m_previewDragClipId.clear();
+        m_app->m_previewDragRevision = -1;
         m_app->m_previewAutoCommit->stop();
         emit m_app->previewDragActiveChanged();
     }
-    if (pushUndo)
-        m_app->pushProjectEdit(m_batchBefore, text);
-    m_app->finishEdit(text);
+    m_batchAdoptedPreviewDrag = false;
+    const drift::Project before = m_batchBefore;
     m_batchBefore = {};
+    // Belt and braces, like the cache invalidation in pushProjectEdit: today every document
+    // replacement runs resetSessionState, which calls abandonBatch and gets here first, so this
+    // should be unreachable. It costs one comparison to make sure a future replacement path
+    // that forgets cannot push a snapshot of the document that went away as this one's undo
+    // step, which would offer to replace the open project with the previous one.
+    if (stale)
+        return;
+    // Nothing was written: an op refused before it touched the project, or a batch of read-only
+    // ops. Settling here would bump the edit revision and announce an edit to every client
+    // watching, so a refusal would be indistinguishable from a successful edit.
+    if (!touched && !pushUndo)
+        return;
+    if (pushUndo)
+        m_app->pushProjectEdit(before, text);
+    m_app->finishEdit(text);
 }
 
 namespace {
@@ -6006,6 +6042,12 @@ QJsonObject McpController::assemble(const QJsonArray &edl, int trackIndex, bool 
         return err("bad_args", QStringLiteral("edl required: [{asset, start, end}]"));
     if (trackIndex >= m_app->m_project.tracks().size())
         return err("bad_args", QStringLiteral("track out of range"));
+    // Refused before the batch opens, so a locked destination costs no clip, no history entry
+    // and no revision. Without this the run would quietly build itself a new lane instead,
+    // which is not what asking for that lane meant.
+    if (trackIndex >= 0 && m_app->m_project.tracks().at(trackIndex).locked)
+        return err("type_mismatch", QStringLiteral("Track %1 is locked; unlock it or assemble onto "
+                                                   "another track").arg(trackIndex));
 
     beginBatch();
     const auto abort = [this](const QJsonObject &error) {

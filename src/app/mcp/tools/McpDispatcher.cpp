@@ -714,6 +714,9 @@ QJsonObject McpDispatcher::apply(const QJsonObject &args)
         return label;
     };
 
+    // load_project and new_project are ordinary batchable ops, so a batch can have the document
+    // replaced underneath it. The remaining ops were written against the project that is gone.
+    const int generation = m_controller->documentGeneration();
     m_controller->mcp()->beginBatch();
     bool hadUndoable = false;
     QJsonArray results;
@@ -744,6 +747,17 @@ QJsonObject McpDispatcher::apply(const QJsonObject &args)
         const bool refreshed = tool == QLatin1String("import_media") && one.contains(QStringLiteral("reprobed"));
         if (isUndoable(tool) || refreshed)
             hadUndoable = true;
+        if (m_controller->documentGeneration() != generation) {
+            // This op replaced the document. Stop here and say so rather than running the rest
+            // against a project they were not written for; endBatch publishes nothing, because
+            // the state it was holding belonged to the document that just went away.
+            m_controller->mcp()->endBatch(batchLabel(i + 1), false);
+            return ok({{QStringLiteral("n"), i + 1},
+                       {QStringLiteral("done"), results},
+                       {QStringLiteral("stopped"), i + 1},
+                       {QStringLiteral("reason"), QStringLiteral("document_replaced")},
+                       {QStringLiteral("remaining"), ops.size() - i - 1}});
+        }
     }
     m_controller->mcp()->endBatch(batchLabel(ops.size()), hadUndoable);
     return ok({{QStringLiteral("n"), ops.size()}, {QStringLiteral("done"), results}});
@@ -758,6 +772,15 @@ QJsonObject McpDispatcher::applyOne(const QString &tool, const QJsonObject &args
     const QJsonObject invalid = validateArgs(tool, opInputSchema(tool), checked, &ignored);
     if (!invalid.isEmpty())
         return invalid;
+    // Dafin: one writer at a time. While the person is holding a gesture the project is part
+    // way through their edit and the undo baseline is theirs; an agent write landing now would
+    // publish into a document they are still changing, and their release would then have to
+    // choose between its own value and the agent's. Refusing is cheap and plainly retryable,
+    // and the gesture is over in the time it takes to let go of a slider. Reads are untouched,
+    // so an agent can still look at the project while it waits.
+    if (!isReadOnlyOp(tool) && m_controller->previewDragActive())
+        return err("busy", QStringLiteral("A manual edit is in progress in the editor; try %1 again "
+                                          "once it finishes").arg(tool));
     // Dafin: ops that cannot be undone, or remove a safeguard, wait for the user's click in the
     // editor. Every agent call (direct, inside apply, from any client) comes through here.
     if (const QJsonObject refused = m_controller->mcp()->confirmGate(tool, checked); !refused.isEmpty())
@@ -1304,6 +1327,9 @@ QJsonObject McpDispatcher::opPlaceClip(const QJsonObject &args)
         m_controller->addClipFromAssetOnNewTrackAt(asset, qMax(0, insert), at);
     } else if (args.contains(QStringLiteral("track"))) {
         const int track = jsonInt(args.value(QStringLiteral("track")));
+        if (track >= 0 && track < m_controller->project()->tracks().size()
+            && m_controller->project()->tracks().at(track).locked)
+            return err("type_mismatch", QStringLiteral("Track %1 is locked").arg(track));
         if (!m_controller->trackAcceptsAsset(track, asset))
             return err("type_mismatch", QStringLiteral("Track does not accept this asset"));
         m_controller->addClipFromAssetAt(asset, track, at);

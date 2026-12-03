@@ -883,6 +883,16 @@ public:
     Q_INVOKABLE void previewSetClipFade(int trackIndex, int clipIndex, double fadeInSeconds, double fadeOutSeconds);
     Q_INVOKABLE void commitPreviewDrag();
     Q_INVOKABLE void cancelPreviewDrag();
+    // The clip the running gesture grabbed, located in the project as it stands now, or -1 once
+    // it is gone. A gesture has to address its target by id: normalisation can insert a lane row
+    // (see pushProjectEdit), which shifts every index below it, so the indices the press saw can
+    // name a different clip by the release. With no clip selected at the press there is no
+    // captured target and these fall back to the live selection.
+    Q_INVOKABLE int previewDragTrack() const;
+    Q_INVOKABLE int previewDragClip() const;
+    // Counts document replacements (see resetSessionState). An edit scope records it when it
+    // opens and will not publish into, or roll back, a document it never opened.
+    int documentGeneration() const { return m_documentGeneration; }
     // Folds every committed edit between the two calls into one undo step, for controls that
     // write through plain setters (a scrubbed number field). Nothing is pushed if nothing changed.
     Q_INVOKABLE void beginEditGroup();
@@ -2731,8 +2741,15 @@ protected:
     bool m_previewDragDirty = false;
     // Begun by a setter rather than a press (keyboard nudges); commits once the nudges stop.
     bool m_previewDragAuto = false;
+    // The clip the gesture grabbed, by id: indices do not survive another owner's edit.
+    QString m_previewDragClipId;
+    // Edit revision at the press. m_previewDragBefore is a whole-project snapshot, so it is only
+    // a safe thing to restore while no other owner has settled an edit on top of it.
+    int m_previewDragRevision = -1;
     QTimer *m_previewAutoCommit = nullptr;
     int m_editGroupRevision = -1;
+    // Bumped whenever the open document is replaced; see documentGeneration().
+    int m_documentGeneration = 0;
     // Set while an edit pushes its own undo step: the undo stack's handler then leaves the
     // timeline and selection refresh owed (m_undoRefreshOwed) for finishEdit to send, instead of
     // sending it twice.

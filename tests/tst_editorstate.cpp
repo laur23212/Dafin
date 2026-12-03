@@ -542,6 +542,9 @@ private slots:
     void trackItemExposesDrawnClipsToAccessibility();
     void tracksCarriesLayoutOnlyWhileClipAtStaysFull();
     void trackFitAnswersForAKindMatchTheAssetForms();
+    void aGestureKeepsHoldOfTheClipItGrabbed();
+    void aCancelledGestureKeepsAnotherOwnersEdit();
+    void aReplacedDocumentDoesNotStrandEditing();
     void provisionalKindReadsTheExtensionAlone();
     void importFileNameStaysStorable();
     void splatInputsAreModelPaths();
@@ -580,6 +583,113 @@ void EditorStateTest::trackFitAnswersForAKindMatchTheAssetForms()
         QCOMPARE(state.trackAcceptsKind(i, QStringLiteral("image")),
                  type == QStringLiteral("shape"));
     }
+
+    // A locked lane takes nothing new. This is the predicate the timeline's drop targeting and
+    // the agent's place_clip both go through, so the lock an imported Filmora or Premiere
+    // project brings with it is honoured for a drag and for an agent alike.
+    int video = -1;
+    for (int i = 0; i < state.project()->tracks().size(); ++i) {
+        if (state.project()->tracks().at(i).type == drift::TrackType::Video) {
+            video = i;
+            break;
+        }
+    }
+    QVERIFY(video >= 0);
+    QVERIFY(state.trackAcceptsKind(video, QStringLiteral("video")));
+    state.project()->tracks()[video].locked = true;
+    QVERIFY(!state.trackAcceptsKind(video, QStringLiteral("video")));
+    // Nor is it chosen automatically: callers fall back to making a lane that can be edited.
+    QVERIFY(drift::defaultTrackForClipType(*state.project(), drift::ClipType::Video) != video);
+}
+
+// A gesture has to address the clip it grabbed by id. Normalisation can insert a lane row (see
+// pushProjectEdit), which shifts every index below it, so the indices the press saw can name a
+// different clip by the release — and the release is what writes the real edit.
+void EditorStateTest::aGestureKeepsHoldOfTheClipItGrabbed()
+{
+    AssetLibrary library;
+    AppController state(&library);
+    state.addTextClip(QStringLiteral("A"), 0.0);
+    const int track = state.selectedTrack();
+    const int clip = state.selectedClip();
+    QVERIFY(track >= 0);
+    const QString grabbed = state.mcp()->clipId(track, clip);
+    QVERIFY(!grabbed.isEmpty());
+
+    state.beginPreviewDrag(QStringLiteral("Speed changed"));
+    QCOMPARE(state.previewDragTrack(), track);
+    QCOMPARE(state.previewDragClip(), clip);
+
+    // Another owner adds a lane on top while the slider is held.
+    state.addTrack(QStringLiteral("video"));
+    const QPair<int, int> moved = state.mcp()->locateClip(grabbed);
+    QVERIFY(moved.first >= 0);
+    QVERIFY(moved.first != track); // the index the press saw now names another row
+    QCOMPARE(state.previewDragTrack(), moved.first);
+    QCOMPARE(state.previewDragClip(), moved.second);
+
+    state.cancelPreviewDrag();
+    QCOMPARE(state.previewDragTrack(), -1);
+    QCOMPARE(state.previewDragClip(), -1);
+}
+
+// Cancelling a slider means dropping that slider's preview. m_previewDragBefore is a snapshot
+// of the whole project at the press, so restoring it once another owner has settled an edit on
+// top would take that edit with it.
+void EditorStateTest::aCancelledGestureKeepsAnotherOwnersEdit()
+{
+    AssetLibrary library;
+    AppController state(&library);
+    state.addTextClip(QStringLiteral("A"), 0.0);
+    const QString mine = state.mcp()->clipId(state.selectedTrack(), state.selectedClip());
+    QVERIFY(!mine.isEmpty());
+
+    state.beginPreviewDrag(QStringLiteral("Speed changed"));
+    // A scene split, a caption run or an agent batch settling while the press is held.
+    state.addTextClip(QStringLiteral("B"), 10.0);
+    const QString theirs = state.mcp()->clipId(state.selectedTrack(), state.selectedClip());
+    QVERIFY(!theirs.isEmpty());
+    QVERIFY(theirs != mine);
+
+    state.cancelPreviewDrag();
+    QVERIFY(state.mcp()->locateClip(theirs).first >= 0);
+    QVERIFY(state.mcp()->locateClip(mine).first >= 0);
+
+    // With no interference the cancel still does its job and drops the preview.
+    state.beginPreviewDrag(QStringLiteral("Adjust fade"));
+    const QPair<int, int> at = state.mcp()->locateClip(mine);
+    QVERIFY(at.first >= 0);
+    state.previewSetClipFade(at.first, at.second, 0.5, 0.0);
+    QVERIFY(state.project()->tracks().at(at.first).clips.at(at.second).fadeInUs > 0);
+    state.cancelPreviewDrag();
+    const QPair<int, int> after = state.mcp()->locateClip(mine);
+    QVERIFY(after.first >= 0);
+    QCOMPARE(state.project()->tracks().at(after.first).clips.at(after.second).fadeInUs,
+             drift::TimeUs(0));
+}
+
+// A batch's state belongs to the document it opened against. Nothing used to clear it when the
+// document was replaced, so undo stayed suspended in the new project and the snapshot of the
+// old one was still sitting there ready to be pushed as its undo step.
+void EditorStateTest::aReplacedDocumentDoesNotStrandEditing()
+{
+    AssetLibrary library;
+    AppController state(&library);
+    const int generation = state.documentGeneration();
+    state.mcp()->beginBatch();
+    QVERIFY(state.mcp()->undoSuspended());
+
+    state.resetSessionState(); // what every document replacement runs
+    QVERIFY(state.documentGeneration() > generation);
+    QVERIFY(!state.mcp()->undoSuspended());
+
+    // The scope is gone, so closing it publishes nothing and cannot offer the old document.
+    state.mcp()->endBatch(QStringLiteral("stale"), true);
+    QVERIFY(!state.undoAvailable());
+
+    // And ordinary editing records undo again straight away.
+    state.addTextClip(QStringLiteral("A"), 0.0);
+    QVERIFY(state.undoAvailable());
 }
 
 // The guess the drag preview runs on: extension only, on files that need not exist and are

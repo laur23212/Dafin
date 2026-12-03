@@ -773,8 +773,12 @@ void AppController::pushProjectEdit(const drift::Project &before, const QString 
     // so undo and redo always restore an element and its track together.
     if (m_tracking)
         m_tracking->syncAutoFollow(before);
-    if (m_mcpController->undoSuspended())
+    if (m_mcpController->undoSuspended()) {
+        // No undo step inside a batch, but the batch's close needs to know an edit happened:
+        // without this a refusal and a real edit look the same to it.
+        m_mcpController->noteBatchEdit();
         return;
+    }
     {
         const QScopedValueRollback quietPush(m_quietUndoPush, true);
         m_undoStack.push(new drift::ProjectSnapshotCommand(&m_project, before, m_project,
@@ -800,6 +804,10 @@ void AppController::finishEdit(const QString &message)
     // Dafin: a drop's cost, stage by stage, for DRIFT_PERF_LOG=1 (see PerfLog.h). This runs on
     // the window's own thread, so what it measures is what a drop is felt as.
     const drift::perf::Scope perfScope("edit.finish");
+    // As in pushProjectEdit: a few edits settle without pushing (undo-exempt ops, preview
+    // commits), and they are edits all the same.
+    if (m_mcpController->undoSuspended())
+        m_mcpController->noteBatchEdit();
     syncOverlapTransitions(m_project);
 
     // Catches edit paths that bypass pushProjectEdit (preview drags, MCP batches with undo
@@ -1039,7 +1047,14 @@ bool AppController::trackAcceptsKind(int trackIndex, const QString &mediaKind) c
     const drift::ClipType clipType = drift::clipTypeFromString(mediaKind);
     if (clipType == drift::ClipType::Composite && !m_project.activeSequenceId().isEmpty())
         return false;
-    return m_project.tracks().at(trackIndex).allowsClipType(clipType);
+    const drift::Track &track = m_project.tracks().at(trackIndex);
+    // A locked lane takes nothing new, whoever is asking. This is the predicate both the drop
+    // targeting in the timeline and the agent's place_clip admission go through, so the lock
+    // that arrives with an imported Filmora or Premiere project is honoured in one place
+    // instead of each caller remembering to look. stackableTrack() already read it this way.
+    if (track.locked)
+        return false;
+    return track.allowsClipType(clipType);
 }
 
 QString AppController::trackTypeForKind(const QString &mediaKind) const
@@ -1120,6 +1135,8 @@ void AppController::addClipFromAssetAt(int assetIndex, int trackIndex, double at
     const QString kind = asset.value(QStringLiteral("kind")).toString();
     const drift::ClipType clipType = drift::clipTypeFromString(kind);
 
+    if (m_project.tracks().at(trackIndex).locked)
+        return;
     if (!m_project.tracks().at(trackIndex).allowsClipType(clipType))
         return;
 
@@ -2727,6 +2744,10 @@ void AppController::moveClipToTrack(int trackIndex, int clipIndex, int newTrackI
     if (newTrackIndex < 0 || newTrackIndex >= m_project.tracks().size())
         return;
     if (!isValidClipIndex(trackIndex, clipIndex))
+        return;
+    // Neither out of a locked lane nor into one. move_clip's refusal already reported "type or
+    // locked"; only the type half of it was ever checked.
+    if (m_project.tracks().at(trackIndex).locked || m_project.tracks().at(newTrackIndex).locked)
         return;
 
     const int trackDelta = newTrackIndex - trackIndex;

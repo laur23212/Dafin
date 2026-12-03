@@ -280,6 +280,11 @@ int defaultTrackForClipType(const Project &project, ClipType type)
         // into one would silently change what it applies to.
         if (tracks[i].isAdjustmentLane())
             continue;
+        // A locked lane is not an automatic destination either. Every caller falls back to
+        // ensureTrackForClipType, so the clip lands on the next unlocked lane of its type or on
+        // a new one, rather than being written into the lane somebody locked.
+        if (tracks[i].locked)
+            continue;
         if (tracks[i].type == trackType && tracks[i].allowsClipType(type))
             return i;
     }

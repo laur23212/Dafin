@@ -265,15 +265,30 @@ Item {
                     }
                     // Previewed while dragged; on release the preview is dropped and the speed set
                     // once, which also moves along whatever a slower clip would run into.
-                    onMoved: EditorState.previewSetClipSpeed(EditorState.selectedTrack, EditorState.selectedClip,
-                                                             root.speedForSlider(value))
+                    // The clip this gesture grabbed, wherever it sits now: an edit accepted
+                    // while the slider is held can insert a lane row and shift every index
+                    // below it, and a release addressed by index would then retime a different
+                    // clip. -1 once that clip is gone, and then the gesture writes nothing.
+                    onMoved: {
+                        // moved() also fires for the arrow keys and the wheel, with no press to
+                        // open the gesture; previewSetClipSpeed used to open one itself.
+                        if (!EditorState.previewDragActive)
+                            EditorState.beginPreviewDrag(qsTr("Speed changed"))
+                        const t = EditorState.previewDragTrack()
+                        const c = EditorState.previewDragClip()
+                        if (t >= 0 && c >= 0)
+                            EditorState.previewSetClipSpeed(t, c, root.speedForSlider(value))
+                    }
                     onPressedChanged: {
                         if (pressed) {
                             EditorState.beginPreviewDrag(qsTr("Speed changed"))
                         } else {
                             const s = root.speedForSlider(value)
+                            const t = EditorState.previewDragTrack()
+                            const c = EditorState.previewDragClip()
                             EditorState.cancelPreviewDrag()
-                            EditorState.setClipSpeed(EditorState.selectedTrack, EditorState.selectedClip, s)
+                            if (t >= 0 && c >= 0)
+                                EditorState.setClipSpeed(t, c, s)
                         }
                     }
                 }
@@ -599,23 +614,33 @@ Item {
                             return length > 0 ? (EditorState.playheadSeconds - start) / length : -1
                         }
                         onPointsEdited: (points, committed) => {
-                            const t = EditorState.selectedTrack
-                            const c = EditorState.selectedClip
                             if (!committed) {
                                 if (!root.rampDragging) {
                                     root.rampDragging = true
                                     EditorState.beginPreviewDrag(qsTr("Speed ramp changed"))
                                 }
-                                root.livePoints = points
-                                EditorState.previewSetClipSpeedCurvePoints(t, c, points)
+                                // Addressed by the clip the gesture grabbed, as the uniform
+                                // slider above is, so a row inserted mid-drag cannot move the
+                                // ramp onto the clip that took its index.
+                                const dt = EditorState.previewDragTrack()
+                                const dc = EditorState.previewDragClip()
+                                if (dt >= 0 && dc >= 0) {
+                                    root.livePoints = points
+                                    EditorState.previewSetClipSpeedCurvePoints(dt, dc, points)
+                                }
                                 return
                             }
                             // The preview goes, and the ramp lands once as the undo step.
+                            let t = EditorState.selectedTrack
+                            let c = EditorState.selectedClip
                             if (root.rampDragging) {
+                                t = EditorState.previewDragTrack()
+                                c = EditorState.previewDragClip()
                                 EditorState.cancelPreviewDrag()
                                 root.rampDragging = false
                             }
-                            EditorState.setClipSpeedCurvePoints(t, c, points)
+                            if (t >= 0 && c >= 0)
+                                EditorState.setClipSpeedCurvePoints(t, c, points)
                         }
                     }
                 }

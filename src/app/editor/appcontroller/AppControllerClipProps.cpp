@@ -147,8 +147,31 @@ void AppController::beginPreviewDrag(const QString &undoText)
     m_previewDragBefore = m_project;
     m_previewDragActive = true;
     m_previewDragDirty = false;
+    // The gesture's target and baseline, both of which another owner's edit can invalidate while
+    // the press is held: the id survives a lane row being inserted under it, and the revision
+    // says whether m_previewDragBefore is still this document's immediate past.
+    m_previewDragClipId = m_mcpController->clipId(m_selectedTrack, m_selectedClip);
+    m_previewDragRevision = m_mcpController->revision();
     m_previewDragText = undoText.isEmpty() ? tr("Edit clip") : undoText;
     emit previewDragActiveChanged();
+}
+
+int AppController::previewDragTrack() const
+{
+    if (!m_previewDragActive)
+        return -1;
+    if (m_previewDragClipId.isEmpty())
+        return m_selectedTrack;
+    return m_mcpController->locateClip(m_previewDragClipId).first;
+}
+
+int AppController::previewDragClip() const
+{
+    if (!m_previewDragActive)
+        return -1;
+    if (m_previewDragClipId.isEmpty())
+        return m_selectedClip;
+    return m_mcpController->locateClip(m_previewDragClipId).second;
 }
 
 void AppController::beginImplicitPreviewDrag(const QString &undoText)
@@ -482,6 +505,8 @@ void AppController::commitPreviewDrag()
     m_previewAutoCommit->stop();
     m_previewDragAuto = false;
     m_previewDragActive = false;
+    m_previewDragClipId.clear();
+    m_previewDragRevision = -1;
     emit previewDragActiveChanged();
     // A press that never moved, or a drag whose every write was refused.
     if (!m_previewDragDirty)
@@ -537,9 +562,20 @@ void AppController::cancelPreviewDrag()
     m_previewAutoCommit->stop();
     m_previewDragAuto = false;
     m_previewDragDirty = false;
-    const auto transcripts = m_project.transcripts();
-    m_project = m_previewDragBefore;
-    m_project.setTranscripts(transcripts);
+    // m_previewDragBefore is the whole project as it was at the press. Restoring it is only
+    // dropping this gesture's preview while it is still this document's immediate past; once
+    // another owner has settled an edit on top of it (a scene-split or caption job finishing,
+    // say) the same assignment would also erase that work, which is never what cancelling a
+    // slider means. Interference is rare, so the gesture keeps what is on the clip instead and
+    // lets the caller's final setter write the intended value over it: nothing is lost either
+    // way, and only the undo baseline is less tidy.
+    if (m_previewDragRevision < 0 || m_mcpController->revision() == m_previewDragRevision) {
+        const auto transcripts = m_project.transcripts();
+        m_project = m_previewDragBefore;
+        m_project.setTranscripts(transcripts);
+    }
+    m_previewDragClipId.clear();
+    m_previewDragRevision = -1;
     m_previewDragActive = false;
     emit previewDragActiveChanged();
     emitPreviewFrame();

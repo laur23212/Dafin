@@ -162,6 +162,10 @@ private slots:
     void captureBeyondEndFlags();
     void previewViewTools();
     void applyBatchStopsAndUndoRevertsPrefix();
+    void lockedTrackRefusesPlacementAndAssembly();
+    void aRefusedBatchDoesNotAdvertiseAnEdit();
+    void agentWritesWaitForAManualGesture();
+    void aBatchEndsOnlyTheGestureItStarted();
     void inspectIsCompact();
     void inspectDetailRowIsCompact();
     void inspectClipAndTrackFilters();
@@ -1575,6 +1579,181 @@ void McpTest::applyBatchStopsAndUndoRevertsPrefix()
     QVERIFY(state.undoAvailable());
     state.undo();
     QVERIFY(state.mcp()->compactClip(track, clip).value(QStringLiteral("duration")).toDouble() > 2.0);
+}
+
+// A lane the person locked is not a destination, for the agent any more than for a drag. Locks
+// arrive with an imported Filmora or Premiere project (FilmoraProjectParser reads `lock`), and
+// only stackPlan() was reading the flag: place_clip and assemble wrote straight through it.
+void McpTest::lockedTrackRefusesPlacementAndAssembly()
+{
+    AssetLibrary library;
+    AppController state(&library);
+    drift::mcp::McpDispatcher dispatcher(&state);
+
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString path = dir.filePath(QStringLiteral("still.png"));
+    QImage image(8, 8, QImage::Format_RGB32);
+    image.fill(Qt::red);
+    QVERIFY(image.save(path));
+    const QJsonObject imported = dispatcher.applyOne(QStringLiteral("import_media"),
+                                                     {{QStringLiteral("paths"), QJsonArray{path}}});
+    QVERIFY2(imported.value(QStringLiteral("ok")).toBool(),
+             qPrintable(QJsonDocument(imported).toJson(QJsonDocument::Compact)));
+    const QJsonArray rows = dispatcher.applyOne(QStringLiteral("list_assets"), {})
+                                .value(QStringLiteral("assets")).toArray();
+    QCOMPARE(rows.size(), 1);
+    const QString asset = rows.at(0).toObject().value(QStringLiteral("id")).toString();
+    QVERIFY(!asset.isEmpty());
+
+    // The lane this still would have landed on, locked before anything is placed.
+    int target = -1;
+    for (int i = 0; i < state.project()->tracks().size(); ++i) {
+        if (state.trackAcceptsKind(i, QStringLiteral("image"))) {
+            target = i;
+            break;
+        }
+    }
+    QVERIFY(target >= 0);
+    state.project()->tracks()[target].locked = true;
+    const int revision = state.mcp()->revision();
+
+    // Asked for by name: refused, and refused before anything is written.
+    const QJsonObject refused = dispatcher.applyOne(QStringLiteral("place_clip"),
+                                                    {{QStringLiteral("asset"), asset},
+                                                     {QStringLiteral("track"), target},
+                                                     {QStringLiteral("at"), 0.0}});
+    QCOMPARE(refused.value(QStringLiteral("ok")).toBool(), false);
+    QCOMPARE(refused.value(QStringLiteral("error")).toString(), QStringLiteral("type_mismatch"));
+    QVERIFY(state.project()->tracks().at(target).clips.isEmpty());
+    QCOMPARE(state.mcp()->revision(), revision);
+    QVERIFY(!state.undoAvailable());
+
+    // Chosen automatically: the locked lane is skipped and a usable one is made, rather than
+    // the clip being written into it.
+    const QJsonObject placed = dispatcher.applyOne(QStringLiteral("place_clip"),
+                                                   {{QStringLiteral("asset"), asset},
+                                                    {QStringLiteral("at"), 0.0}});
+    QVERIFY2(placed.value(QStringLiteral("ok")).toBool(),
+             qPrintable(QJsonDocument(placed).toJson(QJsonDocument::Compact)));
+    QVERIFY(!placed.value(QStringLiteral("id")).toString().isEmpty());
+    // Wherever the usable lane ended up, nothing was added to the locked one. Placing a clip
+    // inserts a lane, so the locked lane's index has moved — it is found by its flag.
+    int lockedNow = -1;
+    for (int i = 0; i < state.project()->tracks().size(); ++i) {
+        if (state.project()->tracks().at(i).locked) {
+            QVERIFY(state.project()->tracks().at(i).clips.isEmpty());
+            lockedNow = i;
+        }
+    }
+    QVERIFY(lockedNow >= 0);
+
+    // assemble refuses the same destination, and does it before the batch opens.
+    const int beforeAssemble = state.mcp()->revision();
+    const QJsonObject assembleRefused = dispatcher.applyOne(
+        QStringLiteral("assemble"),
+        {{QStringLiteral("edl"), QJsonArray{QJsonObject{{QStringLiteral("asset"), asset},
+                                                        {QStringLiteral("start"), 0.0},
+                                                        {QStringLiteral("end"), 1.0}}}},
+         {QStringLiteral("track"), lockedNow}});
+    QCOMPARE(assembleRefused.value(QStringLiteral("ok")).toBool(), false);
+    QCOMPARE(assembleRefused.value(QStringLiteral("error")).toString(), QStringLiteral("type_mismatch"));
+    QCOMPARE(state.mcp()->revision(), beforeAssemble);
+}
+
+// A batch whose ops all refused has written nothing, so it must announce nothing. endBatch used
+// to settle unconditionally, which bumped the edit revision every client polls and made a
+// refusal indistinguishable from a successful edit.
+void McpTest::aRefusedBatchDoesNotAdvertiseAnEdit()
+{
+    AssetLibrary library;
+    AppController state(&library);
+    state.addTextClip(QStringLiteral("Hello"), 0.0);
+    drift::mcp::McpDispatcher dispatcher(&state);
+
+    const int revision = state.mcp()->revision();
+    const bool couldUndo = state.undoAvailable();
+    const QJsonObject batch = dispatcher.apply(QJsonObject{
+        {QStringLiteral("ops"),
+         QJsonArray{QJsonObject{{QStringLiteral("tool"), QStringLiteral("not_real")},
+                                {QStringLiteral("args"), QJsonObject{}}}}}});
+    QCOMPARE(batch.value(QStringLiteral("ok")).toBool(), false);
+    QCOMPARE(batch.value(QStringLiteral("stopped")).toInt(), 0);
+    QCOMPARE(state.mcp()->revision(), revision);
+    QCOMPARE(state.undoAvailable(), couldUndo);
+
+    // A batch that does write still settles and still announces itself.
+    const QString id = state.mcp()->clipId(state.selectedTrack(), state.selectedClip());
+    QVERIFY(!id.isEmpty());
+    const QJsonObject real = dispatcher.apply(QJsonObject{
+        {QStringLiteral("ops"),
+         QJsonArray{QJsonObject{{QStringLiteral("tool"), QStringLiteral("set_duration")},
+                                {QStringLiteral("args"), QJsonObject{{QStringLiteral("clip"), id},
+                                                                     {QStringLiteral("duration"), 2.0}}}}}}});
+    QVERIFY2(real.value(QStringLiteral("ok")).toBool(),
+             qPrintable(QJsonDocument(real).toJson(QJsonDocument::Compact)));
+    QVERIFY(state.mcp()->revision() > revision);
+    QVERIFY(state.undoAvailable());
+}
+
+// One writer at a time. While a gesture is held the project is part way through the person's
+// edit and the undo baseline is theirs, so an agent write waits instead of publishing into it.
+void McpTest::agentWritesWaitForAManualGesture()
+{
+    AssetLibrary library;
+    AppController state(&library);
+    state.addTextClip(QStringLiteral("Hello"), 0.0);
+    drift::mcp::McpDispatcher dispatcher(&state);
+    const QString id = state.mcp()->clipId(state.selectedTrack(), state.selectedClip());
+    QVERIFY(!id.isEmpty());
+
+    state.beginPreviewDrag(QStringLiteral("Speed changed"));
+    const QJsonObject refused = dispatcher.applyOne(QStringLiteral("set_duration"),
+                                                    {{QStringLiteral("clip"), id},
+                                                     {QStringLiteral("duration"), 2.0}});
+    QCOMPARE(refused.value(QStringLiteral("ok")).toBool(), false);
+    QCOMPARE(refused.value(QStringLiteral("error")).toString(), QStringLiteral("busy"));
+    // Reading is untouched, so the agent can still look at the project while it waits. Through
+    // applyOne, the same gate the write just hit.
+    QVERIFY(dispatcher.applyOne(QStringLiteral("list_assets"), {})
+                .value(QStringLiteral("ok")).toBool());
+    QVERIFY(dispatcher.inspect({}).value(QStringLiteral("ok")).toBool());
+
+    state.commitPreviewDrag();
+    const QJsonObject done = dispatcher.applyOne(QStringLiteral("set_duration"),
+                                                 {{QStringLiteral("clip"), id},
+                                                  {QStringLiteral("duration"), 2.0}});
+    QVERIFY2(done.value(QStringLiteral("ok")).toBool(),
+             qPrintable(QJsonDocument(done).toJson(QJsonDocument::Compact)));
+}
+
+// endBatch cleans up a gesture it opened itself, and leaves alone one the person is holding.
+// Clearing theirs used to discard their gesture's baseline silently: the writes they had
+// already made stopped being undoable, and their release then rolled the project back over
+// whatever the batch had just published.
+void McpTest::aBatchEndsOnlyTheGestureItStarted()
+{
+    AssetLibrary library;
+    AppController state(&library);
+    state.addTextClip(QStringLiteral("Hello"), 0.0);
+
+    state.beginPreviewDrag(QStringLiteral("Speed changed"));
+    QVERIFY(state.previewDragActive());
+    const int grabbedTrack = state.previewDragTrack();
+    QVERIFY(grabbedTrack >= 0);
+    // A background job's batch (a scene split or a caption run finishing) closing mid-gesture.
+    state.mcp()->beginBatch();
+    state.mcp()->endBatch(QStringLiteral("Split at scene changes"), false);
+    QVERIFY(state.previewDragActive());
+    QCOMPARE(state.previewDragTrack(), grabbedTrack);
+    state.commitPreviewDrag();
+
+    // A gesture the batch itself opened is still its own to close.
+    state.mcp()->beginBatch();
+    state.beginPreviewDrag(QStringLiteral("Mask changed"));
+    QVERIFY(state.previewDragActive());
+    state.mcp()->endBatch(QStringLiteral("MCP: set_mask"), false);
+    QVERIFY(!state.previewDragActive());
 }
 
 void McpTest::inspectIsCompact()

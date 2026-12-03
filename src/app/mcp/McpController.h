@@ -209,6 +209,13 @@ public:
     QVariantMap lastExportSettings() const;
     void beginBatch();
     void endBatch(const QString &text, bool pushUndo);
+    // Drops an open batch without publishing anything: for the one case where the scope's
+    // document goes away under it (see AppController::resetSessionState).
+    void abandonBatch();
+    // Called by the edit funnels while undo is suspended, so the close can tell a batch that
+    // wrote something from one whose ops all refused.
+    void noteBatchEdit() { m_batchTouched = true; }
+    bool batchTouched() const { return m_batchTouched; }
     QJsonObject listHistory(int limit = 20) const;
     QJsonObject undoTo(int index, const QString &hash);
     QJsonObject takeSnapshot(const QString &label);
@@ -461,6 +468,12 @@ private:
     ConfirmAnswer m_confirmAnswer = ConfirmAnswer::Pending;
     bool m_undoSuspended = false;
     int m_batchDepth = 0;
+    // Something was actually written inside the batch; see noteBatchEdit().
+    bool m_batchTouched = false;
+    // The document the batch opened against, and whether the preview gesture running at its
+    // close is one it started itself rather than the person's.
+    int m_batchGeneration = 0;
+    bool m_batchAdoptedPreviewDrag = false;
     drift::Project m_batchBefore;
     int m_editRevision = 0;
     mutable QHash<QString, QPair<int, int>> m_clipIndex;

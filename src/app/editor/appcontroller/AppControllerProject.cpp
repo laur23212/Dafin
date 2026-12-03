@@ -3,6 +3,7 @@
 #include "app/platform/FileDialogs.h"
 #include "engine/platform/AndroidUri.h"
 #include "app/editor/appcontroller/AppControllerInternal.h"
+#include "app/mcp/McpController.h"
 #include "app/editor/sessions/MogrtTitleController.h"
 #include "app/editor/sessions/WorkspaceController.h"
 #include "app/editor/sessions/CurveEditorController.h"
@@ -142,7 +143,15 @@ void AppController::resetSessionState()
     m_previewDragActive = false;
     m_previewDragAuto = false;
     m_previewDragDirty = false;
+    m_previewDragClipId.clear();
+    m_previewDragRevision = -1;
     m_previewAutoCommit->stop();
+    // The document is being replaced, so every edit scope open against the old one is void. An
+    // agent batch is the one scope that outlives this function on its own (its depth is an
+    // integer the loader never touches), and leaving it open would both strand undo in the new
+    // document and leave a snapshot of the old one ready to be pushed as its undo step.
+    ++m_documentGeneration;
+    m_mcpController->abandonBatch();
     m_keyframeGraphHiddenProperties.clear();
     m_preview->setCanvasCropMode(false);
     m_preview->setGuideEditSetId(QString());
