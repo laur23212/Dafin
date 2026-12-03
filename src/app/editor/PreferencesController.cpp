@@ -288,6 +288,8 @@ PreferencesController::PreferencesController(QObject *parent)
         settings.value(QStringLiteral("ui/timelineOverviewVisible"), false).toBool();
     m_cutToolHintVisible =
         settings.value(QStringLiteral("ui/cutToolHintVisible"), true).toBool();
+    m_timelineSpareRows =
+        qBound(0, settings.value(QStringLiteral("ui/timelineSpareRows"), 2).toInt(), 8);
     m_audioMixerVisible =
         settings.value(QStringLiteral("ui/audioMixerVisible"), false).toBool();
     m_audioMixerWidth = settings.value(QStringLiteral("ui/audioMixerWidth"), 0.0).toDouble();
@@ -412,6 +414,17 @@ void PreferencesController::setCutToolHintVisible(bool visible)
     QSettings settings;
     settings.setValue(QStringLiteral("ui/cutToolHintVisible"), m_cutToolHintVisible);
     emit cutToolHintVisibleChanged();
+}
+
+void PreferencesController::setTimelineSpareRows(int rows)
+{
+    rows = qBound(0, rows, 8);
+    if (m_timelineSpareRows == rows)
+        return;
+    m_timelineSpareRows = rows;
+    QSettings settings;
+    settings.setValue(QStringLiteral("ui/timelineSpareRows"), m_timelineSpareRows);
+    emit timelineSpareRowsChanged();
 }
 
 void PreferencesController::setTimelineOverviewVisible(bool visible)

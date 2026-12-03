@@ -187,6 +187,7 @@ private slots:
     void speedStripShowsOnRetimedClipsAndWithSpeedControl();
     void chromaKeyResetKeepsTheColourAndSwitchesInPlace();
     void workspacesKeepTimelinesAndUndoApart();
+    void copiedClipsPasteIntoAnotherWorkspace();
     void missingMediaListedAndRelinkedUndoably();
     void relinkSurvivesSaveAndReopen();
     void redoHistoryReferenceKeepsADownload();
@@ -17638,6 +17639,104 @@ void EditorStateTest::workspacesKeepTimelinesAndUndoApart()
     const QString second = workspaces->addRenderTimelineFromOpen();
     QCOMPARE(project.workspaces().at(project.workspaceIndex(second)).name,
              QStringLiteral("Render timeline 2"));
+}
+
+// Dafin: Copy in one workspace, Paste in another. Clips from two tracks land on two tracks in the
+// same order (they used to pile onto the first video track), a transition between two copied clips
+// comes along, and switching back and forth keeps each workspace's undo and redo.
+void EditorStateTest::copiedClipsPasteIntoAnotherWorkspace()
+{
+    AssetLibrary library;
+    AppController state(&library);
+    drift::Project &project = *state.project();
+    project.tracks().clear();
+    const auto makeClip = [](const QString &id, double start) {
+        drift::Clip clip;
+        clip.id = id;
+        clip.type = drift::ClipType::Video;
+        clip.timelineStart = drift::secondsToUs(start);
+        clip.timelineDuration = drift::secondsToUs(2.0);
+        clip.srcOut = clip.timelineDuration;
+        return clip;
+    };
+    drift::Track top{.type = drift::TrackType::Video};
+    top.id = QStringLiteral("v2");
+    top.clips.append(makeClip(QStringLiteral("a"), 0.0));
+    drift::Track bottom{.type = drift::TrackType::Video};
+    bottom.id = QStringLiteral("v1");
+    bottom.clips.append(makeClip(QStringLiteral("b"), 0.0));
+    bottom.clips.append(makeClip(QStringLiteral("c"), 2.0));
+    drift::Transition transition;
+    transition.id = QStringLiteral("t");
+    transition.fromClipId = QStringLiteral("b");
+    transition.toClipId = QStringLiteral("c");
+    bottom.transitions.append(transition);
+    project.tracks().append(top);
+    project.tracks().append(bottom);
+
+    WorkspaceController *workspaces = state.workspaces();
+    state.selectAllClips();
+    state.copySelection();
+    QCOMPARE(state.clipClipboardCount(), 3);
+    const QString mainId = workspaces->activeId();
+    const QString second = workspaces->addEmpty();
+    QCOMPARE(workspaces->activeId(), second);
+    QCOMPARE(state.clipClipboardCount(), 3);
+
+    state.pasteAtPlayhead();
+    int clips = 0;
+    int topRow = -1;
+    int bottomRow = -1;
+    for (int t = 0; t < project.tracks().size(); ++t) {
+        const drift::Track &track = project.tracks().at(t);
+        clips += int(track.clips.size());
+        if (track.clips.size() == 1 && topRow < 0)
+            topRow = t;
+        if (track.clips.size() == 2) {
+            bottomRow = t;
+            QCOMPARE(track.transitions.size(), 1);
+            QVERIFY(track.transitions.at(0).fromClipId != QStringLiteral("b"));
+        }
+    }
+    QCOMPARE(clips, 3);
+    QVERIFY(topRow >= 0 && bottomRow >= 0);
+    QVERIFY(topRow < bottomRow);
+
+    const auto clipTotal = [&project] {
+        int total = 0;
+        for (const drift::Track &track : project.tracks())
+            total += int(track.clips.size());
+        return total;
+    };
+
+    // The workspace copied from is untouched; Ctrl+PgDown-style stepping wraps around.
+    QVERIFY(workspaces->switchBy(1));
+    QCOMPARE(workspaces->activeId(), mainId);
+    QCOMPARE(clipTotal(), 3);
+
+    // A redo waiting in a workspace is still there after a round trip (its undo list is rebuilt
+    // without replaying the project), and redoing it works.
+    state.selectClip(1, 1);
+    state.deleteSelectedClip();
+    QCOMPARE(clipTotal(), 2);
+    state.undo();
+    QCOMPARE(clipTotal(), 3);
+    QVERIFY(state.redoAvailable());
+    QVERIFY(workspaces->switchBy(-1));
+    QCOMPARE(workspaces->activeId(), second);
+    QVERIFY(workspaces->switchTo(mainId));
+    QCOMPARE(clipTotal(), 3);
+    QVERIFY(state.redoAvailable());
+    state.redo();
+    QCOMPARE(clipTotal(), 2);
+    state.undo();
+    QCOMPARE(clipTotal(), 3);
+
+    // And the paste is one undo step in its own workspace.
+    QVERIFY(workspaces->switchTo(second));
+    QCOMPARE(clipTotal(), 3);
+    state.undo();
+    QCOMPARE(clipTotal(), 0);
 }
 
 // Asset wave 1 from the curated ChatGPT pack (DAFIN.md, "Asset library audit"): three effects and

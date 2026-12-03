@@ -64,6 +64,10 @@ public:
     // Skips the redo() QUndoStack::push runs, for a command whose project is already in its
     // `after` state (history read back from a saved project).
     void adoptApplied() { m_skipRedo = true; }
+    // Dafin: skips the next undo(), for a command stepped back over while an undo list is rebuilt
+    // (a workspace switch) where the project already holds the state that step leads to. Without
+    // it every step past the index restored a whole project only to be thrown away.
+    void adoptUndone() { m_skipUndo = true; }
 
 private:
     void restore(const Project &snapshot);
@@ -72,6 +76,7 @@ private:
     HistoryStatePtr m_before;
     HistoryStatePtr m_after;
     bool m_skipRedo = false;
+    bool m_skipUndo = false;
 };
 
 // One undo step as persisted, indexing StoredHistory::states. Macros are flattened into a single

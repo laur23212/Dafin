@@ -38,6 +38,10 @@ ProjectSnapshotCommand::ProjectSnapshotCommand(Project *project, HistoryStatePtr
 
 void ProjectSnapshotCommand::undo()
 {
+    if (m_skipUndo) {
+        m_skipUndo = false;
+        return;
+    }
     restore(m_before->project());
 }
 

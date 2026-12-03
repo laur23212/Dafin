@@ -28,6 +28,7 @@
 #include <QStandardPaths>
 #include <QCryptographicHash>
 #include <QDir>
+#include <QMap>
 using namespace drift::appdetail;
 using drift::mcpdetail::findClipById;
 using drift::mcpdetail::runBeatAnalysis;
@@ -225,6 +226,10 @@ QHash<QString, QString> defaultShortcuts()
         {QStringLiteral("multicam"), QStringLiteral("Ctrl+Shift+C")},
         {QStringLiteral("transformTogether"), QStringLiteral("Ctrl+G")},
         {QStringLiteral("selectTransformLayer"), QStringLiteral("Shift+G")},
+        // Dafin: the project's timeline workspaces (the Workspace menu), browser-tab style. The
+        // workspace.* ids below are the panel layouts, a different thing.
+        {QStringLiteral("timelineWorkspaceNext"), QStringLiteral("Ctrl+PgDown")},
+        {QStringLiteral("timelineWorkspacePrev"), QStringLiteral("Ctrl+PgUp")},
         {QStringLiteral("workspace.next"), QStringLiteral("Ctrl+Alt+Right")},
         {QStringLiteral("workspace.prev"), QStringLiteral("Ctrl+Alt+Left")},
         {QStringLiteral("workspace.1"), QStringLiteral("Alt+1")},
@@ -1252,6 +1257,7 @@ void AppController::copySelection()
         ClipboardItem item;
         item.clip = m_project.tracks().at(pair.first).clips.at(pair.second);
         item.trackType = m_project.tracks().at(pair.first).type;
+        item.sourceTrack = pair.first;
         for (const drift::Transition &tr : m_project.tracks().at(pair.first).transitions) {
             if (tr.fromClipId == item.clip.id || tr.toClipId == item.clip.id)
                 item.transitions.append(tr);
@@ -1262,6 +1268,7 @@ void AppController::copySelection()
         }
         m_clipboard.append(item);
     }
+    emit clipClipboardChanged();
 }
 
 void AppController::cutSelection()
@@ -1294,6 +1301,16 @@ void AppController::pasteAtPlayhead()
     // the reference rather than pointing at the original.
     QHash<QString, QString> pastedClipIds;
 
+    // Dafin: the clips to paste, grouped by the row they were copied from (top to bottom), so a
+    // selection taken across several tracks lands on as many tracks, stacked the same way, and
+    // never piles onto the first track of its type (or onto clips already there). This is also
+    // what makes copying a stretch of one workspace into another one work.
+    struct Pending
+    {
+        drift::Clip clip;
+        drift::TrackType trackType;
+    };
+    QMap<int, QList<Pending>> groups;
     for (const ClipboardItem &item : m_clipboard) {
         // Composites live on the main timeline only, and never outlive their sequence.
         if (!item.clip.sequenceId.isEmpty()
@@ -1312,29 +1329,112 @@ void AppController::pasteAtPlayhead()
             clip.linkId.clear();
             clip.linkLoose = false;
         }
+        groups[item.sourceTrack].append(Pending{clip, item.trackType});
+    }
 
-        int targetTrack = -1;
-        for (int i = 0; i < m_project.tracks().size(); ++i) {
-            if (m_project.tracks().at(i).type == item.trackType && m_project.tracks().at(i).acceptsClip(clip)) {
-                targetTrack = i;
-                break;
+    // Where a pasted track's clips go: a track of the same kind that takes them all and is free
+    // over every one of them, below the previous group's track when there is one; otherwise a new
+    // track, next to the previous group's or at the top of its kind (audio: at the bottom).
+    const auto fitsOn = [this](int index, const QList<Pending> &group) {
+        const drift::Track &track = m_project.tracks().at(index);
+        if (track.isAdjustmentLane() || track.type != group.constFirst().trackType)
+            return false;
+        for (const Pending &pending : group) {
+            if (!track.acceptsClip(pending.clip))
+                return false;
+            for (const drift::Clip &existing : track.clips) {
+                if (pending.clip.timelineStart < existing.timelineEnd()
+                    && existing.timelineStart < pending.clip.timelineEnd())
+                    return false;
             }
         }
-        if (targetTrack < 0 && clip.type == drift::ClipType::Adjustment
-            && clip.adjustmentKind == drift::AdjustmentKind::Transform) {
-            QString lowest;
-            for (const drift::Track &t : m_project.tracks()) {
-                if (drift::isTransformableTrack(t))
-                    lowest = t.id;
+        return true;
+    };
+    QSet<QString> usedTrackIds;
+    int lastTarget = -1;
+    for (auto group = groups.cbegin(); group != groups.cend(); ++group) {
+        const QList<Pending> &pendingClips = group.value();
+        const drift::TrackType type = pendingClips.constFirst().trackType;
+        const bool transformGroup = type == drift::TrackType::Adjustment
+                                    && pendingClips.constFirst().clip.type == drift::ClipType::Adjustment
+                                    && pendingClips.constFirst().clip.adjustmentKind
+                                           == drift::AdjustmentKind::Transform;
+        int target = -1;
+        if (!transformGroup) {
+            for (int pass = 0; pass < 2 && target < 0; ++pass) {
+                for (int i = pass == 0 ? lastTarget + 1 : 0; i < m_project.tracks().size(); ++i) {
+                    if (!usedTrackIds.contains(m_project.tracks().at(i).id) && fitsOn(i, pendingClips)) {
+                        target = i;
+                        break;
+                    }
+                }
             }
-            targetTrack = drift::insertTransformTrack(m_project.tracks(), 0, lowest);
+            if (target < 0) {
+                bool allAccepted = true;
+                drift::Track fresh{.type = type};
+                fresh.id = QUuid::createUuid().toString(QUuid::WithoutBraces);
+                for (const Pending &pending : pendingClips)
+                    allAccepted = allAccepted && fresh.acceptsClip(pending.clip);
+                if (allAccepted) {
+                    QList<drift::Track> &tracks = m_project.tracks();
+                    int at = -1;
+                    if (lastTarget >= 0 && lastTarget < tracks.size() && tracks.at(lastTarget).type == type) {
+                        at = lastTarget + 1;
+                    } else if (type == drift::TrackType::Audio) {
+                        for (int i = 0; i < tracks.size(); ++i) {
+                            if (tracks.at(i).type == type)
+                                at = i + 1;
+                        }
+                    } else {
+                        for (int i = 0; i < tracks.size() && at < 0; ++i) {
+                            if (tracks.at(i).type == type && !tracks.at(i).isAdjustmentLane())
+                                at = i;
+                        }
+                    }
+                    if (at < 0)
+                        at = type == drift::TrackType::Audio ? int(tracks.size()) : 0;
+                    tracks.insert(at, fresh);
+                    target = at;
+                }
+            }
         }
-        if (targetTrack < 0)
-            targetTrack = drift::ensureTrackForClipType(m_project, clip.type, true);
-        if (targetTrack < 0 || !m_project.tracks()[targetTrack].acceptsClip(clip))
+        if (target >= 0) {
+            usedTrackIds.insert(m_project.tracks().at(target).id);
+            lastTarget = target;
+            for (const Pending &pending : pendingClips) {
+                m_project.tracks()[target].clips.append(pending.clip);
+                inserted.append(pending.clip.id);
+            }
             continue;
-        m_project.tracks()[targetTrack].clips.append(clip);
-        inserted.append(clip.id);
+        }
+
+        // A transform layer, or clips no plain track of their kind takes: one by one, as before.
+        for (const Pending &pending : pendingClips) {
+            const drift::Clip &clip = pending.clip;
+            int targetTrack = -1;
+            for (int i = 0; i < m_project.tracks().size(); ++i) {
+                if (m_project.tracks().at(i).type == pending.trackType
+                    && m_project.tracks().at(i).acceptsClip(clip)) {
+                    targetTrack = i;
+                    break;
+                }
+            }
+            if (targetTrack < 0 && clip.type == drift::ClipType::Adjustment
+                && clip.adjustmentKind == drift::AdjustmentKind::Transform) {
+                QString lowest;
+                for (const drift::Track &t : m_project.tracks()) {
+                    if (drift::isTransformableTrack(t))
+                        lowest = t.id;
+                }
+                targetTrack = drift::insertTransformTrack(m_project.tracks(), 0, lowest);
+            }
+            if (targetTrack < 0)
+                targetTrack = drift::ensureTrackForClipType(m_project, clip.type, true);
+            if (targetTrack < 0 || !m_project.tracks()[targetTrack].acceptsClip(clip))
+                continue;
+            m_project.tracks()[targetTrack].clips.append(clip);
+            inserted.append(clip.id);
+        }
     }
 
     if (inserted.isEmpty())
@@ -1352,6 +1452,52 @@ void AppController::pasteAtPlayhead()
             continue;
         const QString mapped = pastedClipIds.value(source);
         source = insertedIds.contains(mapped) ? mapped : QString();
+    }
+    // Dafin: an adjustment pinned to a clip follows it to the pasted copy; pinned to a clip that
+    // is not in this timeline (copied from another workspace without it), it comes in unpinned.
+    for (const QString &id : std::as_const(inserted)) {
+        int trackIndex = -1;
+        int clipIndex = -1;
+        if (!findClipById(m_project, id, &trackIndex, &clipIndex))
+            continue;
+        QString &pinned = m_project.tracks()[trackIndex].clips[clipIndex].linkedClipId;
+        if (pinned.isEmpty())
+            continue;
+        const QString mapped = pastedClipIds.value(pinned);
+        if (insertedIds.contains(mapped)) {
+            pinned = mapped;
+        } else {
+            int t = -1;
+            int c = -1;
+            if (!findClipById(m_project, pinned, &t, &c))
+                pinned.clear();
+        }
+    }
+    // Dafin: a transition between two clips that were copied together comes along, when both
+    // copies landed side by side on one track.
+    QSet<QString> pastedTransitions;
+    for (const ClipboardItem &item : m_clipboard) {
+        for (const drift::Transition &transition : item.transitions) {
+            if (pastedTransitions.contains(transition.id))
+                continue;
+            const QString from = pastedClipIds.value(transition.fromClipId);
+            const QString to = pastedClipIds.value(transition.toClipId);
+            if (!insertedIds.contains(from) || !insertedIds.contains(to))
+                continue;
+            int fromTrack = -1;
+            int fromClip = -1;
+            int toTrack = -1;
+            int toClip = -1;
+            if (!findClipById(m_project, from, &fromTrack, &fromClip)
+                || !findClipById(m_project, to, &toTrack, &toClip) || fromTrack != toTrack)
+                continue;
+            drift::Transition copy = transition;
+            copy.id = QUuid::createUuid().toString(QUuid::WithoutBraces);
+            copy.fromClipId = from;
+            copy.toClipId = to;
+            m_project.tracks()[fromTrack].transitions.append(copy);
+            pastedTransitions.insert(transition.id);
+        }
     }
     pushProjectEdit(before, tr("Paste"));
     m_selection.clear();
@@ -1837,6 +1983,10 @@ void AppController::triggerAction(const QString &actionId)
         cutSelection();
     else if (actionId == QStringLiteral("paste"))
         pasteAtPlayhead();
+    else if (actionId == QStringLiteral("timelineWorkspaceNext"))
+        m_workspaces->switchBy(1);
+    else if (actionId == QStringLiteral("timelineWorkspacePrev"))
+        m_workspaces->switchBy(-1);
     else if (actionId == QStringLiteral("nudgeLeft"))
         nudgeSelection(-0.1);
     else if (actionId == QStringLiteral("nudgeRight"))

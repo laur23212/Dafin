@@ -124,6 +124,7 @@ void AppController::resetSessionState()
         m_workspaces->forgetSession();
 
     m_clipboard.clear();
+    emit clipClipboardChanged();
     // Keyed by timeline position rather than by source, so entries from the old project would be
     // served for the same span in the new one.
     m_subtitleWaveformCache.clear();

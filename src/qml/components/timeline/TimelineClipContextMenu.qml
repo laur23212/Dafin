@@ -376,6 +376,13 @@ ThemedContextMenu {
         icon.name: Theme.icons.copy
         onTriggered: EditorState.copySelection()
     }
+    // Dafin: at the playhead; the copied clips survive a workspace switch.
+    ThemedMenuItem {
+        text: qsTr("Paste")
+        icon.name: Theme.icons.clipboardPaste
+        enabled: EditorState.clipClipboardCount > 0
+        onTriggered: EditorState.pasteAtPlayhead()
+    }
     ThemedMenuItem {
         text: qsTr("Paste attributes…")
         icon.name: Theme.icons.clipboardPaste

@@ -3,6 +3,10 @@ import Drift
 
 // Tab strip switching between the main timeline and the opened composite clips.
 // Hidden while only Main is open.
+//
+// Dafin: with two or more workspaces (EditorState.workspaces), each workspace is a tab here in
+// place of "Main", one click away (the open one's composite tabs follow it), and + opens a new
+// empty workspace. Ctrl+PgUp / Ctrl+PgDown step through them from the keyboard.
 ListView {
     id: strip
 
@@ -23,7 +27,8 @@ ListView {
 
     x: Qt.application.layoutDirection === Qt.RightToLeft ? parent.width - ltrX - width : ltrX
     anchors.verticalCenter: parent.verticalCenter
-    visible: EditorState.sequenceTabs.length > 0 && gapEnd - gapStart >= 96
+    readonly property bool showWorkspaces: EditorState.workspaces.count > 1
+    visible: (EditorState.sequenceTabs.length > 0 || showWorkspaces) && gapEnd - gapStart >= 96
     width: Math.min(contentWidth, Math.max(0, gapEnd - gapStart))
     height: Math.min(Theme.controlHeightSm, parent.height - Theme.spacingXs * 2)
     orientation: ListView.Horizontal
@@ -33,19 +38,77 @@ ListView {
     boundsBehavior: Flickable.StopAtBounds
     interactive: contentWidth > width
 
-    model: [{ id: "", name: qsTr("Main") }].concat(EditorState.sequenceTabs)
+    // Workspace tabs carry `workspaceId`; composite tabs their sequence `id` (Main: "").
+    model: {
+        const composites = EditorState.sequenceTabs
+        if (!showWorkspaces)
+            return [{ id: "", name: qsTr("Main") }].concat(composites)
+        const tabs = []
+        const list = EditorState.workspaces.workspaces
+        for (var i = 0; i < list.length; i++) {
+            tabs.push({ id: "", name: list[i].name, workspaceId: list[i].id,
+                        workspaceActive: list[i].active === true, render: list[i].render === true,
+                        unsaved: list[i].unsaved === true })
+            if (list[i].active === true) {
+                for (var j = 0; j < composites.length; j++)
+                    tabs.push(composites[j])
+            }
+        }
+        return tabs
+    }
+
+    function syncCurrent() {
+        const tabs = strip.model
+        for (var i = 0; i < tabs.length; i++) {
+            const isWorkspace = tabs[i].workspaceId !== undefined
+            if ((isWorkspace && tabs[i].workspaceActive && EditorState.activeSequenceId === "")
+                    || (!isWorkspace && tabs[i].id === EditorState.activeSequenceId
+                        && (tabs[i].id !== "" || !strip.showWorkspaces))) {
+                strip.currentIndex = i
+                return
+            }
+        }
+    }
 
     onCurrentIndexChanged: positionViewAtIndex(currentIndex, ListView.Contain)
+    onModelChanged: Qt.callLater(syncCurrent)
 
     Connections {
         target: EditorState
-        function onSequenceTabsChanged() {
-            const tabs = strip.model
-            for (var i = 0; i < tabs.length; i++) {
-                if (tabs[i].id === EditorState.activeSequenceId) {
-                    strip.currentIndex = i
-                    return
-                }
+        function onSequenceTabsChanged() { strip.syncCurrent() }
+    }
+
+    // + : a new empty workspace, opened at once.
+    footer: Item {
+        width: strip.showWorkspaces ? addWorkspace.width + Theme.spacingXs : 0
+        height: strip.height
+        visible: strip.showWorkspaces
+
+        Rectangle {
+            id: addWorkspace
+            x: Theme.spacingXs
+            width: height
+            height: parent.height
+            radius: Theme.c.timelineSequenceTabs.radius
+            color: addMouse.containsMouse ? Theme.c.timelineSequenceTabs.backgroundHover : "transparent"
+
+            IconGlyph {
+                anchors.centerIn: parent
+                glyph: Theme.icons.plus
+                iconSize: 14
+                iconColor: Theme.c.timelineSequenceTabs.icon
+            }
+            MouseArea {
+                id: addMouse
+                anchors.fill: parent
+                hoverEnabled: true
+                cursorShape: Qt.PointingHandCursor
+                // After this click has been drawn, so the button answers at once.
+                onClicked: Qt.callLater(() => EditorState.workspaces.addEmpty())
+            }
+            ThemedToolTip {
+                visible: addMouse.containsMouse
+                text: qsTr("New empty workspace")
             }
         }
     }
@@ -54,8 +117,12 @@ ListView {
         id: tab
 
         required property var modelData
+        required property int index
+        readonly property bool isWorkspace: modelData.workspaceId !== undefined
         readonly property bool isMain: modelData.id === ""
-        readonly property bool active: EditorState.activeSequenceId === modelData.id
+        readonly property bool active: isWorkspace
+                                       ? modelData.workspaceActive && EditorState.activeSequenceId === ""
+                                       : EditorState.activeSequenceId === modelData.id
 
         width: Math.min(tabRow.implicitWidth + Theme.spacingMd * 2, 200)
         height: strip.height
@@ -71,6 +138,8 @@ ListView {
 
             IconGlyph {
                 glyph: tab.isMain ? Theme.icons.film : Theme.icons.layers
+                // A workspace's tab is dimmer while one of its composites is open in front of it.
+                opacity: tab.isWorkspace && !tab.modelData.workspaceActive ? 0.6 : 1
                 iconSize: 14
                 iconColor: Theme.c.timelineSequenceTabs.icon
                 anchors.verticalCenter: parent.verticalCenter
@@ -115,12 +184,36 @@ ListView {
             z: -1
             hoverEnabled: true
             cursorShape: Qt.PointingHandCursor
-            onClicked: EditorState.openSequence(tab.modelData.id)
+            onClicked: {
+                if (tab.isWorkspace && !tab.modelData.workspaceActive) {
+                    const id = tab.modelData.workspaceId
+                    strip.currentIndex = tab.index
+                    // After this click has been drawn: the tab lights up first, then the
+                    // timeline swaps, instead of the click seeming to do nothing for a moment.
+                    Qt.callLater(() => EditorState.workspaces.switchTo(id))
+                } else {
+                    EditorState.openSequence(tab.modelData.id)
+                }
+            }
+        }
+
+        // A workspace with edits not saved yet.
+        Rectangle {
+            visible: tab.isWorkspace && tab.modelData.unsaved === true
+            anchors.right: parent.right
+            anchors.top: parent.top
+            anchors.margins: 3
+            width: 5
+            height: 5
+            radius: 2.5
+            color: Theme.warning
         }
 
         ThemedToolTip {
             visible: tabMouse.containsMouse && !closeMouse.containsMouse
-            text: tab.modelData.name
+            text: tab.isWorkspace
+                  ? qsTr("Workspace “%1” (Ctrl+PgUp / Ctrl+PgDown to switch)").arg(tab.modelData.name)
+                  : tab.modelData.name
         }
     }
 }

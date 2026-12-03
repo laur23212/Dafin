@@ -2690,6 +2690,7 @@ qt_add_qml_module(drift
         src/qml/components/timeline/TimelineNewTrackGhostBoundary.qml
         src/qml/components/timeline/TimelineNewTrackGhost.qml
         src/qml/components/timeline/TimelineMarqueeRect.qml
+        src/qml/components/timeline/TimelineSpareRows.qml
         src/qml/components/timeline/TimelineLiveRecordingBlock.qml
         src/qml/components/timeline/TimelineLandingOutline.qml
         src/qml/components/timeline/TimelineGapHover.qml

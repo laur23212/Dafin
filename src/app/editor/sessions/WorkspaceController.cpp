@@ -183,29 +183,38 @@ bool WorkspaceController::switchTo(const QString &id)
     const QString from = project.activeWorkspaceId();
     m_histories.insert(from, drift::captureHistory(m_app->m_undoStack));
 
+    // One tracksChanged for the whole switch: clearing the selection and swapping the timeline
+    // used to announce twice, and the timeline rebuilt its rows for the timeline being left.
+    m_app->beginTracksBatch();
     m_app->clearTransitionSelection();
     m_app->clearSelection();
-    if (!project.activateWorkspace(id))
+    if (!project.activateWorkspace(id)) {
+        m_app->endTracksBatch();
         return false;
+    }
 
     // This workspace's own undo list, rebuilt from its stored states the way a project's saved
-    // history is read back: push them as already applied, step back to where it was, then put the
-    // project back, since stepping back restores older states into it.
+    // history is read back: push them as already applied, then step back to where it was. The
+    // project already holds that state, so the steps stepped back over restore nothing (they
+    // used to restore a whole project each, then the project was put back).
     m_swapping = true;
     {
         const QSignalBlocker blocker(&m_app->m_undoStack);
         m_app->m_undoStack.clear();
         const drift::HistoryCapture history = m_histories.take(id);
         if (!history.steps.isEmpty()) {
-            const drift::Project current = project;
             for (const drift::HistoryCapture::Step &step : history.steps) {
                 auto *command =
                     new drift::ProjectSnapshotCommand(&project, step.before, step.after, step.text);
                 command->adoptApplied();
                 m_app->m_undoStack.push(command);
             }
+            for (int i = qMax(0, history.index); i < m_app->m_undoStack.count(); ++i) {
+                if (auto *command = dynamic_cast<drift::ProjectSnapshotCommand *>(
+                        const_cast<QUndoCommand *>(m_app->m_undoStack.command(i))))
+                    command->adoptUndone();
+            }
             m_app->m_undoStack.setIndex(history.index);
-            project = current;
         }
     }
     m_swapping = false;
@@ -215,12 +224,23 @@ bool WorkspaceController::switchTo(const QString &id)
     // Every index-keyed cache (the MCP clip index among them) describes the timeline just left.
     m_app->m_mcpController->bumpEditRevision();
     m_app->notifyTracksChanged();
+    m_app->endTracksBatch();
     restoreView();
     emit m_app->bookmarksChanged();
     emit m_app->workAreaChanged();
     emit m_app->sequenceTabsChanged();
     bump();
     return true;
+}
+
+bool WorkspaceController::switchBy(int step)
+{
+    const QList<drift::TimelineWorkspace> &list = m_app->m_project.workspaces();
+    if (list.size() < 2 || step == 0)
+        return false;
+    const int at = qMax(0, m_app->m_project.workspaceIndex(activeId()));
+    const int n = int(list.size());
+    return switchTo(list.at(((at + step) % n + n) % n).id);
 }
 
 QString WorkspaceController::addEmpty()

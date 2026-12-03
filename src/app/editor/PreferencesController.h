@@ -35,6 +35,11 @@ class PreferencesController : public QObject
     // On by default. A one-line hint in the timeline toolbar while the cut / trim tool is active.
     Q_PROPERTY(bool cutToolHintVisible READ cutToolHintVisible
                    WRITE setCutToolHintVisible NOTIFY cutToolHintVisibleChanged)
+    // Dafin: empty rows of space kept above the top track and below the bottom one (0-8), as in
+    // Filmora, so a drag-select can start in empty space and sweep over every clip, and a clip
+    // dropped there lands on a new track of its own kind.
+    Q_PROPERTY(int timelineSpareRows READ timelineSpareRows
+                   WRITE setTimelineSpareRows NOTIFY timelineSpareRowsChanged)
     Q_PROPERTY(bool audioMixerVisible READ audioMixerVisible
                    WRITE setAudioMixerVisible NOTIFY audioMixerVisibleChanged)
     // Width the user dragged the mixer to; 0 means size to fit its channel strips.
@@ -181,6 +186,8 @@ public:
     void setTimelineOverviewVisible(bool visible);
     bool cutToolHintVisible() const { return m_cutToolHintVisible; }
     void setCutToolHintVisible(bool visible);
+    int timelineSpareRows() const { return m_timelineSpareRows; }
+    void setTimelineSpareRows(int rows);
     bool audioMixerVisible() const { return m_audioMixerVisible; }
     void setAudioMixerVisible(bool visible);
     qreal audioMixerWidth() const { return m_audioMixerWidth; }
@@ -336,6 +343,7 @@ signals:
     void workspaceLayoutPreferenceChanged();
     void timelineOverviewVisibleChanged();
     void cutToolHintVisibleChanged();
+    void timelineSpareRowsChanged();
     void audioMixerVisibleChanged();
     void audioMixerWidthChanged();
     void trackLabelsWidthChanged();
@@ -373,6 +381,7 @@ private:
     QString m_workspaceLayoutPreferred = QStringLiteral("landscape");
     bool m_timelineOverviewVisible = false;
     bool m_cutToolHintVisible = true;
+    int m_timelineSpareRows = 2;
     bool m_audioMixerVisible = false;
     qreal m_audioMixerWidth = 0;
     qreal m_trackLabelsWidth = 130;

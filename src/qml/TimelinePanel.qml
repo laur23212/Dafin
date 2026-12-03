@@ -1339,7 +1339,8 @@ PanelFrame {
         // otherwise it falls back to horizontal so short timelines keep the
         // previous wheel-to-pan behaviour.
         if (dy !== 0) {
-            const maxY = Math.max(0, flick.contentHeight - flick.height)
+            const maxY = Math.max(0, flick.contentHeight + flick.topMargin + flick.bottomMargin
+                                     - flick.height)
             if (maxY > 0)
                 panTimelineBy(0, dy)
             else
@@ -1657,11 +1658,26 @@ PanelFrame {
     function panTimelineBy(dx, dy) {
         contentXAnimation.stop()
         const maxX = Math.max(0, flick.contentWidth - flick.width)
-        const maxY = Math.max(0, flick.contentHeight - flick.height)
         if (dx)
             flick.contentX = Math.max(0, Math.min(maxX, flick.contentX - dx))
         if (dy)
-            flick.contentY = Math.max(0, Math.min(maxY, flick.contentY - dy))
+            flick.contentY = clampContentY(flick.contentY - dy)
+    }
+
+    // Dafin: empty rows kept above the top track and below the bottom one (Settings › Timeline ›
+    // Empty rows), as Flickable margins: the view scrolls up past the first track into empty
+    // space, where a drag-select can start and sweep over every clip, and a clip dropped there
+    // lands on a new track at the top. Every y here already goes through contentY, which is just
+    // negative while that space shows, so nothing else has to know about it.
+    readonly property real spareRowHeight: Theme.trackHeightVideo * Math.max(0.5, EditorState.timelineSize || 1)
+    readonly property real spareTop: Math.max(0, EditorState.preferences.timelineSpareRows || 0) * spareRowHeight
+    readonly property real spareBottom: spareTop
+
+    // contentY kept inside the scrollable range, the spare rows included.
+    function clampContentY(y) {
+        const maxY = Math.max(-flick.topMargin,
+                              flick.contentHeight - flick.height + flick.bottomMargin)
+        return Math.max(-flick.topMargin, Math.min(maxY, y))
     }
 
     // Viewport geometry read by TimelineTrackArea's lifted-clip autoscroll (same names as AndroidTimeline).
@@ -1835,8 +1851,7 @@ PanelFrame {
                     contentY: flick.contentY
                     audioPlaceholder: !root.hasAudioTrack
                     onScrollRequested: (dy) => {
-                        flick.contentY = Math.max(0, Math.min(flick.contentHeight - flick.height,
-                                                              flick.contentY + dy))
+                        flick.contentY = root.clampContentY(flick.contentY + dy)
                     }
 
                     // Labels drop zone, headers part. Declared here, so it sits above the
@@ -1879,9 +1894,23 @@ PanelFrame {
                 // all. totalTracksHeight() was already computed but never used.
                 // Dafin: an empty lane's worth below the last track, so there is always somewhere
                 // to drop or drag a clip onto a new track underneath (Audio 2, Audio 3 …).
-                contentHeight: Math.max(height,
+                //
+                // Dafin: less the spare rows above and below (the margins), so a timeline that fits
+                // still fits, spare rows and all, and does not scroll at all.
+                contentHeight: Math.max(height - topMargin - bottomMargin,
                                         headerHeight + root.totalTracksHeightCached
                                         + Theme.trackGap + Theme.trackHeightAudio)
+                topMargin: root.spareTop
+                bottomMargin: root.spareBottom
+                // Opens with the spare rows above in view, and keeps them there when their number
+                // changes while the view is at the top.
+                Component.onCompleted: contentY = -topMargin
+                property real _shownTop: 0
+                onTopMarginChanged: {
+                    if (contentY <= -_shownTop + 1)
+                        contentY = -topMargin
+                    _shownTop = topMargin
+                }
                 clip: true
                 boundsBehavior: Flickable.StopAtBounds
                 ScrollBar.horizontal: AppScrollBar { policy: ScrollBar.AlwaysOn }
@@ -1921,6 +1950,13 @@ PanelFrame {
                         z: -1
                     }
 
+                    // Dafin: the empty rows above the top track and below the bottom one.
+                    TimelineSpareRows {
+                        panel: root
+                        view: flick
+                        z: -1
+                    }
+
                     // Wheel + middle-click pan: scoped to the ruler so it does not
                     // block timeline drops. Left/right clicks fall through.
                     MouseArea {
@@ -1944,9 +1980,10 @@ PanelFrame {
                     MouseArea {
                         id: tracksWheelArea
                         x: 0
-                        y: Theme.timelineRulerHeight + Theme.timelineBookmarkRowHeight
+                        y: Theme.timelineRulerHeight + Theme.timelineBookmarkRowHeight - flick.topMargin
                         width: parent.width
                         height: Math.max(root.totalTracksHeightCached, Theme.trackHeightVideo)
+                                + flick.topMargin
                         z: 150
                         acceptedButtons: Qt.MiddleButton
                         preventStealing: true
@@ -2001,11 +2038,17 @@ PanelFrame {
                     // empty gaps fall through to this grabber.
                     MouseArea {
                         id: marqueeArea
+                        // Dafin: from the top of the spare rows above the first track to the
+                        // bottom of the ones below the last, so a box can start in either. `rowsAbove`
+                        // turns its y into track-column y (negative over the spare rows).
+                        readonly property real rowsAbove: flick.topMargin
                         x: 0
-                        y: Theme.timelineRulerHeight + Theme.timelineBookmarkRowHeight
+                        y: Theme.timelineRulerHeight + Theme.timelineBookmarkRowHeight - marqueeArea.rowsAbove
                         width: parent.width
                         height: Math.max(root.totalTracksHeightCached + Theme.trackGap,
-                                         flick.height - flick.headerHeight)
+                                         flick.height - flick.headerHeight,
+                                         flick.contentHeight - flick.headerHeight)
+                                + marqueeArea.rowsAbove + flick.bottomMargin
                         z: 0
                         enabled: root.timelineTool === ""
                         acceptedButtons: Qt.LeftButton
@@ -2024,9 +2067,9 @@ PanelFrame {
                             preventStealing = true
                             root.marqueeAdditive = (mouse.modifiers & (Qt.ShiftModifier | Qt.ControlModifier)) !== 0
                             root.marqueeOriginX = mouse.x
-                            root.marqueeOriginY = mouse.y
+                            root.marqueeOriginY = mouse.y - marqueeArea.rowsAbove
                             root.marqueeCurrentX = mouse.x
-                            root.marqueeCurrentY = mouse.y
+                            root.marqueeCurrentY = mouse.y - marqueeArea.rowsAbove
                             root.marqueeActive = true
                             if (!root.marqueeAdditive)
                                 EditorState.clearSelection()
@@ -2035,7 +2078,7 @@ PanelFrame {
                             if (!root.marqueeActive)
                                 return
                             root.marqueeCurrentX = Math.max(0, mouse.x)
-                            root.marqueeCurrentY = Math.max(0, mouse.y)
+                            root.marqueeCurrentY = Math.max(-marqueeArea.rowsAbove, mouse.y - marqueeArea.rowsAbove)
                             if (root.marqueeWidth > 2 || root.marqueeHeight > 2)
                                 root.applyMarqueeSelection()
                         }
@@ -2454,14 +2497,19 @@ PanelFrame {
                         // DragEnter the overlay was skipped entirely — leaving only
                         // the per-track DropAreas, which accept nothing but a
                         // compatible track and never a new-track boundary.
+                        // Dafin: also over the spare rows above the first track (a drop there makes
+                        // a new top track) and below the content; `rowsAbove` turns its y into
+                        // track-column y.
+                        readonly property real rowsAbove: flick.topMargin
                         x: 0
-                        y: Theme.timelineRulerHeight + Theme.timelineBookmarkRowHeight
+                        y: Theme.timelineRulerHeight + Theme.timelineBookmarkRowHeight - timelineAssetDrop.rowsAbove
                         width: parent.width
                         // Extends past the last track to the bottom of the
                         // content area: dropping in that empty space is how a
                         // track gets appended below the existing ones.
                         height: Math.max(root.totalTracksHeightCached,
                                          flick.contentHeight - flick.headerHeight)
+                                + timelineAssetDrop.rowsAbove + flick.bottomMargin
                         z: 250
                         // "text/uri-list" is a drag from outside the app — the file manager,
                         // usually. It carries files that have not been imported yet, where
@@ -2519,8 +2567,8 @@ PanelFrame {
                         }
 
                         function updateAssetDrag(drop) {
-                            root.trackAssetDrag(timelineAssetDrop, previewerFor(drop), drop.x, drop.y,
-                                                drop.x - flick.contentX)
+                            root.trackAssetDrag(timelineAssetDrop, previewerFor(drop), drop.x,
+                                                drop.y - timelineAssetDrop.rowsAbove, drop.x - flick.contentX)
                         }
 
                         // The drop itself at a content x / track-column y. Clamped to >= 0.
@@ -2566,7 +2614,7 @@ PanelFrame {
                         onDropped: (drop) => {
                             drop.accept(Qt.CopyAction)
                             root.stopAssetDragTracking(timelineAssetDrop)
-                            dropAt(drop, drop.x, drop.y)
+                            dropAt(drop, drop.x, drop.y - timelineAssetDrop.rowsAbove)
                         }
                     }
 

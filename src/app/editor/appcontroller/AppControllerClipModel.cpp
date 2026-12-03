@@ -1770,6 +1770,8 @@ QVariantList AppController::actions() const
         action(QStringLiteral("multicam"), tr("Multicam window")),
         action(QStringLiteral("search"), tr("Search…")),
         action(QStringLiteral("workspace.restoreWindows"), tr("Restore Workspace Windows")),
+        action(QStringLiteral("timelineWorkspaceNext"), tr("Next timeline workspace")),
+        action(QStringLiteral("timelineWorkspacePrev"), tr("Previous timeline workspace")),
         action(QStringLiteral("workspace.next"), tr("Next workspace")),
         action(QStringLiteral("workspace.prev"), tr("Previous workspace")),
         action(QStringLiteral("workspace.1"), tr("Workspace 1")),

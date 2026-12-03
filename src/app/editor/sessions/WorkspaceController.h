@@ -50,6 +50,9 @@ public:
     Q_INVOKABLE bool exists(const QString &id) const;
     // Opens a workspace. False for an unknown id.
     Q_INVOKABLE bool switchTo(const QString &id);
+    // Dafin: the next (+1) or previous (-1) workspace in menu order, wrapping around. The
+    // keyboard's Ctrl+Alt+PageDown / PageUp. False with only one workspace.
+    Q_INVOKABLE bool switchBy(int step);
     // A new workspace with an empty timeline, opened. Returns its id.
     Q_INVOKABLE QString addEmpty();
     // Edits since the project was last saved (a new render timeline counts as one).

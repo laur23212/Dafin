@@ -343,6 +343,9 @@ class AppController : public QObject
     // would disturb. Drives the window's "set this up for me" offer.
     Q_PROPERTY(bool multicamCanSetUp READ multicamCanSetUp NOTIFY multicamChanged)
     Q_PROPERTY(int selectedTrack READ selectedTrack NOTIFY selectionChanged)
+    // Dafin: clips waiting on the timeline clipboard (Copy / Cut). It survives a workspace switch,
+    // so a paste in another workspace brings them there.
+    Q_PROPERTY(int clipClipboardCount READ clipClipboardCount NOTIFY clipClipboardChanged)
     Q_PROPERTY(int selectedClip READ selectedClip NOTIFY selectionChanged)
     Q_PROPERTY(QVariantList selection READ selection NOTIFY selectionChanged)
     // Change token and size for the selection, so a clip delegate can ask "am I selected?" and
@@ -1790,6 +1793,7 @@ public:
     Q_INVOKABLE void copySelection();
     Q_INVOKABLE void cutSelection();
     Q_INVOKABLE void pasteAtPlayhead();
+    int clipClipboardCount() const { return int(m_clipboard.size()); }
     Q_INVOKABLE void nudgeSelection(double deltaSeconds);
     Q_INVOKABLE bool selectionContains(int trackIndex, int clipIndex) const;
     Q_INVOKABLE double selectionEarliestStartSeconds() const;
@@ -2045,6 +2049,7 @@ signals:
     void subtitleEditingChanged();
     void selectedSubtitleCueChanged();
     void undoStackChanged();
+    void clipClipboardChanged();
     void undoHistoryChanged();
     void exportInProgressChanged();
     void unfinishedExportChanged();
@@ -2766,6 +2771,9 @@ protected:
     {
         drift::Clip clip;
         drift::TrackType trackType = drift::TrackType::Video;
+        // Dafin: the row it was copied from (index at copy time), so a paste keeps clips from
+        // different tracks on different tracks, in the same order, in any workspace.
+        int sourceTrack = -1;
         QList<drift::Transition> transitions;
         // Carried separately because a mask lives on the adjustments pinned to the clip, not on
         // the clip: copying the Clip alone would silently drop it.

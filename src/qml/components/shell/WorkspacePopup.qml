@@ -70,7 +70,7 @@ Popup {
             topPadding: Theme.spacingSm
             bottomPadding: Theme.spacingMd
             wrapMode: Text.WordWrap
-            text: qsTr("Each workspace has its own timeline and undo history. Media is shared.")
+            text: qsTr("Each workspace has its own timeline and undo history. Media is shared. Copy clips in one and paste them in another; Ctrl+PgUp / Ctrl+PgDown switch.")
             color: Theme.mutedForeground
             font.family: Theme.fontFamily
             font.pixelSize: Theme.fontSizeXs
@@ -96,8 +96,12 @@ Popup {
                     cursorShape: Qt.PointingHandCursor
                     onClicked: {
                         root.close()
-                        if (!row.isActive)
-                            EditorState.workspaces.switchTo(row.modelData.id)
+                        // After the menu has closed on screen, so the click answers at once and
+                        // the timeline swap does not freeze the menu half way out.
+                        if (!row.isActive) {
+                            const id = row.modelData.id
+                            Qt.callLater(() => EditorState.workspaces.switchTo(id))
+                        }
                     }
                 }
 
@@ -183,7 +187,7 @@ Popup {
             text: qsTr("New empty workspace")
             onClicked: {
                 root.close()
-                EditorState.workspaces.addEmpty()
+                Qt.callLater(() => EditorState.workspaces.addEmpty())
             }
         }
     }

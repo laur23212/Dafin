@@ -77,6 +77,31 @@ SettingsPage {
         }
     }
 
+    // Dafin: Filmora-style room above the top track and below the bottom one.
+    SettingsRow {
+        title: qsTr("Empty rows above and below the tracks")
+        searchId: "timeline-spare-rows"
+        description: qsTr("Empty space kept above the top track and below the bottom one, so you can start a drag-select in it and sweep over every clip. A clip dropped there gets a new track. 0 turns it off.")
+        keywords: "marquee box select drag selection space headroom room lanes rows tracks empty filmora"
+        query: page.query
+
+        ThemedNumberField {
+            id: spareRowsField
+            width: Theme.c.settingsRow.controlWidth / 2
+            from: 0
+            to: 8
+            step: 1
+            decimals: 0
+            onEdited: (v) => EditorState.preferences.timelineSpareRows = Math.round(v)
+        }
+
+        Binding {
+            target: spareRowsField
+            property: "value"
+            value: EditorState.preferences.timelineSpareRows
+        }
+    }
+
     SettingsRow {
         title: qsTr("Auto keyframes")
         searchId: "timeline-auto-keyframes"
