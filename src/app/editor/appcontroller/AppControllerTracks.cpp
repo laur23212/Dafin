@@ -2,6 +2,7 @@
 #include "app/jobs/audio/AudioAlignController.h"
 #include "engine/decode/probe/MediaProbe.h"
 #include "app/editor/sessions/MaskingController.h"
+#include "app/editor/sessions/WorkspaceController.h"
 #include "app/mcp/McpController.h"
 #include "app/jobs/vision/SegmentationController.h"
 #include "app/editor/ProjectFileController.h"
