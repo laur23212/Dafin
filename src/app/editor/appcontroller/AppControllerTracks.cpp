@@ -1548,13 +1548,21 @@ void AppController::loadShortcuts()
 
     QHash<QString, QString> stored;
     for (auto it = m_shortcuts.cbegin(); it != m_shortcuts.cend(); ++it) {
-        // An empty stored value falls through to the default rather than clearing the
-        // binding — setShortcut persists "" for a cleared chord, but a cleared chord has
-        // never survived a restart and making it do so is a separate change.
-        const QString value = settings.value(it.key()).toString();
-        if (value.isEmpty())
+        // No key in settings at all means no override was ever stored for this action,
+        // so it inherits whatever the current default is.
+        if (!settings.contains(it.key()))
             continue;
-        if (superseded.value(it.key()) == value) {
+        const QString value = settings.value(it.key()).toString();
+        // A key that *is* present with an empty value is an explicit unbind — setShortcut
+        // persists "" for a cleared chord — and must survive restart rather than falling
+        // through to the default, which is what used to happen here. Skip the superseded-
+        // default check for it: that check exists to catch a stored value that merely
+        // mirrors an old release's default (see supersededShortcutDefaults above), and
+        // every entry in that table is a real chord, never "", so an empty value can never
+        // legitimately match one — without this guard every explicit unbind would be
+        // misread as such a match (superseded.value(key) also defaults to "" for an
+        // unlisted key) and get silently discarded right back to default on every load.
+        if (!value.isEmpty() && superseded.value(it.key()) == value) {
             settings.remove(it.key());
             continue;
         }

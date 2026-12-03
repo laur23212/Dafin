@@ -748,6 +748,23 @@ if(TARGET Qt6::QuickTest)
     target_link_libraries(tst_barreorder PRIVATE Qt6::QuickTest Qt6::Test Qt6::Quick Qt6::Qml)
     add_test(NAME BarReorder COMMAND tst_barreorder)
     set_tests_properties(BarReorder PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+    # Shortcut recording must not leak a held key's autorepeat to global shortcuts once the
+    # capture it ended has already finished (EL-UI-NQ #1 — see ShortcutCaptureField.qml).
+    set(_shortcutcapture_imports "${CMAKE_CURRENT_BINARY_DIR}/shortcutcapture_imports")
+    configure_file(../src/qml/components/shell/ShortcutCaptureField.qml
+        "${_shortcutcapture_imports}/Drift/ShortcutCaptureField.qml" COPYONLY)
+    configure_file(qml/shortcutcapture/stub/Theme.qml "${_shortcutcapture_imports}/Drift/Theme.qml" COPYONLY)
+    configure_file(qml/shortcutcapture/stub/EditorState.qml "${_shortcutcapture_imports}/Drift/EditorState.qml" COPYONLY)
+    configure_file(qml/shortcutcapture/stub/Toasts.qml "${_shortcutcapture_imports}/Drift/Toasts.qml" COPYONLY)
+    configure_file(qml/shortcutcapture/stub/qmldir "${_shortcutcapture_imports}/Drift/qmldir" COPYONLY)
+    qt_add_executable(tst_shortcutcapture tst_shortcutcapture.cpp)
+    target_compile_definitions(tst_shortcutcapture PRIVATE
+        SHORTCUTCAPTURE_IMPORTS="${_shortcutcapture_imports}"
+        QUICK_TEST_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/qml/shortcutcapture")
+    target_link_libraries(tst_shortcutcapture PRIVATE Qt6::QuickTest Qt6::Test Qt6::Quick Qt6::Qml)
+    add_test(NAME ShortcutCapture COMMAND tst_shortcutcapture)
+    set_tests_properties(ShortcutCapture PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 endif()
 set_tests_properties(OnlineAssets PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen;DAFIN_PLAIN_SECRETS=1")
 

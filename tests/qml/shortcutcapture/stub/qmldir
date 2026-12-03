@@ -1,0 +1,5 @@
+module Drift
+singleton Theme 1.0 Theme.qml
+singleton EditorState 1.0 EditorState.qml
+singleton Toasts 1.0 Toasts.qml
+ShortcutCaptureField 1.0 ShortcutCaptureField.qml

@@ -238,6 +238,7 @@ private slots:
     void editPointNavigationWalksEveryClipEdge();
     void arrowKeysJogAndJumpThePlayhead();
     void storedArrowShortcutsMigrateOntoTheNewJogLayout();
+    void explicitlyUnboundShortcutSurvivesRestart();
     void splitLeftRightUndoRestoresTheDiscardedHalf();
     void splitLeftKeepsLinkedAudioInSync();
     void splitRightKeepsLinkedAudioInSync();
@@ -2737,6 +2738,60 @@ void EditorStateTest::storedArrowShortcutsMigrateOntoTheNewJogLayout()
         QVERIFY(state.shortcutFor(QStringLiteral("stepBack")).isEmpty());
         // Nothing else was disturbed.
         QCOMPARE(state.shortcutFor(QStringLiteral("stepForward")), QStringLiteral("Right"));
+    }
+}
+
+// EL-UI-NQ #2: an explicit unbind (Backspace/Delete in the shortcut recorder) must survive
+// restart. setShortcut() persists an empty string for a cleared chord, but loadShortcuts()
+// used to skip any empty stored value and fall through to the default — which both silently
+// rebound the action and discarded the deliberate choice to leave it unbound. An action whose
+// key is simply absent from settings (never touched) must still inherit the current default.
+void EditorStateTest::explicitlyUnboundShortcutSurvivesRestart()
+{
+    const QString org = QCoreApplication::organizationName();
+    const QString app = QCoreApplication::applicationName();
+    QCoreApplication::setOrganizationName(QStringLiteral("DriftTest"));
+    QCoreApplication::setApplicationName(QStringLiteral("DriftTestShortcutUnbind"));
+    const auto restore = qScopeGuard([&] {
+        QSettings().remove(QStringLiteral("shortcuts"));
+        QCoreApplication::setOrganizationName(org);
+        QCoreApplication::setApplicationName(app);
+    });
+    QSettings().remove(QStringLiteral("shortcuts"));
+
+    AssetLibrary library;
+
+    // Explicitly clear two defaulted actions, as the shortcut recorder does.
+    {
+        AppController state(&library);
+        QCOMPARE(state.shortcutFor(QStringLiteral("saveAs")), QStringLiteral("Ctrl+Alt+S"));
+        QCOMPARE(state.shortcutFor(QStringLiteral("undo")), QStringLiteral("Ctrl+Z"));
+        QVERIFY(state.setShortcut(QStringLiteral("saveAs"), QString()).isEmpty());
+        QVERIFY(state.setShortcut(QStringLiteral("undo"), QString()).isEmpty());
+        QVERIFY(state.shortcutFor(QStringLiteral("saveAs")).isEmpty());
+        QVERIFY(state.shortcutFor(QStringLiteral("undo")).isEmpty());
+    }
+
+    // A fresh AppController reading the same settings simulates a restart.
+    {
+        AppController state(&library);
+        QVERIFY(state.shortcutFor(QStringLiteral("saveAs")).isEmpty());
+        QVERIFY(state.shortcutFor(QStringLiteral("undo")).isEmpty());
+        // An action nobody ever touched still inherits its default.
+        QCOMPARE(state.shortcutFor(QStringLiteral("save")), QStringLiteral("Ctrl+S"));
+        QCOMPARE(state.shortcutFor(QStringLiteral("redo")), QStringLiteral("Ctrl+Shift+Z"));
+    }
+
+    // Rebinding an explicitly-unbound action afterwards works normally, and that in turn
+    // survives a further restart (the empty-value guard must not interfere once a real
+    // chord is stored again).
+    {
+        AppController state(&library);
+        QVERIFY(state.setShortcut(QStringLiteral("undo"), QStringLiteral("Ctrl+Alt+Z")).isEmpty());
+    }
+    {
+        AppController state(&library);
+        QCOMPARE(state.shortcutFor(QStringLiteral("undo")), QStringLiteral("Ctrl+Alt+Z"));
     }
 }
 
