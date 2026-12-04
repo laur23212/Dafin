@@ -100,6 +100,29 @@ drift::snap::Targets canvasSnapTargets(double width, double height, const QVaria
     return targets;
 }
 
+// Dafin: the lines the overlay adds from the other clips on screen (see snapMove in the header).
+void addExtraSnapTargets(drift::snap::Targets *targets, const QVariantMap &extra)
+{
+    if (extra.isEmpty())
+        return;
+    const auto read = [&](const char *key, QList<double> *into) {
+        for (const QVariant &v : extra.value(QLatin1String(key)).toList()) {
+            bool ok = false;
+            const double d = v.toDouble(&ok);
+            if (ok && std::isfinite(d))
+                into->append(d);
+        }
+    };
+    read("x", &targets->x);
+    read("y", &targets->y);
+    read("x0", &targets->xPart[0]);
+    read("xc", &targets->xPart[1]);
+    read("x1", &targets->xPart[2]);
+    read("y0", &targets->yPart[0]);
+    read("yc", &targets->yPart[1]);
+    read("y1", &targets->yPart[2]);
+}
+
 // A member's anchor in world space (canvas px from the top-left, y down, +z away from the viewer),
 // through the transform layers over it.
 QVector3D groupMemberCentre(const QVariantMap &box)
@@ -1339,7 +1362,7 @@ drift::snap::PlacedClip PreviewController::placedClip(const QVariantMap &box, in
 
 QVariantMap PreviewController::snapMove(const QVariantMap &box, double pressX, double pressY,
                                            double nowX, double nowY, double tolerance,
-                                           bool snap, int viewport) const
+                                           bool snap, int viewport, const QVariantMap &extra) const
 {
     const drift::snap::PlacedClip placed = placedClip(box, viewport);
     const std::optional<QPointF> delta =
@@ -1352,7 +1375,9 @@ QVariantMap PreviewController::snapMove(const QVariantMap &box, double pressX, d
         const double w = box.value(QStringLiteral("canvasWidth")).toDouble();
         const double h = box.value(QStringLiteral("canvasHeight")).toDouble();
         const QVariantMap guides = m_guidesEnabled ? m_app.guideSnapTargets(w, h) : QVariantMap{};
-        moved = drift::snap::snapMove(placed, *delta, canvasSnapTargets(w, h, guides), tolerance);
+        drift::snap::Targets targets = canvasSnapTargets(w, h, guides);
+        addExtraSnapTargets(&targets, extra);
+        moved = drift::snap::snapMove(placed, *delta, targets, tolerance);
     }
     return {
         {QStringLiteral("valid"), true},
@@ -1365,7 +1390,8 @@ QVariantMap PreviewController::snapMove(const QVariantMap &box, double pressX, d
 
 QVariantMap PreviewController::snapResize(const QVariantMap &box, double width, double height,
                                              int dxSign, int dySign, bool centrePivot,
-                                             double tolerance, int viewport) const
+                                             double tolerance, int viewport,
+                                             const QVariantMap &extra) const
 {
     QVariantMap out{
         {QStringLiteral("width"), width},
@@ -1381,7 +1407,12 @@ QVariantMap PreviewController::snapResize(const QVariantMap &box, double width, 
     const double cw = box.value(QStringLiteral("canvasWidth")).toDouble();
     const double ch = box.value(QStringLiteral("canvasHeight")).toDouble();
     const QVariantMap guides = m_guidesEnabled ? m_app.guideSnapTargets(cw, ch) : QVariantMap{};
-    const drift::snap::Targets targets = canvasSnapTargets(cw, ch, guides);
+    drift::snap::Targets targets = canvasSnapTargets(cw, ch, guides);
+    // Dafin: other clips' edges and centres too; the spacing lines are for moves only.
+    QVariantMap lines;
+    lines.insert(QStringLiteral("x"), extra.value(QStringLiteral("x")));
+    lines.insert(QStringLiteral("y"), extra.value(QStringLiteral("y")));
+    addExtraSnapTargets(&targets, lines);
     // Where the moving edge sits in the grabbed rect's own px, as anchor + scale * size: about
     // the centre it moves half as far, about the opposite edge the whole way.
     const auto axis = [&](int sign, double start, double size, bool horizontal,

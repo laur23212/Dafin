@@ -90,6 +90,8 @@ Item {
         id: bodyDrag
         target: null
         enabled: !group.resizing && !group.rotating
+        // Dafin: no later than the overlay's press-to-move handler below it (4 px).
+        dragThreshold: 4
         cursorShape: Qt.SizeAllCursor
 
         property point press: Qt.point(0, 0)
@@ -230,6 +232,7 @@ Item {
             id: rotateDrag
             target: null
             cursorShape: Qt.CrossCursor
+            dragThreshold: 4
 
             property point pivot: Qt.point(0, 0)
             property real startAngle: 0

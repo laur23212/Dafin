@@ -1,3 +1,31 @@
+# HANDOFF: Move and align on the preview, branch `claude/preview-drag-align`
+
+Base: `origin/dafin-edition` (9763fb9). One commit. What it does: DAFIN.md row "Move and align on the preview (Filmora)".
+
+## Done
+- Press-and-hold moves any clip on the preview (one `pressDrag` on the overlay stage replaces each box's own
+  `bodyDrag`, which only worked on the selected clip). Grabbed point = the press point; 4 px threshold.
+- Snap lines from other clips' edges/centres and equal spacing; every line the clip sits on is drawn, spacing as
+  dimension marks (`TransformOverlaySpacingMark.qml`). Resize sticks to other clips too.
+- Engine: `Targets::xPart[3]` / `yPart[3]` (lines for one part of the moved rect only); `snapMove` / `snapResize`
+  take an optional `extra` map from QML. Android overlay calls are unchanged (the argument is optional).
+- Double-click a title selects all its words; the next single click places the caret.
+
+## Checked outside CI (no Qt in the authoring sandbox)
+- `PreviewSnap.cpp` compiled with g++ -std=c++20 -Wall -Wextra against a stand-in for QList/QPointF/QVector4D/
+  QMatrix4x4 and run on flat clips: the old canvas snap is unchanged; centre-only, left-only and right-only lines
+  behave; `snapEdge` still reads only `x` / `y`. Same cases as the new lines in `tst_engine`.
+- The new overlay JS (`moveTargetAt`, `otherClipBounds`, spacing, `showMoveGuides`) was pulled out of the QML
+  and run in Node on a mock scene: 14/14 cases.
+
+## NOT run (IMPLEMENTED_UNTESTED)
+- The app build, `tst_engine` under Qt, and every QML change (no Qt Quick here). Manual test on Windows needed:
+  drag an unselected title; drag with a full-frame background selected; resize and rotate grips still resize and
+  rotate (threshold race); group frame drag; marquee on empty canvas; guides and spacing marks; Ctrl to move
+  freely; double-click a title (all selected), then click (caret); click a selected title, then click again fast.
+
+---
+
 # HANDOFF: Smooth slow motion, branch `claude/smooth-slow-motion`
 
 Base: `origin/dafin-edition` (9763fb9). One commit. Not pushed: the user asked for the files to hand

@@ -74,6 +74,8 @@ Item {
     property var toLocal: null
     property point startLocal: Qt.point(0, 0)
     property var startBox: null
+    // Dafin: the other clips' edges and centres, as snapResize lines (canvas px), taken at the grab.
+    property var otherLines: ({})
 
     // Resize about the fixed anchor. The maths runs in the box's
     // own axes, so a rotated clip grows along the direction the
@@ -129,7 +131,8 @@ Item {
             // parents and camera.
             const snapped = EditorState.preview.snapResize(grip.startBox, w, h, dxSign, dySign,
                                                           grip.target.is3d,
-                                                          grip.overlay.snapTolPx / grip.target.sx)
+                                                          grip.overlay.snapTolPx / grip.target.sx,
+                                                          grip.overlay.viewport, grip.otherLines)
             if (locked) {
                 // The axes are tied, so only the closer of the two
                 // snaps wins and it sets the scale for both.
@@ -225,6 +228,8 @@ Item {
             grip.target.dragStartH = grip.target.layoutH
             grip.target.dragStartPixelSize = grip.target.box.pixelSize || 64
             grip.startBox = grip.target.grabBox()
+            // Dafin: the moving edge also sticks to the other clips' edges and centres.
+            grip.otherLines = grip.overlay.clipLines(grip.overlay.otherClipBounds(grip.target.box))
             grip.target.liveX = grip.target.dragStartX
             grip.target.liveY = grip.target.dragStartY
             grip.target.liveW = grip.target.dragStartW

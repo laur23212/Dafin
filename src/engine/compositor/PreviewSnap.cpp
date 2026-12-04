@@ -61,10 +61,13 @@ struct AxisPick
     double guide = -1.0;
 };
 
-// One axis of snapMove: the candidate lines are at 0, half and the full extent of the rect.
-AxisPick snapAxis(const PlacedClip &clip, QPointF delta, const QList<double> &targets,
-                  double tolerance, bool xAxis)
+// One axis of snapMove: the candidate lines are at 0, half and the full extent of the rect. Each
+// takes the shared targets and its own part's (Targets::xPart / yPart).
+AxisPick snapAxis(const PlacedClip &clip, QPointF delta, const Targets &all, double tolerance,
+                  bool xAxis)
 {
+    const QList<double> &targets = xAxis ? all.x : all.y;
+    const QList<double> *parts = xAxis ? all.xPart : all.yPart;
     const double w = clip.size.width();
     const double h = clip.size.height();
     const QVector4D step = xAxis ? clip.ex : clip.ey;
@@ -73,7 +76,8 @@ AxisPick snapAxis(const PlacedClip &clip, QPointF delta, const QList<double> &ta
     const double current = xAxis ? delta.x() : delta.y();
     AxisPick best{current, -1.0};
     double bestDistance = tolerance;
-    for (const double u : {0.0, 0.5, 1.0}) {
+    for (int part = 0; part < 3; ++part) {
+        const double u = part * 0.5;
         const QPointF a = xAxis ? QPointF(u * w, 0) : QPointF(0, u * h);
         const QPointF b = xAxis ? QPointF(u * w, h) : QPointF(w, u * h);
         if (!alongAxis(clip, a, b, delta, xAxis))
@@ -84,13 +88,15 @@ AxisPick snapAxis(const PlacedClip &clip, QPointF delta, const QList<double> &ta
         if (!screenPoint(base + step * float(current), &now))
             continue;
         const double screen = xAxis ? now.x() : now.y();
-        for (const double t : targets) {
-            const double distance = std::abs(t - screen);
-            if (distance >= bestDistance)
-                continue;
-            if (const std::optional<double> s = solveOnto(base, step, t, xAxis)) {
-                bestDistance = distance;
-                best = {*s, t};
+        for (const QList<double> *list : {&targets, &parts[part]}) {
+            for (const double t : *list) {
+                const double distance = std::abs(t - screen);
+                if (distance >= bestDistance)
+                    continue;
+                if (const std::optional<double> s = solveOnto(base, step, t, xAxis)) {
+                    bestDistance = distance;
+                    best = {*s, t};
+                }
             }
         }
     }
@@ -138,15 +144,17 @@ MoveSnap snapMove(const PlacedClip &clip, const QPointF &delta, const Targets &t
 {
     MoveSnap out;
     out.delta = delta;
-    const AxisPick x = snapAxis(clip, out.delta, targets.x, tolerance, true);
+    const AxisPick x = snapAxis(clip, out.delta, targets, tolerance, true);
     out.delta.setX(x.value);
-    const AxisPick y = snapAxis(clip, out.delta, targets.y, tolerance, false);
+    const AxisPick y = snapAxis(clip, out.delta, targets, tolerance, false);
     out.delta.setY(y.value);
     out.guideY = y.guide;
     // Under a roll or a tilt the y pull nudges the screen x too; settle x once more on the same
     // target so the engaged edge stays exactly on its line.
     if (x.guide >= 0.0) {
-        const AxisPick again = snapAxis(clip, out.delta, {x.guide}, tolerance, true);
+        Targets engaged;
+        engaged.x = {x.guide};
+        const AxisPick again = snapAxis(clip, out.delta, engaged, tolerance, true);
         out.delta.setX(again.value);
         out.guideX = again.guide;
     }

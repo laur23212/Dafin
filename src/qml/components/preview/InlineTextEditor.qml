@@ -77,6 +77,12 @@ Item {
     property bool _dirty: false
     property bool _starting: false
 
+    // Dafin: the single click that opened the editor (a click on a selected title), when and where
+    // it landed. A second click on the same spot right after it is the rest of a double-click,
+    // which selects all the words, as a double-click on a title that was not selected does.
+    property real _openTapTime: 0
+    property point _openTapPos: Qt.point(0, 0)
+
     // Dafin: the edited clip's box (canvas px quad), drawn dashed while editing, as Filmora does,
     // so it is plain which title is being edited and how far it reaches.
     readonly property var editQuad: {
@@ -124,6 +130,9 @@ Item {
             proxy.selectAll()
         else
             proxy.cursorPosition = proxy.length
+        const byClick = !selectAllText && scenePos !== undefined && scenePos !== null
+        root._openTapTime = byClick ? Date.now() : 0
+        root._openTapPos = byClick ? scenePos : Qt.point(0, 0)
         proxy.forceActiveFocus()
         root._ready = true
         root._dirty = true
@@ -239,10 +248,17 @@ Item {
                 EditorState.selectClip(other.track, other.clip)
             return
         }
-        // Dafin: the second click of the double-click that opened the editor only puts the caret
-        // where it landed (no word selection), so editing starts exactly there.
+        // Dafin: the second click of a double-click whose first click opened the editor selects
+        // all the words (Filmora); after that a single click puts the caret where it lands, and a
+        // double-click inside the open editor selects a word.
+        const scene = root.mapToItem(null, pos.x, pos.y)
+        const completesOpening = count === 1 && !extend && root._openTapTime > 0
+                                 && Date.now() - root._openTapTime <= Qt.styleHints.mouseDoubleClickInterval
+                                 && Math.hypot(scene.x - root._openTapPos.x, scene.y - root._openTapPos.y)
+                                    <= Qt.styleHints.startDragDistance * 2
+        root._openTapTime = 0
         const hit = root.hitAt(pos)
-        if (count >= 3) {
+        if (count >= 3 || completesOpening) {
             proxy.selectAll()
         } else if (count === 2) {
             const w = EditorState.inlineWordAt(hit)

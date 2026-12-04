@@ -9,7 +9,9 @@ Item {
     required property var target
     required property var overlay
 
+    // Dafin: hidden while the box is being moved, as Filmora clears the frame so the guides show.
     visible: rotateHandle.target.selected && !rotateHandle.overlay.mode3d && !rotateHandle.overlay.groupMode
+             && !rotateHandle.target.moving
     width: 18
     height: 18
     x: rotateHandle.target.width / 2 - width / 2
@@ -73,6 +75,9 @@ Item {
         id: rotateDrag
         target: null
         cursorShape: Qt.CrossCursor
+        // Dafin: the overlay's press-to-move handler starts at 4 px; this one sits above it and must
+        // not start later, or the move would take the drag.
+        dragThreshold: 4
 
         // Under the camera: the pointer read in the box's own plane, as it stood at
         // the grab.

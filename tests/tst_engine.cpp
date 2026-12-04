@@ -1627,6 +1627,29 @@ void EngineTest::previewSnapLandsProjectedEdgesOnTargets()
     QVERIFY(edge.has_value());
     QVERIFY(std::abs(projectLocal(placed, QPointF(edge->size, 50), {}).x() - (rightNow - 4.0)) < 0.01);
     QVERIFY(edge->size < 200.0);
+
+    // Dafin: a line for one part of the rect only. The rect spans 3..203 (centre 103) at rest. A
+    // centre-only line at 106 pulls the centre, though the left edge is nearer the line at 6.
+    {
+        const drift::snap::PlacedClip flat =
+            placedThrough(drift::defaultSceneCamera(canvas), rect, drift::ClipPose3d{}, canvas);
+        drift::snap::Targets parts;
+        parts.xPart[1] = {106.0};
+        parts.xPart[0] = {300.0};
+        const drift::snap::MoveSnap centred = drift::snap::snapMove(flat, {}, parts, 8.0);
+        QCOMPARE(centred.guideX, 106.0);
+        QVERIFY(std::abs(centred.delta.x() - 3.0) < 1e-2);
+
+        // A left-edge-only line does not catch the right edge, even right next to it.
+        drift::snap::Targets leftOnly;
+        leftOnly.xPart[0] = {205.0};
+        QCOMPARE(drift::snap::snapMove(flat, {}, leftOnly, 8.0).guideX, -1.0);
+        drift::snap::Targets rightOnly;
+        rightOnly.xPart[2] = {205.0};
+        const drift::snap::MoveSnap right = drift::snap::snapMove(flat, {}, rightOnly, 8.0);
+        QCOMPARE(right.guideX, 205.0);
+        QVERIFY(std::abs(right.delta.x() - 2.0) < 1e-2);
+    }
 }
 
 void EngineTest::sceneCameraRendersThroughTheCompositor()

@@ -28,6 +28,12 @@ struct Targets
 {
     QList<double> x;
     QList<double> y;
+    // Dafin: lines only one part of a moved rect sticks to: [0] its left (top) edge, [1] its
+    // centre line, [2] its right (bottom) edge. Equal spacing between clips (Filmora): the centre
+    // of the gap between two clips takes the centre only, a gap repeated past a clip takes the
+    // near edge only. Resizing reads `x` and `y` alone.
+    QList<double> xPart[3] = {};
+    QList<double> yPart[3] = {};
 };
 
 // The rect translation that keeps the point grabbed at `press` under `now` (both canvas px).

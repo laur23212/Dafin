@@ -331,20 +331,281 @@ Item {
         EditorState.commitPreviewDrag()
         interacting = false
         movingLayerTrack = -1
-        snapGuideX = -1
-        snapGuideY = -1
+        clearGuides()
+        _moveOthers = []
+        _moveStartBounds = null
+        _spacing = []
         Qt.callLater(refreshOverlay)
     }
 
     // Stickiness: while a clip is moved or resized its edges and centre pull to
-    // the canvas edges, centre lines and visible guides. The tolerance is a screen distance, so
-    // the pull feels the same whatever the project resolution or preview zoom.
-    readonly property real snapTolPx: 8
+    // the canvas edges, centre lines and visible guides, and (Dafin, as in Filmora) to the edges
+    // and centres of the other clips on screen and to equal spacing between them. The tolerance
+    // is a screen distance, so the pull feels the same whatever the project resolution or zoom:
+    // enough to feel the click, not so much that a clip cannot sit a few px off a line.
+    readonly property real snapTolPx: 7
 
-    // Engaged guide lines, in overlay px (the overlay mirrors the canvas rect),
-    // or -1 when nothing is snapped.
-    property real snapGuideX: -1
-    property real snapGuideY: -1
+    // Guide lines to draw, in overlay px (the overlay mirrors the canvas rect): every line the
+    // moved clip's edges or centre sit on, each spanning the whole canvas. Empty when nothing lines up.
+    property var snapGuidesX: []
+    property var snapGuidesY: []
+    // Equal-spacing marks: gaps of the same size, drawn as short dimension lines. Each is
+    // {h (horizontal gap), from, to, at}, overlay px.
+    property var spacingMarks: []
+
+    function clearGuides() {
+        if (snapGuidesX.length > 0)
+            snapGuidesX = []
+        if (snapGuidesY.length > 0)
+            snapGuidesY = []
+        if (spacingMarks.length > 0)
+            spacingMarks = []
+    }
+
+    // Dafin: a press that turned into a move, so the click it started does not also select or
+    // open the text editor when the button comes up.
+    property bool _pressMoved: false
+
+    // Dafin: Filmora-style moving. Holding the button on any clip in the preview moves that clip
+    // with the pointer, selected or not; the press does not have to select it first.
+    function boxFor(track, clip) {
+        for (const b of overlayClips) {
+            if (b.track === track && b.clip === clip)
+                return b
+        }
+        return null
+    }
+
+    function handleFor(box) {
+        for (let i = 0; i < clipRepeater.count; ++i) {
+            const item = clipRepeater.itemAt(i)
+            if (item && item.box && item.box.track === box.track && item.box.clip === box.clip)
+                return item
+        }
+        return null
+    }
+
+    // Titles are what a press on their words means to move, even over another selected clip.
+    function isTitleKind(kind) {
+        return kind === "text" || kind === "scene" || kind === "vector" || kind === "subtitle"
+    }
+
+    // Which clip a drag that began at this canvas point moves. What is drawn under the pointer
+    // (tapOwner: the title's words, a sticker's shape, the layer on top), except that a press
+    // inside the selected clip's box keeps moving the selected clip when what is drawn there is
+    // not a title: a clip picked on the timeline under a full-frame layer stays draggable.
+    function moveTargetAt(cx, cy) {
+        if (mode3d)
+            return null
+        const sel = selectedBox
+        const selContains = !!sel && !!sel.quad && sel.quad.length === 4 && pointInQuad(sel.quad, cx, cy)
+        const owner = tapOwner(cx, cy)
+        const ownerBox = owner ? boxFor(owner.track, owner.clip) : null
+        if (!ownerBox)
+            return selContains ? sel : null
+        if (sel && ownerBox.track === sel.track && ownerBox.clip === sel.clip)
+            return sel
+        if (selContains && !isTitleKind(ownerBox.kind))
+            return sel
+        return ownerBox
+    }
+
+    // Axis-aligned bounds of a canvas-px quad.
+    function quadBounds(q) {
+        let l = Infinity, t = Infinity, r = -Infinity, b = -Infinity
+        for (const p of q) {
+            l = Math.min(l, p.x); r = Math.max(r, p.x)
+            t = Math.min(t, p.y); b = Math.max(b, p.y)
+        }
+        return { l: l, t: t, r: r, b: b, cx: (l + r) / 2, cy: (t + b) / 2 }
+    }
+
+    function shiftedBounds(m, dx, dy) {
+        return { l: m.l + dx, t: m.t + dy, r: m.r + dx, b: m.b + dy,
+                 cx: m.cx + dx, cy: m.cy + dy }
+    }
+
+    // The clips a moved or resized clip lines up with: everything else on screen, except a
+    // transform layer's frame, the clips that ride on the moved one, and full-frame clips (their
+    // edges and centre are the canvas's own lines). Canvas px bounds.
+    function otherClipBounds(moving) {
+        const out = []
+        const cw = moving.canvasWidth
+        const ch = moving.canvasHeight
+        for (const b of overlayClips) {
+            if (b.track === moving.track && b.clip === moving.clip)
+                continue
+            if (b.kind === "transform" || !b.quad || b.quad.length !== 4)
+                continue
+            if ((b.parents || []).some(p => p.track === moving.track && p.clip === moving.clip))
+                continue
+            const r = quadBounds(b.quad)
+            if (!isFinite(r.l) || r.r - r.l < 1 || r.b - r.t < 1)
+                continue
+            if (r.r <= 0 || r.l >= cw || r.b <= 0 || r.t >= ch)
+                continue
+            if (r.l <= 1 && r.t <= 1 && r.r >= cw - 1 && r.b >= ch - 1)
+                continue
+            out.push(r)
+        }
+        return out
+    }
+
+    // The other clips' edges and centres, as snapMove / snapResize `extra` lines.
+    function clipLines(others) {
+        const out = { x: [], y: [] }
+        for (const o of others) {
+            out.x.push(o.l, o.cx, o.r)
+            out.y.push(o.t, o.cy, o.b)
+        }
+        return out
+    }
+
+    // State of the move in progress (set by the box being moved, read by the snap and guides).
+    property var _moveOthers: []
+    property var _moveStartBounds: null
+    property bool _moveFlat: false
+    // The equal-spacing lines offered for the current pointer position, with what they stand for.
+    property var _spacing: []
+
+    // Equal spacing along one axis (`h`: left-right), between clips that share a row (column)
+    // with the moved one `m`: its centre midway between two clips, or the gap between two clips
+    // repeated past either of them. Adds the lines to `out` and their meaning to _spacing.
+    function addSpacingLines(h, m, others, out, spacing) {
+        const lo = h ? "l" : "t", hi = h ? "r" : "b"
+        const alo = h ? "t" : "l", ahi = h ? "b" : "r"
+        const size = m[hi] - m[lo]
+        const row = others.filter(o => o[ahi] > m[alo] && o[alo] < m[ahi])
+        for (const a of row) {
+            for (const b of row) {
+                if (a === b || a[hi] > b[lo])
+                    continue
+                const gap = b[lo] - a[hi]
+                if (gap < 1)
+                    continue
+                if (gap > size + 2) {
+                    const c = (a[hi] + b[lo]) / 2
+                    out[h ? "xc" : "yc"].push(c)
+                    spacing.push({ h: h, part: 1, at: c, kind: "between", a: a, b: b })
+                }
+                const after = b[hi] + gap
+                out[h ? "x0" : "y0"].push(after)
+                spacing.push({ h: h, part: 0, at: after, kind: "after", a: a, b: b })
+                const before = a[lo] - gap
+                out[h ? "x1" : "y1"].push(before)
+                spacing.push({ h: h, part: 2, at: before, kind: "before", a: a, b: b })
+            }
+        }
+    }
+
+    // The `extra` lines for a move whose pointer has gone (dx, dy) canvas px from the press.
+    function moveSnapLines(dx, dy) {
+        const out = clipLines(_moveOthers)
+        out.x0 = []; out.xc = []; out.x1 = []
+        out.y0 = []; out.yc = []; out.y1 = []
+        const spacing = []
+        // Spacing is measured on the clip's bounds, which a pointer delta moves exactly only when
+        // the clip lies flat on the canvas (no tilt, parent or camera).
+        if (_moveFlat && _moveStartBounds) {
+            const m = shiftedBounds(_moveStartBounds, dx, dy)
+            addSpacingLines(true, m, _moveOthers, out, spacing)
+            addSpacingLines(false, m, _moveOthers, out, spacing)
+        }
+        _spacing = spacing
+        return out
+    }
+
+    function partOf(bounds, h, part) {
+        return part === 0 ? (h ? bounds.l : bounds.t)
+             : part === 1 ? (h ? bounds.cx : bounds.cy)
+             : (h ? bounds.r : bounds.b)
+    }
+
+    // The two equal gaps an engaged spacing line stands for, as dimension marks (canvas px).
+    function spacingMarksFor(s, m) {
+        const h = s.h
+        const lo = h ? "l" : "t", hi = h ? "r" : "b"
+        const alo = h ? "t" : "l", ahi = h ? "b" : "r"
+        // Across the gap, midway through the stretch the two clips share.
+        const across = (p, q) => (Math.max(p[alo], q[alo]) + Math.min(p[ahi], q[ahi])) / 2
+        const mark = (from, to, at) => ({ h: h, from: from, to: to, at: at })
+        if (s.kind === "between")
+            return [mark(s.a[hi], m[lo], across(s.a, m)), mark(m[hi], s.b[lo], across(m, s.b))]
+        if (s.kind === "after")
+            return [mark(s.a[hi], s.b[lo], across(s.a, s.b)), mark(s.b[hi], m[lo], across(s.b, m))]
+        return [mark(m[hi], s.a[lo], across(m, s.a)), mark(s.a[hi], s.b[lo], across(s.a, s.b))]
+    }
+
+    // Publishes what a move landed on: the engaged lines, every other line the clip's edges or
+    // centre now sit on (two clips the same width line up on both sides), and spacing marks.
+    function showMoveGuides(handle, moved, snapped) {
+        if (!snapped) {
+            clearGuides()
+            return
+        }
+        const sx = handle.sx
+        const sy = handle.sy
+        const gx = []
+        const gy = []
+        const marks = []
+        const addLine = (list, v) => {
+            if (!list.some(u => Math.abs(u - v) < 0.5))
+                list.push(v)
+        }
+        // Where the clip stands now, when that is a plain shift of where it started.
+        const fb = _moveFlat && _moveStartBounds
+            ? shiftedBounds(_moveStartBounds, moved.x - handle.moveStartBox.x, moved.y - handle.moveStartBox.y)
+            : null
+        const engage = (h, value, lines) => {
+            if (value < 0)
+                return
+            if (fb) {
+                const s = _spacing.find(e => e.h === h && Math.abs(e.at - value) < 0.01
+                                             && Math.abs(partOf(fb, h, e.part) - value) < 0.5)
+                if (s) {
+                    for (const mk of spacingMarksFor(s, fb))
+                        marks.push(mk)
+                    return
+                }
+            }
+            addLine(lines, value)
+        }
+        engage(true, moved.guideX, gx)
+        engage(false, moved.guideY, gy)
+        if (fb) {
+            const cw = handle.box.canvasWidth
+            const ch = handle.box.canvasHeight
+            const linesX = [0, cw / 2, cw]
+            const linesY = [0, ch / 2, ch]
+            for (const o of _moveOthers) {
+                linesX.push(o.l, o.cx, o.r)
+                linesY.push(o.t, o.cy, o.b)
+            }
+            for (const v of [fb.l, fb.cx, fb.r]) {
+                for (const t of linesX) {
+                    if (Math.abs(v - t) < 0.5)
+                        addLine(gx, t)
+                }
+            }
+            for (const v of [fb.t, fb.cy, fb.b]) {
+                for (const t of linesY) {
+                    if (Math.abs(v - t) < 0.5)
+                        addLine(gy, t)
+                }
+            }
+        }
+        // Assigned only when they change: a new list rebuilds the guide items on every pointer move.
+        const nextX = gx.map(v => v * sx)
+        const nextY = gy.map(v => v * sy)
+        const nextMarks = marks.map(mk => ({ h: mk.h, from: mk.from * (mk.h ? sx : sy),
+                                             to: mk.to * (mk.h ? sx : sy), at: mk.at * (mk.h ? sy : sx) }))
+        if (JSON.stringify(nextX) !== JSON.stringify(snapGuidesX))
+            snapGuidesX = nextX
+        if (JSON.stringify(nextY) !== JSON.stringify(snapGuidesY))
+            snapGuidesY = nextY
+        if (JSON.stringify(nextMarks) !== JSON.stringify(spacingMarks))
+            spacingMarks = nextMarks
+    }
 
     // Rotation sticks to each 15° step as it passes. The tolerance is in degrees,
     // so the pull feels the same whatever the preview zoom. Ctrl passes straight
@@ -412,38 +673,70 @@ Item {
         width: root.canvas ? root.canvas.width : root.width
         height: root.canvas ? root.canvas.height : root.height
 
-        // Presses that no box takes: a drag across the canvas box-selects. Below every box handler.
+        // Presses that no grip, rotate handle or group frame takes. Below every box handler.
+        // Dafin: a press on a clip that is then dragged moves that clip, selected or not, from the
+        // very point that was grabbed (Filmora); a drag across empty canvas box-selects.
         DragHandler {
-            id: marqueeDrag
+            id: pressDrag
             target: null
-            enabled: !root.mode3d && !root.interacting
+            // Stays on through its own drag: the move it starts sets `interacting`.
+            enabled: !root.mode3d && (!root.interacting || pressDrag.active)
+            // A few px, not the platform's ~10: past this the clip jumps onto the pointer, so a
+            // big threshold would read as a lurch, and a click still stays a click.
+            dragThreshold: 4
             property point press: Qt.point(0, 0)
             property bool started: false
+            // The box delegate being moved, or null.
+            property var mover: null
 
             onActiveChanged: {
                 if (active) {
-                    const p = stage.mapFromItem(null, marqueeDrag.centroid.scenePressPosition.x,
-                                               marqueeDrag.centroid.scenePressPosition.y)
+                    const sp = pressDrag.centroid.scenePressPosition
+                    const p = stage.mapFromItem(null, sp.x, sp.y)
                     const c = root.overlayClips.length > 0 ? root.overlayClips[0] : null
                     const sx = c ? stage.width / Math.max(1, c.canvasWidth) : 1
                     const sy = c ? stage.height / Math.max(1, c.canvasHeight) : 1
-                    marqueeDrag.press = p
-                    marqueeDrag.started = !root.pressHitsBox(p.x / sx, p.y / sy)
-                    root.marqueeActive = marqueeDrag.started
+                    const hitsBox = root.pressHitsBox(p.x / sx, p.y / sy)
+                    // A press in the group frame belongs to the frame's own handlers; one outside
+                    // it on another clip moves that clip (and the selection becomes that clip).
+                    const inGroupFrame = root.groupMode
+                                         && groupBox.contains(groupBox.mapFromItem(stage, p.x, p.y))
+                    const target = hitsBox && !inGroupFrame ? root.moveTargetAt(p.x / sx, p.y / sy) : null
+                    const item = target ? root.handleFor(target) : null
+                    if (item) {
+                        root._pressMoved = true
+                        pressDrag.mover = item
+                        item.beginMove(sp)
+                        item.moveTo(pressDrag.centroid.scenePosition, pressDrag.centroid.modifiers)
+                        return
+                    }
+                    pressDrag.press = p
+                    pressDrag.started = !hitsBox
+                    root.marqueeActive = pressDrag.started
                     root.marqueeRect = Qt.rect(p.x, p.y, 0, 0)
-                } else if (marqueeDrag.started) {
-                    marqueeDrag.started = false
+                } else if (pressDrag.mover) {
+                    const item = pressDrag.mover
+                    pressDrag.mover = null
+                    item.endMove()
+                } else if (pressDrag.started) {
+                    pressDrag.started = false
                     root.marqueeActive = false
-                    root.finishMarquee((marqueeDrag.centroid.modifiers & (Qt.ShiftModifier | Qt.ControlModifier)) !== 0)
+                    root.finishMarquee((pressDrag.centroid.modifiers & (Qt.ShiftModifier | Qt.ControlModifier)) !== 0)
                 }
             }
             onCentroidChanged: {
-                if (!active || !marqueeDrag.started)
+                if (!active)
                     return
-                const p = stage.mapFromItem(null, marqueeDrag.centroid.scenePosition.x,
-                                           marqueeDrag.centroid.scenePosition.y)
-                root.marqueeRect = Qt.rect(Math.min(p.x, marqueeDrag.press.x), Math.min(p.y, marqueeDrag.press.y),
-                                           Math.abs(p.x - marqueeDrag.press.x), Math.abs(p.y - marqueeDrag.press.y))
+                if (pressDrag.mover) {
+                    pressDrag.mover.moveTo(pressDrag.centroid.scenePosition, pressDrag.centroid.modifiers)
+                    return
+                }
+                if (!pressDrag.started)
+                    return
+                const p = stage.mapFromItem(null, pressDrag.centroid.scenePosition.x,
+                                           pressDrag.centroid.scenePosition.y)
+                root.marqueeRect = Qt.rect(Math.min(p.x, pressDrag.press.x), Math.min(p.y, pressDrag.press.y),
+                                           Math.abs(p.x - pressDrag.press.x), Math.abs(p.y - pressDrag.press.y))
             }
         }
 
@@ -615,8 +908,83 @@ Item {
                 // Guides are published in overlay px so they can be drawn once, at
                 // root level, spanning the whole canvas rather than the clip box.
                 function publishGuides(gx, gy) {
-                    root.snapGuideX = gx >= 0 ? gx * handle.sx : -1
-                    root.snapGuideY = gy >= 0 ? gy * handle.sy : -1
+                    root.snapGuidesX = gx >= 0 ? [gx * handle.sx] : []
+                    root.snapGuidesY = gy >= 0 ? [gy * handle.sy] : []
+                    if (root.spacingMarks.length > 0)
+                        root.spacingMarks = []
+                }
+
+                // Dafin: moving the box, driven by the overlay's press handler (pressDrag), which
+                // picks the clip under the press whether it is selected or not.
+                property bool moving: false
+                // Press point in canvas px. The box rides the cursor as it moves, so the drag is
+                // solved against the overlay, which stands still.
+                property real movePressPx: 0
+                property real movePressPy: 0
+                property var moveStartBox: null
+
+                // `pressScene`: where the button went down (scene px). The grabbed point is that
+                // one, not where the drag threshold was crossed, so the clip sits under the
+                // pointer exactly as it was taken, as in Filmora.
+                function beginMove(pressScene) {
+                    root.interacting = true
+                    if (handle.isTransform)
+                        root.movingLayerTrack = handle.box.track
+                    const p = stage.mapFromItem(null, pressScene.x, pressScene.y)
+                    handle.movePressPx = p.x / handle.sx
+                    handle.movePressPy = p.y / handle.sy
+                    handle.dragStartX = handle.box.x
+                    handle.dragStartY = handle.box.y
+                    handle.dragStartW = handle.layoutW
+                    handle.dragStartH = handle.layoutH
+                    handle.moveStartBox = handle.grabBox()
+                    handle.liveX = handle.dragStartX
+                    handle.liveY = handle.dragStartY
+                    root._moveOthers = root.otherClipBounds(handle.box)
+                    root._moveStartBounds = handle.box.quad && handle.box.quad.length === 4
+                                            ? root.quadBounds(handle.box.quad) : null
+                    root._moveFlat = !handle.is3d && !handle.hasParent && !handle.viaCamera
+                    handle.moving = true
+                    if (!handle.selected)
+                        EditorState.selectClip(handle.box.track, handle.box.clip)
+                    handle.forceActiveFocus()
+                    EditorState.beginPreviewDrag()
+                }
+
+                function moveTo(scenePos, modifiers) {
+                    if (!handle.moving)
+                        return
+                    const p = stage.mapFromItem(null, scenePos.x, scenePos.y)
+                    const nowX = p.x / handle.sx
+                    const nowY = p.y / handle.sy
+                    // Solved through the box's pose, parents and the camera, so the grabbed point
+                    // stays under the pointer. Both edges and the centre stick, so a clip can be
+                    // landed flush against a canvas edge, dead-centre or in line with another clip
+                    // by feel. Ctrl passes straight through (Alt is the window drag on most Linux
+                    // desktops, so it is not usable here).
+                    const snap = handle.canSnap && !(modifiers & Qt.ControlModifier)
+                    const extra = snap ? root.moveSnapLines(nowX - handle.movePressPx, nowY - handle.movePressPy)
+                                       : ({})
+                    const moved = EditorState.preview.snapMove(handle.moveStartBox, handle.movePressPx,
+                                                              handle.movePressPy, nowX, nowY,
+                                                              root.snapTolPx / handle.sx, snap,
+                                                              root.viewport, extra)
+                    // Seen edge-on, the plane has no point under the pointer: hold still.
+                    if (!moved.valid)
+                        return
+                    root.showMoveGuides(handle, moved, snap)
+                    handle.liveX = moved.x
+                    handle.liveY = moved.y
+                    EditorState.previewSetClipPosition(handle.box.track, handle.box.clip, moved.x, moved.y)
+                }
+
+                function endMove() {
+                    if (!handle.moving)
+                        return
+                    handle.moving = false
+                    handle.liveX = -1e12
+                    handle.liveY = -1e12
+                    root.endInteraction()
                 }
 
                 // Arrow keys move the selected clip; Shift makes the step coarse.
@@ -656,6 +1024,12 @@ Item {
                     coveredBySelectedLayer: handle.coveredBySelectedLayer
                 }
 
+                // Dafin: every clip can be grabbed and moved, so each shows the move cursor.
+                HoverHandler {
+                    enabled: !root.mode3d && (!handle.isTransform || handle.selected)
+                    cursorShape: Qt.SizeAllCursor
+                }
+
                 TapHandler {
                     id: boxTap
                     property int pressMods: 0
@@ -667,6 +1041,7 @@ Item {
                     property bool ownsTap: true
                     onPressedChanged: {
                         if (pressed) {
+                            root._pressMoved = false
                             boxTap.pressMods = boxTap.point.modifiers
                             boxTap.pressedSelected = handle.selected && !root.groupMode
                             const sp = boxTap.point.scenePressPosition
@@ -677,7 +1052,8 @@ Item {
                         }
                     }
                     onTapped: (eventPoint) => {
-                        if (!boxTap.ownsTap)
+                        // Dafin: the press moved the clip; letting go is not a click.
+                        if (!boxTap.ownsTap || root._pressMoved)
                             return
                         if (!handle.isTransform && (boxTap.pressMods & (Qt.ShiftModifier | Qt.ControlModifier))) {
                             root.toggleSelected(handle.box.track, handle.box.clip)
@@ -699,12 +1075,15 @@ Item {
                                                            eventPoint.scenePosition, tapCount)
                         EditorState.selectClip(handle.box.track, handle.box.clip)
                         handle.forceActiveFocus()
-                        // Dafin: a double-click edits at once, selected or not, with the caret where
-                        // it landed; a click on the title that is already selected does the same.
+                        // Dafin: a double-click edits at once, selected or not, with all the words
+                        // selected (Filmora), so typing replaces them and a click then puts the caret
+                        // where it lands. A click on the title that is already selected edits with
+                        // the caret where it landed; a quick second click there completes a
+                        // double-click and selects all (InlineTextEditor, `_openTapTime`).
                         const editGesture = doubleTap || (tapCount === 1 && boxTap.pressedSelected)
                         if (editGesture && handle.isText && !root.mode3d)
                             root.textEditRequested(handle.box.track, handle.box.clip,
-                                                   eventPoint.scenePosition, false)
+                                                   eventPoint.scenePosition, doubleTap)
                         // Dafin: a Lottie title's words (its text slot) are edited the same way.
                         else if (editGesture && handle.box.kind === "vector" && !root.mode3d)
                             root.vectorTextEditRequested(handle.box.track, handle.box.clip)
@@ -722,87 +1101,13 @@ Item {
                     childCount: handle.box.childCount || 0
                 }
 
-                DragHandler {
-                    id: bodyDrag
-                    target: null
-                    // Only the clip selected on the timeline moves: dragging a box
-                    // that merely happens to be under the pointer used to shift the
-                    // wrong clip, so an unselected box is tap-to-select only.
-                    // Off while a grip is held too: a handler on the parent item can
-                    // otherwise take the grab from the grip once the drag threshold
-                    // is passed, turning a resize into a move.
-                    enabled: handle.selected && !handle.resizing && !root.mode3d && !root.groupMode
-                    cursorShape: Qt.SizeAllCursor
-
-                    // Press point in canvas px. The box rides the cursor as it moves, so the
-                    // drag is solved against the overlay, which stands still.
-                    property real pressPx: 0
-                    property real pressPy: 0
-                    property var startBox: null
-
-                    onActiveChanged: {
-                        if (active) {
-                            root.interacting = true
-                            if (handle.isTransform)
-                                root.movingLayerTrack = handle.box.track
-                            // Taken at activation rather than at the press, so the drag
-                            // threshold is not replayed as a jump.
-                            const p = stage.mapFromItem(null, bodyDrag.centroid.scenePosition.x,
-                                                       bodyDrag.centroid.scenePosition.y)
-                            bodyDrag.pressPx = p.x / handle.sx
-                            bodyDrag.pressPy = p.y / handle.sy
-                            handle.dragStartX = handle.box.x
-                            handle.dragStartY = handle.box.y
-                            handle.dragStartW = handle.layoutW
-                            handle.dragStartH = handle.layoutH
-                            bodyDrag.startBox = handle.grabBox()
-                            handle.liveX = handle.dragStartX
-                            handle.liveY = handle.dragStartY
-                            EditorState.selectClip(handle.box.track, handle.box.clip)
-                            handle.forceActiveFocus()
-                            EditorState.beginPreviewDrag()
-                        } else {
-                            handle.liveX = -1e12
-                            handle.liveY = -1e12
-                            root.endInteraction()
-                        }
-                    }
-                    onCentroidChanged: {
-                        if (!active)
-                            return
-                        const p = stage.mapFromItem(null, bodyDrag.centroid.scenePosition.x,
-                                                   bodyDrag.centroid.scenePosition.y)
-                        // Solved through the box's pose, parents and the camera, so the grabbed point
-                        // stays under the pointer. Both edges and the centre stick, so a clip can be
-                        // landed flush against a canvas edge or dead-centre by feel. Ctrl passes
-                        // straight through (Alt is the window drag on most Linux desktops, so it is
-                        // not usable here).
-                        const snap = handle.canSnap && !(bodyDrag.centroid.modifiers & Qt.ControlModifier)
-                        const moved = EditorState.preview.snapMove(bodyDrag.startBox, bodyDrag.pressPx, bodyDrag.pressPy,
-                                                                  p.x / handle.sx, p.y / handle.sy,
-                                                                  root.snapTolPx / handle.sx, snap, root.viewport)
-                        // Seen edge-on, the plane has no point under the pointer: hold still.
-                        if (!moved.valid)
-                            return
-                        const xPx = moved.x
-                        const yPx = moved.y
-                        handle.publishGuides(moved.guideX, moved.guideY)
-                        handle.liveX = xPx
-                        handle.liveY = yPx
-                        EditorState.previewSetClipPosition(
-                            handle.box.track,
-                            handle.box.clip,
-                            xPx,
-                            yPx)
-                    }
-                }
-
                 // Resize grips: 4 edges then 4 corners, the same frame the canvas
                 // crop tool uses. `dx`/`dy` say which edges each grip moves
                 // (-1 = left/top, +1 = right/bottom, 0 = stays put). The opposite
                 // edge or corner is the anchor and does not move.
                 Repeater {
-                    model: (handle.selected && !root.mode3d && !root.groupMode)
+                    // Dafin: not while the box is moved, so the guides read clearly (Filmora).
+                    model: (handle.selected && !root.mode3d && !root.groupMode && !handle.moving)
                            ? [
                                { dx: -1, dy:  0, cursor: Qt.SizeHorCursor },
                                { dx:  1, dy:  0, cursor: Qt.SizeHorCursor },
@@ -902,15 +1207,37 @@ Item {
             onDragFinished: root.endInteraction()
         }
 
-        // Alignment guides for whichever snap is currently engaged. Drawn once at
-        // root level so a guide spans the whole canvas, not just the clip box.
-        TransformOverlaySnapGuide {
-            alongX: true
-            position: root.snapGuideX
+        // Alignment guides: every line the moved clip sits on (the canvas centre and edges, other
+        // clips' edges and centres). Drawn once at root level so a guide spans the whole canvas,
+        // not just the clip box, as in Filmora.
+        Repeater {
+            model: root.snapGuidesX
+            delegate: TransformOverlaySnapGuide {
+                required property var modelData
+                alongX: true
+                position: modelData
+            }
         }
-        TransformOverlaySnapGuide {
-            alongX: false
-            position: root.snapGuideY
+        Repeater {
+            model: root.snapGuidesY
+            delegate: TransformOverlaySnapGuide {
+                required property var modelData
+                alongX: false
+                position: modelData
+            }
+        }
+
+        // Dafin: equal spacing, as two dimension marks of the same length (the gaps on either
+        // side of a clip centred between two others, or a gap repeated past a pair).
+        Repeater {
+            model: root.spacingMarks
+            delegate: TransformOverlaySpacingMark {
+                required property var modelData
+                horizontal: modelData.h
+                from: modelData.from
+                to: modelData.to
+                at: modelData.at
+            }
         }
     }
 }
