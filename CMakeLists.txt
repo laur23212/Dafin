@@ -1433,6 +1433,9 @@ qt_add_executable(drift
     src/ui/imageproviders/ShapePreviewImageProvider.cpp
     src/ui/imageproviders/LottieFramePreviewImageProvider.h
     src/ui/imageproviders/LottieFramePreviewImageProvider.cpp
+    src/ui/imageproviders/CardPlaybackClock.h
+    src/ui/imageproviders/CardFramePlayer.h
+    src/ui/imageproviders/CardFramePlayer.cpp
     src/app/online/addons/AddonEndpoint.h
     src/app/online/addons/AddonManager.h
     src/app/online/addons/AddonManager.cpp

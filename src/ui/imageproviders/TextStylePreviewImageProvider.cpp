@@ -112,9 +112,53 @@ QImage renderTextCard(const drift::Clip &clip, const QString &text, const QSize 
     return card;
 }
 
+namespace {
+
+// One card of `preset`: the resting pose when animatedAt < 0, else the frame at animatedAt seconds
+// of a kAnimatedCardSeconds clip.
+QImage renderPresetCard(const drift::TextPreset &preset, double animatedAt, const QSize &cardSize)
+{
+    drift::Clip clip;
+    clip.type = drift::ClipType::Text;
+    clip.textStyle = preset.style;
+    if (animatedAt >= 0.0) {
+        clip.timelineDuration = drift::secondsToUs(kAnimatedCardSeconds);
+        clip.srcIn = 0;
+        clip.srcOut = clip.timelineDuration;
+    }
+
+    const QString sample = preset.sampleText.isEmpty() ? kFallbackSample : preset.sampleText;
+    // A karaoke pack accents nothing at all without a playhead, so the card borrows the second
+    // word; while it plays, the accent walks the words.
+    int activeWord = -1;
+    if (preset.style.accent.rule == drift::WordAccentRule::Karaoke) {
+        const int words = qMax(1, int(sample.split(QLatin1Char(' '), Qt::SkipEmptyParts).size()));
+        activeWord = animatedAt >= 0.0 ? int(animatedAt / kAnimatedCardSeconds * words) % words : 1;
+    }
+    return renderTextCard(clip, sample, cardSize, cardSize.width() / kReferenceWidth,
+                          animatedAt >= 0.0 ? drift::secondsToUs(animatedAt) : -1, activeWord);
+}
+
+} // namespace
+
 TextStylePreviewImageProvider::TextStylePreviewImageProvider()
     : QQuickImageProvider(QQuickImageProvider::Image)
 {
+}
+
+double TextStylePreviewImageProvider::animatedCardSeconds()
+{
+    return kAnimatedCardSeconds;
+}
+
+QImage TextStylePreviewImageProvider::renderAnimatedFrame(const QString &presetId, double seconds, const QSize &size)
+{
+    if (size.isEmpty())
+        return {};
+    const std::optional<drift::TextPreset> preset = drift::textPresetForId(presetId);
+    if (!preset)
+        return {};
+    return renderPresetCard(*preset, qBound(0.0, seconds, kAnimatedCardSeconds), size);
 }
 
 QImage TextStylePreviewImageProvider::requestImage(const QString &rawId, QSize *size,
@@ -155,25 +199,7 @@ QImage TextStylePreviewImageProvider::requestImage(const QString &rawId, QSize *
         }
     }
 
-    drift::Clip clip;
-    clip.type = drift::ClipType::Text;
-    clip.textStyle = preset->style;
-    if (animatedAt >= 0.0) {
-        clip.timelineDuration = drift::secondsToUs(kAnimatedCardSeconds);
-        clip.srcIn = 0;
-        clip.srcOut = clip.timelineDuration;
-    }
-
-    const QString sample = preset->sampleText.isEmpty() ? kFallbackSample : preset->sampleText;
-    // A karaoke pack accents nothing at all without a playhead, so the card borrows the second
-    // word; while it plays, the accent walks the words.
-    int activeWord = -1;
-    if (preset->style.accent.rule == drift::WordAccentRule::Karaoke) {
-        const int words = qMax(1, int(sample.split(QLatin1Char(' '), Qt::SkipEmptyParts).size()));
-        activeWord = animatedAt >= 0.0 ? int(animatedAt / kAnimatedCardSeconds * words) % words : 1;
-    }
-    const QImage card = renderTextCard(clip, sample, QSize(width, height), width / kReferenceWidth,
-                                       animatedAt >= 0.0 ? drift::secondsToUs(animatedAt) : -1, activeWord);
+    const QImage card = renderPresetCard(*preset, animatedAt, QSize(width, height));
     if (!frameKey.isEmpty()) {
         QMutexLocker lock(&g_cardMutex);
         g_frameCache.insert(frameKey, new QImage(card));
@@ -185,9 +211,80 @@ QImage TextStylePreviewImageProvider::requestImage(const QString &rawId, QSize *
 
 // ---------------------------------------------------------------------------------------------
 
+namespace {
+
+// What a gallery tile plays: the canned clip with the preset in its slot, the sample words and the
+// window [t0, t1] the frames span.
+struct AnimTile
+{
+    drift::Clip clip;
+    QString sample;
+    double t0 = 0.0;
+    double t1 = 2.0;
+};
+
+std::optional<AnimTile> animTile(const QString &slot, const QString &presetId)
+{
+    const std::optional<drift::TextAnimationPreset> preset =
+        drift::TextAnimationPresetCatalog::instance().presetForId(presetId);
+    if (!preset)
+        return std::nullopt;
+
+    // The window the frames span: an entrance plus a short hold, a hold then the exit, or one
+    // loop period. Reveals are timed from the preset's own defaults over the sample's units.
+    const QMap<QString, drift::VectorSlotValue> defaults = preset->defaultParams();
+    const double duration = drift::scalarParam(defaults, QStringLiteral("duration"), 0.4);
+    const double stagger = drift::scalarParam(defaults, QStringLiteral("stagger"), 0.0);
+    AnimTile tile;
+    tile.sample = preset->sampleText.isEmpty() ? QStringLiteral("Your text") : preset->sampleText;
+    const int units = qMax(1, tile.sample.size());
+    const double reveal = duration + stagger * qMin(units, 12);
+    double windowS = 2.0;
+    if (slot == QLatin1String("loop")) {
+        const double period = drift::scalarParam(defaults, QStringLiteral("period"), 0.0);
+        windowS = period > 0.0 ? period : 2.0;
+    } else {
+        windowS = reveal + 0.6;
+    }
+    tile.t0 = 0.0;
+    tile.t1 = windowS;
+
+    tile.clip = tileClip(QString(), 700, false, drift::secondsToUs(windowS));
+    drift::TextAnimationSlot animation;
+    animation.presetId = presetId;
+    if (slot == QLatin1String("out"))
+        tile.clip.textStyle.animation.out = animation;
+    else if (slot == QLatin1String("loop"))
+        tile.clip.textStyle.animation.loop = animation;
+    else
+        tile.clip.textStyle.animation.in = animation;
+    return tile;
+}
+
+} // namespace
+
 TextAnimPreviewImageProvider::TextAnimPreviewImageProvider()
     : QQuickImageProvider(QQuickImageProvider::Image)
 {
+}
+
+double TextAnimPreviewImageProvider::windowSeconds(const QString &slot, const QString &presetId)
+{
+    const std::optional<AnimTile> tile = animTile(slot, presetId);
+    return tile ? tile->t1 - tile->t0 : 0.0;
+}
+
+QImage TextAnimPreviewImageProvider::renderFrame(const QString &slot, const QString &presetId, double seconds,
+                                                 const QSize &size)
+{
+    if (size.isEmpty())
+        return {};
+    const std::optional<AnimTile> tile = animTile(slot, presetId);
+    if (!tile)
+        return {};
+    const double t = qBound(tile->t0, tile->t0 + seconds, tile->t1);
+    return renderTextCard(tile->clip, tile->sample, size, size.height() / kTileReferenceHeight,
+                          drift::secondsToUs(t));
 }
 
 QImage TextAnimPreviewImageProvider::requestImage(const QString &id, QSize *size, const QSize &requestedSize)
@@ -218,48 +315,16 @@ QImage TextAnimPreviewImageProvider::requestImage(const QString &id, QSize *size
         return hit;
     }
 
-    const std::optional<drift::TextAnimationPreset> preset =
-        drift::TextAnimationPresetCatalog::instance().presetForId(presetId);
-    if (!preset) {
+    const std::optional<AnimTile> tile = animTile(slot, presetId);
+    if (!tile) {
         if (size)
             *size = QSize();
         return {};
     }
-
-    // The window the frames span: an entrance plus a short hold, a hold then the exit, or one
-    // loop period. Reveals are timed from the preset's own defaults over the sample's units.
-    const QMap<QString, drift::VectorSlotValue> defaults = preset->defaultParams();
-    const double duration = drift::scalarParam(defaults, QStringLiteral("duration"), 0.4);
-    const double stagger = drift::scalarParam(defaults, QStringLiteral("stagger"), 0.0);
-    const QString sample = preset->sampleText.isEmpty() ? QStringLiteral("Your text") : preset->sampleText;
-    const int units = qMax(1, sample.size());
-    const double reveal = duration + stagger * qMin(units, 12);
-    double windowS = 2.0;
-    double t0 = 0.0, t1 = 2.0;
-    if (slot == QLatin1String("loop")) {
-        const double period = drift::scalarParam(defaults, QStringLiteral("period"), 0.0);
-        windowS = period > 0.0 ? period : 2.0;
-        t0 = 0.0;
-        t1 = windowS;
-    } else if (slot == QLatin1String("out")) {
-        windowS = reveal + 0.6;
-        t0 = 0.0;
-        t1 = windowS;
-    } else {
-        windowS = reveal + 0.6;
-        t0 = 0.0;
-        t1 = windowS;
-    }
-
-    drift::Clip clip = tileClip(QString(), 700, false, drift::secondsToUs(windowS));
-    drift::TextAnimationSlot animation;
-    animation.presetId = presetId;
-    if (slot == QLatin1String("out"))
-        clip.textStyle.animation.out = animation;
-    else if (slot == QLatin1String("loop"))
-        clip.textStyle.animation.loop = animation;
-    else
-        clip.textStyle.animation.in = animation;
+    const drift::Clip &clip = tile->clip;
+    const QString &sample = tile->sample;
+    const double t0 = tile->t0;
+    const double t1 = tile->t1;
 
     const double scale = frameH / kTileReferenceHeight;
     if (still) {

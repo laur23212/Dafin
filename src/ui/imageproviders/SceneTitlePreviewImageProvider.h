@@ -21,8 +21,13 @@ public:
 
     QQuickImageResponse *requestImageResponse(const QString &id, const QSize &requestedSize) override;
 
-    // The card itself, drawn on the calling thread (also what the responses run).
-    static QImage render(const QString &id, const QSize &requestedSize);
+    // The card itself, drawn on the calling thread (also what the responses run). `keep` false
+    // leaves the card cache alone: CardFramePlayer's hover frames are kept by the player, and would
+    // otherwise push the grid's stills out.
+    static QImage render(const QString &id, const QSize &requestedSize, bool keep = true);
+    // Changes whenever the scene behind `sceneId` does (a reinstall under the same id), so frames
+    // kept elsewhere can be told apart. Empty for an unknown scene.
+    static QString contentKey(const QString &sceneId);
 
 private:
     QThreadPool m_pool;

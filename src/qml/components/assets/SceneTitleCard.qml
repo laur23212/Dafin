@@ -2,7 +2,8 @@ import QtQuick
 import QtQuick.Controls.Basic
 import Drift
 // Dafin: one Scene Title card (Titles › Scenes). The picture is the native scene renderer's own
-// frame (image://scenetitle); on hover it plays the scene from its first entrance to its exit.
+// frame (image://scenetitle); on hover it plays the scene from its first entrance to its exit, at
+// its real speed and the project's frame rate (CardFramePlayer).
 Column {
     id: root
     required property var modelData
@@ -12,13 +13,7 @@ Column {
     width: cardSize
     spacing: Theme.spacingSm
 
-    property real playT: -1
-    property bool frontIsA: true
     readonly property real duration: Number(root.modelData.duration || 6)
-
-    function frameUrl(t) {
-        return "image://scenetitle/" + root.modelData.id + "?t=" + t.toFixed(1)
-    }
 
     opacity: sceneDrag.active ? Theme.c.textStylePackCard.dragOpacity : 1
     scale: sceneDrag.active ? 1.04 : sceneDrag.pressed ? 0.97 : (sceneDrag.hovered ? 1.02 : 1.0)
@@ -33,12 +28,9 @@ Column {
         color: "#090c11"
         clip: true
 
-        // The still (middle of the hold). While hovered, two more images take turns showing the
-        // scene from its first entrance to its exit, as on sticker and text-style cards: the next
-        // frame loads in the hidden one and only then swaps in, so the card never blinks to empty
-        // while a frame renders (one image whose source changed every tick went blank each time,
-        // for as long as the frame took — long for the heavier titles), and no new frame is asked
-        // for before the last one arrived.
+        // The still (middle of the hold). While hovered, the player draws the scene's frames ahead
+        // in the background and plays them on the display's own clock; the still stays until the
+        // first frames are in, so the card never blinks to empty while heavier titles render.
         Image {
             id: still
             anchors.fill: parent
@@ -47,53 +39,16 @@ Column {
             fillMode: Image.PreserveAspectFit
             sourceSize: Qt.size(384, 216)
             source: "image://scenetitle/" + root.modelData.id
-            visible: !(root.playT >= 0 && (frameA.status === Image.Ready || frameB.status === Image.Ready))
+            visible: !player.ready
         }
-        Image {
-            id: frameA
+        CardFramePlayer {
+            id: player
             anchors.fill: parent
-            asynchronous: true
-            cache: false
-            fillMode: Image.PreserveAspectFit
-            sourceSize: still.sourceSize
-            visible: root.playT >= 0 && root.frontIsA && status === Image.Ready
-            onStatusChanged: if (status === Image.Ready && !root.frontIsA) root.frontIsA = true
-        }
-        Image {
-            id: frameB
-            anchors.fill: parent
-            asynchronous: true
-            cache: false
-            fillMode: Image.PreserveAspectFit
-            sourceSize: still.sourceSize
-            visible: root.playT >= 0 && !root.frontIsA && status === Image.Ready
-            onStatusChanged: if (status === Image.Ready && root.frontIsA) root.frontIsA = false
-        }
-
-        // 0.2 s steps keep the hover preview to 30 frames a loop, each drawn once (the provider keeps them).
-        Timer {
-            interval: 200
-            repeat: true
-            running: sceneDrag.hovered && !sceneDrag.active
-            onRunningChanged: {
-                if (running) {
-                    root.playT = 0
-                    root.frontIsA = true
-                    frameA.source = root.frameUrl(0)
-                } else {
-                    root.playT = -1
-                    frameA.source = ""
-                    frameB.source = ""
-                }
-            }
-            onTriggered: {
-                const back = root.frontIsA ? frameB : frameA
-                const front = root.frontIsA ? frameA : frameB
-                if (back.status === Image.Loading || front.status === Image.Loading)
-                    return
-                root.playT = root.playT + 0.2 >= root.duration ? 0 : root.playT + 0.2
-                back.source = root.frameUrl(root.playT)
-            }
+            source: "scenetitle"
+            key: root.modelData.id
+            duration: root.duration
+            fps: EditorState.projectFile ? EditorState.projectFile.projectFps() : 30
+            playing: sceneDrag.hovered && !sceneDrag.active
         }
 
         AssetDragSource {

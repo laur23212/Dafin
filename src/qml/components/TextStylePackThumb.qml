@@ -4,8 +4,8 @@ import Drift
 // Shared style-pack thumbnail: dark canvas so light glyphs stay legible in both themes.
 //
 // Dafin: while hovered the card plays the title — entrance, hold and exit over three seconds,
-// looping — drawn by the same text painter as the timeline (image://textstyle/<id>?t=…). Two
-// images take turns so a frame never blinks while the next one renders, as on sticker cards.
+// looping — drawn by the same text painter as the timeline, at its real speed and the project's
+// frame rate (CardFramePlayer: frames drawn ahead in the background, no blink while they render).
 Item {
     id: root
 
@@ -21,27 +21,7 @@ Item {
     implicitWidth: 120
     implicitHeight: Math.round(implicitWidth * 0.5)
 
-    readonly property real loopSeconds: 3.0
-    readonly property real frameStep: 1 / 15
     readonly property bool playing: root.animateOnHover && root.hovered && root.presetId.length > 0
-    property real playT: 0
-    property bool frontIsA: true
-
-    function frameUrl(t) {
-        return "image://textstyle/" + root.presetId + "?t=" + t.toFixed(3) + "&rev=" + root.revision
-    }
-
-    onPlayingChanged: {
-        if (playing) {
-            // Starts a little in, so the first frame already shows text.
-            root.playT = 0.4
-            root.frontIsA = true
-            frameA.source = root.frameUrl(root.playT)
-        } else {
-            frameA.source = ""
-            frameB.source = ""
-        }
-    }
 
     Rectangle {
         anchors.fill: parent
@@ -60,8 +40,7 @@ Item {
             id: still
             anchors.fill: parent
             anchors.margins: 4
-            visible: root.presetId.length > 0
-                     && !(root.playing && (frameA.status === Image.Ready || frameB.status === Image.Ready))
+            visible: root.presetId.length > 0 && !player.ready
             asynchronous: true
             fillMode: Image.Pad
             source: root.presetId.length > 0 ? ("image://textstyle/" + root.presetId) : ""
@@ -69,40 +48,17 @@ Item {
             sourceSize.height: Math.max(1, Math.round(height))
         }
 
-        Image {
-            id: frameA
+        CardFramePlayer {
+            id: player
             anchors.fill: still
-            asynchronous: true
-            cache: false
-            fillMode: Image.Pad
-            sourceSize: still.sourceSize
-            visible: root.playing && root.frontIsA && status === Image.Ready
-            onStatusChanged: if (status === Image.Ready && !root.frontIsA) root.frontIsA = true
-        }
-        Image {
-            id: frameB
-            anchors.fill: still
-            asynchronous: true
-            cache: false
-            fillMode: Image.Pad
-            sourceSize: still.sourceSize
-            visible: root.playing && !root.frontIsA && status === Image.Ready
-            onStatusChanged: if (status === Image.Ready && root.frontIsA) root.frontIsA = false
-        }
-
-        Timer {
-            interval: Math.round(root.frameStep * 1000)
-            repeat: true
-            running: root.playing
-            onTriggered: {
-                const back = root.frontIsA ? frameB : frameA
-                if (back.status === Image.Loading)
-                    return
-                // Whole frames, so each loop asks for the same instants and finds them cached.
-                const next = Math.round((root.playT + root.frameStep) / root.frameStep) * root.frameStep
-                root.playT = next >= root.loopSeconds ? 0 : next
-                back.source = root.frameUrl(root.playT)
-            }
+            source: "textstyle"
+            key: root.presetId
+            revision: root.revision
+            // Starts a little in, so the first frame already shows text.
+            startAt: 0.4
+            // The rate the big preview plays at (clamped to 60).
+            fps: EditorState.projectFile ? EditorState.projectFile.projectFps() : 30
+            playing: root.playing
         }
 
         Text {

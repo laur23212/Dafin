@@ -2,7 +2,7 @@ import QtQuick
 import QtQuick.Controls.Basic
 import QtQuick.Window
 import Drift
-// One transition card. Hover (or touch) scrubs its preview strip.
+// One transition card. Hover (or touch) plays its preview strip.
 Column {
     id: root
     required property var modelData
@@ -26,29 +26,45 @@ Column {
     readonly property int frameCount: Math.max(1, root.modelData.previewFrames || 1)
 
     // Cards rest on a frame partway through the transition; hovering
-    // scrubs the whole strip, which is the only way to tell many of
+    // plays the whole strip, which is the only way to tell many of
     // these apart (a crossfade and a dip look the same at p = 0.5).
     property real scrub: 0.45
-    readonly property int frameIndex:
-        Math.max(0, Math.min(frameCount - 1, Math.round(scrub * (frameCount - 1))))
+    readonly property real framePos: Math.max(0, Math.min(frameCount - 1, scrub * (frameCount - 1)))
+    readonly property int frameIndex: Math.round(framePos)
+
+    // Dafin: hover plays the transition the way it runs between two clips in the big preview: over
+    // the length a new transition gets (Settings, 0.5 s by default), with a short look at the
+    // outgoing and incoming picture around it, driven by the display's own frame clock. The strip
+    // has a dozen cells, so between two cells the next one is blended in by how far the playhead
+    // is between them: the motion is continuous instead of stepping at 8 frames a second.
+    readonly property real playSeconds: Math.max(0.3, Math.min(3, Number(EditorState.preferences
+                                                 ? EditorState.preferences.transitionDurationSeconds : 0.5) || 0.5))
+    readonly property real holdSeconds: 0.45
+    readonly property bool playingPreview: root.frameCount > 1 && (Theme.touchUi || transitionHover.hovered)
+    property real clock: 0
+    readonly property int playFrom: Math.floor(framePos)
+    readonly property real playBlend: playingPreview ? framePos - playFrom : 0
 
     // Without hover there is no way to tell a crossfade from a dip
     // to black — both rest on the same middle frame — so on touch
-    // every card scrubs continuously instead.
-    NumberAnimation on scrub {
-        running: root.frameCount > 1
-                 && (Theme.touchUi || transitionHover.hovered)
+    // every card plays continuously instead.
+    NumberAnimation on clock {
+        running: root.playingPreview
         from: 0
-        to: 1
-        duration: 1400
+        to: root.playSeconds + 2 * root.holdSeconds
+        duration: Math.round((root.playSeconds + 2 * root.holdSeconds) * 1000)
         loops: Animation.Infinite
+    }
+    onClockChanged: {
+        if (root.playingPreview)
+            root.scrub = Math.max(0, Math.min(1, (root.clock - root.holdSeconds) / root.playSeconds))
     }
 
     Connections {
         target: transitionHover
         function onHoveredChanged() {
-            if (!transitionHover.hovered)
-                root.scrub = 0.45
+            // Playing starts on the outgoing picture, resting goes back to the middle frame.
+            root.scrub = transitionHover.hovered && root.frameCount > 1 ? 0 : 0.45
         }
     }
 
@@ -169,7 +185,8 @@ Column {
         }
 
         // The strip is one row of square cells; slide it rather than
-        // re-decoding a sourceClipRect per frame.
+        // re-decoding a sourceClipRect per frame. While playing, the
+        // cell after it is laid over it at the blend between them.
         Image {
             id: transitionStrip
             visible: root.strip.length > 0
@@ -178,10 +195,22 @@ Column {
                     ? EditorState.imageUrl(root.strip) : ""
             height: parent.height
             width: parent.height * root.frameCount
-            x: -root.frameIndex * parent.height
+            x: -(root.playingPreview ? root.playFrom : root.frameIndex) * parent.height
             // Height only: the width follows the strip's aspect, so each
             // frame stays a whole cell.
             sourceSize.height: Math.ceil(parent.height * Screen.devicePixelRatio)
+            fillMode: Image.Stretch
+            asynchronous: true
+            smooth: true
+        }
+        Image {
+            visible: transitionStrip.visible && root.playBlend > 0.001
+            source: transitionStrip.source
+            height: parent.height
+            width: transitionStrip.width
+            x: -Math.min(root.frameCount - 1, root.playFrom + 1) * parent.height
+            opacity: root.playBlend
+            sourceSize: transitionStrip.sourceSize
             fillMode: Image.Stretch
             asynchronous: true
             smooth: true

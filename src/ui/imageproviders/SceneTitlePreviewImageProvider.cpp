@@ -113,7 +113,18 @@ QQuickImageResponse *SceneTitlePreviewImageProvider::requestImageResponse(const 
     return response;
 }
 
-QImage SceneTitlePreviewImageProvider::render(const QString &id, const QSize &requestedSize)
+QString SceneTitlePreviewImageProvider::contentKey(const QString &sceneId)
+{
+#ifdef DRIFT_WITH_SKIA
+    if (const std::optional<drift::scene::SceneEntry> e = drift::scene::SceneCatalog::instance().find(sceneId))
+        return QString::number(drift::scene::sceneKey(e->document, {}));
+#else
+    Q_UNUSED(sceneId);
+#endif
+    return {};
+}
+
+QImage SceneTitlePreviewImageProvider::render(const QString &id, const QSize &requestedSize, bool keep)
 {
     const int q = id.indexOf(QLatin1Char('?'));
     const QString sceneId = q < 0 ? id : id.left(q);
@@ -128,7 +139,7 @@ QImage SceneTitlePreviewImageProvider::render(const QString &id, const QSize &re
         const QString key = id + QLatin1Char('|') + QString::number(drift::scene::sceneKey(e->document, {}))
                             + QLatin1Char('|') + QString::number(card.width()) + QLatin1Char('x')
                             + QString::number(card.height());
-        {
+        if (keep) {
             const QMutexLocker lock(&g_cardsMutex);
             if (const QImage *cached = g_cards.object(key))
                 return *cached;
@@ -141,8 +152,10 @@ QImage SceneTitlePreviewImageProvider::render(const QString &id, const QSize &re
                                  : (sc.holdStart + sc.holdEnd) / 2.0;
             const QImage frame = drift::skia::renderSceneFrame(build.renderer, t, card);
             out = drift::skia::compositeOverMatte(frame, drift::skia::sceneBaseMatte(card, sc.mixColor));
-            const QMutexLocker lock(&g_cardsMutex);
-            g_cards.insert(key, new QImage(out), qMax<qsizetype>(1, out.sizeInBytes() / 1024));
+            if (keep) {
+                const QMutexLocker lock(&g_cardsMutex);
+                g_cards.insert(key, new QImage(out), qMax<qsizetype>(1, out.sizeInBytes() / 1024));
+            }
         }
     }
 #else

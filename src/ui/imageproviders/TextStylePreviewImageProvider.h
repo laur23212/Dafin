@@ -14,6 +14,12 @@ public:
     TextStylePreviewImageProvider();
 
     QImage requestImage(const QString &id, QSize *size, const QSize &requestedSize) override;
+
+    // Dafin: how long a hovered card's title plays (entrance, hold, exit), and one frame of it at
+    // `seconds` into a card of `size`, for CardFramePlayer. Thread-safe; nothing is cached here
+    // (the player keeps its own frames). A null image for an unknown preset.
+    static double animatedCardSeconds();
+    static QImage renderAnimatedFrame(const QString &presetId, double seconds, const QSize &size);
 };
 
 // One frame of a text clip drawn on the CPU into a card of `size`: the shared piece of every
@@ -30,6 +36,11 @@ public:
     TextAnimPreviewImageProvider();
 
     QImage requestImage(const QString &id, QSize *size, const QSize &requestedSize) override;
+
+    // Dafin: the window a gallery tile plays (seconds; 0 for an unknown preset) and one frame of
+    // it, for CardFramePlayer. Thread-safe, uncached.
+    static double windowSeconds(const QString &slot, const QString &presetId);
+    static QImage renderFrame(const QString &slot, const QString &presetId, double seconds, const QSize &size);
 };
 
 // A look rendered with the user's own font and words:

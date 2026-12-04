@@ -30,25 +30,23 @@ Rectangle {
     Image {
         anchors.fill: parent
         anchors.margins: 1
-        visible: root.presetId.length > 0 && !root.playing
+        visible: root.presetId.length > 0 && !player.ready
         source: root.spriteBase.length > 0 ? root.spriteBase + "&still=1" : ""
         fillMode: Image.PreserveAspectFit
         asynchronous: true
     }
 
-    AnimatedSprite {
+    // Dafin: the playing tile runs the preset over its own window (an entrance and a short hold,
+    // an exit, or one loop period) at real speed and the project's frame rate, drawn by the text
+    // painter in the background (CardFramePlayer), instead of a 24-frame sheet stepped at 12 fps.
+    CardFramePlayer {
+        id: player
         anchors.fill: parent
         anchors.margins: 1
-        visible: root.playing
-        // Only the playing tile renders its 24-frame sheet; the image cache keeps it for a replay.
-        source: root.playing && root.spriteBase.length > 0 ? root.spriteBase + "&frames=24" : ""
-        frameCount: 24
-        frameWidth: 104
-        frameHeight: 58
-        frameRate: 12
-        loops: AnimatedSprite.Infinite
-        interpolate: false
-        running: root.playing
+        source: "textanim"
+        key: root.presetId.length > 0 ? root.slot + "/" + root.presetId : ""
+        fps: EditorState.projectFile ? EditorState.projectFile.projectFps() : 30
+        playing: root.playing && root.presetId.length > 0
     }
 
     Text {

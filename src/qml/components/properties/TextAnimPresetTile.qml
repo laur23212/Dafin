@@ -1,11 +1,11 @@
 import QtQuick
 import Drift
 // One preset in the Animate gallery: the preset's settled pose on sample text, with its label
-// under it, that plays as a looping sprite sheet while `playing`. An empty presetId is the
-// "None" tile.
+// under it, that plays at real speed while `playing` (CardFramePlayer in TextAnimPresetFrame).
+// An empty presetId is the "None" tile.
 //
 // The owner drives `playing` — hover on a desktop, the selected tile on a phone — so at most
-// one sprite runs at a time and the gallery never burns a dozen frame timers.
+// one tile plays at a time and the gallery never draws a dozen animations at once.
 Column {
     id: tile
 

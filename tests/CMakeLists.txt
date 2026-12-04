@@ -232,6 +232,12 @@ target_compile_definitions(tst_titleindex PRIVATE DAFIN_TITLE_INDEX_NO_RESOURCE
 target_link_libraries(tst_titleindex PRIVATE Qt6::Test Qt6::Core)
 add_test(NAME TitleIndex COMMAND tst_titleindex)
 
+# Dafin: timing of the library cards' hover previews (CardFramePlayer). Pure logic.
+qt_add_executable(tst_cardplayback tst_cardplayback.cpp)
+target_include_directories(tst_cardplayback PRIVATE ../src)
+target_link_libraries(tst_cardplayback PRIVATE Qt6::Test Qt6::Core)
+add_test(NAME CardPlayback COMMAND tst_cardplayback)
+
 qt_add_executable(tst_projectsafety tst_projectsafety.cpp ../src/app/editor/ProjectSafety.cpp)
 target_include_directories(tst_projectsafety PRIVATE ../src)
 target_link_libraries(tst_projectsafety PRIVATE Qt6::Test Qt6::Core)

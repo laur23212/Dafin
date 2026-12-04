@@ -219,9 +219,10 @@ Item {
             onClicked: root.playing = !root.playing
         }
 
-        // ── Lottie: frames from Dafin's renderer; two images take turns so it never blinks ──
+        // ── Lottie: the resting frame from Dafin's renderer; while hovered CardFramePlayer plays the
+        //    animation at its own length and the project's frame rate, from the pose on the card on,
+        //    as the clip will run in the big preview. ──
         property real lottieT: root.item.extra && root.item.extra.previewAt !== undefined ? root.item.extra.previewAt : 0.5
-        property bool frontIsA: true
         function frameUrl(t) {
             return "image://lottieframe/" + encodeURIComponent(root.lottiePath) + "?t=" + t.toFixed(3)
         }
@@ -233,37 +234,23 @@ Item {
             asynchronous: true
             cache: false
             sourceSize: Qt.size(Math.round(width * Screen.devicePixelRatio), Math.round(height * Screen.devicePixelRatio))
-            visible: root.isLottie && preview.frontIsA && status === Image.Ready
-            onStatusChanged: if (status === Image.Ready && !preview.frontIsA) preview.frontIsA = true
+            visible: root.isLottie && !lottiePlayer.ready && status === Image.Ready
         }
-        Image {
-            id: frameB
+        CardFramePlayer {
+            id: lottiePlayer
             anchors.fill: frameA
-            fillMode: Image.PreserveAspectFit
-            asynchronous: true
-            cache: false
-            sourceSize: frameA.sourceSize
-            visible: root.isLottie && !preview.frontIsA && status === Image.Ready
-            onStatusChanged: if (status === Image.Ready && preview.frontIsA) preview.frontIsA = false
-        }
-        Timer {
-            interval: 66
-            repeat: true
-            running: root.isLottie && root.hovered && root.lottiePath.length > 0
-            onTriggered: {
-                const back = preview.frontIsA ? frameB : frameA
-                if (back.status === Image.Loading)
-                    return
-                preview.lottieT = (preview.lottieT + 0.025) % 1.0
-                back.source = preview.frameUrl(preview.lottieT)
-            }
+            source: "lottie"
+            key: root.isLottie ? root.lottiePath : ""
+            startFraction: Math.max(0, Math.min(1, preview.lottieT))
+            fps: EditorState.projectFile ? EditorState.projectFile.projectFps() : 30
+            playing: root.isLottie && root.hovered && root.lottiePath.length > 0
         }
 
         // ── placeholders ──
         IconGlyph {
             anchors.centerIn: parent
             visible: !root.isAudio && !video.visible && thumb.status !== Image.Ready
-                     && !(root.isLottie && (frameA.status === Image.Ready || frameB.status === Image.Ready))
+                     && !(root.isLottie && (frameA.status === Image.Ready || lottiePlayer.ready))
             glyph: root.kind === "video" ? Theme.icons.film : root.kind === "title" ? Theme.icons.type : Theme.icons.smile
             iconSize: 26
             iconColor: Theme.mutedForeground
@@ -628,7 +615,6 @@ Item {
             if (key !== root.key)
                 return
             root.lottiePath = path
-            preview.frontIsA = true
             frameA.source = preview.frameUrl(preview.lottieT)
         }
         function onDetailsReady(detailed) {

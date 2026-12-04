@@ -66,6 +66,7 @@
 #include "ui/imageproviders/segment/SegmentImageProvider.h"
 #include "ui/imageproviders/ShapePreviewImageProvider.h"
 #include "ui/imageproviders/LottieFramePreviewImageProvider.h"
+#include "ui/imageproviders/CardFramePlayer.h"
 #include "app/online/library/AssetSearchService.h"
 #include "app/online/library/MogrtRenderer.h"
 #include "app/platform/CrashReport.h"
@@ -931,6 +932,8 @@ int main(int argc, char *argv[])
     qmlRegisterType<PolylineDraft>("Drift", 1, 0, "PolylineDraft");
     qmlRegisterType<ColorWheelPad>("Drift", 1, 0, "ColorWheelPad");
     qmlRegisterType<CurvePlot>("Drift", 1, 0, "CurvePlot");
+    // Dafin: library cards' hover previews at real speed (titles, Lotties, text animations).
+    qmlRegisterType<CardFramePlayer>("Drift", 1, 0, "CardFramePlayer");
     qmlRegisterType<KeyframeLanesItem>("Drift", 1, 0, "KeyframeLanesItem");
     qmlRegisterType<KeyframeCurvesItem>("Drift", 1, 0, "KeyframeCurvesItem");
     qmlRegisterType<TrackerOverlayItem>("Drift", 1, 0, "TrackerOverlayItem");
