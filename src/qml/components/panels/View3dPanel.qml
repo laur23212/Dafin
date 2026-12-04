@@ -222,6 +222,105 @@ PanelFrame {
                 onToggled: EditorState.preview.orthographic = checked
             }
 
+            // Dafin: the project's sun. It only darkens: models cast shadows on each other and on
+            // a shadow-catcher floor, drawn over whatever is behind the models (a photo, a sky).
+            Heading {
+                text: qsTr("Sun & shadows")
+                SearchAnchor {
+                    searchId: "view3d-sun"
+                    title: qsTr("Sun and shadows")
+                    keywords: "3d sun shadow light direction ground floor catcher azimuth elevation"
+                }
+            }
+            Column {
+                id: sun
+                width: parent.width
+                spacing: Theme.spacingSm
+                property int revision: 0
+                readonly property var state: {
+                    void revision
+                    void EditorState.tracksRevision
+                    return EditorState.sunState()
+                }
+                function set(key, value) {
+                    const patch = {}
+                    patch[key] = value
+                    EditorState.setSun(patch)
+                }
+                Connections {
+                    target: EditorState
+                    function onSunChanged() { sun.revision++ }
+                }
+
+                ThemedSwitch {
+                    text: qsTr("Sun")
+                    tooltip: qsTr("Light the 3D models from one direction and let them cast shadows. Project setting; one undo step.")
+                    Binding on checked { value: !!sun.state.enabled }
+                    onToggled: sun.set("enabled", checked)
+                }
+                Repeater {
+                    model: [
+                        { key: "azimuth", label: qsTr("Direction"), from: 0, to: 360, step: 1, fmt: v => Math.round(v) + "°",
+                          tip: qsTr("Where the sun is around the scene: 0° in front (behind the viewer), 90° right, 180° behind the scene.") },
+                        { key: "elevation", label: qsTr("Height"), from: 1, to: 90, step: 1, fmt: v => Math.round(v) + "°",
+                          tip: qsTr("How high the sun is: low makes long shadows, 90° is straight overhead.") },
+                        { key: "strength", label: qsTr("Darkness"), from: 0, to: 1, step: 0.01, fmt: v => Math.round(v * 100) + "%",
+                          tip: qsTr("How dark the shadows are.") },
+                        { key: "softness", label: qsTr("Softness"), from: 0, to: 1, step: 0.01, fmt: v => Math.round(v * 100) + "%",
+                          tip: qsTr("How blurred the shadows' edges are.") }
+                    ]
+                    delegate: ThemedSlider {
+                        id: sunSlider
+                        required property var modelData
+                        width: sun.width
+                        enabled: !!sun.state.enabled
+                        label: modelData.label
+                        from: modelData.from
+                        to: modelData.to
+                        stepSize: modelData.step
+                        valueFormatter: modelData.fmt
+                        Binding on value { when: !sunSlider.pressed; value: Number(sun.state[sunSlider.modelData.key]) }
+                        // One undo step per drag, not one per pixel.
+                        onPressedChanged: if (!pressed) sun.set(modelData.key, value)
+                        onMoved: if (!pressed) sun.set(modelData.key, value)
+                    }
+                }
+                Text {
+                    text: qsTr("Shadow floor")
+                    color: Theme.c.view3dPanel.foregroundMuted
+                    font.family: Theme.fontFamily
+                    font.pixelSize: Theme.fontSizeXs
+                }
+                ThemedComboBox {
+                    readonly property var ids: ["off", "auto", "fixed"]
+                    width: parent.width
+                    enabled: !!sun.state.enabled
+                    model: [qsTr("None"), qsTr("Under the lowest model"), qsTr("At a height")]
+                    currentIndex: Math.max(0, ids.indexOf(sun.state.ground || "off"))
+                    tooltip: qsTr("An invisible floor that only shows the shadows falling on it, over the picture behind the models.")
+                    onActivated: sun.set("ground", ids[currentIndex])
+                }
+                Row {
+                    visible: sun.state.ground === "fixed"
+                    spacing: Theme.spacingXs
+                    Text {
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: qsTr("Floor Y")
+                        color: Theme.c.view3dPanel.foregroundMuted
+                        font.family: Theme.fontFamily
+                        font.pixelSize: Theme.fontSizeXs
+                    }
+                    ThemedNumberField {
+                        id: groundField
+                        width: 100
+                        decimals: 0
+                        unit: "px"
+                        Binding on value { when: !groundField.activeFocus; value: Number(sun.state.groundY) || 0 }
+                        onEdited: v => sun.set("groundY", v)
+                    }
+                }
+            }
+
             Heading {
                 text: qsTr("Lights")
                 SearchAnchor {

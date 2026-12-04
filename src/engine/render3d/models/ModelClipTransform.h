@@ -59,4 +59,27 @@ QMatrix4x4 modelClipWorld(const QRectF &rect, double rotation, const ClipPose3d 
 // The size a model's bounding box front face gets when the largest rest extent spans `span` px.
 QSizeF modelClipFaceSize(const QVector3D &aabbMin, const QVector3D &aabbMax, double span);
 
+// Dafin: the frame a model clip's scene objects (Model3dObject) sit in: modelClipWorld up to, but
+// not including, fitting the clip's own model to the rect. World axes (px, +y down, +z away), the
+// origin at the clip box's centre (as anchored), turned by the clip's rotations, scaled by its
+// model scale.
+QMatrix4x4 modelClipFrame(const QRectF &rect, double rotation, const ClipPose3d &pose, double scale = 1.0,
+                          double scaleZ = 1.0);
+
+// Dafin: an object's model space (normalised, glTF axes: +y up, +z toward the viewer) to world:
+// frame · translate(x, y, z) · Rx · Ry · Rz · scale(pxPerMetre · object.scale · unitsPerNormalised)
+// · flip(y, z) · translate(-base), with `base` the bottom centre of the rest box (`aabbMin`,
+// `aabbMax`, the bounds of the path being drawn, and `unitsPerNormalised` that path's).
+QMatrix4x4 modelObjectWorld(const QMatrix4x4 &frame, const Model3dObject &object, double pxPerMetre,
+                            double unitsPerNormalised, const QVector3D &aabbMin, const QVector3D &aabbMax);
+
+// Dafin: the inverse, for merging a model clip into a scene: the object pose (x/y/z, rotations,
+// scale) that puts a model drawn by `world` (modelClipWorld) at the same place relative to
+// `frame`. False when either matrix is degenerate. `*stretch` (when given) is how far from uniform
+// the model's scale was (1 = uniform): an object scales uniformly, so a stretched model comes in
+// at its average scale.
+bool modelObjectFromWorld(const QMatrix4x4 &frame, const QMatrix4x4 &world, double pxPerMetre,
+                          double unitsPerNormalised, const QVector3D &aabbMin, const QVector3D &aabbMax,
+                          Model3dObject *object, double *stretch = nullptr);
+
 } // namespace drift

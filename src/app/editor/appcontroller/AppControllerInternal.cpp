@@ -12,6 +12,7 @@
 #include "engine/packages/transitions/TransitionCatalog.h"
 #include "app/mcp/McpDetail.h"
 
+#include <QSettings>
 #include <QStandardPaths>
 #include <QDir>
 
@@ -718,6 +719,13 @@ QVariantMap model3dSourceToMap(const drift::Model3dSource &m, drift::TimeUs time
     }
     if (!keyframes.isEmpty())
         map.insert(QStringLiteral("keyframes"), keyframes);
+    // Dafin: the file's true size, and the scene objects (summary; model3dObjects has the rest).
+    if (!m.realExtent.isNull()) {
+        map.insert(QStringLiteral("realSize"),
+                   QVariantList{m.realExtent.x(), m.realExtent.y(), m.realExtent.z()});
+    }
+    map.insert(QStringLiteral("objectCount"), int(m.objects.size()));
+    map.insert(QStringLiteral("pxPerMetre"), m.pxPerMetre);
     const QString warning = drift::modelAssetWarning(m.path);
     if (!warning.isEmpty())
         map.insert(QStringLiteral("warning"), warning);
@@ -1315,8 +1323,16 @@ void fitClipLayoutToCanvas(drift::Clip &clip, int mediaW, int mediaH, int canvas
 
 void placeModelClipLayout(drift::Clip &clip, int canvasW, int canvasH)
 {
-    const QSizeF face =
+    QSizeF face =
         drift::modelClipFaceSize(clip.model3d.aabbMin, clip.model3d.aabbMax, 0.5 * canvasH);
+    // Dafin: with "New models at real size" on, a mesh with a known true size is placed at it
+    // (centred on the canvas, like the fitted placement).
+    if (newModelsPlacedAtRealSize() && !isSplatSourcePath(clip.model3d.path)
+        && clip.model3d.realExtent.x() > 0.f && clip.model3d.realExtent.y() > 0.f) {
+        const double k = rememberedModelPxPerMetre();
+        face = QSizeF(std::max(1.0, double(clip.model3d.realExtent.x()) * k),
+                      std::max(1.0, double(clip.model3d.realExtent.y()) * k));
+    }
     setClipLayoutPixels(clip, (canvasW - face.width()) / 2.0, (canvasH - face.height()) / 2.0,
                         face.width(), face.height());
     clip.layer3d = true;
@@ -1348,7 +1364,38 @@ void probeModel3dSource(drift::Model3dSource &source)
     for (const drift::ModelAnimationInfo &info : asset->animations)
         source.animations.append({info.name, info.durationUs});
     drift::modelClipBounds(*asset, &source.aabbMin, &source.aabbMax);
+    source.realExtent = drift::modelRealExtent(*asset);
     source.animation = qBound(0, source.animation, qMax(0, source.animations.size() - 1));
+}
+
+bool probeModel3dObject(drift::Model3dObject &object)
+{
+    object.animations.clear();
+    object.aabbMin = {};
+    object.aabbMax = {};
+    object.realExtent = {};
+    if (isSplatSourcePath(object.path))
+        return false;
+    const auto asset = drift::loadModelAssetCached(object.path);
+    if (!asset)
+        return false;
+    for (const drift::ModelAnimationInfo &info : asset->animations)
+        object.animations.append({info.name, info.durationUs});
+    drift::modelClipBounds(*asset, &object.aabbMin, &object.aabbMax);
+    object.realExtent = drift::modelRealExtent(*asset);
+    object.animation = qBound(0, object.animation, qMax(0, object.animations.size() - 1));
+    return object.hasAabb();
+}
+
+double rememberedModelPxPerMetre()
+{
+    const double v = QSettings().value(QStringLiteral("model3d/pxPerMetre"), drift::kDefaultModelPxPerMetre).toDouble();
+    return std::isfinite(v) && v > 0.0 ? std::clamp(v, 0.01, 1.0e5) : drift::kDefaultModelPxPerMetre;
+}
+
+bool newModelsPlacedAtRealSize()
+{
+    return QSettings().value(QStringLiteral("model3d/newAtRealSize"), false).toBool();
 }
 
 bool assetHasTrim(const QVariantMap &asset)

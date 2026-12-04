@@ -251,8 +251,29 @@ Item {
             wrapMode: Text.WordWrap
         }
 
+        // Dafin: an image or video (an equirectangular 2:1 panorama) wrapped around the scene as
+        // a sky: it fills the frame and turns with the camera, never moves with it. The clip's
+        // rotation turns the sky.
+        ThemedSwitch {
+            visible: root.clipKind === "image" || root.clipKind === "video"
+            text: qsTr("360° sky")
+            tooltip: qsTr("Use this 360° panorama as the sky around the 3D scene. It fills the frame and turns with the scene camera; the clip's rotation turns the sky.")
+            SearchAnchor {
+                searchId: "transform3d-sky"
+                title: qsTr("360° sky")
+                keywords: "panorama equirectangular hdri sky background environment 3d camera"
+            }
+            Binding on checked {
+                value: {
+                    void root.clipDataRevision
+                    return !!root.clipData.sky
+                }
+            }
+            onToggled: EditorState.setClipSky(EditorState.selectedTrack, EditorState.selectedClip, checked)
+        }
+
         ThemedButton {
-            visible: root.canMake3d
+            visible: root.canMake3d && !root.clipData.sky
             text: qsTr("Make 3D layer")
             onClicked: EditorState.setClipLayer3d(EditorState.selectedTrack, EditorState.selectedClip, true)
         }
@@ -444,6 +465,14 @@ Item {
                     keywords: "3d depth sort cover all models"
                 }
                 onClicked: EditorState.setAllModelsDepthOcclude(true)
+            }
+
+            // Dafin: real size, shadows and the objects of a 3D scene clip.
+            Scene3dModelSection {
+                width: parent.width
+                visible: root.isModel3d && !(root.clipData.model3d || {}).isSplat
+                clipData: root.clipData
+                revision: root.clipDataRevision
             }
 
             PropertyKeyframeRow {

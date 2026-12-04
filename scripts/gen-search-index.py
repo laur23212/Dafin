@@ -50,6 +50,7 @@ FILE_TARGETS = {
     "Outliner3dPanel.qml": "panel:outliner3d",
     "Transform3dPanel.qml": "panel:transform3d",
     "Transform3dInspector.qml": "panel:transform3d",
+    "Scene3dModelSection.qml": "panel:transform3d",
     "Camera3dPanel.qml": "panel:camera3d",
     "View3dPanel.qml": "panel:view3d",
     "SubtitlesPanel.qml": "panel:subtitles",

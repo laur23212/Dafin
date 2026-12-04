@@ -1,5 +1,6 @@
 #pragma once
 
+#include "engine/render3d/scene/SunShadow.h"
 #include "engine/render3d/editor/EditorOverlay.h"
 #include "core/project/clip/Clip.h"
 #include "core/effects/Effect.h"
@@ -142,6 +143,15 @@ struct GpuLayer
     // emitted in. Set only for a clip whose 3D switch is on and whose blend is Normal; the
     // compositor gives the canvas a depth buffer when any layer in the scene asks for this.
     bool depthOcclude = false;
+    // Dafin: a model layer's part in the project sun's shadows (Clip::castShadow / receiveShadow).
+    // Only read when the scene's sun is on.
+    bool castShadow = false;
+    bool receiveShadow = false;
+    // Dafin: a 360° sky (Clip::sky): the picture is an equirectangular panorama drawn around the
+    // world through the layer's viewpoint, covering the canvas (screenSpace), turned by
+    // `skyHeading` degrees.
+    bool sky = false;
+    double skyHeading = 0.0;
     bool emitDepthCanvas = false;
     int occluderItem = -1;
     float occludeDepth = 0.f;
@@ -198,6 +208,9 @@ struct GpuScene
     QMatrix4x4 editorViewProj;
     // The guides drawn into the 3D view: grid, stage, camera, selection. See EditorOverlay.
     QList<drift::EditorLine> editorLines;
+    // Dafin: the project sun for this frame (SunShadow.h). Inactive in every scene without one, and
+    // then no shadow pass runs.
+    drift::SunShadowFrame sun;
 };
 
 // A composited frame still living in GPU memory. The texture belongs to the GL

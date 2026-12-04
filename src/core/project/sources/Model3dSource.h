@@ -50,6 +50,46 @@ struct ModelLight
 inline constexpr int kModelLightCount = 4;
 std::array<ModelLight, kModelLightCount> defaultModelLights();
 
+// Dafin: a model's size when placed at real size: one file unit (a metre, by glTF's convention)
+// is this many world px unless the caller says otherwise. At 100, a 1.8 m person is 180 px tall
+// on a 1080 px canvas.
+inline constexpr double kDefaultModelPxPerMetre = 100.0;
+
+// Dafin: one more model inside a model clip, which makes the clip a "3D scene": many models on
+// one track, drawn in one pass with one depth buffer, moved, turned and scaled as a group by the
+// clip's own transform. An object sits in the clip's frame (origin at the clip's pivot, world
+// axes: +x right, +y down, +z away from the viewer, px), turned by the clip's rotations and
+// scaled by its model scale. Its origin is the bottom centre of its rest bounding box, so objects
+// stand on y = 0 when their y is 0. It is drawn at real size: one file unit is the clip's
+// pxPerMetre px, times `scale`. Its pose is plain values (no keyframes); its animation plays on
+// the clip's time like the clip's own.
+struct Model3dObject
+{
+    QString path; // a .glb (a .gltf package is packed at add time, like a clip's)
+    QString name;
+    // Probed like the clip's own: animations and the rest bounds (normalised, largest axis 1
+    // for a rig, x extent 1 otherwise) plus the true extent in file units.
+    QList<Model3dAnimationRef> animations;
+    QVector3D aabbMin;
+    QVector3D aabbMax;
+    QVector3D realExtent;
+    int animation = 0;
+    VectorLoop loop = VectorLoop::Loop;
+    TimeUs startOffsetUs = 0;
+    double x = 0.0; // px in the clip's frame
+    double y = 0.0;
+    double z = 0.0;
+    double rotationX = 0.0; // degrees, X then Y then Z, like a clip
+    double rotationY = 0.0;
+    double rotationZ = 0.0;
+    double scale = 1.0; // times real size
+    bool hidden = false;
+
+    bool hasAabb() const { return aabbMax != aabbMin; }
+    QJsonObject toJson() const;
+    static Model3dObject fromJson(const QJsonObject &o);
+};
+
 struct Model3dSource
 {
     QString path; // kept equal to Clip::path (remapProjectPaths re-points both)
@@ -59,6 +99,9 @@ struct Model3dSource
     QList<Model3dAnimationRef> animations;
     QVector3D aabbMin;
     QVector3D aabbMax;
+    // Dafin: the rest bounding box in file units (metres), probed with the bounds; zero when the
+    // project was saved before it was probed (the Real size action probes again then).
+    QVector3D realExtent;
 
     int animation = 0; // index into animations
     VectorLoop loop = VectorLoop::Loop;
@@ -75,6 +118,10 @@ struct Model3dSource
     double modelScale = 1.0;
     double modelScaleZ = 1.0;
     QMap<QString, KeyframeTrack<double>> keyframes; // clip-relative times
+    // Dafin: the other models of a 3D scene clip (see Model3dObject), and the scale they are
+    // placed at: world px per file unit.
+    QList<Model3dObject> objects;
+    double pxPerMetre = kDefaultModelPxPerMetre;
 
     // The pose a project from before format 13 kept here, read so Project can move it onto the
     // clip's transform. Never written back; empty for anything current.

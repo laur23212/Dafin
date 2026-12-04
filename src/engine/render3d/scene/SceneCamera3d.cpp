@@ -1,6 +1,7 @@
 #include "engine/render3d/scene/SceneCamera3d.h"
 
 #include "core/project/clip/Clip.h"
+#include "core/project/Track.h"
 #include "engine/compositor/layers/TransformLayer.h"
 
 #include <QVector4D>
@@ -179,6 +180,70 @@ SceneCamera3d sceneCameraFromClip(const Clip &clip, TimeUs timelineUs, double re
     camera.targetY = trackValue(clip.anchorY, relative, projectSize.height() * 0.5) * renderScale;
     camera.targetZ = trackValue(clip.anchorZ, relative, 0.0) * renderScale;
     return camera;
+}
+
+SceneCamera3d sceneCameraFromClip(const Clip &clip, TimeUs timelineUs, double renderScale,
+                                  const QSizeF &projectSize, const QList<Track> &tracks)
+{
+    return applyCameraFollow(sceneCameraFromClip(clip, timelineUs, renderScale, projectSize), clip, tracks,
+                             timelineUs, renderScale, projectSize);
+}
+
+QVector3D clipLayoutCentreAt(const Clip &clip, TimeUs timelineUs, const QSizeF &projectSize)
+{
+    const TimeUs relative = std::clamp<TimeUs>(timelineUs - clip.timelineStart, 0, std::max<TimeUs>(0, clip.timelineDuration));
+    const double w = trackValue(clip.transformW, relative, projectSize.width());
+    const double h = trackValue(clip.transformH, relative, projectSize.height());
+    return QVector3D(float(trackValue(clip.transformX, relative, 0.0) + w * 0.5),
+                     float(trackValue(clip.transformY, relative, 0.0) + h * 0.5),
+                     float(trackValue(clip.positionZ, relative, 0.0)));
+}
+
+const Clip *cameraFollowTarget(const Clip &camera, const QList<Track> &tracks)
+{
+    if (camera.cameraFollowId.isEmpty() || camera.cameraFollowId == camera.id)
+        return nullptr;
+    for (const Track &track : tracks) {
+        for (const Clip &clip : track.clips) {
+            if (clip.id == camera.cameraFollowId)
+                return &clip;
+        }
+    }
+    return nullptr;
+}
+
+QVector3D cameraFollowOffset(const Clip &camera, const QList<Track> &tracks, TimeUs timelineUs,
+                             double renderScale, const QSizeF &projectSize, QVector3D *targetNow)
+{
+    const Clip *target = cameraFollowTarget(camera, tracks);
+    if (!target)
+        return {};
+    const QVector3D now = clipLayoutCentreAt(*target, timelineUs, projectSize);
+    const QVector3D start = clipLayoutCentreAt(*target, camera.timelineStart, projectSize);
+    if (targetNow)
+        *targetNow = now * float(renderScale);
+    return (now - start) * float(renderScale);
+}
+
+SceneCamera3d applyCameraFollow(const SceneCamera3d &camera, const Clip &cameraClip, const QList<Track> &tracks,
+                                TimeUs timelineUs, double renderScale, const QSizeF &projectSize)
+{
+    QVector3D targetNow;
+    if (!cameraFollowTarget(cameraClip, tracks))
+        return camera;
+    const QVector3D offset =
+        cameraFollowOffset(cameraClip, tracks, timelineUs, renderScale, projectSize, &targetNow);
+    SceneCamera3d out = camera;
+    out.positionX += offset.x();
+    out.positionY += offset.y();
+    out.positionZ += offset.z();
+    if (cameraClip.cameraFollowAim) {
+        out.aimAtTarget = true;
+        out.targetX = targetNow.x();
+        out.targetY = targetNow.y();
+        out.targetZ = targetNow.z();
+    }
+    return out;
 }
 
 namespace {

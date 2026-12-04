@@ -294,6 +294,7 @@ private slots:
     void importGlbBecomesModel3dAsset();
     void newModelsOccludeByDepth();
     void gltfPackagesImportAsOneGlb();
+    void sceneBuildingTools();
     void pdfClipOptionsAndKeyframes();
     void model3dKeyframesAndOptions();
     void sceneCameraTools();
@@ -4843,6 +4844,166 @@ void McpTest::newModelsOccludeByDepth()
     const QPair<int, int> textLoc = state.mcp()->locateClip(textId);
     QVERIFY(!state.clipAt(textLoc.first, textLoc.second).value(QStringLiteral("depthOcclude")).toBool());
     QVERIFY(state.propertyValueAt(textLoc.first, textLoc.second, QStringLiteral("x"), 0.0, 0.0) != 123.0);
+}
+
+// Dafin: building a 3D scene through MCP — real size, the sun, a 360° sky, scene objects, merging
+// model clips into one and the camera riding along with a clip.
+void McpTest::sceneBuildingTools()
+{
+    QStandardPaths::setTestModeEnabled(true);
+    const auto restore = qScopeGuard([] { QStandardPaths::setTestModeEnabled(false); });
+    AssetLibrary library;
+    AppController state(&library);
+    drift::mcp::McpDispatcher dispatcher(&state);
+    const auto call = [&](const char *tool, const QJsonObject &args) {
+        return dispatcher.applyOne(QString::fromLatin1(tool), args);
+    };
+    const auto dump = [](const QJsonObject &o) { return QJsonDocument(o).toJson(QJsonDocument::Compact); };
+    const QString cube = QStringLiteral(DRIFT_TEST_DATA_DIR "/cube.glb");
+
+    // Real size: a clip placed at the default fit, then set to the file's true size.
+    const QJsonObject a = call("add_model3d", {{QStringLiteral("path"), cube}, {QStringLiteral("at"), 0.0}});
+    QVERIFY2(a.value(QStringLiteral("ok")).toBool(), dump(a).constData());
+    const QString host = a.value(QStringLiteral("id")).toString();
+    const QJsonObject real = call("model3d_real_size", {{QStringLiteral("clip"), host}, {QStringLiteral("pxPerMetre"), 50.0}});
+    QVERIFY2(real.value(QStringLiteral("ok")).toBool(), dump(real).constData());
+    QPair<int, int> loc = state.mcp()->locateClip(host);
+    const QVariantList size = state.clipAt(loc.first, loc.second).value(QStringLiteral("model3d")).toMap()
+                                  .value(QStringLiteral("realSize")).toList();
+    QCOMPARE(size.size(), 3);
+    const double w = state.propertyValueAt(loc.first, loc.second, QStringLiteral("width"), 0.0, 0.0);
+    QVERIFY2(std::abs(w - size.at(0).toDouble() * 50.0) < 0.5, qPrintable(QString::number(w)));
+    QVERIFY(std::abs(real.value(QStringLiteral("w")).toDouble() - w) < 0.5);
+    // With real size for new models on, the next one arrives at it.
+    const QJsonObject b = call("add_model3d", {{QStringLiteral("path"), cube}, {QStringLiteral("at"), 0.0},
+                                               {QStringLiteral("realSize"), true}});
+    QVERIFY2(b.value(QStringLiteral("ok")).toBool(), dump(b).constData());
+    const QString other = b.value(QStringLiteral("id")).toString();
+
+    // The sun: saved only once touched, out-of-range values refused, and one undo step.
+    QVERIFY(!state.project()->toJson().contains(QStringLiteral("sun")));
+    QCOMPARE(call("get_sun", {}).value(QStringLiteral("enabled")).toBool(), false);
+    QVERIFY(!call("set_sun", {{QStringLiteral("elevation"), 400.0}}).value(QStringLiteral("ok")).toBool());
+    QVERIFY(!state.project()->toJson().contains(QStringLiteral("sun")));
+    const QJsonObject sun = call("set_sun", {{QStringLiteral("enabled"), true}, {QStringLiteral("elevation"), 60.0},
+                                             {QStringLiteral("ground"), QStringLiteral("auto")}});
+    QVERIFY2(sun.value(QStringLiteral("ok")).toBool(), dump(sun).constData());
+    QCOMPARE(sun.value(QStringLiteral("elevation")).toDouble(), 60.0);
+    QCOMPARE(sun.value(QStringLiteral("ground")).toString(), QStringLiteral("auto"));
+    QVERIFY(state.project()->toJson().contains(QStringLiteral("sun")));
+    QVERIFY(!call("set_sun", {{QStringLiteral("ground"), QStringLiteral("sideways")}}).value(QStringLiteral("ok")).toBool());
+    QVERIFY(!call("set_sun", {}).value(QStringLiteral("ok")).toBool());
+    QVERIFY(call("undo", {}).value(QStringLiteral("ok")).toBool());
+    QCOMPARE(call("get_sun", {}).value(QStringLiteral("enabled")).toBool(), false);
+    QVERIFY(call("redo", {}).value(QStringLiteral("ok")).toBool());
+    QCOMPARE(call("get_sun", {}).value(QStringLiteral("enabled")).toBool(), true);
+    // Shadow switches ride on set_model3d_options.
+    QVERIFY(call("set_model3d_options", {{QStringLiteral("clip"), other}, {QStringLiteral("castShadow"), false}})
+                .value(QStringLiteral("ok")).toBool());
+    loc = state.mcp()->locateClip(other);
+    QCOMPARE(state.clipAt(loc.first, loc.second).value(QStringLiteral("castShadow")).toBool(), false);
+    QCOMPARE(state.clipAt(loc.first, loc.second).value(QStringLiteral("receiveShadow")).toBool(), true);
+
+    // Scene objects: added at real size, moved, hidden, listed, removed; each one undo step.
+    const QJsonObject added = call("add_model3d_object", {{QStringLiteral("clip"), host}, {QStringLiteral("path"), cube},
+                                                          {QStringLiteral("x"), 300.0}, {QStringLiteral("name"), QStringLiteral("Box")}});
+    QVERIFY2(added.value(QStringLiteral("ok")).toBool(), dump(added).constData());
+    QCOMPARE(added.value(QStringLiteral("index")).toInt(), 0);
+    QVERIFY(!call("add_model3d_object", {{QStringLiteral("clip"), host}, {QStringLiteral("path"), QStringLiteral("/no/such.glb")}})
+                 .value(QStringLiteral("ok")).toBool());
+    const QJsonObject moved = call("set_model3d_object", {{QStringLiteral("clip"), host}, {QStringLiteral("object"), 0},
+                                                          {QStringLiteral("z"), 250.0}, {QStringLiteral("rotationY"), 45.0},
+                                                          {QStringLiteral("hidden"), true}});
+    QVERIFY2(moved.value(QStringLiteral("ok")).toBool(), dump(moved).constData());
+    QJsonArray objects = call("list_model3d_objects", {{QStringLiteral("clip"), host}}).value(QStringLiteral("objects")).toArray();
+    QCOMPARE(objects.size(), 1);
+    QJsonObject box = objects.at(0).toObject();
+    QCOMPARE(box.value(QStringLiteral("name")).toString(), QStringLiteral("Box"));
+    QCOMPARE(box.value(QStringLiteral("x")).toDouble(), 300.0);
+    QCOMPARE(box.value(QStringLiteral("z")).toDouble(), 250.0);
+    QCOMPARE(box.value(QStringLiteral("rotationY")).toDouble(), 45.0);
+    QVERIFY(box.value(QStringLiteral("hidden")).toBool());
+    QVERIFY(call("undo", {}).value(QStringLiteral("ok")).toBool());
+    box = call("list_model3d_objects", {{QStringLiteral("clip"), host}}).value(QStringLiteral("objects")).toArray().at(0).toObject();
+    QCOMPARE(box.value(QStringLiteral("z")).toDouble(), 0.0);
+    QVERIFY(!box.value(QStringLiteral("hidden")).toBool());
+    // Saved with the project and read back.
+    {
+        const drift::Project loaded = drift::Project::fromJson(state.project()->toJson());
+        bool found = false;
+        for (const drift::Track &track : loaded.tracks()) {
+            for (const drift::Clip &clip : track.clips) {
+                if (clip.id == host) {
+                    QCOMPARE(clip.model3d.objects.size(), 1);
+                    QCOMPARE(clip.model3d.objects.first().x, 300.0);
+                    found = true;
+                }
+            }
+        }
+        QVERIFY(found);
+    }
+
+    // Merging the other model clip in: it becomes a second object and its clip is gone.
+    const QJsonObject merged = call("merge_model3d_clips", {{QStringLiteral("clip"), host},
+                                                            {QStringLiteral("clips"), QJsonArray{other}}});
+    QVERIFY2(merged.value(QStringLiteral("ok")).toBool(), dump(merged).constData());
+    QCOMPARE(merged.value(QStringLiteral("merged")).toInt(), 1);
+    QCOMPARE(state.mcp()->locateClip(other).first, -1);
+    objects = call("list_model3d_objects", {{QStringLiteral("clip"), host}}).value(QStringLiteral("objects")).toArray();
+    QCOMPARE(objects.size(), 2);
+    QVERIFY(call("undo", {}).value(QStringLiteral("ok")).toBool());
+    QVERIFY(state.mcp()->locateClip(other).first >= 0);
+    QCOMPARE(call("list_model3d_objects", {{QStringLiteral("clip"), host}}).value(QStringLiteral("objects")).toArray().size(), 1);
+    QVERIFY(!call("merge_model3d_clips", {{QStringLiteral("clip"), host}, {QStringLiteral("clips"), QJsonArray{host}}})
+                 .value(QStringLiteral("ok")).toBool());
+    QVERIFY(call("remove_model3d_object", {{QStringLiteral("clip"), host}, {QStringLiteral("object"), 0}})
+                .value(QStringLiteral("ok")).toBool());
+    QVERIFY(!call("remove_model3d_object", {{QStringLiteral("clip"), host}, {QStringLiteral("object"), 0}})
+                 .value(QStringLiteral("ok")).toBool());
+
+    // A 360° sky: images and video only.
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString pano = dir.filePath(QStringLiteral("pano.png"));
+    QImage image(64, 32, QImage::Format_RGB32);
+    image.fill(Qt::blue);
+    QVERIFY(image.save(pano));
+    QVERIFY(call("import_media", {{QStringLiteral("paths"), QJsonArray{pano}}}).value(QStringLiteral("ok")).toBool());
+    QString asset;
+    for (const QJsonValue &row : call("list_assets", {}).value(QStringLiteral("assets")).toArray()) {
+        if (row.toObject().value(QStringLiteral("path")).toString().endsWith(QLatin1String("pano.png"))
+            || row.toObject().value(QStringLiteral("name")).toString().startsWith(QLatin1String("pano")))
+            asset = row.toObject().value(QStringLiteral("id")).toString();
+    }
+    QVERIFY(!asset.isEmpty());
+    const QJsonObject placed = call("place_clip", {{QStringLiteral("asset"), asset}, {QStringLiteral("at"), 0.0}});
+    QVERIFY2(placed.value(QStringLiteral("ok")).toBool(), dump(placed).constData());
+    const QString sky = placed.value(QStringLiteral("id")).toString();
+    QVERIFY2(call("set_sky", {{QStringLiteral("clip"), sky}, {QStringLiteral("enabled"), true}}).value(QStringLiteral("ok")).toBool(),
+             "set_sky");
+    loc = state.mcp()->locateClip(sky);
+    QVERIFY(state.clipAt(loc.first, loc.second).value(QStringLiteral("sky")).toBool());
+    QVERIFY(!call("set_sky", {{QStringLiteral("clip"), host}, {QStringLiteral("enabled"), true}}).value(QStringLiteral("ok")).toBool());
+
+    // Camera follow: the camera's eye moves with the clip it follows.
+    const QJsonObject camera = call("add_camera", {});
+    QVERIFY2(camera.value(QStringLiteral("ok")).toBool(), dump(camera).constData());
+    loc = state.mcp()->locateClip(host);
+    const double x0 = state.propertyValueAt(loc.first, loc.second, QStringLiteral("x"), 0.0, 0.0);
+    state.setClipKeyframe(loc.first, loc.second, QStringLiteral("x"), 0.0, x0);
+    state.setClipKeyframe(loc.first, loc.second, QStringLiteral("x"), 2.0, x0 + 400.0);
+    const QJsonArray eyeBefore = call("get_camera_state", {{QStringLiteral("at"), 1.0}}).value(QStringLiteral("eye")).toArray();
+    const QJsonObject follow = call("camera_follow", {{QStringLiteral("target"), host}});
+    QVERIFY2(follow.value(QStringLiteral("ok")).toBool(), dump(follow).constData());
+    const QJsonObject after = call("get_camera_state", {{QStringLiteral("at"), 1.0}});
+    const QJsonArray eyeAfter = after.value(QStringLiteral("eye")).toArray();
+    QVERIFY(after.contains(QStringLiteral("follow")));
+    // Half-way through the move the car has gone 200 px; the camera clip starts at 0.
+    QVERIFY2(std::abs(eyeAfter.at(0).toDouble() - eyeBefore.at(0).toDouble() - 200.0) < 1.0,
+             qPrintable(QStringLiteral("%1 -> %2").arg(eyeBefore.at(0).toDouble()).arg(eyeAfter.at(0).toDouble())));
+    QVERIFY(!call("camera_follow", {{QStringLiteral("target"), QStringLiteral("nope")}}).value(QStringLiteral("ok")).toBool());
+    QVERIFY(call("camera_follow", {{QStringLiteral("target"), QString()}}).value(QStringLiteral("ok")).toBool());
+    QVERIFY(!call("get_camera_state", {{QStringLiteral("at"), 1.0}}).contains(QStringLiteral("follow")));
 }
 
 // Dafin: a .gltf with its sidecars, or Sketchfab's zip of one, lands in Media and on the timeline

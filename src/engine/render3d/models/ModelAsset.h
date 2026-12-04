@@ -138,6 +138,10 @@ struct ModelAsset
 
     QVector3D aabbMin{-0.5f, -0.5f, -0.5f};
     QVector3D aabbMax{0.5f, 0.5f, 0.5f};
+    // Dafin: file units (metres, by glTF's convention) per normalised unit of the baked mesh, so
+    // its true size can be got back: aabb * unitsPerNormalised. The rig keeps its own
+    // (1 / restInvScale); modelUnitsPerNormalised picks the one for the path drawn.
+    float unitsPerNormalised = 1.f;
 
     // Every animation the file declares, in file order, so a clip can pick one by index.
     QList<ModelAnimationInfo> animations;
@@ -163,6 +167,11 @@ inline constexpr int kMaxModelPaletteRows = 2048;
 
 // Rest-pose bounds the clip camera frames: the rig's when there is one, else the baked AABB.
 void modelClipBounds(const ModelAsset &asset, QVector3D *aabbMin, QVector3D *aabbMax);
+// Dafin: file units (metres) per normalised unit, for the rig's normalisation (`rigPath`, when
+// the asset has a rig) or the baked mesh's.
+double modelUnitsPerNormalised(const ModelAsset &asset, bool rigPath);
+// Dafin: the rest-pose bounding box in file units (metres): what "real size" scales from.
+QVector3D modelRealExtent(const ModelAsset &asset);
 
 // Parse a .glb / .gltf from disk. Returns null on any hard failure; *warningOut carries either
 // the fatal reason or a non-fatal note. Always uses cgltf's bounds-checked accessors.

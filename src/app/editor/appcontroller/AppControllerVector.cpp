@@ -491,7 +491,17 @@ QVariantMap AppController::addModel3dClip(const QString &givenPath, int trackInd
     clip.srcOut = duration;
     QVariantMap options = opts;
     options.remove(QStringLiteral("duration"));
+    const bool realSize = options.take(QStringLiteral("realSize")).toBool();
     placeModelClipLayout(clip, m_project.width(), m_project.height());
+    // Dafin: realSize places it at its true size whatever the app setting says.
+    if (realSize && !isSplatSourcePath(clip.model3d.path) && clip.model3d.realExtent.x() > 0.f
+        && clip.model3d.realExtent.y() > 0.f) {
+        const double k = rememberedModelPxPerMetre();
+        const double w = double(clip.model3d.realExtent.x()) * k;
+        const double h = double(clip.model3d.realExtent.y()) * k;
+        setClipLayoutPixels(clip, (m_project.width() - w) / 2.0, (m_project.height() - h) / 2.0, w, h);
+        clip.model3d.pxPerMetre = k;
+    }
     const QStringList unknown = applyModel3dOptions(clip, options, m_project.height());
 
     track.clips.append(clip);

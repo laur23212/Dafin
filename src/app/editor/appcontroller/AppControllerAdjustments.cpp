@@ -1307,9 +1307,20 @@ QVariantMap AppController::cameraStateAt(double seconds, int trackIndex, int cli
     if (!found)
         return QVariantMap{{QStringLiteral("active"), false}};
     const QSizeF project(m_project.width(), m_project.height());
+    // Dafin: x/y/z, rotation and the point of interest are the clip's own keyed values (what the
+    // camera tools key against); `eye` is where the camera really is, its follow included.
     const drift::SceneCamera3d camera = drift::sceneCameraFromClip(*found, timeUs, 1.0, project);
-    const QVector3D eye = drift::sceneCameraEye(camera);
-    return QVariantMap{
+    const drift::SceneCamera3d followed =
+        drift::applyCameraFollow(camera, *found, m_project.tracks(), timeUs, 1.0, project);
+    const QVector3D eye = drift::sceneCameraEye(followed);
+    QVariantMap follow;
+    if (drift::cameraFollowTarget(*found, m_project.tracks())) {
+        const QVector3D offset = drift::cameraFollowOffset(*found, m_project.tracks(), timeUs, 1.0, project);
+        follow = QVariantMap{{QStringLiteral("clip"), found->cameraFollowId},
+                             {QStringLiteral("aim"), found->cameraFollowAim},
+                             {QStringLiteral("offset"), QVariantList{offset.x(), offset.y(), offset.z()}}};
+    }
+    QVariantMap out{
         {QStringLiteral("active"), true},
         {QStringLiteral("track"), trackIndex},
         {QStringLiteral("clip"), clipIndex},
@@ -1330,6 +1341,9 @@ QVariantMap AppController::cameraStateAt(double seconds, int trackIndex, int cli
         {QStringLiteral("fov"), drift::fovFromZoom(camera.zoom, project.height())},
         {QStringLiteral("eye"), QVariantList{eye.x(), eye.y(), eye.z()}},
     };
+    if (!follow.isEmpty())
+        out.insert(QStringLiteral("follow"), follow);
+    return out;
 }
 
 double AppController::cameraZoomFromFocalLength(double millimetres) const

@@ -16,6 +16,7 @@
 #include "engine/compositor/layers/MaskApplier.h"
 #include "engine/render3d/models/ModelClipRenderer.h"
 #include "engine/compositor/layers/TransformLayer.h"
+#include "engine/render3d/scene/SunShadow.h"
 
 #include <QLineF>
 #include <QMatrix4x4>
@@ -611,20 +612,184 @@ bool chainConsumesMasks(const GpuLayer &layer)
     return false;
 }
 
-// World -> homogeneous canvas px for a layer that draws itself in place: the scene camera when one
-// is active, otherwise the layer's own eye, through any affine transform-layer parent.
+// The viewpoint alone (world -> homogeneous canvas px): the scene camera when one is active,
+// otherwise the layer's own eye.
+QMatrix4x4 layerView(const GpuLayer &layer, const QSize &canvas)
+{
+    if (layer.viewActive)
+        return layer.viewProj;
+    return drift::clipEyeView(layer.model3d ? layer.model3d->pose3d.perspective : layer.pose3d.perspective,
+                              QSizeF(canvas));
+}
+
+// What sits between the layer's own world and the shared one: an affine transform-layer parent,
+// then a composite's lift.
+QMatrix4x4 layerWorldPrefix(const GpuLayer &layer, const QSize &canvas)
+{
+    QMatrix4x4 prefix;
+    if (layer.hasParent && layer.parent.isAffine())
+        prefix = drift::worldParentFromAffine(layer.parent,
+                                              layer.layoutCanvas.isEmpty() ? QSizeF(canvas) : layer.layoutCanvas);
+    return prefix * layer.liftWorld;
+}
+
+// World -> homogeneous canvas px for a layer that draws itself in place: the viewpoint, through any
+// affine transform-layer parent and composite lift.
 QMatrix4x4 layerViewProjection(const GpuLayer &layer, const QSize &canvas)
 {
-    const QSizeF canvasF(canvas);
-    QMatrix4x4 view = layer.viewProj;
-    if (!layer.viewActive) {
-        view = drift::clipEyeView(layer.model3d ? layer.model3d->pose3d.perspective : layer.pose3d.perspective,
-                                  canvasF);
+    return layerView(layer, canvas) * layerWorldPrefix(layer, canvas);
+}
+
+// Dafin: a 360° sky (Clip::sky). Each canvas pixel's view ray picks its texel of the
+// equirectangular source by direction alone (see Sky.h).
+constexpr const char *kSkyFragShader = R"(#version 330 core
+in vec2 v_texCoord;
+out vec4 fragColor;
+uniform sampler2D u_source;
+uniform mat4 u_inverseView;
+uniform vec4 u_eye;
+uniform float u_heading; // radians
+void main() {
+    vec2 px = gl_FragCoord.xy;
+    vec4 x = u_inverseView * vec4(px, 0.0, 1.0);
+    vec3 dir;
+    if (abs(u_eye.w) > 1e-9) {
+        dir = normalize((x.xyz * u_eye.w - u_eye.xyz * x.w) * sign(u_eye.w));
+    } else {
+        vec4 far = u_inverseView * vec4(px, 0.5, 1.0);
+        dir = normalize(u_eye.xyz);
+        if (dot(dir, far.xyz / far.w - x.xyz / x.w) < 0.0)
+            dir = -dir;
     }
-    if (layer.hasParent && layer.parent.isAffine())
-        view = view * drift::worldParentFromAffine(layer.parent,
-                                                   layer.layoutCanvas.isEmpty() ? canvasF : layer.layoutCanvas);
-    return view * layer.liftWorld;
+    float longitude = atan(dir.x, dir.z) - u_heading;
+    float latitude = asin(clamp(-dir.y, -1.0, 1.0));
+    float u = fract(0.5 + longitude / 6.28318530718);
+    float v = 0.5 - latitude / 3.14159265359;
+    fragColor = texture(u_source, vec2(u, v));
+}
+)";
+
+// The sky drawn over the whole canvas through the layer's viewpoint. Consumes `source`.
+GlTarget skyLayerTarget(GlRuntime &rt, QOpenGLExtraFunctions *gl, GlTarget source, const GpuLayer &layer,
+                        const QSize &canvasSize)
+{
+    QOpenGLShaderProgram *program =
+        rt.builtinProgram(QStringLiteral("__sky__"), kQuadVertexShader, kSkyFragShader);
+    bool invertible = false;
+    const QMatrix4x4 inverse = layerView(layer, canvasSize).inverted(&invertible);
+    GlTarget out = program && invertible ? rt.acquireTarget(canvasSize.width(), canvasSize.height()) : GlTarget{};
+    if (!out.isValid()) {
+        rt.releaseTarget(std::move(source));
+        return {};
+    }
+    out.premultiplied = source.premultiplied;
+    out.fbo->bind();
+    gl->glViewport(0, 0, out.width, out.height);
+    gl->glDisable(GL_BLEND);
+    program->bind();
+    program->setUniformValue("u_source", 0);
+    program->setUniformValue("u_inverseView", inverse);
+    program->setUniformValue("u_eye", inverse * QVector4D(0.f, 0.f, 1.f, 0.f));
+    program->setUniformValue("u_heading", float(qDegreesToRadians(layer.skyHeading)));
+    gl->glActiveTexture(GL_TEXTURE0);
+    gl->glBindTexture(GL_TEXTURE_2D, source.texture());
+    // Round the seam: the panorama's left and right edges meet behind the viewer.
+    gl->glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT);
+    bindQuad(rt, gl);
+    gl->glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+    gl->glBindTexture(GL_TEXTURE_2D, 0);
+    program->release();
+    out.fbo->release();
+    rt.releaseTarget(std::move(source));
+    return out;
+}
+
+// Dafin: the project sun's shadow map for one composed scene, drawn once before its layers.
+struct SunShadowPass
+{
+    bool active = false;
+    GLuint map = 0;
+    QMatrix4x4 worldToMap; // world (no prefix) -> map texture space
+    drift::gl::ModelShadowInput base;
+    bool ground = false;
+    float groundY = 0.f;
+    int firstCasterItem = -1;
+    QMatrix4x4 groundView;
+
+    // What a layer's model draw reads: the map through that layer's own prefix.
+    drift::gl::ModelShadowInput forLayer(const GpuLayer &layer, const QSize &canvas) const
+    {
+        drift::gl::ModelShadowInput input = base;
+        input.worldToMap = worldToMap * layerWorldPrefix(layer, canvas);
+        return input;
+    }
+};
+
+// Nothing to do (and nothing drawn) unless the sun is on and some model casts.
+SunShadowPass prepareSunShadows(GlRuntime &rt, QOpenGLExtraFunctions *gl, const GpuScene &scene)
+{
+    SunShadowPass pass;
+    if (!scene.sun.active())
+        return pass;
+    QList<drift::gl::ShadowCaster> casters;
+    QList<QVector3D> corners;
+    for (int i = 0; i < scene.items.size(); ++i) {
+        const GpuItem &item = scene.items.at(i);
+        const GpuLayer &layer = item.layer;
+        if (item.isTransition || item.isAdjustment || !layer.valid || !layer.castShadow || !layer.model3d
+            || layer.model3d->splat || !layer.model3d->asset || layer.opacity <= 0.001)
+            continue;
+        const QMatrix4x4 prefix = layerWorldPrefix(layer, scene.canvasSize);
+        casters.append({layer.model3d.get(), prefix});
+        corners.append(drift::model3d::modelRequestCorners(*layer.model3d, prefix));
+        if (pass.firstCasterItem < 0) {
+            pass.firstCasterItem = i;
+            pass.groundView = layerView(layer, scene.canvasSize);
+        }
+    }
+    if (casters.isEmpty())
+        return pass;
+    // The floor goes into the fit too, under the casters, so the map reaches the shadows it throws.
+    float groundY = scene.sun.ground == drift::SceneSun::Ground::Fixed ? scene.sun.groundY
+                                                                      : drift::autoGroundY(corners);
+    const bool ground = scene.sun.ground != drift::SceneSun::Ground::Off;
+    QList<QVector3D> fit = corners;
+    if (ground) {
+        // Where the casters' shadows land on the floor: each corner pushed along the light.
+        const QVector3D toSun = scene.sun.toSun;
+        if (std::abs(toSun.y()) > 1e-4f) {
+            for (const QVector3D &c : corners) {
+                const float t = (c.y() - groundY) / toSun.y();
+                fit.append(c - toSun * t);
+            }
+        }
+    }
+    constexpr int kMapSize = 2048;
+    float texelWorld = 1.f;
+    float depthRange = 1.f;
+    bool ok = false;
+    const QMatrix4x4 lightViewProjection =
+        drift::sunLightViewProjection(scene.sun.toSun, fit, kMapSize, &texelWorld, &depthRange, &ok);
+    if (!ok)
+        return pass;
+    const GLuint map = drift::gl::renderSunShadowMap(rt, gl, casters, lightViewProjection, kMapSize);
+    if (!map)
+        return pass;
+    pass.active = true;
+    pass.map = map;
+    pass.worldToMap = drift::shadowTextureBias() * lightViewProjection;
+    pass.base.map = map;
+    pass.base.toSun = scene.sun.toSun;
+    pass.base.strength = scene.sun.strength;
+    pass.base.texel = 1.f / float(kMapSize);
+    // Two texels of world, in the map's 0..1 depth: enough to keep a lit face off itself.
+    pass.base.bias = std::max(1.5f, 2.f * texelWorld) / std::max(1.f, depthRange);
+    // Softness 0..1 spreads the 5x5 taps from one texel to about 12.
+    pass.base.radius = 1.f + scene.sun.softness * 11.f;
+    pass.base.normalOffset = 1.5f * texelWorld;
+    pass.ground = ground;
+    pass.groundY = groundY;
+    return pass;
 }
 
 void bindTrackInputs(GlRuntime &rt, QOpenGLExtraFunctions *gl, const GpuLayer &layer, int effectIndex,
@@ -634,8 +799,10 @@ void bindAudioInputs(GlRuntime &rt, QOpenGLExtraFunctions *gl, const GpuLayer &l
                      const drift::GpuEffectDefinition &gpu, PipelineAux &aux);
 
 // `modelDepth`: for a model layer that takes part in depth occlusion, its packed depth.
+// `sun` (Dafin): the frame's shadow map, read by a model layer that receives shadows.
 GlTarget buildLayerTarget(GlRuntime &rt, QOpenGLExtraFunctions *gl, const GpuLayer &layer,
-                          const QSize &canvasSize, GlTarget *modelDepth = nullptr)
+                          const QSize &canvasSize, GlTarget *modelDepth = nullptr,
+                          const SunShadowPass *sun = nullptr)
 {
     if (!layer.valid || !layer.hasPixels())
         return {};
@@ -645,9 +812,13 @@ GlTarget buildLayerTarget(GlRuntime &rt, QOpenGLExtraFunctions *gl, const GpuLay
         target = drift::gl::drawSplatClip(rt, gl, *layer.model3d, canvasSize,
                                           layerViewProjection(layer, canvasSize));
     } else if (layer.model3d) {
+        drift::gl::ModelShadowInput shadow;
+        const bool receives = sun && sun->active && layer.receiveShadow;
+        if (receives)
+            shadow = sun->forLayer(layer, canvasSize);
         target = drift::gl::drawModelClip(rt, gl, *layer.model3d, canvasSize,
                                           layerViewProjection(layer, canvasSize),
-                                          layer.depthOcclude ? modelDepth : nullptr);
+                                          layer.depthOcclude ? modelDepth : nullptr, receives ? &shadow : nullptr);
     } else if (layer.nested) {
         target = nestedLayerTarget(rt, gl, *layer.nested);
     } else if (layer.video.isValid()) {
@@ -674,6 +845,13 @@ GlTarget buildLayerTarget(GlRuntime &rt, QOpenGLExtraFunctions *gl, const GpuLay
     }
     if (!target.isValid())
         return {};
+    // Dafin: a sky's picture becomes the panorama around the world, seen through the viewpoint.
+    // Effects then work on what is on screen, as they do on a model layer.
+    if (layer.sky && !layer.model3d && !layer.nested) {
+        target = skyLayerTarget(rt, gl, std::move(target), layer, canvasSize);
+        if (!target.isValid())
+            return {};
+    }
 
     // Effects and the cutout swap work on straight alpha; a layer with neither keeps Skia's
     // premultiplied pixels all the way to the draw.
@@ -1797,6 +1975,8 @@ void composeOnGlThread(GlRuntime &rt, const GpuScene &scene, GlTarget &outCanvas
     // The 3D view's floor goes down first, so the clips stand on it.
     if (scene.editorView)
         drift::gl::drawEditorLines(rt, gl, canvas, scene.editorViewProj, scene.editorLines, true);
+    // Dafin: the sun's shadow map, once for the frame; inactive (and free) without a sun.
+    const SunShadowPass sun = prepareSunShadows(rt, gl, scene);
 
     // Depth canvases of the occluders in this scene, by item index, for the layers above them
     // that sit inside their depth. Released once the scene is composed.
@@ -1908,9 +2088,16 @@ void composeOnGlThread(GlRuntime &rt, const GpuScene &scene, GlTarget &outCanvas
             continue;
         }
 
+        // Dafin: the shadow-only floor goes down just before the first casting model, so it darkens
+        // what is behind the models (a street photo) and nothing drawn over them.
+        if (sun.active && sun.ground && itemIndex == sun.firstCasterItem) {
+            drift::gl::ModelShadowInput ground = sun.base;
+            ground.worldToMap = sun.worldToMap;
+            drift::gl::drawShadowGround(rt, gl, canvas, sun.groundView, sun.groundY, ground);
+        }
         if (!item.isTransition) {
             GlTarget modelDepth;
-            GlTarget layerTarget = buildLayerTarget(rt, gl, item.layer, canvasSize, &modelDepth);
+            GlTarget layerTarget = buildLayerTarget(rt, gl, item.layer, canvasSize, &modelDepth, &sun);
             const auto releaseModelDepth = qScopeGuard([&] {
                 if (modelDepth.isValid())
                     rt.releaseTarget(std::move(modelDepth));

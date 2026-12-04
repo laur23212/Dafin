@@ -337,6 +337,14 @@
       "needs": []
     },
     {
+      "id": "view3d-sun",
+      "target": "panel:view3d#view3d-sun",
+      "context": "View3dPanel",
+      "source": "Sun and shadows",
+      "keywords": "3d sun shadow light direction ground floor catcher azimuth elevation",
+      "needs": []
+    },
+    {
       "id": "view3d-lights",
       "target": "panel:view3d#view3d-lights",
       "context": "View3dPanel",
@@ -516,6 +524,16 @@
       "context": "CameraInspector",
       "source": "Camera rotation",
       "keywords": "3d pitch yaw roll orientation",
+      "needs": [
+        "adj:camera"
+      ]
+    },
+    {
+      "id": "camera-follow",
+      "target": "panel:properties.camera#camera-follow",
+      "context": "CameraInspector",
+      "source": "Camera follow",
+      "keywords": "3d camera follow track ride along chase car person parent",
       "needs": [
         "adj:camera"
       ]
@@ -753,6 +771,14 @@
       ]
     },
     {
+      "id": "transform3d-sky",
+      "target": "panel:transform3d#transform3d-sky",
+      "context": "Transform3dInspector",
+      "source": "360° sky",
+      "keywords": "panorama equirectangular hdri sky background environment 3d camera",
+      "needs": []
+    },
+    {
       "id": "transform3d-readout",
       "target": "panel:transform3d#transform3d-readout",
       "context": "Transform3dInspector",
@@ -806,6 +832,30 @@
       "context": "Transform3dInspector",
       "source": "Turn on depth occlusion for all 3D models",
       "keywords": "3d depth sort cover all models",
+      "needs": []
+    },
+    {
+      "id": "scene3d-real-size",
+      "target": "panel:transform3d#scene3d-real-size",
+      "context": "Scene3dModelSection",
+      "source": "3D model real size",
+      "keywords": "3d model scale metres meters true size units scene",
+      "needs": []
+    },
+    {
+      "id": "scene3d-shadows",
+      "target": "panel:transform3d#scene3d-shadows",
+      "context": "Scene3dModelSection",
+      "source": "Cast and receive shadows",
+      "keywords": "3d sun shadow cast receive model",
+      "needs": []
+    },
+    {
+      "id": "scene3d-objects",
+      "target": "panel:transform3d#scene3d-objects",
+      "context": "Scene3dModelSection",
+      "source": "3D scene objects",
+      "keywords": "3d scene outline objects many models one clip street city cars people merge",
       "needs": []
     },
     {

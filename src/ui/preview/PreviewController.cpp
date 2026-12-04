@@ -852,7 +852,8 @@ void PreviewController::flyCamera(int trackIndex, int clipIndex, double turnRigh
                                   double forward, double right, double up)
 {
     drift::Clip &clip = m_app.m_project.tracks()[trackIndex].clips[clipIndex];
-    const drift::SceneCamera3d camera = drift::sceneCameraFromClip(clip, m_app.m_playheadUs, 1.0, projectSize());
+    const drift::SceneCamera3d camera =
+        drift::sceneCameraFromClip(clip, m_app.m_playheadUs, 1.0, projectSize(), m_app.m_project.tracks());
     // The camera as a fly view: its eye, looking at a target straight ahead at the zoom distance.
     const double lens = std::max(1.0, camera.zoom);
     const QVector3D eye = drift::sceneCameraEye(camera);
@@ -871,7 +872,14 @@ void PreviewController::flyCamera(int trackIndex, int clipIndex, double turnRigh
 bool PreviewController::writeSceneCamera(int trackIndex, int clipIndex, const drift::SceneCamera3d &next,
                                          const QString &undoText)
 {
+    // Dafin: `next` is where the camera should be seen; a following camera keys that less the
+    // distance its clip has moved, and one that aims at its clip keeps aiming at it (only the eye
+    // is written).
+    const QVector3D followOffset = drift::cameraFollowOffset(
+        m_app.m_project.tracks().at(trackIndex).clips.at(clipIndex), m_app.m_project.tracks(),
+        m_app.m_playheadUs, 1.0, projectSize());
     drift::Clip &clip = m_app.m_project.tracks()[trackIndex].clips[clipIndex];
+    const bool followAim = clip.cameraFollowAim && drift::cameraFollowTarget(clip, m_app.m_project.tracks());
     m_app.beginImplicitPreviewDrag(undoText);
     const drift::TimeUs relative = qMax<drift::TimeUs>(0, m_app.m_playheadUs - clip.timelineStart);
     bool wrote = false;
@@ -882,10 +890,12 @@ bool PreviewController::writeSceneCamera(int trackIndex, int clipIndex, const dr
             keys << key;
         }
     };
-    write(clip.transformX, next.positionX, QStringLiteral("x"));
-    write(clip.transformY, next.positionY, QStringLiteral("y"));
-    write(clip.positionZ, next.positionZ, QStringLiteral("z"));
-    if (next.aimAtTarget) {
+    write(clip.transformX, next.positionX - followOffset.x(), QStringLiteral("x"));
+    write(clip.transformY, next.positionY - followOffset.y(), QStringLiteral("y"));
+    write(clip.positionZ, next.positionZ - followOffset.z(), QStringLiteral("z"));
+    if (followAim) {
+        // The followed clip is the point of interest; nothing of the aim is the clip's own.
+    } else if (next.aimAtTarget) {
         write(clip.anchorX, next.targetX, QStringLiteral("anchorX"));
         write(clip.anchorY, next.targetY, QStringLiteral("anchorY"));
         write(clip.anchorZ, next.targetZ, QStringLiteral("anchorZ"));
@@ -916,7 +926,8 @@ bool PreviewController::navigateCamera(const std::function<drift::EditorView3d(c
         || !drift::isCameraClip(m_app.m_project.tracks().at(trackIndex).clips.at(clipIndex)))
         return false;
     const drift::Clip &clip = m_app.m_project.tracks().at(trackIndex).clips.at(clipIndex);
-    const drift::SceneCamera3d camera = drift::sceneCameraFromClip(clip, m_app.m_playheadUs, 1.0, projectSize());
+    const drift::SceneCamera3d camera =
+        drift::sceneCameraFromClip(clip, m_app.m_playheadUs, 1.0, projectSize(), m_app.m_project.tracks());
     drift::EditorView3d moved = step(drift::editorViewOfCamera(camera));
     writeSceneCamera(trackIndex, clipIndex, drift::aimAt(camera, drift::editorViewEye(moved), moved.target),
                      AppController::tr("Move camera"));
@@ -935,7 +946,8 @@ bool PreviewController::alignCameraToView()
         return true;
     const drift::EditorView3d view = currentView();
     const drift::Clip &clip = m_app.m_project.tracks().at(trackIndex).clips.at(clipIndex);
-    const drift::SceneCamera3d camera = drift::sceneCameraFromClip(clip, m_app.m_playheadUs, 1.0, projectSize());
+    const drift::SceneCamera3d camera =
+        drift::sceneCameraFromClip(clip, m_app.m_playheadUs, 1.0, projectSize(), m_app.m_project.tracks());
     m_flyEdited = false;
     m_flyBlocked = false;
     const bool wrote = writeSceneCamera(trackIndex, clipIndex,
@@ -998,7 +1010,8 @@ bool PreviewController::selectionSphere(QVector3D *centre, double *radius) const
     const double w = clipTransformValue(clip.transformW, relative, canvas.width());
     const double h = clipTransformValue(clip.transformH, relative, canvas.height());
     if (clip.adjustmentKind == drift::AdjustmentKind::Camera && clip.type == drift::ClipType::Adjustment) {
-        const drift::SceneCamera3d camera = drift::sceneCameraFromClip(clip, m_app.m_playheadUs, 1.0, canvas);
+        const drift::SceneCamera3d camera =
+            drift::sceneCameraFromClip(clip, m_app.m_playheadUs, 1.0, canvas, m_app.m_project.tracks());
         *centre = drift::sceneCameraEye(camera);
         *radius = camera.zoom * 0.5;
     } else {
@@ -1141,7 +1154,7 @@ drift::SceneCamera3d PreviewController::sceneCamera(bool *active) const
     if (const drift::Clip *clip = drift::cameraClipAt(m_app.m_project.tracks(), m_app.m_playheadUs)) {
         if (active)
             *active = true;
-        return drift::sceneCameraFromClip(*clip, m_app.m_playheadUs, 1.0, projectSize());
+        return drift::sceneCameraFromClip(*clip, m_app.m_playheadUs, 1.0, projectSize(), m_app.m_project.tracks());
     }
     if (active)
         *active = false;

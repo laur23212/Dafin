@@ -1377,6 +1377,15 @@ void GlRuntime::shutdown()
                     modelDepthTexture = 0;
                     modelDepthSize = {};
                 }
+                if (sunShadowFbo) {
+                    gl->glDeleteFramebuffers(1, &sunShadowFbo);
+                    sunShadowFbo = 0;
+                }
+                if (sunShadowTexture) {
+                    gl->glDeleteTextures(1, &sunShadowTexture);
+                    sunShadowTexture = 0;
+                    sunShadowSize = 0;
+                }
                 for (const auto &entry : faceSwapPhotos) {
                     if (entry.second.texture)
                         gl->glDeleteTextures(1, &entry.second.texture);

@@ -639,6 +639,46 @@ decides what happens past its end. Node (rigid) animation and skeletal skinning 
 targets do not (reported in `warning`). `capture` / `frames` render model clips like everything
 else.
 
+### Building a 3D scene
+
+A city backdrop, a street, cars and people: real-size models, many models in one clip, the sun's
+shadows and a 360° sky, all seen through the scene camera.
+
+| Call | Effect |
+|---|---|
+| `model3d_real_size({clip, pxPerMetre?} \| {all:true, pxPerMetre?})` | Sizes a mesh model clip's box to its file's true size (glTF units are metres), `pxPerMetre` px per metre (default the remembered setting, 100), keeping the box's centre and shifting its x/y keys with it. One undo step. `{ok, w, h, depth, clip}`; `{all:true}` does every mesh model clip on the open timeline and returns `{n}` |
+| `add_model3d({…, realSize:true})` | Places the new model at real size instead of half the canvas height |
+| `get_sun()` | Read-only. `{enabled, azimuth, elevation, strength, softness, ground, groundY}` |
+| `set_sun({enabled?, azimuth?, elevation?, strength?, softness?, ground?, groundY?})` | The project's sun; only given keys change, one undo step. `azimuth` 0..360 (0 in front of the scene, on the viewer's side; 90 right; 180 behind), `elevation` 1..90 degrees, `strength` (how dark) and `softness` 0..1. `ground`: `off`, `auto` (a floor under the lowest model) or `fixed` (at world `groundY`, px, +y down). Out-of-range numbers and an unknown `ground` are `bad_args` (a hand-edited project file is clamped on load). Saved only once it differs from the default |
+| `set_model3d_options({clip, castShadow?, receiveShadow?})` | A model's shadow switches (both default on; they act only while the sun is on) |
+| `set_sky({clip, enabled})` | An image or video clip (an equirectangular 2:1 panorama) becomes the sky: it fills the frame behind everything above it on the timeline, turns with the scene camera and never moves with it. The clip's `rotation` turns the sky (degrees to the right). Other clip kinds are `type_mismatch` |
+| `list_model3d_objects({clip})` | Read-only. `{objects:[{index, name, path, x, y, z, rotationX, rotationY, rotationZ, scale, hidden, animation, animations, loop, offset, realSize}]}` |
+| `add_model3d_object({clip, path, name?, x?, y?, z?, rotationX?, rotationY?, rotationZ?, scale?, animation?, loop?, offset?})` | Adds a `.glb`, `.gltf` or glTF `.zip` (packed as for `add_model3d`) to a mesh model clip as a scene object, at its real size at the clip's `pxPerMetre` (100 unless set). One undo step; `{ok, index, object}` |
+| `set_model3d_object({clip, object, …same keys…, hidden?})` | Changes an object by index; only given keys change. One undo step |
+| `remove_model3d_object({clip, object})` | Removes one; `not_found` for a bad index |
+| `merge_model3d_clips({clip, clips:[id, …]})` | Moves other mesh model clips into this one as objects, where they stand at the playhead; the merged clips are removed. One undo step. `{ok, merged, skipped:[{id, reason}], warnings}`. Their keyframes, effects, masks and transitions are not carried, and a box stretched out of the model's proportions comes in at its average scale (both are named in `warnings`) |
+
+**Objects** sit in the host clip's frame: `x`/`y`/`z` are px from the centre of the host's box
+(+x right, +y down, +z away, before the host's rotation), and the object stands on that point
+(the bottom centre of its bounding box). `rotationX`/`rotationY`/`rotationZ` turn it in degrees
+(X, then Y, then Z, in the host's frame) and `scale` multiplies its real size. They move, turn and
+scale with the host clip, its keyframes, its `modelScale` and the camera, and each plays its own
+animation (`animation`, `loop`, `offset`) on the host clip's clock. Object poses are plain values,
+not keyframes. Objects draw in the same pass as the host model, so they occlude each other by
+depth exactly, and with `depthOcclude` the whole clip sorts against other 3D layers. Saved in the
+clip's `model3d.objects`; their files are bundled, relinked and listed with the project's media
+like the clip's own model.
+
+**Shadows**: the sun only darkens; it adds no light, so a model keeps the lighting set on it. Every
+mesh model with `castShadow` is drawn into one shared shadow map fitted around the casters and the
+floor; every model with `receiveShadow` darkens where it is hidden from the sun (faces turned away
+from the sun keep their own shading), with soft edges by `softness`. The floor (`ground`) is a
+shadow catcher: invisible itself, it darkens the picture behind the models (a photo, a sky, a
+video) only where a shadow falls, so a car parks on a street photo. Shadows reach as far as the
+casters' map: a very large scene gets blurrier shadows. Splats neither cast nor receive.
+
+The scene camera (below) can also ride along with a clip: `camera_follow`.
+
 ### 3D viewport
 
 The Edit preview always shows the camera's picture. The 3D viewport panel shows the world from a
@@ -687,6 +727,7 @@ fills the frame; the eye does not move when it changes). The same value is repor
 | `reset_camera({clip?})` | Clears position, rotation, point of interest and zoom and their keys and turns `aimAtTarget` off. One undo step; `not_found` without a camera |
 | `camera_look_at({target, at?, keyframe?, aimAtTarget?, clip?})` | Aims the camera at a clip id (its centre, with `z`; transform-layer parents ignored) or a world point `{x,y,z}` (canvas px from the top-left, +z away), roll 0. Writes `rotationX`/`rotationY` (eye held), or with `aimAtTarget:true` the point of interest; keys at `at` with `keyframe:true` or on properties that already animate |
 | `camera_move({move, start, end, amount?, easing?, target?, clip?})` | Start and end keyframes from the pose at `start`; one undo step |
+| `camera_follow({target, aim?, clip?})` | The camera rides along with clip `target` (any clip that is not audio or a camera; empty to stop): its eye moves by however far that clip's centre (with `z`) has moved since the camera clip began, so the keyed position and moves become offsets from the followed clip. With `aim:true` it also keeps facing that clip's centre (the point of interest then follows it). One undo step; `get_camera_state` keeps reporting the keyed `x`/`y`/`z` and adds `follow:{clip, aim, offset:[x,y,z]}`, with `eye` where the camera really is. Moving the camera in the 3D viewport while it follows writes the keyed values back without the offset |
 
 `camera_move` moves and the default `amount`: `dolly_in`/`dolly_out` 300 px along the view;
 `truck_left`/`truck_right` 200 px; `crane_up`/`crane_down` 200 px; `pan_left`/`pan_right` 20 and

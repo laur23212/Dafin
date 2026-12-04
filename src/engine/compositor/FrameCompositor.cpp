@@ -1484,6 +1484,10 @@ GpuLayer buildGpuLayer(const drift::Project &project, const drift::Clip &clip,
         request.pose = drift::clipPoseAt(clip, clipTimeUs, renderScale, projectHeight);
         request.canvas = QSizeF(canvasWidth, canvasHeight);
         layer.model3d = drift::model3d::makeDrawRequest(request);
+        // Dafin: shadows from the project sun; a splat has no geometry to cast or receive with.
+        const bool mesh = layer.model3d && !layer.model3d->splat;
+        layer.castShadow = mesh && clip.castShadow;
+        layer.receiveShadow = mesh && clip.receiveShadow;
         layer.effects = resolvedClipEffects(clip, clipTimeUs);
         // The model is drawn already in place, through the viewpoint, into a canvas-sized layer:
         // nothing can be clipped at a rect edge, and the layer itself is not moved again.
@@ -1507,12 +1511,21 @@ GpuLayer buildGpuLayer(const drift::Project &project, const drift::Clip &clip,
             decodeBoundForClip(clip, projectWidth, projectHeight, renderScale, canvasWidth, canvasHeight);
         fillGpuLayerPixels(layer, clip, timelineUs, bound.width(), bound.height());
         layer.effects = resolvedClipEffects(clip, clipTimeUs);
+        // Dafin: a 360° sky is drawn around the world through the viewpoint, covering the canvas;
+        // its rotation turns it. Position, size and the 3D pose do not apply.
+        if (clip.sky && (clip.type == drift::ClipType::Video || clip.type == drift::ClipType::Image)) {
+            layer.sky = true;
+            layer.skyHeading = rotation;
+            destRect = QRectF(0, 0, canvasWidth, canvasHeight);
+            rotation = 0.0;
+            layer.screenSpace = true;
+        }
     }
 
     if (!layer.hasPixels())
         return layer;
 
-    if (!editingText)
+    if (!editingText && !layer.sky)
         applyClipBodyAnimation(clip, timelineUs, w, h, &destRect, &opacity, &rotation);
 
     fillGpuLayerMasks(layer, clip, laneMasks, timelineUs, canvasWidth, canvasHeight, projectFps);
@@ -1522,7 +1535,7 @@ GpuLayer buildGpuLayer(const drift::Project &project, const drift::Clip &clip,
     // aside before they draw, which a depth test cannot see through. Enforced here as well as in
     // the setter, so an imported or hand-edited project cannot ask for something undrawable.
     layer.depthOcclude = clip.depthOcclude && clip.layer3d
-                         && clip.blendMode == drift::BlendMode::Normal;
+                         && clip.blendMode == drift::BlendMode::Normal && !layer.sky;
     if (clip.type != drift::ClipType::Model3d) {
         layer.pose3d = drift::clipPoseAt(clip, clipTimeUs, renderScale, projectHeight);
     }
@@ -1682,6 +1695,8 @@ GpuScene buildGpuScene(const drift::Project &project, drift::TimeUs timelineUs, 
 {
     GpuScene scene;
     scene.canvasSize = QSize(width, height);
+    // Dafin: the project sun, in this render's px. Inactive (and then free) unless it is on.
+    scene.sun = drift::sunShadowFrame(project.sun(), renderScale);
     scene.previewStream = options.stream;
     scene.cacheVideoSources = options.cacheVideoSources;
     scene.scopeReadbackWidth = options.scopeReadbackWidth;
@@ -1733,7 +1748,7 @@ GpuScene buildGpuScene(const drift::Project &project, drift::TimeUs timelineUs, 
     bool sceneCameraActive = false;
     if (const drift::Clip *cameraClip = drift::cameraClipAt(project.tracks(), timelineUs)) {
         sceneCamera = drift::sceneCameraFromClip(*cameraClip, timelineUs, renderScale,
-                                                 QSizeF(projectWidth, projectHeight));
+                                                 QSizeF(projectWidth, projectHeight), project.tracks());
         sceneCameraActive = true;
     }
     QMatrix4x4 sceneView = drift::cameraViewProjection(sceneCamera, QSizeF(width, height));
@@ -1749,7 +1764,7 @@ GpuScene buildGpuScene(const drift::Project &project, drift::TimeUs timelineUs, 
         const drift::EditorFrame frame = drift::editorFrame(projectCanvas, QSizeF(target));
         drift::SceneCamera3d projectCamera = drift::defaultSceneCamera(projectCanvas);
         if (const drift::Clip *cameraClip = drift::cameraClipAt(project.tracks(), timelineUs))
-            projectCamera = drift::sceneCameraFromClip(*cameraClip, timelineUs, 1.0, projectCanvas);
+            projectCamera = drift::sceneCameraFromClip(*cameraClip, timelineUs, 1.0, projectCanvas, project.tracks());
         QMatrix4x4 toTarget;
         toTarget.scale(float(target.width() / frame.size.width()), float(target.height() / frame.size.height()),
                        1.f);

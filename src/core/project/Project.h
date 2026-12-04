@@ -1,5 +1,6 @@
 #pragma once
 
+#include "core/project/SceneSun.h"
 #include "core/project/BinFolder.h"
 #include "core/project/media/MediaAsset.h"
 #include "core/project/ProtectedRange.h"
@@ -325,6 +326,9 @@ public:
 
     const Background &background() const { return m_background; }
     void setBackground(const Background &background) { m_background = background; }
+    // Dafin: the sun the 3D models cast shadows from (SceneSun.h). Off by default.
+    const SceneSun &sun() const { return m_sun; }
+    void setSun(const SceneSun &sun) { m_sun = sun; }
 
     void resetToDefaultTimeline();
     TimeUs durationUs() const;
@@ -409,6 +413,7 @@ private:
     TimeUs m_workAreaInUs = -1;
     TimeUs m_workAreaOutUs = -1;
     Background m_background;
+    SceneSun m_sun;
     QList<QString> m_assetOrder;
     QHash<QString, MediaAsset> m_assetsById;
     QList<QString> m_binFolderOrder;

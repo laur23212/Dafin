@@ -506,6 +506,7 @@ qt_add_executable(tst_mcp
     ../src/app/editor/appcontroller/AppControllerTimeline.cpp
     ../src/app/editor/appcontroller/AppControllerSubtitleMulticam.cpp
     ../src/app/editor/appcontroller/AppControllerAdjustments.cpp
+    ../src/app/editor/appcontroller/AppControllerScene3d.cpp
     ../src/app/editor/appcontroller/AppControllerClipProps.cpp
     ../src/app/editor/appcontroller/AppControllerComposite.cpp
     ../src/app/editor/appcontroller/AppControllerVector.cpp
@@ -829,6 +830,14 @@ qt_add_executable(tst_transform3d tst_transform3d.cpp)
 target_include_directories(tst_transform3d PRIVATE ../src)
 target_link_libraries(tst_transform3d PRIVATE Qt6::Test Qt6::Gui driftengine driftcore)
 add_test(NAME Transform3d COMMAND tst_transform3d)
+
+# Dafin: building a 3D scene (sun shadows, 360° sky, camera follow, real size, scene objects). The
+# picture tests need OpenGL (Xvfb + Mesa in CI) and skip without it.
+qt_add_executable(tst_scene3d tst_scene3d.cpp)
+target_include_directories(tst_scene3d PRIVATE ../src)
+target_link_libraries(tst_scene3d PRIVATE Qt6::Test Qt6::Gui Qt6::OpenGL driftengine driftcore)
+target_compile_definitions(tst_scene3d PRIVATE DRIFT_TEST_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/data")
+add_test(NAME Scene3d COMMAND tst_scene3d)
 
 # Dafin: .gltf / glTF zip packed into one .glb at import, read back through the model loader
 # (compiled in here with cgltf, so the test needs no GPU, FFmpeg or the rest of driftengine).

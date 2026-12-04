@@ -251,6 +251,11 @@ public:
     // model draws run one at a time on the GL thread. Destroyed in shutdown().
     GLuint modelDepthTexture = 0;
     QSize modelDepthSize;
+    // Dafin: the project sun's shadow map (SunShadow.h): a depth texture and the depth-only
+    // framebuffer it is drawn through, one per runtime, sized on first use. Destroyed in shutdown().
+    GLuint sunShadowTexture = 0;
+    GLuint sunShadowFbo = 0;
+    int sunShadowSize = 0;
 
     // A QOpenGLContext has thread affinity and can only be made current on the
     // thread it lives on, but GL work arrives from several threads (the

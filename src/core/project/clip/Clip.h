@@ -253,6 +253,23 @@ struct Clip
     // Camera clips only (see engine/render3d/scene/SceneCamera3d.h): the camera turns to face its
     // point of interest, which is stored in anchorX/Y/Z. The rotation tracks then offset that aim.
     bool aimAtTarget = false;
+    // Dafin, camera clips only: ride along with another clip of the same timeline. The camera's
+    // own position tracks still pose it, and on top of them the eye moves by however far the
+    // followed clip's centre has moved since the camera clip began (SceneCamera3d.h,
+    // applyCameraFollow). With cameraFollowAim the camera also faces that centre, in place of the
+    // point of interest in anchorX/Y/Z. Empty: no follow. A missing clip reads as no follow.
+    QString cameraFollowId;
+    bool cameraFollowAim = false;
+    // Dafin, 3D model clips: whether the model casts a shadow from the project's sun and whether
+    // shadows fall on it (SceneSun). Both on by default; saved only when off. Without a sun
+    // they do nothing.
+    bool castShadow = true;
+    bool receiveShadow = true;
+    // Dafin, image and video clips: the picture is a 360° equirectangular sky drawn around the
+    // whole world, seen through the scene camera (or the 3D view), instead of a flat card. Its
+    // rotation track turns it about the vertical axis. Position, size and the 3D pose play no
+    // part. Saved only when on.
+    bool sky = false;
     // Discrete pixel-orientation correction (0/90/180/270), applied losslessly at decode time —
     // distinct from `rotation` above, which is a free decorative spin effect. Relative, not
     // absolute: added on top of whatever display-matrix rotation the file actually being decoded

@@ -246,6 +246,9 @@ QList<MediaEntry> collectMedia(const Project &project, bool embedSource)
                 append(patch, MediaRole::Matte, true);
             append(clip.faceTrackPath, MediaRole::FaceTrack, true);
             append(clip.depthPath, MediaRole::Depth, true);
+            // Dafin: the models inside a 3D scene clip travel like the clip's own model.
+            for (const Model3dObject &object : clip.model3d.objects)
+                append(object.path, MediaRole::Source, embedSource || isUnder(object.path, projectMediaDir));
             for (const VectorSlotValue &slot : clip.vector.slotValues) {
                 if (slot.type == VectorSlotValue::Type::Image)
                     append(slot.image, MediaRole::Source, embedSource);

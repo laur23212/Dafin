@@ -1383,6 +1383,50 @@ public:
     Q_INVOKABLE QString setModel3dOptions(int trackIndex, int clipIndex, const QVariantMap &opts);
     Q_INVOKABLE QVariantMap inspectModel3d(const QString &path) const;
     Q_INVOKABLE QVariantMap inspectModel3dClip(int trackIndex, int clipIndex) const;
+
+    // Dafin: building a 3D scene (AppControllerScene3d.cpp).
+    // Real size: a mesh model clip's box set to its file's true size, one metre = pxPerMetre px
+    // (<= 0: the remembered setting, 100 by default), keeping the box's centre. One undo step;
+    // {ok, w, h, depth} or {ok:false, error}.
+    Q_INVOKABLE QVariantMap setModelRealSize(int trackIndex, int clipIndex, double pxPerMetre = 0.0);
+    // The same for every mesh model clip of the open timeline; how many changed.
+    Q_INVOKABLE int setAllModelsRealSize(double pxPerMetre = 0.0);
+    // Remembered app settings: px per metre for Real size, and whether new models are placed at
+    // real size (otherwise fitted to half the frame height, as before).
+    Q_INVOKABLE double modelPxPerMetre() const;
+    Q_INVOKABLE void setModelPxPerMetre(double pxPerMetre);
+    Q_INVOKABLE bool newModelsAtRealSize() const;
+    Q_INVOKABLE void setNewModelsAtRealSize(bool enabled);
+    // Camera follow: the camera clip rides along with the clip `targetId` (empty to stop), and
+    // with `aim` keeps facing it. False when either clip is not what it should be.
+    Q_INVOKABLE bool setCameraFollow(int trackIndex, int clipIndex, const QString &targetId, bool aim);
+    // Clips a camera can follow on the open timeline: [{id, name, kind}], 3D layers first.
+    Q_INVOKABLE QVariantList cameraFollowCandidates() const;
+    // A model clip's shadow switches (cast, receive). One undo step.
+    Q_INVOKABLE bool setClipShadows(int trackIndex, int clipIndex, bool cast, bool receive);
+    // The project sun: {enabled, azimuth, elevation, strength, softness, ground ("off" | "auto" |
+    // "fixed"), groundY}. setSun takes any subset of those keys; one undo step. False when nothing
+    // valid was given.
+    Q_INVOKABLE QVariantMap sunState() const;
+    Q_INVOKABLE bool setSun(const QVariantMap &patch);
+    // An image or video clip as a 360° sky (Clip::sky). One undo step; false for other clips.
+    Q_INVOKABLE bool setClipSky(int trackIndex, int clipIndex, bool enabled);
+    // 3D scene objects of a mesh model clip (Model3dObject). add takes a .glb, .gltf or glTF zip
+    // and opts {name, x, y, z, rotationX, rotationY, rotationZ, scale, animation, loop, offset};
+    // set takes the same keys plus hidden. Each is one undo step and returns {ok, index, object}
+    // or {ok:false, error}.
+    Q_INVOKABLE QVariantList model3dObjects(int trackIndex, int clipIndex) const;
+    Q_INVOKABLE QVariantMap addModel3dObject(int trackIndex, int clipIndex, const QString &path,
+                                             const QVariantMap &opts = {});
+    Q_INVOKABLE QVariantMap setModel3dObject(int trackIndex, int clipIndex, int objectIndex, const QVariantMap &patch);
+    Q_INVOKABLE bool removeModel3dObject(int trackIndex, int clipIndex, int objectIndex);
+    // Moves other mesh model clips into this one as objects, where they stand at the playhead (their
+    // keyframes, effects and masks are not carried). The merged clips are removed. One undo step;
+    // {ok, merged, skipped:[{id, reason}], warnings} or {ok:false, error}.
+    Q_INVOKABLE QVariantMap mergeModelClipsIntoScene(int trackIndex, int clipIndex, const QStringList &clipIds);
+    // Mesh model clips selected on the timeline other than the one given, by id: what the
+    // inspector's "Merge selected models" acts on.
+    Q_INVOKABLE QStringList selectedModelClipIds(int trackIndex, int clipIndex) const;
     Q_INVOKABLE QVariantMap inspectPdf(const QString &path) const;
     Q_INVOKABLE QVariantMap inspectPdfClip(int trackIndex, int clipIndex) const;
     Q_INVOKABLE void setClipFade(int trackIndex, int clipIndex, double fadeInSeconds, double fadeOutSeconds);
@@ -2052,6 +2096,8 @@ signals:
     void subtitleEditingChanged();
     void selectedSubtitleCueChanged();
     void undoStackChanged();
+    // Dafin: setSun changed the project sun (undo and redo show through tracksChanged).
+    void sunChanged();
     void clipClipboardChanged();
     void undoHistoryChanged();
     void exportInProgressChanged();

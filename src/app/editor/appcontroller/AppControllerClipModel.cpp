@@ -951,6 +951,12 @@ QVariantMap AppController::clipToMap(const drift::Clip &clip, const drift::Clip 
         {QStringLiteral("layer3d"), clip.layer3d},
         {QStringLiteral("depthOcclude"), clip.depthOcclude},
         {QStringLiteral("aimAtTarget"), clip.aimAtTarget},
+        // Dafin: camera follow, model shadows, 360° sky.
+        {QStringLiteral("cameraFollow"), clip.cameraFollowId},
+        {QStringLiteral("cameraFollowAim"), clip.cameraFollowAim},
+        {QStringLiteral("castShadow"), clip.castShadow},
+        {QStringLiteral("receiveShadow"), clip.receiveShadow},
+        {QStringLiteral("sky"), clip.sky},
         {QStringLiteral("flipV"), clip.flipV},
         // Discrete lossless orientation fix, distinct from the free "rotation" keyframe track
         // below. "orientation" is the absolute result (what the inspector shows), the correction

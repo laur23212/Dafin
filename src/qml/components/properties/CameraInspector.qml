@@ -166,6 +166,58 @@ Item {
                 unit: "°"
             }
 
+            // Dafin: the camera rides along with another clip (a car, a walker): its keyed position
+            // becomes an offset from where that clip was when the camera clip starts.
+            Column {
+                width: parent.width
+                spacing: 4
+                readonly property var candidates: {
+                    void root.clipDataRevision
+                    void EditorState.tracksRevision
+                    return EditorState.cameraFollowCandidates()
+                }
+                readonly property string following: root.hasSelection ? (root.clipData.cameraFollow || "") : ""
+                Text {
+                    text: qsTr("Follow")
+                    color: Theme.c.cameraInspector.foregroundMuted
+                    font.family: Theme.fontFamily
+                    font.pixelSize: Theme.fontSizeXs
+                    SearchAnchor {
+                        searchId: "camera-follow"
+                        title: qsTr("Camera follow")
+                        keywords: "3d camera follow track ride along chase car person parent"
+                    }
+                }
+                ThemedComboBox {
+                    id: followCombo
+                    width: parent.width
+                    model: [qsTr("Nothing")].concat(parent.candidates.map(c => c.name))
+                    currentIndex: {
+                        const i = parent.candidates.findIndex(c => c.id === parent.following)
+                        return i < 0 ? 0 : i + 1
+                    }
+                    tooltip: qsTr("Move the camera along with this clip. Keyed positions stay as offsets from it.")
+                    onActivated: {
+                        const id = currentIndex === 0 ? "" : parent.candidates[currentIndex - 1].id
+                        EditorState.setCameraFollow(EditorState.selectedTrack, EditorState.selectedClip, id,
+                                                    !!root.clipData.cameraFollowAim)
+                    }
+                }
+                ThemedSwitch {
+                    visible: parent.following.length > 0
+                    text: qsTr("Keep it in view")
+                    tooltip: qsTr("Turn the camera to face the clip it follows (instead of the point of interest).")
+                    Binding on checked {
+                        value: {
+                            void root.clipDataRevision
+                            return root.hasSelection && !!root.clipData.cameraFollowAim
+                        }
+                    }
+                    onToggled: EditorState.setCameraFollow(EditorState.selectedTrack, EditorState.selectedClip,
+                                                           root.clipData.cameraFollow || "", checked)
+                }
+            }
+
             ThemedSwitch {
                 text: qsTr("Aim at target")
                 tooltip: qsTr("Keep the camera facing its point of interest. Rotation then turns the camera relative to that aim.")

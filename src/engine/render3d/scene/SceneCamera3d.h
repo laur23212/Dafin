@@ -98,6 +98,34 @@ struct Clip;
 SceneCamera3d sceneCameraFromClip(const Clip &clip, TimeUs timelineUs, double renderScale,
                                   const QSizeF &projectSize);
 
+struct Track;
+
+// Dafin: the same, with the camera's follow (Clip::cameraFollowId) applied against `tracks`, the
+// timeline the camera clip is on. Every caller that shows or exports the picture goes through
+// this one, so the preview, the overlay and the export agree.
+SceneCamera3d sceneCameraFromClip(const Clip &clip, TimeUs timelineUs, double renderScale,
+                                  const QSizeF &projectSize, const QList<Track> &tracks);
+
+// Dafin: a clip's layout centre in project px at `timelineUs` (clamped into the clip): the rect's
+// centre and its depth (positionZ). What a camera follows and camera_look_at aims at.
+QVector3D clipLayoutCentreAt(const Clip &clip, TimeUs timelineUs, const QSizeF &projectSize);
+
+// Dafin: the clip a camera follows, found by id among `tracks`; null when it follows none, or the
+// clip is gone.
+const Clip *cameraFollowTarget(const Clip &camera, const QList<Track> &tracks);
+
+// Dafin: how far, in render-scale px, the followed clip's centre has moved between the camera
+// clip's start and `timelineUs`; zero without a follow. *targetNow (when given) gets the centre
+// now, render-scale px. This is what is added to the keyed eye, and what is taken off again when
+// a pose is written back as keys (Align camera to view, Lock camera to view).
+QVector3D cameraFollowOffset(const Clip &camera, const QList<Track> &tracks, TimeUs timelineUs,
+                             double renderScale, const QSizeF &projectSize, QVector3D *targetNow = nullptr);
+
+// Dafin: `camera` (resolved from `cameraClip` alone) moved along with its followed clip, and
+// facing it when the clip asks to aim. Unchanged without a follow.
+SceneCamera3d applyCameraFollow(const SceneCamera3d &camera, const Clip &cameraClip, const QList<Track> &tracks,
+                                TimeUs timelineUs, double renderScale, const QSizeF &projectSize);
+
 // World → homogeneous canvas pixels, top-left origin: divide
 // x, y by w to get the pixel. This is the projection half of clipQuadToCanvas lifted out so one
 // eye can serve every clip, with the camera's inverse transform in front of it.

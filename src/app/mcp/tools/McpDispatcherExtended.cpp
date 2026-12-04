@@ -676,7 +676,9 @@ QJsonObject McpDispatcher::opGetCameraState(const QJsonObject &args)
     const drift::SceneCamera3d camera = cameraFromState(state);
     const int track = state.value(QStringLiteral("track")).toInt();
     const int index = state.value(QStringLiteral("clip")).toInt();
-    return ok({{QStringLiteral("active"), true},
+    // Dafin: x/y/z stay the keyed pose; a camera that follows a clip is really at `eye`, and says
+    // what it follows.
+    QJsonObject out = ok({{QStringLiteral("active"), true},
                {QStringLiteral("at"), at},
                {QStringLiteral("clip"), m_controller->mcp()->clipId(track, index)},
                {QStringLiteral("track"), track},
@@ -691,7 +693,12 @@ QJsonObject McpDispatcher::opGetCameraState(const QJsonObject &args)
                {QStringLiteral("zoom"), camera.zoom},
                {QStringLiteral("focalLength"), state.value(QStringLiteral("focalLength")).toDouble()},
                {QStringLiteral("fov"), state.value(QStringLiteral("fov")).toDouble()},
-               {QStringLiteral("eye"), eyeArray(camera)}});
+               {QStringLiteral("eye"), state.contains(QStringLiteral("eye"))
+                                           ? QJsonArray::fromVariantList(state.value(QStringLiteral("eye")).toList())
+                                           : eyeArray(camera)}});
+    if (state.contains(QStringLiteral("follow")))
+        out.insert(QStringLiteral("follow"), QJsonObject::fromVariantMap(state.value(QStringLiteral("follow")).toMap()));
+    return out;
 }
 
 QJsonObject McpDispatcher::opResetCamera(const QJsonObject &args)
@@ -1974,7 +1981,7 @@ QJsonObject McpDispatcher::applyOneExtended(const QString &tool, const QJsonObje
                               : m_controller->playheadSeconds();
         QVariantMap opts;
         for (const char *key : {"duration", "animation", "loop", "offset", "name", "scale", "depth", "rotX",
-                                "rotY", "rotZ", "ambient", "modelScale", "modelScaleZ"}) {
+                                "rotY", "rotZ", "ambient", "modelScale", "modelScaleZ", "realSize"}) {
             if (args.contains(QLatin1String(key)))
                 opts.insert(QString::fromUtf8(key), args.value(QLatin1String(key)).toVariant());
         }
@@ -2035,10 +2042,121 @@ QJsonObject McpDispatcher::applyOneExtended(const QString &tool, const QJsonObje
                 opts.insert(QString::fromUtf8(key), args.value(QLatin1String(key)).toVariant());
         }
         insertModel3dLights(args, &opts);
-        const QString error = m_controller->setModel3dOptions(ref.track, ref.clip, opts);
-        if (!error.isEmpty())
-            return err("bad_args", error);
+        const bool shadows = args.contains(QStringLiteral("castShadow")) || args.contains(QStringLiteral("receiveShadow"));
+        if (!opts.isEmpty()) {
+            const QString error = m_controller->setModel3dOptions(ref.track, ref.clip, opts);
+            if (!error.isEmpty())
+                return err("bad_args", error);
+        } else if (!shadows) {
+            return err("bad_args", QStringLiteral("nothing to set"));
+        }
+        // Dafin: the clip's part in the project sun's shadows.
+        if (shadows) {
+            const QVariantMap clip = m_controller->clipAt(ref.track, ref.clip);
+            const bool cast = args.contains(QStringLiteral("castShadow")) ? jsonBool(args.value(QStringLiteral("castShadow")))
+                                                                          : clip.value(QStringLiteral("castShadow"), true).toBool();
+            const bool receive = args.contains(QStringLiteral("receiveShadow"))
+                                     ? jsonBool(args.value(QStringLiteral("receiveShadow")))
+                                     : clip.value(QStringLiteral("receiveShadow"), true).toBool();
+            if (!m_controller->setClipShadows(ref.track, ref.clip, cast, receive))
+                return err("type_mismatch", QStringLiteral("shadows apply to 3D model clips"));
+        }
         return ok(clipFeedback(ref));
+    }
+
+    // --- Dafin: building a 3D scene ---
+    if (tool == QLatin1String("model3d_real_size")) {
+        const double k = args.contains(QStringLiteral("pxPerMetre")) ? jsonNumber(args.value(QStringLiteral("pxPerMetre")), 0.0) : 0.0;
+        if (jsonBool(args.value(QStringLiteral("all")))) {
+            const int n = m_controller->setAllModelsRealSize(k);
+            return ok({{QStringLiteral("n"), n}});
+        }
+        const ClipRef ref = resolveClip(args);
+        if (!ref.valid())
+            return clipRefError(args);
+        const QVariantMap reply = m_controller->setModelRealSize(ref.track, ref.clip, k);
+        if (!reply.value(QStringLiteral("ok")).toBool())
+            return err("bad_args", reply.value(QStringLiteral("error")).toString());
+        QJsonObject out = QJsonObject::fromVariantMap(reply);
+        out.insert(QStringLiteral("clip"), ref.id);
+        return out;
+    }
+    if (tool == QLatin1String("get_sun"))
+        return ok(QJsonObject::fromVariantMap(m_controller->sunState()));
+    if (tool == QLatin1String("set_sun")) {
+        QVariantMap patch;
+        for (const char *key : {"enabled", "azimuth", "elevation", "strength", "softness", "ground", "groundY"}) {
+            if (args.contains(QLatin1String(key)))
+                patch.insert(QString::fromUtf8(key), args.value(QLatin1String(key)).toVariant());
+        }
+        if (patch.isEmpty())
+            return err("bad_args", QStringLiteral("give at least one of enabled, azimuth, elevation, strength, softness, ground, groundY"));
+        if (!m_controller->setSun(patch))
+            return err("bad_args", QStringLiteral("ground is off, auto or fixed"));
+        return ok(QJsonObject::fromVariantMap(m_controller->sunState()));
+    }
+    if (tool == QLatin1String("set_sky")) {
+        const ClipRef ref = resolveClip(args);
+        if (!ref.valid())
+            return clipRefError(args);
+        if (!m_controller->setClipSky(ref.track, ref.clip, jsonBool(args.value(QStringLiteral("enabled")))))
+            return err("type_mismatch", QStringLiteral("a sky is an image or video clip"));
+        return ok(clipFeedback(ref));
+    }
+    if (tool == QLatin1String("list_model3d_objects")) {
+        const ClipRef ref = resolveClip(args);
+        if (!ref.valid())
+            return clipRefError(args);
+        return ok({{QStringLiteral("clip"), ref.id},
+                   {QStringLiteral("objects"), QJsonArray::fromVariantList(m_controller->model3dObjects(ref.track, ref.clip))}});
+    }
+    if (tool == QLatin1String("add_model3d_object") || tool == QLatin1String("set_model3d_object")) {
+        const ClipRef ref = resolveClip(args);
+        if (!ref.valid())
+            return clipRefError(args);
+        QVariantMap opts;
+        for (const char *key : {"name", "x", "y", "z", "rotationX", "rotationY", "rotationZ", "scale", "hidden",
+                                "animation", "loop", "offset"}) {
+            if (args.contains(QLatin1String(key)))
+                opts.insert(QString::fromUtf8(key), args.value(QLatin1String(key)).toVariant());
+        }
+        const bool adding = tool == QLatin1String("add_model3d_object");
+        if (adding && opts.contains(QStringLiteral("hidden")))
+            opts.remove(QStringLiteral("hidden"));
+        const QVariantMap reply =
+            adding ? m_controller->addModel3dObject(ref.track, ref.clip, argString(args, QStringLiteral("path")), opts)
+                   : m_controller->setModel3dObject(ref.track, ref.clip, jsonInt(args.value(QStringLiteral("object"))), opts);
+        if (!reply.value(QStringLiteral("ok")).toBool())
+            return err("bad_args", reply.value(QStringLiteral("error")).toString());
+        QJsonObject out = QJsonObject::fromVariantMap(reply);
+        out.insert(QStringLiteral("clip"), ref.id);
+        return out;
+    }
+    if (tool == QLatin1String("remove_model3d_object")) {
+        const ClipRef ref = resolveClip(args);
+        if (!ref.valid())
+            return clipRefError(args);
+        if (!m_controller->removeModel3dObject(ref.track, ref.clip, jsonInt(args.value(QStringLiteral("object")))))
+            return err("not_found", QStringLiteral("no such object"));
+        return ok({{QStringLiteral("clip"), ref.id}});
+    }
+    if (tool == QLatin1String("merge_model3d_clips")) {
+        const ClipRef ref = resolveClip(args);
+        if (!ref.valid())
+            return clipRefError(args);
+        QStringList ids;
+        for (const QJsonValue &v : args.value(QStringLiteral("clips")).toArray())
+            ids.append(v.toString());
+        if (ids.isEmpty())
+            return err("bad_args", QStringLiteral("clips: the ids of the model clips to merge in"));
+        const QVariantMap reply = m_controller->mergeModelClipsIntoScene(ref.track, ref.clip, ids);
+        if (!reply.value(QStringLiteral("ok")).toBool()) {
+            QJsonObject bad = err("bad_args", reply.value(QStringLiteral("error")).toString());
+            if (reply.contains(QStringLiteral("skipped")))
+                bad.insert(QStringLiteral("skipped"), QJsonArray::fromVariantList(reply.value(QStringLiteral("skipped")).toList()));
+            return bad;
+        }
+        return QJsonObject::fromVariantMap(reply);
     }
 
     // --- pdf ---
@@ -2974,6 +3092,20 @@ QJsonObject McpDispatcher::applyOneExtended(const QString &tool, const QJsonObje
         return opCameraLookAt(args);
     if (tool == QLatin1String("camera_move"))
         return opCameraMove(args);
+    if (tool == QLatin1String("camera_follow")) {
+        QVariantMap state;
+        if (const QJsonObject bad = resolveCamera(args, m_controller->playheadSeconds(), &state); !bad.isEmpty())
+            return bad;
+        const int track = state.value(QStringLiteral("track")).toInt();
+        const int index = state.value(QStringLiteral("clip")).toInt();
+        const QString target = args.value(QStringLiteral("target")).toString();
+        if (!target.isEmpty() && m_controller->locateClip(target).size() != 2)
+            return err("not_found", QStringLiteral("no clip %1 to follow").arg(target));
+        if (!m_controller->setCameraFollow(track, index, target, jsonBool(args.value(QStringLiteral("aim")))))
+            return err("bad_args", QStringLiteral("a camera cannot follow itself, another camera or an audio clip"));
+        return ok({{QStringLiteral("camera"), m_controller->mcp()->clipId(track, index)},
+                   {QStringLiteral("state"), QJsonObject::fromVariantMap(m_controller->cameraStateAtPlayhead())}});
+    }
 
     // --- scene ---
     if (tool == QLatin1String("detect_scenes")) {

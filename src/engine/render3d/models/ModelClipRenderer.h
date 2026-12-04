@@ -47,6 +47,19 @@ struct ModelDrawRequest
     double rotation = 0.0;
     ClipPose3d pose3d;
     QSizeF canvas;
+
+    // Dafin: a 3D scene clip's other models (Model3dObject), drawn into the same target with the
+    // same depth buffer and lights. `frame` is modelClipFrame for this instant.
+    struct ObjectDraw
+    {
+        QString path;
+        std::shared_ptr<const ModelAsset> asset;
+        std::shared_ptr<const ModelPose> pose; // null → static
+        Model3dObject object;
+    };
+    QList<ObjectDraw> objects;
+    QMatrix4x4 frame;
+    double pxPerMetre = kDefaultModelPxPerMetre;
 };
 
 // The splat scene at `path` through the renderer's cache, so the import probe and the first frame
@@ -55,5 +68,20 @@ std::shared_ptr<const SplatData> loadSplatSceneCached(const QString &path, QStri
 
 // Null when nothing should be drawn: an unloadable file, or Hide outside the animation.
 std::shared_ptr<const ModelDrawRequest> makeDrawRequest(const RenderRequest &request);
+
+// Dafin: the models a request draws, the clip's own first (0) and then its scene objects; 0 for a
+// splat.
+int modelPieceCount(const ModelDrawRequest &request);
+// Dafin: where piece `piece` sits in the world (before any transform-layer parent or composite
+// lift), drawn through the rig (`rigPath`, when its asset has one) or the baked mesh. The rest
+// bounds that go with that path come back in aabbMin/aabbMax.
+QMatrix4x4 modelPieceWorld(const ModelDrawRequest &request, int piece, bool rigPath,
+                           QVector3D *aabbMin = nullptr, QVector3D *aabbMax = nullptr);
+const ModelAsset *modelPieceAsset(const ModelDrawRequest &request, int piece);
+const ModelPose *modelPiecePose(const ModelDrawRequest &request, int piece);
+QString modelPiecePath(const ModelDrawRequest &request, int piece);
+// Dafin: the world corners of every piece's rest box, carried through `prefix` (the layer's parent
+// and lift): what the sun's shadow map is fitted around.
+QList<QVector3D> modelRequestCorners(const ModelDrawRequest &request, const QMatrix4x4 &prefix);
 
 } // namespace drift::model3d

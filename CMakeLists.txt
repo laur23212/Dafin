@@ -824,6 +824,8 @@ add_library(driftcore STATIC
     src/core/project/sources/DotLottie.cpp
     src/core/project/sources/GltfPackage.h
     src/core/project/sources/GltfPackage.cpp
+    src/core/project/SceneSun.h
+    src/core/project/SceneSun.cpp
     src/core/project/sources/LottieJson.cpp
     src/core/project/Track.h
     src/core/project/Track.cpp
@@ -1201,6 +1203,10 @@ add_library(driftengine STATIC
     src/engine/render3d/scene/ClipTransform3d.cpp
     src/engine/render3d/scene/SceneCamera3d.h
     src/engine/render3d/scene/SceneCamera3d.cpp
+    src/engine/render3d/scene/SunShadow.h
+    src/engine/render3d/scene/SunShadow.cpp
+    src/engine/render3d/scene/Sky.h
+    src/engine/render3d/scene/Sky.cpp
     src/engine/compositor/PreviewSnap.h
     src/engine/render3d/scene/EditorView3d.h
     src/engine/render3d/scene/EditorView3d.cpp
@@ -1616,6 +1622,7 @@ target_sources(driftapp PRIVATE
     src/app/editor/appcontroller/AppControllerTimeline.cpp
     src/app/editor/appcontroller/AppControllerSubtitleMulticam.cpp
     src/app/editor/appcontroller/AppControllerAdjustments.cpp
+    src/app/editor/appcontroller/AppControllerScene3d.cpp
     src/app/editor/appcontroller/AppControllerClipProps.cpp
     src/app/editor/appcontroller/AppControllerComposite.cpp
     src/app/editor/appcontroller/AppControllerVector.cpp
@@ -2328,6 +2335,7 @@ qt_add_qml_module(drift
         src/qml/components/properties/Model3DInspector.qml
         src/qml/components/properties/Model3DLighting.qml
         src/qml/components/properties/Transform3dInspector.qml
+        src/qml/components/properties/Scene3dModelSection.qml
         src/qml/components/properties/PdfInspector.qml
         src/qml/components/properties/MogrtInspector.qml
         src/qml/components/properties/SceneInspector.qml

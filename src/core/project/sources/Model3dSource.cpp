@@ -240,6 +240,17 @@ QJsonObject Model3dSource::toJson() const
     }
     if (!keyframesJson.isEmpty())
         o.insert(QStringLiteral("keyframes"), keyframesJson);
+    if (!realExtent.isNull())
+        o.insert(QStringLiteral("realExtent"),
+                 QJsonArray{double(realExtent.x()), double(realExtent.y()), double(realExtent.z())});
+    if (!objects.isEmpty()) {
+        QJsonArray objectsJson;
+        for (const Model3dObject &object : objects)
+            objectsJson.append(object.toJson());
+        o.insert(QStringLiteral("objects"), objectsJson);
+    }
+    if (pxPerMetre != kDefaultModelPxPerMetre)
+        o.insert(QStringLiteral("pxPerMetre"), pxPerMetre);
     return o;
 }
 
@@ -255,6 +266,68 @@ QVector3D vec3FromJson(const QJsonValue &v)
 }
 
 } // namespace
+
+QJsonObject Model3dObject::toJson() const
+{
+    QJsonArray animsJson;
+    for (const Model3dAnimationRef &a : animations)
+        animsJson.append(QJsonObject{{QStringLiteral("name"), a.name},
+                                     {QStringLiteral("durationUs"), static_cast<double>(a.durationUs)}});
+    QJsonObject o{
+        {QStringLiteral("path"), path},
+        {QStringLiteral("animations"), animsJson},
+        {QStringLiteral("aabbMin"), QJsonArray{double(aabbMin.x()), double(aabbMin.y()), double(aabbMin.z())}},
+        {QStringLiteral("aabbMax"), QJsonArray{double(aabbMax.x()), double(aabbMax.y()), double(aabbMax.z())}},
+        {QStringLiteral("realExtent"),
+         QJsonArray{double(realExtent.x()), double(realExtent.y()), double(realExtent.z())}},
+        {QStringLiteral("animation"), animation},
+        {QStringLiteral("loop"), vectorLoopToString(loop)},
+        {QStringLiteral("startOffsetUs"), static_cast<double>(startOffsetUs)},
+        {QStringLiteral("x"), x},
+        {QStringLiteral("y"), y},
+        {QStringLiteral("z"), z},
+        {QStringLiteral("rotationX"), rotationX},
+        {QStringLiteral("rotationY"), rotationY},
+        {QStringLiteral("rotationZ"), rotationZ},
+        {QStringLiteral("scale"), scale},
+    };
+    if (!name.isEmpty())
+        o.insert(QStringLiteral("name"), name);
+    if (hidden)
+        o.insert(QStringLiteral("hidden"), true);
+    return o;
+}
+
+Model3dObject Model3dObject::fromJson(const QJsonObject &o)
+{
+    Model3dObject m;
+    m.path = o.value(QStringLiteral("path")).toString();
+    m.name = o.value(QStringLiteral("name")).toString();
+    for (const QJsonValue &v : o.value(QStringLiteral("animations")).toArray()) {
+        const QJsonObject a = v.toObject();
+        m.animations.append({a.value(QStringLiteral("name")).toString(),
+                             static_cast<TimeUs>(a.value(QStringLiteral("durationUs")).toDouble())});
+    }
+    m.aabbMin = vec3FromJson(o.value(QStringLiteral("aabbMin")));
+    m.aabbMax = vec3FromJson(o.value(QStringLiteral("aabbMax")));
+    m.realExtent = vec3FromJson(o.value(QStringLiteral("realExtent")));
+    m.animation = qBound(0, o.value(QStringLiteral("animation")).toInt(), qMax(0, int(m.animations.size()) - 1));
+    m.loop = vectorLoopFromString(o.value(QStringLiteral("loop")).toString());
+    m.startOffsetUs = static_cast<TimeUs>(o.value(QStringLiteral("startOffsetUs")).toDouble());
+    const auto finite = [&](const char *key, double fallback) {
+        const double v = o.value(QLatin1String(key)).toDouble(fallback);
+        return std::isfinite(v) ? v : fallback;
+    };
+    m.x = finite("x", 0.0);
+    m.y = finite("y", 0.0);
+    m.z = finite("z", 0.0);
+    m.rotationX = finite("rotationX", 0.0);
+    m.rotationY = finite("rotationY", 0.0);
+    m.rotationZ = finite("rotationZ", 0.0);
+    m.scale = std::clamp(finite("scale", 1.0), 1e-4, 1e4);
+    m.hidden = o.value(QStringLiteral("hidden")).toBool(false);
+    return m;
+}
 
 Model3dSource Model3dSource::fromJson(const QJsonObject &o)
 {
@@ -275,6 +348,13 @@ Model3dSource Model3dSource::fromJson(const QJsonObject &o)
     m.animation = o.value(QStringLiteral("animation")).toInt();
     m.loop = vectorLoopFromString(o.value(QStringLiteral("loop")).toString());
     m.startOffsetUs = static_cast<TimeUs>(o.value(QStringLiteral("startOffsetUs")).toDouble());
+    m.realExtent = vec3FromJson(o.value(QStringLiteral("realExtent")));
+    for (const QJsonValue &v : o.value(QStringLiteral("objects")).toArray()) {
+        const Model3dObject object = Model3dObject::fromJson(v.toObject());
+        if (!object.path.isEmpty())
+            m.objects.append(object);
+    }
+    m.pxPerMetre = std::clamp(o.value(QStringLiteral("pxPerMetre")).toDouble(kDefaultModelPxPerMetre), 0.01, 1.0e6);
     for (const QString &key : model3dKeyframeProperties()) {
         if (o.contains(key))
             setModel3dScalar(m, key, o.value(key).toDouble());

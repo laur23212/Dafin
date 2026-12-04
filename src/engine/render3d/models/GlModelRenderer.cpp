@@ -177,6 +177,39 @@ uniform vec3 u_lightColor[4];  // colour times brightness
 uniform float u_lightReach[4]; // world px
 uniform vec3 u_lightAxis[4];   // a spot's direction
 uniform vec2 u_lightCone[4];   // a spot's cos(outer), cos(inner); x < -1 for a point light
+// Dafin: the project sun's shadow (see SunShadow.h); off when u_shadowOn < 0.5.
+uniform float u_shadowOn;
+uniform highp sampler2D u_shadowMap;
+uniform mat4 u_shadowMatrix;
+uniform vec3 u_toSun;
+uniform float u_shadowStrength;
+uniform float u_shadowBias;
+uniform float u_shadowTexel;
+uniform float u_shadowRadius;
+uniform float u_shadowNormalOffset; // world px
+// How much of the sun's cast shadow falls here, 0..1. The sun adds no light, so a face turned
+// away from it keeps its own lighting: only faces that would see the sun can be shadowed, fading
+// in from grazing, where a depth map cannot tell a face from its own shadow.
+float sunShadow(vec3 n) {
+    float facing = dot(n, u_toSun);
+    if (facing <= 0.0)
+        return 0.0;
+    // Looked up a little off the surface, along its normal: no self-shadow stripes.
+    vec4 p = u_shadowMatrix * vec4(v_world + n * u_shadowNormalOffset, 1.0);
+    vec3 q = p.xyz / p.w;
+    if (q.x <= 0.0 || q.x >= 1.0 || q.y <= 0.0 || q.y >= 1.0 || q.z >= 1.0)
+        return 0.0;
+    float bias = u_shadowBias * (1.0 + 2.0 * (1.0 - facing));
+    float spread = u_shadowTexel * max(u_shadowRadius, 0.5) * 0.5;
+    float hit = 0.0;
+    for (int dy = -2; dy <= 2; ++dy) {
+        for (int dx = -2; dx <= 2; ++dx) {
+            float d = texture(u_shadowMap, q.xy + vec2(float(dx), float(dy)) * spread).r;
+            hit += (q.z - bias > d) ? 1.0 : 0.0;
+        }
+    }
+    return hit / 25.0 * smoothstep(0.0, 0.2, facing);
+}
 void main() {
     vec4 base = u_baseColorFactor;
     if (u_hasBaseColorTexture > 0.5)
@@ -207,7 +240,10 @@ void main() {
         shine += u_lightColor[i] * pow(max(dot(n, normalize(l + v)), 0.0), specPower) * amount;
     }
     vec3 specCol = mix(vec3(0.04), base.rgb, clamp(u_metallic, 0.0, 1.0));
-    vec3 rgb = base.rgb * (u_ambient + diffuse) + specCol * shine + u_emissive;
+    vec3 lit = base.rgb * (u_ambient + diffuse) + specCol * shine;
+    if (u_shadowOn > 0.5)
+        lit *= 1.0 - u_shadowStrength * sunShadow(n);
+    vec3 rgb = lit + u_emissive;
     float a = (u_alphaMode > 1.5) ? base.a : 1.0;
     fragColor = vec4(rgb * a, a);
 }
@@ -1138,11 +1174,125 @@ void setModelClipLights(QOpenGLShaderProgram *prog, const model3d::ModelDrawRequ
     prog->setUniformValueArray("u_lightCone", cones, kModelLightCount);
 }
 
+// Dafin: the sun's shadow map on texture unit 2, or the switch off. Always sets u_shadowOn so a
+// program reused from a shadowed draw does not keep reading a stale map.
+void setModelShadowUniforms(QOpenGLExtraFunctions *gl, QOpenGLShaderProgram *prog, const ModelShadowInput *shadow)
+{
+    if (!shadow || !shadow->map || shadow->strength <= 0.f) {
+        prog->setUniformValue("u_shadowOn", 0.f);
+        prog->setUniformValue("u_shadowMap", 2);
+        return;
+    }
+    gl->glActiveTexture(GL_TEXTURE2);
+    gl->glBindTexture(GL_TEXTURE_2D, shadow->map);
+    gl->glActiveTexture(GL_TEXTURE0);
+    prog->setUniformValue("u_shadowOn", 1.f);
+    prog->setUniformValue("u_shadowMap", 2);
+    prog->setUniformValue("u_shadowMatrix", shadow->worldToMap);
+    prog->setUniformValue("u_toSun", shadow->toSun);
+    prog->setUniformValue("u_shadowStrength", shadow->strength);
+    prog->setUniformValue("u_shadowBias", shadow->bias);
+    prog->setUniformValue("u_shadowTexel", shadow->texel);
+    prog->setUniformValue("u_shadowRadius", shadow->radius);
+    prog->setUniformValue("u_shadowNormalOffset", shadow->normalOffset);
+}
+
+// Dafin: depth only, from the sun. Rigid and skinned like the colour draw.
+constexpr const char *kShadowVert = R"(#version 330 core
+layout(location = 0) in vec3 a_pos;
+uniform mat4 u_mvp;
+void main() {
+    gl_Position = u_mvp * vec4(a_pos, 1.0);
+}
+)";
+
+constexpr const char *kShadowSkinVert = R"(#version 330 core
+layout(location = 0) in vec3 a_pos;
+layout(location = 3) in vec4 a_joints;
+layout(location = 4) in vec4 a_weights;
+uniform mat4 u_post;
+uniform highp sampler2D u_palette;
+mat4 paletteRow(int i) {
+    return mat4(texelFetch(u_palette, ivec2(0, i), 0),
+                texelFetch(u_palette, ivec2(1, i), 0),
+                texelFetch(u_palette, ivec2(2, i), 0),
+                texelFetch(u_palette, ivec2(3, i), 0));
+}
+void main() {
+    mat4 skin = a_weights.x * paletteRow(int(a_joints.x + 0.5))
+              + a_weights.y * paletteRow(int(a_joints.y + 0.5))
+              + a_weights.z * paletteRow(int(a_joints.z + 0.5))
+              + a_weights.w * paletteRow(int(a_joints.w + 0.5));
+    gl_Position = u_post * (skin * vec4(a_pos, 1.0));
+}
+)";
+
+constexpr const char *kShadowFrag = R"(#version 330 core
+out vec4 fragColor;
+void main() {
+    fragColor = vec4(1.0);
+}
+)";
+
+// Dafin: the invisible floor. Each canvas pixel's view ray meets the plane y = u_groundY (world,
+// + down); where that point is in the sun's shadow the canvas below is darkened.
+constexpr const char *kShadowGroundFrag = R"(#version 330 core
+in vec2 v_texCoord;
+out vec4 fragColor;
+uniform mat4 u_inverseView;
+uniform vec4 u_eye;
+uniform float u_groundY;
+uniform highp sampler2D u_shadowMap;
+uniform mat4 u_shadowMatrix;
+uniform float u_shadowStrength;
+uniform float u_shadowBias;
+uniform float u_shadowTexel;
+uniform float u_shadowRadius;
+void main() {
+    vec2 px = gl_FragCoord.xy;
+    vec4 x = u_inverseView * vec4(px, 0.0, 1.0);
+    vec3 origin;
+    vec3 dir;
+    if (abs(u_eye.w) > 1e-9) {
+        origin = u_eye.xyz / u_eye.w;
+        dir = normalize((x.xyz * u_eye.w - u_eye.xyz * x.w) * sign(u_eye.w));
+    } else {
+        vec4 far = u_inverseView * vec4(px, 0.5, 1.0);
+        origin = x.xyz / x.w;
+        dir = normalize(u_eye.xyz);
+        if (dot(dir, far.xyz / far.w - origin) < 0.0)
+            dir = -dir;
+    }
+    if (abs(dir.y) < 1e-6)
+        discard;
+    float t = (u_groundY - origin.y) / dir.y;
+    if (t <= 0.0)
+        discard;
+    vec3 p = origin + dir * t;
+    vec4 s = u_shadowMatrix * vec4(p, 1.0);
+    vec3 q = s.xyz / s.w;
+    if (q.x <= 0.0 || q.x >= 1.0 || q.y <= 0.0 || q.y >= 1.0 || q.z >= 1.0)
+        discard;
+    float spread = u_shadowTexel * max(u_shadowRadius, 0.5) * 0.5;
+    float hit = 0.0;
+    for (int dy = -2; dy <= 2; ++dy) {
+        for (int dx = -2; dx <= 2; ++dx) {
+            float d = texture(u_shadowMap, q.xy + vec2(float(dx), float(dy)) * spread).r;
+            hit += (q.z - u_shadowBias > d) ? 1.0 : 0.0;
+        }
+    }
+    float shade = u_shadowStrength * hit / 25.0;
+    if (shade <= 0.0)
+        discard;
+    fragColor = vec4(0.0, 0.0, 0.0, shade);
+}
+)";
+
 } // namespace
 
 GlTarget drawModelClip(GlRuntime &rt, QOpenGLExtraFunctions *gl,
                        const model3d::ModelDrawRequest &request, const QSize &canvasSize,
-                       const QMatrix4x4 &viewProjection, GlTarget *depthOut)
+                       const QMatrix4x4 &viewProjection, GlTarget *depthOut, const ModelShadowInput *shadow)
 {
     if (!gl || !request.asset || canvasSize.isEmpty())
         return {};
@@ -1171,7 +1321,7 @@ GlTarget drawModelClip(GlRuntime &rt, QOpenGLExtraFunctions *gl,
             gl->glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D, 0, 0);
             scratch.fbo->release();
             rt.releaseTarget(std::move(scratch));
-            return drawModelClip(rt, gl, request, canvasSize, viewProjection, nullptr);
+            return drawModelClip(rt, gl, request, canvasSize, viewProjection, nullptr, shadow);
         }
         scratch.fbo->release();
     }
@@ -1183,23 +1333,13 @@ GlTarget drawModelClip(GlRuntime &rt, QOpenGLExtraFunctions *gl,
         scratch.fbo->release();
     };
 
-    // Animated files draw through the rig with a palette; a static file (or a rig the GPU cannot
-    // take) draws the baked buffer with the face effect's program.
-    const bool useRig = model->cpu->rig && ensureRigGpu(rt, gl, *model);
-    QOpenGLShaderProgram *prog =
-        useRig ? rt.builtinProgram(QStringLiteral("model_clip_lit_skin"), kModelClipSkinVert, kModelClipFrag)
-               : rt.builtinProgram(QStringLiteral("model_clip_lit"), kModelClipVert, kModelClipFrag);
-    if (!prog && useRig)
-        prog = rt.builtinProgram(QStringLiteral("model_clip_lit"), kModelClipVert, kModelClipFrag);
     QOpenGLShaderProgram *resolve = rt.builtinProgram(QStringLiteral("model_clip_resolve"),
                                                       kQuadVertexShader, kModelClipResolveFrag);
-    if (!prog || !resolve) {
+    if (!resolve) {
         detachDepth();
         rt.releaseTarget(std::move(scratch));
         return {};
     }
-    const bool skinning = useRig && prog->programId() != 0
-                          && prog->uniformLocation("u_palette") >= 0;
 
     {
         GlStateGuard guard(gl);
@@ -1216,52 +1356,67 @@ GlTarget drawModelClip(GlRuntime &rt, QOpenGLExtraFunctions *gl,
         // point of view and a counter-clockwise front face arrives clockwise.
         gl->glFrontFace(GL_CW);
 
-        const ModelAsset &cpu = *model->cpu;
-        QVector3D aabbMin;
-        QVector3D aabbMax;
-        if (skinning)
-            modelClipBounds(cpu, &aabbMin, &aabbMax);
-        else {
-            aabbMin = cpu.aabbMin;
-            aabbMax = cpu.aabbMax;
-        }
-        const QMatrix4x4 world = modelClipWorld(request.rect, request.rotation, request.pose3d,
-                                                aabbMin, aabbMax,
-                                                request.canvas.isEmpty() ? QSizeF(canvasSize) : request.canvas,
-                                                request.params.scale, request.params.scaleZ);
         // Canvas px -> NDC with no row flip: the layer's v=0 is the canvas top, as everywhere in
         // the compositor (see modelMatrixFor).
         QMatrix4x4 ndc;
         ndc.translate(-1.f, -1.f);
         ndc.scale(2.f / float(outW), 2.f / float(outH));
-        const QMatrix4x4 mvp = ndc * viewProjection * world;
+        const QSizeF lightCanvas = request.canvas.isEmpty() ? QSizeF(canvasSize) : request.canvas;
 
-        prog->bind();
-        if (skinning) {
-            const QVector<QMatrix4x4> &palette =
-                request.pose ? request.pose->palette : evaluateModelPose(*cpu.rig, -1, 0.0).palette;
+        // Dafin: the clip's own model, then a 3D scene clip's objects, into one target with one
+        // depth buffer, so they cover each other by distance.
+        const int pieces = model3d::modelPieceCount(request);
+        for (int piece = 0; piece < pieces; ++piece) {
+            GlModelGpu *gpu = piece == 0 ? model
+                                         : acquireGlModel(rt, gl, model3d::modelPiecePath(request, piece),
+                                                          request.objects.at(piece - 1).asset);
+            if (!gpu || !gpu->cpu)
+                continue;
+            const ModelAsset &cpu = *gpu->cpu;
+            // Animated files draw through the rig with a palette; a static file (or a rig the GPU
+            // cannot take) draws the baked buffer with the face effect's program.
+            const bool useRig = cpu.rig && ensureRigGpu(rt, gl, *gpu);
+            QOpenGLShaderProgram *prog =
+                useRig ? rt.builtinProgram(QStringLiteral("model_clip_lit_skin"), kModelClipSkinVert, kModelClipFrag)
+                       : rt.builtinProgram(QStringLiteral("model_clip_lit"), kModelClipVert, kModelClipFrag);
+            if (!prog && useRig)
+                prog = rt.builtinProgram(QStringLiteral("model_clip_lit"), kModelClipVert, kModelClipFrag);
+            if (!prog)
+                continue;
+            const bool skinning = useRig && prog->programId() != 0 && prog->uniformLocation("u_palette") >= 0;
+            const QMatrix4x4 world = model3d::modelPieceWorld(request, piece, skinning);
+            const QMatrix4x4 mvp = ndc * viewProjection * world;
+
+            prog->bind();
+            if (skinning) {
+                const ModelPose *pose = model3d::modelPiecePose(request, piece);
+                const QVector<QMatrix4x4> palette =
+                    pose ? pose->palette : evaluateModelPose(*cpu.rig, -1, 0.0).palette;
+                gl->glActiveTexture(GL_TEXTURE1);
+                uploadPalette(gl, *gpu, palette);
+                prog->setUniformValue("u_palette", 1);
+                prog->setUniformValue("u_post", mvp);
+            } else {
+                prog->setUniformValue("u_mvp", mvp);
+            }
+            prog->setUniformValue("u_world", world);
+            prog->setUniformValue("u_normalMatrix", world.normalMatrix());
+            prog->setUniformValue("u_ambient", float(request.params.ambient));
+            prog->setUniformValue("u_baseColorTexture", 0);
+            setModelClipLights(prog, request, viewProjection, lightCanvas);
+            setModelShadowUniforms(gl, prog, shadow);
+
+            gl->glBindVertexArray(skinning ? gpu->rigVao : gpu->vao);
+            drawModelPrimitives(gl, prog, skinning ? cpu.rig->primitives : cpu.primitives, cpu.materials,
+                                &gpu->textures, /*forceBlend=*/false);
+            gl->glBindVertexArray(0);
+            gl->glActiveTexture(GL_TEXTURE2);
+            gl->glBindTexture(GL_TEXTURE_2D, 0);
             gl->glActiveTexture(GL_TEXTURE1);
-            uploadPalette(gl, *model, palette);
-            prog->setUniformValue("u_palette", 1);
-            prog->setUniformValue("u_post", mvp);
-        } else {
-            prog->setUniformValue("u_mvp", mvp);
+            gl->glBindTexture(GL_TEXTURE_2D, 0);
+            gl->glActiveTexture(GL_TEXTURE0);
+            prog->release();
         }
-        prog->setUniformValue("u_world", world);
-        prog->setUniformValue("u_normalMatrix", world.normalMatrix());
-        prog->setUniformValue("u_ambient", float(request.params.ambient));
-        prog->setUniformValue("u_baseColorTexture", 0);
-        setModelClipLights(prog, request, viewProjection,
-                           request.canvas.isEmpty() ? QSizeF(canvasSize) : request.canvas);
-
-        gl->glBindVertexArray(skinning ? model->rigVao : model->vao);
-        drawModelPrimitives(gl, prog, skinning ? cpu.rig->primitives : cpu.primitives,
-                            cpu.materials, &model->textures, /*forceBlend=*/false);
-        gl->glBindVertexArray(0);
-        gl->glActiveTexture(GL_TEXTURE1);
-        gl->glBindTexture(GL_TEXTURE_2D, 0);
-        gl->glActiveTexture(GL_TEXTURE0);
-        prog->release();
         gl->glDepthMask(GL_TRUE);
         gl->glDisable(GL_DEPTH_TEST);
         gl->glDisable(GL_CULL_FACE);
@@ -1314,6 +1469,149 @@ GlTarget drawModelClip(GlRuntime &rt, QOpenGLExtraFunctions *gl,
     }
     rt.releaseTarget(std::move(scratch));
     return result;
+}
+
+GLuint renderSunShadowMap(GlRuntime &rt, QOpenGLExtraFunctions *gl, const QList<ShadowCaster> &casters,
+                          const QMatrix4x4 &lightViewProjection, int size)
+{
+    if (!gl || casters.isEmpty() || size <= 0)
+        return 0;
+    if (!rt.sunShadowTexture || rt.sunShadowSize != size) {
+        if (!rt.sunShadowTexture)
+            gl->glGenTextures(1, &rt.sunShadowTexture);
+        gl->glBindTexture(GL_TEXTURE_2D, rt.sunShadowTexture);
+        gl->glTexImage2D(GL_TEXTURE_2D, 0, GL_DEPTH_COMPONENT24, size, size, 0, GL_DEPTH_COMPONENT,
+                         GL_UNSIGNED_INT, nullptr);
+        // Nearest: a depth texture read without compare cannot filter on GLES.
+        gl->glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+        gl->glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+        gl->glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+        gl->glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+        gl->glBindTexture(GL_TEXTURE_2D, 0);
+        rt.sunShadowSize = size;
+    }
+    if (!rt.sunShadowFbo)
+        gl->glGenFramebuffers(1, &rt.sunShadowFbo);
+
+    GLint previousFbo = 0;
+    gl->glGetIntegerv(GL_FRAMEBUFFER_BINDING, &previousFbo);
+    GLint previousViewport[4] = {0, 0, 0, 0};
+    gl->glGetIntegerv(GL_VIEWPORT, previousViewport);
+    gl->glBindFramebuffer(GL_FRAMEBUFFER, rt.sunShadowFbo);
+    gl->glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D, rt.sunShadowTexture, 0);
+    const GLenum none = GL_NONE;
+    gl->glDrawBuffers(1, &none);
+    gl->glReadBuffer(GL_NONE);
+    const bool complete = gl->glCheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE;
+    QOpenGLShaderProgram *rigid = complete ? rt.builtinProgram(QStringLiteral("sun_shadow"), kShadowVert, kShadowFrag)
+                                           : nullptr;
+    if (!rigid) {
+        gl->glBindFramebuffer(GL_FRAMEBUFFER, GLuint(previousFbo));
+        gl->glViewport(previousViewport[0], previousViewport[1], previousViewport[2], previousViewport[3]);
+        return 0;
+    }
+    QOpenGLShaderProgram *skinned =
+        rt.builtinProgram(QStringLiteral("sun_shadow_skin"), kShadowSkinVert, kShadowFrag);
+
+    {
+        GlStateGuard guard(gl);
+        gl->glViewport(0, 0, size, size);
+        gl->glDepthMask(GL_TRUE);
+        gl->glClearDepthf(1.f);
+        gl->glClear(GL_DEPTH_BUFFER_BIT);
+        gl->glEnable(GL_DEPTH_TEST);
+        gl->glDepthFunc(GL_LESS);
+        // Both faces: plenty of models are single-sided cards and open shells.
+        gl->glDisable(GL_CULL_FACE);
+        gl->glDisable(GL_BLEND);
+        for (const ShadowCaster &caster : casters) {
+            if (!caster.request || !caster.request->asset)
+                continue;
+            const model3d::ModelDrawRequest &request = *caster.request;
+            for (int piece = 0; piece < model3d::modelPieceCount(request); ++piece) {
+                GlModelGpu *gpu = acquireGlModel(rt, gl, model3d::modelPiecePath(request, piece),
+                                                 piece == 0 ? request.asset : request.objects.at(piece - 1).asset);
+                if (!gpu || !gpu->cpu)
+                    continue;
+                const ModelAsset &cpu = *gpu->cpu;
+                const bool skinning = skinned && cpu.rig && ensureRigGpu(rt, gl, *gpu);
+                QOpenGLShaderProgram *prog = skinning ? skinned : rigid;
+                const QMatrix4x4 mvp =
+                    lightViewProjection * caster.prefix * model3d::modelPieceWorld(request, piece, skinning);
+                prog->bind();
+                if (skinning) {
+                    const ModelPose *pose = model3d::modelPiecePose(request, piece);
+                    const QVector<QMatrix4x4> palette =
+                        pose ? pose->palette : evaluateModelPose(*cpu.rig, -1, 0.0).palette;
+                    gl->glActiveTexture(GL_TEXTURE1);
+                    uploadPalette(gl, *gpu, palette);
+                    prog->setUniformValue("u_palette", 1);
+                    prog->setUniformValue("u_post", mvp);
+                } else {
+                    prog->setUniformValue("u_mvp", mvp);
+                }
+                gl->glBindVertexArray(skinning ? gpu->rigVao : gpu->vao);
+                for (const ModelPrimitive &prim : skinning ? cpu.rig->primitives : cpu.primitives) {
+                    gl->glDrawElements(GL_TRIANGLES, prim.indexCount, GL_UNSIGNED_INT,
+                                       reinterpret_cast<void *>(qint64(prim.firstIndex) * sizeof(uint32_t)));
+                }
+                gl->glBindVertexArray(0);
+                gl->glActiveTexture(GL_TEXTURE1);
+                gl->glBindTexture(GL_TEXTURE_2D, 0);
+                gl->glActiveTexture(GL_TEXTURE0);
+                prog->release();
+            }
+        }
+    }
+    gl->glBindFramebuffer(GL_FRAMEBUFFER, GLuint(previousFbo));
+    gl->glViewport(previousViewport[0], previousViewport[1], previousViewport[2], previousViewport[3]);
+    return rt.sunShadowTexture;
+}
+
+void drawShadowGround(GlRuntime &rt, QOpenGLExtraFunctions *gl, GlTarget &canvas, const QMatrix4x4 &view,
+                      float groundY, const ModelShadowInput &shadow)
+{
+    if (!gl || !canvas.isValid() || !shadow.map || shadow.strength <= 0.f)
+        return;
+    bool invertible = false;
+    const QMatrix4x4 inverse = view.inverted(&invertible);
+    if (!invertible)
+        return;
+    QOpenGLShaderProgram *prog =
+        rt.builtinProgram(QStringLiteral("sun_shadow_ground"), kQuadVertexShader, kShadowGroundFrag);
+    if (!prog)
+        return;
+    GlStateGuard guard(gl);
+    canvas.fbo->bind();
+    gl->glViewport(0, 0, canvas.width, canvas.height);
+    gl->glDisable(GL_DEPTH_TEST);
+    gl->glDepthMask(GL_FALSE);
+    gl->glDisable(GL_CULL_FACE);
+    gl->glEnable(GL_BLEND);
+    // Darken colour by the shade, keep the canvas's alpha.
+    gl->glBlendFuncSeparate(GL_ZERO, GL_ONE_MINUS_SRC_ALPHA, GL_ZERO, GL_ONE);
+    prog->bind();
+    prog->setUniformValue("u_inverseView", inverse);
+    prog->setUniformValue("u_eye", inverse * QVector4D(0.f, 0.f, 1.f, 0.f));
+    prog->setUniformValue("u_groundY", groundY);
+    gl->glActiveTexture(GL_TEXTURE2);
+    gl->glBindTexture(GL_TEXTURE_2D, shadow.map);
+    gl->glActiveTexture(GL_TEXTURE0);
+    prog->setUniformValue("u_shadowMap", 2);
+    prog->setUniformValue("u_shadowMatrix", shadow.worldToMap);
+    prog->setUniformValue("u_shadowStrength", shadow.strength);
+    prog->setUniformValue("u_shadowBias", shadow.bias);
+    prog->setUniformValue("u_shadowTexel", shadow.texel);
+    prog->setUniformValue("u_shadowRadius", shadow.radius);
+    gl->glBindVertexArray(rt.vao);
+    gl->glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+    gl->glBindVertexArray(0);
+    gl->glActiveTexture(GL_TEXTURE2);
+    gl->glBindTexture(GL_TEXTURE_2D, 0);
+    gl->glActiveTexture(GL_TEXTURE0);
+    prog->release();
+    gl->glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
+    canvas.fbo->release();
 }
 
 GlTarget resolveModelClipScratch(GlRuntime &rt, QOpenGLExtraFunctions *gl, GlTarget &&scratch,

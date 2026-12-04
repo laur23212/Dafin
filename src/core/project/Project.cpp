@@ -371,6 +371,16 @@ QJsonObject clipToJson(const Clip &clip)
         json.insert(QStringLiteral("depthOcclude"), true);
     if (clip.aimAtTarget)
         json.insert(QStringLiteral("aimAtTarget"), true);
+    if (!clip.cameraFollowId.isEmpty())
+        json.insert(QStringLiteral("cameraFollow"), clip.cameraFollowId);
+    if (clip.cameraFollowAim)
+        json.insert(QStringLiteral("cameraFollowAim"), true);
+    if (!clip.castShadow)
+        json.insert(QStringLiteral("castShadow"), false);
+    if (!clip.receiveShadow)
+        json.insert(QStringLiteral("receiveShadow"), false);
+    if (clip.sky)
+        json.insert(QStringLiteral("sky"), true);
     if (!clip.rotationX.isEmpty())
         json.insert(QStringLiteral("rotationX"), keyframesToJson(clip.rotationX));
     if (!clip.rotationY.isEmpty())
@@ -547,6 +557,11 @@ Clip clipFromJsonV2(const QJsonObject &object, int canvasW = 1920, int canvasH =
     clip.depthOcclude =
         clip.layer3d && object.value(QStringLiteral("depthOcclude")).toBool(false);
     clip.aimAtTarget = object.value(QStringLiteral("aimAtTarget")).toBool(false);
+    clip.cameraFollowId = object.value(QStringLiteral("cameraFollow")).toString();
+    clip.cameraFollowAim = object.value(QStringLiteral("cameraFollowAim")).toBool(false);
+    clip.castShadow = object.value(QStringLiteral("castShadow")).toBool(true);
+    clip.receiveShadow = object.value(QStringLiteral("receiveShadow")).toBool(true);
+    clip.sky = object.value(QStringLiteral("sky")).toBool(false);
     clip.rotationCorrection = object.value(QStringLiteral("rotationCorrection")).toInt(0);
     clip.effects = effectsFromJson(object.value(QStringLiteral("effects")).toArray());
     clip.audioEffects = effectsFromJson(object.value(QStringLiteral("audioEffects")).toArray());
@@ -1338,6 +1353,7 @@ Project Project::fromJson(const QJsonObject &object, QString *errorOut)
                           object.value(QStringLiteral("height")).toInt(1080));
     project.setSampleRate(object.value(QStringLiteral("sampleRate")).toInt(48000));
     project.setBackground(backgroundFromJson(object.value(QStringLiteral("background")).toObject()));
+    project.setSun(SceneSun::fromJson(object.value(QStringLiteral("sun")).toObject()));
 
     const QJsonArray assetsArray = object.value(QStringLiteral("assets")).toArray();
     for (const QJsonValue &value : assetsArray) {
@@ -1670,6 +1686,9 @@ QJsonObject Project::toJson(bool includeTranscripts) const
         {QStringLiteral("bookmarks"), bookmarksArray},
         {QStringLiteral("background"), backgroundToJson(m_background)},
     };
+    // Dafin: only once the sun has been touched, so a project without one saves as before.
+    if (!m_sun.isDefault())
+        root.insert(QStringLiteral("sun"), m_sun.toJson());
     // Written only when set, so a project without it is byte-for-byte what older builds wrote and
     // older builds read a project with it unchanged (they ignore the two keys).
     if (hasExactFrameRate()) {

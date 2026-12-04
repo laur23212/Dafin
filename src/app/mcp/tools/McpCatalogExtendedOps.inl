@@ -661,8 +661,8 @@
           "tilted clip; the world is right-handed, y down, z away), and "
           "perspective is the eye it is seen through when there is no scene camera — set them with "
           "set_transform or set_keyframe like any clip. It occludes and is occluded by other 3D "
-          "layers when \"Occlude by depth\" is on in the editor. It starts centred with its largest extent half "
-          "the canvas height. scale/depth/rotX/rotY/rotZ are older shorthands still accepted: scale "
+          "layers by distance (\"Occlude by depth\", on for new models; set_transform depthOcclude). It starts centred with its largest extent half "
+          "the canvas height, or at its true size with realSize:true (see model3d_real_size). scale/depth/rotX/rotY/rotZ are older shorthands still accepted: scale "
           "resizes the box about its centre to that fraction of canvas height, depth sets the "
           "perspective, rotX/rotY/rotZ set the rotations about the model's glTF axes (+y up, +z toward "
           "the viewer; written as rotationX = rotX, rotationY = -rotY, rotation = -rotZ). "
@@ -684,6 +684,7 @@
                         {QStringLiteral("loop"), enumProp(QStringLiteral("Past the animation's end: hold the last frame, loop, ping-pong, or hide (default loop)"),
                                                            {QStringLiteral("hold"), QStringLiteral("loop"), QStringLiteral("pingpong"), QStringLiteral("hide")})},
                         {QStringLiteral("offset"), numberProp(QStringLiteral("Seconds into the animation at the clip's start (default 0)"))},
+                        {QStringLiteral("realSize"), boolProp(QStringLiteral("Place it at its true size (1 m = the app's px per metre, 100 by default) instead of half the canvas height"))},
                         {QStringLiteral("scale"), numberProp(QStringLiteral("Shorthand: largest extent as a fraction of canvas height (default 0.5); writes w/h"), 0.01, 10.0)},
                         {QStringLiteral("depth"), numberProp(QStringLiteral("Shorthand: perspective strength 0 (flat) .. 1 (strong); writes perspective"), 0.0, 1.0)},
                         {QStringLiteral("rotX"), numberProp(QStringLiteral("Shorthand: degrees about the model's X axis; writes rotationX = rotX"))},
@@ -728,8 +729,132 @@
                                    {QStringLiteral("ambient"), numberProp(QStringLiteral("Ambient light 0..1"), 0.0, 1.0)},
                                    {QStringLiteral("modelScale"), numberProp(QStringLiteral("Uniform size multiplier about the anchor"), 0.01, 100.0)},
                                    {QStringLiteral("modelScaleZ"), numberProp(QStringLiteral("Extra multiplier on the model's depth only"), 0.01, 100.0)},
+                                   {QStringLiteral("castShadow"), boolProp(QStringLiteral("Casts a shadow from the project sun (set_sun); default true"))},
+                                   {QStringLiteral("receiveShadow"), boolProp(QStringLiteral("Shadows from the project sun fall on it; default true"))},
                                    {QStringLiteral("name"), stringProp(QStringLiteral("Clip name"))}},
                                   clipRefProps())) },
+
+        { "model3d_real_size", "model3d", "Set 3D models to their true size",
+          "Resizes a mesh model clip's box (w/h, about its centre at the playhead; position keys all "
+          "move by the same amount) so the model shows at its file's true size: one metre (one glTF "
+          "unit) is pxPerMetre px (default: the app's setting, 100 unless changed), so a 1.8 m person is "
+          "180 px tall and a car and a building keep their proportions. all:true does every mesh model "
+          "clip on the open timeline instead of `clip`. Scale (modelScale) still multiplies on top. "
+          "Splats are skipped. One undo step. Returns {w, h, depth, metres:[x,y,z], pxPerMetre} for one "
+          "clip, {n} for all.",
+          objectSchema(mergeProps({{QStringLiteral("all"), boolProp(QStringLiteral("Every mesh model clip of the open timeline"))},
+                                   {QStringLiteral("pxPerMetre"), numberProp(QStringLiteral("World px per metre (default: the app setting, 100)"), 0.01, 100000.0)}},
+                                  clipRefProps())) },
+        { "get_sun", "model3d", "Read the project sun",
+          "Read-only. {enabled, azimuth, elevation, strength, softness, ground, groundY}: see set_sun.",
+          objectSchema({}), true, false, true },
+        { "set_sun", "model3d", "The project sun: shadows between 3D models",
+          "One sun for the whole 3D world. It only casts shadows (it adds no light): every 3D model clip "
+          "that casts (castShadow, on by default) throws a shadow onto every model that receives "
+          "(receiveShadow, on by default), e.g. a car on a street model, a person on a car; with a "
+          "ground, also onto an invisible floor that darkens what is drawn below the models (a street "
+          "photo or video behind them). azimuth (degrees) turns it around the vertical: 0 = the sun on "
+          "the viewer's side so shadows fall away from the viewer, 90 = from the right; elevation 1..90 "
+          "is its height. strength 0..1 is how dark a full shadow is; softness 0..1 blurs the edge. "
+          "ground: off (default), auto (at the bottom of the lowest casting model) or fixed (at groundY, "
+          "world px from the canvas top, + down). Splats neither cast nor receive. Preview and export "
+          "draw the same shadows; without a sun nothing extra is drawn. Only the given keys change; one "
+          "undo step. Returns the sun.",
+          objectSchema({{QStringLiteral("enabled"), boolProp(QStringLiteral("Sun on"))},
+                        {QStringLiteral("azimuth"), numberProp(QStringLiteral("Degrees around the vertical; 0 = from the viewer's side, 90 = from the right"))},
+                        {QStringLiteral("elevation"), numberProp(QStringLiteral("Degrees above the horizon"), 1.0, 90.0)},
+                        {QStringLiteral("strength"), numberProp(QStringLiteral("Shadow darkness"), 0.0, 1.0)},
+                        {QStringLiteral("softness"), numberProp(QStringLiteral("Shadow edge blur"), 0.0, 1.0)},
+                        {QStringLiteral("ground"), enumProp(QStringLiteral("The shadow-only floor"),
+                                                             {QStringLiteral("off"), QStringLiteral("auto"), QStringLiteral("fixed")})},
+                        {QStringLiteral("groundY"), numberProp(QStringLiteral("Floor height for ground:fixed, world px from the canvas top (+ down)"))}}) },
+        { "set_sky", "model3d", "Use an image or video clip as a 360-degree sky",
+          "enabled:true turns an image or video clip into an equirectangular (2:1) sky around the whole "
+          "3D world: seen through the scene camera, it turns when the camera turns and never moves when "
+          "it moves, so a top-down or street-level shot keeps a sky. The clip's rotation turns the sky "
+          "about the vertical (degrees, to the right). Its position, size and 3D pose do not apply; "
+          "effects and opacity do. Put it on the lowest track. false makes it a flat picture again. "
+          "One undo step.",
+          objectSchema(mergeProps({{QStringLiteral("enabled"), boolProp(QStringLiteral("true = 360-degree sky, false = flat picture"))}},
+                                  clipRefProps()),
+                       {QStringLiteral("enabled")}) },
+        { "add_model3d_object", "model3d", "Add a model to a 3D scene clip",
+          "A model clip can hold more models (objects), which makes it a 3D scene: many models on one "
+          "track (a crowd of 20 people is one clip, not 20 tracks), drawn in one pass so they cover each "
+          "other by distance and share the clip's lights and shadows, and moved, turned and scaled "
+          "together by the clip's own transform. An object sits in the clip's frame: x/y/z in px from "
+          "the clip box's centre (+x right, +y down, +z away from the viewer), turned by rotationX/Y/Z "
+          "(degrees, X then Y then Z), standing on its base (the bottom centre of its bounding box: y = 0 "
+          "puts its feet at the box's centre height). It is drawn at real size (the clip's pxPerMetre, "
+          "100 px per metre unless model3d_real_size set another) times scale. Its animation plays on "
+          "the clip's time (animation, loop, offset). Its pose is plain values, not keyframes; keyframe "
+          "the whole clip, or keep a moving model (a driving car) as its own clip. path takes a .glb, "
+          ".gltf or glTF .zip. Returns {index, object}.",
+          objectSchema(mergeProps({{QStringLiteral("path"), stringProp(QStringLiteral("Absolute path to a .glb, .gltf or glTF .zip"))},
+                                   {QStringLiteral("name"), stringProp(QStringLiteral("Object name"))},
+                                   {QStringLiteral("x"), numberProp(QStringLiteral("px from the clip box's centre, + right"))},
+                                   {QStringLiteral("y"), numberProp(QStringLiteral("px, + down; the object's base sits here"))},
+                                   {QStringLiteral("z"), numberProp(QStringLiteral("px, + away from the viewer"))},
+                                   {QStringLiteral("rotationX"), numberProp(QStringLiteral("Degrees"))},
+                                   {QStringLiteral("rotationY"), numberProp(QStringLiteral("Degrees; turns it about the vertical"))},
+                                   {QStringLiteral("rotationZ"), numberProp(QStringLiteral("Degrees"))},
+                                   {QStringLiteral("scale"), numberProp(QStringLiteral("Times real size (default 1)"), 0.0001, 10000.0)},
+                                   {QStringLiteral("animation"), integerProp(QStringLiteral("Index into the object's animations"))},
+                                   {QStringLiteral("loop"), enumProp(QStringLiteral("hold | loop | pingpong | hide"),
+                                                                      {QStringLiteral("hold"), QStringLiteral("loop"), QStringLiteral("pingpong"), QStringLiteral("hide")})},
+                                   {QStringLiteral("offset"), numberProp(QStringLiteral("Seconds into its animation at the clip's start"))}},
+                                  clipRefProps()),
+                       {QStringLiteral("path")}) },
+        { "set_model3d_object", "model3d", "Move, turn, scale or hide one object of a 3D scene clip",
+          "object is the index list_model3d_objects gives. Takes the keys add_model3d_object takes "
+          "(but path) plus hidden. Only the given keys change; one undo step. Returns {index, object}.",
+          objectSchema(mergeProps({{QStringLiteral("object"), integerProp(QStringLiteral("Object index"))},
+                                   {QStringLiteral("name"), stringProp(QStringLiteral("Object name"))},
+                                   {QStringLiteral("x"), numberProp(QStringLiteral("px from the clip box's centre, + right"))},
+                                   {QStringLiteral("y"), numberProp(QStringLiteral("px, + down"))},
+                                   {QStringLiteral("z"), numberProp(QStringLiteral("px, + away from the viewer"))},
+                                   {QStringLiteral("rotationX"), numberProp(QStringLiteral("Degrees"))},
+                                   {QStringLiteral("rotationY"), numberProp(QStringLiteral("Degrees"))},
+                                   {QStringLiteral("rotationZ"), numberProp(QStringLiteral("Degrees"))},
+                                   {QStringLiteral("scale"), numberProp(QStringLiteral("Times real size"), 0.0001, 10000.0)},
+                                   {QStringLiteral("hidden"), boolProp(QStringLiteral("Hide without removing"))},
+                                   {QStringLiteral("animation"), integerProp(QStringLiteral("Index into the object's animations"))},
+                                   {QStringLiteral("loop"), enumProp(QStringLiteral("hold | loop | pingpong | hide"),
+                                                                      {QStringLiteral("hold"), QStringLiteral("loop"), QStringLiteral("pingpong"), QStringLiteral("hide")})},
+                                   {QStringLiteral("offset"), numberProp(QStringLiteral("Seconds into its animation at the clip's start"))}},
+                                  clipRefProps()),
+                       {QStringLiteral("object")}) },
+        { "remove_model3d_object", "model3d", "Remove one object from a 3D scene clip",
+          "object is the index list_model3d_objects gives. One undo step.",
+          objectSchema(mergeProps({{QStringLiteral("object"), integerProp(QStringLiteral("Object index"))}}, clipRefProps()),
+                       {QStringLiteral("object")}) },
+        { "list_model3d_objects", "model3d", "The objects of a 3D scene clip",
+          "Read-only. [{index, name, path, x, y, z, rotationX, rotationY, rotationZ, scale, hidden, "
+          "animation, animations, loop, offset, realSize:[x,y,z] metres}].",
+          objectSchema(clipRefProps()), true, false, true },
+        { "merge_model3d_clips", "model3d", "Turn several model clips into one 3D scene clip",
+          "Moves the model clips `clips` (ids) into `clip` as objects, placed where they stand at the "
+          "playhead, and removes them from the timeline: 20 people on 20 tracks become one clip. Their "
+          "keyframed motion and effects are not carried (warnings say which); a stretched model comes "
+          "in at its average scale. Splats and non-model clips are skipped with a reason. One undo "
+          "step. Returns {merged, skipped:[{id, reason}], warnings}.",
+          objectSchema(mergeProps({{QStringLiteral("clips"), QJsonObject{{QStringLiteral("type"), QStringLiteral("array")},
+                                                                        {QStringLiteral("items"), QJsonObject{{QStringLiteral("type"), QStringLiteral("string")}}},
+                                                                        {QStringLiteral("description"), QStringLiteral("Ids of the model clips to merge in")}}}},
+                                  clipRefProps()),
+                       {QStringLiteral("clips")}) },
+        { "camera_follow", "timeline", "Make the scene camera ride along with a clip",
+          "The camera keeps its own keyed pose and, on top of it, moves by however far `target` (a clip "
+          "id: a car, a person) has moved since the camera clip began, so the shot travels with it. "
+          "aim:true also keeps the camera facing the target's centre (its own rotation is then ignored). "
+          "target null or an empty string stops following. get_camera_state reports {follow:{clip, aim, "
+          "offset}}, and its eye includes the follow (its x/y/z stay the camera's own keyed values). "
+          "`clip` defaults to the camera covering the playhead. One undo step.",
+          objectSchema(mergeProps({{QStringLiteral("target"), QJsonObject{{QStringLiteral("type"), QJsonArray{QStringLiteral("string"), QStringLiteral("null")}},
+                                                                         {QStringLiteral("description"), QStringLiteral("Clip id to follow; null or empty stops")}}},
+                                   {QStringLiteral("aim"), boolProp(QStringLiteral("Keep facing the target (default false)"))}},
+                                  clipRefProps()),
+                       {QStringLiteral("target")}) },
 
         { "inspect_pdf", "media", "Page count of a PDF, and whether the viewer addon is installed",
           "Read-only. Give path for a file, or clip for a PDF clip already on the timeline (adds its "

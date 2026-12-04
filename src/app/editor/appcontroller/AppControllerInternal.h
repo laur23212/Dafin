@@ -189,6 +189,12 @@ bool isSplatSourcePath(const QString &path);
 // (GltfPackage.h) so the clip keeps a single file; any other path comes back unchanged. Empty with
 // `error` when it is such a package and cannot be packed.
 QString packedGltfModelPath(const QString &path, QString *error);
+// Dafin: probes a scene object's file (animations, bounds, true size). False when it is not a
+// loadable mesh .glb.
+bool probeModel3dObject(drift::Model3dObject &object);
+// Dafin: the remembered Real size scale (px per metre) and "New models at real size" setting.
+double rememberedModelPxPerMetre();
+bool newModelsPlacedAtRealSize();
 
 QVariantMap model3dSourceToMap(const drift::Model3dSource &m, drift::TimeUs timelineStart);
 

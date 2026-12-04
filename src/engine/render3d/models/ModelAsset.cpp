@@ -990,6 +990,7 @@ std::shared_ptr<const ModelAsset> loadModelAsset(const QString &path, QString *w
     // Plan says scale by 1/extent.x specifically so the model is one head-width wide. Prefer x;
     // fall back to the largest axis when x is degenerate (a flat card viewed edge-on).
     const float inv = 1.f / (extent.x() > 1e-6f ? extent.x() : sx);
+    asset->unitsPerNormalised = 1.f / inv;
 
     for (int i = 0; i < asset->vertexCount(); ++i) {
         float *v = asset->vertices.data() + i * kVertStride;
@@ -1021,6 +1022,21 @@ std::shared_ptr<const ModelAsset> loadModelAsset(const QString &path, QString *w
     if (warningOut && !asset->warning.isEmpty())
         *warningOut = asset->warning;
     return asset;
+}
+
+double modelUnitsPerNormalised(const ModelAsset &asset, bool rigPath)
+{
+    if (rigPath && asset.rig && asset.rig->restInvScale > 0.f)
+        return 1.0 / double(asset.rig->restInvScale);
+    return double(asset.unitsPerNormalised);
+}
+
+QVector3D modelRealExtent(const ModelAsset &asset)
+{
+    QVector3D aabbMin;
+    QVector3D aabbMax;
+    modelClipBounds(asset, &aabbMin, &aabbMax);
+    return (aabbMax - aabbMin) * float(modelUnitsPerNormalised(asset, asset.rig != nullptr));
 }
 
 void modelClipBounds(const ModelAsset &asset, QVector3D *aabbMin, QVector3D *aabbMax)

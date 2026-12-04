@@ -7,7 +7,10 @@
 #include <QMatrix4x4>
 #include <QOpenGLExtraFunctions>
 #include <QSize>
+#include <QVector3D>
 #include <QString>
+
+#include <QList>
 
 #include <memory>
 
@@ -92,14 +95,51 @@ GlModelGpu *acquireGlModel(GlRuntime &rt, QOpenGLExtraFunctions *gl, const QStri
 GlModelGpu *acquireGlModel(GlRuntime &rt, QOpenGLExtraFunctions *gl, const QString &path,
                            std::shared_ptr<const ModelAsset> cpu);
 
+// Dafin: the project sun's shadow map as a model draw reads it (see SunShadow.h). `worldToMap`
+// takes the model's world (before its layer's parent and lift) to the map's texture space;
+// `bias` is in that space's depth, `texel` one map texel in uv, `radius` the blur in texels.
+struct ModelShadowInput
+{
+    GLuint map = 0;
+    QMatrix4x4 worldToMap;
+    QVector3D toSun;
+    float strength = 0.f;
+    float bias = 0.f;
+    float texel = 0.f;
+    float radius = 1.f;
+    float normalOffset = 0.f; // world px the lookup moves off the surface
+};
+
+// Dafin: one model layer that casts into the sun's shadow map: its request and the layer's world
+// prefix (transform-layer parent, composite lift).
+struct ShadowCaster
+{
+    const model3d::ModelDrawRequest *request = nullptr;
+    QMatrix4x4 prefix;
+};
+
+// Dafin: draws every caster's depth from the sun into the runtime's shadow map (`size` square) through
+// `lightViewProjection` (world -> GL clip space). Returns the depth texture, 0 when the GPU cannot
+// (no depth textures, incomplete framebuffer): the frame is then drawn without shadows.
+GLuint renderSunShadowMap(GlRuntime &rt, QOpenGLExtraFunctions *gl, const QList<ShadowCaster> &casters,
+                          const QMatrix4x4 &lightViewProjection, int size);
+
+// Dafin: darkens what is already on `canvas` where an invisible floor at world y = `groundY` lies
+// in the sun's shadow, seen through `view` (world -> homogeneous canvas px). Draws nothing where
+// the floor is out of view. `shadow.worldToMap` is for world space with no prefix.
+void drawShadowGround(GlRuntime &rt, QOpenGLExtraFunctions *gl, GlTarget &canvas, const QMatrix4x4 &view,
+                      float groundY, const ModelShadowInput &shadow);
+
 // Draw a Model3d clip into a new pooled, straight-alpha layer target the size of the canvas,
 // placed in the world by the request and seen through `viewProjection` (world -> homogeneous
 // canvas px, as cameraViewProjection). With `depthOut`, also its depth in that projection's
 // z, packed for the compositor's depth test (left invalid if the GPU cannot provide it).
 // Invalid on any failure (the compositor then draws nothing for the clip).
+// With `shadow` (Dafin), the model darkens where the sun's map says it is in shadow.
 GlTarget drawModelClip(GlRuntime &rt, QOpenGLExtraFunctions *gl,
                        const model3d::ModelDrawRequest &request, const QSize &canvasSize,
-                       const QMatrix4x4 &viewProjection, GlTarget *depthOut = nullptr);
+                       const QMatrix4x4 &viewProjection, GlTarget *depthOut = nullptr,
+                       const ModelShadowInput *shadow = nullptr);
 
 // Finish a model-style clip drawn premultiplied into `scratch` (drawW x drawH, 2x the output when
 // `supersample`): box-filter down to the canvas size and unpremultiply into a new straight-alpha
