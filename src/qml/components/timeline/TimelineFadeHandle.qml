@@ -2,6 +2,10 @@ import QtQuick
 import Drift
 
 // Fade dot at a clip corner. `outgoing` is fade-out; otherwise fade-in.
+//
+// Dafin: the dot only reacts to a deliberate grab. Its hit area is the dot (plus a hair of
+// slack), not a 25 px patch around the corner, and a press that never moves changes nothing, so
+// a click aimed at the clip's edge or body can no longer set a fade by accident.
 Rectangle {
     id: handle
 
@@ -22,6 +26,12 @@ Rectangle {
     border.color: Theme.c.timelineFadeHandle.border
     border.width: Theme.c.timelineFadeHandle.borderWidth
 
+    // Grows a little under the pointer, so it is clear when a press would take the dot.
+    scale: (fadeMouse.containsMouse || fadeMouse.pressed) ? 1.25 : 1.0
+    Behavior on scale {
+        NumberAnimation { duration: Theme.durationFast; easing.type: Theme.easing }
+    }
+
     Binding {
         target: handle
         property: "x"
@@ -40,24 +50,61 @@ Rectangle {
     MouseArea {
         id: fadeMouse
         anchors.fill: parent
-        anchors.leftMargin: -6
-        anchors.rightMargin: -6
-        anchors.topMargin: -6
-        anchors.bottomMargin: owner.height < 35 ? 4 : -6
+        // Two pixels of slack for the pointer, no more. This used to reach 6 px past the dot on
+        // three sides, which covered the top of the trim strip and turned most presses there into
+        // a fade.
+        anchors.leftMargin: -2
+        anchors.rightMargin: -2
+        anchors.topMargin: -2
+        anchors.bottomMargin: owner.height < 35 ? 0 : -2
         z: 1
         preventStealing: true
         hoverEnabled: true
         cursorShape: Qt.SizeHorCursor
+
+        // The drag only opens (and the undo step only starts) once the pointer has really moved,
+        // so a plain click on the dot is a no-op.
+        property bool dragging: false
+        property real pressSceneX: 0
+        // The fade's own position minus the pointer, in clip pixels, taken at press, so the fade
+        // follows how far the pointer moves instead of jumping to wherever it is.
+        property real grabOffset: 0
+        readonly property real dragSlop: Math.min(4, Qt.styleHints.startDragDistance)
+
+        function pointerX(mouse) {
+            return mapToItem(owner, mouse.x, mouse.y).x
+        }
+
+        function endDrag(commit) {
+            if (!dragging)
+                return
+            dragging = false
+            if (commit)
+                EditorState.commitPreviewDrag()
+            else
+                EditorState.cancelPreviewDrag()
+        }
+
         onPressed: (mouse) => {
             Qt.callLater(function() { owner.forceActiveFocus() })
             mouse.accepted = true
-            EditorState.beginPreviewDrag(qsTr("Adjust fade"))
+            dragging = false
+            pressSceneX = mapToItem(null, mouse.x, mouse.y).x
+            const seconds = handle.outgoing ? (owner.clipData.fadeOut || 0)
+                                            : (owner.clipData.fadeIn || 0)
+            const fadePx = seconds * owner.panel.pxPerSecond
+            grabOffset = (handle.outgoing ? owner.width - fadePx : fadePx) - pointerX(mouse)
         }
         onPositionChanged: (mouse) => {
             if (!pressed)
                 return
-            const px = Math.max(0, Math.min(owner.width,
-                                            mapToItem(owner, mouse.x, mouse.y).x))
+            if (!dragging) {
+                if (Math.abs(mapToItem(null, mouse.x, mouse.y).x - pressSceneX) < dragSlop)
+                    return
+                dragging = true
+                EditorState.beginPreviewDrag(qsTr("Adjust fade"))
+            }
+            const px = Math.max(0, Math.min(owner.width, pointerX(mouse) + grabOffset))
             handle.x = Math.max(owner.fadeHandleInset,
                                 Math.min(owner.width - owner.fadeHandleInset - handle.width,
                                          px - handle.width / 2))
@@ -71,8 +118,8 @@ Rectangle {
                                                owner.clipData.fadeOut || 0)
             }
         }
-        onReleased: EditorState.commitPreviewDrag()
-        onCanceled: EditorState.cancelPreviewDrag()
+        onReleased: endDrag(true)
+        onCanceled: endDrag(false)
 
         HoverHandler { cursorShape: Qt.SizeHorCursor }
 

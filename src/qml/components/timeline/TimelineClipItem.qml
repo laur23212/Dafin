@@ -296,6 +296,19 @@ Item {
     readonly property real trimHotspotExtra: touchMode
                                              ? Theme.androidTrimHotspotExtra
                                              : 10
+    // Dafin: the free space beside each edge up to the neighbouring clip. Two clips that touch
+    // used to have their outer trim areas overlap, and the later overlay (drawn above) took the
+    // whole overlap, so the first clip's end could only be grabbed on its few inner pixels. Each
+    // edge now keeps up to half of the gap, so the shared boundary is split between the two.
+    // Re-read after an edit or a zoom; not on every pixel of a trim, which cannot change what the
+    // neighbours are.
+    readonly property var edgeRoom: (EditorState.tracksRevision, panel.pxPerSecond,
+                                     trackClips ? trackClips.edgeRoom(clipIndex)
+                                                : ({ "left": 1e6, "right": 1e6 }))
+    readonly property real trimReachLeft: touchMode ? trimHotspotExtra
+                                          : Math.max(0, Math.min(trimHotspotExtra, edgeRoom.left / 2))
+    readonly property real trimReachRight: touchMode ? trimHotspotExtra
+                                           : Math.max(0, Math.min(trimHotspotExtra, edgeRoom.right / 2))
 
     // --- Trim strips vs. scrolling the layers ---------------------------------------------
     // On touch each trim strip is ~38dp wide and runs the full height of the clip, at both

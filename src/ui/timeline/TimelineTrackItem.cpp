@@ -574,6 +574,29 @@ QVariantMap TimelineTrackItem::clipInfo(int index) const
     };
 }
 
+QVariantMap TimelineTrackItem::edgeRoom(int index) const
+{
+    constexpr double kNoNeighbour = 1.0e6;
+    if (!m_clips || !m_viewState || index < 0 || index >= m_clips->rows().size())
+        return {{QStringLiteral("left"), kNoNeighbour}, {QStringLiteral("right"), kNoNeighbour}};
+    const QRectF self = effectiveRect(index);
+    double left = kNoNeighbour;
+    double right = kNoNeighbour;
+    const int count = int(m_clips->rows().size());
+    for (int i = 0; i < count; ++i) {
+        if (i == index)
+            continue;
+        const QRectF other = effectiveRect(i);
+        // Sideways neighbours only: a clip that overlaps this one (overlap allowed) shares no
+        // boundary to split.
+        if (other.right() <= self.left() + 0.5)
+            left = qMin(left, qMax(0.0, self.left() - other.right()));
+        else if (other.left() >= self.right() - 0.5)
+            right = qMin(right, qMax(0.0, other.left() - self.right()));
+    }
+    return {{QStringLiteral("left"), left}, {QStringLiteral("right"), right}};
+}
+
 void TimelineTrackItem::setLivePreview(const QString &clipId, bool active, double start,
                                        double duration, double inPoint, double outPoint)
 {
@@ -1489,6 +1512,14 @@ int TimelineTrackItem::clipAt(const QPointF &point, Zone *zone) const
     if (!m_clips)
         return -1;
     const QList<TimelineClipsModel::Row> &rows = m_clips->rows();
+    // Dafin: a clip the pointer is actually over beats one it only reaches through its trim
+    // hotspot. Before, the topmost clip won whatever the reason, so two clips that touch gave the
+    // second one the last 10 px of the first: the first clip's end could not be grabbed there, and
+    // its cursor and trim area belonged to its neighbour. Among clips reached only through the
+    // hotspot (the pointer is in the gap), the nearest edge wins.
+    int best = -1;
+    Zone bestZone = Zone::None;
+    double bestDistance = 0.0;
     for (auto it = m_visible.crbegin(); it != m_visible.crend(); ++it) {
         // m_visible is rebuilt at the next polish, but the model can change before that and an
         // input event can arrive in between: a cached index may then be past the end, or name
@@ -1499,13 +1530,23 @@ int TimelineTrackItem::clipAt(const QPointF &point, Zone *zone) const
                                                hotspotExtra());
         if (z == Zone::None)
             continue;
-        if (zone)
-            *zone = z;
-        return it->index;
+        const bool over = it->rect.adjusted(0.0, -6.0, 0.0, 6.0).contains(point);
+        if (over) {
+            best = it->index;
+            bestZone = z;
+            break;
+        }
+        const double distance = point.x() < it->rect.left() ? it->rect.left() - point.x()
+                                                            : point.x() - it->rect.right();
+        if (best < 0 || distance < bestDistance) {
+            best = it->index;
+            bestZone = z;
+            bestDistance = distance;
+        }
     }
     if (zone)
-        *zone = Zone::None;
-    return -1;
+        *zone = bestZone;
+    return best;
 }
 
 bool TimelineTrackItem::contains(const QPointF &point) const

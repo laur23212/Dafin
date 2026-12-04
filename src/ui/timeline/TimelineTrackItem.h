@@ -115,6 +115,11 @@ public:
     Q_INVOKABLE void refreshDrag();
     // What the panel's drop rules need about a clip: id, start, duration, kind.
     Q_INVOKABLE QVariantMap clipInfo(int index) const;
+    // Dafin: the free space, in pixels, between a clip and the clip drawn before it (`left`) and
+    // after it (`right`) on this track; a very large number when there is no neighbour. The
+    // overlay uses it to split a shared boundary between two trim areas instead of letting the
+    // later clip take the whole hotspot.
+    Q_INVOKABLE QVariantMap edgeRoom(int index) const;
 
     // Exposes the drawn clips to assistive technology as children of the track item.
     static void installAccessibility();

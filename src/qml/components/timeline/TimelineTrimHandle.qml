@@ -61,13 +61,23 @@ Rectangle {
 
     MouseArea {
         id: trimMouse
-        anchors.fill: parent
-        anchors.leftMargin: handle.edge < 0 ? -owner.trimHotspotExtra : -owner.trimInnerReach
-        anchors.rightMargin: handle.edge > 0 ? -owner.trimHotspotExtra : -owner.trimInnerReach
-        // Leave the top corner for the fade dot.
-        anchors.topMargin: owner.timelineFadeHandles && owner.showTrimHandles
-                           && owner.width >= Theme.clipControlsMinWidth
-                           && !owner.touchMode ? (owner.height < 35 ? 10 : 16) : -6
+        // Dafin: a fixed strip measured from the clip's edge, not `anchors.fill: parent`. On a
+        // pointer the bar thins to a hairline while it is hovered (see `width` above), and a hit
+        // area that followed it shrank under the pointer: standing 8 to 16 px inside the clip
+        // lit the strip up, which thinned it, which dropped the pointer out of it, which made it
+        // wide again. That flicker is what made an edge hard to catch.
+        anchors.top: parent.top
+        anchors.bottom: parent.bottom
+        anchors.left: handle.edge < 0 ? parent.left : undefined
+        anchors.right: handle.edge > 0 ? parent.right : undefined
+        // Outside the clip the reach is cut at the midpoint to a neighbour (TimelineClipItem).
+        anchors.leftMargin: -owner.trimReachLeft
+        anchors.rightMargin: -owner.trimReachRight
+        width: (handle.edge < 0 ? owner.trimReachLeft : owner.trimReachRight)
+               + owner.trimHandleWidth + owner.trimInnerReach
+        // The whole edge counts, top corner included: the fade dot sits above this strip and
+        // takes a press only on the dot itself, so the rest of the corner still trims.
+        anchors.topMargin: -6
         anchors.bottomMargin: -6
         // Same reason as the move drag: these are ~38px strips at both edges of
         // every clip and they hold the grab, so on touch they turned each clip
