@@ -1982,7 +1982,9 @@ QVariantMap AppController::clipboardAttributes() const
     out.insert(QStringLiteral("hasTransform"), hasTransform);
 
     const bool isAudioOrVideo = (c.type == drift::ClipType::Video || c.type == drift::ClipType::Audio);
-    const bool hasSpeed = isAudioOrVideo && ((std::abs(c.speed - 1.0) > 0.001) || c.hasSpeedCurve() || c.reverse);
+    const bool hasSpeed = isAudioOrVideo
+        && ((std::abs(c.speed - 1.0) > 0.001) || c.hasSpeedCurve() || c.reverse
+            || c.interpolation != drift::FrameInterpMode::Sampling);
     out.insert(QStringLiteral("isAudioOrVideo"), isAudioOrVideo);
     out.insert(QStringLiteral("hasSpeed"), hasSpeed);
     out.insert(QStringLiteral("speed"), c.speed);
@@ -2084,6 +2086,9 @@ void AppController::pasteAttributes(const QVariantMap &options)
                 targetClip.speedCurve.clear();
                 targetClip.syncSrcOutFromSpeed(sourceDurationForClip(targetClip));
             }
+            // How the slowed clip fills the time between its frames goes with its speed.
+            if (sourceClip.type == drift::ClipType::Video && targetClip.type == drift::ClipType::Video)
+                targetClip.interpolation = sourceClip.interpolation;
             syncLinkedPartnersFrom(m_project, targetClip);
             clipModified = true;
         }

@@ -668,5 +668,62 @@ Item {
                 onClicked: ShellBridge.main.openSpeedCurve(EditorState.selectedTrack, EditorState.selectedClip)
             }
         }
+
+        // ---- Frame interpolation (both pages) ------------------------------------------------
+        // Filmora's AI Frame Interpolation: what a slowed clip shows between two real frames.
+        // Frame Sampling holds each frame (the old stepping look), Frame Blending mixes the two,
+        // Optical Flow builds the frame between them along the motion and blends wherever the
+        // motion cannot be followed. It also smooths footage shot at a lower rate than the project.
+        Column {
+            id: interpolationSection
+            visible: root.clipKind === "video" && !root.nestedSource && !root.isFreeze
+            width: parent.width
+            spacing: Theme.spacingSm
+
+            readonly property var modeIds: ["sampling", "blending", "flow"]
+            readonly property var modeLabels: [qsTr("Frame Sampling"), qsTr("Frame Blending"),
+                                               qsTr("Optical Flow")]
+            readonly property string mode: {
+                void root.clipDataRevision
+                return root.hasSelection ? (root.clipData.interpolation || "sampling") : "sampling"
+            }
+
+            Text {
+                text: qsTr("Frame interpolation")
+                SearchAnchor {
+                    searchId: "speed-interpolation"
+                    title: qsTr("Frame interpolation")
+                    keywords: "smooth slow motion optical flow frame blending sampling choppy stutter fps"
+                    target: interpolationCombo
+                }
+                color: Theme.c.speedFadeInspector.foregroundMuted
+                font.family: Theme.fontFamily
+                font.pixelSize: Theme.fontSizeXs
+            }
+
+            ThemedComboBox {
+                id: interpolationCombo
+                width: parent.width
+                model: interpolationSection.modeLabels
+                currentIndex: Math.max(0, interpolationSection.modeIds.indexOf(interpolationSection.mode))
+                tooltip: qsTr("What a slowed clip shows between two of its real frames")
+                onActivated: (index) => EditorState.setClipFrameInterpolation(
+                                 EditorState.selectedTrack, EditorState.selectedClip,
+                                 interpolationSection.modeIds[index])
+            }
+
+            Text {
+                width: parent.width
+                wrapMode: Text.WordWrap
+                text: interpolationSection.mode === "flow"
+                      ? qsTr("Builds the missing frames along the motion, for the smoothest slow motion. Heavier to play; where the motion cannot be followed (cuts, very fast moves) it blends instead.")
+                      : interpolationSection.mode === "blending"
+                        ? qsTr("Mixes the two nearest frames. Smooth and light to play; fast-moving edges can look doubled.")
+                        : qsTr("Holds each frame until the next one, so slowed footage steps. Pick Optical Flow for smooth slow motion.")
+                color: Theme.c.speedFadeInspector.foregroundMuted
+                font.family: Theme.fontFamily
+                font.pixelSize: Theme.fontSizeXs
+            }
+        }
     }
 }

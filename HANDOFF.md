@@ -1,3 +1,46 @@
+# HANDOFF: Smooth slow motion, branch `claude/smooth-slow-motion`
+
+Base: `origin/dafin-edition` (9763fb9). One commit. Not pushed: the user asked for the files to hand
+to the push chat instead.
+
+## What it does
+- The engine for Blending and Optical Flow already existed (`engine/decode/interp`, `Clip::interpolation`, saved as
+  `interpolation` in the project), but nothing set it, and the GPU path skipped it. This branch connects it:
+  - **UI:** Properties › Speed › **Frame interpolation** (Frame Sampling / Frame Blending / Optical Flow), under
+    both Uniform Speed and Speed Ramping, video clips only. The speed strip's ▾ has the same three under *Slow motion*.
+  - **Controller:** `setClipFrameInterpolation(track, clip, "sampling"|"blending"|"flow")`: one undo step, refuses
+    non-video clips and unknown names. `clipToMap` gains `interpolation`. Paste attributes › Speed carries it.
+  - **GPU path:** `fillGpuLayerPixels` used `readPreviewVideoFrame` (one frame, often a HW surface) for every
+    video clip, so Blend/Flow never ran outside low-spec mode. Blend/Flow clips now go through
+    `decodeClipMediaFrame` → `decodeVideoFrameForRead`. Sampling clips are unchanged.
+  - **Flow cost:** `FlowAnalysisCache` (new, `interp/FlowCache.*`): the flow is solved once per frame pair, not
+    once per output frame (thread_local, two pairs). `FlowSynth.cpp` now synthesises in row bands, one per core,
+    like `HdrExport`.
+
+## Checked outside CI (no Qt here: a minimal QImage/QString/QtTest stand-in, g++ 13)
+- `tst_frameinterp.cpp`, built from the real interp sources: 26/26 pass (22 old + 4 new cache tests). Also clean
+  under ASan+UBSan and under TSan, with the threaded synthesis exercised.
+- Banded synthesis is byte-identical to the old loop (SHA-256 of 48 frames at 1280×720 matches).
+- Generated 48 fps footage (a textured pan plus a moving testsrc2 box), with every other frame dropped and rebuilt:
+  sampling 16.92 dB, blending 18.73 dB, flow 23.64 dB PSNR against the real frames. No pair declined,
+  ~7% of pixels fell back to the blend. On a flat (mostly black) background, flow declined on every pair, as designed.
+- Timing at 1280×720: solve ~77 ms per pair; synthesis 183 ms → 106 ms per frame on 2 cores.
+
+## NOT run (IMPLEMENTED_UNTESTED)
+- The app build: `FrameCompositor.cpp`, the controller, `tst_editorstate`
+  (`frameInterpolationIsSetPerVideoClipAndUndoes`). The QML was never loaded (no Qt Quick here).
+- Real footage watched at native speed. The flow solver comment says an earlier classical reference lost to
+  blending on 3 of 4 scenes with heavy occlusion. The per-pixel and per-pair blend fallbacks are the guard.
+
+## Things to know
+- Optical Flow is CPU work: playback of a slowed 1080p clip may drop preview frames on slow machines. Export is
+  exact either way. Next step if needed: run `estimateFlow` in bands too, or solve the next pair ahead.
+- A Blend/Flow clip takes the CPU decode path on every frame, at normal speed too (cheap `Exact` route, but no HW
+  surface). Default stays Sampling, so existing projects are unchanged.
+- Not added: an MCP/agent tool for the setting.
+
+---
+
 # HANDOFF: Projects in ZIP archives, branch `claude/zip-projects`
 
 Base: `origin/dafin-edition` (228443a). Four commits: ZipStore, ZipProject, editor integration, docs.

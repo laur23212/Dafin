@@ -4,6 +4,8 @@
 
 #include <algorithm>
 #include <cmath>
+#include <thread>
+#include <vector>
 
 namespace drift::interp {
 namespace {
@@ -162,76 +164,115 @@ QImage synthesizeFlowFrame(const QImage &a, const QImage &b, double alpha,
     const int strideA = sa.bytesPerLine();
     const int strideB = sb.bytesPerLine();
 
-    size_t fellBack = 0;
+    // Rows are independent -- every output pixel reads only the two frames and the analysis --
+    // so the frame is split into bands, one per hardware thread, as HdrExport does. The split
+    // cannot change a pixel: the same arithmetic runs on the same inputs whichever band a row
+    // lands in. Row pointers come from one bits() taken here, not from scanLine() inside the
+    // bands, because QImage::scanLine() detaches and touches the image's shared data, which is
+    // not something several threads may do to one image at once.
+    quint8 *bitsOut = out.bits();
+    const int strideOut = out.bytesPerLine();
 
-    for (int y = 0; y < height; ++y) {
-        const quint8 *rowA = sa.constScanLine(y);
-        const quint8 *rowB = sb.constScanLine(y);
-        quint8 *rowOut = out.scanLine(y);
+    const auto synthesizeRows = [&](int y0, int y1) -> size_t {
+        size_t fellBack = 0;
 
-        // Pixel centres, so a field computed at a different resolution lands where it should
-        // rather than half a grid cell off.
-        const float gy = (static_cast<float>(y) + 0.5f) * frameToGridY - 0.5f;
+        for (int y = y0; y < y1; ++y) {
+            const quint8 *rowA = bitsA + static_cast<ptrdiff_t>(y) * strideA;
+            const quint8 *rowB = bitsB + static_cast<ptrdiff_t>(y) * strideB;
+            quint8 *rowOut = bitsOut + static_cast<ptrdiff_t>(y) * strideOut;
 
-        for (int x = 0; x < width; ++x) {
-            const int i = x * 4;
-            const float gx = (static_cast<float>(x) + 0.5f) * frameToGridX - 0.5f;
+            // Pixel centres, so a field computed at a different resolution lands where it should
+            // rather than half a grid cell off.
+            const float gy = (static_cast<float>(y) + 0.5f) * frameToGridY - 0.5f;
 
-            // Each endpoint is moved toward this time along its own field: A forward by alpha,
-            // B backward by the rest. Symmetric on purpose -- swapping the two frames and
-            // taking 1-alpha has to give the same picture, or a reversed clip would not match
-            // the same footage played forwards.
-            const float fdx = sampleGrid(analysis.forward.dx, gw, gh, gx, gy);
-            const float fdy = sampleGrid(analysis.forward.dy, gw, gh, gx, gy);
-            const float bdx = sampleGrid(analysis.backward.dx, gw, gh, gx, gy);
-            const float bdy = sampleGrid(analysis.backward.dy, gw, gh, gx, gy);
+            for (int x = 0; x < width; ++x) {
+                const int i = x * 4;
+                const float gx = (static_cast<float>(x) + 0.5f) * frameToGridX - 0.5f;
 
-            const float aGridX = gx - alphaF * fdx;
-            const float aGridY = gy - alphaF * fdy;
-            const float bGridX = gx - (1.0f - alphaF) * bdx;
-            const float bGridY = gy - (1.0f - alphaF) * bdy;
+                // Each endpoint is moved toward this time along its own field: A forward by alpha,
+                // B backward by the rest. Symmetric on purpose -- swapping the two frames and
+                // taking 1-alpha has to give the same picture, or a reversed clip would not match
+                // the same footage played forwards.
+                const float fdx = sampleGrid(analysis.forward.dx, gw, gh, gx, gy);
+                const float fdy = sampleGrid(analysis.forward.dy, gw, gh, gx, gy);
+                const float bdx = sampleGrid(analysis.backward.dx, gw, gh, gx, gy);
+                const float bdy = sampleGrid(analysis.backward.dy, gw, gh, gx, gy);
 
-            // Confidence is read where the sample is taken from. Visibility is read on the
-            // other frame's grid, because it is a statement about the opposite frame: "can this
-            // pixel come from A" is answered by visibleFromA at the pixel's position in B.
-            const float confA = sampleMap(analysis.confidenceA, aGridX, aGridY);
-            const float confB = sampleMap(analysis.confidenceB, bGridX, bGridY);
-            const float visA = sampleMap(analysis.visibleFromA, bGridX, bGridY);
-            const float visB = sampleMap(analysis.visibleFromB, aGridX, aGridY);
+                const float aGridX = gx - alphaF * fdx;
+                const float aGridY = gy - alphaF * fdy;
+                const float bGridX = gx - (1.0f - alphaF) * bdx;
+                const float bGridY = gy - (1.0f - alphaF) * bdy;
 
-            const float weightA = (1.0f - alphaF) * confA * visA;
-            const float weightB = alphaF * confB * visB;
-            const float total = weightA + weightB;
+                // Confidence is read where the sample is taken from. Visibility is read on the
+                // other frame's grid, because it is a statement about the opposite frame: "can this
+                // pixel come from A" is answered by visibleFromA at the pixel's position in B.
+                const float confA = sampleMap(analysis.confidenceA, aGridX, aGridY);
+                const float confB = sampleMap(analysis.confidenceB, bGridX, bGridY);
+                const float visA = sampleMap(analysis.visibleFromA, bGridX, bGridY);
+                const float visB = sampleMap(analysis.visibleFromB, aGridX, aGridY);
 
-            if (!(total > static_cast<float>(options.minPixelWeight))) {
-                // Neither endpoint can be placed here with any conviction. The plain blend of
-                // the two pixels where they already are is the honest answer: it is what this
-                // feature falls back to for a whole frame, and it is what it falls back to for
-                // one pixel.
-                linearlight::mixPixel(rowA + i, rowB + i, blendWeightA, blendWeightB, rowOut + i);
-                ++fellBack;
-                continue;
+                const float weightA = (1.0f - alphaF) * confA * visA;
+                const float weightB = alphaF * confB * visB;
+                const float total = weightA + weightB;
+
+                if (!(total > static_cast<float>(options.minPixelWeight))) {
+                    // Neither endpoint can be placed here with any conviction. The plain blend of
+                    // the two pixels where they already are is the honest answer: it is what this
+                    // feature falls back to for a whole frame, and it is what it falls back to for
+                    // one pixel.
+                    linearlight::mixPixel(rowA + i, rowB + i, blendWeightA, blendWeightB, rowOut + i);
+                    ++fellBack;
+                    continue;
+                }
+
+                const float sampleAX = (aGridX + 0.5f) * gridToFrameX - 0.5f;
+                const float sampleAY = (aGridY + 0.5f) * gridToFrameY - 0.5f;
+                const float sampleBX = (bGridX + 0.5f) * gridToFrameX - 0.5f;
+                const float sampleBY = (bGridY + 0.5f) * gridToFrameY - 0.5f;
+
+                const Premul pa = linearlight::sampleBilinearPremul(bitsA, strideA, width, height,
+                                                                    sampleAX, sampleAY);
+                const Premul pb = linearlight::sampleBilinearPremul(bitsB, strideB, width, height,
+                                                                    sampleBX, sampleBY);
+
+                const float inv = 1.0f / total;
+                Premul mixed;
+                mixed.r = (pa.r * weightA + pb.r * weightB) * inv;
+                mixed.g = (pa.g * weightA + pb.g * weightB) * inv;
+                mixed.b = (pa.b * weightA + pb.b * weightB) * inv;
+                mixed.a = (pa.a * weightA + pb.a * weightB) * inv;
+
+                linearlight::storePremul(mixed, rowOut + i);
             }
-
-            const float sampleAX = (aGridX + 0.5f) * gridToFrameX - 0.5f;
-            const float sampleAY = (aGridY + 0.5f) * gridToFrameY - 0.5f;
-            const float sampleBX = (bGridX + 0.5f) * gridToFrameX - 0.5f;
-            const float sampleBY = (bGridY + 0.5f) * gridToFrameY - 0.5f;
-
-            const Premul pa = linearlight::sampleBilinearPremul(bitsA, strideA, width, height,
-                                                                sampleAX, sampleAY);
-            const Premul pb = linearlight::sampleBilinearPremul(bitsB, strideB, width, height,
-                                                                sampleBX, sampleBY);
-
-            const float inv = 1.0f / total;
-            Premul mixed;
-            mixed.r = (pa.r * weightA + pb.r * weightB) * inv;
-            mixed.g = (pa.g * weightA + pb.g * weightB) * inv;
-            mixed.b = (pa.b * weightA + pb.b * weightB) * inv;
-            mixed.a = (pa.a * weightA + pb.a * weightB) * inv;
-
-            linearlight::storePremul(mixed, rowOut + i);
         }
+        return fellBack;
+    };
+
+    // Bands of at least 32 rows, so a thumbnail-sized frame is not split into slivers that cost
+    // more to start than to compute.
+    const unsigned hw = std::max(1u, std::thread::hardware_concurrency());
+    const int bands = static_cast<int>(
+        std::min<unsigned>(std::min(hw, 16u), static_cast<unsigned>(std::max(1, height / 32))));
+    size_t fellBack = 0;
+    if (bands <= 1) {
+        fellBack = synthesizeRows(0, height);
+    } else {
+        std::vector<size_t> bandFellBack(static_cast<size_t>(bands), 0);
+        std::vector<std::thread> pool;
+        pool.reserve(static_cast<size_t>(bands - 1));
+        for (int t = 1; t < bands; ++t) {
+            const int y0 = height * t / bands;
+            const int y1 = height * (t + 1) / bands;
+            pool.emplace_back([&, t, y0, y1] {
+                bandFellBack[static_cast<size_t>(t)] = synthesizeRows(y0, y1);
+            });
+        }
+        // This thread takes the first band rather than waiting idle.
+        bandFellBack[0] = synthesizeRows(0, height / bands);
+        for (std::thread &th : pool)
+            th.join();
+        for (size_t n : bandFellBack)
+            fellBack += n;
     }
 
     local.blendFallbackFraction = static_cast<double>(fellBack)

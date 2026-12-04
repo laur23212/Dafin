@@ -964,7 +964,8 @@ qt_add_executable(tst_frameinterp
     ../src/engine/decode/interp/FrameBlend.cpp
     ../src/engine/decode/interp/LinearLight.cpp
     ../src/engine/decode/interp/FlowEstimator.cpp
-    ../src/engine/decode/interp/FlowSynth.cpp)
+    ../src/engine/decode/interp/FlowSynth.cpp
+    ../src/engine/decode/interp/FlowCache.cpp)
 target_include_directories(tst_frameinterp PRIVATE ../src)
 target_link_libraries(tst_frameinterp PRIVATE Qt6::Test Qt6::Gui Qt6::Core)
 add_test(NAME FrameInterp COMMAND tst_frameinterp)

@@ -185,6 +185,7 @@ private slots:
     void speedControlDragRetimesInsteadOfTrimming();
     void slowerClipMovesWhatItRunsInto();
     void speedStripShowsOnRetimedClipsAndWithSpeedControl();
+    void frameInterpolationIsSetPerVideoClipAndUndoes();
     void chromaKeyResetKeepsTheColourAndSwitchesInPlace();
     void workspacesKeepTimelinesAndUndoApart();
     void copiedClipsPasteIntoAnotherWorkspace();
@@ -11572,6 +11573,67 @@ void EditorStateTest::speedStripShowsOnRetimedClipsAndWithSpeedControl()
 
     state.setSpeedControlVisible(0, 0, false);
     QVERIFY(model->rows().at(0).speedKind.isEmpty());
+}
+
+// Dafin: Properties › Speed › Frame interpolation (and the speed strip's Slow motion entries).
+// What a slowed video shows between its real frames; one undo step, video clips only, and it
+// travels with the speed when attributes are pasted.
+void EditorStateTest::frameInterpolationIsSetPerVideoClipAndUndoes()
+{
+    AssetLibrary library;
+    AppController state(&library);
+    appendTwoVideoClips(*state.project());
+    drift::Track audio;
+    audio.type = drift::TrackType::Audio;
+    drift::Clip sound;
+    sound.id = QStringLiteral("sound-0");
+    sound.type = drift::ClipType::Audio;
+    sound.timelineDuration = drift::secondsToUs(2.0);
+    sound.srcOut = sound.timelineDuration;
+    audio.clips.append(sound);
+    state.project()->tracks().append(audio);
+    state.notifyTracksChanged();
+    const auto modeOf = [&](int track, int clip) {
+        return state.project()->tracks().at(track).clips.at(clip).interpolation;
+    };
+
+    QCOMPARE(modeOf(0, 0), drift::FrameInterpMode::Sampling);
+    QCOMPARE(state.clipAt(0, 0).value(QStringLiteral("interpolation")).toString(),
+             QStringLiteral("sampling"));
+
+    // Unknown names are refused rather than read as Sampling, and audio has no frames to tween.
+    QVERIFY(!state.setClipFrameInterpolation(0, 0, QStringLiteral("rife")));
+    QVERIFY(!state.setClipFrameInterpolation(0, 0, QStringLiteral("Flow")));
+    QVERIFY(!state.setClipFrameInterpolation(1, 0, QStringLiteral("flow")));
+    QVERIFY(!state.setClipFrameInterpolation(0, 9, QStringLiteral("flow")));
+    QCOMPARE(modeOf(1, 0), drift::FrameInterpMode::Sampling);
+    QVERIFY(!state.undoAvailable());
+
+    QVERIFY(state.setClipFrameInterpolation(0, 0, QStringLiteral("flow")));
+    QCOMPARE(modeOf(0, 0), drift::FrameInterpMode::Flow);
+    QCOMPARE(state.clipAt(0, 0).value(QStringLiteral("interpolation")).toString(),
+             QStringLiteral("flow"));
+    QCOMPARE(modeOf(0, 1), drift::FrameInterpMode::Sampling);
+    state.undo();
+    QCOMPARE(modeOf(0, 0), drift::FrameInterpMode::Sampling);
+    state.redo();
+    QCOMPARE(modeOf(0, 0), drift::FrameInterpMode::Flow);
+
+    QVERIFY(state.setClipFrameInterpolation(0, 0, QStringLiteral("blending")));
+    QCOMPARE(modeOf(0, 0), drift::FrameInterpMode::Blending);
+
+    // Pasting the speed brings the interpolation with it.
+    QVERIFY(state.setClipFrameInterpolation(0, 0, QStringLiteral("flow")));
+    QVERIFY(state.setClipSpeed(0, 0, 0.25));
+    state.selectClip(0, 0);
+    state.copySelection();
+    QVERIFY(state.clipboardAttributes().value(QStringLiteral("hasSpeed")).toBool());
+    state.selectClip(0, 1);
+    QVariantMap options;
+    options.insert(QStringLiteral("speed"), true);
+    state.pasteAttributes(options);
+    QCOMPARE(modeOf(0, 1), drift::FrameInterpMode::Flow);
+    QCOMPARE(state.project()->tracks().at(0).clips.at(1).speed, 0.25);
 }
 
 // Dafin: the Video tab's chroma key — its switch keeps the media clip selected, and Reset puts the

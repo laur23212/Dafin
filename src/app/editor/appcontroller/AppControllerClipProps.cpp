@@ -1694,6 +1694,42 @@ void AppController::setClipReverse(int trackIndex, int clipIndex, bool reverse)
     finishEdit(reverse ? tr("Clip reversed") : tr("Clip forward"));
 }
 
+bool AppController::setClipFrameInterpolation(int trackIndex, int clipIndex, const QString &mode)
+{
+    if (!isValidClipIndex(trackIndex, clipIndex))
+        return false;
+    // frameInterpModeFromString reads anything unknown as Sampling, which is right for a project
+    // file and wrong here: a typo must not quietly turn smoothing off.
+    if (mode != QLatin1String("sampling") && mode != QLatin1String("blending")
+        && mode != QLatin1String("flow"))
+        return false;
+
+    drift::Clip &clip = m_project.tracks()[trackIndex].clips[clipIndex];
+    // Audio has no frames to tween, and an image has one.
+    if (clip.type != drift::ClipType::Video)
+        return false;
+
+    const drift::FrameInterpMode next = drift::frameInterpModeFromString(mode);
+    if (clip.interpolation == next)
+        return true;
+
+    const drift::Project before = m_project;
+    clip.interpolation = next;
+    pushProjectEdit(before, tr("Frame interpolation changed"));
+    switch (next) {
+    case drift::FrameInterpMode::Blending:
+        finishEdit(tr("Slow motion: frame blending"));
+        break;
+    case drift::FrameInterpMode::Flow:
+        finishEdit(tr("Slow motion: optical flow"));
+        break;
+    case drift::FrameInterpMode::Sampling:
+        finishEdit(tr("Slow motion: frame sampling"));
+        break;
+    }
+    return true;
+}
+
 void AppController::requestClipReverse(int trackIndex, int clipIndex)
 {
     if (trackIndex < 0 || trackIndex >= m_project.tracks().size())

@@ -1,5 +1,6 @@
 #include <QtTest>
 
+#include "engine/decode/interp/FlowCache.h"
 #include "engine/decode/interp/FlowEstimator.h"
 #include "engine/decode/interp/FlowSynth.h"
 #include "engine/decode/interp/FrameBlend.h"
@@ -41,6 +42,11 @@ private slots:
     void confidenceAndVisibilityAreSeparateSignals();
 
     void theModeSurvivesAProjectFileRoundTrip();
+
+    void flowIsSolvedOncePerPairNotPerOutputFrame();
+    void flowCacheKeyCoversEverythingTheFieldDependsOn();
+    void flowCacheDropsTheLeastRecentPair();
+    void aDeclinedPairIsNotSolvedAgain();
 };
 
 namespace {
@@ -668,6 +674,143 @@ void FrameInterpTest::confidenceAndVisibilityAreSeparateSignals()
 
     QVERIFY2(meanConfidence < 0.2, "a blank wall gives a solver nothing to be confident about");
     QVERIFY2(visibleFraction > 0.9, "a blank wall is still entirely visible in both frames");
+}
+
+// Slow motion asks for several output frames between the same two real frames. The flow between
+// them does not depend on alpha, so it is solved once per pair -- that is what makes Optical Flow
+// playable -- and a cached field must never be laid over different pictures.
+
+namespace {
+
+FlowCacheKey flowKey(TimeUs ptsA, TimeUs ptsB)
+{
+    FlowCacheKey key;
+    key.readPath = QStringLiteral("/media/shot.mp4");
+    key.ptsA = ptsA;
+    key.ptsB = ptsB;
+    key.width = 640;
+    key.height = 360;
+    key.rotation = 0;
+    key.settings = FlowOptions{}.settingsFingerprint();
+    return key;
+}
+
+// A stand-in for the solver that records how often it ran and marks its output, so a test can
+// tell which call produced the analysis it got back.
+struct CountingSolver
+{
+    int calls = 0;
+    FlowPairAnalysis operator()()
+    {
+        ++calls;
+        FlowPairAnalysis analysis;
+        analysis.analysisWidth = calls; // the mark
+        return analysis;
+    }
+};
+
+}
+
+void FrameInterpTest::flowIsSolvedOncePerPairNotPerOutputFrame()
+{
+    FlowAnalysisCache cache;
+    CountingSolver solver;
+    const auto solve = [&] { return solver(); };
+
+    // 0.125x: eight output frames between frames at 0 and 41.7 ms, then the next pair.
+    for (int i = 0; i < 8; ++i)
+        QCOMPARE(cache.analysisFor(flowKey(0, 41'708), solve)->analysisWidth, 1);
+    QCOMPARE(solver.calls, 1);
+    for (int i = 0; i < 8; ++i)
+        QCOMPARE(cache.analysisFor(flowKey(41'708, 83'416), solve)->analysisWidth, 2);
+    QCOMPARE(solver.calls, 2);
+    QCOMPARE(cache.misses(), 2);
+    QCOMPARE(cache.hits(), 14);
+}
+
+void FrameInterpTest::flowCacheKeyCoversEverythingTheFieldDependsOn()
+{
+    const FlowCacheKey base = flowKey(0, 41'708);
+    QVERIFY(base == flowKey(0, 41'708));
+
+    // Each of these is a different picture, or the same picture measured differently.
+    FlowCacheKey proxy = base;
+    proxy.readPath = QStringLiteral("/cache/proxies/shot.proxy.mp4");
+    FlowCacheKey laterA = base;
+    laterA.ptsA = 1;
+    FlowCacheKey laterB = base;
+    laterB.ptsB = 41'709;
+    FlowCacheKey smaller = base;
+    smaller.width = 320;
+    FlowCacheKey shorter = base;
+    shorter.height = 180;
+    FlowCacheKey turned = base; // same size, every vector flipped
+    turned.rotation = 180;
+    FlowCacheKey otherSolver = base;
+    otherSolver.settings = QStringLiteral("dense-lk-v2/480/96/4/3/3");
+
+    FlowAnalysisCache cache(16);
+    CountingSolver solver;
+    const auto solve = [&] { return solver(); };
+    cache.analysisFor(base, solve);
+    for (const FlowCacheKey &other : {proxy, laterA, laterB, smaller, shorter, turned, otherSolver}) {
+        QVERIFY(!(other == base));
+        const int before = solver.calls;
+        cache.analysisFor(other, solve);
+        QCOMPARE(solver.calls, before + 1);
+    }
+}
+
+void FrameInterpTest::flowCacheDropsTheLeastRecentPair()
+{
+    FlowAnalysisCache cache(2);
+    CountingSolver solver;
+    const auto solve = [&] { return solver(); };
+
+    cache.analysisFor(flowKey(0, 1), solve);  // 1
+    cache.analysisFor(flowKey(1, 2), solve);  // 2
+    // Touching the first makes the second the least recently asked for.
+    QCOMPARE(cache.analysisFor(flowKey(0, 1), solve)->analysisWidth, 1);
+    cache.analysisFor(flowKey(2, 3), solve);  // 3, evicts (1, 2)
+    QCOMPARE(cache.size(), 2);
+    QCOMPARE(solver.calls, 3);
+
+    QCOMPARE(cache.analysisFor(flowKey(0, 1), solve)->analysisWidth, 1);
+    QCOMPARE(solver.calls, 3);
+    QCOMPARE(cache.analysisFor(flowKey(1, 2), solve)->analysisWidth, 4);
+    QCOMPARE(solver.calls, 4);
+
+    // Capacity is at least one, whatever was asked for.
+    QCOMPARE(FlowAnalysisCache(0).capacity(), 1);
+
+    // An analysis handed out stays valid after its slot is reused.
+    FlowAnalysisCache tiny(1);
+    const auto kept = tiny.analysisFor(flowKey(0, 1), solve);
+    tiny.analysisFor(flowKey(5, 6), solve);
+    QCOMPARE(kept->analysisWidth, 5);
+}
+
+void FrameInterpTest::aDeclinedPairIsNotSolvedAgain()
+{
+    // The real solver on a featureless wall: it declines, which is a stable answer about these
+    // two frames. The next output frame between them must not pay for asking again.
+    const QImage a = flatWall();
+    const QImage b = flatWall();
+    FlowAnalysisCache cache;
+    int calls = 0;
+    const auto solve = [&] {
+        ++calls;
+        return estimateFlow(a, b, FlowOptions{});
+    };
+
+    for (double alpha : {0.25, 0.5, 0.75}) {
+        const auto analysis = cache.analysisFor(flowKey(0, 41'708), solve);
+        FlowSynthStats stats;
+        const QImage frame = synthesizeFlowFrame(a, b, alpha, *analysis, FlowSynthOptions{}, &stats);
+        QVERIFY(frame.isNull());
+        QVERIFY(stats.declined);
+    }
+    QCOMPARE(calls, 1);
 }
 
 QTEST_APPLESS_MAIN(FrameInterpTest)

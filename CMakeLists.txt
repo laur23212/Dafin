@@ -1082,6 +1082,8 @@ add_library(driftengine STATIC
     src/engine/decode/interp/FlowEstimator.cpp
     src/engine/decode/interp/FlowSynth.h
     src/engine/decode/interp/FlowSynth.cpp
+    src/engine/decode/interp/FlowCache.h
+    src/engine/decode/interp/FlowCache.cpp
     src/engine/decode/readers/ClipReader.h
     src/engine/decode/readers/ClipReader.cpp
     src/engine/diagnostics/DebugReport.h

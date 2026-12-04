@@ -93,6 +93,14 @@ Item {
                         EditorState.applySpeedRampPreset(clipOwner.trackIndex, clipOwner.clipIndex, "none")
                     EditorState.setClipSpeed(clipOwner.trackIndex, clipOwner.clipIndex, value)
                 }
+                readonly property bool video: clipOwner.clipData.kind === "video"
+                readonly property string interpolation: video
+                    ? (EditorState.clipAt(clipOwner.trackIndex, clipOwner.clipIndex).interpolation || "sampling")
+                    : ""
+                function mark(mode) { return interpolation === mode ? "✓ " : "    " }
+                function setInterpolation(mode) {
+                    EditorState.setClipFrameInterpolation(clipOwner.trackIndex, clipOwner.clipIndex, mode)
+                }
                 function openPage(page) {
                     ShellBridge.speedPageRequest = page
                     Qt.callLater(() => ShellBridge.navigate("panel:properties.speed"))
@@ -109,6 +117,29 @@ Item {
                 ThemedMenuItem { text: "4×"; onTriggered: quickMenu.setSpeed(4.0) }
                 ThemedMenuItem { text: "8×"; onTriggered: quickMenu.setSpeed(8.0) }
                 ThemedMenuItem { text: "20×"; onTriggered: quickMenu.setSpeed(20.0) }
+                // What a slowed video shows between its real frames (Properties › Speed ›
+                // Frame interpolation). The menu is built each time it opens, so reading the
+                // clip once here is current.
+                ThemedMenuItem {
+                    sectionHeader: true
+                    visible: quickMenu.video
+                    text: qsTr("Slow motion")
+                }
+                ThemedMenuItem {
+                    visible: quickMenu.video
+                    text: quickMenu.mark("sampling") + qsTr("Frame Sampling")
+                    onTriggered: quickMenu.setInterpolation("sampling")
+                }
+                ThemedMenuItem {
+                    visible: quickMenu.video
+                    text: quickMenu.mark("blending") + qsTr("Frame Blending")
+                    onTriggered: quickMenu.setInterpolation("blending")
+                }
+                ThemedMenuItem {
+                    visible: quickMenu.video
+                    text: quickMenu.mark("flow") + qsTr("Optical Flow (smoothest)")
+                    onTriggered: quickMenu.setInterpolation("flow")
+                }
                 ThemedMenuSeparator { }
                 ThemedMenuItem {
                     text: qsTr("Uniform Speed…")

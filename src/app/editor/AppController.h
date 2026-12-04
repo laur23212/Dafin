@@ -1174,6 +1174,11 @@ public:
     Q_INVOKABLE void setClipBlendMode(int trackIndex, int clipIndex, const QString &mode);
     Q_INVOKABLE bool setClipSpeed(int trackIndex, int clipIndex, double speed);
     Q_INVOKABLE void setClipReverse(int trackIndex, int clipIndex, bool reverse);
+    // Dafin: what a video clip shows between two of its real frames, which is most of what slow
+    // motion shows — "sampling" (hold the frame, the default), "blending" (mix the two) or
+    // "flow" (build the frame between them along the motion, blending where it cannot).
+    // Video clips only; anything else, or an unknown mode, is refused.
+    Q_INVOKABLE bool setClipFrameInterpolation(int trackIndex, int clipIndex, const QString &mode);
     // Turns reverse on for a video clip and renders the proxy that makes it play back smoothly.
     // Reverse itself applies immediately; cancelling the render leaves the clip reversed on the
     // slow live-decode path, which is what clipHasReverseProxy reports.

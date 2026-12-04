@@ -3,6 +3,7 @@
 #include "engine/audio/analysis/AudioFrameAnalysis.h"
 #include "engine/decode/probe/StillImage.h"
 
+#include "engine/decode/interp/FlowCache.h"
 #include "engine/decode/interp/FlowEstimator.h"
 #include "engine/decode/interp/FlowSynth.h"
 #include "engine/decode/interp/FrameBlend.h"
@@ -934,10 +935,26 @@ QImage decodeVideoFrameForRead(const drift::Clip &clip, const drift::VideoRead &
         // the blend on heavy occlusion. A decline falls through to the blend below, which is the
         // working picture and stays the fallback until flow is shown to beat it on real footage
         // and the rendered motion is approved.
-        const drift::interp::FlowPairAnalysis analysis =
-            drift::interp::estimateFlow(pair.a, pair.b, drift::interp::FlowOptions{});
+        //
+        // The analysis depends only on the two frames, not on alpha, and slow motion asks for
+        // several output frames between the same two -- eight at 0.125x. Solving once per pair
+        // rather than once per output frame is what makes Optical Flow playable at all. One cache
+        // per compositor thread: the preview and an export never share or wait on one.
+        static thread_local drift::interp::FlowAnalysisCache flowCache;
+        const drift::interp::FlowOptions flowOptions;
+        const drift::interp::FlowCacheKey flowKey{read.path,
+                                                  pair.ptsA,
+                                                  pair.ptsB,
+                                                  pair.a.width(),
+                                                  pair.a.height(),
+                                                  clip.rotationCorrection,
+                                                  flowOptions.settingsFingerprint()};
+        const std::shared_ptr<const drift::interp::FlowPairAnalysis> analysis =
+            flowCache.analysisFor(flowKey, [&] {
+                return drift::interp::estimateFlow(pair.a, pair.b, flowOptions);
+            });
         QImage synthesized = drift::interp::synthesizeFlowFrame(
-            pair.a, pair.b, decision.alpha, analysis, drift::interp::FlowSynthOptions{});
+            pair.a, pair.b, decision.alpha, *analysis, drift::interp::FlowSynthOptions{});
         if (!synthesized.isNull())
             return synthesized;
     }
@@ -1088,7 +1105,13 @@ void fillGpuLayerPixels(GpuLayer &layer, const drift::Clip &clip, drift::TimeUs 
     if (clip.path.isEmpty())
         return;
 
-    if (clip.type == drift::ClipType::Video) {
+    // Frame Blending and Optical Flow build the in-between frame on the CPU from two decoded
+    // frames (decodeVideoFrameForRead), so those clips skip the single-frame fast path below:
+    // it hands the GPU exactly one decoded frame, possibly a hardware surface, and a slowed clip
+    // taking it would step from frame to frame however its interpolation was set. Clips left on
+    // Frame Sampling, the default, keep the fast path untouched.
+    if (clip.type == drift::ClipType::Video
+        && clip.interpolation == drift::FrameInterpMode::Sampling) {
         const drift::VideoRead read = drift::resolveVideoRead(clip, timelineUs, t_allowProxies);
         // Same enlarged bound as collectVideoRequests and decodeClipMediaFrame, so a framed clip
         // hits the frame warmVideoFrames decoded and keeps its resolution once cropped.
