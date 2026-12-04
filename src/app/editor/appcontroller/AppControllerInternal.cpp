@@ -1,6 +1,7 @@
 #include "app/editor/appcontroller/AppControllerInternal.h"
 #include "app/editor/AppControllerDetail.h"
 #include "app/bin/AssetLibrary.h"
+#include "core/project/sources/GltfPackage.h"
 #include "core/text/animation/TextAnimationPreset.h"
 #include "engine/render2d/pdf/PdfiumRuntime.h"
 #include "engine/packages/effects/EffectCatalog.h"
@@ -671,6 +672,18 @@ bool isSplatSourcePath(const QString &path)
     return QFileInfo(path).suffix().compare(QLatin1String("glb"), Qt::CaseInsensitive) != 0;
 }
 
+QString packedGltfModelPath(const QString &path, QString *error)
+{
+    if (AssetLibrary::isModelPath(path) || !drift::gltf::isGltfPackagePath(path))
+        return path;
+    QStringList warnings;
+    const QString glb =
+        drift::gltf::convertGltfPackage(path, drift::gltf::convertedModelRoot(), error, &warnings);
+    for (const QString &warning : std::as_const(warnings))
+        qWarning("model3d: %s: %s", qPrintable(path), qPrintable(warning));
+    return glb;
+}
+
 QVariantMap model3dSourceToMap(const drift::Model3dSource &m, drift::TimeUs timelineStart)
 {
     QVariantList animations;
@@ -1307,6 +1320,13 @@ void placeModelClipLayout(drift::Clip &clip, int canvasW, int canvasH)
     setClipLayoutPixels(clip, (canvasW - face.width()) / 2.0, (canvasH - face.height()) / 2.0,
                         face.width(), face.height());
     clip.layer3d = true;
+    // Dafin: a new mesh model sorts by depth against the other occluding 3D layers, so a car can
+    // pass behind a building without a click per model. Only new clips: the flag is saved only
+    // when on and read as off when absent, so a project saved before this keeps its track order.
+    // Splats are left out: they hand the compositor no per-pixel depth, so the test would only see
+    // their flat card.
+    clip.depthOcclude = !isSplatSourcePath(clip.model3d.path.isEmpty() ? clip.path : clip.model3d.path)
+                        && clip.blendMode == drift::BlendMode::Normal;
 }
 
 void probeModel3dSource(drift::Model3dSource &source)

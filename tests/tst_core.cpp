@@ -106,6 +106,7 @@ private slots:
     void keyframeNearestQuery();
     void sourceFramingRoundTrip();
     void clipPose3dRoundTrip();
+    void depthOccludeLoadsAsSaved();
     void projectSerializationRoundTrip();
     void binFolderSerializationRoundTrip();
     void compositeSequenceRoundTrip();
@@ -659,6 +660,37 @@ void CoreTest::sourceFramingRoundTrip()
     QVERIFY(!QJsonDocument(plain.toJson()).toJson().contains("sourceFrame"));
     QCOMPARE(drift::sourceFrameFromJson({}), QRectF(0, 0, 1, 1));
     QCOMPARE(drift::normalizedSourceFrame(-1, 4, 2, 0.5), QRectF(0, 0.5, 1, 0.5));
+}
+
+// Dafin: new 3D model clips start with "Occlude by depth" on (placeModelClipLayout). That default
+// must never reach a clip read from a file: the flag is written only when on, and a clip saved
+// without it (every model clip saved before the change) has to come back off.
+void CoreTest::depthOccludeLoadsAsSaved()
+{
+    drift::Project project;
+    drift::Clip off;
+    off.id = QStringLiteral("off");
+    off.type = drift::ClipType::Model3d;
+    off.layer3d = true;
+    off.timelineDuration = 1'000'000;
+    off.srcOut = 1'000'000;
+    drift::Clip on = off;
+    on.id = QStringLiteral("on");
+    on.timelineStart = 1'000'000;
+    on.depthOcclude = true;
+    project.tracks()[0].clips.append(off);
+    project.tracks()[0].clips.append(on);
+    const QJsonObject json = project.toJson();
+    const QJsonArray clips = json.value(QStringLiteral("tracks")).toArray().at(0).toObject()
+                                 .value(QStringLiteral("clips")).toArray();
+    QCOMPARE(clips.size(), 2);
+    QVERIFY(!clips.at(0).toObject().contains(QStringLiteral("depthOcclude")));
+    QVERIFY(clips.at(1).toObject().value(QStringLiteral("depthOcclude")).toBool());
+
+    const drift::Project loaded = drift::Project::fromJson(json);
+    QCOMPARE(loaded.tracks()[0].clips.size(), 2);
+    QVERIFY(!loaded.tracks()[0].clips[0].depthOcclude);
+    QVERIFY(loaded.tracks()[0].clips[1].depthOcclude);
 }
 
 void CoreTest::clipPose3dRoundTrip()

@@ -226,7 +226,8 @@ public:
     bool zipBusy() const { return m_zipBusy > 0; }
     // A .zip handed over by a drop or a file dialog: a Dafin project opens (after the unsaved
     // prompt, through externalProjectOpenRequested); any other ZIP opens in the browser
-    // (zipBrowseRequested). False for a file that is not a ZIP.
+    // (zipBrowseRequested). False for a file that is not a ZIP, and (Dafin) for a glTF model in a
+    // ZIP, which the caller imports as media.
     Q_INVOKABLE bool openZip(const QUrl &url);
     Q_INVOKABLE bool isZipArchive(const QUrl &url) const;
     // The files in any ZIP: [{ name, kind, size, stored, readable }], read from its directory

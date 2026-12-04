@@ -29,6 +29,9 @@ bool looksLikeZip(const QByteArray &head);
 QList<Entry> readEntries(QFile &file, QString *error);
 
 bool extractEntry(QFile &file, const Entry &entry, QByteArray &outData);
+// Dafin: the same, refusing an entry that is, says it is, or inflates to more than `maxBytes`, so
+// an archive from the web (a zip bomb) cannot exhaust memory. False with outData cleared then.
+bool extractEntry(QFile &file, const Entry &entry, QByteArray &outData, qint64 maxBytes);
 
 // Dafin: writes stored (uncompressed) entries, which is all its own archives need — what goes in
 // them is media that is compressed already. No zip64: every entry and the archive as a whole stay

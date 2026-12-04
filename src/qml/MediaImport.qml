@@ -84,7 +84,8 @@ QtObject {
 
     // Dafin: a ZIP dropped or picked as media is never imported as a file: a Dafin project in a
     // ZIP opens (after the unsaved-work prompt), any other ZIP opens in the ZIP browser to preview
-    // and import what is inside. Returns the urls that are not ZIP archives.
+    // and import what is inside. Returns the urls that are not ZIP archives, plus (Dafin) a glTF
+    // model in a ZIP, which imports as one .glb.
     function takeZipFiles(urls) {
         let rest = []
         for (let i = 0; i < urls.length; ++i) {

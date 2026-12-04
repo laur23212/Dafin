@@ -644,6 +644,8 @@ QJsonObject McpDispatcher::clipFeedback(const ClipRef &ref, const QJsonObject &e
         out.insert(QStringLiteral("h"), clip.value(QStringLiteral("h")).toDouble());
     if (clip.value(QStringLiteral("layer3d")).toBool())
         out.insert(QStringLiteral("layer3d"), true);
+    if (clip.value(QStringLiteral("depthOcclude")).toBool())
+        out.insert(QStringLiteral("depthOcclude"), true);
     copyNum("rotationX", "rotationX");
     copyNum("rotationY", "rotationY");
     copyNum("z", "z");
@@ -1528,6 +1530,8 @@ QJsonObject McpDispatcher::opSetTransform(const QJsonObject &args)
     }
     if (args.contains(QStringLiteral("layer3d")))
         patch.insert(QStringLiteral("layer3d"), args.value(QStringLiteral("layer3d")).toBool());
+    if (args.contains(QStringLiteral("depthOcclude")))
+        patch.insert(QStringLiteral("depthOcclude"), jsonBool(args.value(QStringLiteral("depthOcclude"))));
     if (patch.isEmpty())
         return err("bad_args", QStringLiteral("No transform fields"));
     if (!m_controller->mcp()->setClipCanvas(ref.track, ref.clip, patch))

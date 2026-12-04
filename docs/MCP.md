@@ -538,6 +538,13 @@ As a result, a clip off-centre drifts toward the centre as `z` increases. At `z 
 half size, and at `z <= -perspective` it is behind the eye and draws nothing. While a scene camera
 runs, its lens replaces every clip's `perspective`.
 
+**Occlude by depth** (`depthOcclude`, the Transform tab's switch) lets distance, not track order,
+decide what covers a 3D layer among the other layers that have it on; everything else still draws in
+track order. `set_transform({depthOcclude:true|false})` sets it; it needs a 3D layer on the Normal
+blend mode, else the call fails `bad_args` and nothing of it is applied. Readouts show
+`depthOcclude: true` only while it is on. New 3D model clips start with it on (see below); other
+clips start with it off.
+
 Masks and effects are applied in the clip's own frame before the rotation, so they follow it. Clip
 intro/outro animations and text animations stay flat, on top of the rotation. A clip whose 3D values
 are all zero renders exactly as before. `inspect` and
@@ -577,19 +584,27 @@ places off-canvas becomes visible when the group is scaled down.
 
 ### 3D models
 
-The `model3d` toolbox puts a glTF binary (`.glb` only — a `.gltf` with sidecar files would not
-survive bundling) on a graphic track as a **model clip**. A model clip is a 3D layer like any
+The `model3d` toolbox puts a glTF model on a graphic track as a **model clip**. A clip always
+holds one `.glb`: a `.gltf` with its sidecar `.bin` and textures, or a `.zip` holding them
+(Sketchfab's `scene.gltf`, `scene.bin`, `textures/`, at the root or one folder down), is packed into
+one `.glb` under the app data folder (`models/<content hash>/<name>.glb`) wherever a path is taken
+(`import_media`, `add_model3d`, `set_model3d_source`), and the returned `model3d.path` is that
+file. URIs that leave the package (a scheme, an absolute path, `..` past the .gltf's folder or the
+archive) are refused with the reason; a missing texture is replaced by a white pixel, a missing
+`.bin` is an error. A model clip is a 3D layer like any
 other: it sits in the same world as tilted clips, is seen through the scene camera when there is
-one, and takes opacity, fades, blend modes, effects, masks and transitions. Track order decides
-stacking unless its depth occlusion is on (the Transform tab's "Occlude by depth"), in which case
-it sorts by depth against the other occluding 3D layers.
+one, and takes opacity, fades, blend modes, effects, masks and transitions. A mesh model clip
+starts with depth occlusion on (`depthOcclude`, the Transform tab's "Occlude by depth"), so models
+sort by distance against each other and the other occluding 3D layers; switch it off with
+`set_transform({depthOcclude:false})` for track order. Splat clips start with it off. Projects
+saved before this keep whatever their clips had.
 
 | Call | Effect |
 |---|---|
-| `import_media({paths})` | Also takes `.glb` files; the asset places with `place_clip` like any other (its duration is the first animation's length, 5 s for a static model) |
-| `add_model3d({path, at, track, duration, animation, loop, offset, scale, depth, rotX, rotY, rotZ, ambient, modelScale, modelScaleZ, lights, name})` | Absolute `.glb` path. Returns `{id, track, index, animations:[{name, durationSec}], vertexCount, warning?, model3d:{…}}` |
+| `import_media({paths})` | Also takes `.glb`, `.gltf` and glTF `.zip` files (the last two packed into a `.glb`); the asset places with `place_clip` like any other (its duration is the first animation's length, 5 s for a static model) |
+| `add_model3d({path, at, track, duration, animation, loop, offset, scale, depth, rotX, rotY, rotZ, ambient, modelScale, modelScaleZ, lights, name})` | Absolute `.glb`, `.gltf` or glTF `.zip` path. Returns `{id, track, index, animations:[{name, durationSec}], vertexCount, warning?, model3d:{…}}` |
 | `inspect_model3d({path \| clip})` | Read-only. `{animations, vertexCount, primitiveCount, materialCount, textureCount, warning}` — `warning` says what the loader skipped (Draco compression, extra material textures, morph targets) |
-| `set_model3d_source({clip, path})` | Swap the file; transform, length, lighting and keyframes stay, the animation index clamps to the new file |
+| `set_model3d_source({clip, path})` | Swap the file (`.glb`, `.gltf` or glTF `.zip`); transform, length, lighting and keyframes stay, the animation index clamps to the new file |
 | `set_model3d_options({clip, animation, loop, offset, scale, depth, rotX, rotY, rotZ, ambient, modelScale, modelScaleZ, lights, name})` | Plain (non-keyed) values; only supplied keys change |
 
 Placement: the clip's rect (`x`, `y`, `w`, `h`) is the front face of the model's bounding box,

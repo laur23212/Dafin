@@ -1905,6 +1905,36 @@ void AppController::setClipDepthOcclude(int trackIndex, int clipIndex, bool enab
     finishEdit(enabled ? tr("Clip is occluded by depth") : tr("Clip uses track order"));
 }
 
+// Dafin: "Turn on for all 3D models" in the Transform tab. Every mesh model clip of the project
+// (every timeline, composites and other workspaces included) that can take it, in one undo step.
+// Splats and clips on a dest-reading blend mode are skipped for the reasons setClipDepthOcclude
+// gives; other 3D layers (tilted video, text) are left to their own switch.
+int AppController::setAllModelsDepthOcclude(bool enabled)
+{
+    const drift::Project before = m_project;
+    int changed = 0;
+    m_project.forEachTrackList([&](QList<drift::Track> &tracks) {
+        for (drift::Track &track : tracks) {
+            for (drift::Clip &clip : track.clips) {
+                if (clip.type != drift::ClipType::Model3d || !clip.layer3d
+                    || clip.blendMode != drift::BlendMode::Normal || clip.depthOcclude == enabled
+                    || isSplatSourcePath(clip.model3d.path)) {
+                    continue;
+                }
+                clip.depthOcclude = enabled;
+                ++changed;
+            }
+        }
+    });
+    if (changed == 0)
+        return 0;
+    pushProjectEdit(before, enabled ? tr("Enable depth occlusion for all 3D models")
+                                    : tr("Disable depth occlusion for all 3D models"));
+    finishEdit(enabled ? tr("%n 3D model(s) now occluded by depth", nullptr, changed)
+                       : tr("%n 3D model(s) now use track order", nullptr, changed));
+    return changed;
+}
+
 void AppController::setClipFlip(int trackIndex, int clipIndex, bool flipH, bool flipV)
 {
     if (trackIndex < 0 || trackIndex >= m_project.tracks().size())

@@ -830,6 +830,18 @@ target_include_directories(tst_transform3d PRIVATE ../src)
 target_link_libraries(tst_transform3d PRIVATE Qt6::Test Qt6::Gui driftengine driftcore)
 add_test(NAME Transform3d COMMAND tst_transform3d)
 
+# Dafin: .gltf / glTF zip packed into one .glb at import, read back through the model loader
+# (compiled in here with cgltf, so the test needs no GPU, FFmpeg or the rest of driftengine).
+qt_add_executable(tst_gltfpackage
+    tst_gltfpackage.cpp
+    ../src/engine/render3d/models/ModelAsset.cpp
+    ../src/engine/render3d/models/ModelAnimation.cpp)
+target_include_directories(tst_gltfpackage PRIVATE ../src)
+target_include_directories(tst_gltfpackage SYSTEM PRIVATE ${CMAKE_SOURCE_DIR}/third_party/cgltf)
+target_link_libraries(tst_gltfpackage PRIVATE Qt6::Test Qt6::Core Qt6::Gui driftcore)
+target_compile_definitions(tst_gltfpackage PRIVATE DRIFT_TEST_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/data")
+add_test(NAME GltfPackage COMMAND tst_gltfpackage)
+
 # Dafin: .mogrt template titles — the project-file state, reading a template's controls, and the
 # converter queue against a stand-in script (Unix only).
 qt_add_executable(tst_mogrt

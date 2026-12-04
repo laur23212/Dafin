@@ -431,6 +431,21 @@ Item {
                                                            EditorState.selectedClip, checked)
             }
 
+            // Dafin: new models start with it on; this catches the ones placed before that, or
+            // turned off by hand, in one undo step.
+            ThemedButton {
+                visible: root.isModel3d && !(root.clipData.model3d || {}).isSplat
+                text: qsTr("Turn on for all 3D models")
+                variant: "secondary"
+                tooltip: qsTr("Switch “Occlude by depth” on for every 3D model in the project, so they cover each other by distance instead of track order. One undo step.")
+                SearchAnchor {
+                    searchId: "transform3d-occlude-all"
+                    title: qsTr("Turn on depth occlusion for all 3D models")
+                    keywords: "3d depth sort cover all models"
+                }
+                onClicked: EditorState.setAllModelsDepthOcclude(true)
+            }
+
             PropertyKeyframeRow {
                 visible: !root.projectHasCamera
                 width: parent.width

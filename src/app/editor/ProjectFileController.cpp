@@ -11,6 +11,7 @@
 
 #include "app/bin/AssetLibrary.h"
 #include "app/platform/RunningInstances.h"
+#include "core/project/sources/GltfPackage.h"
 #include "core/interchange/EdlReader.h"
 #include "core/project/media/ImageSequence.h"
 #include "core/interchange/KdenliveReader.h"
@@ -2906,6 +2907,10 @@ bool ProjectFileController::openZip(const QUrl &url)
 {
     const QString path = localPathOf(url);
     if (path.isEmpty() || !drift::zipproject::isZipFile(path))
+        return false;
+    // Dafin: a glTF model in a zip (Sketchfab's download) is media, not a folder to browse: hand it
+    // back so Media imports it, packed into one .glb (GltfPackage.h).
+    if (!drift::zipproject::isZipProject(path) && drift::gltf::isGltfPackagePath(path))
         return false;
     if (drift::zipproject::isZipProject(path))
         emit m_app->externalProjectOpenRequested(url);

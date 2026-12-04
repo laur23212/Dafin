@@ -185,6 +185,10 @@ QVariantMap pdfSourceToMap(const drift::PdfSource &s, drift::TimeUs timelineStar
 // A Model3d clip's file is a .glb or a Gaussian splat input, which never ends in .glb; judged by
 // name so building a clip's map never opens the file.
 bool isSplatSourcePath(const QString &path);
+// Dafin: a .gltf with its sidecar files, or a zip of one, packed into one .glb under app data
+// (GltfPackage.h) so the clip keeps a single file; any other path comes back unchanged. Empty with
+// `error` when it is such a package and cannot be packed.
+QString packedGltfModelPath(const QString &path, QString *error);
 
 QVariantMap model3dSourceToMap(const drift::Model3dSource &m, drift::TimeUs timelineStart);
 

@@ -17,6 +17,7 @@
 #include "engine/encode/proxies/ReverseProxyCache.h"
 #include "engine/render2d/vector/VectorInspect.h"
 #include "core/project/sources/DotLottie.h"
+#include "core/project/sources/GltfPackage.h"
 
 #ifdef Q_OS_ANDROID
 #include <QCryptographicHash>
@@ -288,7 +289,7 @@ drift::MediaKind kindFrom(const MediaInfo &info, const QString &path)
 
 drift::MediaKind provisionalKind(const QString &path)
 {
-    if (AssetLibrary::isModelPath(path))
+    if (AssetLibrary::isModelPath(path) || drift::gltf::isGltfPackagePath(path))
         return drift::MediaKind::Model3d;
     if (AssetLibrary::isVectorPath(path))
         return drift::MediaKind::Vector;
@@ -582,6 +583,22 @@ bool wantsPreviewProxy(const MediaInfo &info)
     return false;
 }
 
+// Dafin: a .gltf with its sidecar files, or a zip of one (Sketchfab), is imported as the one .glb
+// it packs into (GltfPackage.h), so Media, bundling and relink deal with a single file. A splat
+// zip stays a splat. Returns `path` unchanged when it is not such a package, empty with `error`
+// when it is one that cannot be packed.
+QString packedModelPath(const QString &path, QString *error)
+{
+    if (AssetLibrary::isModelPath(path) || !drift::gltf::isGltfPackagePath(path))
+        return path;
+    QStringList warnings;
+    const QString glb =
+        drift::gltf::convertGltfPackage(path, drift::gltf::convertedModelRoot(), error, &warnings);
+    for (const QString &warning : std::as_const(warnings))
+        qWarning("import: %s: %s", qPrintable(path), qPrintable(warning));
+    return glb;
+}
+
 } // namespace
 
 bool AssetLibrary::isVideoPath(const QString &path)
@@ -633,7 +650,7 @@ bool AssetLibrary::isModelPath(const QString &path)
 bool AssetLibrary::isMediaPath(const QString &path)
 {
     return isVideoPath(path) || isAudioPath(path) || isImagePath(path) || isVectorPath(path)
-        || isPdfPath(path) || isModelPath(path);
+        || isPdfPath(path) || isModelPath(path) || drift::gltf::isGltfPackagePath(path);
 }
 
 // A picked document's DISPLAY_NAME is whatever its provider chose to report, and the import copy
@@ -701,6 +718,7 @@ QString AssetLibrary::mediaNameFilter() const
         globs.append(QStringLiteral("*.json"));
         globs.append(QStringLiteral("*.lottie"));
         globs.append(QStringLiteral("*.glb"));
+        globs.append(QStringLiteral("*.gltf"));
         globs.append(QStringLiteral("*.sog"));
         globs.append(QStringLiteral("*.ply"));
         globs.append(QStringLiteral("*.zip"));
@@ -1219,7 +1237,12 @@ bool AssetLibrary::startReplaceProbe(int index, const QString &absolutePath)
 
     const quint64 token = ++m_lastProbeToken;
     m_probeToken.insert(assetId, token);
-    (void)QtConcurrent::run(&m_jobs, [this, assetId, absolutePath, imageOnly, token]() {
+    (void)QtConcurrent::run(&m_jobs, [this, assetId, requestedPath = absolutePath, imageOnly, token]() {
+        // Dafin: relinking or replacing with a .gltf package swaps in the .glb it packs into.
+        QString packError;
+        QString absolutePath = packedModelPath(requestedPath, &packError);
+        if (absolutePath.isEmpty())
+            absolutePath = requestedPath; // probes as unreadable, like any file that cannot load
         drift::MediaAsset fingerprint;
         fingerprint.path = absolutePath;
         drift::stampSourceFingerprint(fingerprint);
@@ -2449,11 +2472,17 @@ bool AssetLibrary::importUrlsAsync(const QList<QUrl> &urls, const QStringList &s
                 Qt::QueuedConnection);
 
             QString sourceUri;
-            const QString path = materializeOne(url, &sourceUri);
+            QString path = materializeOne(url, &sourceUri);
             if (path.isEmpty()) {
                 ++out.failed;
                 continue;
             }
+            // Dafin: packed here, off the main thread. One that fails keeps its own path, so the
+            // import below tries once more and reports why.
+            QString packError;
+            const QString packed = packedModelPath(path, &packError);
+            if (!packed.isEmpty())
+                path = packed;
             out.paths.append(path);
             if (!sourceUri.isEmpty())
                 out.sourceUris.insert(QFileInfo(path).absoluteFilePath(), sourceUri);
@@ -2554,6 +2583,21 @@ QStringList AssetLibrary::importFilesReturningIds(const QStringList &paths,
     // app data (content-addressed, so the same bundle always maps to the same files).
     QStringList expanded;
     for (const QString &path : paths) {
+        // Dafin: a .gltf package becomes its .glb (already done by importUrlsAsync's worker for
+        // the panel's imports; this covers the direct callers, MCP's import_media among them).
+        {
+            QString packError;
+            const QString packed = packedModelPath(path, &packError);
+            if (packed.isEmpty()) {
+                qWarning("import: %s: %s", qPrintable(path), qPrintable(packError));
+                emit assetImportFailed(QFileInfo(path).fileName(), packError);
+                continue;
+            }
+            if (packed != path) {
+                expanded.append(packed);
+                continue;
+            }
+        }
         if (!drift::isDotLottiePath(path)) {
             expanded.append(path);
             continue;

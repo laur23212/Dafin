@@ -739,6 +739,8 @@ QVariantMap McpController::compactClip(int trackIndex, int clipIndex, bool inclu
                m_app->propertyValueAt(trackIndex, clipIndex, QStringLiteral("opacity"), at, 1));
     if (clip.layer3d) {
         out.insert(QStringLiteral("layer3d"), true);
+        if (clip.depthOcclude)
+            out.insert(QStringLiteral("depthOcclude"), true);
         for (const char *key : {"rotationX", "rotationY", "z", "perspective"}) {
             const QString k = QLatin1String(key);
             out.insert(k, m_app->propertyValueAt(trackIndex, clipIndex, k, at, 0));
@@ -876,7 +878,7 @@ QJsonObject McpController::inspect(const InspectOptions &options) const
                         const QVariantMap canvas = compactClip(t, c, true);
                         QVariantMap transform;
                         for (const char *key : {"x", "y", "w", "h", "rotation", "opacity", "layer3d",
-                                                "rotationX", "rotationY", "z", "perspective",
+                                                "depthOcclude", "rotationX", "rotationY", "z", "perspective",
                                                 "anchorX", "anchorY", "anchorZ"}) {
                             if (canvas.contains(QLatin1String(key)))
                                 transform.insert(QLatin1String(key), canvas.value(QLatin1String(key)));
@@ -1142,6 +1144,18 @@ bool McpController::setClipCanvas(int trackIndex, int clipIndex, const QVariantM
         clip.layer3d = patch.value(QStringLiteral("layer3d")).toBool();
         if (!clip.layer3d)
             m_app->clearPose3d(clip);
+        any = true;
+    }
+    // Dafin: "Occlude by depth". Same rules as the inspector switch (setClipDepthOcclude): a 3D
+    // layer on the Normal blend mode only; anything else is refused rather than stored.
+    if (patch.contains(QStringLiteral("depthOcclude"))) {
+        const bool enabled = patch.value(QStringLiteral("depthOcclude")).toBool();
+        if (enabled && (!clip.layer3d || clip.blendMode != drift::BlendMode::Normal)) {
+            // Nothing of this call lands: the writes above are rolled back with it.
+            m_app->m_project = before;
+            return false;
+        }
+        clip.depthOcclude = enabled;
         any = true;
     }
     if (!any)

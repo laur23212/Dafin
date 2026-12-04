@@ -55,7 +55,9 @@ qint64 findEOCD(QFile &file)
     return -1;
 }
 
-QByteArray decompressRawDeflate(const QByteArray &compressed, quint32 uncompressedSize)
+// `maxBytes` < 0: no cap. Otherwise the output never grows past it (empty result instead).
+QByteArray decompressRawDeflate(const QByteArray &compressed, quint32 uncompressedSize,
+                                qint64 maxBytes = -1)
 {
     z_stream strm;
     std::memset(&strm, 0, sizeof(strm));
@@ -67,9 +69,10 @@ QByteArray decompressRawDeflate(const QByteArray &compressed, quint32 uncompress
     strm.avail_in = static_cast<uInt>(compressed.size());
 
     QByteArray out;
-    const int initialCapacity = uncompressedSize > 0 ? static_cast<int>(uncompressedSize)
-                                                     : static_cast<int>(compressed.size() * 3);
-    out.resize(initialCapacity);
+    qint64 initialCapacity = uncompressedSize > 0 ? qint64(uncompressedSize) : qint64(compressed.size()) * 3;
+    if (maxBytes >= 0)
+        initialCapacity = qMin(initialCapacity, maxBytes);
+    out.resize(static_cast<int>(qMax<qint64>(initialCapacity, 1)));
     strm.next_out = reinterpret_cast<Bytef *>(out.data());
     strm.avail_out = static_cast<uInt>(out.size());
 
@@ -99,6 +102,10 @@ QByteArray decompressRawDeflate(const QByteArray &compressed, quint32 uncompress
         const int have = sizeof(buffer) - strm.avail_out;
         if (have > 0)
             out.append(buffer, have);
+        if (maxBytes >= 0 && out.size() > maxBytes) {
+            inflateEnd(&strm);
+            return {};
+        }
         if (ret == Z_STREAM_END)
             break;
     }
@@ -170,10 +177,14 @@ QList<Entry> readEntries(QFile &file, QString *error)
     return entries;
 }
 
-bool extractEntry(QFile &file, const Entry &entry, QByteArray &outData)
+namespace {
+
+bool extractEntryCapped(QFile &file, const Entry &entry, QByteArray &outData, qint64 maxBytes)
 {
     if (entry.isDir)
         return true;
+    if (maxBytes >= 0 && qint64(entry.uncompressedSize) > maxBytes)
+        return false;
 
     if (!file.seek(entry.localOffset))
         return false;
@@ -199,11 +210,37 @@ bool extractEntry(QFile &file, const Entry &entry, QByteArray &outData)
         return true;
     } else if (entry.method == 8) {
         // Deflated
-        outData = decompressRawDeflate(rawData, entry.uncompressedSize);
+        outData = decompressRawDeflate(rawData, entry.uncompressedSize, maxBytes);
         return !outData.isEmpty() || entry.uncompressedSize == 0;
     }
 
     return false;
+}
+
+} // namespace
+
+bool extractEntry(QFile &file, const Entry &entry, QByteArray &outData)
+{
+    return extractEntryCapped(file, entry, outData, -1);
+}
+
+bool extractEntry(QFile &file, const Entry &entry, QByteArray &outData, qint64 maxBytes)
+{
+    maxBytes = qMax<qint64>(0, maxBytes);
+    // Deflate can add a few bytes to data that does not compress, hence the slack on the stored size.
+    if (qint64(entry.uncompressedSize) > maxBytes || qint64(entry.compressedSize) > maxBytes + maxBytes / 64 + 1024) {
+        outData.clear();
+        return false;
+    }
+    // An honest entry inflates to exactly the size the central directory gives, so more than that
+    // is a lie (a zip bomb): stop there instead of at the caller's cap.
+    const qint64 cap = qint64(entry.uncompressedSize);
+    const bool ok = extractEntryCapped(file, entry, outData, cap);
+    if (!ok || outData.size() > cap) {
+        outData.clear();
+        return false;
+    }
+    return true;
 }
 
 // ─── writer ──────────────────────────────────────────────────────────────────────────────────

@@ -439,13 +439,17 @@ QVariantMap AppController::inspectPdfClip(int trackIndex, int clipIndex) const
     return out;
 }
 
-QVariantMap AppController::addModel3dClip(const QString &path, int trackIndex, double atSeconds,
+QVariantMap AppController::addModel3dClip(const QString &givenPath, int trackIndex, double atSeconds,
                                           const QVariantMap &opts)
 {
-    if (path.isEmpty() || !QFileInfo::exists(path))
+    if (givenPath.isEmpty() || !QFileInfo::exists(givenPath))
         return {{QStringLiteral("ok"), false}, {QStringLiteral("error"), QStringLiteral("file not found")}};
+    QString packError;
+    const QString path = packedGltfModelPath(givenPath, &packError);
+    if (path.isEmpty())
+        return {{QStringLiteral("ok"), false}, {QStringLiteral("error"), packError}};
     if (!AssetLibrary::isModelPath(path))
-        return {{QStringLiteral("ok"), false}, {QStringLiteral("error"), QStringLiteral("only .glb files and Gaussian splats (.sog, .ply, .zip, meta.json) are supported")}};
+        return {{QStringLiteral("ok"), false}, {QStringLiteral("error"), QStringLiteral("only .glb, .gltf (or a .zip holding one) and Gaussian splats (.sog, .ply, .zip, meta.json) are supported")}};
     drift::Model3dSource model;
     model.path = QFileInfo(path).absoluteFilePath();
     probeModel3dSource(model);
@@ -515,16 +519,20 @@ QVariantMap AppController::addModel3dClip(const QString &path, int trackIndex, d
     return out;
 }
 
-QVariantMap AppController::setModel3dSource(int trackIndex, int clipIndex, const QString &path,
+QVariantMap AppController::setModel3dSource(int trackIndex, int clipIndex, const QString &givenPath,
                                             const QVariantMap &opts)
 {
     if (!isValidClipIndex(trackIndex, clipIndex)
         || m_project.tracks().at(trackIndex).clips.at(clipIndex).type != drift::ClipType::Model3d)
         return {{QStringLiteral("ok"), false}, {QStringLiteral("error"), QStringLiteral("not a 3D model clip")}};
-    if (path.isEmpty() || !QFileInfo::exists(path))
+    if (givenPath.isEmpty() || !QFileInfo::exists(givenPath))
         return {{QStringLiteral("ok"), false}, {QStringLiteral("error"), QStringLiteral("file not found")}};
+    QString packError;
+    const QString path = packedGltfModelPath(givenPath, &packError);
+    if (path.isEmpty())
+        return {{QStringLiteral("ok"), false}, {QStringLiteral("error"), packError}};
     if (!AssetLibrary::isModelPath(path))
-        return {{QStringLiteral("ok"), false}, {QStringLiteral("error"), QStringLiteral("only .glb files and Gaussian splats (.sog, .ply, .zip, meta.json) are supported")}};
+        return {{QStringLiteral("ok"), false}, {QStringLiteral("error"), QStringLiteral("only .glb, .gltf (or a .zip holding one) and Gaussian splats (.sog, .ply, .zip, meta.json) are supported")}};
 
     // Pose, light and keyframes carry over; the animation index is clamped to the new file.
     drift::Model3dSource model = m_project.tracks().at(trackIndex).clips.at(clipIndex).model3d;

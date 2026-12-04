@@ -801,6 +801,14 @@
       "needs": []
     },
     {
+      "id": "transform3d-occlude-all",
+      "target": "panel:transform3d#transform3d-occlude-all",
+      "context": "Transform3dInspector",
+      "source": "Turn on depth occlusion for all 3D models",
+      "keywords": "3d depth sort cover all models",
+      "needs": []
+    },
+    {
       "id": "transform3d-perspective",
       "target": "panel:transform3d#transform3d-perspective",
       "context": "Transform3dInspector",

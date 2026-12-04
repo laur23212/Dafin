@@ -822,6 +822,8 @@ add_library(driftcore STATIC
     src/core/base/zip/ZipStore.cpp
     src/core/project/sources/DotLottie.h
     src/core/project/sources/DotLottie.cpp
+    src/core/project/sources/GltfPackage.h
+    src/core/project/sources/GltfPackage.cpp
     src/core/project/sources/LottieJson.cpp
     src/core/project/Track.h
     src/core/project/Track.cpp

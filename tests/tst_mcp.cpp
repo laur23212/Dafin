@@ -3,6 +3,7 @@
 #include "app/editor/PreferencesController.h"
 #include "app/editor/ProjectFileController.h"
 #include "app/mcp/McpController.h"
+#include "core/project/sources/GltfPackage.h"
 #include "core/project/Transcript.h"
 #include "core/edit/ProtectedRanges.h"
 #include "core/animation/SpeedRamp.h"
@@ -291,6 +292,8 @@ private slots:
     void importSvgBecomesVectorAsset();
     void model3dToolboxIsCatalogued();
     void importGlbBecomesModel3dAsset();
+    void newModelsOccludeByDepth();
+    void gltfPackagesImportAsOneGlb();
     void pdfClipOptionsAndKeyframes();
     void model3dKeyframesAndOptions();
     void sceneCameraTools();
@@ -4786,6 +4789,103 @@ void McpTest::pdfClipOptionsAndKeyframes()
     QVERIFY(!dispatcher.applyOne(QStringLiteral("inspect_pdf"), {{QStringLiteral("path"), QStringLiteral("/nope.pdf")}})
                  .value(QStringLiteral("ok")).toBool());
     QVERIFY(!dispatcher.applyOne(QStringLiteral("inspect_pdf"), {}).value(QStringLiteral("ok")).toBool());
+}
+
+// Dafin: a new mesh model clip sorts by depth from the start, set_transform switches it, a flat
+// clip refuses it, and "Turn on for all 3D models" catches the ones switched off, as one undo step.
+void McpTest::newModelsOccludeByDepth()
+{
+    AssetLibrary library;
+    AppController state(&library);
+    drift::mcp::McpDispatcher dispatcher(&state);
+
+    const QString path = QStringLiteral(DRIFT_TEST_DATA_DIR "/cube.glb");
+    const QJsonObject a = dispatcher.applyOne(QStringLiteral("add_model3d"),
+                                              {{QStringLiteral("path"), path}, {QStringLiteral("at"), 0.0}});
+    QVERIFY2(a.value(QStringLiteral("ok")).toBool(), qPrintable(QJsonDocument(a).toJson(QJsonDocument::Compact)));
+    const QJsonObject b = dispatcher.applyOne(QStringLiteral("add_model3d"),
+                                              {{QStringLiteral("path"), path}, {QStringLiteral("at"), 0.0}});
+    QVERIFY2(b.value(QStringLiteral("ok")).toBool(), qPrintable(QJsonDocument(b).toJson(QJsonDocument::Compact)));
+    const QString idA = a.value(QStringLiteral("id")).toString();
+    const QString idB = b.value(QStringLiteral("id")).toString();
+    const auto occludes = [&](const QString &id) {
+        const QPair<int, int> loc = state.mcp()->locateClip(id);
+        return state.clipAt(loc.first, loc.second).value(QStringLiteral("depthOcclude")).toBool();
+    };
+    QVERIFY(occludes(idA));
+    QVERIFY(occludes(idB));
+
+    const QJsonObject off = dispatcher.applyOne(QStringLiteral("set_transform"),
+                                                {{QStringLiteral("clip"), idA}, {QStringLiteral("depthOcclude"), false}});
+    QVERIFY2(off.value(QStringLiteral("ok")).toBool(), qPrintable(QJsonDocument(off).toJson(QJsonDocument::Compact)));
+    QVERIFY(!off.contains(QStringLiteral("depthOcclude")));
+    QVERIFY(!occludes(idA));
+    QVERIFY(occludes(idB));
+
+    QCOMPARE(state.setAllModelsDepthOcclude(true), 1);
+    QVERIFY(occludes(idA));
+    QCOMPARE(state.setAllModelsDepthOcclude(true), 0); // nothing left to change, no undo step
+    QVERIFY(dispatcher.applyOne(QStringLiteral("undo"), {}).value(QStringLiteral("ok")).toBool());
+    QVERIFY(!occludes(idA));
+    QVERIFY(occludes(idB));
+
+    // A flat clip has no depth to sort by: refused, and nothing of the call lands.
+    const QJsonObject text = dispatcher.applyOne(QStringLiteral("add_text"),
+                                                 {{QStringLiteral("text"), QStringLiteral("Hello")},
+                                                  {QStringLiteral("at"), 0.0}});
+    QVERIFY2(text.value(QStringLiteral("ok")).toBool(), qPrintable(QJsonDocument(text).toJson(QJsonDocument::Compact)));
+    const QString textId = text.value(QStringLiteral("id")).toString();
+    const QJsonObject refused = dispatcher.applyOne(QStringLiteral("set_transform"),
+                                                    {{QStringLiteral("clip"), textId},
+                                                     {QStringLiteral("x"), 123.0},
+                                                     {QStringLiteral("depthOcclude"), true}});
+    QVERIFY(!refused.value(QStringLiteral("ok")).toBool());
+    const QPair<int, int> textLoc = state.mcp()->locateClip(textId);
+    QVERIFY(!state.clipAt(textLoc.first, textLoc.second).value(QStringLiteral("depthOcclude")).toBool());
+    QVERIFY(state.propertyValueAt(textLoc.first, textLoc.second, QStringLiteral("x"), 0.0, 0.0) != 123.0);
+}
+
+// Dafin: a .gltf with its sidecars, or Sketchfab's zip of one, lands in Media and on the timeline
+// as the single .glb it packs into (GltfPackage.h), under app data.
+void McpTest::gltfPackagesImportAsOneGlb()
+{
+    QStandardPaths::setTestModeEnabled(true);
+    const auto restore = qScopeGuard([] { QStandardPaths::setTestModeEnabled(false); });
+    AssetLibrary library;
+    AppController state(&library);
+    drift::mcp::McpDispatcher dispatcher(&state);
+
+    const QString gltf = QStringLiteral(DRIFT_TEST_DATA_DIR "/model/gltf/textured/scene.gltf");
+    const QJsonObject imported = dispatcher.applyOne(QStringLiteral("import_media"),
+                                                     {{QStringLiteral("paths"), QJsonArray{gltf}}});
+    QVERIFY2(imported.value(QStringLiteral("ok")).toBool(), qPrintable(QJsonDocument(imported).toJson(QJsonDocument::Compact)));
+    QCOMPARE(library.count(), 1);
+    const QVariantMap asset = library.assetAt(0);
+    QCOMPARE(asset.value(QStringLiteral("kind")).toString(), QStringLiteral("model3d"));
+    const QString glb = asset.value(QStringLiteral("path")).toString();
+    QVERIFY2(glb.endsWith(QStringLiteral("/scene.glb")), qPrintable(glb));
+    QVERIFY(glb.startsWith(drift::gltf::convertedModelRoot()));
+
+    const QString zip = QStringLiteral(DRIFT_TEST_DATA_DIR "/model/gltf/textured-sketchfab.zip");
+    const QJsonObject added = dispatcher.applyOne(QStringLiteral("add_model3d"),
+                                                  {{QStringLiteral("path"), zip}, {QStringLiteral("at"), 0.0}});
+    QVERIFY2(added.value(QStringLiteral("ok")).toBool(), qPrintable(QJsonDocument(added).toJson(QJsonDocument::Compact)));
+    const QString clipPath = added.value(QStringLiteral("model3d")).toObject().value(QStringLiteral("path")).toString();
+    QVERIFY2(clipPath.endsWith(QStringLiteral("/textured-sketchfab.glb")), qPrintable(clipPath));
+    QCOMPARE(added.value(QStringLiteral("vertexCount")).toInt(), 4);
+    QVERIFY(!added.value(QStringLiteral("model3d")).toObject().value(QStringLiteral("isSplat")).toBool());
+
+    // A package that cannot be packed says why instead of "not supported".
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString broken = dir.filePath(QStringLiteral("broken.gltf"));
+    QFile file(broken);
+    QVERIFY(file.open(QIODevice::WriteOnly));
+    file.write(R"({"asset":{"version":"2.0"},"buffers":[{"uri":"../secret.bin","byteLength":4}]})");
+    file.close();
+    const QJsonObject refused = dispatcher.applyOne(QStringLiteral("add_model3d"), {{QStringLiteral("path"), broken}});
+    QVERIFY(!refused.value(QStringLiteral("ok")).toBool());
+    QVERIFY2(QJsonDocument(refused).toJson().contains("outside"), qPrintable(QJsonDocument(refused).toJson(QJsonDocument::Compact)));
 }
 
 void McpTest::model3dKeyframesAndOptions()
