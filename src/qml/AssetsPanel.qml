@@ -1325,6 +1325,22 @@ PanelFrame {
                                     { id: "communication", name: qsTr("Communication") },
                                     { id: "objects", name: qsTr("Everyday objects") },
                                     { id: "travel", name: qsTr("Travel") },
+                                    { id: "flat-progress-loading", name: qsTr("Progress & Loading") },
+                                    { id: "flat-comic-emphasis", name: qsTr("Comic Emphasis") },
+                                    { id: "flat-warnings-alerts", name: qsTr("Warnings & Alerts") },
+                                    { id: "flat-speech-bubbles", name: qsTr("Speech Bubbles") },
+                                    { id: "flat-social-communication", name: qsTr("Social & Communication") },
+                                    { id: "flat-numbers", name: qsTr("Numbers") },
+                                    { id: "flat-interface-actions", name: qsTr("Interface Actions") },
+                                    { id: "flat-celebrations", name: qsTr("Flat celebrations") },
+                                    { id: "flat-status-indicators", name: qsTr("Status Indicators") },
+                                    { id: "flat-stars-sparkles", name: qsTr("Stars & Sparkles") },
+                                    { id: "flat-ideas-inspiration", name: qsTr("Ideas & Inspiration") },
+                                    { id: "flat-education-money", name: qsTr("Education & Money") },
+                                    { id: "flat-travel-weather", name: qsTr("Travel & Weather") },
+                                    { id: "flat-stamps", name: qsTr("Stamps") },
+                                    { id: "flat-food-drink", name: qsTr("Food & Drink") },
+                                    { id: "flat-time", name: qsTr("Time") },
                                     { id: "classics", name: qsTr("Classics") }
                                 ]
                                 onAdded: root.addCompleted()

@@ -272,7 +272,23 @@ private slots:
             QJsonDocument::fromJson(f.readAll()), QUrl::fromLocalFile(QStringLiteral(DAFIN_SOURCE_DIR "/asset-library/index.json")));
         const QSet<QString> known = {QStringLiteral("celebrations"), QStringLiteral("nature"), QStringLiteral("holidays"),
                                      QStringLiteral("ui"), QStringLiteral("annotations"), QStringLiteral("communication"),
-                                     QStringLiteral("objects"), QStringLiteral("travel"), QStringLiteral("classics")};
+                                     QStringLiteral("objects"), QStringLiteral("travel"), QStringLiteral("classics"),
+                                     QStringLiteral("flat-progress-loading"),
+                                     QStringLiteral("flat-comic-emphasis"),
+                                     QStringLiteral("flat-warnings-alerts"),
+                                     QStringLiteral("flat-speech-bubbles"),
+                                     QStringLiteral("flat-social-communication"),
+                                     QStringLiteral("flat-numbers"),
+                                     QStringLiteral("flat-interface-actions"),
+                                     QStringLiteral("flat-celebrations"),
+                                     QStringLiteral("flat-status-indicators"),
+                                     QStringLiteral("flat-stars-sparkles"),
+                                     QStringLiteral("flat-ideas-inspiration"),
+                                     QStringLiteral("flat-education-money"),
+                                     QStringLiteral("flat-travel-weather"),
+                                     QStringLiteral("flat-stamps"),
+                                     QStringLiteral("flat-food-drink"),
+                                     QStringLiteral("flat-time")};
         int stickers = 0;
         for (const AssetItem &a : items) {
             if (a.kind != AssetKind::Sticker)

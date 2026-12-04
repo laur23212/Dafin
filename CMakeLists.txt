@@ -2079,6 +2079,18 @@ qt_add_resources(drift "drift_asset_library_textured"
     FILES ${DAFIN_TEXTURED_STICKERS}
 )
 
+# Dafin flat sticker set (131 small Lotties, ~4 MB of JSON, no embedded artwork): its own object so the
+# textured set above does not have to be rebuilt when these change. Same /asset-library prefix.
+file(GLOB_RECURSE DAFIN_FLAT_STICKERS CONFIGURE_DEPENDS RELATIVE "${CMAKE_SOURCE_DIR}"
+    "${CMAKE_SOURCE_DIR}/asset-library/stickers/flat/*.json")
+list(SORT DAFIN_FLAT_STICKERS)
+qt_add_resources(drift "drift_asset_library_flat"
+    PREFIX "/asset-library"
+    BASE asset-library
+    BIG_RESOURCES
+    FILES ${DAFIN_FLAT_STICKERS}
+)
+
 # Dafin Sound Effects (Audio › Online): 335 original Ogg Opus effects, ~8 MB, built into the binary
 # so the library works offline on every platform without a packaging step of its own. The
 # provider copies them to a cache folder on first use (DafinSoundEffectsProvider). Opus does not
