@@ -609,6 +609,15 @@ AppController::AppController(AssetLibrary *assetLibrary, QObject *parent)
 {
     m_jobs = new JobRegistry(this);
     m_cloud = new CloudProviders(this);
+    // The trim pointer is an application-wide override cursor. Switching to another window must
+    // never leave it behind, whatever state the clip handles were in when focus went.
+    if (qGuiApp) {
+        connect(qGuiApp, &QGuiApplication::applicationStateChanged, this,
+                [this](Qt::ApplicationState state) {
+                    if (state != Qt::ApplicationActive)
+                        setTimelineTrimCursor(0, 0, 0);
+                });
+    }
     // Dafin: a long export the last session did not finish is offered for resuming.
     QTimer::singleShot(0, this, [this] { refreshUnfinishedExport(); });
     m_project.resetToDefaultTimeline();

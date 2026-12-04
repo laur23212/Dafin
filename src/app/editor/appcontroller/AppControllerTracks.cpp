@@ -4,6 +4,7 @@
 #include "app/editor/sessions/MaskingController.h"
 #include "app/editor/sessions/WorkspaceController.h"
 #include "app/mcp/McpController.h"
+#include "app/platform/StaleMouseGuard.h"
 #include "app/jobs/vision/SegmentationController.h"
 #include "app/editor/ProjectFileController.h"
 #include "app/editor/PreferencesController.h"
@@ -1612,6 +1613,16 @@ QCursor AppController::trimCursorFor(int side, int heightPx) const
     if (it != m_trimCursorCache.constEnd())
         return *it;
     return *m_trimCursorCache.insert(key, timelineTrimCursor(side, h));
+}
+
+QPointF AppController::cursorGlobalPos() const
+{
+    return QPointF(QCursor::pos());
+}
+
+bool AppController::mouseButtonDown() const
+{
+    return StaleMouseGuard::anyButtonDown();
 }
 
 void AppController::setTimelineTrimCursor(int side, int heightPx, int owner)

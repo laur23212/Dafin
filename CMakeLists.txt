@@ -1498,6 +1498,8 @@ qt_add_executable(drift
     src/app/platform/PointerDevices.cpp
     src/app/platform/ReducedMotion.h
     src/app/platform/ReducedMotion.cpp
+    src/app/platform/StaleMouseGuard.h
+    src/app/platform/StaleMouseGuard.cpp
     src/ui/preview/PreviewItem.h
     src/ui/preview/PreviewItem.cpp
     src/ui/preview/BrushStrokeItem.h

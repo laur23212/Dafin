@@ -21,6 +21,7 @@
 #include <QMediaDevices>
 #include <QObject>
 #include <QPair>
+#include <QPointF>
 #include <QSet>
 #include <QSizeF>
 #include <QStringList>
@@ -1857,6 +1858,11 @@ public:
     // being trimmed.
     Q_INVOKABLE void setTimelineTrimCursor(int side, int heightPx = 0, int owner = 0);
     Q_INVOKABLE int acquireTrimCursorToken() { return ++m_trimCursorTokenSeq; }
+    // For the trim handles' watchdog: where the pointer really is, and whether a button really is
+    // down, as opposed to what a MouseArea last heard. A handle whose hover or press went stale
+    // would otherwise hold the application-wide trim cursor (and its tooltip) for good.
+    Q_INVOKABLE QPointF cursorGlobalPos() const;
+    Q_INVOKABLE bool mouseButtonDown() const;
     Q_INVOKABLE QString shortcutFor(const QString &actionId) const;
     // Dafin's Shortcuts menu: the key an action has out of the box ("" for none), so a changed
     // one can be put back on its own.

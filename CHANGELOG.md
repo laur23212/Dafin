@@ -8,6 +8,8 @@ Tracks work done on `main` **since the last public release**. Use this to see wh
 
 ## ✅ Fixed
 
+- Timeline: after trimming or moving clips, the trim pointer (and the "Drag to trim the end" tooltip) could stay stuck over every panel, and on Windows clicks and double-clicks elsewhere, Explorer included, needed extra clicks. The trim pointer now drops itself when no button is down and the pointer is away from the handle, or when Dafin loses focus, and Dafin hands back a mouse capture it still holds after the last button is released.
+
 ## ✨ Added
 
 - Smooth slow motion: Properties › Speed › **Frame interpolation** (also in the speed strip's ▾ under *Slow motion*). **Optical Flow** builds the missing frames along the motion so a slowed 24 fps clip glides instead of stepping; **Frame Blending** mixes neighbouring frames and is lighter to play; **Frame Sampling** keeps the old look and stays the default. Where the motion can't be followed (cuts, very fast moves, blank areas) Optical Flow blends instead of guessing.

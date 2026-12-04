@@ -204,7 +204,15 @@ Item {
     // pointer leaves the strip, and during a trim the handle geometry trails the pointer by a
     // frame — so it flapped, and every flap was a restoreOverrideCursor()/setOverrideCursor()
     // pair with a freshly rasterised pixmap behind it.
-    readonly property int trimCursorSide: leftTrimHandle.areaPressed ? -1
+    //
+    // A handle's hover or press can outlive the pointer (a release or a hover-leave that Qt never
+    // delivered, the delegate being rebuilt under a held button). The trim pointer is an
+    // application-wide override, so that left it on every panel, the splitters included, and the
+    // end-of-clip tooltip with it. `hoverStale` is the watchdog below saying "no button is down
+    // and the pointer is nowhere near a handle": it wins over whatever the MouseAreas believe.
+    property bool hoverStale: false
+    readonly property int trimCursorSide: hoverStale ? 0
+                                          : leftTrimHandle.areaPressed ? -1
                                           : rightTrimHandle.areaPressed ? 1
                                           : leftTrimHandle.areaContainsMouse ? -1
                                           : rightTrimHandle.areaContainsMouse ? 1 : 0
@@ -220,6 +228,43 @@ Item {
             trimCursorToken = 0
     }
     onTrimCursorSideChanged: applyTrimCursor()
+
+    // Is the real pointer within reach of this handle's hot zone (generously: this decides when a
+    // cursor is dropped, so it must never say "away" while the pointer is on the strip)?
+    function pointerNearHandle(handle, g) {
+        const local = handle.mapFromGlobal(g.x, g.y)
+        const m = Math.max(trimHotspotExtra, trimInnerReach) + 6
+        return local.x >= -m && local.x <= handle.width + m
+            && local.y >= -12 && local.y <= handle.height + 12
+    }
+    function handlesThinkPointerIsHere() {
+        return leftTrimHandle.areaContainsMouse || leftTrimHandle.areaPressed || leftTrimHandle.areaHovered
+            || rightTrimHandle.areaContainsMouse || rightTrimHandle.areaPressed || rightTrimHandle.areaHovered
+    }
+    function checkTrimPointer() {
+        // A held button means a gesture may be in flight: leave it alone, whatever it looks like.
+        if (touchMode || EditorState.mouseButtonDown())
+            return
+        const g = EditorState.cursorGlobalPos()
+        if (pointerNearHandle(leftTrimHandle, g) || pointerNearHandle(rightTrimHandle, g)) {
+            hoverStale = false
+            return
+        }
+        // No button down, pointer elsewhere. A press still showing here missed its release: close
+        // the trim the way Escape does, so the preview, the undo entry and the scroll lock go.
+        if (leftTrimHandle.areaPressed || rightTrimHandle.areaPressed) {
+            leftTrimHandle.cancelTrim()
+            rightTrimHandle.cancelTrim()
+        }
+        // Stale only while a handle still claims the pointer; once they agree it is just idle.
+        hoverStale = handlesThinkPointerIsHere()
+    }
+    Timer {
+        interval: 120
+        repeat: true
+        running: !clipItem.touchMode && (clipItem.trimCursorSide !== 0 || clipItem.hoverStale)
+        onTriggered: clipItem.checkTrimPointer()
+    }
     onTrimCursorHeightChanged: if (trimCursorSide !== 0) applyTrimCursor()
     Component.onDestruction: {
         if (trimPreviewActive && trackClips)

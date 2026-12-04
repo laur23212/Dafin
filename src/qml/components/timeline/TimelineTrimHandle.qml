@@ -54,6 +54,7 @@ Rectangle {
                 visible: owner.showTrimHandles
                          && (handle.areaContainsMouse || handle.areaHovered)
                          && !handle.areaPressed
+                         && !owner.hoverStale
             }
         }
     }

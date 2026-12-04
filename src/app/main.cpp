@@ -34,6 +34,7 @@
 #include "app/platform/FileDialogs.h"
 #include "app/platform/Haptics.h"
 #include "app/platform/PointerDevices.h"
+#include "app/platform/StaleMouseGuard.h"
 #include "app/platform/PrimaryDisplay.h"
 #include "app/GraphicsApiChoice.h"
 #include "app/StartupSplash.h"
@@ -789,6 +790,10 @@ int main(int argc, char *argv[])
 #endif
 
     QApplication app(argc, argv);
+    // Windows: hands back a mouse capture a window kept after the last button went up (it makes
+    // the next click anywhere on the desktop land here). No-op elsewhere.
+    drift::StaleMouseGuard staleMouseGuard;
+    app.installEventFilter(&staleMouseGuard);
     // Dafin: the system's "reduce motion" choice, read before the first theme is applied.
     drift::motion::setReduced(drift::platform::systemPrefersReducedMotion());
     // A missing image plugin is silent everywhere else: the reader just returns a null QImage,
