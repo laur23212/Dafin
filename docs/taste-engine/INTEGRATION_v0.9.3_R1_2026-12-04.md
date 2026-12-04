@@ -38,15 +38,15 @@ Research delta for the Dafin Research Hub. Media-free. Evidence labels as in the
 ## Acceptance matrix status
 | ID | Status | Evidence |
 |---|---|---|
-| K01 | PASS structural; native test written | harness mirror of McpSkill; `builtInSkillIsTasteEngine093` (CI) |
+| K01 | PASS native + structural | `builtInSkillIsTasteEngine093`, `skillOpsReadTheKnowledgeFolder`, `assistantReadsLongSkillFilesInPages` on Qt 6.10.3 Linux; harness mirror |
 | K02 | PASS structural (routing data) | graph owners + entry table; live-model run NOT_RUN |
 | K03 | PASS structural (primary path) | SKILL.md rule 3 + table; see finding F1 |
 | K04 | PASS structural | audio repair → sound-director only; export → no creative owner |
 | K05 | PASS structural | Creator Style v6 + 10 styles byte-identical; opt-in wording; learned profiles not touched |
 | K06 | NOT_RUN | needs running app (snapshot/history/protection) |
 | K07 | NOT_RUN | no live acquisition attempted; no links invented |
-| K08 | NOT_RUN — BLOCKED here | no Qt/Skia/FFmpeg dev in the authoring sandbox; needs desktop build |
-| K09 | NOT_RUN | no native render to inspect or listen to |
+| K08 | PARTIAL native | disposable reel via in-process MCP ops: save → reopen → edit text + keyframe → save → reopen → export 8.0 s H.264 1280×720 + stereo AAC, two separate audio tracks kept, wipe visible in exported frames. Text pixels absent: no-Skia build draws no text by design; needs a Skia build |
+| K09 | PARTIAL native | consecutive transition frames inspected; `analyze_loudness` −30.0 LUFS / −15.4 dBTP = ffmpeg `ebur128` on the file −30.0 LUFS. No listening, no creator verdict |
 | K10 | NOT_RUN | |
 | K11 | PASS structural | REF001–022 present, no base file removed, manifest reproduced, text only |
 | K12 | PASS structural | no secrets or personal paths in added text; nothing pushed or published |
@@ -58,6 +58,11 @@ Research delta for the Dafin Research Hub. Media-free. Evidence labels as in the
 - F2: `skills/README.md` dropped the v0.9.0 Python-prototype description (superseded, 4 lines); `SKILL.md`,
   `taste-critic`, graph each replace ≤3 superseded lines. No other content removed.
 
+## Native lab (added after the user supplied the "Dafin Qt" Drive lab)
+Qt 6.10.3 + ICU 73, FFmpeg n7.1 GPL, JUCE 8.0.15, Debian 13 dev packages (private sysroot), clang, `DRIFT_WITH_SKIA=OFF`,
+Xvfb + Mesa llvmpipe. `tst_mcp` 226 passed / 0 failed / 12 skipped (11 Skia, 1 audio model data). With the old
+reader restored the paging test fails. Lab-only: a GL/gl.h generated from JUCE's Khronos-registry header (the lab
+has no Mesa dev headers); not part of Dafin.
+
 ## Not claimed
-No native compile, test run, editable project, render, listening test or creator verdict was produced in this
-session. Redistribution licence of the knowledge remains for the owner to resolve before public distribution.
+No Windows build, no text rendering (no Skia), no listening test, no live-model routing run and no creator verdict. Redistribution licence of the knowledge remains for the owner to resolve before public distribution.

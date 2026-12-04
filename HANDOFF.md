@@ -56,11 +56,19 @@ Base: `origin/dafin-edition` (9763fb9). One commit. Record: `docs/taste-engine/I
 - `tools/taste-engine/acceptance_v093.py`: 44/44 structural checks. Rerun:
   `git archive 9763fb9 assistant-skill | tar -x -C /tmp/base && python3 -I tools/taste-engine/acceptance_v093.py . docs/taste-engine/v0.9.3 /tmp/base/assistant-skill`
 
-## NOT run (IMPLEMENTED_UNTESTED)
-- No Qt in the authoring sandbox: the C++ change and both tests have never been compiled. First run = CI "Tests on
-  Linux" / Windows. If `builtInSkillIsTasteEngine093` fails on the byte count, check `QFileInfo::size()` on a
-  compressed resource before suspecting the files.
-- Native editable reel, render, listening, live-model routing (K02–K04 with a model), acquisition (K06–K10).
+## Checked natively (Linux lab from the user's Drive "Dafin Qt" folder, Ubuntu 24.04, 2 cores)
+- Qt 6.10.3 + ICU 73, clang 18 Debug -O0, FFmpeg n7.1 GPL, JUCE 8.0.15, Debian 13 dev packages in a private
+  sysroot, `DRIFT_WITH_SKIA=OFF` (the Skia archive is source only; gn and its deps need network). `tst_mcp` built
+  in 6.5 min.
+- `tst_mcp`: 226 passed, 0 failed, 12 skipped (11 Skia, 1 audio model data) under Xvfb + Mesa llvmpipe
+  (`QT_QPA_PLATFORM=offscreen` with DISPLAY set). Lab FFmpeg must come before Qt's bundled LGPL FFmpeg on
+  LD_LIBRARY_PATH, or export says "Selected encoder is not available".
+- Regression proof: with the 9763fb9 reader restored, `assistantReadsLongSkillFilesInPages` fails.
+- Native reel (lab-only test, not committed): build → save → reopen → edit text + keyframe → save → reopen →
+  export 8.0 s H.264/AAC. Wipe visible in frames; timeline and file loudness both −30.0 LUFS.
+
+## NOT run
+- Text pixels (need Skia), Windows build, live-model routing (K02–K04), K06, K07 acquisition, listening, creator review.
 
 ## Things to know
 - Public repository: pushing publishes the 0.9.3 notes (the package marks redistribution licence unresolved).
