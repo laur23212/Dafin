@@ -100,6 +100,27 @@ Item {
     readonly property bool rippleShifted: panel.rippleShiftIds.length > 0
                                           && panel.rippleShiftMap[clipData.id] === true
 
+    // Dafin: when another clip of a multi-selection has its edge dragged, this clip takes the
+    // same trim step; its live geometry comes from the panel and is drawn through the same
+    // preview as a trim of its own. The dragged clip itself is never in that map.
+    readonly property var groupTrimEntry: (panel.trimGroupMap || ({}))[clipData.id]
+    property bool groupTrimDriven: false
+    function applyGroupTrim() {
+        const g = groupTrimEntry
+        if (g) {
+            groupTrimDriven = true
+            trimPreviewStart = g.start
+            trimPreviewDuration = g.duration
+            trimPreviewIn = g.inPoint
+            trimPreviewOut = g.outPoint
+            trimPreviewActive = true
+        } else if (groupTrimDriven) {
+            groupTrimDriven = false
+            trimPreviewActive = false
+        }
+    }
+    onGroupTrimEntryChanged: applyGroupTrim()
+
     function syncLivePreview() {
         if (trackClips)
             trackClips.setLivePreview(clipData.id, trimPreviewActive, trimPreviewStart,

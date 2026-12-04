@@ -172,6 +172,9 @@ Rectangle {
                 owner.panel.setTrimFollow(owner.clipData.linkId, owner.clipData.id,
                                          p.start, p.duration, p.inPoint, p.outPoint,
                                          p.rippleIds, p.rippleDelta)
+                // Dafin: the other selected clips trim by the same step, so they follow live.
+                if (typeof owner.panel.setTrimGroup === "function")
+                    owner.panel.setTrimGroup(p.group)
             }
             Haptics.trimStep(p.ok ? p.outcome : 0)
         }

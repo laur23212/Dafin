@@ -343,6 +343,7 @@ private slots:
     void commitTrimWithoutMovementLeavesNoUndoStep();
     void trimmingCarriesTheLinkedAudioPartner();
     void previewTrimMatchesTheCommittedTrim();
+    void trimmingOneSelectedClipTrimsTheWholeSelection();
     void compositorStreamsTakeTurns();
     void movedClipDoesNotSnapToItsOwnEdges();
     void snapTargetsStillIncludeOtherClips();
@@ -9106,6 +9107,67 @@ void EditorStateTest::previewTrimMatchesTheCommittedTrim()
 
 
 
+
+void EditorStateTest::trimmingOneSelectedClipTrimsTheWholeSelection()
+{
+    for (int side : {-1, 1}) {
+        AssetLibrary library;
+        AppController state(&library);
+        state.setSnapEnabled(false);
+        state.project()->tracks().clear();
+        state.project()->tracks().append(drift::Track{.type = drift::TrackType::Video});
+        state.project()->tracks().append(drift::Track{.type = drift::TrackType::Video});
+        // Three shapes: two of them selected (on different tracks, different lengths), one not.
+        const auto addShape = [&](int track, const QString &id, double start, double seconds) {
+            drift::Clip clip;
+            clip.id = id;
+            clip.type = drift::ClipType::Shape;
+            clip.timelineStart = drift::secondsToUs(start);
+            clip.timelineDuration = drift::secondsToUs(seconds);
+            state.project()->tracks()[track].clips.append(clip);
+        };
+        addShape(0, QStringLiteral("lead"), 10.0, 10.0);
+        addShape(1, QStringLiteral("mate"), 12.0, 8.0);
+        addShape(1, QStringLiteral("other"), 30.0, 5.0);
+        state.selectClip(0, 0);
+        state.addToSelection(1, 0);
+
+        // Right edge 20 -> 16 (-4 s), or left edge 10 -> 14 (+4 s): the mate takes the same step.
+        const double target = side > 0 ? 16.0 : 14.0;
+        state.beginPreviewDrag(QStringLiteral("Trim clip"));
+        state.beginTrimGesture(0, 0, side);
+        const QVariantMap preview = side > 0 ? state.previewTrimRight(0, 0, target)
+                                             : state.previewTrimLeft(0, 0, target);
+        const QVariantList group = preview.value(QStringLiteral("group")).toList();
+        QCOMPARE(group.size(), 1);
+        QCOMPARE(group.at(0).toMap().value(QStringLiteral("id")).toString(), QStringLiteral("mate"));
+        const int undoBefore = state.m_undoStack.count();
+        state.commitTrim(0, 0, side, target);
+
+        const drift::Clip &lead = state.project()->tracks().at(0).clips.at(0);
+        const drift::Clip &mate = state.project()->tracks().at(1).clips.at(0);
+        const drift::Clip &other = state.project()->tracks().at(1).clips.at(1);
+        if (side > 0) {
+            QCOMPARE(drift::usToSeconds(lead.timelineDuration), 6.0);
+            QCOMPARE(drift::usToSeconds(mate.timelineDuration), 4.0);
+            QCOMPARE(drift::usToSeconds(mate.timelineStart), 12.0);
+        } else {
+            QCOMPARE(drift::usToSeconds(lead.timelineStart), 14.0);
+            QCOMPARE(drift::usToSeconds(lead.timelineDuration), 6.0);
+            QCOMPARE(drift::usToSeconds(mate.timelineStart), 16.0);
+            QCOMPARE(drift::usToSeconds(mate.timelineDuration), 4.0);
+        }
+        // What the drag previewed is what landed.
+        const QVariantMap shown = group.at(0).toMap();
+        QCOMPARE(shown.value(QStringLiteral("start")).toDouble(), drift::usToSeconds(mate.timelineStart));
+        QCOMPARE(shown.value(QStringLiteral("duration")).toDouble(),
+                 drift::usToSeconds(mate.timelineDuration));
+        // The unselected clip is left alone, and the whole gesture is one undo step.
+        QCOMPARE(drift::usToSeconds(other.timelineStart), 30.0);
+        QCOMPARE(drift::usToSeconds(other.timelineDuration), 5.0);
+        QCOMPARE(state.m_undoStack.count(), undoBefore + 1);
+    }
+}
 
 void EditorStateTest::commitTrimSendsOneTimelineNotification()
 {

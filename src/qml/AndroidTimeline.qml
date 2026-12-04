@@ -520,6 +520,19 @@ Item {
     property var rippleShiftIds: []
     property var rippleShiftMap: ({})
     property real rippleShiftDelta: 0
+    // Dafin: a trim of one clip of a multi-selection trims the rest of the selection by the same
+    // step. Live geometry of those other clips by id: {start, duration, inPoint, outPoint}.
+    property var trimGroupMap: ({})
+
+    function setTrimGroup(entries) {
+        const list = entries || []
+        if (list.length === 0 && Object.keys(trimGroupMap).length === 0)
+            return
+        const map = {}
+        for (let i = 0; i < list.length; ++i)
+            map[list[i].id] = list[i]
+        trimGroupMap = map
+    }
 
     function setTrimFollow(linkId, clipId, start, duration, inPoint, outPoint, rippleIds, rippleDelta) {
         trimFollowLinkId = linkId || ""
@@ -547,6 +560,7 @@ Item {
         rippleShiftIds = []
         rippleShiftMap = {}
         rippleShiftDelta = 0
+        setTrimGroup([])
     }
 
     property bool moveFollowActive: false

@@ -2203,11 +2203,24 @@ protected:
         // rippleDelta when the trim is applied.
         drift::TimeUs rippleFrom = 0;
         drift::TimeUs rippleDelta = 0;
+        // How far the dragged edge actually moved on the timeline once snapping and limits had
+        // their say (positive = to the right). The other selected clips take the same step.
+        drift::TimeUs edgeDeltaUs = 0;
     };
     TrimComputation computeTrimLeft(int trackIndex, int clipIndex, double newStart, bool snap = true) const;
     TrimComputation computeTrimRight(int trackIndex, int clipIndex, double newEnd, bool snap = true) const;
     int applyTrim(int trackIndex, int clipIndex, const TrimComputation &computed, int side);
-    QVariantMap trimPreviewToMap(int trackIndex, int clipIndex, const TrimComputation &computed) const;
+    QVariantMap trimPreviewToMap(int trackIndex, int clipIndex, const TrimComputation &computed,
+                                 int side) const;
+    // The other clips of the selection that a trim of this clip's edge also trims (the dragged
+    // clip and its linked partners excluded), by id, in selection order. Empty unless the dragged
+    // clip is part of a multi-selection.
+    QStringList trimGroupIds(int trackIndex, int clipIndex) const;
+    // The same edge step applied to one group member, without snapping.
+    void commitGroupTrim(int trackIndex, int clipIndex, int side, double seconds,
+                         const QStringList &group);
+    TrimComputation computeGroupTrim(int trackIndex, int clipIndex, int side,
+                                     drift::TimeUs edgeDeltaUs) const;
 
     void notifyTracksChanged();
 

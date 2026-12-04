@@ -2184,6 +2184,7 @@ AppController::TrimComputation AppController::computeTrimLeft(int trackIndex, in
         finishRipple(clip);
         out.clip = clip;
         out.changed = true;
+        out.edgeDeltaUs = delta;
         out.outcome = movedOutcome;
         return out;
     }
@@ -2245,6 +2246,7 @@ AppController::TrimComputation AppController::computeTrimLeft(int trackIndex, in
     finishRipple(clip);
     out.clip = clip;
     out.changed = true;
+    out.edgeDeltaUs = delta;
     out.outcome = movedOutcome;
     return out;
 }
@@ -2316,6 +2318,7 @@ AppController::TrimComputation AppController::computeTrimRight(int trackIndex, i
     }
     out.clip = clip;
     out.changed = true;
+    out.edgeDeltaUs = newDuration - oldDuration;
     out.outcome = movedOutcome;
     return out;
 }
@@ -2346,17 +2349,76 @@ static QStringList rippleFollowerIds(const drift::Project &project, int trackInd
     return QStringList(moved.cbegin(), moved.cend());
 }
 
-QVariantMap AppController::trimPreviewToMap(int trackIndex, int clipIndex,
-                                            const TrimComputation &c) const
+QStringList AppController::trimGroupIds(int trackIndex, int clipIndex) const
+{
+    QStringList ids;
+    if (m_selection.size() < 2 || !selectionContains(trackIndex, clipIndex)
+        || !isValidClipIndex(trackIndex, clipIndex))
+        return ids;
+    const drift::Clip &lead = m_project.tracks().at(trackIndex).clips.at(clipIndex);
+    // The dragged clip's linked partners are carried by applyTrim itself.
+    QSet<QString> skip{lead.id};
+    for (const drift::ClipRef &ref : drift::linkedPartners(m_project, lead))
+        skip.insert(m_project.tracks().at(ref.trackIndex).clips.at(ref.clipIndex).id);
+    for (const QPair<int, int> &pair : m_selection) {
+        if (!isValidClipIndex(pair.first, pair.second))
+            continue;
+        const QString &id = m_project.tracks().at(pair.first).clips.at(pair.second).id;
+        if (skip.contains(id))
+            continue;
+        skip.insert(id);
+        ids.append(id);
+    }
+    return ids;
+}
+
+AppController::TrimComputation AppController::computeGroupTrim(int trackIndex, int clipIndex, int side,
+                                                               drift::TimeUs edgeDeltaUs) const
+{
+    if (!isValidClipIndex(trackIndex, clipIndex))
+        return {};
+    const drift::Clip &clip = m_project.tracks().at(trackIndex).clips.at(clipIndex);
+    // No snapping: the dragged clip already settled where the edge goes, and every other clip
+    // takes the same step from wherever its own edge is.
+    return side < 0 ? computeTrimLeft(trackIndex, clipIndex,
+                                      drift::usToSeconds(clip.timelineStart + edgeDeltaUs), false)
+                    : computeTrimRight(trackIndex, clipIndex,
+                                       drift::usToSeconds(clip.timelineEnd() + edgeDeltaUs), false);
+}
+
+QVariantMap AppController::trimPreviewToMap(int trackIndex, int clipIndex, const TrimComputation &c,
+                                            int side) const
 {
     if (!c.ok)
         return QVariantMap{{QStringLiteral("ok"), false}};
     const QStringList rippleIds = c.changed && c.rippleDelta != 0
                                       ? rippleFollowerIds(m_project, trackIndex, clipIndex, c.rippleFrom)
                                       : QStringList();
+    // The rest of a multi-selection trims by the same step, so the timeline can draw them moving
+    // with the dragged edge. A clip that cannot take the step has no entry and stays put.
+    QVariantList group;
+    if (c.changed && c.edgeDeltaUs != 0) {
+        for (const QString &id : trimGroupIds(trackIndex, clipIndex)) {
+            const QVariantList at = locateClip(id);
+            if (at.size() < 2)
+                continue;
+            const TrimComputation g =
+                computeGroupTrim(at.at(0).toInt(), at.at(1).toInt(), side, c.edgeDeltaUs);
+            if (!g.ok || !g.changed)
+                continue;
+            group.append(QVariantMap{
+                {QStringLiteral("id"), id},
+                {QStringLiteral("start"), drift::usToSeconds(g.clip.timelineStart)},
+                {QStringLiteral("duration"), drift::usToSeconds(g.clip.timelineDuration)},
+                {QStringLiteral("inPoint"), drift::usToSeconds(g.clip.srcIn)},
+                {QStringLiteral("outPoint"), drift::usToSeconds(g.clip.srcOut)},
+            });
+        }
+    }
     return QVariantMap{
         {QStringLiteral("rippleIds"), rippleIds},
         {QStringLiteral("rippleDelta"), drift::usToSeconds(c.rippleDelta)},
+        {QStringLiteral("group"), group},
         {QStringLiteral("ok"), true},
         {QStringLiteral("changed"), c.changed},
         {QStringLiteral("outcome"), c.outcome},
@@ -2369,12 +2431,12 @@ QVariantMap AppController::trimPreviewToMap(int trackIndex, int clipIndex,
 
 QVariantMap AppController::previewTrimLeft(int trackIndex, int clipIndex, double newStart) const
 {
-    return trimPreviewToMap(trackIndex, clipIndex, computeTrimLeft(trackIndex, clipIndex, newStart));
+    return trimPreviewToMap(trackIndex, clipIndex, computeTrimLeft(trackIndex, clipIndex, newStart), -1);
 }
 
 QVariantMap AppController::previewTrimRight(int trackIndex, int clipIndex, double newEnd) const
 {
-    return trimPreviewToMap(trackIndex, clipIndex, computeTrimRight(trackIndex, clipIndex, newEnd));
+    return trimPreviewToMap(trackIndex, clipIndex, computeTrimRight(trackIndex, clipIndex, newEnd), 1);
 }
 
 // Writes a computed trim back to the project and brings everything that hangs off the clip with
@@ -2448,14 +2510,60 @@ int AppController::applyTrim(int trackIndex, int clipIndex, const TrimComputatio
     return m_trimGestureLastOutcome = computed.outcome;
 }
 
+// One trim of a multi-selection: the dragged clip trims as usual, then every other selected clip
+// takes the same step on the same edge, all inside the caller's batch so it is one undo entry.
+void AppController::commitGroupTrim(int trackIndex, int clipIndex, int side, double seconds,
+                                    const QStringList &group)
+{
+    // Worked out once and applied as is: a second computation could land elsewhere, because the
+    // snapping holds on to the target it last pulled the edge onto.
+    const TrimComputation lead = side < 0 ? computeTrimLeft(trackIndex, clipIndex, seconds)
+                                          : computeTrimRight(trackIndex, clipIndex, seconds);
+    if (!lead.ok)
+        return;
+    // Ids, not indices: the clips keep their ids however the edits below shuffle the rows.
+    QSet<QString> handled{m_project.tracks().at(trackIndex).clips.at(clipIndex).id};
+    for (const drift::ClipRef &ref :
+         drift::linkedPartners(m_project, m_project.tracks().at(trackIndex).clips.at(clipIndex)))
+        handled.insert(m_project.tracks().at(ref.trackIndex).clips.at(ref.clipIndex).id);
+    m_trimGestureLastInputUs = drift::secondsToUs(seconds);
+    applyTrim(trackIndex, clipIndex, lead, side);
+    if (!lead.changed || lead.edgeDeltaUs == 0)
+        return;
+
+    for (const QString &id : group) {
+        // A selected clip that is the linked partner of one already trimmed has been brought
+        // along by that one's sync; trimming it again would take the step twice.
+        if (handled.contains(id))
+            continue;
+        const QVariantList at = locateClip(id);
+        if (at.size() < 2)
+            continue;
+        const int t = at.at(0).toInt();
+        const int c = at.at(1).toInt();
+        const TrimComputation g = computeGroupTrim(t, c, side, lead.edgeDeltaUs);
+        if (!g.ok || !g.changed)
+            continue;
+        applyTrim(t, c, g, side);
+        handled.insert(id);
+        for (const drift::ClipRef &ref : drift::linkedPartners(m_project, m_project.tracks().at(t).clips.at(c)))
+            handled.insert(m_project.tracks().at(ref.trackIndex).clips.at(ref.clipIndex).id);
+    }
+}
+
 void AppController::commitTrim(int trackIndex, int clipIndex, int side, double seconds)
 {
     beginTracksBatch();
     if (seconds >= 0) {
-        if (side < 0)
-            trimClipLeft(trackIndex, clipIndex, seconds);
-        else
-            trimClipRight(trackIndex, clipIndex, seconds);
+        const QStringList group = trimGroupIds(trackIndex, clipIndex);
+        if (group.isEmpty()) {
+            if (side < 0)
+                trimClipLeft(trackIndex, clipIndex, seconds);
+            else
+                trimClipRight(trackIndex, clipIndex, seconds);
+        } else {
+            commitGroupTrim(trackIndex, clipIndex, side, seconds, group);
+        }
     }
     // A press and release that never moved the edge is a click, not an edit: committing it would
     // push an undo step that restores nothing and mark the project dirty for having done nothing.
