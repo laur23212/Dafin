@@ -1283,9 +1283,21 @@ PanelFrame {
             // The promised spot belongs to the first file. Each one after it follows on the track
             // the previous one actually landed on, whenever that track will have it, so a batch
             // reads as one sequence instead of fanning out across new tracks.
-            const fits = landing && !landing.newTrack
-                         && EditorState.trackAcceptsKind(landing.track, kind)
-            const here = fits ? landing : root.targetForFollowOnKind(kind)
+            //
+            // A promised *new* track is kept for the first file too: the drag showed a new lane at
+            // that boundary, so the clip goes there, not onto the first row that happens to take
+            // its kind (which, for a picture, is the Background row, and a busy stretch there
+            // stacks it under the text tracks). Clamped, since tracks may have been removed while
+            // the import ran.
+            const promisesNewTrack = n === 0 && landing && landing.newTrack
+            const fits = promisesNewTrack
+                         || (landing && !landing.newTrack
+                             && EditorState.trackAcceptsKind(landing.track, kind))
+            const here = !fits ? root.targetForFollowOnKind(kind)
+                         : promisesNewTrack
+                           ? { "newTrack": true,
+                               "insertIndex": Math.max(0, Math.min(landing.insertIndex, root.tracks.length)) }
+                           : landing
 
             root.placeAssetAtTarget(assetIndex, cursor, here, function () {
                 // Read back rather than advanced by the asset's duration: snapping and a
