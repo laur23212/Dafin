@@ -17,39 +17,12 @@
     "  Paths use dots: 'videos.tiny.url'. A number picks an array element: 'video_files.0.link'.",
     "  'list{width<=1920}' picks the element with the largest width not above 1920;",
     "  'list{width>=480}' picks the smallest width not below 480.",
-    "  Fields can be joined: 'user.name' or a literal in quotes, e.g. \"'Pexels'\".",
+    "  Fields can be joined: 'user.name' or a literal in quotes, e.g. \"'Pixabay'\".",
     "",
     "Downloads go to a temporary folder that is deleted when Dafin closes. Media you used in a",
     "project you saved is stored inside the .drift file, so it is never lost."
   ],
   "sources": [
-    {
-      "id": "pexels-video",
-      "name": "Pexels",
-      "kind": "video",
-      "type": "api",
-      "needsKey": true,
-      "keyUrl": "https://www.pexels.com/api/new/",
-      "license": "Pexels License: free to use, no attribution required",
-      "homepage": "https://www.pexels.com/videos/",
-      "perPage": 30,
-      "headers": { "Authorization": "{apiKey}" },
-      "browse": "https://api.pexels.com/videos/popular?per_page={perPage}&page={page}",
-      "search": "https://api.pexels.com/videos/search?query={query}&per_page={perPage}&page={page}",
-      "items": "videos",
-      "map": {
-        "id": "id",
-        "title": "url",
-        "author": "user.name",
-        "thumb": "image",
-        "preview": "video_files{width<=640}.link",
-        "download": "video_files{width<=1920}.link",
-        "width": "width",
-        "height": "height",
-        "duration": "duration",
-        "page": "url"
-      }
-    },
     {
       "id": "pixabay-video",
       "name": "Pixabay Videos",

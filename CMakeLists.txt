@@ -1582,8 +1582,16 @@ target_sources(driftapp PRIVATE
     src/app/online/library/MogrtRenderer.cpp
     src/app/online/library/providers/UserLibraryProvider.h
     src/app/online/library/providers/UserLibraryProvider.cpp
-    src/app/online/library/providers/PexelsProvider.h
-    src/app/online/library/providers/PexelsProvider.cpp
+    src/app/online/library/providers/CoverrProvider.h
+    src/app/online/library/providers/CoverrProvider.cpp
+    src/app/online/library/providers/ArchiveProviders.h
+    src/app/online/library/providers/ArchiveProviders.cpp
+    src/app/online/library/providers/StickerProviders.h
+    src/app/online/library/providers/StickerProviders.cpp
+    src/app/online/library/providers/ModelProviders.h
+    src/app/online/library/providers/ModelProviders.cpp
+    src/app/online/library/providers/FreeMusicArchiveProvider.h
+    src/app/online/library/providers/FreeMusicArchiveProvider.cpp
     src/app/online/library/providers/PixabayProvider.h
     src/app/online/library/providers/PixabayProvider.cpp
     src/app/online/library/providers/FreesoundProvider.h

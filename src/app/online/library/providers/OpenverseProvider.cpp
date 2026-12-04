@@ -36,6 +36,7 @@ ProviderInfo OpenverseProvider::info() const
     };
     i.accountHint = QObject::tr("Works without an account. Register (name + email) to get higher rate limits; "
                                 "Openverse emails a link you must open once before the credentials work.");
+    i.filterIds = {QStringLiteral("commercial")};
     i.responseCacheSeconds = 1800;
     return i;
 }
@@ -218,6 +219,8 @@ RequestHandle OpenverseProvider::search(const SearchRequest &request, SearchCall
         q.addQueryItem(QStringLiteral("page_size"),
                        QString::number(token.isEmpty() ? qMin(req.pageSize, kAnonymousPageSize) : qBound(1, req.pageSize, 50)));
         q.addQueryItem(QStringLiteral("mature"), QStringLiteral("false"));
+        if (req.filters.value(QStringLiteral("commercial")).toBool())
+            q.addQueryItem(QStringLiteral("license_type"), QStringLiteral("commercial"));
         url.setQuery(q);
         QNetworkRequest r = makeRequest(url);
         if (!token.isEmpty())

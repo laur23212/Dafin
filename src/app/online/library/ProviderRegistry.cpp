@@ -3,11 +3,15 @@
 #include "app/online/library/AuthManager.h"
 #include "app/online/library/providers/DafinLibraryProvider.h"
 #include "app/online/library/providers/DafinSoundEffectsProvider.h"
+#include "app/online/library/providers/ArchiveProviders.h"
 #include "app/online/library/providers/CatalogProvider.h"
+#include "app/online/library/providers/CoverrProvider.h"
+#include "app/online/library/providers/FreeMusicArchiveProvider.h"
+#include "app/online/library/providers/ModelProviders.h"
+#include "app/online/library/providers/StickerProviders.h"
 #include "app/online/library/providers/FreesoundProvider.h"
 #include "app/online/library/providers/JamendoProvider.h"
 #include "app/online/library/providers/OpenverseProvider.h"
-#include "app/online/library/providers/PexelsProvider.h"
 #include "app/online/library/providers/PixabayProvider.h"
 
 #include <QCoreApplication>
@@ -32,11 +36,25 @@ void ProviderRegistry::registerBuiltins()
     // To add a provider: implement AssetProvider and add one line here. Order = display order.
     add(std::make_unique<DafinLibraryProvider>(this));
     add(std::make_unique<DafinSoundEffectsProvider>(this));
-    add(std::make_unique<PexelsProvider>(this));
+    // Stock Media
+    add(std::make_unique<CoverrProvider>(this));
     add(std::make_unique<PixabayProvider>(this));
+    // Audio
     add(std::make_unique<OpenverseProvider>(this));
     add(std::make_unique<JamendoProvider>(this));
+    add(std::make_unique<FreeMusicArchiveProvider>(this));
     add(std::make_unique<FreesoundProvider>(this));
+    // Dafin: sections of their own (Stock Media, then Stickers)
+    add(std::make_unique<WikimediaCommonsProvider>(this));
+    add(std::make_unique<InternetArchiveProvider>(this));
+    add(std::make_unique<NasaProvider>(this));
+    add(std::make_unique<IconifyProvider>(this));
+    add(std::make_unique<LottieFilesProvider>(this));
+    add(std::make_unique<GiphyProvider>(this));
+    add(std::make_unique<DiceBearProvider>(this));
+    // 3D
+    add(std::make_unique<PolyPizzaProvider>(this));
+    add(std::make_unique<SketchfabProvider>(this));
 }
 
 void ProviderRegistry::add(std::unique_ptr<AssetProvider> provider)

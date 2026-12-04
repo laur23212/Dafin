@@ -747,12 +747,16 @@ set(DAFIN_ASSET_LIBRARY_SOURCES
     ../src/app/online/library/providers/FreesoundProvider.cpp
     ../src/app/online/library/providers/JamendoProvider.cpp
     ../src/app/online/library/providers/OpenverseProvider.cpp
-    ../src/app/online/library/providers/PexelsProvider.cpp
-    ../src/app/online/library/providers/PixabayProvider.cpp)
+    ../src/app/online/library/providers/PixabayProvider.cpp
+    ../src/app/online/library/providers/CoverrProvider.cpp
+    ../src/app/online/library/providers/ArchiveProviders.cpp
+    ../src/app/online/library/providers/StickerProviders.cpp
+    ../src/app/online/library/providers/ModelProviders.cpp
+    ../src/app/online/library/providers/FreeMusicArchiveProvider.cpp)
 qt_add_executable(tst_onlineassets tst_onlineassets.cpp ${DAFIN_ASSET_LIBRARY_SOURCES})
 target_include_directories(tst_onlineassets PRIVATE ../src)
 target_compile_definitions(tst_onlineassets PRIVATE DAFIN_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
-target_link_libraries(tst_onlineassets PRIVATE Qt6::Test Qt6::Core Qt6::Network Qt6::Gui Qt6::Quick)
+target_link_libraries(tst_onlineassets PRIVATE Qt6::Test Qt6::Core Qt6::Network Qt6::Gui Qt6::Quick Qt6::Concurrent)
 if(WIN32)
     target_link_libraries(tst_onlineassets PRIVATE crypt32)
 endif()

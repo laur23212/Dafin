@@ -1033,7 +1033,7 @@
       "target": "settings:assetproviders#asset-providers-intro",
       "context": "SettingsAssetProvidersPage",
       "source": "Free asset providers",
-      "keywords": "asset providers accounts login api key pexels pixabay freesound jamendo openverse stock music stickers",
+      "keywords": "asset providers accounts login api key coverr pixabay freesound jamendo openverse wikimedia archive nasa iconify lottiefiles giphy dicebear sketchfab poly pizza fma stock music stickers 3d",
       "needs": []
     },
     {
@@ -1651,7 +1651,7 @@
       "id": "assetproviders",
       "context": "SettingsPane",
       "source": "Asset Providers",
-      "keywords": "asset providers accounts login api key stock music stickers pexels pixabay freesound jamendo openverse"
+      "keywords": "asset providers accounts login api key stock music stickers 3d coverr pixabay freesound jamendo openverse wikimedia archive nasa iconify lottiefiles giphy dicebear sketchfab poly pizza fma"
     },
     {
       "id": "network",

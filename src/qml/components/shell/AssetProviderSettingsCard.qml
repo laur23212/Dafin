@@ -76,7 +76,8 @@ Rectangle {
                 anchors.leftMargin: Theme.spacingSm
                 anchors.verticalCenter: parent.verticalCenter
                 text: (root.provider.kinds || []).map(k => ({ video: qsTr("Video"), music: qsTr("Music"), sfx: qsTr("Sound effects"),
-                                                             sticker: qsTr("Stickers"), title: qsTr("Titles") })[k] || k).join(" · ")
+                                                             sticker: qsTr("Stickers"), title: qsTr("Titles"), image: qsTr("Photos"),
+                                                             model3d: qsTr("3D models") })[k] || k).join(" · ")
                 color: Theme.mutedForeground
                 font.pixelSize: Theme.fontSizeXs
             }

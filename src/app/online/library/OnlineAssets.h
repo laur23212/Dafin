@@ -63,6 +63,8 @@ public:
 
     Q_INVOKABLE QVariantList providersFor(const QString &kind) const;
     Q_INVOKABLE QVariantMap provider(const QString &id) const;
+    // Dafin: the filters a panel can show for one kind (genre, mood, length, commercial use).
+    Q_INVOKABLE QVariantList searchFilters(const QString &kind) const;
 
     // Settings > Asset Providers
     Q_INVOKABLE void connectProvider(const QString &id, const QVariantMap &fields);

@@ -28,6 +28,8 @@ namespace dafin::assets {
 
 namespace {
 // "my-lotties" is the user's own library now (UserLibrary); its old catalog entries are migrated.
+// "pexels-video" stays listed although Pexels is gone (it stopped issuing API keys in 2026): a
+// catalog copy saved by an older Dafin still has it, and it must not come back as a catalog source.
 const QStringList kNativeCatalogIds = {QStringLiteral("pexels-video"), QStringLiteral("pixabay-video"),
                                        QStringLiteral("freesound-sfx"), QStringLiteral("lottie-starter"),
                                        QStringLiteral("my-lotties")};
@@ -164,6 +166,9 @@ QVariantMap OnlineAssets::describe(const QString &id) const
         {QStringLiteral("nonCommercialOnly"), i.nonCommercialOnly},
         {QStringLiteral("userLibrary"), i.userLibrary},
         {QStringLiteral("ownSidebarEntry"), i.ownSidebarEntry},
+        {QStringLiteral("ownSection"), i.ownSection},
+        {QStringLiteral("browseHint"), i.browseHint},
+        {QStringLiteral("filterIds"), i.filterIds},
         {QStringLiteral("categories"), i.categories},
         {QStringLiteral("fields"), fields},
         {QStringLiteral("accountHint"), i.accountHint},
@@ -191,6 +196,13 @@ QVariantList OnlineAssets::providersFor(const QString &kind) const
     for (AssetProvider *p : m_registry->providersFor(kindFromString(kind)))
         out.append(describe(p->info().id));
     return out;
+}
+
+QVariantList OnlineAssets::searchFilters(const QString &kind) const
+{
+    bool ok = false;
+    const AssetKind k = kindFromString(kind, &ok);
+    return ok ? dafin::assets::searchFilters(k) : QVariantList();
 }
 
 QVariantMap OnlineAssets::provider(const QString &id) const

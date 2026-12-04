@@ -798,7 +798,7 @@ PanelFrame {
 
     function assetVisible(kind) {
         const tabId = tabsModel.get(activeTab).tabId
-        if (tabId === "stock" || tabId === "text" || tabId === "subtitles" || tabId === "speech" || tabId === "stickers" || tabId === "shapes"
+        if (tabId === "stock" || tabId === "models3d" || tabId === "text" || tabId === "subtitles" || tabId === "speech" || tabId === "stickers" || tabId === "shapes"
                 || tabId === "effects" || tabId === "templates" || tabId === "adjustment"
                 || tabId === "sounds" || tabId === "transitions" || tabId === "masks"
                 || tabId === "scenes" || tabId === "ai")
@@ -811,11 +811,12 @@ PanelFrame {
     // evaluated. Labels are translated via tabLabels below.
     property var tabLabels: ({
         "media": qsTr("Media"),
-        "stock": root.topTabs ? qsTr("Stock Video") : qsTr("Stock Media"),
+        "stock": qsTr("Stock Media"),
         "text": root.topTabs ? qsTr("Titles") : qsTr("Text"),
         "subtitles": qsTr("Subtitles"),
         "speech": qsTr("Speech"),
         "stickers": qsTr("Stickers"),
+        "models3d": qsTr("3D"),
         "shapes": qsTr("Shapes"),
         "scenes": qsTr("Scenes"),
         "masks": qsTr("Masks"),
@@ -837,6 +838,8 @@ PanelFrame {
         ListElement { tabId: "subtitles"; icon: 2; separatorAfter: false }
         ListElement { tabId: "speech"; icon: 13; separatorAfter: false }
         ListElement { tabId: "stickers"; icon: 3; separatorAfter: false }
+        // Dafin: 3D models (Poly Pizza, Sketchfab), placed as 3D Model clips.
+        ListElement { tabId: "models3d"; icon: 16; separatorAfter: false }
         ListElement { tabId: "shapes"; icon: 4; separatorAfter: false }
         ListElement { tabId: "masks"; icon: 11; separatorAfter: true }
         ListElement { tabId: "scenes"; icon: 10; separatorAfter: true }
@@ -863,7 +866,8 @@ PanelFrame {
         Theme.icons.store,
         Theme.icons.micVocal,
         Theme.icons.download,
-        Theme.icons.sparkles
+        Theme.icons.sparkles,
+        Theme.icons.box
     ]
 
     // Filmora-style horizontal category bar instead of the vertical rail. Remembered per user;
@@ -876,7 +880,7 @@ PanelFrame {
     }
     // Filmora's order first; Drift's extra tabs follow after the divider.
     readonly property var topTabOrder: ["media", "stock", "sounds", "text", "transitions", "effects",
-                                        "stickers", "templates", "ai", "|", "subtitles", "speech", "shapes",
+                                        "stickers", "models3d", "templates", "ai", "|", "subtitles", "speech", "shapes",
                                         "masks", "scenes"]
     property int activeTab: locked ? tabIndexOf(lockedTab) : tabIndexOf(LayoutMemory.layoutString("assets/tab", "media"))
     readonly property string currentTabId: tabsModel.get(activeTab).tabId
@@ -1149,7 +1153,7 @@ PanelFrame {
                 id: assetsHeader
                 readonly property string tabId: tabsModel.get(root.activeTab).tabId
                 readonly property bool hasActions: kindsForTab(tabId).length > 0
-                readonly property bool searchBarTab: ["stock", "text", "stickers", "shapes", "effects", "templates",
+                readonly property bool searchBarTab: ["stock", "models3d", "text", "stickers", "shapes", "effects", "templates",
                                                       "transitions", "sounds"].indexOf(tabId) >= 0
                 width: parent.width
                 height: (searchBarTab && !root.locked) || (root.sheetMode && !hasActions) ? 0 : Theme.panelHeaderHeight
@@ -1263,7 +1267,24 @@ PanelFrame {
                 opacity: root.tabOpacity
                 sourceComponent: Component {
                     OnlineAssetBrowser {
-                        kinds: ["video"]
+                        kinds: ["video", "image"]
+                        onAdded: root.addCompleted()
+                    }
+                }
+            }
+
+            // Dafin: free 3D models. A downloaded .glb lands in Media and drags onto the timeline as
+            // a 3D Model clip (move, turn and light it in the preview's 3D view).
+            Loader {
+                active: root.currentTabId === "models3d"
+                visible: active
+                width: parent.width
+                height: parent.height - assetsHeader.height
+                clip: true
+                opacity: root.tabOpacity
+                sourceComponent: Component {
+                    OnlineAssetBrowser {
+                        kinds: ["model3d"]
                         onAdded: root.addCompleted()
                     }
                 }

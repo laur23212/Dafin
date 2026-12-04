@@ -4,15 +4,6 @@
 
 namespace fixtures {
 
-const char kPexelsPage[] = R"({"page":1,"per_page":2,"total_results":40,
-            "next_page":"https://api.pexels.com/v1/videos/search?page=2",
-            "videos":[{"id":7,"width":3840,"height":2160,"duration":12,
-              "url":"https://www.pexels.com/video/a-dog-on-a-beach-123456/","image":"https://img/t.jpg",
-              "user":{"name":"Ann","url":"https://www.pexels.com/@ann"},
-              "video_files":[{"width":3840,"height":2160,"file_type":"video/mp4","link":"https://v/4k.mp4"},
-                             {"width":640,"height":360,"file_type":"video/mp4","link":"https://v/sd.mp4"},
-                             {"width":1920,"height":1080,"file_type":"video/mp4","link":"https://v/hd.mp4"}]}]})";
-
 const char kPixabayPage[] = R"({"total":3,"totalHits":3,"hits":[
             {"id":1,"pageURL":"https://pixabay.com/videos/id-1/","tags":"sea, waves, beach, sun","duration":9,"user":"bob","user_id":5,
              "videos":{"large":{"url":"","width":0,"height":0,"size":0,"thumbnail":""},
@@ -54,5 +45,81 @@ const char kMiniLottie[] = R"({"v":"5.7.4","fr":30,"ip":0,"op":30,"w":64,"h":64,
 const char kNotLottie[] = R"({"html":"<p>not an animation</p>"})";
 
 const char kNewerSchema[] = R"({"schemaVersion":99,"assets":[{"key":"x:1","localPath":"/tmp"}]})";
+
+// ─── Dafin: sources added with the Pexels removal ───────────────────────────────────────────
+
+const char kCoverrPage[] = R"({"page":0,"pages":3,"page_size":2,"total":5,"hits":[
+            {"id":"abc","title":"Sunset over the sea","slug":"sunset-over-the-sea","thumbnail":"https://c/t.jpg",
+             "duration":"12.5","max_width":1920,"max_height":1080,
+             "urls":{"mp4":"https://c/full.mp4","mp4_preview":"https://c/prev.mp4","mp4_download":"https://c/dl.mp4"}},
+            {"id":"nofile","title":"No file","urls":{}}]})";
+
+const char kWikimediaPage[] = R"({"continue":{"gsroffset":2,"continue":"gsroffset||"},"query":{"pages":[
+            {"pageid":20,"title":"File:Second_clip.webm","index":2,"imageinfo":[{"url":"https://upload.wikimedia.org/wikipedia/commons/b/bc/Second_clip.webm",
+              "thumburl":"https://t/2.jpg","mime":"video/webm","width":1280,"height":720,"duration":31.2,"size":900,
+              "descriptionurl":"https://commons.wikimedia.org/wiki/File:Second_clip.webm",
+              "extmetadata":{"LicenseShortName":{"value":"CC BY-SA 4.0"},"Artist":{"value":"<a href=\"//x\">Ana</a> &amp; Bo"},
+                             "LicenseUrl":{"value":"https://creativecommons.org/licenses/by-sa/4.0"}}}]},
+            {"pageid":10,"title":"File:First_clip.ogv","index":1,"imageinfo":[{"url":"https://upload.wikimedia.org/wikipedia/commons/a/ab/First_clip.ogv",
+              "thumburl":"https://t/1.jpg","mime":"video/ogg","width":640,"height":480,"extmetadata":{}}]},
+            {"pageid":30,"title":"File:A_photo.jpg","index":3,"imageinfo":[{"url":"https://u/p.jpg","mime":"image/jpeg"}]}]}})";
+
+const char kArchiveSearch[] = R"({"response":{"numFound":3,"start":0,"docs":[
+            {"identifier":"old_film_1","title":"An Old Film","creator":["Studio A","Studio B"],
+             "licenseurl":"http://creativecommons.org/publicdomain/mark/1.0/"},
+            {"identifier":"cc_film","title":"CC Film","licenseurl":"https://creativecommons.org/licenses/by-nc/3.0/"}]}})";
+
+const char kArchiveMetadata[] = R"({"files":[
+            {"name":"film.ogv","format":"Ogg Video","size":"500"},
+            {"name":"film_512kb.mp4","format":"512Kb MPEG4","size":"300"},
+            {"name":"film.mp4","format":"h.264","size":"900"},
+            {"name":"film.thumbs/film_000001.jpg","format":"Thumbnail","size":"10"},
+            {"name":"poster.jpg","format":"JPEG","size":"40","source":"derivative"},
+            {"name":"poster_orig.png","format":"PNG","size":"80","source":"original"}]})";
+
+const char kNasaSearch[] = R"({"collection":{"metadata":{"total_hits":40},"links":[{"rel":"next","href":"https://n/next"}],"items":[
+            {"href":"http://images-assets.nasa.gov/video/Launch_1/collection.json",
+             "data":[{"nasa_id":"Launch_1","title":"Launch","media_type":"video","center":"KSC"}],
+             "links":[{"href":"https://n/launch.jpg","rel":"preview","render":"image"}]},
+            {"href":"https://n/img/collection.json","data":[{"nasa_id":"PIA1","title":"Mars","media_type":"image"}],
+             "links":[{"href":"https://n/mars.jpg","rel":"preview"}]}]}})";
+
+const char kNasaAssets[] = R"(["http://images-assets.nasa.gov/video/Launch_1/Launch_1~mobile.mp4",
+            "http://images-assets.nasa.gov/video/Launch_1/Launch_1~orig.mp4",
+            "http://images-assets.nasa.gov/video/Launch_1/Launch_1~small.jpg"])";
+
+const char kIconifySearch[] = R"({"icons":["mdi:arrow-left","tabler:arrow-up","bad"],"total":2,"limit":32,"start":0,
+            "collections":{"mdi":{"name":"Material Design Icons","author":{"name":"Pictogrammers","url":"https://p"},
+                                  "license":{"title":"Apache 2.0","spdx":"Apache-2.0","url":"https://a"}},
+                           "tabler":{"name":"Tabler Icons","license":{"title":"MIT","spdx":"MIT"}}}})";
+
+const char kGiphyPage[] = R"({"data":[{"id":"g1","title":"Party Hat Sticker","username":"bob","url":"https://giphy.com/stickers/g1",
+              "images":{"original":{"url":"https://media.giphy.com/media/g1/giphy.gif?cid=1","width":"480","height":"480"},
+                        "fixed_height":{"url":"https://media.giphy.com/media/g1/200.gif"},
+                        "fixed_height_still":{"url":"https://media.giphy.com/media/g1/200_s.gif"}}}],
+            "pagination":{"total_count":3,"count":1,"offset":0}})";
+
+const char kSketchfabSearch[] = R"({"results":[{"uid":"u1","name":"Red Car","viewerUrl":"https://sketchfab.com/3d-models/red-car-u1",
+              "user":{"displayName":"Ann","profileUrl":"https://sketchfab.com/ann"},
+              "thumbnails":{"images":[{"url":"https://s/1024.jpg","width":1024},{"url":"https://s/448.jpg","width":448},
+                                      {"url":"https://s/100.jpg","width":100}]},
+              "license":{"label":"CC Attribution"},"animationCount":1,"archives":{"glb":{"size":12345}}},
+             {"uid":"u2","name":"Tree","license":"by-nc"}],
+            "cursors":{"next":"24","previous":null},"next":"https://api.sketchfab.com/v3/search?cursor=24"})";
+
+const char kSketchfabDownload[] = R"({"gltf":{"url":"https://s3/zip","size":10,"expires":300},
+            "glb":{"url":"https://s3/model.glb","size":9,"expires":300}})";
+
+const char kPolyPizzaPage[] = R"({"cursor":"next-1","results":[
+            {"ID":"p1","Title":"Bench","Creator":{"Username":"Quaternius","PURL":"https://poly.pizza/u/q"},
+             "Thumbnail":"https://p/t.webp","Download":"https://p/m.glb","Licence":"CC0 1.0","Animated":false,"TriangleCount":500},
+            {"ID":"p2","Title":"No file"}]})";
+
+const char kFmaTrackPage[] = R"(<html><body><div class="play-item"
+            data-track-info="{&quot;id&quot;:3,&quot;title&quot;:&quot;Moonlight&quot;,&quot;fileUrl&quot;:&quot;https:\/\/files.freemusicarchive.org\/storage-freemusicarchive-org\/tracks\/abc.mp3&quot;,&quot;downloadUrl&quot;:&quot;https:\/\/freemusicarchive.org\/track\/moonlight\/download\/&quot;}"></div>
+            <a href="/track/moonlight/download/">Download</a></body></html>)";
+
+const char kFmaTrackPageLinkOnly[] = R"(<html><a class="dl" href="https://freemusicarchive.org/track/food/download/">Download</a>
+            <audio src="http://files.freemusicarchive.org/storage-freemusicarchive-org/music/x/food.mp3?download=1&amp;name=Food"></audio></html>)";
 
 } // namespace fixtures

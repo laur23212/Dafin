@@ -15,8 +15,12 @@
 #include "app/online/library/providers/FreesoundProvider.h"
 #include "app/online/library/providers/JamendoProvider.h"
 #include "app/online/library/providers/OpenverseProvider.h"
-#include "app/online/library/providers/PexelsProvider.h"
 #include "app/online/library/providers/PixabayProvider.h"
+#include "app/online/library/providers/ArchiveProviders.h"
+#include "app/online/library/providers/CoverrProvider.h"
+#include "app/online/library/providers/FreeMusicArchiveProvider.h"
+#include "app/online/library/providers/ModelProviders.h"
+#include "app/online/library/providers/StickerProviders.h"
 
 #include <QDir>
 #include <QFile>
@@ -66,11 +70,14 @@ public:
         if (m_requires)
             i.fields = {{QStringLiteral("apiKey"), QStringLiteral("API key"), true, false, {}}};
         i.responseCacheSeconds = 600;
+        i.ownSection = ownSection;
+        i.filterIds = filterIds;
         return i;
     }
     RequestHandle search(const SearchRequest &r, SearchCallback cb) override
     {
         ++calls;
+        lastFilters = r.filters;
         if (m_requires && credentials().value(QStringLiteral("apiKey")).toString() != QLatin1String("good")) {
             cb({}, ProviderError::make(credentials().isEmpty() ? ProviderError::Code::AuthRequired
                                                                : ProviderError::Code::AuthExpired, QStringLiteral("bad key"), 401));
@@ -101,6 +108,9 @@ public:
     int calls = 0;
     QUrl downloadUrl;
     ProviderError nextError;
+    bool ownSection = false;
+    QStringList filterIds;
+    QVariantMap lastFilters;
 
 private:
     QString m_id;
@@ -160,20 +170,6 @@ private slots:
     }
 
     // ─── parsers ─────────────────────────────────────────────────────────────────────────────
-
-    void pexelsPicksRenditionsAndCredits()
-    {
-        const SearchPage p = PexelsProvider::parse(json(kPexelsPage), 2);
-        QCOMPARE(p.items.size(), 1);
-        const AssetItem &a = p.items.first();
-        QCOMPARE(a.key(), QStringLiteral("pexels:7"));
-        QCOMPARE(a.title, QStringLiteral("A dog on a beach"));
-        QCOMPARE(a.downloadUrl.toString(), QStringLiteral("https://v/hd.mp4"));
-        QCOMPARE(a.previewUrl.toString(), QStringLiteral("https://v/sd.mp4"));
-        QCOMPARE(a.height, 1080);
-        QCOMPARE(a.attribution, QStringLiteral("Video by Ann on Pexels"));
-        QVERIFY(p.hasMore);
-    }
 
     void pixabayFallsBackToMediumAndPages()
     {
@@ -490,13 +486,19 @@ private slots:
     void legacyKeysMoveToSecureStore()
     {
         QTemporaryDir dir;
-        QSettings().setValue(QStringLiteral("FreeLibrary/keys/pexels-video"), QStringLiteral("k1"));
+        QSettings().setValue(QStringLiteral("FreeLibrary/keys/pixabay-video"), QStringLiteral("k1"));
         QSettings().setValue(QStringLiteral("FreeLibrary/keys/custom"), QStringLiteral("k2"));
+        QSettings().setValue(QStringLiteral("FreeLibrary/keys/pexels-video"), QStringLiteral("k3"));
         AuthManager auth(SecretStore::createFileStore(dir.path()));
+        auth.storeCredentials(QStringLiteral("pexels"), {{QStringLiteral("apiKey"), QStringLiteral("old")}});
         auth.migrateLegacyKeys();
-        QCOMPARE(auth.credentials(QStringLiteral("pexels")).value(QStringLiteral("apiKey")).toString(), QStringLiteral("k1"));
+        QCOMPARE(auth.credentials(QStringLiteral("pixabay")).value(QStringLiteral("apiKey")).toString(), QStringLiteral("k1"));
         QCOMPARE(auth.credentials(QStringLiteral("catalog-custom")).value(QStringLiteral("apiKey")).toString(), QStringLiteral("k2"));
+        QVERIFY(!QSettings().contains(QStringLiteral("FreeLibrary/keys/pixabay-video")));
+        // Pexels is retired: its old key is dropped, never moved, and a stored one is forgotten.
         QVERIFY(!QSettings().contains(QStringLiteral("FreeLibrary/keys/pexels-video")));
+        QVERIFY(auth.credentials(QStringLiteral("catalog-pexels-video")).isEmpty());
+        QVERIFY(auth.credentials(QStringLiteral("pexels")).isEmpty());
     }
 
     // ─── search model ────────────────────────────────────────────────────────────────────────
@@ -813,6 +815,230 @@ private slots:
         LocalAssetDatabase db(path);
         db.load();
         QVERIFY(db.all().isEmpty());
+    }
+
+    // ─── Dafin: sources added with the Pexels removal ────────────────────────────────────────
+
+    void coverrPicksTheDownloadAndPages()
+    {
+        const SearchPage p = CoverrProvider::parse(json(kCoverrPage), 1, 2);
+        QCOMPARE(p.items.size(), 1); // the hit without a file is left out
+        const AssetItem &a = p.items.first();
+        QCOMPARE(a.key(), QStringLiteral("coverr:abc"));
+        QCOMPARE(a.downloadUrl.toString(), QStringLiteral("https://c/dl.mp4"));
+        QCOMPARE(a.previewUrl.toString(), QStringLiteral("https://c/prev.mp4"));
+        QCOMPARE(a.durationSeconds, 12.5);
+        QCOMPARE(a.height, 1080);
+        QVERIFY(p.hasMore);                                         // page 1 of 3
+        QVERIFY(!CoverrProvider::parse(json(kCoverrPage), 3, 2).hasMore); // the last one
+    }
+
+    void wikimediaRanksKindsAndCredits()
+    {
+        const SearchPage p = WikimediaCommonsProvider::parse(json(kWikimediaPage), AssetKind::Video);
+        QCOMPARE(p.items.size(), 2); // the photo is not a video
+        QCOMPARE(p.items.at(0).title, QStringLiteral("First clip")); // search rank, not answer order
+        const AssetItem &b = p.items.at(1);
+        QCOMPARE(b.author, QStringLiteral("Ana & Bo"));
+        QCOMPARE(b.license, QStringLiteral("CC BY-SA 4.0"));
+        QCOMPARE(b.durationSeconds, 31.2);
+        QCOMPARE(b.previewUrl.toString(),
+                 QStringLiteral("https://upload.wikimedia.org/wikipedia/commons/transcoded/b/bc/Second_clip.webm/Second_clip.webm.480p.vp9.webm"));
+        QVERIFY(p.hasMore);
+        const SearchPage photos = WikimediaCommonsProvider::parse(json(kWikimediaPage), AssetKind::Image);
+        QCOMPARE(photos.items.size(), 1);
+        QCOMPARE(photos.items.first().kind, AssetKind::Image);
+    }
+
+    void internetArchivePicksFilesAndLicences()
+    {
+        const SearchPage p = InternetArchiveProvider::parse(json(kArchiveSearch), AssetKind::Video, 1, 2);
+        QCOMPARE(p.items.size(), 2);
+        QCOMPARE(p.items.first().author, QStringLiteral("Studio A, Studio B"));
+        QCOMPARE(p.items.first().license, QStringLiteral("Public domain"));
+        QCOMPARE(p.items.at(1).license, QStringLiteral("CC BY-NC 3.0"));
+        QCOMPARE(p.items.first().thumbnailUrl.toString(), QStringLiteral("https://archive.org/services/img/old_film_1"));
+        QVERIFY(p.hasMore); // 2 of 3
+        QCOMPARE(InternetArchiveProvider::pickFile(json(kArchiveMetadata), AssetKind::Video), QStringLiteral("film.mp4"));
+        QCOMPARE(InternetArchiveProvider::pickFile(json(kArchiveMetadata), AssetKind::Image), QStringLiteral("poster_orig.png"));
+        QCOMPARE(InternetArchiveProvider::licenseName(QStringLiteral("https://creativecommons.org/publicdomain/zero/1.0/")),
+                 QStringLiteral("CC0 1.0"));
+    }
+
+    void nasaSplitsKindsAndPicksTheOriginal()
+    {
+        const SearchPage videos = NasaProvider::parse(json(kNasaSearch), AssetKind::Video);
+        QCOMPARE(videos.items.size(), 1);
+        const AssetItem &v = videos.items.first();
+        QCOMPARE(v.key(), QStringLiteral("nasa:Launch_1"));
+        QCOMPARE(v.thumbnailUrl.toString(), QStringLiteral("https://n/launch.jpg"));
+        QCOMPARE(v.previewUrl.toString(), QStringLiteral("https://images-assets.nasa.gov/video/Launch_1/Launch_1~mobile.mp4"));
+        QVERIFY(videos.hasMore);
+        QCOMPARE(NasaProvider::parse(json(kNasaSearch), AssetKind::Image).items.first().id, QStringLiteral("PIA1"));
+        QCOMPARE(NasaProvider::pickFile(json(kNasaAssets), AssetKind::Video).toString(),
+                 QStringLiteral("https://images-assets.nasa.gov/video/Launch_1/Launch_1~orig.mp4"));
+    }
+
+    void stickerSourcesArePicturesWithLicences()
+    {
+        const SearchPage icons = IconifyProvider::parse(json(kIconifySearch), 0, 32);
+        QCOMPARE(icons.items.size(), 2); // "bad" has no prefix
+        const AssetItem &i = icons.items.first();
+        QCOMPARE(i.license, QStringLiteral("Apache 2.0"));
+        QCOMPARE(i.extra.value(QStringLiteral("format")).toString(), QStringLiteral("svg"));
+        QVERIFY(i.downloadUrl.toString().startsWith(QStringLiteral("https://api.iconify.design/mdi/arrow-left.svg")));
+
+        const SearchPage gifs = GiphyProvider::parse(json(kGiphyPage), 0, 1);
+        QCOMPARE(gifs.items.size(), 1);
+        QCOMPARE(gifs.items.first().thumbnailUrl.toString(), QStringLiteral("https://media.giphy.com/media/g1/200_s.gif"));
+        QCOMPARE(gifs.items.first().width, 480);
+        QVERIFY(gifs.hasMore); // 1 of 3
+
+        const SearchPage avatars = DiceBearProvider::makePage(QStringLiteral("Ana Maria"), 1);
+        QCOMPARE(avatars.items.size(), DiceBearProvider::styles().size());
+        QSet<QString> keys;
+        for (const AssetItem &a : avatars.items)
+            keys.insert(a.key());
+        QCOMPARE(keys.size(), avatars.items.size());
+        QVERIFY(avatars.items.first().downloadUrl.toEncoded().contains("seed=Ana%20Maria"));
+        QVERIFY(DiceBearProvider::makePage(QStringLiteral("Ana Maria"), 2).items.first().key() != avatars.items.first().key());
+
+        // A picture sticker is saved under its own extension (DiceBear links end in "/svg").
+        QNetworkAccessManager net;
+        QTemporaryDir dir;
+        AuthManager auth(SecretStore::createFileStore(dir.path()));
+        ProviderRegistry registry(&net, &auth);
+        DiceBearProvider dice(&registry);
+        DownloadSpec spec;
+        dice.download(avatars.items.first(), [&spec](const DownloadSpec &s, const ProviderError &) { spec = s; });
+        QVERIFY(spec.suggestedFileName.endsWith(QStringLiteral(".svg")));
+    }
+
+    void modelSourcesReadGlbAndCursors()
+    {
+        QString next;
+        const SearchPage s = SketchfabProvider::parse(json(kSketchfabSearch), &next);
+        QCOMPARE(s.items.size(), 2);
+        QCOMPARE(next, QStringLiteral("24"));
+        QVERIFY(s.hasMore);
+        const AssetItem &car = s.items.first();
+        QCOMPARE(car.kind, AssetKind::Model3d);
+        QCOMPARE(car.thumbnailUrl.toString(), QStringLiteral("https://s/448.jpg"));
+        QCOMPARE(car.license, QStringLiteral("CC Attribution"));
+        QCOMPARE(s.items.at(1).license, QStringLiteral("CC BY-NC 4.0")); // a slug becomes a name
+        QCOMPARE(SketchfabProvider::glbUrl(json(kSketchfabDownload)).toString(), QStringLiteral("https://s3/model.glb"));
+
+        const SearchPage p = PolyPizzaProvider::parse(json(kPolyPizzaPage), &next);
+        QCOMPARE(p.items.size(), 1);
+        QCOMPARE(next, QStringLiteral("next-1"));
+        QCOMPARE(p.items.first().author, QStringLiteral("Quaternius"));
+        QCOMPARE(util::fileExtensionFor(p.items.first().downloadUrl, AssetKind::Model3d), QStringLiteral("glb"));
+
+        CursorBook book;
+        bool known = false;
+        book.cursorFor(QStringLiteral("car"), 2, &known);
+        QVERIFY(!known); // page 2 before page 1 answered
+        book.remember(QStringLiteral("car"), 2, QStringLiteral("24"));
+        QCOMPARE(book.cursorFor(QStringLiteral("car"), 2, &known), QStringLiteral("24"));
+        QVERIFY(known);
+    }
+
+    void freeMusicArchiveIndexSearchAndPages()
+    {
+        const QByteArray tsv =
+            "#fma-index v1\tid\ttitle\tartist\talbum\tgenres\tseconds\tlicence\tcommercial\tmoods\tpath\tlistens\n"
+            "3\tMoonlight\tKai Engel\tSpace\tambient,electronic\t200\tCC BY 4.0\t1\tcalm,dreamy\tKai_Engel/Space/Moonlight/\t500\n"
+            "2\tFood\tAWOL\tA Way Of Life\thiphop\t168\tCC BY-NC-SA 3.0\t0\t\tAWOL/AWOL/Food/\t900\n"
+            "5\tRise of the Moon\tZ\tScore\tsoundtrack\t45\tCC0 1.0\t1\tepic\tZ/Score/Rise/\t7\n"
+            "broken line\n";
+        const QList<FreeMusicArchiveProvider::Track> tracks = FreeMusicArchiveProvider::parseIndex(tsv);
+        QCOMPARE(tracks.size(), 3);
+        using F = FreeMusicArchiveProvider;
+        QCOMPARE(F::match(tracks, {}, {}), (QList<int>{1, 0, 2}));                       // most listened first
+        QCOMPARE(F::match(tracks, QStringLiteral("moon"), {}), (QList<int>{0, 2}));       // title matches
+        QCOMPARE(F::match(tracks, QStringLiteral("awol"), {}), (QList<int>{1}));          // artist
+        QCOMPARE(F::match(tracks, {}, {{QStringLiteral("genre"), QStringLiteral("ambient")}}), (QList<int>{0}));
+        QCOMPARE(F::match(tracks, {}, {{QStringLiteral("mood"), QStringLiteral("epic")}}), (QList<int>{2}));
+        QCOMPARE(F::match(tracks, {}, {{QStringLiteral("commercial"), true}}), (QList<int>{0, 2}));
+        QCOMPARE(F::match(tracks, {}, {{QStringLiteral("length"), QStringLiteral("short")}}), (QList<int>{2}));
+        QCOMPARE(F::match(tracks, {}, {{QStringLiteral("length"), QStringLiteral("long")}}), (QList<int>{0})); // 3–6 min
+
+        const AssetItem a = F::toItem(tracks.at(1));
+        QCOMPARE(a.pageUrl.toString(), QStringLiteral("https://freemusicarchive.org/music/AWOL/AWOL/Food/"));
+        QCOMPARE(a.licenseUrl.toString(), QStringLiteral("https://creativecommons.org/licenses/by-nc-sa/3.0/"));
+        QVERIFY(a.attribution.contains(QStringLiteral("non-commercial")));
+        QVERIFY(a.extra.value(QStringLiteral("resolvePreview")).toBool());
+
+        QCOMPARE(F::audioFromPage(kFmaTrackPage, false).toString(),
+                 QStringLiteral("https://files.freemusicarchive.org/storage-freemusicarchive-org/tracks/abc.mp3"));
+        QCOMPARE(F::audioFromPage(kFmaTrackPage, true).toString(), QStringLiteral("https://freemusicarchive.org/track/moonlight/download/"));
+        QCOMPARE(F::audioFromPage(kFmaTrackPageLinkOnly, false).toString(),
+                 QStringLiteral("https://files.freemusicarchive.org/storage-freemusicarchive-org/music/x/food.mp3?download=1&name=Food"));
+        QCOMPARE(F::audioFromPage(kFmaTrackPageLinkOnly, true).toString(), QStringLiteral("https://freemusicarchive.org/track/food/download/"));
+        QVERIFY(F::audioFromPage("<html>nothing</html>", true).isEmpty());
+    }
+
+    void filtersAndOwnSections()
+    {
+        int lo = -1, hi = -1;
+        QVERIFY(lengthRange(QStringLiteral("medium"), &lo, &hi));
+        QCOMPARE(lo, 60);
+        QCOMPARE(hi, 180);
+        QVERIFY(lengthRange(QStringLiteral("extended"), &lo, &hi));
+        QCOMPARE(hi, 0);
+        QVERIFY(!lengthRange(QStringLiteral("nope"), &lo, &hi));
+        QStringList ids;
+        for (const QVariant &f : searchFilters(AssetKind::Music))
+            ids.append(f.toMap().value(QStringLiteral("id")).toString());
+        QCOMPARE(ids, (QStringList{QStringLiteral("genre"), QStringLiteral("mood"), QStringLiteral("length"), QStringLiteral("commercial")}));
+        QCOMPARE(kindFromString(QStringLiteral("model3d")), AssetKind::Model3d);
+        QCOMPARE(kindToString(AssetKind::Image), QStringLiteral("image"));
+
+        QTemporaryDir dir;
+        QNetworkAccessManager net;
+        AuthManager auth(SecretStore::createFileStore(dir.path()));
+        ProviderRegistry registry(&net, &auth);
+        auth.setRegistry(&registry);
+        auto pool = std::make_unique<FakeProvider>(&registry, QStringLiteral("pool"), QList<AssetKind>{AssetKind::Music});
+        auto archive = std::make_unique<FakeProvider>(&registry, QStringLiteral("archive"), QList<AssetKind>{AssetKind::Music});
+        auto plain = std::make_unique<FakeProvider>(&registry, QStringLiteral("plain"), QList<AssetKind>{AssetKind::Music});
+        pool->filterIds = {QStringLiteral("genre")};
+        archive->ownSection = true;
+        archive->filterIds = {QStringLiteral("genre")};
+        FakeProvider *poolp = pool.get();
+        FakeProvider *archivep = archive.get();
+        FakeProvider *plainp = plain.get();
+        registry.add(std::move(pool));
+        registry.add(std::move(archive));
+        registry.add(std::move(plain));
+        auth.restore();
+        AssetSearchService service(&registry, &auth);
+        AssetSearchModel::setService(&service);
+
+        AssetSearchModel model;
+        model.setKinds({QStringLiteral("music")});
+        model.setPageSize(5);
+        model.refresh();
+        QCOMPARE(model.rowCount(), 10); // pool + plain; the own-section archive stays out of "All"
+        QCOMPARE(archivep->calls, 0);
+        QVERIFY(!model.sources().isEmpty());
+
+        // A filter: only sources that can apply it answer, and they receive it.
+        model.setFilters({{QStringLiteral("genre"), QStringLiteral("jazz")}, {QStringLiteral("mood"), QString()}});
+        model.refresh();
+        QCOMPARE(model.rowCount(), 5);
+        QCOMPARE(poolp->lastFilters, (QVariantMap{{QStringLiteral("genre"), QStringLiteral("jazz")}})); // empties dropped
+        QCOMPARE(plainp->calls, 1); // only the unfiltered round asked it
+        model.setFilters({});
+        model.refresh();
+        QCOMPARE(model.rowCount(), 10);
+
+        // Picked by name, the own-section source answers.
+        model.setProviderId(QStringLiteral("archive"));
+        model.refresh();
+        QCOMPARE(model.rowCount(), 5);
+        QCOMPARE(archivep->calls, 1);
+        AssetSearchModel::setService(nullptr);
     }
 
     void cleanupTestCase()

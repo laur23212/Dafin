@@ -19,11 +19,42 @@ AssetSearchService::AssetSearchService(ProviderRegistry *registry, AuthManager *
 {
 }
 
+namespace {
+QString filtersKey(const QVariantMap &filters)
+{
+    QStringList parts;
+    for (auto it = filters.constBegin(); it != filters.constEnd(); ++it) // QVariantMap is sorted
+        parts.append(it.key() + QLatin1Char('=') + it.value().toString());
+    return parts.join(QLatin1Char(','));
+}
+
+QVariantMap activeFilters(const QVariantMap &filters)
+{
+    QVariantMap out;
+    for (auto it = filters.constBegin(); it != filters.constEnd(); ++it) {
+        const QVariant &v = it.value();
+        const bool set = v.typeId() == QMetaType::Bool ? v.toBool() : !v.toString().isEmpty();
+        if (set)
+            out.insert(it.key(), v);
+    }
+    return out;
+}
+
+bool providerHonours(const ProviderInfo &info, const QVariantMap &active)
+{
+    for (auto it = active.constBegin(); it != active.constEnd(); ++it) {
+        if (!info.filterIds.contains(it.key()))
+            return false;
+    }
+    return true;
+}
+} // namespace
+
 QString AssetSearchService::cacheKey(const QString &providerId, const SearchRequest &r) const
 {
     return providerId + QLatin1Char('|') + kindToString(r.kind) + QLatin1Char('|') + r.query.trimmed().toLower()
          + QLatin1Char('|') + QString::number(r.page) + QLatin1Char('|') + QString::number(r.pageSize)
-         + QLatin1Char('|') + r.category;
+         + QLatin1Char('|') + r.category + QLatin1Char('|') + filtersKey(r.filters);
 }
 
 int AssetSearchService::blockedSeconds(const QString &providerId) const
@@ -219,6 +250,15 @@ void AssetSearchModel::setCategory(const QString &category)
     scheduleRefresh();
 }
 
+void AssetSearchModel::setFilters(const QVariantMap &filters)
+{
+    if (m_filters == filters)
+        return;
+    m_filters = filters;
+    emit filtersChanged();
+    scheduleRefresh();
+}
+
 void AssetSearchModel::setPageSize(int size)
 {
     size = qBound(6, size, 80);
@@ -259,12 +299,21 @@ void AssetSearchModel::refresh()
         return;
     }
     for (const AssetKind kind : kindsFromStrings(m_kinds)) {
+        const QVariantMap active = activeFilters(m_filters);
         for (AssetProvider *p : s_service->usableProviders(kind)) {
-            if (m_providerId.isEmpty() || m_providerId == p->info().id)
-                m_streams.append({p->info().id, kind, 1, false});
+            const ProviderInfo i = p->info();
+            // Dafin: a source with its own section only answers when it is the one picked, and a
+            // filter it cannot apply leaves it out instead of showing unfiltered results.
+            const bool picked = m_providerId == i.id;
+            if ((m_providerId.isEmpty() && !i.ownSection) || picked) {
+                if (providerHonours(i, active))
+                    m_streams.append({i.id, kind, 1, false});
+            }
         }
         for (AssetProvider *p : s_service->lockedProviders(kind)) {
             if (!m_providerId.isEmpty() && m_providerId != p->info().id)
+                continue;
+            if (m_providerId.isEmpty() && p->info().ownSection)
                 continue;
             const ProviderInfo i = p->info();
             m_problems.append(QVariantMap{{QStringLiteral("providerId"), i.id},
@@ -312,6 +361,7 @@ void AssetSearchModel::startRound()
         r.page = s.nextPage;
         r.pageSize = m_pageSize;
         r.category = m_category;
+        r.filters = activeFilters(m_filters);
         const QString providerId = s.providerId;
         // Besides the cancel in ~AssetSearchModel: a provider that answers a cancelled request
         // anyway still finds the model gone.
@@ -412,7 +462,8 @@ QVariantList AssetSearchModel::sources() const
                                    {QStringLiteral("name"), i.name},
                                    {QStringLiteral("locked"), i.requiresAccount && s_service->auth()->state(i.id) != ConnectionState::Connected},
                                    {QStringLiteral("attributionText"), i.attributionText},
-                                   {QStringLiteral("attributionUrl"), i.attributionUrl.toString()}});
+                                   {QStringLiteral("attributionUrl"), i.attributionUrl.toString()},
+                                   {QStringLiteral("ownSection"), i.ownSection}});
         }
     }
     return out;

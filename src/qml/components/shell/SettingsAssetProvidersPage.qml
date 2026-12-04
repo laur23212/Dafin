@@ -18,13 +18,13 @@ SettingsPage {
     SettingsRow {
         title: qsTr("Free asset providers")
         searchId: "asset-providers-intro"
-        description: qsTr("Connect free accounts to browse more stock video, music, sound effects, stickers and titles inside Dafin. "
+        description: qsTr("Connect free accounts to browse more stock video and photos, music, sound effects, stickers, 3D models and titles inside Dafin. "
                           + "You sign in once; Dafin remembers it until you log out.")
                      + " " + (OnlineAssets.credentialStorageEncrypted
                               ? qsTr("Sign-ins are stored in %1.").arg(OnlineAssets.credentialStorage)
                               : qsTr("Sign-ins are stored in %1 — not encrypted, but readable only by your user account.")
                                     .arg(OnlineAssets.credentialStorage))
-        keywords: "asset providers accounts login api key pexels pixabay freesound jamendo openverse stock music stickers"
+        keywords: "asset providers accounts login api key coverr pixabay freesound jamendo openverse wikimedia archive nasa iconify lottiefiles giphy dicebear sketchfab poly pizza fma stock music stickers 3d"
         query: page.query
         stacked: true
 

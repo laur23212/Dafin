@@ -22,6 +22,7 @@ ProviderInfo JamendoProvider::info() const
     i.fields = {{QStringLiteral("clientId"), QObject::tr("Client ID"), true, false, QObject::tr("Paste your Jamendo client_id")}};
     i.accountHint = QObject::tr("Create a free developer account on Jamendo and add an application to get a client ID. "
                                 "Only tracks whose artists allow downloads can be downloaded.");
+    i.filterIds = {QStringLiteral("genre"), QStringLiteral("mood"), QStringLiteral("length"), QStringLiteral("commercial")};
     i.responseCacheSeconds = 3600;
     return i;
 }
@@ -106,6 +107,22 @@ RequestHandle JamendoProvider::search(const SearchRequest &request, SearchCallba
     q.addQueryItem(QStringLiteral("order"), QStringLiteral("popularity_total"));
     if (!request.query.trimmed().isEmpty())
         q.addQueryItem(QStringLiteral("search"), request.query.trimmed());
+    // Dafin: filters. Genres and moods are Jamendo tags (a mood is a "fuzzy" tag: tracks tagged
+    // close to it count); "instrumental" is its own switch there.
+    const QString genre = request.filters.value(QStringLiteral("genre")).toString();
+    if (genre == QLatin1String("instrumental"))
+        q.addQueryItem(QStringLiteral("vocalinstrumental"), QStringLiteral("instrumental"));
+    else if (!genre.isEmpty())
+        q.addQueryItem(QStringLiteral("tags"), genre == QLatin1String("soul") ? QStringLiteral("rnb") : genre);
+    const QString mood = request.filters.value(QStringLiteral("mood")).toString();
+    if (!mood.isEmpty())
+        q.addQueryItem(QStringLiteral("fuzzytags"), mood);
+    int minS = 0, maxS = 0;
+    if (lengthRange(request.filters.value(QStringLiteral("length")).toString(), &minS, &maxS))
+        q.addQueryItem(QStringLiteral("durationbetween"),
+                       QStringLiteral("%1_%2").arg(minS).arg(maxS > 0 ? maxS : 36000));
+    if (request.filters.value(QStringLiteral("commercial")).toBool())
+        q.addQueryItem(QStringLiteral("ccnc"), QStringLiteral("false"));
     url.setQuery(q);
     return getJson(makeRequest(url), [this, callback, limit](const QJsonDocument &doc, const ProviderError &error) {
         if (!error.ok()) {

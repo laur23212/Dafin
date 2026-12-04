@@ -57,6 +57,8 @@ class AssetSearchModel : public QAbstractListModel
     Q_PROPERTY(QString query READ query WRITE setQuery NOTIFY queryChanged)
     // Dafin: a sub-category of the provider (SearchRequest::category); empty = all.
     Q_PROPERTY(QString category READ category WRITE setCategory NOTIFY categoryChanged)
+    // Dafin: {filterId: value} (SearchRequest::filters); empty values are ignored.
+    Q_PROPERTY(QVariantMap filters READ filters WRITE setFilters NOTIFY filtersChanged)
     Q_PROPERTY(int pageSize READ pageSize WRITE setPageSize NOTIFY pageSizeChanged)
     Q_PROPERTY(bool loading READ loading NOTIFY stateChanged)
     Q_PROPERTY(bool hasMore READ hasMore NOTIFY stateChanged)
@@ -90,6 +92,8 @@ public:
     void setQuery(const QString &query);
     QString category() const { return m_category; }
     void setCategory(const QString &category);
+    QVariantMap filters() const { return m_filters; }
+    void setFilters(const QVariantMap &filters);
     int pageSize() const { return m_pageSize; }
     void setPageSize(int size);
     bool loading() const { return m_pending > 0; }
@@ -108,6 +112,7 @@ signals:
     void providerIdChanged();
     void queryChanged();
     void categoryChanged();
+    void filtersChanged();
     void pageSizeChanged();
     void stateChanged();
 
@@ -129,6 +134,7 @@ private:
     QString m_providerId;
     QString m_query;
     QString m_category;
+    QVariantMap m_filters;
     int m_pageSize = 30;
     QList<AssetItem> m_items;
     QSet<QString> m_keys;

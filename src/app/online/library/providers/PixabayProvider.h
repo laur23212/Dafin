@@ -4,7 +4,7 @@
 
 namespace dafin::assets {
 
-// Pixabay stock video. Free API key (query parameter). Terms: show Pixabay as the source, cache
+// Pixabay stock video and (Dafin) photos. Free API key (query parameter). Terms: show Pixabay as the source, cache
 // search requests for 24 hours, no permanent hotlinking (files are downloaded before use).
 // https://pixabay.com/api/docs/
 class PixabayProvider : public AssetProvider
@@ -16,6 +16,8 @@ public:
     RequestHandle search(const SearchRequest &request, SearchCallback callback) override;
 
     static SearchPage parse(const QJsonDocument &doc, int page, int pageSize);
+    // Dafin: the photo search's answer (largeImageURL, up to 1280 px wide).
+    static SearchPage parseImages(const QJsonDocument &doc, int page, int pageSize);
 };
 
 } // namespace dafin::assets

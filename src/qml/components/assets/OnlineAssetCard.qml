@@ -10,7 +10,9 @@ import Drift
 //   video          thumbnail; hovering plays the provider's small preview clip, muted
 //   music / sfx    waveform image, cover art or waveform peaks; ▶ plays the preview (never on hover)
 //   sticker/title  the Lottie itself, drawn by Dafin's renderer (image://lottieframe/), animating
-//                  on hover and resting on a representative frame
+//                  on hover and resting on a representative frame; an SVG, PNG or GIF sticker
+//                  (Iconify, DiceBear, GIPHY: item.extra.format) shows its picture, a GIF plays on hover
+//   image / model3d  the thumbnail (a photo, a render of the model)
 // Download button states: none → queued → downloading (ring) → done (✓ "ready": the card drags
 // onto the timeline, a click adds it to Media again) / failed (retry). Items whose licence forbids download show a lock with the reason.
 //
@@ -32,7 +34,13 @@ Item {
     // playing; any other card that is playing stops.
     property string playingKey: ""
     signal previewStarted(string key)
-    onPlayingChanged: if (playing) previewStarted(key)
+    onPlayingChanged: {
+        if (!playing)
+            return
+        previewStarted(key)
+        if (needsResolve && resolvedAudio.length === 0)
+            OnlineAssets.fetchDetails(item)
+    }
     onPlayingKeyChanged: if (playing && playingKey !== key) playing = false
 
     readonly property string key: item.key || ""
@@ -41,14 +49,17 @@ Item {
     readonly property bool userItem: !!(item.extra && item.extra.userLibrary)
     readonly property bool saved: userItem && !!item.extra.saved
     readonly property bool isMogrt: userItem && item.extra.format === "mogrt"
+    // Dafin: stickers that are pictures rather than Lotties say so in extra.format.
+    readonly property string format: item.extra && item.extra.format ? String(item.extra.format) : ""
     readonly property bool isLottie: (kind === "sticker" || kind === "title") && !isMogrt
+                                     && (format.length === 0 || format === "lottie")
     // Dafin: a template's file, and what MOGRT Converter makes of it (MogrtTitleController.templateStatus).
     readonly property string mogrtPath: isMogrt && item.downloadUrl ? MogrtRenderer.pathFor(item.downloadUrl) : ""
     readonly property var mogrtStatus: isMogrt && mogrtPath.length > 0
                                        ? (EditorState.mogrt.revision, EditorState.mogrt.templateStatus(item.id || "", mogrtPath))
                                        : ({})
     readonly property bool mogrtAnimates: ["checking", "ok", "warnings"].indexOf(mogrtStatus.state || "") >= 0
-    readonly property real aspect: kind === "sticker" ? 1.0 : isAudio ? 0.42 : 9 / 16
+    readonly property real aspect: kind === "sticker" || kind === "model3d" ? 1.0 : isAudio ? 0.42 : 9 / 16
     readonly property string dlState: OnlineAssets.downloadsRevision >= 0 ? OnlineAssets.downloadState(key) : "none"
     readonly property real dlProgress: OnlineAssets.downloadsRevision >= 0 ? OnlineAssets.downloadProgress(key) : 0
     readonly property string dlMessage: OnlineAssets.downloadsRevision >= 0 ? OnlineAssets.downloadMessage(key) : ""
@@ -60,13 +71,19 @@ Item {
     property bool lottieFailed: false
     property bool playing: false
     property var peaks: (item.extra && item.extra.peaks) ? item.extra.peaks : []
+    // Dafin: a sound whose file is found only when asked for (Free Music Archive reads it from the
+    // track's page): ▶ asks the provider first and plays what it finds.
+    property string resolvedAudio: ""
+    readonly property bool needsResolve: isAudio && !item.previewUrl && !item.downloadUrl
+                                         && !!(item.extra && item.extra.resolvePreview)
+
     // Dafin: audio that is already a file here (the built-in sound effects, My sounds) drags
     // straight onto the timeline as that file.
     readonly property string localAudioUrl: isAudio && item.downloadUrl && String(item.downloadUrl).startsWith("file:")
                                             ? String(item.downloadUrl) : ""
     // Dafin: not on this computer yet, but it can be downloaded: the card drags as the online
     // item and the timeline downloads it where it is dropped.
-    readonly property bool canDragOnline: (isAudio || kind === "video") && !isMogrt && !userItem
+    readonly property bool canDragOnline: (isAudio || kind === "video" || kind === "image") && !isMogrt && !userItem
                                           && readyPath.length === 0 && localAudioUrl.length === 0
                                           && !!item.downloadable && !!item.key
 
@@ -129,12 +146,12 @@ Item {
         Image {
             id: thumb
             anchors.fill: parent
-            anchors.margins: 1
             source: root.isLottie ? "" : root.thumbnail
             asynchronous: true
-            fillMode: root.isAudio || root.isMogrt ? Image.PreserveAspectFit : Image.PreserveAspectCrop
+            anchors.margins: root.kind === "sticker" ? 10 : 1
+            fillMode: root.isAudio || root.isMogrt || root.kind === "sticker" ? Image.PreserveAspectFit : Image.PreserveAspectCrop
             sourceSize: Qt.size(Math.round(width * Screen.devicePixelRatio), Math.round(height * Screen.devicePixelRatio))
-            visible: status === Image.Ready && !(video.visible)
+            visible: status === Image.Ready && !(video.visible) && !gifPlayer.visible
             opacity: root.isAudio ? 0.9 : 1.0
         }
 
@@ -154,6 +171,17 @@ Item {
             anchors.margins: 1
             fillMode: root.isMogrt ? VideoOutput.PreserveAspectFit : VideoOutput.PreserveAspectCrop
             visible: preview.hoverVideo && player.playbackState === MediaPlayer.PlayingState
+        }
+
+        // ── Dafin: an animated GIF sticker (GIPHY) plays on hover ──
+        AnimatedImage {
+            id: gifPlayer
+            anchors.fill: thumb
+            fillMode: Image.PreserveAspectFit
+            asynchronous: true
+            source: root.format === "gif" && root.hovered ? (root.item.previewUrl || "") : ""
+            playing: root.hovered
+            visible: source.toString().length > 0 && status === AnimatedImage.Ready
         }
 
         // ── audio: waveform peaks when there is no image ──
@@ -202,7 +230,7 @@ Item {
         }
         MediaPlayer {
             id: audio
-            source: root.isAudio && root.playing ? (root.item.previewUrl || root.item.downloadUrl || "") : ""
+            source: root.isAudio && root.playing ? (root.item.previewUrl || root.item.downloadUrl || root.resolvedAudio || "") : ""
             audioOutput: AudioOutput {}
             onSourceChanged: if (source.toString().length > 0) play()
             onPlaybackStateChanged: if (playbackState === MediaPlayer.StoppedState) root.playing = false
@@ -251,7 +279,8 @@ Item {
             anchors.centerIn: parent
             visible: !root.isAudio && !video.visible && thumb.status !== Image.Ready
                      && !(root.isLottie && (frameA.status === Image.Ready || lottiePlayer.ready))
-            glyph: root.kind === "video" ? Theme.icons.film : root.kind === "title" ? Theme.icons.type : Theme.icons.smile
+            glyph: root.kind === "video" ? Theme.icons.film : root.kind === "title" ? Theme.icons.type
+                 : root.kind === "image" ? Theme.icons.image : root.kind === "model3d" ? Theme.icons.box : Theme.icons.smile
             iconSize: 26
             iconColor: Theme.mutedForeground
             opacity: root.isLottie && !root.lottieFailed && root.lottiePath.length === 0 ? 0.4 : 0.8
@@ -283,6 +312,8 @@ Item {
             glyph: root.kind === "title" ? Theme.icons.type
                  : root.isAudio ? Theme.icons.music
                  : root.kind === "video" ? Theme.icons.film
+                 : root.kind === "image" ? Theme.icons.image
+                 : root.kind === "model3d" ? Theme.icons.box
                  : Theme.icons.smile
         }
 
@@ -301,7 +332,7 @@ Item {
             onlineItem: root.canDragOnline ? root.item : null
             label: root.item.title || ""
             thumbnail: root.isAudio ? "" : (root.item.thumbnailUrl || "")
-            glyph: root.isAudio ? Theme.icons.music : Theme.icons.film
+            glyph: root.isAudio ? Theme.icons.music : root.kind === "image" ? Theme.icons.image : Theme.icons.film
             onTapped: if (root.isAudio) root.playing = !root.playing
             onDoubleTapped: root.startDownload()
         }
@@ -618,8 +649,16 @@ Item {
             frameA.source = preview.frameUrl(preview.lottieT)
         }
         function onDetailsReady(detailed) {
-            if (detailed.key === root.key && detailed.extra && detailed.extra.peaks)
+            if (detailed.key !== root.key)
+                return
+            if (detailed.extra && detailed.extra.peaks)
                 root.peaks = detailed.extra.peaks
+            if (root.needsResolve) {
+                if (detailed.previewUrl)
+                    root.resolvedAudio = detailed.previewUrl
+                else
+                    root.playing = false // nothing playable found; the download says why
+            }
         }
         function onDownloaded(key, binAssetId) {
             if (key === root.key)

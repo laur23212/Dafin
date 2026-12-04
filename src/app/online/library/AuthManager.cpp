@@ -90,10 +90,15 @@ void AuthManager::migrateLegacyKeys()
     QSettings settings;
     settings.beginGroup(QStringLiteral("FreeLibrary/keys"));
     const QStringList keys = settings.childKeys();
-    static const QHash<QString, QString> renamed{{QStringLiteral("pexels-video"), QStringLiteral("pexels")},
-                                                 {QStringLiteral("pixabay-video"), QStringLiteral("pixabay")},
+    static const QHash<QString, QString> renamed{{QStringLiteral("pixabay-video"), QStringLiteral("pixabay")},
                                                  {QStringLiteral("freesound-sfx"), QStringLiteral("freesound")}};
+    // Sources that no longer exist: their old keys are dropped, not moved.
+    static const QStringList retired{QStringLiteral("pexels-video")};
     for (const QString &k : keys) {
+        if (retired.contains(k)) {
+            settings.remove(k);
+            continue;
+        }
         const QString value = settings.value(k).toString().trimmed();
         if (value.isEmpty())
             continue;
@@ -107,6 +112,12 @@ void AuthManager::migrateLegacyKeys()
     settings.endGroup();
     if (emptied)
         settings.remove(QStringLiteral("FreeLibrary/keys"));
+
+    // Pexels stopped issuing API keys and was removed: forget a key stored for it.
+    for (const QString &id : {QStringLiteral("pexels")}) {
+        if (!credentials(id).isEmpty())
+            storeCredentials(id, {});
+    }
 }
 
 ConnectionState AuthManager::state(const QString &providerId) const

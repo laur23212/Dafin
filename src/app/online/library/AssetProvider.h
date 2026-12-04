@@ -98,6 +98,14 @@ protected:
     RequestHandle getJson(const QNetworkRequest &request,
                           std::function<void(const QJsonDocument &, const ProviderError &)> done);
 
+    // Dafin: the download of `url` for `item` the way the default download() builds it (no
+    // transfer timeout, "<title> [<id>].<ext>"), for providers that find the file first.
+    DownloadSpec fileSpec(const AssetItem &item, const QUrl &url) const;
+
+    // Dafin: GET without parsing (an HTML page to read a link from, a compressed index).
+    RequestHandle getBytes(const QNetworkRequest &request,
+                           std::function<void(const QByteArray &, const ProviderError &)> done);
+
     // Maps transport/HTTP failures to a ProviderError (401/403 → AuthExpired and reported to the
     // context, 429 → RateLimited with Retry-After, 5xx → ServiceUnavailable, …).
     ProviderError errorFor(QNetworkReply *reply) const;
@@ -112,6 +120,7 @@ QString prettyTitle(QString title);          // URL slugs / tag lists → a read
 QString fileExtensionFor(const QUrl &url, AssetKind kind);
 QString safeFileName(QString name);
 int retryAfterSeconds(QNetworkReply *reply); // Retry-After or provider reset headers
+QString stripHtml(QString html);             // "<a href=…>Ann</a> &amp; Bo" -> "Ann & Bo"
 } // namespace util
 
 } // namespace dafin::assets

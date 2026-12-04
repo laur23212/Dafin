@@ -15,7 +15,8 @@
 namespace dafin::assets {
 
 // What a panel shows. One provider can serve several kinds.
-enum class AssetKind { Video, Music, SoundEffect, Sticker, Title };
+// Dafin: Image (stock photos) and Model3d (.glb models for the 3D tab) were added after the first five.
+enum class AssetKind { Video, Music, SoundEffect, Sticker, Title, Image, Model3d };
 
 QString kindToString(AssetKind kind);
 AssetKind kindFromString(const QString &text, bool *ok = nullptr);
@@ -35,7 +36,7 @@ struct AssetItem
     QUrl thumbnailUrl;        // still image; for audio a waveform image or cover art
     QUrl previewUrl;          // small video/audio for hover or play, or the Lottie JSON itself
     QUrl downloadUrl;         // may be empty when the provider resolves it in download()
-    QString license;          // short name, e.g. "CC BY 4.0", "Pexels License"
+    QString license;          // short name, e.g. "CC BY 4.0", "Pixabay Content License"
     QUrl licenseUrl;
     QString attribution;      // ready-made credit line when the provider gives one
     double durationSeconds = 0;
@@ -59,7 +60,18 @@ struct SearchRequest
     // Dafin: one of the provider's own sub-categories (ProviderInfo::categories), "group" or
     // "group/sub"; empty = everything. Providers without categories ignore it.
     QString category;
+    // Dafin: filter values the user picked, keyed by ProviderInfo::filters ids (searchFilters()
+    // lists the shared ones: "genre", "mood", "length", "commercial"). Empty = no filter. A
+    // provider only ever receives filters it declared.
+    QVariantMap filters;
 };
+
+// Dafin: the filters panels can show above a grid. Ids and option ids are shared by every
+// provider, so "All music" can filter several sources at once.
+//   [{id, name, type: "choice" | "toggle", options: [{id, name}]}]
+QVariantList searchFilters(AssetKind kind);
+// "length" option id -> seconds range; max 0 = no upper bound.
+bool lengthRange(const QString &optionId, int *minSeconds, int *maxSeconds);
 
 struct SearchPage
 {
@@ -118,7 +130,7 @@ struct ProviderInfo
     QString license;          // default licence summary
     QUrl homepage;
     QUrl signupUrl;           // where the user gets a free key (opened only from Settings)
-    QString attributionText;  // e.g. "Videos provided by Pexels" (required by some terms)
+    QString attributionText;  // e.g. "Videos provided by Coverr" (required by some terms)
     QUrl attributionUrl;
     bool requiresAccount = false;    // no results at all without credentials
     bool accountUnlocksMore = false; // works anonymously; an account gives more
@@ -135,6 +147,16 @@ struct ProviderInfo
     // False when the source has no row of its own in the panel's sidebar and its items only
     // appear under "All …" (imported .mogrt titles).
     bool ownSidebarEntry = true;
+    // Dafin: a source with a section of its own in the panel (Wikimedia Commons, Internet
+    // Archive, NASA, the sticker sites): its row stands apart under a divider and its items are
+    // never mixed into "All …", so a broad archive cannot flood the curated sources.
+    bool ownSection = false;
+    // Dafin: a source that cannot be searched from Dafin (LottieFiles has no public search API):
+    // its section shows this text, a button to its site and the box for pasting a link.
+    QString browseHint;
+    // Dafin: ids from searchFilters() this provider honours. A filter the user set that a provider
+    // does not list leaves that provider out of the results rather than ignoring the filter.
+    QStringList filterIds;
     // Dafin: sub-categories the panel lists under the source's row (Dafin Sound Effects):
     // [{id, name, count, subs: [{id, name, count}]}]. A row searches with SearchRequest::category
     // = id, a chip under it with "id/subId".

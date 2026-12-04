@@ -320,9 +320,10 @@ void DownloadManager::complete(const QString &key, const QString &path, qint64 b
     if (job.item.kind == AssetKind::Sticker || job.item.kind == AssetKind::Title) {
         QFile f(path);
         const bool lottie = f.open(QIODevice::ReadOnly) && looksLikeLottie(f.read(16 * 1024 * 1024));
-        const bool image = QFileInfo(path).suffix().toLower() == QLatin1String("png")
-                        || QFileInfo(path).suffix().toLower() == QLatin1String("gif")
-                        || QFileInfo(path).suffix().toLower() == QLatin1String("webp");
+        // Dafin: picture stickers too (Iconify and DiceBear SVG, GIPHY GIF).
+        static const QStringList pictures{QStringLiteral("png"), QStringLiteral("gif"), QStringLiteral("webp"),
+                                          QStringLiteral("svg"), QStringLiteral("jpg"), QStringLiteral("jpeg")};
+        const bool image = pictures.contains(QFileInfo(path).suffix().toLower());
         if (!lottie && !image) {
             f.close();
             QFile::remove(path);

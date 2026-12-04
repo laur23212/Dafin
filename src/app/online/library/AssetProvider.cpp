@@ -20,6 +20,8 @@ QString kindToString(AssetKind kind)
     case AssetKind::SoundEffect: return QStringLiteral("sfx");
     case AssetKind::Sticker: return QStringLiteral("sticker");
     case AssetKind::Title: return QStringLiteral("title");
+    case AssetKind::Image: return QStringLiteral("image");
+    case AssetKind::Model3d: return QStringLiteral("model3d");
     }
     return QStringLiteral("video");
 }
@@ -30,7 +32,9 @@ AssetKind kindFromString(const QString &text, bool *ok)
         {QStringLiteral("video"), AssetKind::Video},     {QStringLiteral("music"), AssetKind::Music},
         {QStringLiteral("sfx"), AssetKind::SoundEffect}, {QStringLiteral("audio"), AssetKind::SoundEffect},
         {QStringLiteral("sticker"), AssetKind::Sticker}, {QStringLiteral("lottie"), AssetKind::Sticker},
-        {QStringLiteral("title"), AssetKind::Title},
+        {QStringLiteral("title"), AssetKind::Title},     {QStringLiteral("image"), AssetKind::Image},
+        {QStringLiteral("photo"), AssetKind::Image},     {QStringLiteral("model3d"), AssetKind::Model3d},
+        {QStringLiteral("3d"), AssetKind::Model3d},
     };
     const auto it = map.constFind(text.trimmed().toLower());
     if (ok)
@@ -48,6 +52,71 @@ QList<AssetKind> kindsFromStrings(const QStringList &list)
             out.append(k);
     }
     return out;
+}
+
+QVariantList searchFilters(AssetKind kind)
+{
+    auto option = [](const char *id, const QString &name) {
+        return QVariantMap{{QStringLiteral("id"), QString::fromLatin1(id)}, {QStringLiteral("name"), name}};
+    };
+    auto filter = [](const char *id, const QString &name, const QString &type, const QVariantList &options) {
+        return QVariantMap{{QStringLiteral("id"), QString::fromLatin1(id)}, {QStringLiteral("name"), name},
+                           {QStringLiteral("type"), type}, {QStringLiteral("options"), options}};
+    };
+    const QVariantList length{option("short", QObject::tr("Under 1 min")), option("medium", QObject::tr("1–3 min")),
+                              option("long", QObject::tr("3–6 min")), option("extended", QObject::tr("Over 6 min"))};
+    const QVariant commercial = filter("commercial", QObject::tr("Commercial use OK"), QStringLiteral("toggle"), {});
+    if (kind == AssetKind::Music) {
+        // Kept to genres every music source can answer; each provider maps the id to its own tags.
+        const QVariantList genres{
+            option("ambient", QObject::tr("Ambient")),       option("blues", QObject::tr("Blues")),
+            option("classical", QObject::tr("Classical")),   option("country", QObject::tr("Country")),
+            option("electronic", QObject::tr("Electronic")), option("experimental", QObject::tr("Experimental")),
+            option("folk", QObject::tr("Folk")),             option("hiphop", QObject::tr("Hip-Hop")),
+            option("instrumental", QObject::tr("Instrumental")), option("jazz", QObject::tr("Jazz")),
+            option("lounge", QObject::tr("Lounge & Chill")), option("metal", QObject::tr("Metal")),
+            option("pop", QObject::tr("Pop")),               option("reggae", QObject::tr("Reggae")),
+            option("rock", QObject::tr("Rock")),             option("soul", QObject::tr("Soul & R&B")),
+            option("soundtrack", QObject::tr("Soundtrack & Cinematic")), option("world", QObject::tr("World")),
+        };
+        const QVariantList moods{
+            option("happy", QObject::tr("Happy")),     option("energetic", QObject::tr("Energetic")),
+            option("calm", QObject::tr("Calm")),       option("sad", QObject::tr("Sad")),
+            option("dark", QObject::tr("Dark")),       option("epic", QObject::tr("Epic")),
+            option("romantic", QObject::tr("Romantic")), option("dreamy", QObject::tr("Dreamy")),
+        };
+        return {filter("genre", QObject::tr("Genre"), QStringLiteral("choice"), genres),
+                filter("mood", QObject::tr("Mood"), QStringLiteral("choice"), moods),
+                filter("length", QObject::tr("Length"), QStringLiteral("choice"), length), commercial};
+    }
+    if (kind == AssetKind::SoundEffect)
+        return {filter("length", QObject::tr("Length"), QStringLiteral("choice"),
+                       {option("short", QObject::tr("Under 1 min")), option("medium", QObject::tr("1–3 min")),
+                        option("longer", QObject::tr("Over 3 min"))}),
+                commercial};
+    return {commercial};
+}
+
+bool lengthRange(const QString &optionId, int *minSeconds, int *maxSeconds)
+{
+    int lo = 0, hi = 0;
+    if (optionId == QLatin1String("short"))
+        hi = 60;
+    else if (optionId == QLatin1String("medium"))
+        lo = 60, hi = 180;
+    else if (optionId == QLatin1String("long"))
+        lo = 180, hi = 360;
+    else if (optionId == QLatin1String("extended"))
+        lo = 360;
+    else if (optionId == QLatin1String("longer"))
+        lo = 180;
+    else
+        return false;
+    if (minSeconds)
+        *minSeconds = lo;
+    if (maxSeconds)
+        *maxSeconds = hi;
+    return true;
 }
 
 QString connectionStateToString(ConnectionState state)
@@ -231,14 +300,23 @@ RequestHandle AssetProvider::download(const AssetItem &item, DownloadSpecCallbac
         callback({}, ProviderError::make(ProviderError::Code::NotFound, QObject::tr("This item has no downloadable file.")));
         return {};
     }
+    callback(fileSpec(item, url), ProviderError::none());
+    return {};
+}
+
+DownloadSpec AssetProvider::fileSpec(const AssetItem &item, const QUrl &url) const
+{
     DownloadSpec spec;
     spec.request = makeRequest(url);
     spec.request.setRawHeader("Accept", "*/*");
     spec.request.setTransferTimeout(0); // large files: the download manager watches for stalls
+    // A picture sticker says what it is (DiceBear's links end in "/svg", not ".svg").
+    const QString format = item.extra.value(QStringLiteral("format")).toString();
+    static const QStringList pictures{QStringLiteral("svg"), QStringLiteral("gif"), QStringLiteral("png"), QStringLiteral("jpg")};
+    const QString ext = pictures.contains(format) ? format : util::fileExtensionFor(url, item.kind);
     spec.suggestedFileName = util::safeFileName(item.title) + QStringLiteral(" [") + util::safeFileName(item.id)
-                           + QStringLiteral("].") + util::fileExtensionFor(url, item.kind);
-    callback(spec, ProviderError::none());
-    return {};
+                           + QStringLiteral("].") + ext;
+    return spec;
 }
 
 QNetworkRequest AssetProvider::getThumbnail(const AssetItem &item) const
@@ -341,9 +419,42 @@ RequestHandle AssetProvider::getJson(const QNetworkRequest &request,
     return handle;
 }
 
+RequestHandle AssetProvider::getBytes(const QNetworkRequest &request,
+                                      std::function<void(const QByteArray &, const ProviderError &)> done)
+{
+    RequestHandle handle;
+    QNetworkReply *reply = m_context->network()->get(request);
+    handle.attach(reply);
+    const std::shared_ptr<bool> cancelled = handle.flag();
+    QObject::connect(reply, &QNetworkReply::finished, reply, [this, reply, cancelled, done]() {
+        reply->deleteLater();
+        if (*cancelled)
+            return;
+        if (reply->error() != QNetworkReply::NoError) {
+            done({}, errorFor(reply));
+            return;
+        }
+        done(reply->readAll(), ProviderError::none());
+    });
+    return handle;
+}
+
 // ─── util ────────────────────────────────────────────────────────────────────────────────────
 
 namespace util {
+
+QString stripHtml(QString html)
+{
+    html.remove(QRegularExpression(QStringLiteral("<[^>]*>")));
+    html.replace(QLatin1String("&amp;"), QLatin1String("&"));
+    html.replace(QLatin1String("&quot;"), QLatin1String("\""));
+    html.replace(QLatin1String("&#039;"), QLatin1String("'"));
+    html.replace(QLatin1String("&#39;"), QLatin1String("'"));
+    html.replace(QLatin1String("&lt;"), QLatin1String("<"));
+    html.replace(QLatin1String("&gt;"), QLatin1String(">"));
+    html.replace(QLatin1String("&nbsp;"), QLatin1String(" "));
+    return html.simplified();
+}
 
 QString prettyTitle(QString title)
 {
@@ -368,7 +479,9 @@ QString fileExtensionFor(const QUrl &url, AssetKind kind)
                                       QStringLiteral("wav"), QStringLiteral("ogg"), QStringLiteral("flac"),
                                       QStringLiteral("m4a"), QStringLiteral("aac"), QStringLiteral("aif"),
                                       QStringLiteral("aiff"), QStringLiteral("json"), QStringLiteral("lottie"),
-                                      QStringLiteral("png"), QStringLiteral("gif"), QStringLiteral("webp")};
+                                      QStringLiteral("png"), QStringLiteral("gif"), QStringLiteral("webp"),
+                                      QStringLiteral("jpg"), QStringLiteral("jpeg"), QStringLiteral("svg"),
+                                      QStringLiteral("glb")};
     const QString suffix = QFileInfo(url.path()).suffix().toLower();
     if (known.contains(suffix))
         return suffix;
@@ -378,6 +491,8 @@ QString fileExtensionFor(const QUrl &url, AssetKind kind)
     case AssetKind::SoundEffect: return QStringLiteral("mp3");
     case AssetKind::Sticker:
     case AssetKind::Title: return QStringLiteral("json");
+    case AssetKind::Image: return QStringLiteral("jpg");
+    case AssetKind::Model3d: return QStringLiteral("glb");
     }
     return QStringLiteral("bin");
 }
@@ -412,7 +527,7 @@ int retryAfterSeconds(QNetworkReply *reply)
     if (!reset.isEmpty()) {
         const qint64 v = reset.toLongLong();
         constexpr qint64 kDay = 24 * 3600;
-        if (v > 1000000000) // Pexels-style UNIX timestamp
+        if (v > 1000000000) // UNIX timestamp
             return int(qBound<qint64>(1, v - QDateTime::currentSecsSinceEpoch(), kDay));
         if (v > 0)
             return int(qBound<qint64>(1, v, kDay));

@@ -47,7 +47,7 @@ and audio clips are teal.
 
 | | |
 |---|---|
-| 🎬 **Stock Media** | Free video, music, stickers and title templates from Pexels, Pixabay, Openverse, Jamendo, Freesound and Dafin's own library. Preview, download in one click, drag to the timeline. |
+| 🎬 **Stock Media** | Free video, photos, music, stickers, 3D models and title templates from Coverr, Pixabay, Wikimedia Commons, the Internet Archive, NASA, Openverse, Jamendo, the Free Music Archive, Freesound, Iconify, GIPHY, DiceBear, Poly Pizza, Sketchfab and Dafin's own library. Preview, download in one click, drag to the timeline. |
 | 🔊 **Audio** | 335 original **Dafin Sound Effects** that work offline (made by ChatGPT, royalty-free), loudness normalizing, beat markers and auto ducking. |
 | 🔠 **Titles** | Title templates with quick controls for text, font, colours and speed. Premiere `.mogrt` titles stay editable, with no Adobe software. |
 | ✨ **Effects and stickers** | Lottie stickers, chroma key in one click, adjustment layers, keyframes, speed ramps and motion tracking. |
@@ -106,8 +106,9 @@ Found a bug or have an idea? Open an [issue](https://github.com/laur23212/Dafin/
 ## Credits
 
 Dafin is based on [Drift](https://github.com/CutWire-Studios/Drift) by CutWire Studios, and the
-About box keeps that credit. Stock media comes from Pexels, Pixabay, Openverse, Jamendo and
-Freesound under their own licenses.
+About box keeps that credit. Stock media comes from Coverr, Pixabay, Wikimedia Commons, the
+Internet Archive, NASA, Openverse, Jamendo, the Free Music Archive, Freesound, Iconify, GIPHY,
+DiceBear, Poly Pizza and Sketchfab under their own licenses.
 
 ## License
 

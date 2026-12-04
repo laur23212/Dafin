@@ -13,7 +13,7 @@ import Drift
 Item {
     id: root
 
-    // e.g. ["video"], ["music", "sfx"], ["sticker"], ["title"]
+    // e.g. ["video", "image"], ["music", "sfx"], ["sticker"], ["title"], ["model3d"]
     property var kinds: ["video"]
     property bool allowLinks: true
     // Dafin: a browser pinned to one provider's bundled items (the Dafin section of Stickers): no
@@ -28,6 +28,8 @@ Item {
     property string searchText: ""
     // "<kind>" = everything of that kind, "<kind>|<providerId>" = one provider,
     // "<kind>|<providerId>|<group>" = one of the provider's own sub-categories (Dafin Sound Effects).
+    // Dafin: a source with a section of its own (ProviderInfo::ownSection) uses "*" for the kind:
+    // it shows every kind of this panel it has (NASA: videos and images together).
     property string activeCategory: ""
     // A chip under a sub-category ("" = all of it); cleared when the category changes.
     property string activeSub: ""
@@ -35,11 +37,24 @@ Item {
     // The card whose preview is playing: starting another one stops it.
     property string playingKey: ""
     readonly property var categories: sidebarModel
+    // Dafin: a source Dafin can't search (LottieFiles): what to do instead, shown in its section.
+    readonly property var activeProviderInfo: (void OnlineAssets.providers, root.activeProvider.length > 0
+                                               ? OnlineAssets.provider(root.activeProvider) : ({}))
+    readonly property string browseHint: activeProviderInfo.browseHint || ""
 
     signal added()
 
-    readonly property string activeKind: activeCategory.length > 0 ? activeCategory.split("|")[0] : kinds[0]
     readonly property string activeProvider: activeCategory.indexOf("|") > 0 ? activeCategory.split("|")[1] : ""
+    // The kinds the grid searches: one, or for an own-section source every kind it has here.
+    readonly property var searchKinds: {
+        const head = activeCategory.length > 0 ? activeCategory.split("|")[0] : kinds[0]
+        if (head !== "*")
+            return [head]
+        const p = OnlineAssets.provider(root.activeProvider)
+        const mine = root.kinds.filter(k => (p.kinds || []).indexOf(k) >= 0)
+        return mine.length > 0 ? mine : [root.kinds[0]]
+    }
+    readonly property string activeKind: searchKinds[0]
     readonly property string activeGroup: activeCategory.split("|").length > 2 ? activeCategory.split("|")[2] : ""
     // The selected sub-category's entry ({id, name, count, subs}) when there is one.
     readonly property var activeGroupInfo: {
@@ -54,8 +69,46 @@ Item {
 
     readonly property var kindLabels: ({
         "video": qsTr("Stock video"), "music": qsTr("Music"), "sfx": qsTr("Sound effects"),
-        "sticker": qsTr("Stickers"), "title": qsTr("Titles")
+        "sticker": qsTr("Stickers"), "title": qsTr("Titles"), "image": qsTr("Stock photos"),
+        "model3d": qsTr("3D models")
     })
+
+    // ─── Dafin: filters (genre, mood, length, commercial use) ───────────────────────────────
+    // {filterId: value}; "" / false = not set. Kept per panel while it is open.
+    property var filterValues: ({})
+    // The filters worth showing: those a source in view can apply.
+    readonly property var shownFilters: {
+        void OnlineAssets.providers
+        if (root.pinned || root.showingUserFiles)
+            return []
+        const honoured = {}
+        for (const k of root.searchKinds) {
+            for (const p of OnlineAssets.providersFor(k)) {
+                if (p.userLibrary)
+                    continue
+                const inView = root.activeProvider.length > 0 ? p.id === root.activeProvider : !p.ownSection
+                if (inView)
+                    for (const id of (p.filterIds || []))
+                        honoured[id] = true
+            }
+        }
+        return OnlineAssets.searchFilters(root.activeKind).filter(f => !!honoured[f.id])
+    }
+    // Only filters shown apply: a value left from another source does not hide this one's results.
+    readonly property var effectiveFilters: {
+        const out = {}
+        for (const f of root.shownFilters) {
+            if (root.filterValues[f.id])
+                out[f.id] = root.filterValues[f.id]
+        }
+        return out
+    }
+    readonly property bool anyFilter: Object.keys(root.effectiveFilters).length > 0
+    function setFilter(id, value) {
+        const next = Object.assign({}, root.filterValues)
+        next[id] = value
+        root.filterValues = next
+    }
 
     // ─── the user's own files ───────────────────────────────────────────────────────────────
     readonly property string userCollection: OnlineAssets.userCollectionForKinds(root.kinds)
@@ -126,12 +179,18 @@ Item {
         }
         if (out.length > 0)
             out.push({ id: "", name: "", heading: "", provider: "", locked: false, separator: true })
+        const own = []
         for (const k of root.kinds) {
             out.push({ id: k, name: qsTr("All %1").arg((root.kindLabels[k] || k).toLowerCase()), heading: root.kindLabels[k] || k,
                        locked: false, provider: "" })
             for (const p of OnlineAssets.providersFor(k)) {
                 if (p.userLibrary)
                     continue
+                if (p.ownSection) {
+                    if (!own.some(o => o.id === p.id))
+                        own.push(p)
+                    continue
+                }
                 out.push({ id: k + "|" + p.id, name: p.name, heading: "", provider: p.id,
                            locked: p.requiresAccount && p.state !== "connected", state: p.state })
                 // Dafin: the source's own sub-categories, indented under its row.
@@ -140,17 +199,27 @@ Item {
                                locked: false, group: c.id, groupInfo: c, count: c.count || 0 })
             }
         }
+        // Dafin: sources with a section of their own, each under a divider, never in "All …".
+        for (const p of own) {
+            out.push({ id: "", name: "", heading: "", provider: "", locked: false, separator: true })
+            out.push({ id: "*|" + p.id, name: p.name, heading: "", provider: p.id, section: true,
+                       locked: p.requiresAccount && p.state !== "connected", state: p.state })
+            for (const c of (p.categories || []))
+                out.push({ id: "*|" + p.id + "|" + c.id, name: c.name, heading: "", provider: p.id,
+                           locked: false, group: c.id, groupInfo: c, count: c.count || 0 })
+        }
         return out
     }
 
     AssetSearchModel {
         id: results
-        kinds: [root.activeKind]
+        kinds: root.searchKinds
         providerId: root.activeProvider
+        filters: root.effectiveFilters
         category: root.pinned ? "bundled" + (root.chipId.length > 0 ? "/" + root.chipId : "")
                               : root.activeGroup.length > 0 ? root.activeGroup + (root.activeSub.length > 0 ? "/" + root.activeSub : "") : ""
         query: root.searchText.trim()
-        pageSize: root.activeKind === "sticker" ? 40 : 30
+        pageSize: root.activeKind === "sticker" ? 40 : root.activeKind === "model3d" ? 24 : 30
     }
 
     Component.onCompleted: {
@@ -223,13 +292,13 @@ Item {
                         anchors.verticalCenter: parent.verticalCenter
                         x: entry.modelData.user ? Theme.spacingMd + userGlyph.width + 6
                                                 : entry.modelData.group ? Theme.spacingLg * 2
-                                                : entry.modelData.provider ? Theme.spacingLg : Theme.spacingMd
+                                                : entry.modelData.provider && !entry.modelData.section ? Theme.spacingLg : Theme.spacingMd
                         width: parent.width - x - (entry.modelData.group ? subCount.implicitWidth + 10 : 22)
                         elide: Text.ElideRight
                         text: entry.modelData.name
                         color: parent.selected ? Theme.primary : entry.modelData.locked ? Theme.mutedForeground : Theme.panelForeground
                         font.pixelSize: entry.modelData.group ? Theme.fontSizeSm : Theme.fontSizeBase
-                        font.weight: entry.modelData.provider && !entry.modelData.user ? Font.Normal : Font.DemiBold
+                        font.weight: entry.modelData.provider && !entry.modelData.user && !entry.modelData.section ? Font.Normal : Font.DemiBold
                     }
                     // How many effects a sub-category holds.
                     Text {
@@ -324,6 +393,8 @@ Item {
             AssetProvidersNotice { width: parent.width; visible: !root.pinned; height: visible ? implicitHeight : 0 }
 
             AssetSearchBar {
+                visible: root.browseHint.length === 0
+                height: visible ? implicitHeight : 0
                 width: parent.width
                 placeholderText: qsTr("Search %1").arg((root.kindLabels[root.activeKind] || "").toLowerCase())
                 text: root.searchText
@@ -425,6 +496,58 @@ Item {
                 }
             }
 
+            // Dafin: filters for the sources in view (Genre, Mood, Length, Commercial use OK).
+            Flow {
+                id: filterBar
+                visible: root.shownFilters.length > 0
+                width: parent.width
+                spacing: Theme.spacingXs
+                Repeater {
+                    model: root.shownFilters
+                    delegate: Item {
+                        id: filterCell
+                        required property var modelData
+                        readonly property bool toggle: modelData.type === "toggle"
+                        width: toggle ? toggleChip.implicitWidth : Math.min(150, Math.max(104, filterBox.widestContentWidth))
+                        height: Theme.controlHeightSm
+                        ThemedChip {
+                            id: toggleChip
+                            visible: filterCell.toggle
+                            variant: "outline"
+                            chipHeight: Theme.controlHeightSm
+                            text: filterCell.modelData.name
+                            selected: !!root.filterValues[filterCell.modelData.id]
+                            onClicked: root.setFilter(filterCell.modelData.id, !selected)
+                        }
+                        ThemedComboBox {
+                            id: filterBox
+                            visible: !filterCell.toggle
+                            anchors.fill: parent
+                            textRole: "name"
+                            valueRole: "id"
+                            // "Genre: any" first, then the options.
+                            model: filterCell.toggle ? [] : [{ id: "", name: qsTr("%1: any").arg(filterCell.modelData.name) }]
+                                                            .concat(filterCell.modelData.options || [])
+                            currentIndex: Math.max(0, indexOfValue(root.filterValues[filterCell.modelData.id] || ""))
+                            onActivated: (index) => root.setFilter(filterCell.modelData.id, valueAt(index))
+                            // A pick breaks the binding above; "Clear filters" must still reset it.
+                            Connections {
+                                target: root
+                                function onFilterValuesChanged() {
+                                    filterBox.currentIndex = Math.max(0, filterBox.indexOfValue(root.filterValues[filterCell.modelData.id] || ""))
+                                }
+                            }
+                        }
+                    }
+                }
+                ThemedButton {
+                    visible: root.anyFilter
+                    variant: "ghost"
+                    text: qsTr("Clear filters")
+                    onClicked: root.filterValues = ({})
+                }
+            }
+
             // The user's own files: add more, keep the ones dropped this session.
             Flow {
                 visible: root.showingUserFiles
@@ -491,7 +614,7 @@ Item {
                 spacing: Theme.spacingSm
                 Repeater {
                     model: results.sources.filter(s => !s.locked && s.attributionText
-                                                       && (root.activeProvider === "" || root.activeProvider === s.id))
+                                                       && (root.activeProvider === "" ? !s.ownSection : root.activeProvider === s.id))
                     delegate: Text {
                         required property var modelData
                         textFormat: Text.StyledText
@@ -555,9 +678,9 @@ Item {
             ScrollBar.vertical: AppScrollBar {}
 
             readonly property bool audio: root.activeKind === "music" || root.activeKind === "sfx"
-            readonly property real minCell: root.activeKind === "sticker" ? 104 : audio ? 230 : 156
+            readonly property real minCell: root.activeKind === "sticker" ? 104 : audio ? 230 : root.activeKind === "model3d" ? 132 : 156
             readonly property int columns: root.activeKind === "title" ? Math.max(1, root.titleColumns) : Math.max(1, Math.floor(width / minCell))
-            readonly property real aspect: root.activeKind === "sticker" ? 1.0 : audio ? 0.42 : 9 / 16
+            readonly property real aspect: root.activeKind === "sticker" || root.activeKind === "model3d" ? 1.0 : audio ? 0.42 : 9 / 16
             cellWidth: Math.floor(width / columns)
             cellHeight: Math.round((cellWidth - Theme.spacingSm) * aspect) + 44
 
@@ -619,12 +742,24 @@ Item {
                         return qsTr("Connect a free account to browse here: %1.").arg(locked.map(p => p.name).join(", "))
                     if (root.searchText.trim().length > 0)
                         return qsTr("Nothing found for \"%1\".").arg(root.searchText.trim())
+                    if (root.anyFilter)
+                        return qsTr("Nothing matches these filters.")
                     if (root.showingUserFiles && root.userCollection === "lotties")
                         return qsTr("No Lotties yet. Drag .json or .lottie animations here, or click Add files.")
                     if (root.showingUserFiles && root.userCollection === "sounds")
                         return qsTr("No sounds yet. Drag audio files here, or click Add files.")
+                    if (root.browseHint.length > 0)
+                        return root.browseHint
                     return qsTr("Nothing here yet.")
                 }
+            }
+            ThemedButton {
+                anchors.horizontalCenter: parent.horizontalCenter
+                visible: root.browseHint.length > 0 && results.problems.length === 0
+                variant: "primary"
+                glyph: Theme.icons.externalLink
+                text: qsTr("Open %1").arg(root.activeProviderInfo.name || "")
+                onClicked: OnlineAssets.openExternal(root.activeProviderInfo.homepage || "")
             }
             ThemedButton {
                 anchors.horizontalCenter: parent.horizontalCenter

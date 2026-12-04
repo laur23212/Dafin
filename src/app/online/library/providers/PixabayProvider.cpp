@@ -11,12 +11,12 @@ ProviderInfo PixabayProvider::info() const
     ProviderInfo i;
     i.id = QStringLiteral("pixabay");
     i.name = QStringLiteral("Pixabay");
-    i.kinds = {AssetKind::Video};
-    i.description = QObject::tr("Free stock videos under the Pixabay Content License.");
+    i.kinds = {AssetKind::Video, AssetKind::Image};
+    i.description = QObject::tr("Free stock videos and photos under the Pixabay Content License.");
     i.license = QStringLiteral("Pixabay Content License");
     i.homepage = QUrl(QStringLiteral("https://pixabay.com/videos/"));
     i.signupUrl = QUrl(QStringLiteral("https://pixabay.com/api/docs/"));
-    i.attributionText = QObject::tr("Videos from Pixabay");
+    i.attributionText = QObject::tr("Videos and photos from Pixabay");
     i.attributionUrl = QUrl(QStringLiteral("https://pixabay.com/"));
     i.requiresAccount = true;
     i.fields = {{QStringLiteral("apiKey"), QObject::tr("API key"), true, false, QObject::tr("Paste your Pixabay API key")}};
@@ -74,17 +74,58 @@ SearchPage PixabayProvider::parse(const QJsonDocument &doc, int pageNo, int page
     return page;
 }
 
+SearchPage PixabayProvider::parseImages(const QJsonDocument &doc, int pageNo, int pageSize)
+{
+    SearchPage page;
+    const QJsonObject root = doc.object();
+    for (const QJsonValue &v : root.value(QStringLiteral("hits")).toArray()) {
+        const QJsonObject o = v.toObject();
+        const QString full = o.value(QStringLiteral("largeImageURL")).toString();
+        if (full.isEmpty())
+            continue;
+        AssetItem a;
+        a.providerId = QStringLiteral("pixabay");
+        a.id = QStringLiteral("img-") + QString::number(o.value(QStringLiteral("id")).toInteger());
+        a.kind = AssetKind::Image;
+        a.title = util::prettyTitle(o.value(QStringLiteral("tags")).toString());
+        if (a.title.isEmpty())
+            a.title = QObject::tr("Pixabay photo %1").arg(o.value(QStringLiteral("id")).toInteger());
+        a.author = o.value(QStringLiteral("user")).toString();
+        if (!a.author.isEmpty())
+            a.authorUrl = QUrl(QStringLiteral("https://pixabay.com/users/%1-%2/")
+                                   .arg(a.author).arg(o.value(QStringLiteral("user_id")).toInteger()));
+        a.pageUrl = QUrl(o.value(QStringLiteral("pageURL")).toString());
+        QString thumb = o.value(QStringLiteral("webformatURL")).toString();
+        if (thumb.isEmpty())
+            thumb = o.value(QStringLiteral("previewURL")).toString();
+        a.thumbnailUrl = QUrl(thumb);
+        a.downloadUrl = QUrl(full);
+        a.width = o.value(QStringLiteral("imageWidth")).toInt();
+        a.height = o.value(QStringLiteral("imageHeight")).toInt();
+        a.license = QStringLiteral("Pixabay Content License");
+        a.licenseUrl = QUrl(QStringLiteral("https://pixabay.com/service/license-summary/"));
+        a.attribution = a.author.isEmpty() ? QObject::tr("Photo from Pixabay")
+                                           : QObject::tr("Photo by %1 from Pixabay").arg(a.author);
+        page.items.append(a);
+    }
+    const int totalHits = root.value(QStringLiteral("totalHits")).toInt(-1);
+    page.totalResults = totalHits;
+    page.hasMore = totalHits >= 0 ? pageNo * pageSize < totalHits : page.items.size() >= pageSize;
+    return page;
+}
+
 RequestHandle PixabayProvider::search(const SearchRequest &request, SearchCallback callback)
 {
     const QString key = credentials().value(QStringLiteral("apiKey")).toString();
     if (key.isEmpty()) {
         callback({}, ProviderError::make(ProviderError::Code::AuthRequired,
-                                         QObject::tr("Connect Pixabay in Settings to browse its videos.")));
+                                         QObject::tr("Connect Pixabay in Settings to browse its videos and photos.")));
         return {};
     }
     const int perPage = qBound(3, request.pageSize, 200);
     const int pageNo = qMax(1, request.page);
-    QUrl url(QStringLiteral("https://pixabay.com/api/videos/"));
+    const bool photos = request.kind == AssetKind::Image;
+    QUrl url(photos ? QStringLiteral("https://pixabay.com/api/") : QStringLiteral("https://pixabay.com/api/videos/"));
     QUrlQuery q;
     q.addQueryItem(QStringLiteral("key"), key);
     if (!request.query.trimmed().isEmpty())
@@ -92,15 +133,17 @@ RequestHandle PixabayProvider::search(const SearchRequest &request, SearchCallba
     else
         q.addQueryItem(QStringLiteral("order"), QStringLiteral("popular"));
     q.addQueryItem(QStringLiteral("safesearch"), QStringLiteral("true"));
+    if (photos)
+        q.addQueryItem(QStringLiteral("image_type"), QStringLiteral("photo"));
     q.addQueryItem(QStringLiteral("per_page"), QString::number(perPage));
     q.addQueryItem(QStringLiteral("page"), QString::number(pageNo));
     url.setQuery(q);
-    return getJson(makeRequest(url), [callback, pageNo, perPage](const QJsonDocument &doc, const ProviderError &error) {
+    return getJson(makeRequest(url), [callback, pageNo, perPage, photos](const QJsonDocument &doc, const ProviderError &error) {
         if (!error.ok()) {
             callback({}, error);
             return;
         }
-        callback(parse(doc, pageNo, perPage), ProviderError::none());
+        callback(photos ? parseImages(doc, pageNo, perPage) : parse(doc, pageNo, perPage), ProviderError::none());
     });
 }
 
