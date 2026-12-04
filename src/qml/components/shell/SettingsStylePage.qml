@@ -2,8 +2,9 @@ import QtQuick
 import QtQuick.Layouts
 import Drift
 
-// Dafin: learning mode. Learn my style (also a button on the timeline toolbar), the category a
-// session is filed under, the folder the learned style lives in, and export / import.
+// Dafin: learning mode. Learn my style (also a button on the timeline toolbar; off on every launch
+// unless "Always run ... in the background" is ticked), the category a session is filed under, the
+// folder the learned style lives in, and export / import.
 SettingsPage {
     id: page
 
@@ -34,16 +35,33 @@ SettingsPage {
     }
 
     SettingsRow {
+        title: qsTr("Always run Personal Taste Engine, Context-Aware Learning in the background")
+        searchId: "style-always-learn"
+        description: StyleLearner.alwaysLearn
+            ? qsTr("On. Learning starts by itself every time Dafin opens, and each project is saved as its own session when you open another one or close Dafin. The Learn my style button still stops it until Dafin is opened again; untick this to stop it for good.")
+            : qsTr("Off (the default). Learning only runs after you switch it on with the Learn my style button or the switch above, and it is off again the next time Dafin opens. Tick this to keep it on in the background.")
+        keywords: "always background persistent automatic start launch taste engine context aware learning default"
+        stacked: true
+        query: page.query
+
+        ThemedCheckBox {
+            width: parent.width
+            text: qsTr("Always run in the background")
+            checked: StyleLearner.alwaysLearn
+            onToggled: StyleLearner.alwaysLearn = checked
+        }
+    }
+
+    SettingsRow {
         title: qsTr("Category")
         searchId: "style-category"
-        description: qsTr("A tutorial is not a wedding or an AMV, so each category keeps its own style and they are never mixed. Pick one before you start, or type your own below.")
+        description: qsTr("A tutorial is not a wedding or an AMV, so each category keeps its own style and they are never mixed. Pick one before you start, or type your own below. Changing it while learning saves what was learned so far under the old category and carries on in the new one.")
         keywords: "category tutorial wedding event amv documentary cinematic"
         query: page.query
 
         ThemedComboBox {
             id: categoryCombo
             width: Theme.c.settingsRow.controlWidth
-            enabled: !StyleLearner.learning
             model: StyleLearner.categories
             currentIndex: Math.max(0, StyleLearner.categories.indexOf(StyleLearner.category))
             onActivated: StyleLearner.category = model[currentIndex]
@@ -60,7 +78,6 @@ SettingsPage {
 
         ThemedTextField {
             width: parent.width
-            enabled: !StyleLearner.learning
             placeholderText: qsTr("Type a name and press Enter")
             Accessible.name: qsTr("Your own style category")
             onAccepted: {

@@ -51,9 +51,10 @@ QtObject {
         "autoDuck": { glyph: Theme.icons.autoDuck, label: qsTr("Auto ducking"),
                       tip: qsTr("Auto ducking — select the music and click to turn it on: it goes quieter wherever a voice on another track speaks. The dips are dots on its volume line, so you can drag them afterwards. Click again to turn it off"),
                       shortcut: "autoDuck" },
-        // Dafin: learning mode. Off until clicked; while lit, Dafin notes how you edit (nothing leaves this computer).
+        // Dafin: learning mode. Off until clicked (or until "Always run ... in the background" is
+        // ticked in Settings › Style); while lit, Dafin notes how you edit (nothing leaves this computer).
         "learnStyle": { glyph: Theme.icons.wand, label: qsTr("Learn my style"),
-                       tip: qsTr("Learn my style — click to start: Dafin notes how you edit, in the category chosen in Settings › Style. Click again to stop and save it. Nothing is recorded while it is off, and nothing leaves this computer") },
+                       tip: qsTr("Learn my style — off by default. Click to start: Dafin notes how you edit, in the category chosen in Settings › Style. Click again to stop and save it. To keep it on every time Dafin opens, tick Always run in the background in Settings › Style. Nothing is recorded while it is off, and nothing leaves this computer") },
         "separateAudio": { glyph: Theme.icons.audioLines, label: qsTr("Show audio on separate track"),
                            shortcut: "separateAudio" },
         "unlink": { glyph: Theme.icons.unlink, label: qsTr("Unlink video and audio"),

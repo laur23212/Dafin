@@ -89,6 +89,8 @@ Item {
             label = qsTr("Beat markers — finding the beats…")
         else if (id === "beatMarkers" && toolbar.beatMarkersState.count > 0)
             label = qsTr("Beat markers — the selected music has %n beat marker(s). Click to remove them", "", toolbar.beatMarkersState.count)
+        else if (id === "learnStyle" && StyleLearner.learning && StyleLearner.alwaysLearn)
+            label = qsTr("Learning your %1 style in the background — click to stop and save it until Dafin is opened again (Settings › Style turns background learning off)").arg(StyleLearner.category)
         else if (id === "learnStyle" && StyleLearner.learning)
             label = qsTr("Learning your %1 style — click to stop and save it").arg(StyleLearner.category)
         else if (id === "autoDuck" && toolbar.autoDuckBusy)

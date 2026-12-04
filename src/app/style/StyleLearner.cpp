@@ -4,8 +4,10 @@
 #include "app/style/StyleProfile.h"
 #include "app/style/StyleStore.h"
 
+#include <QCoreApplication>
 #include <QFile>
 #include <QSettings>
+#include <QTimer>
 
 #include <cmath>
 
@@ -19,6 +21,12 @@ QString pathOf(const QUrl &url)
     return url.isLocalFile() ? url.toLocalFile() : url.toString();
 }
 
+// Settings › Style › "Always run ... in the background". Off unless the user ticks it.
+QString alwaysLearnKey()
+{
+    return QStringLiteral("style/alwaysLearn");
+}
+
 } // namespace
 
 StyleLearner::StyleLearner(AppController *app, QObject *parent)
@@ -26,6 +34,36 @@ StyleLearner::StyleLearner(AppController *app, QObject *parent)
 {
     const QString saved = QSettings().value(QStringLiteral("style/category")).toString();
     m_category = saved.isEmpty() ? QStringLiteral("general") : sanitizeCategory(saved);
+    m_alwaysLearn = QSettings().value(alwaysLearnKey(), false).toBool();
+
+    connect(m_app, &AppController::projectReset, this, &StyleLearner::onProjectReset);
+    if (QCoreApplication *core = QCoreApplication::instance())
+        connect(core, &QCoreApplication::aboutToQuit, this, &StyleLearner::onAboutToQuit);
+
+    // Background learning starts once the event loop runs, after start-up has settled, so the
+    // session measures the user's edits and not the editor setting itself up.
+    if (m_alwaysLearn) {
+        QTimer::singleShot(0, this, [this] {
+            if (m_alwaysLearn && !m_learning && start())
+                setStatus(tr("Learning your %1 style in the background (Settings › Style). Nothing leaves this computer.")
+                              .arg(m_category));
+        });
+    }
+}
+
+void StyleLearner::setAlwaysLearn(bool on)
+{
+    if (on == m_alwaysLearn)
+        return;
+    m_alwaysLearn = on;
+    QSettings().setValue(alwaysLearnKey(), on);
+    emit alwaysLearnChanged();
+    if (on && !m_learning) {
+        if (start())
+            setStatus(tr("Learning your %1 style in the background, now and every time Dafin opens.").arg(m_category));
+    } else if (!on && m_learning) {
+        stop();
+    }
 }
 
 QStringList StyleLearner::builtInCategories()
@@ -53,14 +91,21 @@ void StyleLearner::setCategory(const QString &category)
     const QString cat = sanitizeCategory(category);
     if (cat == m_category)
         return;
-    if (m_learning) {
-        setStatus(tr("Stop learning first to change the category."));
-        return;
-    }
+    // While learning (always the case with background learning on), what was learned so far stays
+    // in the old category and a new session starts in the new one, so categories are never mixed.
+    bool saved = false;
+    const bool ok = (m_learning && m_sessionOpen) ? closeSession(true, &saved) : true;
     m_category = cat;
     QSettings().setValue(QStringLiteral("style/category"), cat);
+    if (m_learning)
+        beginSession();
     emit categoryChanged();
     emit categoriesChanged();
+    if (!ok)
+        setStatus(tr("Could not save the style: %1").arg(m_lastError));
+    else if (m_learning)
+        setStatus(saved ? tr("Saved what you did so far; now learning your %1 style.").arg(m_category)
+                        : tr("Now learning your %1 style.").arg(m_category));
 }
 
 QString StyleLearner::folder() const
@@ -101,6 +146,16 @@ bool StyleLearner::start(const QString &category)
         emit categoryChanged();
         emit categoriesChanged();
     }
+    beginSession();
+    m_learning = true;
+    emit learningChanged();
+    setStatus(tr("Learning your %1 style. Nothing leaves this computer.").arg(m_category));
+    return true;
+}
+
+void StyleLearner::beginSession()
+{
+    m_restartPending = false;
     m_edits = 0;
     m_undos = 0;
     m_lastAction.clear();
@@ -109,12 +164,61 @@ bool StyleLearner::start(const QString &category)
     m_lastIndex = m_app->undoIndex();
     m_startedAt = QDateTime::currentDateTimeUtc();
     m_clock.start();
+    disconnect(m_historyConnection);
     m_historyConnection = connect(m_app, &AppController::undoHistoryChanged, this, &StyleLearner::onHistoryChanged);
-    m_learning = true;
-    emit learningChanged();
+    m_sessionOpen = true;
     emit sessionChanged();
-    setStatus(tr("Learning your %1 style. Nothing leaves this computer.").arg(m_category));
-    return true;
+}
+
+bool StyleLearner::closeSession(bool skipEmpty, bool *saved)
+{
+    disconnect(m_historyConnection);
+    *saved = false;
+    if (!m_sessionOpen)
+        return true;
+    m_sessionOpen = false;
+    if (skipEmpty && m_edits == 0 && m_markers.isEmpty())
+        return true;
+    m_lastError.clear();
+    StyleStore store(StyleStore::configuredFolder());
+    const bool ok = store.saveSession(m_category, sessionSummary(), &m_lastError);
+    *saved = ok;
+    return ok;
+}
+
+void StyleLearner::onProjectReset()
+{
+    if (!m_learning || !m_sessionOpen)
+        return;
+    // The old document is still in place here, so the summary reads the project that was edited.
+    bool saved = false;
+    const bool ok = closeSession(true, &saved);
+    const int edits = m_edits;
+    if (!ok)
+        setStatus(tr("Could not save the style: %1").arg(m_lastError));
+    else if (saved)
+        setStatus(tr("Saved your %1 style from the last project (%2 edits).").arg(m_category).arg(edits));
+    if (saved)
+        emit categoriesChanged();
+    // The new document is loaded (and its undo stack rebuilt) in the same call that emitted
+    // projectReset, so the next session starts after it, from the new document's undo position.
+    m_restartPending = true;
+    QTimer::singleShot(0, this, [this] {
+        if (m_learning && m_restartPending)
+            beginSession();
+    });
+}
+
+void StyleLearner::onAboutToQuit()
+{
+    if (!m_learning)
+        return;
+    // Closing Dafin while learning keeps what was learned (it used to be lost). The project is
+    // still open here. Nothing is emitted: the window is going away.
+    m_learning = false;
+    m_restartPending = false;
+    bool saved = false;
+    closeSession(true, &saved);
 }
 
 void StyleLearner::onHistoryChanged()
@@ -127,6 +231,9 @@ void StyleLearner::onHistoryChanged()
     if (delta == 0)
         return;
     if (delta < 0) {
+        // An undo stack cleared by the editor (Collect media, a workspace switch) is not an undo.
+        if (index == 0 && m_app->undoHistory().isEmpty())
+            return;
         ++m_undos;
         emit sessionChanged();
         return;
@@ -143,7 +250,7 @@ void StyleLearner::onHistoryChanged()
 
 void StyleLearner::mark()
 {
-    if (!m_learning)
+    if (!m_learning || !m_sessionOpen)
         return;
     m_markers.append(QJsonObject{{QStringLiteral("atMinute"), std::round(m_clock.elapsed() / 600.0) / 100.0},
                                  {QStringLiteral("playheadSec"), std::round(m_app->playheadSeconds() * 100.0) / 100.0},
@@ -170,14 +277,18 @@ bool StyleLearner::stop()
 {
     if (!m_learning)
         return false;
-    disconnect(m_historyConnection);
     m_learning = false;
+    m_restartPending = false;
     emit learningChanged();
-    QString error;
-    StyleStore store(StyleStore::configuredFolder());
-    const bool ok = store.saveSession(m_category, sessionSummary(), &error);
-    setStatus(ok ? tr("Saved your %1 style (%2 edits). It is in the style folder.").arg(m_category).arg(m_edits)
-                 : tr("Could not save the style: %1").arg(error));
+    // A session that only just started (a project was opened a moment ago) has nothing to save.
+    bool saved = false;
+    const bool ok = closeSession(false, &saved);
+    QString text = !ok   ? tr("Could not save the style: %1").arg(m_lastError)
+                 : saved ? tr("Saved your %1 style (%2 edits). It is in the style folder.").arg(m_category).arg(m_edits)
+                         : tr("Stopped learning.");
+    if (ok && m_alwaysLearn)
+        text += QLatin1Char(' ') + tr("Background learning starts again the next time Dafin opens (Settings › Style).");
+    setStatus(text);
     emit sessionChanged();
     emit categoriesChanged();
     return ok;

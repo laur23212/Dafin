@@ -18,10 +18,16 @@ namespace dafin::style {
 // numbers from the finished timeline. Nothing is recorded while it is off, and nothing leaves the
 // computer: the summary goes into the style folder (StyleStore), where the user and, over MCP, an
 // AI they have connected can read it. Only edits are noted, never media, names or paths.
+//
+// Learning is off on every launch unless the user ticks "Always run ... in the background" in
+// Settings › Style (alwaysLearn, kept in QSettings, off by default). With it on, learning starts by
+// itself when Dafin opens, each project gets its own session (saved when another project is
+// opened or Dafin closes), and the toolbar button still stops it for the rest of that run.
 class StyleLearner : public QObject
 {
     Q_OBJECT
     Q_PROPERTY(bool learning READ learning NOTIFY learningChanged)
+    Q_PROPERTY(bool alwaysLearn READ alwaysLearn WRITE setAlwaysLearn NOTIFY alwaysLearnChanged)
     Q_PROPERTY(QString category READ category WRITE setCategory NOTIFY categoryChanged)
     Q_PROPERTY(QStringList categories READ categories NOTIFY categoriesChanged)
     Q_PROPERTY(QString folder READ folder WRITE setFolder NOTIFY folderChanged)
@@ -33,6 +39,9 @@ public:
     explicit StyleLearner(AppController *app, QObject *parent = nullptr);
 
     bool learning() const { return m_learning; }
+    bool alwaysLearn() const { return m_alwaysLearn; }
+    // Kept across restarts. Turning it on starts learning now; turning it off stops (and saves) it.
+    void setAlwaysLearn(bool on);
     QString category() const { return m_category; }
     void setCategory(const QString &category);
     QStringList categories() const;
@@ -60,6 +69,7 @@ public:
 
 signals:
     void learningChanged();
+    void alwaysLearnChanged();
     void categoryChanged();
     void categoriesChanged();
     void folderChanged();
@@ -68,11 +78,25 @@ signals:
 
 private:
     void onHistoryChanged();
+    // Opens a fresh session against the document that is open now.
+    void beginSession();
+    // Writes the open session to the style folder and closes it. skipEmpty leaves out a session in
+    // which nothing was edited or marked (an automatic close should not add an empty session to
+    // the profile). Returns false only on a write error; *saved says whether anything was written.
+    bool closeSession(bool skipEmpty, bool *saved);
+    // The document is about to be replaced (AppController::projectReset is emitted before the
+    // swap): the old project's session is saved and a new one starts once the new one is loaded.
+    void onProjectReset();
+    void onAboutToQuit();
     void setStatus(const QString &text);
     QJsonObject sessionSummary() const;
 
     AppController *m_app = nullptr;
     bool m_learning = false;
+    bool m_alwaysLearn = false;
+    bool m_sessionOpen = false;
+    bool m_restartPending = false;
+    QString m_lastError;
     QString m_category;
     QString m_status;
     QElapsedTimer m_clock;
