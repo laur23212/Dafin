@@ -71,8 +71,10 @@ QJsonObject skillRead(const QString &knowledgeFolder, const QJsonObject &args)
     QString rel = args.value(QStringLiteral("path")).toString().trimmed();
     if (rel.isEmpty())
         rel = QStringLiteral("SKILL.md");
+    // Checked before cleanPath: on Windows that turns "a\\b.md" into "a/b.md" and hides the backslash.
+    const bool hasBackslash = rel.contains(QLatin1Char('\\'));
     rel = QDir::cleanPath(rel);
-    if (!validRelPath(rel))
+    if (hasBackslash || !validRelPath(rel))
         return err("bad_args",
                    QStringLiteral("path must be a relative .md or .json file inside the skill, for example "
                                   "skills/sound-director/SKILL.md. skill_list shows the files."));
