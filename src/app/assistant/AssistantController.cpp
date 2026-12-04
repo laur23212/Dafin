@@ -6,6 +6,7 @@
 #include "app/mcp/McpController.h"
 #include "app/mcp/tools/McpCatalog.h"
 #include "app/mcp/tools/McpDispatcher.h"
+#include "app/mcp/tools/McpSkill.h"
 #include "app/mcp/transport/McpServer.h"
 #include "app/online/library/SecretStore.h"
 
@@ -25,13 +26,14 @@
 #include <QUrl>
 #include <QUuid>
 
+#include <algorithm>
+
 namespace dafin::assistant {
 
 namespace {
 
 constexpr auto kDefaultAnthropicModel = "claude-sonnet-5-5";
 constexpr int kKnowledgeMaxChars = 24000;
-constexpr int kSkillFileMaxChars = 12000;
 const QString kBuiltInSkillRoot = QStringLiteral(":/assistant-skill");
 
 QString compactArgs(const QJsonObject &args)
@@ -318,11 +320,16 @@ QList<ToolSpec> AssistantController::toolSpecs() const
                 askUserSchema()});
     out.append({QStringLiteral("read_skill_file"),
                 QStringLiteral("Read one file of the editing knowledge (relative path such as "
-                               "skills/sound-director/SKILL.md). Read-only, up to 12000 characters. Open only "
-                               "the files the task needs."),
+                               "skills/sound-director/SKILL.md). Read-only, 12000 characters per page; a longer "
+                               "file ends with the offset of its next page. Where the knowledge says skill_read, "
+                               "use this tool. Open only the files the task needs."),
                 QJsonObject{{QStringLiteral("type"), QStringLiteral("object")},
                             {QStringLiteral("properties"),
-                             QJsonObject{{QStringLiteral("path"), QJsonObject{{QStringLiteral("type"), QStringLiteral("string")}}}}},
+                             QJsonObject{{QStringLiteral("path"), QJsonObject{{QStringLiteral("type"), QStringLiteral("string")}}},
+                                         {QStringLiteral("offset"),
+                                          QJsonObject{{QStringLiteral("type"), QStringLiteral("integer")},
+                                                      {QStringLiteral("description"),
+                                                       QStringLiteral("Character offset of the page to read (default 0)")}}}}},
                             {QStringLiteral("required"), QJsonArray{QStringLiteral("path")}}}});
     return out;
 }
@@ -365,22 +372,36 @@ QString AssistantController::skillRoot() const
     return kBuiltInSkillRoot; // nothing set, or the chosen folder has no SKILL.md: the built-in skill
 }
 
-QString AssistantController::readSkillFile(const QString &relPath, QString *error) const
+QString AssistantController::readSkillFile(const QString &relPath, int offset, QString *error) const
 {
-    const QString rel = QDir::cleanPath(relPath.trimmed());
-    const bool okType = rel.endsWith(QLatin1String(".md")) || rel.endsWith(QLatin1String(".json"));
-    if (rel.isEmpty() || rel.startsWith(QLatin1Char('/')) || rel.startsWith(QLatin1String("..")) || rel.contains(QLatin1Char(':'))
-        || rel.contains(QLatin1Char('\\')) || !okType) {
+    // One reader for AI Assist and MCP (skill_read): same root, path rules, symlink guard and
+    // 12000-character pages. A longer file (Taste Engine 0.9.3 has two) is read page by page
+    // instead of being cut, so the model never acts on half of a routing graph or index.
+    const QString rel = relPath.trimmed();
+    if (rel.isEmpty()) {
         *error = QStringLiteral("read_skill_file takes a relative .md or .json path inside the skill, for example skills/sound-director/SKILL.md.");
         return {};
     }
-    QFile f(QDir(skillRoot()).filePath(rel));
-    if (!f.open(QIODevice::ReadOnly)) {
-        *error = QStringLiteral("No such skill file: %1").arg(rel);
+    const QJsonObject page = drift::mcp::skillRead(knowledgeFolder(), {{QStringLiteral("path"), rel},
+                                                                      {QStringLiteral("offset"), std::max(0, offset)}});
+    if (!page.value(QStringLiteral("ok")).toBool()) {
+        const QString code = page.value(QStringLiteral("error")).toString();
+        *error = code == QLatin1String("not_found")
+                     ? QStringLiteral("No such skill file: %1").arg(rel)
+                     : QStringLiteral("read_skill_file takes a relative .md or .json path inside the skill, for example "
+                                      "skills/sound-director/SKILL.md.");
         return {};
     }
-    const QString text = QString::fromUtf8(f.read(kSkillFileMaxChars * 4));
-    return text.size() > kSkillFileMaxChars ? text.left(kSkillFileMaxChars) + QStringLiteral("\n[cut at 12000 characters]") : text;
+    QString text = page.value(QStringLiteral("text")).toString();
+    if (page.value(QStringLiteral("truncated")).toBool()) {
+        const int next = page.value(QStringLiteral("next_offset")).toInt();
+        text += QStringLiteral("\n[characters %1-%2 of %3; read the rest with read_skill_file({path: \"%4\", offset: %2})]")
+                    .arg(page.value(QStringLiteral("offset")).toInt())
+                    .arg(next)
+                    .arg(page.value(QStringLiteral("total")).toInt())
+                    .arg(page.value(QStringLiteral("path")).toString());
+    }
+    return text;
 }
 
 void AssistantController::addMessage(const QString &kind, const QString &text, const QVariantMap &extra)
@@ -554,7 +575,8 @@ void AssistantController::processQueue()
         }
         if (call.name == QLatin1String("read_skill_file")) {
             QString err;
-            const QString text = readSkillFile(call.args.value(QStringLiteral("path")).toString(), &err);
+            const QString text = readSkillFile(call.args.value(QStringLiteral("path")).toString(),
+                                               call.args.value(QStringLiteral("offset")).toInt(0), &err);
             ++m_turnToolCalls;
             if (text.isEmpty()) {
                 addToolResult(call, err.isEmpty() ? QStringLiteral("Empty file.") : err, true);

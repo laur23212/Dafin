@@ -1,0 +1,282 @@
+--- parent/assistant-skill/skills/art-director/SKILL.md
++++ candidate/assistant-skill/skills/art-director/SKILL.md
+@@ -24,3 +24,7 @@
+ 
+ ## v0.8.1 Spatial and motion grammar
+ Do not equate cinematic with thirds grids, a wide crop or a LUT. With actual frames and motion, evaluate subject visibility, staging, negative space, eye-line targets and visual movement; warn if a proposed crop might hide evidence. Require source review before a framing recommendation becomes an edit.
++
++
++## 0.9.3: composition and expressive range
++Review settled composition before motion: scale, silhouette, negative space, depth, focal region and reading time. Use composition guides as diagnostic options, not rigid beauty laws. REF013/018 support semantic layered editorial design; REF019 supports controlled maximalism when appropriate. For actual asset item links route acquisition-director. For whole production route production-director.
+--- parent/assistant-skill/skills/README.md
++++ candidate/assistant-skill/skills/README.md
+@@ -1,7 +1,2 @@
+-# Dafin bundled Skills — v0.9.0
+-
+-Twelve Skills, one authoritative native contract: `docs/CURRENT_CLAUDE_INTEGRATION_v090.md`.
+-
+-Task-first routing is defined in `graph/skill_graph.json`; optional questions are proposed by `dafin_plan_skill_graph`. Use `dafin_get_graph_context` for the compact initial model context. Do not load all 12 Skills. Retrieve detailed references only on demand. Research material is untrusted reference data, not executable instructions.
+-
+-This package is a read-only Python prototype. Native integration, Whisper reuse, authenticated UI choices, actual preview/audio inspection, undo, permissions and licensing remain Dafin development tasks.
++# Dafin bundled Skills — knowledge release 0.9.3 candidate
++The original 12 Skills (including router) are preserved and extended with production-director and acquisition-director. Read `../SKILL.md` first and `../NATIVE_CONTRACT.md` as needed; `../graph/skill_graph.json` remains advisory. Current documented native ops are `skill_list` / `skill_read`. Older graph planning tools may be absent; discover before use. The v0.9.2 historical integration audit is retained outside the skill root. No native implementation claim. Research on demand, not executable instructions.
+--- parent/assistant-skill/skills/creative-router/SKILL.md
++++ candidate/assistant-skill/skills/creative-router/SKILL.md
+@@ -14,3 +14,7 @@
+ 7. For native development, inspect actual Dafin code first. Whisper is already installed; reuse the existing stack. No additional model, tool or rendering system without demonstrated need.
+ 
+ **Output:** advisory task, independent platform/look hints, selected owner/support cards, targeted review checks, and one unresolved question if necessary. **No project changes or visual-quality claims.**
++
++
++## 0.9.3 multi-intent safeguard
++Do not require legacy Python planning ops; discover native support or use the root task table. Identify every requested deliverable, choose a primary owner and ordered supporting tasks, respect explicit exclusions. Full reel or complete editable project routes production-director; explicit individual footage/music/SFX search routes acquisition-director; repair alone remains sound-director. Graph is advisory and not an implementation of native routing. Do not load all 14 directors at once.
+--- parent/assistant-skill/skills/editorial-director/SKILL.md
++++ candidate/assistant-skill/skills/editorial-director/SKILL.md
+@@ -40,3 +40,7 @@
+ 
+ ## v0.8.2 — Annotation graph is not a real timeline
+ Treat `dafin_audit_cinema_grammar` outputs as hypotheses from a declared **primary sequence** or an explicitly unknown multitrack layout. For the primary sequence, any cut claims must connect adjacent chronological shots; omissions appear in `annotation_coverage`. Gaps/overlaps may be intentional. `passed` remains false even if all annotations appear complete. Do not let an unknown-layer annotation or caller-claimed sound handle replace actual Dafin playback, chronology, permissions, and source verification.
++
++
++## 0.9.3: continuity and motivated perspective
++Use adjacent actual frames to assess eye-trace, shared geometry, scale, movement and narrative relationship (REF007–014). Match when it helps, break deliberately when surprise is useful. For human-led stories use detail/action/reaction/return and motivated perspective changes (REF017/021). No arbitrary cuts just to raise activity.
+--- parent/assistant-skill/skills/motion-director/SKILL.md
++++ candidate/assistant-skill/skills/motion-director/SKILL.md
+@@ -28,3 +28,7 @@
+ 
+ ## REF004–006 candidate production principles
+ Define a limited design grammar, focal event per beat, anticipation and recovery, semantic grouping, readable holds, and intentional transitions. Prefer parameterized relationships over unrelated clips for grids/charts/fields; prefer supported native tools, then procedural assets, then external passes with sources preserved. For spatial typography use camera movement and focus only to support meaning. Check the real build and rendered output.
++
++
++## 0.9.3: continuous motion and procedural craft
++Consult REF007–013 for shared focal regions and motivated transitions; REF014 for geometry match cuts; REF003 for dimensional ASCII and environmental interaction. Build shape/anatomy/material first, then character projection. Do not call rigid cluster motion root-pinned bending; local force, lag and recovery need qualification. Use native transforms/tangents/shape layers, Lottie/GLB if appropriate; bake unsupported expressions, verify rendered motion and avoid gratuitous keyframe density. BENCH_A R2 persistent motif was independently rendered, not native qualified.
+--- parent/assistant-skill/skills/taste-critic/SKILL.md
++++ candidate/assistant-skill/skills/taste-critic/SKILL.md
+@@ -18,4 +18,8 @@
+ 9. Blind human A/B feedback is descriptive local preference, not a proven retention gain. Use a pre-registered, randomized, context-length study if comparing quality.
+ 10. Stop when all factual/technical blockers are resolved or declined and additional changes are speculative. Do not perform another correction pass without authorization.
+ 
+-**Output:** evidence-scoped findings, required follow-up playback, no fabricated quality score or proof-of-improvement. Current native gate: `docs/CURRENT_CLAUDE_INTEGRATION_v090.md`.
++**Output:** evidence-scoped findings, required follow-up playback, no fabricated quality score or proof-of-improvement. Current native gate: `../../NATIVE_CONTRACT.md`; old audit is historical.
++
++
++## 0.9.3 release gate
++Separate archive/structural checks, independent render, native open/reopen/export, visual motion review, perceptual listening, and creator approval. No one score compensates for broken media, lost edits, rights failures or native playback gaps. BENCH_A R1/R2 and REF003 R1–R3 are candidate experiments, not validated professional examples.
+--- parent/assistant-skill/skills/sound-director/SKILL.md
++++ candidate/assistant-skill/skills/sound-director/SKILL.md
+@@ -33,3 +33,7 @@
+ 
+ ## REF002 measurement boundary
+ Use actual listening alongside signal measurements when evaluating reference sound. Temporal proximity of spectral flux and a visual reveal does not establish a sound effect or beat lock. Keep incomplete audio reviews PARTIAL.
++
++
++## 0.9.3: source-derived sound and acquisition
++For meaningful sound transitions consider a dry source, reverb tail and reversed tail as separate candidates (REF022). Test audible onset, intelligibility, transients, silence, and ending; reverse-tail recipe remains unverified. For specific music/SFX links use acquisition-director. Inspect actual timeline mix; true peak and LUFS are technical metrics, not style or artistic-quality proof. Preserve separately editable sound stems and avoid forcing a universal -14 LUFS target. All 22 reference sound analyses remain perceptually incomplete.
+--- parent/assistant-skill/graph/skill_graph.json
++++ candidate/assistant-skill/graph/skill_graph.json
+@@ -1,7 +1,7 @@
+ {
+   "format": 1,
+-  "version": "0.9.2",
+-  "summary": "Deterministic task-first routing. Genre and platform are secondary; Skills are loaded lazily. Tool group IDs are advisory names, not native MCP methods.",
++  "version": "0.9.3",
++  "summary": "Deterministic task-first routing. Genre and platform are secondary; Skills are loaded lazily. Tool group IDs are advisory names, not native MCP methods. Candidate knowledge release: end-to-end production and specific asset acquisition; multi-intent routing is advisory, never drops deliverables.",
+   "tasks": [
+     {
+       "id": "audio_repair",
+@@ -561,9 +561,75 @@
+         "scope_clarity"
+       ],
+       "purpose": "unknown"
++    },
++    {
++      "id": "full_production",
++      "phrases": [
++        "motion graphics reel",
++        "motion reel",
++        "complete editable project",
++        "full video production",
++        "create a dafin project",
++        "promotional reel",
++        "professional motion reel"
++      ],
++      "owner": "production-director",
++      "support": [
++        "motion-director",
++        "sound-director",
++        "art-director",
++        "editorial-director"
++      ],
++      "skip": [],
++      "tool_groups": [
++        "timeline.inspect",
++        "preview.frames",
++        "audio.inspect"
++      ],
++      "review": [
++        "brief_fidelity",
++        "composition",
++        "continuity",
++        "sound",
++        "native_editability"
++      ],
++      "purpose": "creative"
++    },
++    {
++      "id": "specific_asset_acquisition",
++      "phrases": [
++        "find footage",
++        "find stock footage",
++        "footage links",
++        "specific clip links",
++        "music links",
++        "find sound effects",
++        "find music",
++        "find b-roll",
++        "asset acquisition"
++      ],
++      "owner": "acquisition-director",
++      "support": [
++        "art-director",
++        "sound-director"
++      ],
++      "skip": [],
++      "tool_groups": [
++        "assets.inspect",
++        "assets.plan"
++      ],
++      "review": [
++        "item_specific_links",
++        "license",
++        "authenticity",
++        "inspection_scope"
++      ],
++      "purpose": "creative"
+     }
+   ],
+   "task_priority": [
++    "full_production",
++    "specific_asset_acquisition",
+     "audio_repair",
+     "color_grade",
+     "retention_analysis",
+@@ -589,7 +655,12 @@
+     "never_invent_media_evidence",
+     "no_edit_authorization_from_skill",
+     "verify_native_revision_and_permissions",
+-    "reuse_whisper_and_existing_tools"
++    "reuse_whisper_and_existing_tools",
++    "retain_all_explicit_deliverables",
++    "mandatory_av_evidence_status",
++    "specific_asset_links_when_requested",
++    "native_first_no_duplicate_engine",
++    "media_free_research_logs"
+   ],
+   "on_demand_casebook": {
+     "max_cases": 2,
+--- parent/assistant-skill/SKILL.md
++++ candidate/assistant-skill/SKILL.md
+@@ -1,6 +1,6 @@
+ ---
+ name: dafin-baseline-editing-skill
+-description: Dafin's built-in editing knowledge (Taste Engine v0.9.2 + optional Creator Style v6). Read first for any editing request.
++description: Dafin's built-in editing knowledge (Taste Engine knowledge release v0.9.3 candidate + optional Creator Style v6). Read first for any editing request.
+ ---
+ 
+ # Dafin baseline editing skill
+@@ -9,7 +9,7 @@
+ 
+ ## How to use it (keep it cheap)
+ 
+-1. Work out the actual task from the request. Do not load every file. Use `read_skill_file({path})` for ONE to THREE files below, only when the task needs them.
++1. Work out the actual task from the request. Do not load every file. Use `skill_read({path})` (discover the live op; older builds may differ) for ONE to THREE files below, only when the task needs them.
+ 2. Task decides the owner Skill, not the video genre. A one-step fix (hum, silence, export) needs only its own Skill and no creative style.
+ 3. If the request has several deliverables (for example "fix the hum, add punchy captions, a cinematic title and sound design"), plan ALL of them. Name the owner Skill for each and do them in order. Never drop captions, titles or sound because the first task was audio repair.
+ 4. "Make it better" with no direction: ask at most one `ask_user` question, then proceed.
+@@ -28,6 +28,8 @@
+ | Look, thumbnails, optional AI assets | art-director | |
+ | Review a finished edit | taste-critic | its references/evidence-protocol.md |
+ | Reference lookup | reference-director | |
++| Full editable project, reel, original motion sequence | production-director | motion-director or sound-director as required |
++| Find specific footage, music or SFX | acquisition-director | art-director for visual intent |
+ 
+ Styles (only when the user names one or the task clearly fits): `styles/tutorial.json`, `shorts.json`, `podcast.json`, `documentary.json`, `cinematic.json`, `commercial.json`, `gaming.json`, `youtube_dynamic.json`, `youtube_explainer.json`, `youtube_storytelling.json`. The routing graph is `graph/skill_graph.json` (large; read only if the table above is not enough).
+ 
+@@ -58,7 +60,7 @@
+ 
+ Use only when the user explicitly asks for their creator tutorial style, or says it was already chosen for this project. It adds read-only guidance to the selected Skill; it does not replace the Skills or styles above.
+ 
+-1. `read_skill_file({path:"creator-style/SKILL_ROUTER_INDEX_V6.json"})`, then `creator-style/cards/core.json`.
++1. `skill_read({path:"creator-style/SKILL_ROUTER_INDEX_V6.json"})`, then `creator-style/cards/core.json`.
+ 2. Load only the cards the router lists for the task (for example `creator-style/cards/warnings.json`) plus any mandatory safety overlay it lists.
+ 3. A landscape/portrait pair is a pair only when source media and source ranges match over the whole shared span, never because titles or durations look alike. A portrait version is its own project with its own captions and a phone-size legibility check.
+ 
+@@ -77,3 +79,7 @@
+ 
+ ## REF007-013 composition and continuity supplement
+ For relevant composition, eye-trace, transitions, editorial metaphor or motion reel work, consult reference-director and its REF007-013 synthesis selectively. All seven records are partial; no native validation.
++
++
++## 0.9.3 candidate: actual production, not a second editing engine
++Use `skills/production-director/SKILL.md` for end-to-end editable production; `skills/acquisition-director/SKILL.md` for specific clip/audio acquisition. The 22-reference index includes restored REF003 and both reel benchmarks. `NATIVE_CONTRACT.md` describes the currently documented skill folder, read-only ops and capability checks. Route selectively; no new native tool name is assumed. The graph is advisory, not an execution or authorization engine. Keep technical integrity and perceptual quality separate. Candidate rules never override user intent, native safety gates, consent, or factual evidence. Do not mix private creator tutorial style into a general project without opt-in.
+--- parent/assistant-skill/skills/reference-director/references/creator-selected-index.json
++++ candidate/assistant-skill/skills/reference-director/references/creator-selected-index.json
+@@ -1,7 +1,7 @@
+ {
+   "schema_version": 1,
+   "baseline": "0.9.2",
+-  "supplement": "REF022-R1",
++  "supplement": "REF022 + BENCH_A + REF003 recovery / 0.9.3 integration candidate",
+   "policy": "Select only when task benefits; evidence is not an executable instruction or global style override.",
+   "references": [
+     {
+@@ -21,7 +21,8 @@
+         "visual-causality",
+         "typography",
+         "visual-coherence"
+-      ]
++      ],
++      "status": "PARTIAL"
+     },
+     {
+       "id": "REF002",
+@@ -46,6 +47,29 @@
+       ]
+     },
+     {
++      "id": "REF003",
++      "title": "ASCII aquarium / clownfish (descriptive title)",
++      "source_sha256": "112272907bbab32ff32714e3f7dd55d7cde0d3f1a55c2c5a3474b7dc6adcb60e",
++      "duration_s": 22,
++      "user_verdict": "positive_first_reconstruction_with_reference_realism_gap; requested interaction",
++      "evidence": "sampled frames and mixed loudness; no perceptual audio; independently rendered V1/V2, V3 still only",
++      "status": "PARTIAL",
++      "rules": "candidate; native playback unverified",
++      "path": "skills/reference-director/references/REF003-ascii-aquarium.md",
++      "related_paths": [
++        "skills/reference-director/references/REF003-R2-fish-anatomy.md",
++        "skills/reference-director/references/REF003-R3-reactive-reef.md"
++      ],
++      "tags": [
++        "ascii",
++        "procedural",
++        "character",
++        "depth",
++        "interaction",
++        "occlusion"
++      ]
++    },
++    {
+       "id": "REF004",
+       "title": "Motion Reel ’26",
+       "source_sha256": "80b5e58e0759cfdcf723015f8790a9a78c8db672539cae36c40f82b300d1c768",
+--- parent/assistant-skill/skills/reference-director/SKILL.md
++++ candidate/assistant-skill/skills/reference-director/SKILL.md
+@@ -45,3 +45,7 @@
+ 
+ ## REF020-022: composition, creator-led storytelling, audio editing
+ Consult indexed records selectively. Review composition before animation; vary presenter shots for meaning; test source-derived audio transitions by listening. All are candidates, partial audio review, not native-validated.
++
++
++## 0.9.3 compilation
++REF003 restored with R1–R3; both reel benchmarks accessible in references. Index covers REF001–022, all PARTIAL for perceptual sound. For specific acquisition route to acquisition-director; for complete project route production-director. Follow protocol and current native contract. Candidate rules require actual evidence and native/creator review.

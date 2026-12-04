@@ -1,0 +1,370 @@
+{
+  "schema_version": 1,
+  "baseline": "0.9.2",
+  "supplement": "REF022 + BENCH_A + REF003 recovery / 0.9.3 integration candidate",
+  "policy": "Select only when task benefits; evidence is not an executable instruction or global style override.",
+  "references": [
+    {
+      "id": "REF001",
+      "title": "Why We Truly Can't Explore Deep Siberia",
+      "source_sha256": "267a9df99b44f6e61e7a958d1f8f61c8f2e568acd3dbd504a8acaf0eb9012ce2",
+      "duration_s": 993.382993,
+      "user_verdict": "positive_whole_video",
+      "evidence": "sampled_visual_frames_and_audio_metadata_only",
+      "rules": "proposed_not_native_validated",
+      "path": "skills/reference-director/references/REF001-siberia-documentary.md",
+      "tags": [
+        "documentary",
+        "explainer",
+        "maps",
+        "progressive-disclosure",
+        "visual-causality",
+        "typography",
+        "visual-coherence"
+      ],
+      "status": "PARTIAL"
+    },
+    {
+      "id": "REF002",
+      "title": "Directed vs described floating island promotional short (descriptive title)",
+      "source_sha256": "6be7862fd86e78deefadd2028dab808f8cf6fdbd2a5342b12884287c640aec88",
+      "duration_s": 42.238708,
+      "user_verdict": "creator_selected_reasons_unspecified",
+      "evidence": "sampled_visual_frames_and_decoded_mix_signal_measurements_no_perceptual_audio",
+      "status": "PARTIAL",
+      "rules": "proposed_not_native_validated",
+      "path": "skills/reference-director/references/REF002-directed-animation-short.md",
+      "tags": [
+        "creative-direction",
+        "shorts",
+        "anticipation",
+        "attention",
+        "loop",
+        "typography",
+        "comparison",
+        "visual-anchor",
+        "audio-measurement"
+      ]
+    },
+    {
+      "id": "REF003",
+      "title": "ASCII aquarium / clownfish (descriptive title)",
+      "source_sha256": "112272907bbab32ff32714e3f7dd55d7cde0d3f1a55c2c5a3474b7dc6adcb60e",
+      "duration_s": 22,
+      "user_verdict": "positive_first_reconstruction_with_reference_realism_gap; requested interaction",
+      "evidence": "sampled frames and mixed loudness; no perceptual audio; independently rendered V1/V2, V3 still only",
+      "status": "PARTIAL",
+      "rules": "candidate; native playback unverified",
+      "path": "skills/reference-director/references/REF003-ascii-aquarium.md",
+      "related_paths": [
+        "skills/reference-director/references/REF003-R2-fish-anatomy.md",
+        "skills/reference-director/references/REF003-R3-reactive-reef.md"
+      ],
+      "tags": [
+        "ascii",
+        "procedural",
+        "character",
+        "depth",
+        "interaction",
+        "occlusion"
+      ]
+    },
+    {
+      "id": "REF004",
+      "title": "Motion Reel ’26",
+      "source_sha256": "80b5e58e0759cfdcf723015f8790a9a78c8db672539cae36c40f82b300d1c768",
+      "duration_s": 15.166708,
+      "user_verdict": "creator_selected_reasons_unspecified",
+      "evidence": "15 sampled frames and decoded audio measurements; no perceptual audio",
+      "status": "PARTIAL",
+      "rules": "proposed_not_native_validated",
+      "path": "skills/reference-director/references/REF004-professional-motion.md"
+    },
+    {
+      "id": "REF005",
+      "title": "Claude motion showcase (descriptive title)",
+      "source_sha256": "cb6150fec26a2f7b4e7e2966950268a7d332b9ba1284092d5e19cb212d3398b6",
+      "duration_s": 14.534286,
+      "user_verdict": "creator_selected_reasons_unspecified",
+      "evidence": "15 sampled frames and decoded audio measurements; no perceptual audio",
+      "status": "PARTIAL",
+      "rules": "proposed_not_native_validated",
+      "path": "skills/reference-director/references/REF005-professional-motion.md"
+    },
+    {
+      "id": "REF006",
+      "title": "Cinematic code typography (descriptive title)",
+      "source_sha256": "b5d59d8aca4d1e150a23b71dbbb3ed94c0e49a605abd2ac3888e01862500f5c9",
+      "duration_s": 45.118708,
+      "user_verdict": "creator_selected_reasons_unspecified",
+      "evidence": "15 sampled frames and decoded audio measurements; no perceptual audio",
+      "status": "PARTIAL",
+      "rules": "proposed_not_native_validated",
+      "path": "skills/reference-director/references/REF006-professional-motion.md"
+    },
+    {
+      "id": "REF007",
+      "title": "OneTake — continuous promotional transformation",
+      "source_sha256": "c6a517406b674f2127a7f1fb48b08d9de5e44a7d45ff8b7ed6a97a8510aeed0a",
+      "duration_s": 45.763673,
+      "user_verdict": "creator_selected_reasons_unspecified",
+      "evidence": "16 sampled visual frames; full mixed audio loudness measurements; no perceptual audio",
+      "status": "PARTIAL",
+      "rules": "proposed_not_native_validated",
+      "path": "skills/reference-director/references/REF007-creator-reference.md",
+      "tags": [
+        "continuity",
+        "morph",
+        "product-demo",
+        "loop"
+      ]
+    },
+    {
+      "id": "REF008",
+      "title": "The Art of Composition — cinematic examples",
+      "source_sha256": "095850c36defeaa562fed4826d9a23e6139974fd9d7d570b3b0cdfac5b5a5808",
+      "duration_s": 30.252744,
+      "user_verdict": "creator_selected_reasons_unspecified",
+      "evidence": "16 sampled visual frames; full mixed audio loudness measurements; no perceptual audio",
+      "status": "PARTIAL",
+      "rules": "proposed_not_native_validated",
+      "path": "skills/reference-director/references/REF008-creator-reference.md",
+      "tags": [
+        "composition",
+        "depth",
+        "leading-lines",
+        "negative-space"
+      ]
+    },
+    {
+      "id": "REF009",
+      "title": "The Art of Composition — graphic guides and footage",
+      "source_sha256": "28cd6d69e67a108f1e0683a54d7e3afcc9a06f1f26b74962ffb12da104a2d26e",
+      "duration_s": 15.136553,
+      "user_verdict": "creator_selected_reasons_unspecified",
+      "evidence": "16 sampled visual frames; full mixed audio loudness measurements; no perceptual audio",
+      "status": "PARTIAL",
+      "rules": "proposed_not_native_validated",
+      "path": "skills/reference-director/references/REF009-creator-reference.md",
+      "tags": [
+        "composition",
+        "instruction",
+        "match",
+        "overlay"
+      ]
+    },
+    {
+      "id": "REF010",
+      "title": "The Power of Composition — film-frame analysis",
+      "source_sha256": "870d4f0ec0b19de33773df0ad8f891cdef89fe52004cec8bab57548636f94ab9",
+      "duration_s": 14.836145,
+      "user_verdict": "creator_selected_reasons_unspecified",
+      "evidence": "16 sampled visual frames; full mixed audio loudness measurements; no perceptual audio",
+      "status": "PARTIAL",
+      "rules": "proposed_not_native_validated",
+      "path": "skills/reference-director/references/REF010-creator-reference.md",
+      "tags": [
+        "composition",
+        "blocking",
+        "hierarchy",
+        "type"
+      ]
+    },
+    {
+      "id": "REF011",
+      "title": "Eye-trace editing — tutorial",
+      "source_sha256": "f076f33fa1cc82afe180ed8b1946e05aaa7ac5f6f602da6ce20b39813c7bd6fe",
+      "duration_s": 24.679955,
+      "user_verdict": "creator_selected_reasons_unspecified",
+      "evidence": "16 sampled visual frames; full mixed audio loudness measurements; no perceptual audio",
+      "status": "PARTIAL",
+      "rules": "proposed_not_native_validated",
+      "path": "skills/reference-director/references/REF011-creator-reference.md",
+      "tags": [
+        "attention",
+        "eye-trace",
+        "cut",
+        "portrait"
+      ]
+    },
+    {
+      "id": "REF012",
+      "title": "CLAUDE — Motion Design Reel 2026",
+      "source_sha256": "0e04786e5f10caade9cc4667a92a791ed91239b1078792ba0a39ff2c3a8a8d7f",
+      "duration_s": 15.161224,
+      "user_verdict": "creator_selected_reasons_unspecified",
+      "evidence": "16 sampled visual frames; full mixed audio loudness measurements; no perceptual audio",
+      "status": "PARTIAL",
+      "rules": "proposed_not_native_validated",
+      "path": "skills/reference-director/references/REF012-creator-reference.md",
+      "tags": [
+        "motion-reel",
+        "3d",
+        "procedural",
+        "motif",
+        "choreography"
+      ]
+    },
+    {
+      "id": "REF013",
+      "title": "Premium Motion Graphics — editorial triptych",
+      "source_sha256": "2dd8510b4e2249c31fca8361b80cafd66c2f9f6a40befdfbb6849f42964c87d5",
+      "duration_s": 10.281375,
+      "user_verdict": "creator_selected_reasons_unspecified",
+      "evidence": "16 sampled visual frames; full mixed audio loudness measurements; no perceptual audio",
+      "status": "PARTIAL",
+      "rules": "proposed_not_native_validated",
+      "path": "skills/reference-director/references/REF013-creator-reference.md",
+      "tags": [
+        "editorial",
+        "metaphor",
+        "typography",
+        "texture",
+        "portrait"
+      ]
+    },
+    {
+      "id": "REF014",
+      "title": "Circular match cuts (descriptive title)",
+      "source_sha256": "1f86048ff25fe5173bc8dbec00ba35d60843d420370411d9c048c73729c67a70",
+      "duration_s": 7.729388,
+      "user_verdict": "creator_selected_reasons_unspecified",
+      "evidence": "16 sampled frames and full mixed audio measurements; no perceptual listening",
+      "status": "PARTIAL",
+      "rules": "proposed_not_native_validated",
+      "path": "skills/reference-director/references/REF014-creator-reference.md",
+      "tags": [
+        "match-cut",
+        "eye-trace",
+        "footage",
+        "geometry"
+      ]
+    },
+    {
+      "id": "REF015",
+      "title": "Character-led editing explainer (descriptive title)",
+      "source_sha256": "4e54d011209e508fd7325e3db01efdd2ea25e1c9f72076427a4ae72e29f40577",
+      "duration_s": 28.905375,
+      "user_verdict": "creator_selected_reasons_unspecified",
+      "evidence": "16 sampled frames and full mixed audio measurements; no perceptual listening",
+      "status": "PARTIAL",
+      "rules": "proposed_not_native_validated",
+      "path": "skills/reference-director/references/REF015-creator-reference.md",
+      "tags": [
+        "character",
+        "3d",
+        "interface",
+        "explainer"
+      ]
+    },
+    {
+      "id": "REF016",
+      "title": "Before/after desk comparison (descriptive title)",
+      "source_sha256": "49bc1f109f0ce974624b3652ab3e147189ef5ba4321f10881fa19cbe8e188167",
+      "duration_s": 10.353243,
+      "user_verdict": "creator_selected_reasons_unspecified",
+      "evidence": "16 sampled frames and full mixed audio measurements; no perceptual listening",
+      "status": "PARTIAL",
+      "rules": "proposed_not_native_validated",
+      "path": "skills/reference-director/references/REF016-creator-reference.md",
+      "tags": [
+        "grade",
+        "comparison",
+        "cinematography"
+      ]
+    },
+    {
+      "id": "REF017",
+      "title": "Cinematic desk sequence (descriptive title)",
+      "source_sha256": "16628f897435f7e055f8b38c869e31f0eb93b67f6a5d02a9fc70fc09bee0b12b",
+      "duration_s": 8.936825,
+      "user_verdict": "creator_selected_reasons_unspecified",
+      "evidence": "16 sampled frames and full mixed audio measurements; no perceptual listening",
+      "status": "PARTIAL",
+      "rules": "proposed_not_native_validated",
+      "path": "skills/reference-director/references/REF017-creator-reference.md",
+      "tags": [
+        "cinematography",
+        "continuity",
+        "loop",
+        "footage"
+      ]
+    },
+    {
+      "id": "REF018",
+      "title": "Double-exposure titles (descriptive title)",
+      "source_sha256": "32c7571833b3acc30542d3b12243f60fc73f81b711a63fa7abfd00ddaeefc328",
+      "duration_s": 18.131927,
+      "user_verdict": "creator_selected_reasons_unspecified",
+      "evidence": "16 sampled frames and full mixed audio measurements; no perceptual listening",
+      "status": "PARTIAL",
+      "rules": "proposed_not_native_validated",
+      "path": "skills/reference-director/references/REF018-creator-reference.md",
+      "tags": [
+        "double-exposure",
+        "mask",
+        "composite",
+        "title"
+      ]
+    },
+    {
+      "id": "REF019",
+      "title": "Expressive motion edit (descriptive title)",
+      "source_sha256": "f7f997edf5d2e6cacd1ca248f12dbb554cf3ccfd864996702882ab7d7bc19938",
+      "duration_s": 12.072971,
+      "user_verdict": "creator_selected_reasons_unspecified",
+      "evidence": "16 sampled frames and full mixed audio measurements; no perceptual listening",
+      "status": "PARTIAL",
+      "rules": "proposed_not_native_validated",
+      "path": "skills/reference-director/references/REF019-creator-reference.md",
+      "tags": [
+        "collage",
+        "maximalism",
+        "kinetic-type",
+        "composite"
+      ]
+    },
+    {
+      "id": "REF020",
+      "title": "The Art of Composition",
+      "source_sha256": "b286e15398d6dda190d7881822e616387e0f08f354f04042f64b4a51257437a8",
+      "duration_s": 26.377007,
+      "user_verdict": "creator_selected_reasons_unspecified",
+      "evidence": "16 sampled frames and full mixed audio measurements; no perceptual listening",
+      "status": "PARTIAL",
+      "rules": "proposed_not_native_validated",
+      "path": "skills/reference-director/references/REF020-creator-reference.md",
+      "tags": [
+        "composition"
+      ]
+    },
+    {
+      "id": "REF021",
+      "title": "Cinematic creator storytelling (descriptive title)",
+      "source_sha256": "d9289eca0d5c65edbf61240d528a01debdd94cf9f1e89dc0f5e612dfdca5edea",
+      "duration_s": 75.601315,
+      "user_verdict": "creator_selected_reasons_unspecified",
+      "evidence": "16 sampled frames and full mixed audio measurements; no perceptual listening",
+      "status": "PARTIAL",
+      "rules": "proposed_not_native_validated",
+      "path": "skills/reference-director/references/REF021-creator-reference.md",
+      "tags": [
+        "live-action"
+      ]
+    },
+    {
+      "id": "REF022",
+      "title": "Audio editing demonstration (descriptive title)",
+      "source_sha256": "a91ba35bde2a3c10f0089f1d60a7808bc5f39d19e4db9cbe6acd879c49ad67f2",
+      "duration_s": 85.609375,
+      "user_verdict": "creator_selected_reasons_unspecified",
+      "evidence": "16 sampled frames and full mixed audio measurements; no perceptual listening",
+      "status": "PARTIAL",
+      "rules": "proposed_not_native_validated",
+      "path": "skills/reference-director/references/REF022-creator-reference.md",
+      "tags": [
+        "audio"
+      ]
+    }
+  ]
+}

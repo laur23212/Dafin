@@ -165,9 +165,10 @@ private:
     void processQueue();
     void runToolCall(const ToolCall &call);
     // Editing knowledge: the user's own folder if it holds a SKILL.md, else the skill built into Dafin
-    // (assistant-skill/, a Qt resource). readSkillFile only ever reads inside that root.
+    // (assistant-skill/, a Qt resource). readSkillFile only ever reads inside that root, through the
+    // same reader as MCP skill_read, one 12000-character page at a time (offset in characters).
     QString skillRoot() const;
-    QString readSkillFile(const QString &relPath, QString *error) const;
+    QString readSkillFile(const QString &relPath, int offset, QString *error) const;
     void addToolResult(const ToolCall &call, const QString &text, bool isError,
                        const QList<ImagePart> &images = {});
     void closeOpenCalls(const QString &why);

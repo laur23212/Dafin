@@ -22,6 +22,7 @@
 #include <QDir>
 #include <QEventLoop>
 #include <QFile>
+#include <QHash>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -87,6 +88,7 @@ class McpTest : public QObject
 
 private slots:
     void skillOpsReadTheKnowledgeFolder();
+    void builtInSkillIsTasteEngine093();
     void styleProfilesMergeWithinACategory();
     void styleStoreSavesExportsImportsAndDeletes();
     void styleOpsReadTheStyleFolder();
@@ -267,6 +269,7 @@ private slots:
     void assistantIrreversibleNeedsAClick();
     void assistantKeyNeverLeaks();
     void assistantBuiltInSkillIsTheDefault();
+    void assistantReadsLongSkillFilesInPages();
     void chatGptParsesTunnelAddress();
     void chatGptPromptHoldsTheAddress();
     void chatGptPicksAssetPerPlatform();
@@ -9740,6 +9743,55 @@ void McpTest::assistantBuiltInSkillIsTheDefault()
     QVERIFY(rig.assistant.systemPrompt().contains(QStringLiteral("dafin-baseline-editing-skill")));
 }
 
+// A skill file longer than one page (0.9.3's graph and reference index) is read whole by AI Assist:
+// the first page says where the next begins and the pages join to the file. A symlink in the
+// user's folder cannot lead outside it (same rule as skill_read).
+void McpTest::assistantReadsLongSkillFilesInPages()
+{
+    AssistantRig rig;
+    QFile graphFile(QStringLiteral(":/assistant-skill/graph/skill_graph.json"));
+    QVERIFY(graphFile.open(QIODevice::ReadOnly));
+    const QString graph = QString::fromUtf8(graphFile.readAll());
+    QVERIFY2(graph.size() > 12000, "fixture: the graph must span two pages");
+
+    const QJsonObject first{{"path", "graph/skill_graph.json"}};
+    const QJsonObject second{{"path", "graph/skill_graph.json"}, {"offset", 12000}};
+    rig.net->replies = {anthropicToolUse({{QStringLiteral("read_skill_file"), first}}),
+                        anthropicToolUse({{QStringLiteral("read_skill_file"), second}}),
+                        anthropicText(QStringLiteral("Done."))};
+    rig.assistant.send(QStringLiteral("Make a full motion reel"));
+    QList<ChatMessage> results = rig.toolResults();
+    QCOMPARE(results.size(), 2);
+    QVERIFY(!results.at(0).isError);
+    QVERIFY(!results.at(1).isError);
+    const QString hint = QStringLiteral("\n[characters 0-12000 of %1; read the rest with read_skill_file({path: "
+                                        "\"graph/skill_graph.json\", offset: 12000})]").arg(graph.size());
+    QVERIFY(results.at(0).text.endsWith(hint));
+    QVERIFY(!results.at(1).text.contains(QStringLiteral("read the rest")));
+    QCOMPARE(results.at(0).text.chopped(hint.size()) + results.at(1).text, graph);
+
+#ifndef Q_OS_WIN
+    QTemporaryDir own;
+    QTemporaryDir outside;
+    QFile skill(own.filePath(QStringLiteral("SKILL.md")));
+    QVERIFY(skill.open(QIODevice::WriteOnly));
+    skill.write("# own");
+    skill.close();
+    QFile secret(outside.filePath(QStringLiteral("secret.md")));
+    QVERIFY(secret.open(QIODevice::WriteOnly));
+    secret.write("outside-marker");
+    secret.close();
+    QVERIFY(QFile::link(secret.fileName(), own.filePath(QStringLiteral("link.md"))));
+    rig.assistant.setKnowledgeFolder(own.path());
+    rig.net->replies = {anthropicToolUse({{QStringLiteral("read_skill_file"), QJsonObject{{"path", "link.md"}}}}),
+                        anthropicText(QStringLiteral("Done."))};
+    rig.assistant.send(QStringLiteral("Read it"));
+    results = rig.toolResults();
+    QVERIFY(results.last().isError);
+    QVERIFY(!results.last().text.contains(QStringLiteral("outside-marker")));
+#endif
+}
+
 // Dafin AI Fill: the animation lands on the marked space, on a graphic track, and every new
 // take is a version of the same clip that can be brought back (and undone).
 void McpTest::aiFillPlacesExactlyAndKeepsVersions()
@@ -10217,6 +10269,77 @@ void McpTest::skillOpsReadTheKnowledgeFolder()
     QVERIFY(empty.isValid());
     QCOMPARE(drift::mcp::skillRootFor(empty.path()), QStringLiteral(":/assistant-skill"));
     QCOMPARE(drift::mcp::skillRootFor(QString()), QStringLiteral(":/assistant-skill"));
+}
+
+// Taste Engine knowledge 0.9.3 is the skill built into Dafin: the two new directors, the native
+// contract and all 22 creator-selected references are there, every file reads back whole through
+// the 12000-character pages, the JSON parses, and the 400-file listing cap is not reached (a full
+// listing must not be cut silently). Earlier knowledge (12 skills, Creator Style v6, styles) stays.
+void McpTest::builtInSkillIsTasteEngine093()
+{
+    const QJsonObject list = drift::mcp::skillList(QString());
+    QVERIFY(list.value(QStringLiteral("ok")).toBool());
+    QCOMPARE(list.value(QStringLiteral("source")).toString(), QStringLiteral("built-in"));
+    QHash<QString, qint64> bytes;
+    for (const QJsonValue &v : list.value(QStringLiteral("files")).toArray())
+        bytes.insert(v.toObject().value(QStringLiteral("path")).toString(),
+                     static_cast<qint64>(v.toObject().value(QStringLiteral("bytes")).toDouble()));
+    QVERIFY2(bytes.size() >= 106, qPrintable(QString::number(bytes.size())));
+    QVERIFY2(bytes.size() < 400, "the built-in skill reached skill_list's 400-file cap");
+
+    const QStringList required{
+        QStringLiteral("SKILL.md"), QStringLiteral("NATIVE_CONTRACT.md"), QStringLiteral("RESEARCH_PROTOCOL_V1.md"),
+        QStringLiteral("CHANGELOG_v0.9.3_INTEGRATION_R1.md"), QStringLiteral("graph/skill_graph.json"),
+        QStringLiteral("skills/production-director/SKILL.md"), QStringLiteral("skills/acquisition-director/SKILL.md"),
+        QStringLiteral("skills/production-director/templates/production-plan.json"),
+        QStringLiteral("skills/acquisition-director/templates/acquisition-sheet.json"),
+        QStringLiteral("skills/reference-director/references/creator-selected-index.json"),
+        QStringLiteral("creator-style/SKILL_ROUTER_INDEX_V6.json"), QStringLiteral("creator-style/cards/core.json"),
+        QStringLiteral("styles/tutorial.json"), QStringLiteral("styles/gaming.json")};
+    for (const QString &r : required)
+        QVERIFY2(bytes.contains(r), qPrintable(r));
+    for (const char *skill : {"art-director", "creative-router", "editorial-director", "motion-director",
+                              "reference-director", "sound-director", "story-structure", "taste-critic",
+                              "typography-director", "viewer-experience-director", "youtube-retention",
+                              "youtube-story-strategist"})
+        QVERIFY2(bytes.contains(QStringLiteral("skills/%1/SKILL.md").arg(QLatin1String(skill))), skill);
+    for (int ref = 1; ref <= 22; ++ref) {
+        const QString id = QStringLiteral("REF%1").arg(ref, 3, 10, QLatin1Char('0'));
+        bool found = false;
+        for (auto it = bytes.cbegin(); it != bytes.cend() && !found; ++it)
+            found = it.key().startsWith(QStringLiteral("skills/reference-director/references/") + id);
+        QVERIFY2(found, qPrintable(id));
+    }
+
+    // Every file, page by page, adds up to its bytes; JSON files parse.
+    for (auto it = bytes.cbegin(); it != bytes.cend(); ++it) {
+        QJsonObject args{{QStringLiteral("path"), it.key()}};
+        QString joined;
+        for (int guard = 0;; ++guard) {
+            QVERIFY(guard < 20);
+            const QJsonObject page = drift::mcp::skillRead(QString(), args);
+            QVERIFY2(page.value(QStringLiteral("ok")).toBool(), qPrintable(it.key()));
+            QVERIFY(page.value(QStringLiteral("text")).toString().size() <= 12000);
+            joined += page.value(QStringLiteral("text")).toString();
+            if (!page.value(QStringLiteral("truncated")).toBool())
+                break;
+            args.insert(QStringLiteral("offset"), page.value(QStringLiteral("next_offset")).toInt());
+        }
+        QCOMPARE(static_cast<qint64>(joined.toUtf8().size()), it.value());
+        if (it.key().endsWith(QLatin1String(".json"))) {
+            QJsonParseError pe{};
+            const QJsonDocument doc = QJsonDocument::fromJson(joined.toUtf8(), &pe);
+            QVERIFY2(pe.error == QJsonParseError::NoError && !doc.isNull(),
+                     qPrintable(it.key() + QStringLiteral(": ") + pe.errorString()));
+        }
+    }
+
+    // Identity: still Dafin's baseline skill, now the 0.9.3 knowledge release, routing to both new directors.
+    const QString entry = drift::mcp::skillRead(QString(), {}).value(QStringLiteral("text")).toString();
+    QVERIFY(entry.contains(QStringLiteral("dafin-baseline-editing-skill")));
+    QVERIFY(entry.contains(QStringLiteral("v0.9.3")));
+    QVERIFY(entry.contains(QStringLiteral("production-director")));
+    QVERIFY(entry.contains(QStringLiteral("acquisition-director")));
 }
 
 void McpTest::styleProfilesMergeWithinACategory()

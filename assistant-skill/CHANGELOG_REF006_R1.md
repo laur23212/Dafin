@@ -1,0 +1,1 @@
+2026-12-04: Added REF004–006 evidence-scoped analyses and implementation-first motion roadmap. Added routing and reference index entries; no source media, no native implementation, no perceptual audio review. Earlier content preserved except additive routing/index edits. Parent archive SHA-256 68fe2e4f56488a1166bc9ffee649a8bd96267d5da03f2104206198c0baba6ef0

@@ -1,6 +1,6 @@
 ---
 name: dafin-baseline-editing-skill
-description: Dafin's built-in editing knowledge (Taste Engine v0.9.2 + optional Creator Style v6). Read first for any editing request.
+description: Dafin's built-in editing knowledge (Taste Engine knowledge release v0.9.3 candidate + optional Creator Style v6). Read first for any editing request.
 ---
 
 # Dafin baseline editing skill
@@ -9,7 +9,7 @@ Built into Dafin. Dafin's tools are the authority for what can be done; this tex
 
 ## How to use it (keep it cheap)
 
-1. Work out the actual task from the request. Do not load every file. Use `read_skill_file({path})` for ONE to THREE files below, only when the task needs them.
+1. Work out the actual task from the request. Do not load every file. Use `skill_read({path})` (discover the live op; older builds may differ) for ONE to THREE files below, only when the task needs them.
 2. Task decides the owner Skill, not the video genre. A one-step fix (hum, silence, export) needs only its own Skill and no creative style.
 3. If the request has several deliverables (for example "fix the hum, add punchy captions, a cinematic title and sound design"), plan ALL of them. Name the owner Skill for each and do them in order. Never drop captions, titles or sound because the first task was audio repair.
 4. "Make it better" with no direction: ask at most one `ask_user` question, then proceed.
@@ -28,6 +28,8 @@ Built into Dafin. Dafin's tools are the authority for what can be done; this tex
 | Look, thumbnails, optional AI assets | art-director | |
 | Review a finished edit | taste-critic | its references/evidence-protocol.md |
 | Reference lookup | reference-director | |
+| Full editable project, reel, original motion sequence | production-director | motion-director or sound-director as required |
+| Find specific footage, music or SFX | acquisition-director | art-director for visual intent |
 
 Styles (only when the user names one or the task clearly fits): `styles/tutorial.json`, `shorts.json`, `podcast.json`, `documentary.json`, `cinematic.json`, `commercial.json`, `gaming.json`, `youtube_dynamic.json`, `youtube_explainer.json`, `youtube_storytelling.json`. The routing graph is `graph/skill_graph.json` (large; read only if the table above is not enough).
 
@@ -58,6 +60,26 @@ The Skill files use abstract names. Verify real ops with `search` before calling
 
 Use only when the user explicitly asks for their creator tutorial style, or says it was already chosen for this project. It adds read-only guidance to the selected Skill; it does not replace the Skills or styles above.
 
-1. `read_skill_file({path:"creator-style/SKILL_ROUTER_INDEX_V6.json"})`, then `creator-style/cards/core.json`.
+1. `skill_read({path:"creator-style/SKILL_ROUTER_INDEX_V6.json"})`, then `creator-style/cards/core.json`.
 2. Load only the cards the router lists for the task (for example `creator-style/cards/warnings.json`) plus any mandatory safety overlay it lists.
 3. A landscape/portrait pair is a pair only when source media and source ranges match over the whole shared span, never because titles or durations look alike. A portrait version is its own project with its own captions and a phone-size legibility check.
+
+## Optional creator-selected reference supplement (REF001-R1)
+When a documentary or explainer needs visual storytelling guidance, route to reference-director and consult its creator-selected index only when useful. This is a candidate knowledge supplement to v0.9.2, not a native engine version upgrade or a replacement for existing styles.
+
+
+## Owner-mandated research protocol (REF001 R2)
+Read `RESEARCH_PROTOCOL_V1.md` for mandatory audiovisual reference evaluation, specific asset links, and durable media-free research logs. These are workflow requirements, not claims of native implementation.
+
+## Creator-selected REF002 R1
+For directed animation, focal moments, visual comparisons or portrait promos, route to reference-director and consult REF002 on demand. Treat its rules as candidates; audio perception and native tests are outstanding.
+
+## REF004–006 professional motion production
+For a motion reel, procedural graphics or spatial typography project, consult the three reference records and `skills/reference-director/references/REF004-006-professional-motion-roadmap.md` selectively. Native-first, then generated editable assets, then hybrid passes when justified; verify actual current Dafin support. No untested native claims.
+
+## REF007-013 composition and continuity supplement
+For relevant composition, eye-trace, transitions, editorial metaphor or motion reel work, consult reference-director and its REF007-013 synthesis selectively. All seven records are partial; no native validation.
+
+
+## 0.9.3 candidate: actual production, not a second editing engine
+Use `skills/production-director/SKILL.md` for end-to-end editable production; `skills/acquisition-director/SKILL.md` for specific clip/audio acquisition. The 22-reference index includes restored REF003 and both reel benchmarks. `NATIVE_CONTRACT.md` describes the currently documented skill folder, read-only ops and capability checks. Route selectively; no new native tool name is assumed. The graph is advisory, not an execution or authorization engine. Keep technical integrity and perceptual quality separate. Candidate rules never override user intent, native safety gates, consent, or factual evidence. Do not mix private creator tutorial style into a general project without opt-in.

@@ -1,0 +1,36 @@
+{
+  "schema_version": 1,
+  "kind": "advisory_asset_acquisition",
+  "project": null,
+  "items": [
+    {
+      "asset_id": "A01",
+      "type": null,
+      "beat_id": null,
+      "timeline_s": [
+        null,
+        null
+      ],
+      "creative_purpose": null,
+      "item_title": null,
+      "creator": null,
+      "provider": null,
+      "item_url": null,
+      "download_url": null,
+      "alternative_item_url": null,
+      "verified_at": null,
+      "license_url": null,
+      "license_status": "UNKNOWN",
+      "license_conditions": [],
+      "attribution": null,
+      "duration_s": null,
+      "resolution": null,
+      "proposed_in_out_s": null,
+      "inspection": "NOT_INSPECTED",
+      "authenticity": null,
+      "local_filename": null,
+      "sha256": null,
+      "acquisition_status": "UNRESOLVED"
+    }
+  ]
+}

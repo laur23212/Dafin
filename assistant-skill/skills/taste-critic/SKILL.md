@@ -18,4 +18,8 @@ description: Review the actual video/audio outcome independently, distinguish hy
 9. Blind human A/B feedback is descriptive local preference, not a proven retention gain. Use a pre-registered, randomized, context-length study if comparing quality.
 10. Stop when all factual/technical blockers are resolved or declined and additional changes are speculative. Do not perform another correction pass without authorization.
 
-**Output:** evidence-scoped findings, required follow-up playback, no fabricated quality score or proof-of-improvement. Current native gate: `docs/CURRENT_CLAUDE_INTEGRATION_v090.md`.
+**Output:** evidence-scoped findings, required follow-up playback, no fabricated quality score or proof-of-improvement. Current native gate: `../../NATIVE_CONTRACT.md`; old audit is historical.
+
+
+## 0.9.3 release gate
+Separate archive/structural checks, independent render, native open/reopen/export, visual motion review, perceptual listening, and creator approval. No one score compensates for broken media, lost edits, rights failures or native playback gaps. BENCH_A R1/R2 and REF003 R1–R3 are candidate experiments, not validated professional examples.

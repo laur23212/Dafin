@@ -14,3 +14,7 @@ description: Task-first selection of one editing objective, narrow supporting Sk
 7. For native development, inspect actual Dafin code first. Whisper is already installed; reuse the existing stack. No additional model, tool or rendering system without demonstrated need.
 
 **Output:** advisory task, independent platform/look hints, selected owner/support cards, targeted review checks, and one unresolved question if necessary. **No project changes or visual-quality claims.**
+
+
+## 0.9.3 multi-intent safeguard
+Do not require legacy Python planning ops; discover native support or use the root task table. Identify every requested deliverable, choose a primary owner and ordered supporting tasks, respect explicit exclusions. Full reel or complete editable project routes production-director; explicit individual footage/music/SFX search routes acquisition-director; repair alone remains sound-director. Graph is advisory and not an implementation of native routing. Do not load all 14 directors at once.

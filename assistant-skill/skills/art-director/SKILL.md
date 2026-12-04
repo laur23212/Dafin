@@ -24,3 +24,7 @@ Search the actual project and native Dafin effects first. Use `dafin_plan_option
 
 ## v0.8.1 Spatial and motion grammar
 Do not equate cinematic with thirds grids, a wide crop or a LUT. With actual frames and motion, evaluate subject visibility, staging, negative space, eye-line targets and visual movement; warn if a proposed crop might hide evidence. Require source review before a framing recommendation becomes an edit.
+
+
+## 0.9.3: composition and expressive range
+Review settled composition before motion: scale, silhouette, negative space, depth, focal region and reading time. Use composition guides as diagnostic options, not rigid beauty laws. REF013/018 support semantic layered editorial design; REF019 supports controlled maximalism when appropriate. For actual asset item links route acquisition-director. For whole production route production-director.

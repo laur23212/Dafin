@@ -1,7 +1,7 @@
 {
   "format": 1,
-  "version": "0.9.2",
-  "summary": "Deterministic task-first routing. Genre and platform are secondary; Skills are loaded lazily. Tool group IDs are advisory names, not native MCP methods.",
+  "version": "0.9.3",
+  "summary": "Deterministic task-first routing. Genre and platform are secondary; Skills are loaded lazily. Tool group IDs are advisory names, not native MCP methods. Candidate knowledge release: end-to-end production and specific asset acquisition; multi-intent routing is advisory, never drops deliverables.",
   "tasks": [
     {
       "id": "audio_repair",
@@ -561,9 +561,75 @@
         "scope_clarity"
       ],
       "purpose": "unknown"
+    },
+    {
+      "id": "full_production",
+      "phrases": [
+        "motion graphics reel",
+        "motion reel",
+        "complete editable project",
+        "full video production",
+        "create a dafin project",
+        "promotional reel",
+        "professional motion reel"
+      ],
+      "owner": "production-director",
+      "support": [
+        "motion-director",
+        "sound-director",
+        "art-director",
+        "editorial-director"
+      ],
+      "skip": [],
+      "tool_groups": [
+        "timeline.inspect",
+        "preview.frames",
+        "audio.inspect"
+      ],
+      "review": [
+        "brief_fidelity",
+        "composition",
+        "continuity",
+        "sound",
+        "native_editability"
+      ],
+      "purpose": "creative"
+    },
+    {
+      "id": "specific_asset_acquisition",
+      "phrases": [
+        "find footage",
+        "find stock footage",
+        "footage links",
+        "specific clip links",
+        "music links",
+        "find sound effects",
+        "find music",
+        "find b-roll",
+        "asset acquisition"
+      ],
+      "owner": "acquisition-director",
+      "support": [
+        "art-director",
+        "sound-director"
+      ],
+      "skip": [],
+      "tool_groups": [
+        "assets.inspect",
+        "assets.plan"
+      ],
+      "review": [
+        "item_specific_links",
+        "license",
+        "authenticity",
+        "inspection_scope"
+      ],
+      "purpose": "creative"
     }
   ],
   "task_priority": [
+    "full_production",
+    "specific_asset_acquisition",
     "audio_repair",
     "color_grade",
     "retention_analysis",
@@ -589,7 +655,12 @@
     "never_invent_media_evidence",
     "no_edit_authorization_from_skill",
     "verify_native_revision_and_permissions",
-    "reuse_whisper_and_existing_tools"
+    "reuse_whisper_and_existing_tools",
+    "retain_all_explicit_deliverables",
+    "mandatory_av_evidence_status",
+    "specific_asset_links_when_requested",
+    "native_first_no_duplicate_engine",
+    "media_free_research_logs"
   ],
   "on_demand_casebook": {
     "max_cases": 2,

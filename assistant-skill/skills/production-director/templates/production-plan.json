@@ -1,0 +1,72 @@
+{
+  "schema_version": 1,
+  "kind": "advisory_production_plan",
+  "project": {
+    "purpose": null,
+    "audience": null,
+    "duration_s": null,
+    "canvas": null,
+    "style": null,
+    "hard_constraints": [],
+    "assumptions": []
+  },
+  "design": {
+    "traits": [],
+    "anti_traits": [],
+    "tokens": {}
+  },
+  "beats": [
+    {
+      "id": "B01",
+      "timeline_s": [
+        null,
+        null
+      ],
+      "purpose": null,
+      "focal_region_normalized": null,
+      "visual_medium": null,
+      "settled_composition": null,
+      "direction_contract": {
+        "look": null,
+        "primary_event": null,
+        "anticipation": null,
+        "release": null,
+        "settle": null,
+        "attention_path": null,
+        "hold": null,
+        "sound_event": null,
+        "exclusions": [],
+        "closure": null
+      },
+      "transition_to_next": {
+        "outgoing_focus": null,
+        "incoming_focus": null,
+        "shared_geometry": null,
+        "motion_direction": null,
+        "purpose": null
+      },
+      "asset_ids": [],
+      "implementation": {
+        "mode": null,
+        "discovered_ops": [],
+        "limitations": []
+      }
+    }
+  ],
+  "audio_plan": {
+    "speech": null,
+    "music": null,
+    "ambience": null,
+    "effects": null,
+    "silence": null,
+    "rights": null
+  },
+  "review": {
+    "native_open": "NOT_TESTED",
+    "native_export": "NOT_TESTED",
+    "perceptual_visual": "NOT_TESTED",
+    "perceptual_audio": "NOT_TESTED",
+    "creator_verdict": "PENDING",
+    "findings": []
+  }
+}

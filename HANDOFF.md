@@ -41,6 +41,34 @@ to the push chat instead.
 
 ---
 
+# HANDOFF: Taste Engine knowledge 0.9.3, branch `claude/taste-engine-0.9.3`
+
+Base: `origin/dafin-edition` (9763fb9). One commit. Record: `docs/taste-engine/INTEGRATION_v0.9.3_R1_2026-12-04.md`.
+
+## Done
+- `assistant-skill/` = the 0.9.3 package's `assistant-skill/` (superset of 0.9.2; nothing removed; Creator Style v6
+  and styles byte-identical). The existing CMake glob compiles it into `:/assistant-skill`; no CMake change.
+- `docs/taste-engine/v0.9.3/`: package entry files, `MANIFEST.sha256`, docs, research logs (text only).
+- `AssistantController::readSkillFile(rel, offset, err)`: goes through `drift::mcp::skillRead`; `read_skill_file`
+  schema gains `offset`; partial pages end with the next offset. Fixes the 12,000-character cut that lost the tail
+  of 0.9.3's graph and reference index, and adds the symlink guard AI Assist lacked.
+- `tst_mcp`: `builtInSkillIsTasteEngine093`, `assistantReadsLongSkillFilesInPages`.
+- `tools/taste-engine/acceptance_v093.py`: 44/44 structural checks. Rerun:
+  `git archive 9763fb9 assistant-skill | tar -x -C /tmp/base && python3 -I tools/taste-engine/acceptance_v093.py . docs/taste-engine/v0.9.3 /tmp/base/assistant-skill`
+
+## NOT run (IMPLEMENTED_UNTESTED)
+- No Qt in the authoring sandbox: the C++ change and both tests have never been compiled. First run = CI "Tests on
+  Linux" / Windows. If `builtInSkillIsTasteEngine093` fails on the byte count, check `QFileInfo::size()` on a
+  compressed resource before suspecting the files.
+- Native editable reel, render, listening, live-model routing (K02–K04 with a model), acquisition (K06–K10).
+
+## Things to know
+- Public repository: pushing publishes the 0.9.3 notes (the package marks redistribution licence unresolved).
+- Rollback: `git revert <commit>` restores 0.9.2 and the old reader; users' knowledge and style folders are never
+  touched by either direction.
+
+---
+
 # HANDOFF: Projects in ZIP archives, branch `claude/zip-projects`
 
 Base: `origin/dafin-edition` (228443a). Four commits: ZipStore, ZipProject, editor integration, docs.

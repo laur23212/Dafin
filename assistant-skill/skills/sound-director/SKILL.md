@@ -26,3 +26,14 @@ Consider source-verified J-cuts, L-cuts, pre-laps, natural room-tone continuity,
 
 ## v0.8.1 Story-led sound
 Consider whether dialogue prelaps, authentic ambience and music removal improve continuity or feeling. Never synthesize a J/L cut when source handles are absent; never add stock swell by default. Silent or music-muted tests are optional, temporary local previews, not final output or permission to change clips.
+
+
+## Owner-mandated research protocol (REF001 R2)
+Read `../../RESEARCH_PROTOCOL_V1.md` for mandatory audiovisual reference evaluation, specific asset links, and durable media-free research logs. These are workflow requirements, not claims of native implementation.
+
+## REF002 measurement boundary
+Use actual listening alongside signal measurements when evaluating reference sound. Temporal proximity of spectral flux and a visual reveal does not establish a sound effect or beat lock. Keep incomplete audio reviews PARTIAL.
+
+
+## 0.9.3: source-derived sound and acquisition
+For meaningful sound transitions consider a dry source, reverb tail and reversed tail as separate candidates (REF022). Test audible onset, intelligibility, transients, silence, and ending; reverse-tail recipe remains unverified. For specific music/SFX links use acquisition-director. Inspect actual timeline mix; true peak and LUFS are technical metrics, not style or artistic-quality proof. Preserve separately editable sound stems and avoid forcing a universal -14 LUFS target. All 22 reference sound analyses remain perceptually incomplete.

@@ -40,3 +40,7 @@ Use `dafin_get_cinema_principles` to retrieve applicable, source-linked cinemati
 
 ## v0.8.2 — Annotation graph is not a real timeline
 Treat `dafin_audit_cinema_grammar` outputs as hypotheses from a declared **primary sequence** or an explicitly unknown multitrack layout. For the primary sequence, any cut claims must connect adjacent chronological shots; omissions appear in `annotation_coverage`. Gaps/overlaps may be intentional. `passed` remains false even if all annotations appear complete. Do not let an unknown-layer annotation or caller-claimed sound handle replace actual Dafin playback, chronology, permissions, and source verification.
+
+
+## 0.9.3: continuity and motivated perspective
+Use adjacent actual frames to assess eye-trace, shared geometry, scale, movement and narrative relationship (REF007–014). Match when it helps, break deliberately when surprise is useful. For human-led stories use detail/action/reaction/return and motivated perspective changes (REF017/021). No arbitrary cuts just to raise activity.
