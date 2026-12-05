@@ -242,7 +242,10 @@ void GltfPackageTest::urisMayNotLeaveThePackage()
     }
 
     // A symbolic link out of the folder is leaving it too.
-    if (QFile::link(dir.filePath(QStringLiteral("outside.bin")), dir.filePath(QStringLiteral("model/link.bin")))) {
+    // (Windows makes a "link.bin.lnk" shortcut instead, which nothing opens as link.bin: only a link
+    // that really sits at that path counts.)
+    if (QFile::link(dir.filePath(QStringLiteral("outside.bin")), dir.filePath(QStringLiteral("model/link.bin")))
+        && QFileInfo(dir.filePath(QStringLiteral("model/link.bin"))).isSymLink()) {
         QVERIFY(writeFile(dir.filePath(QStringLiteral("model/scene.gltf")), gltfWithBufferUri(QStringLiteral("link.bin"))));
         const drift::gltf::PackResult linked = drift::gltf::packGltf(dir.filePath(QStringLiteral("model/scene.gltf")));
         QVERIFY(linked.glb.isEmpty());
