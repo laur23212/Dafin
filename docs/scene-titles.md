@@ -769,3 +769,9 @@ Python (`test_parity.py`).
 
 Status: see DAFIN.md, row "Scene Titles: native mirror (C10n)". Not creator-approved until a
 native export is reviewed.
+
+83A Aurum is held back in `tools/scene-ref/scenes-pending/` too: its native drawing sits about 0.08 px
+outside the 0.5 px centroid limit at frame 10 (shift 0.578 px) on Linux and Windows, all else passing.
+It is out of the app and out of the CI checks until the cause is found; the native code stays in
+`SceneDraftStage77.h`. Move the scene back to `scenes/`, re-add `83A` to `IDS` in `test_drafts77.py`
+and to the draft1x rows of `tst_scenetitle.cpp`, and restore its `title-index.json` entry to ship it.

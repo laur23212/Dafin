@@ -27,7 +27,7 @@ import scene_core as core  # noqa: E402
 
 PROOF = HERE / 'drafts' / 'proof'
 IDS = ['77A', '78A', '78B', '78C', '80A', '80B', '80C', '80D', '81A', '81B', '81C', '82A', '82B', '82C', '82D',
-       '83A', '83B', '83C', '84A', '84B', '84C', '84D', '86B', '87A', '87B', '87C', '88C']
+       '83B', '83C', '84A', '84B', '84C', '84D', '86B', '87A', '87B', '87C', '88C']
 
 
 def proof(aid):
