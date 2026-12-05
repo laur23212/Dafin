@@ -1772,7 +1772,8 @@ private:
         int size = 133;
         while (text_.length(bold, size, title_) > 1120 && size > 14)
             --size;
-        const std::vector<char32_t> cps = title_.toUcs4();
+        const QList<uint> ucs = title_.toUcs4();
+        const std::vector<char32_t> cps(ucs.begin(), ucs.end());
         const QString first = QString::fromUcs4(cps.data(), 1), rest = QString::fromUcs4(cps.data() + 1, int(cps.size()) - 1);
         const double advance = text_.length(bold, size, title_), x0 = 800 - advance / 2, baseline = 377, x1 = x0 + text_.length(bold, size, first);
         const TextBox b = text_.ls(bold, size, first);
@@ -2234,7 +2235,8 @@ public:
         overflow_ = textW_ > window_ * 2;
         // the artist, shortened by grapheme clusters with "…" until it fits
         QString shown = artist_;
-        std::vector<char32_t> cps = artist_.toUcs4();
+        const QList<uint> ucs = artist_.toUcs4();
+        std::vector<char32_t> cps(ucs.begin(), ucs.end());
         while (text_.length(regular, 60, shown) > window_ * 2 && !cps.empty()) {
             cps.pop_back();
             while (!cps.empty() && (cps.back() >= 0x300 && cps.back() < 0x370))
