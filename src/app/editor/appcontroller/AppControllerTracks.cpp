@@ -1622,7 +1622,7 @@ QPointF AppController::cursorGlobalPos() const
 
 bool AppController::mouseButtonDown() const
 {
-    return StaleMouseGuard::anyButtonDown();
+    return drift::StaleMouseGuard::anyButtonDown();
 }
 
 void AppController::setTimelineTrimCursor(int side, int heightPx, int owner)
