@@ -58,9 +58,9 @@ TransitionPresetEntry TransitionPackageLoader::loadPackage(const QString &packag
     entry.meta.displayName = root.value(QStringLiteral("displayName")).toString();
     if (entry.meta.displayName.isEmpty())
         entry.meta.displayName = entry.meta.id;
-    const QString categoryRaw = root.value(QStringLiteral("category")).toString();
-    entry.meta.category =
-        GpuPackageParse::slugifyCategory(categoryRaw.isEmpty() ? QStringLiteral("basic") : categoryRaw);
+    // "category" is the main one; "categories" lists others the transition also shows under.
+    GpuPackageParse::parseCategories(root, QStringLiteral("basic"), &entry.meta.category, &entry.meta.categories);
+    entry.meta.tags = GpuPackageParse::parseTags(root);
     entry.catalogOrder = root.value(QStringLiteral("order")).toInt(0);
 
     entry.audioCurve = root.value(QStringLiteral("audioCurve")).toString();

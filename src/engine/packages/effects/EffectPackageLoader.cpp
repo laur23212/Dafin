@@ -61,9 +61,9 @@ EffectPresetEntry EffectPackageLoader::loadPackage(const QString &packageDir, QS
     entry.meta.displayName = root.value(QStringLiteral("displayName")).toString();
     if (entry.meta.displayName.isEmpty())
         entry.meta.displayName = entry.meta.id;
-    const QString categoryRaw = root.value(QStringLiteral("category")).toString();
-    entry.meta.category =
-        GpuPackageParse::slugifyCategory(categoryRaw.isEmpty() ? QStringLiteral("dreamy") : categoryRaw);
+    // "category" is the main one; "categories" lists others the effect also shows under.
+    GpuPackageParse::parseCategories(root, QStringLiteral("dreamy"), &entry.meta.category, &entry.meta.categories);
+    entry.meta.tags = GpuPackageParse::parseTags(root);
     entry.catalogOrder = root.value(QStringLiteral("order")).toInt(0);
 
     // A single name, or a list when a package needs more than one kind of per-frame data.

@@ -124,6 +124,56 @@ QString slugifyCategory(const QString &raw)
     return slug.isEmpty() ? QStringLiteral("misc") : slug;
 }
 
+namespace {
+
+// A list of strings (each entry kept whole, so it may be a phrase) or one string split at commas
+// (and at spaces too when `splitSpaces`). Blank and repeated entries are dropped.
+QStringList jsonWords(const QJsonValue &value, bool splitSpaces)
+{
+    QStringList out;
+    const auto add = [&out](const QString &s) {
+        const QString w = s.trimmed();
+        if (!w.isEmpty() && !out.contains(w, Qt::CaseInsensitive))
+            out.append(w);
+    };
+    if (value.isArray()) {
+        for (const QJsonValue &v : value.toArray())
+            add(v.toString());
+    } else if (value.isString()) {
+        const QRegularExpression separator(splitSpaces ? QStringLiteral("[,\\s]+") : QStringLiteral(","));
+        for (const QString &w : value.toString().split(separator, Qt::SkipEmptyParts))
+            add(w);
+    }
+    return out;
+}
+
+} // namespace
+
+void parseCategories(const QJsonObject &root, const QString &defaultCategory, QString *mainOut,
+                     QStringList *extraOut)
+{
+    QStringList listed = jsonWords(root.value(QStringLiteral("categories")), false);
+    QString mainRaw = root.value(QStringLiteral("category")).toString().trimmed();
+    if (mainRaw.isEmpty())
+        mainRaw = listed.isEmpty() ? defaultCategory : listed.takeFirst();
+    const QString mainSlug = slugifyCategory(mainRaw);
+    QStringList extra;
+    for (const QString &c : std::as_const(listed)) {
+        const QString slug = slugifyCategory(c);
+        if (slug != mainSlug && !extra.contains(slug))
+            extra.append(slug);
+    }
+    if (mainOut)
+        *mainOut = mainSlug;
+    if (extraOut)
+        *extraOut = extra;
+}
+
+QStringList parseTags(const QJsonObject &root)
+{
+    return jsonWords(root.value(QStringLiteral("tags")), true);
+}
+
 QVariant jsonToVariant(const QJsonValue &value)
 {
     if (value.isBool())

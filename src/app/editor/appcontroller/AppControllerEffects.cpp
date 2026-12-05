@@ -81,6 +81,9 @@ QVariantList AppController::effectCatalog() const
             {QStringLiteral("label"), def.meta.displayName},
             {QStringLiteral("displayName"), def.meta.displayName},
             {QStringLiteral("category"), def.meta.category},
+            // Every category the effect lists under, the main one first (the browser filters on this).
+            {QStringLiteral("categories"), QStringList{def.meta.category} + def.meta.categories},
+            {QStringLiteral("tags"), def.meta.tags},
             {QStringLiteral("categoryLabel"), effectCategoryLabel(def.meta.category)},
             {QStringLiteral("compositorOnly"), def.meta.compositorOnly},
             {QStringLiteral("thumbnailPath"), def.thumbnailPath},

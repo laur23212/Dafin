@@ -19,6 +19,7 @@ Search order: `DRIFT_EFFECTS_DIR`, `<applicationDir>/effects`, `<AppDataLocation
 | Field | Meaning |
 |---|---|
 | `id` / `displayName` / `category` / `order` | Catalog metadata |
+| `categories` / `tags` | Optional. `category` is the main category; `categories` (a list, or one string with commas) names others the effect also lists under, so it shows in each of those chips, and any new name gets a chip of its own. If `category` is missing the first of `categories` is the main one. `tags` (a list of words or phrases, or one string) are extra search words. Packages with only `category` work as before |
 | `thumbnail` | Optional image path (relative to package, or absolute). Defaults to `thumbnail.png` when that file exists |
 | `backend` | `"gpu"` or `"model3d"` |
 | `parameters[]` | User-facing uniforms — see the parameter types below |

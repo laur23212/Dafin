@@ -19,6 +19,16 @@ QString readTextFile(const QString &path, QString *errorOut);
 
 QString slugifyCategory(const QString &raw);
 
+// "category" plus the optional "categories" (a list, or one string with commas or spaces) of a
+// package's JSON. `mainOut` is "category" slugified (when it is missing, the first of "categories",
+// else `defaultCategory`); `extraOut` holds the other categories, slugified, in order, without the
+// main one and without repeats. A package with only "category" gives an empty `extraOut`.
+void parseCategories(const QJsonObject &root, const QString &defaultCategory, QString *mainOut,
+                     QStringList *extraOut);
+
+// "tags": a list, or one string with commas or spaces, of extra search words.
+QStringList parseTags(const QJsonObject &root);
+
 QVariant jsonToVariant(const QJsonValue &value);
 
 // Parse "parameters": [...]. Rejects identifiers colliding with reserved uniforms when gpuBackend.

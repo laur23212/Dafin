@@ -106,6 +106,7 @@
 #include "engine/ml/speech/DenoiseAudio.h"
 #include "engine/packages/effects/EffectCatalog.h"
 #include "engine/packages/effects/EffectPackageLoader.h"
+#include "engine/packages/transitions/TransitionPackageLoader.h"
 #include "engine/compositor/effects/EffectProcessor.h"
 #include "engine/face/tracking/FaceTrack.h"
 #include "engine/face/tracking/FaceMesh.h"
@@ -225,6 +226,7 @@ private slots:
     void vdaStitcherAlignsAndBlendsWindows();
     void vdaInferenceSizeKeepsAspectOnPatchGrid();
     void effectPackageLoaderParsesDepthRequirement();
+    void packagesCanHaveSeveralCategoriesAndTags();
     void effectPackageNewParamTypes();
     void bakeGradientInterpolatesAndHoldsEnds();
     void bakeCurveAppliesEaseAndHoldsEnds();
@@ -920,6 +922,87 @@ void EngineTest::vdaInferenceSizeKeepsAspectOnPatchGrid()
     // Held to the export's range of 8..160 patches a side.
     QCOMPARE(drift::VdaDepth::inferenceSize(QSize(1920, 1080), 100), QSize(182, 112));
     QCOMPARE(drift::VdaDepth::inferenceSize(QSize(4000, 100), 392), QSize(2240, 392));
+}
+
+// "category" stays the main category; "categories" adds the others an effect or transition also
+// lists under, and "tags" adds search words. Packages written with only "category" load as before.
+void EngineTest::packagesCanHaveSeveralCategoriesAndTags()
+{
+    const auto parse = [](const char *json, const QString &fallback, QString *main, QStringList *extra) {
+        GpuPackageParse::parseCategories(QJsonDocument::fromJson(json).object(), fallback, main, extra);
+    };
+    QString main;
+    QStringList extra;
+    parse(R"({"category":"Glitch","categories":["Retro","impact","glitch"," Grid & Geometric "]})",
+          QStringLiteral("dreamy"), &main, &extra);
+    QCOMPARE(main, QStringLiteral("glitch"));
+    QCOMPARE(extra, (QStringList{"retro", "impact", "grid_geometric"})); // main not repeated
+    parse(R"({"categories":"retro, impact"})", QStringLiteral("dreamy"), &main, &extra); // no "category"
+    QCOMPARE(main, QStringLiteral("retro"));
+    QCOMPARE(extra, (QStringList{"impact"}));
+    parse(R"({"category":"retro"})", QStringLiteral("dreamy"), &main, &extra); // the old form
+    QCOMPARE(main, QStringLiteral("retro"));
+    QVERIFY(extra.isEmpty());
+    parse(R"({})", QStringLiteral("dreamy"), &main, &extra);
+    QCOMPARE(main, QStringLiteral("dreamy"));
+    QVERIFY(extra.isEmpty());
+    QCOMPARE(GpuPackageParse::parseTags(QJsonDocument::fromJson(R"({"tags":["vhs","old tape","VHS"]})").object()),
+             (QStringList{"vhs", "old tape"}));
+    QCOMPARE(GpuPackageParse::parseTags(QJsonDocument::fromJson(R"({"tags":"slow, motion blur"})").object()),
+             (QStringList{"slow", "motion", "blur"}));
+    QVERIFY(GpuPackageParse::parseTags(QJsonDocument::fromJson(R"({})").object()).isEmpty());
+
+    // Both package loaders read them.
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const auto write = [&](const QString &name, const QString &file, const QByteArray &json) {
+        const QString pkg = dir.filePath(name);
+        QDir().mkpath(pkg);
+        QFile f(QDir(pkg).filePath(file));
+        if (!f.open(QIODevice::WriteOnly | QIODevice::Text))
+            qFatal("cannot write %s", qPrintable(f.fileName()));
+        f.write(json);
+        f.close();
+        QFile frag(QDir(pkg).filePath(QStringLiteral("x.frag")));
+        if (!frag.open(QIODevice::WriteOnly | QIODevice::Text))
+            qFatal("cannot write %s", qPrintable(frag.fileName()));
+        frag.write("#version 330 core\nin vec2 v_texCoord; out vec4 fragColor;\n"
+                   "uniform sampler2D u_currentTexture;\n"
+                   "void main(){ fragColor = texture(u_currentTexture, v_texCoord); }\n");
+        frag.close();
+        return pkg;
+    };
+    const QByteArray pipeline = R"("pipeline": {"intermediateBuffers": [], "passes": [
+        {"passIndex": 0, "fragmentShader": "x.frag",
+         "inputs": [{"type": "source_texture"}], "output": {"type": "canvas"}}]})";
+    QString error;
+    const EffectPresetEntry effect = EffectPackageLoader::loadPackage(
+        write(QStringLiteral("multi_fx"), QStringLiteral("effect.json"),
+              R"({"id":"test.multi_fx","backend":"gpu","category":"glitch","categories":["retro"],)"
+              R"("tags":["vhs","old tape"],"parameters":[],)" + pipeline + "}"),
+        &error);
+    QVERIFY2(effect.gpu.valid, qPrintable(error));
+    QCOMPARE(effect.meta.category, QStringLiteral("glitch"));
+    QCOMPARE(effect.meta.categories, (QStringList{"retro"}));
+    QCOMPARE(effect.meta.tags, (QStringList{"vhs", "old tape"}));
+    const EffectPresetEntry plain = EffectPackageLoader::loadPackage(
+        write(QStringLiteral("plain_fx"), QStringLiteral("effect.json"),
+              R"({"id":"test.plain_fx","backend":"gpu","category":"retro","parameters":[],)" + pipeline + "}"),
+        &error);
+    QVERIFY2(plain.gpu.valid, qPrintable(error));
+    QVERIFY(plain.meta.categories.isEmpty() && plain.meta.tags.isEmpty());
+
+    const TransitionPresetEntry transition = TransitionPackageLoader::loadPackage(
+        write(QStringLiteral("multi_tr"), QStringLiteral("transition.json"),
+              R"({"id":"test.multi_tr","displayName":"Multi","categories":["cinematic","basic"],"tags":"soft",
+                  "pipeline":{"passes":[{"passIndex":0,"fragmentShader":"x.frag",
+                  "inputs":[{"type":"source_texture","index":0},{"type":"source_texture","index":1}],
+                  "output":{"type":"canvas"}}]}})"),
+        &error);
+    QVERIFY2(transition.gpu.valid, qPrintable(error));
+    QCOMPARE(transition.meta.category, QStringLiteral("cinematic")); // first of "categories"
+    QCOMPARE(transition.meta.categories, (QStringList{"basic"}));
+    QCOMPARE(transition.meta.tags, (QStringList{"soft"}));
 }
 
 void EngineTest::effectPackageLoaderParsesDepthRequirement()

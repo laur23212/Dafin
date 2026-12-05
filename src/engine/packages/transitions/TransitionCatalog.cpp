@@ -40,16 +40,21 @@ void rebuildLocked(const QStringList &packageRoots)
     // Categories in first-seen (i.e. catalog order) order, so `order` in the JSON controls the UI.
     QSet<QString> seen;
     for (const TransitionPresetEntry &pkg : g_catalog) {
-        if (seen.contains(pkg.meta.category))
-            continue;
-        seen.insert(pkg.meta.category);
-        const auto it = kCategoryLabels.constFind(pkg.meta.category);
-        const QString label = it != kCategoryLabels.cend()
-            ? QCoreApplication::translate("TransitionCatalog", it.value())
-            : (pkg.meta.category.isEmpty()
-                   ? QCoreApplication::translate("TransitionCatalog", "Other")
-                   : pkg.meta.category.at(0).toUpper() + pkg.meta.category.mid(1));
-        g_categories.append({pkg.meta.category, label});
+        // The main category and any further ones a transition also lists under each get a chip.
+        QStringList wanted = pkg.meta.categories;
+        wanted.prepend(pkg.meta.category);
+        for (const QString &category : std::as_const(wanted)) {
+            if (seen.contains(category))
+                continue;
+            seen.insert(category);
+            const auto it = kCategoryLabels.constFind(category);
+            const QString label = it != kCategoryLabels.cend()
+                ? QCoreApplication::translate("TransitionCatalog", it.value())
+                : (category.isEmpty()
+                       ? QCoreApplication::translate("TransitionCatalog", "Other")
+                       : category.at(0).toUpper() + category.mid(1));
+            g_categories.append({category, label});
+        }
     }
 
     g_initialized = true;

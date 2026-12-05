@@ -49,7 +49,7 @@ Column {
             // each word of the query must match ("warm film" finds warm film looks).
             const rows = root.catalog.map((preset, i) => ({
                 "i": i, "label": preset.label || preset.displayName || "",
-                "searchTags": [preset.categoryLabel || "", (preset.id || "").replace(/[._-]+/g, " ")]
+                "searchTags": [preset.categoryLabel || "", (preset.id || "").replace(/[._-]+/g, " ")].concat(preset.tags || [])
             }))
             return EditorState.rankTitles(rows, search.text).map(r => root.catalog[r.i])
         }
@@ -61,7 +61,7 @@ Column {
         if (root.activeCategory === root.allId)
             return root.catalog
         return root.catalog.filter(function(preset) {
-            return preset.category === root.activeCategory
+            return AssetGroups.inCategory(preset, root.activeCategory)
         })
     }
 

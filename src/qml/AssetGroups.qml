@@ -31,6 +31,16 @@ QtObject {
     property string dragTab: ""
     property string dragItem: ""
 
+    // True when the item lists under category `id`: its main `category`, or one of the further ones in
+    // `categories` (an asset may belong to several, e.g. an effect that is both Glitch and Retro).
+    // Items without `categories` (older catalogs) are in their `category` only.
+    function inCategory(item, id) {
+        if (item.category === id)
+            return true
+        const all = item.categories
+        return !!all && all.indexOf(id) >= 0
+    }
+
     function isGroup(listId) {
         return typeof listId === "string" && listId.indexOf("grp-") === 0
     }

@@ -23,6 +23,7 @@ Search order: `DRIFT_TRANSITIONS_DIR`, `<applicationDir>/transitions`, `<AppData
 | Field | Meaning |
 |---|---|
 | `id` / `displayName` / `category` / `order` | Catalog metadata. **`id` is what gets serialized into project files** |
+| `categories` / `tags` | Optional. `category` is the main category; `categories` (a list, or one string with commas) names others the transition also lists under, so it shows in each of those chips, and any new name gets a chip of its own. If `category` is missing the first of `categories` is the main one. `tags` (a list of words or phrases, or one string) are extra search words. Packages with only `category` work as before |
 | `audioCurve` | `"crossfade"` (default, linear), `"dip"` (silent at the midpoint), `"hold"` (no ducking) |
 | `previewStrip` / `previewFrames` | Optional. Defaults to `preview_strip.png`; frame count is inferred from the aspect ratio if omitted |
 | `parameters[]` / `fixedParams` | Same as effects |

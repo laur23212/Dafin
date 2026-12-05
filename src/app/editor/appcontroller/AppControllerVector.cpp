@@ -1695,6 +1695,8 @@ QVariantList AppController::transitionKinds() const
             {QStringLiteral("label"), def.meta.displayName},
             {QStringLiteral("audioCurve"), def.audioCurve.isEmpty() ? QStringLiteral("crossfade") : def.audioCurve},
             {QStringLiteral("category"), def.meta.category},
+            {QStringLiteral("categories"), QStringList{def.meta.category} + def.meta.categories},
+            {QStringLiteral("tags"), def.meta.tags},
             {QStringLiteral("previewStripPath"), def.previewStripPath},
             {QStringLiteral("previewFrames"), def.previewFrames},
             {QStringLiteral("user"), isUserPackageDir(def.gpu.packageDir, QStringLiteral("transitions"))},

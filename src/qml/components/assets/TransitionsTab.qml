@@ -47,6 +47,7 @@ Item {
                 const label = (item.label || "").toLowerCase()
                 const kind = (item.kind || "").toLowerCase()
                 return label.indexOf(q) >= 0 || kind.indexOf(q) >= 0
+                       || (item.tags || []).some(tag => tag.toLowerCase().indexOf(q) >= 0)
             })
         }
         // Dafin: favorites and the user's groups, in the user's order.
@@ -57,7 +58,7 @@ Item {
         if (root.activeCategory === root.mineId)
             return root.catalog.filter(function(item) { return item.user === true })
         return root.catalog.filter(function(item) {
-            return item.category === root.activeCategory
+            return AssetGroups.inCategory(item, root.activeCategory)
         })
     }
 

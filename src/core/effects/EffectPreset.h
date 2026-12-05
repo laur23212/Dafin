@@ -206,7 +206,9 @@ struct EffectPresetMeta
 {
     QString id;           // e.g. "rgb_split", "stylize.bloom"
     QString displayName;  // e.g. "RGB Split"
-    QString category;     // stable slug, e.g. "glitch", "retro", "dreamy", "impact"
+    QString category;     // stable slug, e.g. "glitch", "retro", "dreamy", "impact" (the main one)
+    QStringList categories; // further category slugs the item also lists under (never `category`); often empty
+    QStringList tags;     // extra search words from the package's "tags"
     QList<EffectParamSpec> parameters;
     bool compositorOnly = false; // true when not expressible via libavfilter alone
 };

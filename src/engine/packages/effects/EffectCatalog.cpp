@@ -97,9 +97,14 @@ void rebuildCatalogLocked(const QStringList &packageRoots)
     };
 
     for (const EffectPresetEntry &pkg : g_mergedCatalog) {
-        if (!knownCats.contains(pkg.meta.category)) {
-            knownCats.insert(pkg.meta.category);
-            g_extraCategories.append({pkg.meta.category, translatedCategoryLabel(pkg.meta.category)});
+        // The main category and any further ones an effect also lists under each get a chip.
+        QStringList wanted = pkg.meta.categories;
+        wanted.prepend(pkg.meta.category);
+        for (const QString &category : std::as_const(wanted)) {
+            if (!knownCats.contains(category)) {
+                knownCats.insert(category);
+                g_extraCategories.append({category, translatedCategoryLabel(category)});
+            }
         }
     }
     g_catalogInitialized = true;

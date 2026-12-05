@@ -205,6 +205,13 @@ bool catalogItemMatches(const QVariantMap &item, const QString &q)
     for (auto it = item.begin(); it != item.end(); ++it) {
         if (it.value().typeId() == QMetaType::QString && it.value().toString().contains(q, Qt::CaseInsensitive))
             return true;
+        // Search words ("tags") are a list.
+        if (it.key() == QLatin1String("tags")) {
+            for (const QString &tag : it.value().toStringList()) {
+                if (tag.contains(q, Qt::CaseInsensitive))
+                    return true;
+            }
+        }
     }
     return false;
 }
@@ -235,7 +242,9 @@ QJsonObject catalogListing(const QVariantList &catalog, const QJsonObject &args,
         QList<QVariantMap> hits;
         for (const QVariant &v : catalog) {
             const QVariantMap item = v.toMap();
-            if (!cat.isEmpty() && item.value(QStringLiteral("category")).toString().compare(cat, Qt::CaseInsensitive) != 0)
+            // An item with further categories ("categories") also answers to each of them.
+            if (!cat.isEmpty() && item.value(QStringLiteral("category")).toString().compare(cat, Qt::CaseInsensitive) != 0
+                && !item.value(QStringLiteral("categories")).toStringList().contains(cat, Qt::CaseInsensitive))
                 continue;
             if (!q.isEmpty() && !catalogItemMatches(item, q))
                 continue;
