@@ -16,6 +16,9 @@ struct LookEntry
     QString label;
     QString category;
     QString description;
+    // Extra words the search matches but the card never shows ("tags" in look.json), such as
+    // the Instagram filter a Social look is modelled on.
+    QStringList tags;
     QString cubePath;
     QString packageDir;
     bool userInstalled = false;

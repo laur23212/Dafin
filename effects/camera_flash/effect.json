@@ -1,0 +1,71 @@
+{
+  "id": "camera_flash",
+  "displayName": "Camera Flash",
+  "category": "impact",
+  "description": "Camera flashes that blow the picture out to white and fade, at a steady rate.",
+  "thumbnail": "thumbnail.webp",
+  "order": 1500,
+  "parameters": [
+    {
+      "identifier": "rate",
+      "displayName": "Flashes per second",
+      "type": "float",
+      "minValue": 0.2,
+      "maxValue": 4,
+      "defaultValue": 1.0
+    },
+    {
+      "identifier": "intensity",
+      "displayName": "Strength",
+      "type": "float",
+      "minValue": 0,
+      "maxValue": 1.5,
+      "defaultValue": 1.0
+    },
+    {
+      "identifier": "decay",
+      "displayName": "Fade time",
+      "type": "float",
+      "minValue": 0.05,
+      "maxValue": 1,
+      "defaultValue": 0.25
+    },
+    {
+      "identifier": "tone",
+      "displayName": "Light",
+      "type": "choice",
+      "options": [
+        "White",
+        "Warm",
+        "Cool"
+      ],
+      "defaultValue": 0
+    },
+    {
+      "identifier": "offset",
+      "displayName": "Start offset",
+      "type": "float",
+      "minValue": 0,
+      "maxValue": 1,
+      "defaultValue": 0.0
+    }
+  ],
+  "backend": "gpu",
+  "pipeline": {
+    "intermediateBuffers": [],
+    "passes": [
+      {
+        "passIndex": 0,
+        "fragmentShader": "main.frag",
+        "inputs": [
+          {
+            "type": "source_texture"
+          }
+        ],
+        "output": {
+          "type": "canvas"
+        }
+      }
+    ]
+  }
+}

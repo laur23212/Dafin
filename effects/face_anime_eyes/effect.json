@@ -1,0 +1,89 @@
+{
+  "id": "face_anime_eyes",
+  "displayName": "Anime Eyes",
+  "category": "funny",
+  "description": "Big sparkling anime eyes, a small chin and mouth, and blushing cheeks.",
+  "thumbnail": "thumbnail.webp",
+  "order": 668,
+  "requires": "face",
+  "parameters": [
+    {
+      "identifier": "eyeSize",
+      "displayName": "Eye size",
+      "type": "float",
+      "minValue": 0,
+      "maxValue": 1.2,
+      "defaultValue": 0.75
+    },
+    {
+      "identifier": "sparkle",
+      "displayName": "Sparkle",
+      "type": "float",
+      "minValue": 0,
+      "maxValue": 1,
+      "defaultValue": 1.0
+    },
+    {
+      "identifier": "smallChin",
+      "displayName": "Small chin",
+      "type": "float",
+      "minValue": 0,
+      "maxValue": 1,
+      "defaultValue": 0.5
+    },
+    {
+      "identifier": "smallMouth",
+      "displayName": "Small mouth",
+      "type": "float",
+      "minValue": 0,
+      "maxValue": 1,
+      "defaultValue": 0.4
+    },
+    {
+      "identifier": "blush",
+      "displayName": "Blush",
+      "type": "float",
+      "minValue": 0,
+      "maxValue": 1,
+      "defaultValue": 0.6
+    },
+    {
+      "identifier": "blushColor",
+      "displayName": "Blush colour",
+      "type": "color",
+      "defaultValue": "#ff7b9c",
+      "swatches": [
+        "#ff7b9c",
+        "#ff9a8a",
+        "#f06292",
+        "#ffb3c7"
+      ]
+    },
+    {
+      "identifier": "faceIndex",
+      "displayName": "Face",
+      "type": "float",
+      "minValue": 0,
+      "maxValue": 3,
+      "defaultValue": 0
+    }
+  ],
+  "backend": "gpu",
+  "pipeline": {
+    "intermediateBuffers": [],
+    "passes": [
+      {
+        "passIndex": 0,
+        "fragmentShader": "main.frag",
+        "inputs": [
+          {
+            "type": "source_texture"
+          }
+        ],
+        "output": {
+          "type": "canvas"
+        }
+      }
+    ]
+  }
+}

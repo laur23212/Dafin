@@ -1,0 +1,118 @@
+{
+  "id": "retro_digicam",
+  "displayName": "Retro Digicam",
+  "category": "retro",
+  "description": "An early-2000s digital camera: on-camera flash, colour cast, sensor noise and an orange date stamp.",
+  "thumbnail": "thumbnail.webp",
+  "order": 1255,
+  "parameters": [
+    {
+      "identifier": "flash",
+      "displayName": "Flash",
+      "type": "float",
+      "minValue": 0,
+      "maxValue": 1,
+      "defaultValue": 0.6
+    },
+    {
+      "identifier": "colorCast",
+      "displayName": "Colour cast",
+      "type": "choice",
+      "options": [
+        "Cool",
+        "Warm",
+        "Green"
+      ],
+      "defaultValue": 0
+    },
+    {
+      "identifier": "noise",
+      "displayName": "Noise",
+      "type": "float",
+      "minValue": 0,
+      "maxValue": 1,
+      "defaultValue": 0.4
+    },
+    {
+      "identifier": "softness",
+      "displayName": "Softness",
+      "type": "float",
+      "minValue": 0,
+      "maxValue": 1,
+      "defaultValue": 0.35
+    },
+    {
+      "identifier": "dateStamp",
+      "displayName": "Date stamp",
+      "type": "bool",
+      "defaultValue": 1
+    },
+    {
+      "identifier": "year",
+      "displayName": "Year",
+      "type": "float",
+      "minValue": 0,
+      "maxValue": 99,
+      "defaultValue": 5,
+      "ui": {
+        "control": "slider",
+        "precision": 0
+      }
+    },
+    {
+      "identifier": "month",
+      "displayName": "Month",
+      "type": "float",
+      "minValue": 1,
+      "maxValue": 12,
+      "defaultValue": 8,
+      "ui": {
+        "control": "slider",
+        "precision": 0
+      }
+    },
+    {
+      "identifier": "day",
+      "displayName": "Day",
+      "type": "float",
+      "minValue": 1,
+      "maxValue": 31,
+      "defaultValue": 14,
+      "ui": {
+        "control": "slider",
+        "precision": 0
+      }
+    },
+    {
+      "identifier": "stampColor",
+      "displayName": "Stamp colour",
+      "type": "color",
+      "defaultValue": "#ff8a2a",
+      "swatches": [
+        "#ff8a2a",
+        "#ffb02e",
+        "#ff4d2e",
+        "#f5f5f5"
+      ],
+      "enables": "dateStamp"
+    }
+  ],
+  "backend": "gpu",
+  "pipeline": {
+    "intermediateBuffers": [],
+    "passes": [
+      {
+        "passIndex": 0,
+        "fragmentShader": "main.frag",
+        "inputs": [
+          {
+            "type": "source_texture"
+          }
+        ],
+        "output": {
+          "type": "canvas"
+        }
+      }
+    ]
+  }
+}

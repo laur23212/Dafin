@@ -6,6 +6,7 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QMutex>
@@ -84,6 +85,11 @@ void rebuildLocked(const QStringList &roots)
                 entry.category = object.value(QStringLiteral("category")).toString().trimmed();
                 entry.description = object.value(QStringLiteral("description")).toString();
                 entry.order = object.value(QStringLiteral("order")).toInt();
+                for (const QJsonValue &tag : object.value(QStringLiteral("tags")).toArray()) {
+                    const QString word = tag.toString().trimmed();
+                    if (!word.isEmpty())
+                        entry.tags.append(word);
+                }
             }
 
             g_looks.append(entry);

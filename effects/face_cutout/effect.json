@@ -1,0 +1,81 @@
+{
+  "id": "face_cutout",
+  "displayName": "Eyes & Mouth Cutout",
+  "category": "funny",
+  "description": "Turns the face into a smooth blank with only big eyes and a big mouth showing.",
+  "thumbnail": "thumbnail.webp",
+  "order": 664,
+  "requires": "face",
+  "parameters": [
+    {
+      "identifier": "featureSize",
+      "displayName": "Feature size",
+      "type": "float",
+      "minValue": 1,
+      "maxValue": 2.4,
+      "defaultValue": 1.6
+    },
+    {
+      "identifier": "coverage",
+      "displayName": "Face area",
+      "type": "float",
+      "minValue": 0.8,
+      "maxValue": 1.4,
+      "defaultValue": 1.0
+    },
+    {
+      "identifier": "feather",
+      "displayName": "Soft edges",
+      "type": "float",
+      "minValue": 0,
+      "maxValue": 1,
+      "defaultValue": 0.45
+    },
+    {
+      "identifier": "customColor",
+      "displayName": "Custom face colour",
+      "type": "bool",
+      "defaultValue": 0
+    },
+    {
+      "identifier": "fillColor",
+      "displayName": "Face colour",
+      "type": "color",
+      "defaultValue": "#d9a77e",
+      "swatches": [
+        "#d9a77e",
+        "#f2c9a0",
+        "#8d5a3b",
+        "#c8a2e8",
+        "#9fd86f"
+      ],
+      "enables": "customColor"
+    },
+    {
+      "identifier": "faceIndex",
+      "displayName": "Face",
+      "type": "float",
+      "minValue": 0,
+      "maxValue": 3,
+      "defaultValue": 0
+    }
+  ],
+  "backend": "gpu",
+  "pipeline": {
+    "intermediateBuffers": [],
+    "passes": [
+      {
+        "passIndex": 0,
+        "fragmentShader": "main.frag",
+        "inputs": [
+          {
+            "type": "source_texture"
+          }
+        ],
+        "output": {
+          "type": "canvas"
+        }
+      }
+    ]
+  }
+}

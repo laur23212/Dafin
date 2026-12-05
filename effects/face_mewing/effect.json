@@ -1,0 +1,69 @@
+{
+  "id": "face_mewing",
+  "displayName": "Mewing",
+  "category": "funny",
+  "description": "The mewing meme: a sharper V-shaped jaw, a stronger chin, defined cheekbones and a smoulder.",
+  "thumbnail": "thumbnail.webp",
+  "order": 670,
+  "requires": "face",
+  "parameters": [
+    {
+      "identifier": "jaw",
+      "displayName": "Sharp jaw",
+      "type": "float",
+      "minValue": 0,
+      "maxValue": 1.5,
+      "defaultValue": 0.8
+    },
+    {
+      "identifier": "chin",
+      "displayName": "Chin forward",
+      "type": "float",
+      "minValue": 0,
+      "maxValue": 1,
+      "defaultValue": 0.5
+    },
+    {
+      "identifier": "definition",
+      "displayName": "Definition",
+      "type": "float",
+      "minValue": 0,
+      "maxValue": 1,
+      "defaultValue": 0.45
+    },
+    {
+      "identifier": "smolder",
+      "displayName": "Smoulder",
+      "type": "float",
+      "minValue": 0,
+      "maxValue": 1,
+      "defaultValue": 0.35
+    },
+    {
+      "identifier": "faceIndex",
+      "displayName": "Face",
+      "type": "float",
+      "minValue": 0,
+      "maxValue": 3,
+      "defaultValue": 0
+    }
+  ],
+  "backend": "gpu",
+  "pipeline": {
+    "intermediateBuffers": [],
+    "passes": [
+      {
+        "passIndex": 0,
+        "fragmentShader": "main.frag",
+        "inputs": [
+          {
+            "type": "source_texture"
+          }
+        ],
+        "output": {
+          "type": "canvas"
+        }
+      }
+    ]
+  }
+}

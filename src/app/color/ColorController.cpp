@@ -348,6 +348,7 @@ void ColorController::rebuildLooks()
         list.append(QVariantMap{{QStringLiteral("id"), look.id},
                                 {QStringLiteral("label"), look.label},
                                 {QStringLiteral("category"), look.category},
+                                {QStringLiteral("tags"), look.tags},
                                 {QStringLiteral("userInstalled"), look.userInstalled}});
     }
     m_looks = list;

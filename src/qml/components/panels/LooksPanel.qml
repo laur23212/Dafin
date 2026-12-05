@@ -55,7 +55,10 @@ PanelFrame {
         const out = []
         if (q.length > 0) {
             for (let i = 1; i < list.length; ++i) {
-                if (list[i].label.toLowerCase().indexOf(q) >= 0)
+                // Dafin: hidden tags too, so "clarendon" finds the Social look modelled on it.
+                const tags = list[i].tags || []
+                if (list[i].label.toLowerCase().indexOf(q) >= 0
+                        || tags.some(tag => tag.toLowerCase().indexOf(q) >= 0))
                     out.push(list[i])
             }
             return out

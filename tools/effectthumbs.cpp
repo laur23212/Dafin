@@ -243,6 +243,39 @@ QMap<QString, QVariant> dramaticDefaults(const EffectPresetEntry &def)
     } else if (def.meta.id == QLatin1String("face_swirl")) {
         params.insert(QStringLiteral("twist"), 2.2);
         params.insert(QStringLiteral("coverage"), 1.3);
+    } else if (def.meta.id == QLatin1String("face_big_mouth")) {
+        // Dafin's funny face effects: the same settings tools/face-effects/check_effect.py uses
+        // for the committed thumbnails. Times there are > 0; here u_time is 0, hence the flash.
+        params.insert(QStringLiteral("size"), 2.4);
+        params.insert(QStringLiteral("reach"), 2.6);
+        params.insert(QStringLiteral("eyes"), 0.3);
+    } else if (def.meta.id == QLatin1String("face_cutout")) {
+        params.insert(QStringLiteral("featureSize"), 1.8);
+        params.insert(QStringLiteral("customColor"), false);
+    } else if (def.meta.id == QLatin1String("face_long_nose")) {
+        params.insert(QStringLiteral("stretch"), 2.0);
+        params.insert(QStringLiteral("angle"), 35.0);
+    } else if (def.meta.id == QLatin1String("face_mustache")) {
+        params.insert(QStringLiteral("style"), 0.0);
+        params.insert(QStringLiteral("size"), 1.0);
+        params.insert(QStringLiteral("raise"), 0.0);
+    } else if (def.meta.id == QLatin1String("face_mewing")) {
+        params.insert(QStringLiteral("jaw"), 1.2);
+        params.insert(QStringLiteral("smolder"), 0.5);
+    } else if (def.meta.id == QLatin1String("face_tiny_face")) {
+        params.insert(QStringLiteral("shrink"), 0.5);
+        params.insert(QStringLiteral("coverage"), 1.0);
+    } else if (def.meta.id == QLatin1String("face_jelly")) {
+        params.insert(QStringLiteral("mode"), 0.0);
+        params.insert(QStringLiteral("amount"), 0.9);
+    } else if (def.meta.id == QLatin1String("retro_digicam")) {
+        params.insert(QStringLiteral("colorCast"), 0.0);
+        params.insert(QStringLiteral("year"), 5.0);
+        params.insert(QStringLiteral("month"), 8.0);
+        params.insert(QStringLiteral("day"), 14.0);
+    } else if (def.meta.id == QLatin1String("camera_flash")) {
+        params.insert(QStringLiteral("intensity"), 0.45);
+        params.insert(QStringLiteral("tone"), 0.0);
     } else if (def.meta.id == QLatin1String("face_retouch")) {
         params.insert(QStringLiteral("smoothing"), 1.0);
         params.insert(QStringLiteral("whitening"), 0.7);

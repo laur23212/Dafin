@@ -1,0 +1,63 @@
+{
+  "id": "face_jelly",
+  "displayName": "Jelly Face",
+  "category": "funny",
+  "description": "Makes the face wobble like jelly or bounce with squash and stretch.",
+  "thumbnail": "thumbnail.webp",
+  "order": 674,
+  "requires": "face",
+  "parameters": [
+    {
+      "identifier": "mode",
+      "displayName": "Motion",
+      "type": "choice",
+      "options": [
+        "Jiggle",
+        "Squash & stretch"
+      ],
+      "defaultValue": 0
+    },
+    {
+      "identifier": "amount",
+      "displayName": "Amount",
+      "type": "float",
+      "minValue": 0,
+      "maxValue": 1,
+      "defaultValue": 0.6
+    },
+    {
+      "identifier": "speed",
+      "displayName": "Speed",
+      "type": "float",
+      "minValue": 0.2,
+      "maxValue": 3,
+      "defaultValue": 1.0
+    },
+    {
+      "identifier": "faceIndex",
+      "displayName": "Face",
+      "type": "float",
+      "minValue": 0,
+      "maxValue": 3,
+      "defaultValue": 0
+    }
+  ],
+  "backend": "gpu",
+  "pipeline": {
+    "intermediateBuffers": [],
+    "passes": [
+      {
+        "passIndex": 0,
+        "fragmentShader": "main.frag",
+        "inputs": [
+          {
+            "type": "source_texture"
+          }
+        ],
+        "output": {
+          "type": "canvas"
+        }
+      }
+    ]
+  }
+}

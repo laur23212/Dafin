@@ -482,6 +482,12 @@ set(DAFIN_WEATHER_EFFECTS
     weather_smart_snow weather_smog weather_snow weather_snow_bokeh weather_snow_cartoon
     weather_snow_pixel weather_thunderstorm weather_volumetric_fog)
 list(APPEND DRIFT_CORE_EFFECTS ${DAFIN_HANDOFF_EFFECTS})
+# Dafin: funny face, makeup and camera effects (tools/face-effects). The face ones do nothing
+# until the AI engine's face tracking is installed, but ship with every build like the handoff.
+set(DAFIN_FACE_FUN_EFFECTS
+    face_big_mouth face_crying face_cutout face_long_nose face_mustache face_anime_eyes face_makeup
+    face_mewing face_tiny_face face_jelly face_heart_eyes retro_digicam camera_flash)
+list(APPEND DRIFT_CORE_EFFECTS ${DAFIN_FACE_FUN_EFFECTS})
 list(APPEND DRIFT_CORE_EFFECTS ${DAFIN_WEATHER_EFFECTS})
 list(APPEND DRIFT_CORE_TRANSITIONS ${DAFIN_HANDOFF_TRANSITIONS})
 set(DRIFT_CORE_AUDIO_EFFECTS "")
@@ -499,6 +505,11 @@ set(DRIFT_CORE_LOOKS
     soft_slate_cinema steel_and_copper stormcloud_muted sunlit_neutral_lift
     verdigris_duotone
 )
+# Dafin: the Social looks, grades in the spirit of the most used Instagram filters
+# (tools/looks/make_social_looks.py writes them).
+list(APPEND DRIFT_CORE_LOOKS
+    social_crisp_pop social_warm_market social_golden_antique social_washed_daydream
+    social_fresh_outdoors social_natural_warmth social_clean_warm_contrast social_dramatic_mono)
 
 set(DRIFT_CORE_EFFECT_TEMPLATES clear_weathered_footage clean_gradient_capture
     controlled_highlights vertical_editorial_canvas clean_document_capture quick_neutral_video

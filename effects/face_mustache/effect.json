@@ -1,0 +1,88 @@
+{
+  "id": "face_mustache",
+  "displayName": "Moustache & Beard",
+  "category": "props",
+  "description": "A drawn moustache or beard that follows the face: handlebar, chevron, pencil, goatee or horseshoe.",
+  "thumbnail": "thumbnail.webp",
+  "order": 790,
+  "requires": "face",
+  "parameters": [
+    {
+      "identifier": "style",
+      "displayName": "Style",
+      "type": "choice",
+      "options": [
+        "Handlebar",
+        "Chevron",
+        "Pencil",
+        "Moustache & goatee",
+        "Horseshoe"
+      ],
+      "defaultValue": 1
+    },
+    {
+      "identifier": "hairColor",
+      "displayName": "Colour",
+      "type": "color",
+      "defaultValue": "#2b1c14",
+      "swatches": [
+        "#2b1c14",
+        "#0e0b0a",
+        "#6b4426",
+        "#a8743a",
+        "#d8d2c8",
+        "#c0392b"
+      ]
+    },
+    {
+      "identifier": "size",
+      "displayName": "Size",
+      "type": "float",
+      "minValue": 0.6,
+      "maxValue": 1.6,
+      "defaultValue": 1.0
+    },
+    {
+      "identifier": "raise",
+      "displayName": "Height",
+      "type": "float",
+      "minValue": -0.15,
+      "maxValue": 0.15,
+      "defaultValue": 0.0
+    },
+    {
+      "identifier": "opacity",
+      "displayName": "Opacity",
+      "type": "float",
+      "minValue": 0,
+      "maxValue": 1,
+      "defaultValue": 1.0
+    },
+    {
+      "identifier": "faceIndex",
+      "displayName": "Face",
+      "type": "float",
+      "minValue": 0,
+      "maxValue": 3,
+      "defaultValue": 0
+    }
+  ],
+  "backend": "gpu",
+  "pipeline": {
+    "intermediateBuffers": [],
+    "passes": [
+      {
+        "passIndex": 0,
+        "fragmentShader": "main.frag",
+        "inputs": [
+          {
+            "type": "source_texture"
+          }
+        ],
+        "output": {
+          "type": "canvas"
+        }
+      }
+    ]
+  }
+}

@@ -1,0 +1,81 @@
+{
+  "id": "face_crying",
+  "displayName": "Crying Face",
+  "category": "funny",
+  "description": "Big watery eyes, a wobbling frown and cartoon tears streaming down the cheeks.",
+  "thumbnail": "thumbnail.webp",
+  "order": 662,
+  "requires": "face",
+  "parameters": [
+    {
+      "identifier": "tears",
+      "displayName": "Tears",
+      "type": "float",
+      "minValue": 0,
+      "maxValue": 1,
+      "defaultValue": 1.0
+    },
+    {
+      "identifier": "tearColor",
+      "displayName": "Tear colour",
+      "type": "color",
+      "defaultValue": "#8fd8ff",
+      "swatches": [
+        "#8fd8ff",
+        "#b5ecff",
+        "#6fb6ff",
+        "#ffffff"
+      ]
+    },
+    {
+      "identifier": "eyeSize",
+      "displayName": "Big eyes",
+      "type": "float",
+      "minValue": 0,
+      "maxValue": 0.9,
+      "defaultValue": 0.45
+    },
+    {
+      "identifier": "frown",
+      "displayName": "Frown",
+      "type": "float",
+      "minValue": 0,
+      "maxValue": 1,
+      "defaultValue": 0.7
+    },
+    {
+      "identifier": "tremble",
+      "displayName": "Tremble",
+      "type": "float",
+      "minValue": 0,
+      "maxValue": 1,
+      "defaultValue": 0.6
+    },
+    {
+      "identifier": "faceIndex",
+      "displayName": "Face",
+      "type": "float",
+      "minValue": 0,
+      "maxValue": 3,
+      "defaultValue": 0
+    }
+  ],
+  "backend": "gpu",
+  "pipeline": {
+    "intermediateBuffers": [],
+    "passes": [
+      {
+        "passIndex": 0,
+        "fragmentShader": "main.frag",
+        "inputs": [
+          {
+            "type": "source_texture"
+          }
+        ],
+        "output": {
+          "type": "canvas"
+        }
+      }
+    ]
+  }
+}

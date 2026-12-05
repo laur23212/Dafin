@@ -310,6 +310,7 @@ private slots:
     void faceMesh3dDrawsWarpedOverlay();
     void faceMeshParamsSkipHeadProxy();
     void faceSwapEffectPackageLoads();
+    void funFaceEffectPackagesLoad();
     void faceSwapMeshTopologyLoads();
     void faceSwapVertexAlphaRamps();
     void faceSwapPassThroughWithoutSource();
@@ -4217,6 +4218,32 @@ bool writeTestFile(const QString &path, const QByteArray &data)
 }
 
 } // namespace
+
+// Dafin's funny face, makeup and camera effects (tools/face-effects): each is in the catalog as a
+// valid one-pass GPU package with a thumbnail, the face ones ask for face tracking and let the user
+// pick which face, and every colour that switches something on points at a bool.
+void EngineTest::funFaceEffectPackagesLoad()
+{
+    const QStringList faceIds{QStringLiteral("face_big_mouth"), QStringLiteral("face_crying"),
+                              QStringLiteral("face_cutout"), QStringLiteral("face_long_nose"),
+                              QStringLiteral("face_mustache"), QStringLiteral("face_anime_eyes"),
+                              QStringLiteral("face_makeup"), QStringLiteral("face_mewing"),
+                              QStringLiteral("face_tiny_face"), QStringLiteral("face_jelly"),
+                              QStringLiteral("face_heart_eyes")};
+    const QStringList cameraIds{QStringLiteral("retro_digicam"), QStringLiteral("camera_flash")};
+    for (const QString &id : faceIds + cameraIds) {
+        const EffectPresetEntry *def = effectDefForId(id);
+        QVERIFY2(def, qPrintable(id + " missing from catalog"));
+        QVERIFY2(def->isGpu && def->gpu.valid, qPrintable(id));
+        QCOMPARE(def->gpu.passes.size(), 1);
+        QVERIFY2(QFileInfo::exists(def->thumbnailPath), qPrintable(id + ": no thumbnail"));
+        QCOMPARE(def->needsFace, faceIds.contains(id));
+        bool hasFaceIndex = false;
+        for (const drift::EffectParamSpec &spec : def->meta.parameters)
+            hasFaceIndex = hasFaceIndex || spec.key == QLatin1String("faceIndex");
+        QCOMPARE(hasFaceIndex, faceIds.contains(id));
+    }
+}
 
 void EngineTest::facePropsEffectPackageLoads()
 {
@@ -19050,8 +19077,10 @@ void EngineTest::vignetteDefaultsMatchLegacy()
     }
 }
 
-// The 40 looks shipped in <repo>/looks (ChatGPT batch 11): each parses as a 33^3 cube, has a name and
-// one of the ten categories, and changes a mid-grey-and-colour sample. Nothing is clipped to black.
+// The 40 looks shipped in <repo>/looks (ChatGPT batch 11) and the 8 Social ones: each parses as a 33^3
+// cube, has a name and one of the eleven categories, and changes a mid-grey-and-colour sample.
+// Nothing is clipped to black. A Social look names the Instagram filter it follows in its hidden
+// tags, which is what lets the Looks search find it by that name.
 void EngineTest::bundledLooksLoadAndChangeTheColours()
 {
 #ifndef DRIFT_TEST_LOOKS_DIR
@@ -19059,14 +19088,19 @@ void EngineTest::bundledLooksLoadAndChangeTheColours()
 #else
     drift::reloadLookCatalog({QStringLiteral(DRIFT_TEST_LOOKS_DIR)});
     const QList<drift::LookEntry> looks = drift::lookCatalog();
-    QCOMPARE(looks.size(), 40);
+    QCOMPARE(looks.size(), 48);
     const QStringList categories{QStringLiteral("Cinematic"), QStringLiteral("Film"), QStringLiteral("Black & White"),
                                  QStringLiteral("Vintage"), QStringLiteral("Moody"), QStringLiteral("Bright & Clean"),
                                  QStringLiteral("Teal & Orange"), QStringLiteral("Creative"), QStringLiteral("Everyday"),
-                                 QStringLiteral("Log Recovery")};
+                                 QStringLiteral("Log Recovery"), QStringLiteral("Social")};
+    QStringList socialTags;
     for (const drift::LookEntry &look : looks) {
         QVERIFY2(categories.contains(look.category), qPrintable(look.id + ": " + look.category));
         QVERIFY2(!look.label.isEmpty(), qPrintable(look.id));
+        if (look.category == QLatin1String("Social")) {
+            QVERIFY2(look.tags.contains(QStringLiteral("instagram")), qPrintable(look.id));
+            socialTags += look.tags;
+        }
         drift::CubeLut lut;
         QString error;
         QVERIFY2(drift::loadCubeFile(look.cubePath, &lut, &error), qPrintable(look.id + ": " + error));
@@ -19079,6 +19113,8 @@ void EngineTest::bundledLooksLoadAndChangeTheColours()
         }
         QVERIFY2(change >= 12, qPrintable(look.id + " does not change the colour"));
     }
+    for (const char *filter : {"clarendon", "juno", "valencia", "gingham", "lark", "oslo", "melbourne", "tokyo"})
+        QVERIFY2(socialTags.contains(QLatin1String(filter)), filter);
     drift::reloadLookCatalog({});
 #endif
 }

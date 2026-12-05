@@ -1,0 +1,61 @@
+{
+  "id": "face_long_nose",
+  "displayName": "Long Nose",
+  "category": "funny",
+  "description": "Stretches the nose into a long, Pinocchio-style nose that points where the head turns.",
+  "thumbnail": "thumbnail.webp",
+  "order": 666,
+  "requires": "face",
+  "parameters": [
+    {
+      "identifier": "stretch",
+      "displayName": "Length",
+      "type": "float",
+      "minValue": 0,
+      "maxValue": 3,
+      "defaultValue": 1.6
+    },
+    {
+      "identifier": "thickness",
+      "displayName": "Thickness",
+      "type": "float",
+      "minValue": 0.5,
+      "maxValue": 1.8,
+      "defaultValue": 1.0
+    },
+    {
+      "identifier": "angle",
+      "displayName": "Angle",
+      "type": "float",
+      "minValue": -80,
+      "maxValue": 80,
+      "defaultValue": 0
+    },
+    {
+      "identifier": "faceIndex",
+      "displayName": "Face",
+      "type": "float",
+      "minValue": 0,
+      "maxValue": 3,
+      "defaultValue": 0
+    }
+  ],
+  "backend": "gpu",
+  "pipeline": {
+    "intermediateBuffers": [],
+    "passes": [
+      {
+        "passIndex": 0,
+        "fragmentShader": "main.frag",
+        "inputs": [
+          {
+            "type": "source_texture"
+          }
+        ],
+        "output": {
+          "type": "canvas"
+        }
+      }
+    ]
+  }
+}

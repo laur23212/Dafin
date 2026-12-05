@@ -1,0 +1,117 @@
+{
+  "id": "face_makeup",
+  "displayName": "Makeup",
+  "category": "beauty",
+  "description": "Lipstick, eyeshadow, winged eyeliner and blush, each with its own colour.",
+  "thumbnail": "thumbnail.webp",
+  "order": 710,
+  "requires": "face",
+  "parameters": [
+    {
+      "identifier": "lipstick",
+      "displayName": "Lipstick",
+      "type": "float",
+      "minValue": 0,
+      "maxValue": 1,
+      "defaultValue": 0.7
+    },
+    {
+      "identifier": "lipColor",
+      "displayName": "Lip colour",
+      "type": "color",
+      "defaultValue": "#b8233f",
+      "swatches": [
+        "#b8233f",
+        "#d6455d",
+        "#8e1a3a",
+        "#e07a6e",
+        "#c85a8a",
+        "#5a1a2a"
+      ]
+    },
+    {
+      "identifier": "eyeshadow",
+      "displayName": "Eyeshadow",
+      "type": "float",
+      "minValue": 0,
+      "maxValue": 1,
+      "defaultValue": 0.5
+    },
+    {
+      "identifier": "shadowColor",
+      "displayName": "Shadow colour",
+      "type": "color",
+      "defaultValue": "#8a5a7a",
+      "swatches": [
+        "#8a5a7a",
+        "#b07a52",
+        "#4a5a8a",
+        "#c9a24a",
+        "#6a4a3a",
+        "#d88aa0"
+      ]
+    },
+    {
+      "identifier": "eyeliner",
+      "displayName": "Eyeliner",
+      "type": "float",
+      "minValue": 0,
+      "maxValue": 1,
+      "defaultValue": 0.85
+    },
+    {
+      "identifier": "wing",
+      "displayName": "Wing",
+      "type": "float",
+      "minValue": 0,
+      "maxValue": 1,
+      "defaultValue": 0.6
+    },
+    {
+      "identifier": "blush",
+      "displayName": "Blush",
+      "type": "float",
+      "minValue": 0,
+      "maxValue": 1,
+      "defaultValue": 0.5
+    },
+    {
+      "identifier": "blushColor",
+      "displayName": "Blush colour",
+      "type": "color",
+      "defaultValue": "#e8707e",
+      "swatches": [
+        "#e8707e",
+        "#f29a86",
+        "#d45d79",
+        "#c97a5a"
+      ]
+    },
+    {
+      "identifier": "faceIndex",
+      "displayName": "Face",
+      "type": "float",
+      "minValue": 0,
+      "maxValue": 3,
+      "defaultValue": 0
+    }
+  ],
+  "backend": "gpu",
+  "pipeline": {
+    "intermediateBuffers": [],
+    "passes": [
+      {
+        "passIndex": 0,
+        "fragmentShader": "main.frag",
+        "inputs": [
+          {
+            "type": "source_texture"
+          }
+        ],
+        "output": {
+          "type": "canvas"
+        }
+      }
+    ]
+  }
+}
