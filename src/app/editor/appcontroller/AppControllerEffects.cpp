@@ -56,7 +56,10 @@ namespace {
 // Off in low-spec mode: on a weak computer they are too slow to preview or export.
 bool lowSpecBlocksEffect(const EffectPresetEntry &def)
 {
-    return drift::lowspec::active() && (def.needsFace || def.needsDepth || def.isFaceSwap || def.isModel3d);
+    // An optional-depth package (the smart weather effects) reads the picture itself and only
+    // uses depth when the clip already has it, so it runs no model of its own.
+    const bool needsDepth = def.needsDepth && !def.depthOptional;
+    return drift::lowspec::active() && (def.needsFace || needsDepth || def.isFaceSwap || def.isModel3d);
 }
 } // namespace
 
@@ -127,7 +130,10 @@ bool AppController::effectFitsTrack(int trackIndex, const QString &effectId, QSt
                       "is too slow on this computer.");
         return false;
     }
-    if (!def || !(def->needsFace || def->needsDepth || def->needsMask || def->isFaceSwap || def->isModel3d))
+    // Optional depth is not a reason to refuse an adjustment layer: there the package simply
+    // runs on the picture alone.
+    if (!def || !(def->needsFace || (def->needsDepth && !def->depthOptional) || def->needsMask
+                  || def->isFaceSwap || def->isModel3d))
         return true;
     const bool standalone = trackIndex < 0
                             || (trackIndex < m_project.tracks().size()
@@ -136,7 +142,7 @@ bool AppController::effectFitsTrack(int trackIndex, const QString &effectId, QSt
     if (!standalone)
         return true;
     if (why) {
-        *why = def->needsDepth
+        *why = (def->needsDepth && !def->depthOptional)
                    ? tr("Depth effects read one clip's depth, so they go on a clip, not on an adjustment layer.")
                : def->needsMask
                    ? tr("Mask effects read one clip's masks, so they go on a clip, not on an adjustment layer.")

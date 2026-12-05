@@ -1,0 +1,24 @@
+{
+  "id": "weather.stack.city_smog",
+  "displayName": "City Smog",
+  "category": "weather",
+  "order": 6904,
+  "sync": "clip",
+  "layers": [
+    {
+      "effectId": "weather.volumetric_fog",
+      "params": {
+        "kind": 2,
+        "density": 0.6,
+        "lowLying": 0.3
+      }
+    },
+    {
+      "effectId": "weather.smog",
+      "params": {
+        "amount": 0.4,
+        "particles": 0.3
+      }
+    }
+  ]
+}

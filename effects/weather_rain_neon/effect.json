@@ -1,0 +1,88 @@
+{
+  "id": "weather.rain_neon",
+  "displayName": "Neon Rain",
+  "category": "weather",
+  "description": "Glowing cyberpunk rain in two neon colours, with coloured reflections on the wet ground.",
+  "order": 1103,
+  "backend": "gpu",
+  "parameters": [
+    {
+      "identifier": "amount",
+      "displayName": "Amount",
+      "type": "float",
+      "minValue": 0,
+      "maxValue": 1,
+      "defaultValue": 0.6
+    },
+    {
+      "identifier": "colorA",
+      "displayName": "Colour 1",
+      "type": "color",
+      "defaultValue": "#ff2bd6"
+    },
+    {
+      "identifier": "colorB",
+      "displayName": "Colour 2",
+      "type": "color",
+      "defaultValue": "#22e5ff"
+    },
+    {
+      "identifier": "glow",
+      "displayName": "Glow",
+      "type": "float",
+      "minValue": 0,
+      "maxValue": 1,
+      "defaultValue": 0.6
+    },
+    {
+      "identifier": "speed",
+      "displayName": "Speed",
+      "type": "float",
+      "minValue": 0.2,
+      "maxValue": 2.5,
+      "defaultValue": 1.0
+    },
+    {
+      "identifier": "wind",
+      "displayName": "Wind",
+      "type": "float",
+      "minValue": -1,
+      "maxValue": 1,
+      "defaultValue": 0.1
+    },
+    {
+      "identifier": "night",
+      "displayName": "Night grade",
+      "type": "float",
+      "minValue": 0,
+      "maxValue": 1,
+      "defaultValue": 0.6
+    },
+    {
+      "identifier": "reflections",
+      "displayName": "Wet reflections",
+      "type": "float",
+      "minValue": 0,
+      "maxValue": 1,
+      "defaultValue": 0.5
+    }
+  ],
+  "pipeline": {
+    "intermediateBuffers": [],
+    "passes": [
+      {
+        "passIndex": 0,
+        "fragmentShader": "main.frag",
+        "inputs": [
+          {
+            "type": "source_texture"
+          }
+        ],
+        "output": {
+          "type": "canvas"
+        }
+      }
+    ]
+  },
+  "thumbnail": "thumbnail.webp"
+}

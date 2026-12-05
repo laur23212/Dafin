@@ -1,0 +1,86 @@
+{
+  "id": "weather.snow_pixel",
+  "displayName": "Pixel Snow",
+  "category": "weather",
+  "description": "Blocky retro snow in three flake sizes that steps down the screen pixel by pixel.",
+  "order": 1121,
+  "backend": "gpu",
+  "parameters": [
+    {
+      "identifier": "amount",
+      "displayName": "Amount",
+      "type": "float",
+      "minValue": 0,
+      "maxValue": 1,
+      "defaultValue": 0.5
+    },
+    {
+      "identifier": "block",
+      "displayName": "Pixel size",
+      "type": "float",
+      "minValue": 0.003,
+      "maxValue": 0.03,
+      "defaultValue": 0.008
+    },
+    {
+      "identifier": "speed",
+      "displayName": "Speed",
+      "type": "float",
+      "minValue": 0.1,
+      "maxValue": 2.5,
+      "defaultValue": 1.0
+    },
+    {
+      "identifier": "wind",
+      "displayName": "Wind",
+      "type": "float",
+      "minValue": -1,
+      "maxValue": 1,
+      "defaultValue": 0.2
+    },
+    {
+      "identifier": "flakeColor",
+      "displayName": "Flake colour",
+      "type": "color",
+      "defaultValue": "#ffffff"
+    },
+    {
+      "identifier": "shadeColor",
+      "displayName": "Shade colour",
+      "type": "color",
+      "defaultValue": "#a9c7ff"
+    },
+    {
+      "identifier": "pixelate",
+      "displayName": "Pixelate picture",
+      "type": "bool",
+      "defaultValue": 0
+    },
+    {
+      "identifier": "poster",
+      "displayName": "Retro colours",
+      "type": "float",
+      "minValue": 0,
+      "maxValue": 1,
+      "defaultValue": 0.0
+    }
+  ],
+  "pipeline": {
+    "intermediateBuffers": [],
+    "passes": [
+      {
+        "passIndex": 0,
+        "fragmentShader": "main.frag",
+        "inputs": [
+          {
+            "type": "source_texture"
+          }
+        ],
+        "output": {
+          "type": "canvas"
+        }
+      }
+    ]
+  },
+  "thumbnail": "thumbnail.webp"
+}

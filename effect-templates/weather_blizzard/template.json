@@ -1,0 +1,29 @@
+{
+  "id": "weather.stack.blizzard",
+  "displayName": "Blizzard",
+  "category": "weather",
+  "order": 6902,
+  "sync": "clip",
+  "layers": [
+    {
+      "effectId": "weather.smart_snow",
+      "params": {
+        "amount": 0.95,
+        "wind": 0.8,
+        "coverage": 0.75,
+        "haze": 0.6,
+        "cold": 0.6
+      }
+    },
+    {
+      "effectId": "weather.snow",
+      "params": {
+        "amount": 0.6,
+        "blizzard": 0.8,
+        "wind": 0.9,
+        "cold": 0.0,
+        "haze": 0.0
+      }
+    }
+  ]
+}

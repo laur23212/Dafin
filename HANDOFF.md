@@ -1,3 +1,47 @@
+# HANDOFF: Weather effects, branch `claude/weather-effects`
+
+Base: `origin/dafin-edition` (9763fb9). One commit. Not pushed: the push chat merges it (CLAUDE.md rules 2–3).
+
+## Done
+- 19 GPU packages `effects/weather_*`, category `weather` ("Weather"), several styles per kind. `docs/weather-effects.md` lists them.
+  - Rain: smart, realistic, pixel, cartoon, neon, on lens.
+  - Thunderstorm.
+  - Snow: smart, realistic, pixel, cartoon, bokeh.
+  - Fog: volumetric, fog, pixel, smog.
+  - Hail, heat haze, frost.
+- Smart Rain / Smart Snow / Volumetric Fog share a GPU scene analysis (`cols.frag`, `analysis.frag`, `lights.frag`; Volumetric Fog adds `march.frag`).
+  - Analysis: sky, nearness, lights, surfaces facing up.
+  - **Show what it sees** displays it.
+- Engine: `"optional": "depth"` → `EffectPresetEntry::depthOptional`, feature `optional:depth`.
+  - The package binds depth when the clip has it, otherwise runs on the picture alone.
+  - Not blocked on adjustment layers or in low-spec mode; hover-previewable.
+  - The Depth section text changes; the section hides where depth cannot be made.
+- 6 templates `effect-templates/weather_*` (category `weather`), thumbnails for all 25.
+- `CMakeLists.txt`: `DAFIN_WEATHER_EFFECTS` appended to the core effects; templates added to `DRIFT_CORE_EFFECT_TEMPLATES`.
+- Tests (`tst_engine`): `effectPackageLoaderParsesOptionalDepth`, `weatherEffectsLoadAndRender`, `smartWeatherUsesDepthWhenThereAndRunsWithout`.
+
+## Checked outside CI
+- All 25 shaders compile and link as GLSL ES 3.00 in headless Chromium (WebGL2 / ANGLE SwiftShader).
+  - The harness follows the engine: `#version 300 es` plus the depth prelude taken from `GlRuntime.cpp`, buffers at their scale, inputs on `u_currentTexture` / `u_textureN`, `u_resolution` = input 0.
+  - This is the Android path. Desktop 330 core is less strict.
+- Rendered on synthetic street (day, night), landscape and portrait scenes, with and without a depth map. Checked visually.
+- The three new tests were reproduced in the harness on the same frame:
+  - Every effect changes the frame by ≥ 1.9 mean.
+  - Depth changes the smart output by ≥ 12.
+  - With Use estimated depth off: 0.0.
+
+## NOT run (IMPLEMENTED_UNTESTED)
+- No Qt here: the C++ and QML changes were not compiled.
+  - C++: loader, controller, catalog, tests.
+  - QML: `EffectsDepthSection.qml` (`allDepthOptional`).
+  - First compile = CI.
+- Desktop GL 3.3 compile, a real export, a real depth sidecar.
+- Timing on a real GPU. Heaviest: the final pass of Smart Rain and the 18-step march at half size.
+- `i18n/*.ts`: not regenerated (CI's Tests job runs `update_translations` itself).
+
+## Things to know
+- Without depth the analysis is a heuristic. Weak spots: close-ups with no sky; flat walls below the horizon can read as ground.
+- Lightning is off by default in Smart Rain (Lightning group); on in Heavy Rain & Thunderstorm.
 # HANDOFF: Scene Titles Stages 77–88, branch `claude/titles-77-88`
 
 Base: `origin/dafin-edition` (9763fb9f). Not pushed (the user pushes). Details in `docs/scene-titles.md`

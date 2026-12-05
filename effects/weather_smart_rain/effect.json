@@ -1,0 +1,251 @@
+{
+  "id": "weather.smart_rain",
+  "displayName": "Smart Rain",
+  "category": "weather",
+  "description": "Rain that reads the picture: near things hide the distant rain, drops splash on the ground and ledges, wet streets reflect the lamps, and lightning stays in the sky. Uses the clip’s depth when it has been estimated.",
+  "order": 1000,
+  "backend": "gpu",
+  "optional": "depth",
+  "nextFeatures": [
+    "optional:depth"
+  ],
+  "parameters": [
+    {
+      "identifier": "amount",
+      "displayName": "Amount",
+      "type": "float",
+      "minValue": 0,
+      "maxValue": 1,
+      "defaultValue": 0.7,
+      "group": "Rain"
+    },
+    {
+      "identifier": "dropLength",
+      "displayName": "Drop length",
+      "type": "float",
+      "minValue": 0.3,
+      "maxValue": 2.5,
+      "defaultValue": 1.0,
+      "group": "Rain"
+    },
+    {
+      "identifier": "speed",
+      "displayName": "Speed",
+      "type": "float",
+      "minValue": 0.2,
+      "maxValue": 2.5,
+      "defaultValue": 1.0,
+      "group": "Rain"
+    },
+    {
+      "identifier": "wind",
+      "displayName": "Wind",
+      "type": "float",
+      "minValue": -1,
+      "maxValue": 1,
+      "defaultValue": 0.15,
+      "group": "Rain"
+    },
+    {
+      "identifier": "opacity",
+      "displayName": "Visibility",
+      "type": "float",
+      "minValue": 0,
+      "maxValue": 1,
+      "defaultValue": 0.65,
+      "group": "Rain"
+    },
+    {
+      "identifier": "backlight",
+      "displayName": "Lit by lamps",
+      "type": "float",
+      "minValue": 0,
+      "maxValue": 1,
+      "defaultValue": 0.7,
+      "group": "Rain"
+    },
+    {
+      "identifier": "splashes",
+      "displayName": "Splashes",
+      "type": "float",
+      "minValue": 0,
+      "maxValue": 1,
+      "defaultValue": 0.6,
+      "group": "Ground"
+    },
+    {
+      "identifier": "wetness",
+      "displayName": "Wet surfaces",
+      "type": "float",
+      "minValue": 0,
+      "maxValue": 1,
+      "defaultValue": 0.6,
+      "group": "Ground"
+    },
+    {
+      "identifier": "reflections",
+      "displayName": "Light reflections",
+      "type": "float",
+      "minValue": 0,
+      "maxValue": 1,
+      "defaultValue": 0.6,
+      "group": "Ground"
+    },
+    {
+      "identifier": "mood",
+      "displayName": "Overcast mood",
+      "type": "float",
+      "minValue": 0,
+      "maxValue": 1,
+      "defaultValue": 0.4,
+      "group": "Atmosphere"
+    },
+    {
+      "identifier": "mist",
+      "displayName": "Distance mist",
+      "type": "float",
+      "minValue": 0,
+      "maxValue": 1,
+      "defaultValue": 0.35,
+      "group": "Atmosphere"
+    },
+    {
+      "identifier": "lightning",
+      "displayName": "Lightning",
+      "type": "float",
+      "minValue": 0,
+      "maxValue": 1,
+      "defaultValue": 0.0,
+      "group": "Lightning"
+    },
+    {
+      "identifier": "flash",
+      "displayName": "Flash brightness",
+      "type": "float",
+      "minValue": 0,
+      "maxValue": 1,
+      "defaultValue": 0.75,
+      "group": "Lightning"
+    },
+    {
+      "identifier": "bolt",
+      "displayName": "Show bolt",
+      "type": "bool",
+      "defaultValue": 1,
+      "group": "Lightning"
+    },
+    {
+      "identifier": "boltColor",
+      "displayName": "Bolt colour",
+      "type": "color",
+      "defaultValue": "#dfe6ff",
+      "group": "Lightning"
+    },
+    {
+      "identifier": "seed",
+      "displayName": "Variation",
+      "type": "int",
+      "minValue": 0,
+      "maxValue": 99,
+      "defaultValue": 7,
+      "group": "Lightning"
+    },
+    {
+      "identifier": "useDepth",
+      "displayName": "Use estimated depth",
+      "type": "bool",
+      "defaultValue": 1,
+      "group": "Scene"
+    },
+    {
+      "identifier": "showAnalysis",
+      "displayName": "Show what it sees",
+      "type": "bool",
+      "defaultValue": 0,
+      "group": "Scene"
+    }
+  ],
+  "pipeline": {
+    "intermediateBuffers": [
+      {
+        "id": "cols",
+        "scale": 0.1
+      },
+      {
+        "id": "scene",
+        "scale": 0.25
+      },
+      {
+        "id": "lights",
+        "scale": 0.125
+      }
+    ],
+    "passes": [
+      {
+        "passIndex": 0,
+        "fragmentShader": "cols.frag",
+        "inputs": [
+          {
+            "type": "source_texture"
+          }
+        ],
+        "output": {
+          "type": "buffer",
+          "id": "cols"
+        }
+      },
+      {
+        "passIndex": 1,
+        "fragmentShader": "analysis.frag",
+        "inputs": [
+          {
+            "type": "source_texture"
+          },
+          {
+            "type": "buffer",
+            "id": "cols"
+          }
+        ],
+        "output": {
+          "type": "buffer",
+          "id": "scene"
+        }
+      },
+      {
+        "passIndex": 2,
+        "fragmentShader": "lights.frag",
+        "inputs": [
+          {
+            "type": "buffer",
+            "id": "scene"
+          }
+        ],
+        "output": {
+          "type": "buffer",
+          "id": "lights"
+        }
+      },
+      {
+        "passIndex": 3,
+        "fragmentShader": "main.frag",
+        "inputs": [
+          {
+            "type": "source_texture"
+          },
+          {
+            "type": "buffer",
+            "id": "scene"
+          },
+          {
+            "type": "buffer",
+            "id": "lights"
+          }
+        ],
+        "output": {
+          "type": "canvas"
+        }
+      }
+    ]
+  },
+  "thumbnail": "thumbnail.webp"
+}

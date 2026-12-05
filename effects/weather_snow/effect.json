@@ -1,0 +1,107 @@
+{
+  "id": "weather.snow",
+  "displayName": "Snow",
+  "category": "weather",
+  "description": "Soft snowflakes drifting at different distances, from gentle flurries to a blizzard.",
+  "order": 1120,
+  "backend": "gpu",
+  "parameters": [
+    {
+      "identifier": "amount",
+      "displayName": "Amount",
+      "type": "float",
+      "minValue": 0,
+      "maxValue": 1,
+      "defaultValue": 0.6,
+      "group": "Snow"
+    },
+    {
+      "identifier": "flakeSize",
+      "displayName": "Flake size",
+      "type": "float",
+      "minValue": 0.3,
+      "maxValue": 2.5,
+      "defaultValue": 1.0,
+      "group": "Snow"
+    },
+    {
+      "identifier": "speed",
+      "displayName": "Fall speed",
+      "type": "float",
+      "minValue": 0.1,
+      "maxValue": 2.5,
+      "defaultValue": 1.0,
+      "group": "Snow"
+    },
+    {
+      "identifier": "wind",
+      "displayName": "Wind",
+      "type": "float",
+      "minValue": -1,
+      "maxValue": 1,
+      "defaultValue": 0.1,
+      "group": "Snow"
+    },
+    {
+      "identifier": "sway",
+      "displayName": "Sway",
+      "type": "float",
+      "minValue": 0,
+      "maxValue": 1,
+      "defaultValue": 0.5,
+      "group": "Snow"
+    },
+    {
+      "identifier": "blizzard",
+      "displayName": "Blizzard",
+      "type": "float",
+      "minValue": 0,
+      "maxValue": 1,
+      "defaultValue": 0.0,
+      "group": "Snow"
+    },
+    {
+      "identifier": "flakeColor",
+      "displayName": "Flake colour",
+      "type": "color",
+      "defaultValue": "#f6f9ff",
+      "group": "Snow"
+    },
+    {
+      "identifier": "cold",
+      "displayName": "Cold look",
+      "type": "float",
+      "minValue": 0,
+      "maxValue": 1,
+      "defaultValue": 0.35,
+      "group": "Atmosphere"
+    },
+    {
+      "identifier": "haze",
+      "displayName": "Snow haze",
+      "type": "float",
+      "minValue": 0,
+      "maxValue": 1,
+      "defaultValue": 0.2,
+      "group": "Atmosphere"
+    }
+  ],
+  "pipeline": {
+    "intermediateBuffers": [],
+    "passes": [
+      {
+        "passIndex": 0,
+        "fragmentShader": "main.frag",
+        "inputs": [
+          {
+            "type": "source_texture"
+          }
+        ],
+        "output": {
+          "type": "canvas"
+        }
+      }
+    ]
+  },
+  "thumbnail": "thumbnail.webp"
+}

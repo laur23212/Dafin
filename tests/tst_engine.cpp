@@ -235,6 +235,9 @@ private slots:
     void paramSamplerUnitSkipsDepthAndMaskUnits();
     void depthPipelineBindsMapInFrameOrientation();
     void depthEffectsRenderWithDepthAndPassThroughWithout();
+    void effectPackageLoaderParsesOptionalDepth();
+    void weatherEffectsLoadAndRender();
+    void smartWeatherUsesDepthWhenThereAndRunsWithout();
     void depthOfFieldKeepsFocusSharpAndBlursTheRest();
     void depthOcclusionHidesLayerBehindNearerPixels();
     void clipPose3dRendersInPerspective();
@@ -1322,6 +1325,143 @@ void EngineTest::depthEffectsRenderWithDepthAndPassThroughWithout()
     const QImage foggy = EffectProcessor::applyEffects(frame, {fog}, 0, {}, depth);
     QVERIFY(meanAbsDiff(foggy, frame, QRect(100, 10, 50, 70))
             > meanAbsDiff(foggy, frame, QRect(10, 10, 50, 70)) + 10.0);
+}
+
+// Dafin: "optional": "depth" binds the depth map like "requires" does, but marks the package as
+// working without it, so it is not gated to clips with depth (adjustment layers, low-spec, hover).
+void EngineTest::effectPackageLoaderParsesOptionalDepth()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const auto writePackage = [&](const QString &name, const QByteArray &keys) {
+        const QString pkg = dir.filePath(name);
+        QDir().mkpath(pkg);
+        QFile json(QDir(pkg).filePath(QStringLiteral("effect.json")));
+        if (!json.open(QIODevice::WriteOnly | QIODevice::Text))
+            qFatal("cannot write %s", qPrintable(json.fileName()));
+        json.write(R"({"id": "test.)" + name.toUtf8() + R"(", "backend": "gpu", )" + keys + R"(,
+          "parameters": [],
+          "pipeline": {"intermediateBuffers": [], "passes": [
+            {"passIndex": 0, "fragmentShader": "x.frag",
+             "inputs": [{"type": "source_texture"}], "output": {"type": "canvas"}}]}})");
+        json.close();
+        QFile frag(QDir(pkg).filePath(QStringLiteral("x.frag")));
+        if (!frag.open(QIODevice::WriteOnly | QIODevice::Text))
+            qFatal("cannot write %s", qPrintable(frag.fileName()));
+        frag.write("#version 330 core\nin vec2 v_texCoord; out vec4 fragColor;\n"
+                   "uniform sampler2D u_currentTexture;\n"
+                   "void main(){ fragColor = texture(u_currentTexture, v_texCoord); }\n");
+        frag.close();
+        return pkg;
+    };
+
+    QString error;
+    const EffectPresetEntry optional = EffectPackageLoader::loadPackage(
+        writePackage(QStringLiteral("optional"), R"("optional": "depth", "nextFeatures": ["optional:depth"])"),
+        &error);
+    QVERIFY2(optional.gpu.valid, qPrintable(error));
+    QVERIFY(optional.needsDepth);
+    QVERIFY(optional.gpu.needsDepth); // the prelude and the depth map are still bound
+    QVERIFY(optional.depthOptional);
+
+    // Listed as both, "requires" wins.
+    const EffectPresetEntry both = EffectPackageLoader::loadPackage(
+        writePackage(QStringLiteral("both"), R"("requires": "depth", "optional": ["depth"])"), &error);
+    QVERIFY2(both.gpu.valid, qPrintable(error));
+    QVERIFY(both.needsDepth);
+    QVERIFY(!both.depthOptional);
+
+    const EffectPresetEntry plain = EffectPackageLoader::loadPackage(
+        writePackage(QStringLiteral("plain"), R"("requires": "depth")"), &error);
+    QVERIFY(!plain.depthOptional);
+
+    error.clear();
+    const EffectPresetEntry face = EffectPackageLoader::loadPackage(
+        writePackage(QStringLiteral("face"), R"("optional": "face")"), &error);
+    QVERIFY(error.contains(QStringLiteral("unsupported optional")));
+    Q_UNUSED(face);
+}
+
+namespace {
+// A small outdoor scene: open sky above, grey ground below, one bright lamp.
+QImage weatherTestFrame()
+{
+    QImage frame(320, 180, QImage::Format_RGBA8888);
+    for (int y = 0; y < frame.height(); ++y) {
+        for (int x = 0; x < frame.width(); ++x) {
+            if (y < 90) {
+                const int t = y * 255 / 90;
+                frame.setPixelColor(x, y, QColor(60 + t / 3, 100 + t / 3, 200 - t / 6));
+            } else {
+                frame.setPixelColor(x, y, QColor(70, 70, 74));
+            }
+        }
+    }
+    for (int y = 70; y < 76; ++y)
+        for (int x = 157; x < 163; ++x)
+            frame.setPixelColor(x, y, Qt::white);
+    return frame;
+}
+} // namespace
+
+// Every Weather package loads, sits in the Weather category and visibly changes a frame: a shader
+// that fails to compile would pass the frame through untouched.
+void EngineTest::weatherEffectsLoadAndRender()
+{
+    QStringList weather;
+    for (const QString &id : effectPresetIds()) {
+        if (id.startsWith(QStringLiteral("weather.")))
+            weather.append(id);
+    }
+    QVERIFY2(weather.size() >= 19, qPrintable(QStringLiteral("only %1 weather effects").arg(weather.size())));
+    QCOMPARE(effectCategoryLabel(QStringLiteral("weather")), QStringLiteral("Weather"));
+    for (const QString &id : std::as_const(weather)) {
+        const EffectPresetEntry *def = effectDefForId(id);
+        QVERIFY2(def && def->isGpu && def->gpu.valid, qPrintable(id));
+        QCOMPARE(def->meta.category, QStringLiteral("weather"));
+        // None of them may be gated on data the clip might not have.
+        QVERIFY2(!def->needsDepth || def->depthOptional, qPrintable(id));
+        QVERIFY2(!def->needsFace && !def->needsMask, qPrintable(id));
+    }
+
+    if (!GpuEffectExecutor::instance().isAvailable())
+        QSKIP("OpenGL offscreen context unavailable");
+    const QImage frame = weatherTestFrame();
+    for (const QString &id : std::as_const(weather)) {
+        drift::Effect effect;
+        effect.catalogId = id;
+        const QImage out = EffectProcessor::applyEffects(frame, {effect}, 1'000'000, {}, nullptr, 30);
+        QVERIFY2(!out.isNull(), qPrintable(id));
+        const double diff = meanAbsDiff(out, frame, frame.rect());
+        QVERIFY2(diff > 0.5, qPrintable(QStringLiteral("%1 left the frame unchanged (%2) — did it compile?")
+                                            .arg(id).arg(diff)));
+    }
+}
+
+// The smart effects read the picture on their own, and switch to the clip's depth when it has
+// one: with the near half marked near, less distant rain falls over it.
+void EngineTest::smartWeatherUsesDepthWhenThereAndRunsWithout()
+{
+    if (!GpuEffectExecutor::instance().isAvailable())
+        QSKIP("OpenGL offscreen context unavailable");
+    const QImage frame = weatherTestFrame();
+    const auto depth = splitDepth(0xD3F7'0000'0301ull);
+    for (const char *id : {"weather.smart_rain", "weather.smart_snow", "weather.volumetric_fog"}) {
+        drift::Effect effect;
+        effect.catalogId = QString::fromLatin1(id);
+        const QImage bare = EffectProcessor::applyEffects(frame, {effect}, 1'000'000, {}, nullptr, 30);
+        const QImage deep = EffectProcessor::applyEffects(frame, {effect}, 1'000'000, {}, depth, 30);
+        QVERIFY2(meanAbsDiff(bare, frame, frame.rect()) > 0.5,
+                 qPrintable(QStringLiteral("%1 did nothing without depth").arg(QLatin1String(id))));
+        QVERIFY2(meanAbsDiff(deep, bare, frame.rect()) > 0.5,
+                 qPrintable(QStringLiteral("%1 ignored the depth map").arg(QLatin1String(id))));
+
+        // "Use estimated depth" off: the depth map is there but the picture alone decides.
+        effect.parameters.insert(QStringLiteral("useDepth"), false);
+        const QImage ignored = EffectProcessor::applyEffects(frame, {effect}, 1'000'000, {}, depth, 30);
+        QVERIFY2(meanAbsDiff(ignored, bare, frame.rect()) < 0.5,
+                 qPrintable(QStringLiteral("%1 used depth with it switched off").arg(QLatin1String(id))));
+    }
 }
 
 void EngineTest::depthOfFieldKeepsFocusSharpAndBlursTheRest()

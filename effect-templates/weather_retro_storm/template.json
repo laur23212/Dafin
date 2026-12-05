@@ -1,0 +1,24 @@
+{
+  "id": "weather.stack.retro_storm",
+  "displayName": "Retro Storm",
+  "category": "weather",
+  "order": 6905,
+  "sync": "clip",
+  "layers": [
+    {
+      "effectId": "weather.rain_pixel",
+      "params": {
+        "amount": 0.6,
+        "pixelate": 1,
+        "poster": 0.6
+      }
+    },
+    {
+      "effectId": "weather.fog_pixel",
+      "params": {
+        "density": 0.35,
+        "levels": 3
+      }
+    }
+  ]
+}

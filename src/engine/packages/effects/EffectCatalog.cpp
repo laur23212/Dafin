@@ -64,6 +64,8 @@ QString translatedCategoryLabel(const QString &slug)
         return QCoreApplication::translate("EffectCatalog", "Artistic");
     if (slug == QLatin1String("depth"))
         return QCoreApplication::translate("EffectCatalog", "Depth & Lighting");
+    if (slug == QLatin1String("weather"))
+        return QCoreApplication::translate("EffectCatalog", "Weather");
     if (slug.isEmpty())
         return QCoreApplication::translate("EffectCatalog", "Other");
     return slug.at(0).toUpper() + slug.mid(1);

@@ -43,6 +43,8 @@ QString labelForCategory(const QString &slug)
         return QCoreApplication::translate("EffectTemplateCatalog", "Drama");
     if (slug == QLatin1String("transition"))
         return QCoreApplication::translate("EffectTemplateCatalog", "Transition");
+    if (slug == QLatin1String("weather"))
+        return QCoreApplication::translate("EffectTemplateCatalog", "Weather");
     if (slug.isEmpty())
         return QCoreApplication::translate("EffectTemplateCatalog", "Other");
     QString label = slug;

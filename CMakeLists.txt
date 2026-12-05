@@ -474,7 +474,15 @@ set(DAFIN_HANDOFF_TRANSITIONS
     parallax_letterbox_slice particle_chess_clock perforated_ruler_run perspective_corner_kite
     raindrop_lens_chain slanted_acrylic_sheets split_perspective_rails staggered_vertical_photo_cards
     studio_softbox_pan wet_ink_spoke_wheel)
+# Dafin: the Weather category (docs/weather-effects.md): simple overlays in several styles and the
+# smart effects that read the picture (and the clip's depth when it has one).
+set(DAFIN_WEATHER_EFFECTS
+    weather_fog weather_fog_pixel weather_frost weather_hail weather_heat_haze weather_rain
+    weather_rain_cartoon weather_rain_lens weather_rain_neon weather_rain_pixel weather_smart_rain
+    weather_smart_snow weather_smog weather_snow weather_snow_bokeh weather_snow_cartoon
+    weather_snow_pixel weather_thunderstorm weather_volumetric_fog)
 list(APPEND DRIFT_CORE_EFFECTS ${DAFIN_HANDOFF_EFFECTS})
+list(APPEND DRIFT_CORE_EFFECTS ${DAFIN_WEATHER_EFFECTS})
 list(APPEND DRIFT_CORE_TRANSITIONS ${DAFIN_HANDOFF_TRANSITIONS})
 set(DRIFT_CORE_AUDIO_EFFECTS "")
 # Dafin: the 40 colour looks from ChatGPT batch 11 (looks/<id>/look.cube + look.json), baked into every build.
@@ -519,7 +527,9 @@ set(DRIFT_CORE_EFFECT_TEMPLATES clear_weathered_footage clean_gradient_capture
     noir_violet_editorial paper_keepsake pastel_photo_page printout_ink_bands
     rose_quartz_fashion snow_day_neutral soft_shadow_safe stargazer_intro
     studio_window_product summer_light_banner sunset_preserve vintage_photo_slide
-    workshop_steel_rivets)
+    workshop_steel_rivets
+    weather_blizzard weather_city_smog weather_gentle_drizzle weather_misty_morning
+    weather_retro_storm weather_thunderstorm_night)
 find_package(OnnxRuntime QUIET)
 if(DRIFT_BUNDLE_ONNXRUNTIME AND OnnxRuntime_FOUND AND NOT ONNXRUNTIME_RUNTIME_LIBS
    AND DRIFT_FETCH_ONNXRUNTIME)

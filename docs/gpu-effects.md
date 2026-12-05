@@ -25,6 +25,7 @@ Search order: `DRIFT_EFFECTS_DIR`, `<applicationDir>/effects`, `<AppDataLocation
 | `parameters[]` | User-facing uniforms — see the parameter types below |
 | `fixedParams` | Hidden uniforms (colors as `#rrggbb`, enums as strings) |
 | `requires` | `"face"` to receive the baked face anchors, `"depth"` to receive the clip's depth map (see below), or an array of both. Any other value is a parse error. `"depth"` is `gpu` backend only |
+| `optional` | `"depth"`: the depth map when the clip has one, without making it a requirement (see *Optional depth*). Any other value is a parse error |
 | `pipeline` | `intermediateBuffers` + `passes` |
 
 ### Parameter types
@@ -201,6 +202,18 @@ pass — **do not declare these yourself**:
 
 Depth uv matches the frame's: `(0, 0)` is the top-left. The map is relative, not metres — distances
 in a shader are perceptual, so expose a scale parameter rather than assuming units.
+
+### Optional depth (`"optional": "depth"`)
+
+A package that uses depth when the clip has it, but also works without, declares
+`"optional": "depth"` (and `"nextFeatures": ["optional:depth"]`, so an older build refuses it
+instead of compiling shaders that call the prelude). It gets the same prelude and the depth map,
+with `u_hasDepth = 0` when there is none, and must look right either way. Unlike a
+`"requires": "depth"` package, it may go on an adjustment layer, runs in low-spec mode and is tried
+in the hover preview (`EffectPresetEntry::depthOptional`). The inspector's Depth section offers
+to estimate depth with a softer text, and hides itself where depth cannot be made. Listed under
+both keys, `requires` wins. The Weather smart effects are the examples
+([weather-effects.md](weather-effects.md)).
 
 ### Behind Subject (`depth.occlude`)
 

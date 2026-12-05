@@ -1,0 +1,96 @@
+{
+  "id": "weather.rain_cartoon",
+  "displayName": "Cartoon Rain",
+  "category": "weather",
+  "description": "Outlined teardrop raindrops with a shine and comic splashes on the ground.",
+  "order": 1102,
+  "backend": "gpu",
+  "parameters": [
+    {
+      "identifier": "amount",
+      "displayName": "Amount",
+      "type": "float",
+      "minValue": 0,
+      "maxValue": 1,
+      "defaultValue": 0.5
+    },
+    {
+      "identifier": "size",
+      "displayName": "Drop size",
+      "type": "float",
+      "minValue": 0.4,
+      "maxValue": 2.5,
+      "defaultValue": 1.0
+    },
+    {
+      "identifier": "speed",
+      "displayName": "Speed",
+      "type": "float",
+      "minValue": 0.2,
+      "maxValue": 2.5,
+      "defaultValue": 1.0
+    },
+    {
+      "identifier": "fillColor",
+      "displayName": "Drop colour",
+      "type": "color",
+      "defaultValue": "#79c4ff"
+    },
+    {
+      "identifier": "outlineColor",
+      "displayName": "Outline colour",
+      "type": "color",
+      "defaultValue": "#1c3d73"
+    },
+    {
+      "identifier": "outline",
+      "displayName": "Outline width",
+      "type": "float",
+      "minValue": 0,
+      "maxValue": 1,
+      "defaultValue": 0.5
+    },
+    {
+      "identifier": "ground",
+      "displayName": "Splash line",
+      "type": "float",
+      "minValue": 0.4,
+      "maxValue": 1.0,
+      "defaultValue": 0.92
+    },
+    {
+      "identifier": "splashes",
+      "displayName": "Splashes",
+      "type": "float",
+      "minValue": 0,
+      "maxValue": 1,
+      "defaultValue": 0.7
+    },
+    {
+      "identifier": "tint",
+      "displayName": "Rainy tint",
+      "type": "float",
+      "minValue": 0,
+      "maxValue": 1,
+      "defaultValue": 0.25
+    }
+  ],
+  "pipeline": {
+    "intermediateBuffers": [],
+    "passes": [
+      {
+        "passIndex": 0,
+        "fragmentShader": "main.frag",
+        "inputs": [
+          {
+            "type": "source_texture"
+          }
+        ],
+        "output": {
+          "type": "canvas"
+        }
+      }
+    ]
+  },
+  "thumbnail": "thumbnail.webp"
+}

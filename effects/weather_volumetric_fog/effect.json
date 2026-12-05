@@ -1,0 +1,232 @@
+{
+  "id": "weather.volumetric_fog",
+  "displayName": "Volumetric Fog",
+  "category": "weather",
+  "description": "Fog with real depth to it: it thickens with distance and near the ground, billows as it drifts, glows around lamps and lets light shafts through. Fog, mist, smog or dust. Uses the clip’s depth when it has been estimated.",
+  "order": 1020,
+  "backend": "gpu",
+  "optional": "depth",
+  "nextFeatures": [
+    "optional:depth"
+  ],
+  "parameters": [
+    {
+      "identifier": "kind",
+      "displayName": "Type",
+      "type": "choice",
+      "options": [
+        "Fog",
+        "Mist",
+        "Smog",
+        "Dust"
+      ],
+      "defaultValue": 0,
+      "group": "Fog"
+    },
+    {
+      "identifier": "density",
+      "displayName": "Density",
+      "type": "float",
+      "minValue": 0,
+      "maxValue": 1,
+      "defaultValue": 0.6,
+      "group": "Fog"
+    },
+    {
+      "identifier": "lowLying",
+      "displayName": "Low-lying",
+      "type": "float",
+      "minValue": 0,
+      "maxValue": 1,
+      "defaultValue": 0.5,
+      "group": "Fog"
+    },
+    {
+      "identifier": "startAt",
+      "displayName": "Starts at",
+      "type": "float",
+      "minValue": 0,
+      "maxValue": 1,
+      "defaultValue": 0.15,
+      "group": "Fog"
+    },
+    {
+      "identifier": "tint",
+      "displayName": "Tint",
+      "type": "color",
+      "defaultValue": "#ffffff",
+      "group": "Fog"
+    },
+    {
+      "identifier": "scale",
+      "displayName": "Billow size",
+      "type": "float",
+      "minValue": 0.3,
+      "maxValue": 3,
+      "defaultValue": 1.0,
+      "group": "Motion"
+    },
+    {
+      "identifier": "speed",
+      "displayName": "Drift speed",
+      "type": "float",
+      "minValue": 0,
+      "maxValue": 3,
+      "defaultValue": 0.6,
+      "group": "Motion"
+    },
+    {
+      "identifier": "direction",
+      "displayName": "Drift direction",
+      "type": "float",
+      "minValue": -1,
+      "maxValue": 1,
+      "defaultValue": 1.0,
+      "group": "Motion"
+    },
+    {
+      "identifier": "glow",
+      "displayName": "Glow around lights",
+      "type": "float",
+      "minValue": 0,
+      "maxValue": 1,
+      "defaultValue": 0.6,
+      "group": "Light"
+    },
+    {
+      "identifier": "shafts",
+      "displayName": "Light shafts",
+      "type": "float",
+      "minValue": 0,
+      "maxValue": 1,
+      "defaultValue": 0.5,
+      "group": "Light"
+    },
+    {
+      "identifier": "useDepth",
+      "displayName": "Use estimated depth",
+      "type": "bool",
+      "defaultValue": 1,
+      "group": "Scene"
+    },
+    {
+      "identifier": "showAnalysis",
+      "displayName": "Show what it sees",
+      "type": "bool",
+      "defaultValue": 0,
+      "group": "Scene"
+    }
+  ],
+  "pipeline": {
+    "intermediateBuffers": [
+      {
+        "id": "cols",
+        "scale": 0.1
+      },
+      {
+        "id": "scene",
+        "scale": 0.25
+      },
+      {
+        "id": "lights",
+        "scale": 0.125
+      },
+      {
+        "id": "fog",
+        "scale": 0.5
+      }
+    ],
+    "passes": [
+      {
+        "passIndex": 0,
+        "fragmentShader": "cols.frag",
+        "inputs": [
+          {
+            "type": "source_texture"
+          }
+        ],
+        "output": {
+          "type": "buffer",
+          "id": "cols"
+        }
+      },
+      {
+        "passIndex": 1,
+        "fragmentShader": "analysis.frag",
+        "inputs": [
+          {
+            "type": "source_texture"
+          },
+          {
+            "type": "buffer",
+            "id": "cols"
+          }
+        ],
+        "output": {
+          "type": "buffer",
+          "id": "scene"
+        }
+      },
+      {
+        "passIndex": 2,
+        "fragmentShader": "lights.frag",
+        "inputs": [
+          {
+            "type": "buffer",
+            "id": "scene"
+          }
+        ],
+        "output": {
+          "type": "buffer",
+          "id": "lights"
+        }
+      },
+      {
+        "passIndex": 3,
+        "fragmentShader": "march.frag",
+        "inputs": [
+          {
+            "type": "source_texture"
+          },
+          {
+            "type": "buffer",
+            "id": "scene"
+          },
+          {
+            "type": "buffer",
+            "id": "cols"
+          }
+        ],
+        "output": {
+          "type": "buffer",
+          "id": "fog"
+        }
+      },
+      {
+        "passIndex": 4,
+        "fragmentShader": "main.frag",
+        "inputs": [
+          {
+            "type": "source_texture"
+          },
+          {
+            "type": "buffer",
+            "id": "scene"
+          },
+          {
+            "type": "buffer",
+            "id": "lights"
+          },
+          {
+            "type": "buffer",
+            "id": "fog"
+          }
+        ],
+        "output": {
+          "type": "canvas"
+        }
+      }
+    ]
+  },
+  "thumbnail": "thumbnail.webp"
+}

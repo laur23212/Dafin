@@ -1,0 +1,76 @@
+{
+  "id": "weather.snow_bokeh",
+  "displayName": "Bokeh Snow",
+  "category": "weather",
+  "description": "Large out-of-focus snowflakes glowing softly in front of the lens.",
+  "order": 1123,
+  "backend": "gpu",
+  "parameters": [
+    {
+      "identifier": "amount",
+      "displayName": "Amount",
+      "type": "float",
+      "minValue": 0,
+      "maxValue": 1,
+      "defaultValue": 0.5
+    },
+    {
+      "identifier": "size",
+      "displayName": "Bokeh size",
+      "type": "float",
+      "minValue": 0.4,
+      "maxValue": 2.5,
+      "defaultValue": 1.0
+    },
+    {
+      "identifier": "speed",
+      "displayName": "Fall speed",
+      "type": "float",
+      "minValue": 0.1,
+      "maxValue": 2.5,
+      "defaultValue": 0.7
+    },
+    {
+      "identifier": "brightness",
+      "displayName": "Brightness",
+      "type": "float",
+      "minValue": 0,
+      "maxValue": 1,
+      "defaultValue": 0.75
+    },
+    {
+      "identifier": "warmth",
+      "displayName": "Light colour",
+      "type": "float",
+      "minValue": -1,
+      "maxValue": 1,
+      "defaultValue": 0.2
+    },
+    {
+      "identifier": "dreamy",
+      "displayName": "Dreamy glow",
+      "type": "float",
+      "minValue": 0,
+      "maxValue": 1,
+      "defaultValue": 0.35
+    }
+  ],
+  "pipeline": {
+    "intermediateBuffers": [],
+    "passes": [
+      {
+        "passIndex": 0,
+        "fragmentShader": "main.frag",
+        "inputs": [
+          {
+            "type": "source_texture"
+          }
+        ],
+        "output": {
+          "type": "canvas"
+        }
+      }
+    ]
+  },
+  "thumbnail": "thumbnail.webp"
+}

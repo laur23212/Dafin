@@ -491,6 +491,7 @@ bool checkNextFeatures(const QJsonObject &root, QString *errorOut)
         QStringLiteral("param:audio"),      QStringLiteral("param:color-alpha"),
         QStringLiteral("uniform:audio"),    QStringLiteral("requires:mask"),
         QStringLiteral("requires:depth"),   QStringLiteral("requires:face"),
+        QStringLiteral("optional:depth"),
     };
     QStringList unsupported;
     for (const QJsonValue &v : root.value(QStringLiteral("nextFeatures")).toArray()) {

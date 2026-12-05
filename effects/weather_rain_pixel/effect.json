@@ -1,0 +1,94 @@
+{
+  "id": "weather.rain_pixel",
+  "displayName": "Pixel Rain",
+  "category": "weather",
+  "description": "Blocky 8-bit rain that falls in whole pixels, with an optional pixelated picture.",
+  "order": 1101,
+  "backend": "gpu",
+  "parameters": [
+    {
+      "identifier": "amount",
+      "displayName": "Amount",
+      "type": "float",
+      "minValue": 0,
+      "maxValue": 1,
+      "defaultValue": 0.45
+    },
+    {
+      "identifier": "block",
+      "displayName": "Pixel size",
+      "type": "float",
+      "minValue": 0.003,
+      "maxValue": 0.03,
+      "defaultValue": 0.009
+    },
+    {
+      "identifier": "speed",
+      "displayName": "Speed",
+      "type": "float",
+      "minValue": 0.2,
+      "maxValue": 2.5,
+      "defaultValue": 1.0
+    },
+    {
+      "identifier": "wind",
+      "displayName": "Wind",
+      "type": "int",
+      "minValue": -3,
+      "maxValue": 3,
+      "defaultValue": 1
+    },
+    {
+      "identifier": "dropColor",
+      "displayName": "Drop colour",
+      "type": "color",
+      "defaultValue": "#9cc4ff"
+    },
+    {
+      "identifier": "tailColor",
+      "displayName": "Tail colour",
+      "type": "color",
+      "defaultValue": "#4f78c9"
+    },
+    {
+      "identifier": "pixelate",
+      "displayName": "Pixelate picture",
+      "type": "bool",
+      "defaultValue": 0
+    },
+    {
+      "identifier": "poster",
+      "displayName": "Retro colours",
+      "type": "float",
+      "minValue": 0,
+      "maxValue": 1,
+      "defaultValue": 0.0
+    },
+    {
+      "identifier": "splashes",
+      "displayName": "Splashes",
+      "type": "float",
+      "minValue": 0,
+      "maxValue": 1,
+      "defaultValue": 0.6
+    }
+  ],
+  "pipeline": {
+    "intermediateBuffers": [],
+    "passes": [
+      {
+        "passIndex": 0,
+        "fragmentShader": "main.frag",
+        "inputs": [
+          {
+            "type": "source_texture"
+          }
+        ],
+        "output": {
+          "type": "canvas"
+        }
+      }
+    ]
+  },
+  "thumbnail": "thumbnail.webp"
+}

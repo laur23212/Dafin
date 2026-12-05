@@ -17,7 +17,9 @@ namespace {
 
 bool trialableDef(const EffectPresetEntry *def)
 {
-    return def && !(def->needsFace || def->needsDepth || def->needsMask || def->isFaceSwap
+    // An optional-depth package runs on the picture alone, so its trial is the real thing.
+    return def && !(def->needsFace || (def->needsDepth && !def->depthOptional) || def->needsMask
+                    || def->isFaceSwap
                     || def->isModel3d);
 }
 

@@ -1,0 +1,98 @@
+{
+  "id": "weather.rain",
+  "displayName": "Rain",
+  "category": "weather",
+  "description": "Layered rain falling at different distances, with wind, mist and an overcast mood.",
+  "order": 1100,
+  "backend": "gpu",
+  "parameters": [
+    {
+      "identifier": "amount",
+      "displayName": "Amount",
+      "type": "float",
+      "minValue": 0,
+      "maxValue": 1,
+      "defaultValue": 0.6,
+      "group": "Rain"
+    },
+    {
+      "identifier": "dropLength",
+      "displayName": "Drop length",
+      "type": "float",
+      "minValue": 0.3,
+      "maxValue": 2.5,
+      "defaultValue": 1.0,
+      "group": "Rain"
+    },
+    {
+      "identifier": "speed",
+      "displayName": "Speed",
+      "type": "float",
+      "minValue": 0.2,
+      "maxValue": 2.5,
+      "defaultValue": 1.0,
+      "group": "Rain"
+    },
+    {
+      "identifier": "wind",
+      "displayName": "Wind",
+      "type": "float",
+      "minValue": -1,
+      "maxValue": 1,
+      "defaultValue": 0.15,
+      "group": "Rain"
+    },
+    {
+      "identifier": "opacity",
+      "displayName": "Visibility",
+      "type": "float",
+      "minValue": 0,
+      "maxValue": 1,
+      "defaultValue": 0.6,
+      "group": "Rain"
+    },
+    {
+      "identifier": "dropColor",
+      "displayName": "Drop colour",
+      "type": "color",
+      "defaultValue": "#d6dfeb",
+      "group": "Rain"
+    },
+    {
+      "identifier": "mood",
+      "displayName": "Overcast mood",
+      "type": "float",
+      "minValue": 0,
+      "maxValue": 1,
+      "defaultValue": 0.35,
+      "group": "Atmosphere"
+    },
+    {
+      "identifier": "mist",
+      "displayName": "Mist",
+      "type": "float",
+      "minValue": 0,
+      "maxValue": 1,
+      "defaultValue": 0.25,
+      "group": "Atmosphere"
+    }
+  ],
+  "pipeline": {
+    "intermediateBuffers": [],
+    "passes": [
+      {
+        "passIndex": 0,
+        "fragmentShader": "main.frag",
+        "inputs": [
+          {
+            "type": "source_texture"
+          }
+        ],
+        "output": {
+          "type": "canvas"
+        }
+      }
+    ]
+  },
+  "thumbnail": "thumbnail.webp"
+}

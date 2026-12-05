@@ -1,0 +1,74 @@
+{
+  "id": "weather.frost",
+  "displayName": "Frost",
+  "category": "weather",
+  "description": "Ice crystals growing over the glass from the edges of the frame.",
+  "order": 1170,
+  "backend": "gpu",
+  "parameters": [
+    {
+      "identifier": "growth",
+      "displayName": "Frost cover",
+      "type": "float",
+      "minValue": 0,
+      "maxValue": 1,
+      "defaultValue": 0.55
+    },
+    {
+      "identifier": "frostColor",
+      "displayName": "Colour",
+      "type": "color",
+      "defaultValue": "#e8f2ff"
+    },
+    {
+      "identifier": "crystal",
+      "displayName": "Crystal detail",
+      "type": "float",
+      "minValue": 0,
+      "maxValue": 1,
+      "defaultValue": 0.6
+    },
+    {
+      "identifier": "blur",
+      "displayName": "Frosted blur",
+      "type": "float",
+      "minValue": 0,
+      "maxValue": 1,
+      "defaultValue": 0.6
+    },
+    {
+      "identifier": "sparkle",
+      "displayName": "Sparkle",
+      "type": "float",
+      "minValue": 0,
+      "maxValue": 1,
+      "defaultValue": 0.4
+    },
+    {
+      "identifier": "cold",
+      "displayName": "Cold look",
+      "type": "float",
+      "minValue": 0,
+      "maxValue": 1,
+      "defaultValue": 0.3
+    }
+  ],
+  "pipeline": {
+    "intermediateBuffers": [],
+    "passes": [
+      {
+        "passIndex": 0,
+        "fragmentShader": "main.frag",
+        "inputs": [
+          {
+            "type": "source_texture"
+          }
+        ],
+        "output": {
+          "type": "canvas"
+        }
+      }
+    ]
+  },
+  "thumbnail": "thumbnail.webp"
+}

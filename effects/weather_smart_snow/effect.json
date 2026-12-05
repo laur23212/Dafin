@@ -1,0 +1,201 @@
+{
+  "id": "weather.smart_snow",
+  "displayName": "Smart Snow",
+  "category": "weather",
+  "description": "Snow that reads the picture: it settles on the ground, roofs and ledges, and near things hide the distant flakes. Uses the clip’s depth when it has been estimated.",
+  "order": 1010,
+  "backend": "gpu",
+  "optional": "depth",
+  "nextFeatures": [
+    "optional:depth"
+  ],
+  "parameters": [
+    {
+      "identifier": "amount",
+      "displayName": "Amount",
+      "type": "float",
+      "minValue": 0,
+      "maxValue": 1,
+      "defaultValue": 0.6,
+      "group": "Snow"
+    },
+    {
+      "identifier": "flakeSize",
+      "displayName": "Flake size",
+      "type": "float",
+      "minValue": 0.3,
+      "maxValue": 2.5,
+      "defaultValue": 1.0,
+      "group": "Snow"
+    },
+    {
+      "identifier": "speed",
+      "displayName": "Fall speed",
+      "type": "float",
+      "minValue": 0.1,
+      "maxValue": 2.5,
+      "defaultValue": 1.0,
+      "group": "Snow"
+    },
+    {
+      "identifier": "wind",
+      "displayName": "Wind",
+      "type": "float",
+      "minValue": -1,
+      "maxValue": 1,
+      "defaultValue": 0.1,
+      "group": "Snow"
+    },
+    {
+      "identifier": "sway",
+      "displayName": "Sway",
+      "type": "float",
+      "minValue": 0,
+      "maxValue": 1,
+      "defaultValue": 0.5,
+      "group": "Snow"
+    },
+    {
+      "identifier": "coverage",
+      "displayName": "Settled snow",
+      "type": "float",
+      "minValue": 0,
+      "maxValue": 1,
+      "defaultValue": 0.5,
+      "group": "Ground"
+    },
+    {
+      "identifier": "capHeight",
+      "displayName": "Snow on ledges",
+      "type": "float",
+      "minValue": 0,
+      "maxValue": 1,
+      "defaultValue": 0.5,
+      "group": "Ground"
+    },
+    {
+      "identifier": "sparkle",
+      "displayName": "Sparkle",
+      "type": "float",
+      "minValue": 0,
+      "maxValue": 1,
+      "defaultValue": 0.4,
+      "group": "Ground"
+    },
+    {
+      "identifier": "cold",
+      "displayName": "Cold look",
+      "type": "float",
+      "minValue": 0,
+      "maxValue": 1,
+      "defaultValue": 0.45,
+      "group": "Atmosphere"
+    },
+    {
+      "identifier": "haze",
+      "displayName": "Snow haze",
+      "type": "float",
+      "minValue": 0,
+      "maxValue": 1,
+      "defaultValue": 0.3,
+      "group": "Atmosphere"
+    },
+    {
+      "identifier": "useDepth",
+      "displayName": "Use estimated depth",
+      "type": "bool",
+      "defaultValue": 1,
+      "group": "Scene"
+    },
+    {
+      "identifier": "showAnalysis",
+      "displayName": "Show what it sees",
+      "type": "bool",
+      "defaultValue": 0,
+      "group": "Scene"
+    }
+  ],
+  "pipeline": {
+    "intermediateBuffers": [
+      {
+        "id": "cols",
+        "scale": 0.1
+      },
+      {
+        "id": "scene",
+        "scale": 0.25
+      },
+      {
+        "id": "lights",
+        "scale": 0.125
+      }
+    ],
+    "passes": [
+      {
+        "passIndex": 0,
+        "fragmentShader": "cols.frag",
+        "inputs": [
+          {
+            "type": "source_texture"
+          }
+        ],
+        "output": {
+          "type": "buffer",
+          "id": "cols"
+        }
+      },
+      {
+        "passIndex": 1,
+        "fragmentShader": "analysis.frag",
+        "inputs": [
+          {
+            "type": "source_texture"
+          },
+          {
+            "type": "buffer",
+            "id": "cols"
+          }
+        ],
+        "output": {
+          "type": "buffer",
+          "id": "scene"
+        }
+      },
+      {
+        "passIndex": 2,
+        "fragmentShader": "lights.frag",
+        "inputs": [
+          {
+            "type": "buffer",
+            "id": "scene"
+          }
+        ],
+        "output": {
+          "type": "buffer",
+          "id": "lights"
+        }
+      },
+      {
+        "passIndex": 3,
+        "fragmentShader": "main.frag",
+        "inputs": [
+          {
+            "type": "source_texture"
+          },
+          {
+            "type": "buffer",
+            "id": "scene"
+          },
+          {
+            "type": "buffer",
+            "id": "lights"
+          }
+        ],
+        "output": {
+          "type": "canvas"
+        }
+      }
+    ]
+  },
+  "thumbnail": "thumbnail.webp"
+}

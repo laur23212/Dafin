@@ -1,0 +1,88 @@
+{
+  "id": "weather.snow_cartoon",
+  "displayName": "Cartoon Snowflakes",
+  "category": "weather",
+  "description": "Big outlined six-pointed snowflakes that spin and sway as they fall.",
+  "order": 1122,
+  "backend": "gpu",
+  "parameters": [
+    {
+      "identifier": "amount",
+      "displayName": "Amount",
+      "type": "float",
+      "minValue": 0,
+      "maxValue": 1,
+      "defaultValue": 0.22
+    },
+    {
+      "identifier": "size",
+      "displayName": "Flake size",
+      "type": "float",
+      "minValue": 0.4,
+      "maxValue": 2.5,
+      "defaultValue": 1.0
+    },
+    {
+      "identifier": "speed",
+      "displayName": "Fall speed",
+      "type": "float",
+      "minValue": 0.1,
+      "maxValue": 2.5,
+      "defaultValue": 1.0
+    },
+    {
+      "identifier": "spin",
+      "displayName": "Spin",
+      "type": "float",
+      "minValue": 0,
+      "maxValue": 1,
+      "defaultValue": 0.5
+    },
+    {
+      "identifier": "wind",
+      "displayName": "Wind",
+      "type": "float",
+      "minValue": -1,
+      "maxValue": 1,
+      "defaultValue": 0.1
+    },
+    {
+      "identifier": "flakeColor",
+      "displayName": "Flake colour",
+      "type": "color",
+      "defaultValue": "#ffffff"
+    },
+    {
+      "identifier": "outlineColor",
+      "displayName": "Outline colour",
+      "type": "color",
+      "defaultValue": "#5b8fd6"
+    },
+    {
+      "identifier": "outline",
+      "displayName": "Outline width",
+      "type": "float",
+      "minValue": 0,
+      "maxValue": 1,
+      "defaultValue": 0.4
+    }
+  ],
+  "pipeline": {
+    "intermediateBuffers": [],
+    "passes": [
+      {
+        "passIndex": 0,
+        "fragmentShader": "main.frag",
+        "inputs": [
+          {
+            "type": "source_texture"
+          }
+        ],
+        "output": {
+          "type": "canvas"
+        }
+      }
+    ]
+  },
+  "thumbnail": "thumbnail.webp"
+}

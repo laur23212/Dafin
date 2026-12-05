@@ -1,0 +1,29 @@
+{
+  "id": "weather.stack.thunderstorm_night",
+  "displayName": "Thunderstorm Night",
+  "category": "weather",
+  "order": 6900,
+  "sync": "clip",
+  "layers": [
+    {
+      "effectId": "weather.smart_rain",
+      "params": {
+        "amount": 0.95,
+        "wind": 0.35,
+        "opacity": 0.75,
+        "mood": 0.6,
+        "mist": 0.45,
+        "lightning": 0.55,
+        "flash": 0.85
+      }
+    },
+    {
+      "effectId": "weather.volumetric_fog",
+      "params": {
+        "density": 0.3,
+        "lowLying": 0.7,
+        "shafts": 0.0
+      }
+    }
+  ]
+}

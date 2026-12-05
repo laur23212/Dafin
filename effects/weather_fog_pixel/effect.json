@@ -1,0 +1,80 @@
+{
+  "id": "weather.fog_pixel",
+  "displayName": "Pixel Fog",
+  "category": "weather",
+  "description": "Retro dithered fog drifting in big pixels, like an old game.",
+  "order": 1131,
+  "backend": "gpu",
+  "parameters": [
+    {
+      "identifier": "density",
+      "displayName": "Density",
+      "type": "float",
+      "minValue": 0,
+      "maxValue": 1,
+      "defaultValue": 0.55
+    },
+    {
+      "identifier": "block",
+      "displayName": "Pixel size",
+      "type": "float",
+      "minValue": 0.003,
+      "maxValue": 0.03,
+      "defaultValue": 0.008
+    },
+    {
+      "identifier": "fogColor",
+      "displayName": "Colour",
+      "type": "color",
+      "defaultValue": "#c6cfd8"
+    },
+    {
+      "identifier": "height",
+      "displayName": "Low-lying",
+      "type": "float",
+      "minValue": 0,
+      "maxValue": 1,
+      "defaultValue": 0.5
+    },
+    {
+      "identifier": "speed",
+      "displayName": "Drift speed",
+      "type": "float",
+      "minValue": 0,
+      "maxValue": 2,
+      "defaultValue": 0.5
+    },
+    {
+      "identifier": "levels",
+      "displayName": "Dither levels",
+      "type": "int",
+      "minValue": 2,
+      "maxValue": 8,
+      "defaultValue": 4
+    },
+    {
+      "identifier": "pixelate",
+      "displayName": "Pixelate picture",
+      "type": "bool",
+      "defaultValue": 0
+    }
+  ],
+  "pipeline": {
+    "intermediateBuffers": [],
+    "passes": [
+      {
+        "passIndex": 0,
+        "fragmentShader": "main.frag",
+        "inputs": [
+          {
+            "type": "source_texture"
+          }
+        ],
+        "output": {
+          "type": "canvas"
+        }
+      }
+    ]
+  },
+  "thumbnail": "thumbnail.webp"
+}

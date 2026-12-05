@@ -1,0 +1,20 @@
+{
+  "id": "weather.stack.gentle_drizzle",
+  "displayName": "Gentle Drizzle",
+  "category": "weather",
+  "order": 6901,
+  "sync": "clip",
+  "layers": [
+    {
+      "effectId": "weather.rain",
+      "params": {
+        "amount": 0.35,
+        "dropLength": 0.6,
+        "speed": 0.8,
+        "opacity": 0.45,
+        "mood": 0.25,
+        "mist": 0.35
+      }
+    }
+  ]
+}

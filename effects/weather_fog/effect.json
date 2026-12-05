@@ -1,0 +1,82 @@
+{
+  "id": "weather.fog",
+  "displayName": "Fog",
+  "category": "weather",
+  "description": "Drifting banks of fog, from a light veil to thick low-lying fog.",
+  "order": 1130,
+  "backend": "gpu",
+  "parameters": [
+    {
+      "identifier": "density",
+      "displayName": "Density",
+      "type": "float",
+      "minValue": 0,
+      "maxValue": 1,
+      "defaultValue": 0.55
+    },
+    {
+      "identifier": "height",
+      "displayName": "Low-lying",
+      "type": "float",
+      "minValue": 0,
+      "maxValue": 1,
+      "defaultValue": 0.5
+    },
+    {
+      "identifier": "fogColor",
+      "displayName": "Colour",
+      "type": "color",
+      "defaultValue": "#c9d1d9"
+    },
+    {
+      "identifier": "scale",
+      "displayName": "Bank size",
+      "type": "float",
+      "minValue": 0.3,
+      "maxValue": 3,
+      "defaultValue": 1.0
+    },
+    {
+      "identifier": "speed",
+      "displayName": "Drift speed",
+      "type": "float",
+      "minValue": 0,
+      "maxValue": 2,
+      "defaultValue": 0.5
+    },
+    {
+      "identifier": "direction",
+      "displayName": "Drift direction",
+      "type": "float",
+      "minValue": -1,
+      "maxValue": 1,
+      "defaultValue": 1.0
+    },
+    {
+      "identifier": "softness",
+      "displayName": "Soften picture",
+      "type": "float",
+      "minValue": 0,
+      "maxValue": 1,
+      "defaultValue": 0.35
+    }
+  ],
+  "pipeline": {
+    "intermediateBuffers": [],
+    "passes": [
+      {
+        "passIndex": 0,
+        "fragmentShader": "main.frag",
+        "inputs": [
+          {
+            "type": "source_texture"
+          }
+        ],
+        "output": {
+          "type": "canvas"
+        }
+      }
+    ]
+  },
+  "thumbnail": "thumbnail.webp"
+}

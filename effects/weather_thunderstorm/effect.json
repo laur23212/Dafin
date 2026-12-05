@@ -1,0 +1,141 @@
+{
+  "id": "weather.thunderstorm",
+  "displayName": "Heavy Rain & Thunderstorm",
+  "category": "weather",
+  "description": "Driving rain with gusts, storm clouds and lightning that flashes the scene.",
+  "order": 1110,
+  "backend": "gpu",
+  "parameters": [
+    {
+      "identifier": "amount",
+      "displayName": "Rain amount",
+      "type": "float",
+      "minValue": 0,
+      "maxValue": 1,
+      "defaultValue": 0.9,
+      "group": "Rain"
+    },
+    {
+      "identifier": "wind",
+      "displayName": "Wind",
+      "type": "float",
+      "minValue": -1,
+      "maxValue": 1,
+      "defaultValue": 0.35,
+      "group": "Rain"
+    },
+    {
+      "identifier": "gusts",
+      "displayName": "Gusts",
+      "type": "float",
+      "minValue": 0,
+      "maxValue": 1,
+      "defaultValue": 0.5,
+      "group": "Rain"
+    },
+    {
+      "identifier": "speed",
+      "displayName": "Speed",
+      "type": "float",
+      "minValue": 0.2,
+      "maxValue": 2.5,
+      "defaultValue": 1.2,
+      "group": "Rain"
+    },
+    {
+      "identifier": "opacity",
+      "displayName": "Rain visibility",
+      "type": "float",
+      "minValue": 0,
+      "maxValue": 1,
+      "defaultValue": 0.7,
+      "group": "Rain"
+    },
+    {
+      "identifier": "lightning",
+      "displayName": "Lightning",
+      "type": "float",
+      "minValue": 0,
+      "maxValue": 1,
+      "defaultValue": 0.5,
+      "group": "Lightning"
+    },
+    {
+      "identifier": "flash",
+      "displayName": "Flash brightness",
+      "type": "float",
+      "minValue": 0,
+      "maxValue": 1,
+      "defaultValue": 0.75,
+      "group": "Lightning"
+    },
+    {
+      "identifier": "bolt",
+      "displayName": "Show bolt",
+      "type": "bool",
+      "defaultValue": 1,
+      "group": "Lightning"
+    },
+    {
+      "identifier": "boltColor",
+      "displayName": "Bolt colour",
+      "type": "color",
+      "defaultValue": "#dfe6ff",
+      "group": "Lightning"
+    },
+    {
+      "identifier": "seed",
+      "displayName": "Variation",
+      "type": "int",
+      "minValue": 0,
+      "maxValue": 99,
+      "defaultValue": 7,
+      "group": "Lightning"
+    },
+    {
+      "identifier": "darkness",
+      "displayName": "Storm darkness",
+      "type": "float",
+      "minValue": 0,
+      "maxValue": 1,
+      "defaultValue": 0.55,
+      "group": "Atmosphere"
+    },
+    {
+      "identifier": "clouds",
+      "displayName": "Storm clouds",
+      "type": "float",
+      "minValue": 0,
+      "maxValue": 1,
+      "defaultValue": 0.6,
+      "group": "Atmosphere"
+    },
+    {
+      "identifier": "mist",
+      "displayName": "Spray",
+      "type": "float",
+      "minValue": 0,
+      "maxValue": 1,
+      "defaultValue": 0.45,
+      "group": "Atmosphere"
+    }
+  ],
+  "pipeline": {
+    "intermediateBuffers": [],
+    "passes": [
+      {
+        "passIndex": 0,
+        "fragmentShader": "main.frag",
+        "inputs": [
+          {
+            "type": "source_texture"
+          }
+        ],
+        "output": {
+          "type": "canvas"
+        }
+      }
+    ]
+  },
+  "thumbnail": "thumbnail.webp"
+}

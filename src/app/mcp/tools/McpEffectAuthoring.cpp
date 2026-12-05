@@ -364,6 +364,9 @@ category is a free slug (color, blur, distort, stylize, dreamy, …); backend mu
 Keep alpha: write the source alpha back unless the effect means to change coverage.
 "requires": "face" / "depth" exist for face- and depth-aware effects; read a bundled one
 (e.g. depth.fog) with get_effect_source before using them.
+"optional": "depth" (with "nextFeatures": ["optional:depth"]) binds the same depth helpers, but the
+effect must also work without depth (u_hasDepth 0), and it is allowed on adjustment layers and in
+low-spec mode; weather.smart_rain is the example.
 "requires": "mask" reads the clip's masks instead of cutting the clip out with them: every pass gets
 float driftMask(vec2 uv) (1 inside the mask stack, 0 outside) and u_hasClipMask (0: the clip has no
 mask, driftMask is 0 everywhere). Pair it with Cut out subject for a person matte.

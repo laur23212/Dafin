@@ -88,6 +88,30 @@ EffectPresetEntry EffectPackageLoader::loadPackage(const QString &packageDir, QS
         }
     }
 
+    // Dafin: "optional" names data a package uses when the clip has it and does without
+    // otherwise (it reads it through the same prelude, testing u_hasDepth). Such a package is
+    // not gated like a "requires" one: it goes on adjustment layers, runs in low-spec mode and
+    // shows a hover preview. Only depth can be optional for now.
+    const QJsonValue optionalValue = root.value(QStringLiteral("optional"));
+    QStringList optionals;
+    if (optionalValue.isArray()) {
+        for (const QJsonValue &v : optionalValue.toArray())
+            optionals.append(v.toString());
+    } else if (!optionalValue.toString().isEmpty()) {
+        optionals.append(optionalValue.toString());
+    }
+    const bool requiredDepth = entry.needsDepth;
+    for (const QString &optional : std::as_const(optionals)) {
+        if (optional == QLatin1String("depth") && backend == QLatin1String("gpu")) {
+            // Listed under both, "requires" wins: the author said the package needs it.
+            entry.depthOptional = !requiredDepth;
+            entry.needsDepth = true;
+        } else {
+            setError(errorOut, &entry, QStringLiteral("unsupported optional '%1'").arg(optional));
+            return entry;
+        }
+    }
+
     if (entry.meta.id.isEmpty()) {
         setError(errorOut, &entry, QStringLiteral("effect.json missing id"));
         return entry;
