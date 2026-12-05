@@ -1065,7 +1065,10 @@ struct Loader
             QStringLiteral("bookend"), QStringLiteral("silk"), QStringLiteral("dial"), QStringLiteral("beacon"),
             QStringLiteral("stackmark"), QStringLiteral("orbit"), QStringLiteral("gateway"), QStringLiteral("shear"),
             QStringLiteral("segment"), QStringLiteral("pecete"), QStringLiteral("chenar"), QStringLiteral("trilob"),
-            QStringLiteral("psalm")};
+            QStringLiteral("psalm"), QStringLiteral("nowplaying"), QStringLiteral("foldline"), QStringLiteral("evergreen"),
+            QStringLiteral("frost"), QStringLiteral("giftwrap"), QStringLiteral("nativitystar"), QStringLiteral("aurum"),
+            QStringLiteral("rubric"), QStringLiteral("kandela"), QStringLiteral("datina"), QStringLiteral("tricolor"),
+            QStringLiteral("unire"), QStringLiteral("lut")};
         if (sc.profile == Profile::Draft1x && t == QLatin1String("text")) {
             if (!draftKinds.contains(effType))
                 fail(QStringLiteral("%1: draft1x needs a known effect, not '%2'").arg(a.id, effType));

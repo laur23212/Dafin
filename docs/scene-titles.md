@@ -479,22 +479,31 @@ The settings a scene may change besides its text and "secondary": 77A `length` a
 song's length and the position it starts from, in seconds), 78C and 81C `value` (0–100), 80C
 `second` (the big middle line) and 83B `caption`. A value the script would refuse draws nothing.
 
-Native (`SceneDraftStage77.h`), so far for 13: 78A–C, 80A, 80C, 80D, 81A–C and 84A–D. The
-scripts' ImageDraw calls are written into RGBA images without blending, as ImageDraw does on RGBA;
-arcs and ellipses use Draw.c's own walker (`pil::ellipse`), the arc ends a clip by angle;
-`draw.text` on RGBA uses Paste.c's alpha-aware fill (`fillMask`); 78B's `cv2.remap` is OpenCV 4's
-5-bit fixed-point bilinear, as the approved MP4 was made; Stage 81's `anchor='mm'` needs the font's
-descender, now part of `GoldText`. Against the reference with FreeType + HarfBuzz standing in for
-Skia (`gold_check/compare_draft77.py`), all 13 have SSIM ≥ 0.98 over their ink on black and grey
-and centroid shifts ≤ 0.43 px on frames 10, 20, 40, 65 and 135, also with Romanian text, a
-three-line quote, a decimal percentage and a title long enough to shrink. 81C is the lowest (0.981):
-Pillow halves the advance of its "72%" in 26.6 units, which moves one glyph by a pixel. Stage 81
-keeps the recovered script's defects on purpose (81A's panels stay at the end, 81B never shows its
-subtitle and bar, 81C's ring stays at both ends); fixing them is a design change for the creator.
+Native (`SceneDraftStage77.h`) for 26 of the 28; all but 86A and 86B. The scripts' ImageDraw calls
+are written into RGBA images without blending, as ImageDraw does on RGBA; arcs and ellipses use
+Draw.c's own walker (`pil::ellipse`), the arc ends a clip by angle; `draw.text` on RGBA uses Paste.c's
+alpha-aware fill (`fillMask`); 78B's and 80B's `cv2.remap` is OpenCV 4's 5-bit fixed-point bilinear,
+as the approved MP4s were made, and 80B's crease is computed in float32 as numpy does; the seeded
+textures (82A's needles, 82B's Voronoi ice, 83A's tesserae and grain, 87C's wood grain) use numpy's
+PCG64 and ziggurat normal (`gold::NumpyRng`, `standardNormal`); the 2× drawings (77A's panel, 83C's
+lamp, 87A's stitches, 87C's rosette, 88C's sprig) are reduced with Pillow's premultiplied LANCZOS
+(`resizeLanczos`); 83C's swing is Pillow's bicubic rotate about the suspension point. Stage 81's
+`anchor='mm'` needs the font's descender, now part of `GoldText`. Against the reference with
+FreeType + HarfBuzz standing in for Skia (`gold_check/compare_draft77.py`), all 26 have SSIM ≥ 0.98
+over their ink on black and grey and centroid shifts ≤ 0.43 px on frames 10, 20, 40, 65 and 135
+(77A: 6, 30, 90, 150, 230 at 30 fps), also with Romanian text and edited values (a long song that
+scrolls and ends, a three-line quote, decimal and low percentages, titles long enough to shrink).
+Two notes: 81C is the lowest (0.981; Pillow halves the advance of its "72%" in 26.6 units, which
+moves one glyph by a pixel), and 83C reads 0.968 in this harness only because the lab's FreeType
+2.13 hints "i" and "d" one row higher than Pillow's 2.14.3; the app rasterises scene text with its
+own FreeType 2.14.3 (`DAFIN_SCENE_FREETYPE`), the same as Pillow. Stage 81 keeps the recovered
+script's defects on purpose (81A's panels stay at the end, 81B never shows its subtitle and bar, 81C's
+ring stays at both ends); fixing them is a design change for the creator.
 
-The other 15 (77A, 80B, 82A–D, 83A–C, 86A–B, 87A–C, 88C) wait in `tools/scene-ref/scenes-pending/`:
-the reference draws them and `test_drafts77.py` checks them, but they are not bundled into the app
-until their native drawing exists.
+86A and 86B wait in `tools/scene-ref/scenes-pending/`: their ornaments (lamp, flame, Easter arch,
+divider sprigs) are SVG rendered by cairosvg, then bevelled with a distance transform and Gaussian
+filters (scipy). The reference runs them only where cairosvg is installed (CI); the native port needs
+that reference to be checked against, so it was left for a session that has it.
 
 86A Vecernie was approved in Kogaion SC FR, whose licence allows personal use only and forbids
 redistribution. Dafin does not ship it: the scene marks the font `optional` with a `fallback` and a

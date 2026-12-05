@@ -6,8 +6,8 @@ Base: `origin/dafin-edition` (9763fb9f). Not pushed (the user pushes). Details i
 ## Done
 - 28 titles from the 2026-12-05 handoff: scripts verbatim in `tools/scene-ref/drafts/`, scenes,
   `drafts.py` adapter, `test_drafts77.py` against the packages' per-frame hashes.
-- Native (`SceneDraftStage77.h`) for 13: 78A–C, 80A, 80C, 80D, 81A–C, 84A–D. Scenes bundled; rows in
-  `tst_scenetitle` with reference frames in `tests/data/scene-titles/<id>/`.
+- Native (`SceneDraftStage77.h`) for 26: all but 86A Vecernie and 86B Pascha. Scenes bundled; rows
+  in `tst_scenetitle` with reference frames in `tests/data/scene-titles/<id>/` (77A at 30 fps).
 - Categories Holidays / Sacred & Heritage / Romanian & Folk; 28 index entries hand-tagged (`keep`).
 - `GoldText::descender()` (Pillow's `mm` anchor), implemented in ScenePainter (FreeType and Skia
   paths) and `gold_check/ft_text.h`.
@@ -17,16 +17,17 @@ Base: `origin/dafin-edition` (9763fb9f). Not pushed (the user pushes). Details i
 - `test_drafts77.py`: 26/28 scenes identical to the proofs frame for frame (78B/80B OpenCV 5 here vs 4;
   87B/87C newer Noto Sans; 86A/B need cairosvg).
 - `gold_check/draft77_check` (FreeType + HarfBuzz, compiled against a test-only Qt stand-in):
-  13 native titles SSIM ≥ 0.98, shift ≤ 0.43 px, default and edited texts.
+  26 native titles SSIM ≥ 0.98, shift ≤ 0.43 px, default and edited texts (83C 0.968 here only:
+  the lab's FreeType 2.13 hints "i"/"d" a row off Pillow's 2.14.3; the app uses 2.14.3).
 
 ## NOT run (IMPLEMENTED_UNTESTED)
-- The app build, `tst_scenetitle` (the 13 new rows), `tst_titleindex`, `tst_scenetextslots` — first
+- The app build, `tst_scenetitle` (the 26 new rows), `tst_titleindex`, `tst_scenetextslots` — first
   run is CI. Windows compile of `SceneDraftStage77.h` (non-ASCII literals are `\x` escaped).
 - The Titles panel with the three new chips, and placing/editing the 13 titles in the app.
 
 ## Next
-- Native for the 15 in `tools/scene-ref/scenes-pending/` (77A, 80B, 82A–D, 83A–C, 86A–B, 87A–C, 88C),
-  then move each scene back into `scenes/` with its test row.
+- Native for 86A and 86B (`tools/scene-ref/scenes-pending/`): needs cairosvg installed for the
+  reference (SVG ornaments, then a distance-transform bevel). Then move the scenes into `scenes/`.
 - 86A: ScenePainter must treat a font marked `optional` as absent-but-fine and use its `fallback`
   (today a missing scene font is an error); show the scene's `notice` in the Template panel.
 - The creator asked for an original Dafin font in the archaic Romanian style (not traced from
