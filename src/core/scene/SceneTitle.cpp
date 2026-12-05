@@ -1060,7 +1060,12 @@ struct Loader
             QStringLiteral("crossline"), QStringLiteral("initial"), QStringLiteral("cast"), QStringLiteral("datecard"),
             QStringLiteral("inkset"), QStringLiteral("flipboard"), QStringLiteral("tally"), QStringLiteral("trackset"),
             QStringLiteral("stamp"), QStringLiteral("punctuate"), QStringLiteral("balance"), QStringLiteral("lens"),
-            QStringLiteral("halftone"), QStringLiteral("reflect"), QStringLiteral("discount"), QStringLiteral("rating")};
+            QStringLiteral("halftone"), QStringLiteral("reflect"), QStringLiteral("discount"), QStringLiteral("rating"),
+            // Stages 77–88 with native drawing (SceneDraftStage77.h)
+            QStringLiteral("bookend"), QStringLiteral("silk"), QStringLiteral("dial"), QStringLiteral("beacon"),
+            QStringLiteral("stackmark"), QStringLiteral("orbit"), QStringLiteral("gateway"), QStringLiteral("shear"),
+            QStringLiteral("segment"), QStringLiteral("pecete"), QStringLiteral("chenar"), QStringLiteral("trilob"),
+            QStringLiteral("psalm")};
         if (sc.profile == Profile::Draft1x && t == QLatin1String("text")) {
             if (!draftKinds.contains(effType))
                 fail(QStringLiteral("%1: draft1x needs a known effect, not '%2'").arg(a.id, effType));
@@ -1069,7 +1074,8 @@ struct Loader
             for (const QString &k : {QStringLiteral("secondary"), QStringLiteral("date"), QStringLiteral("previous"),
                                      QStringLiteral("count"), QStringLiteral("total"), QStringLiteral("mark"),
                                      QStringLiteral("value"), QStringLiteral("limit"), QStringLiteral("original"),
-                                     QStringLiteral("sale"), QStringLiteral("rating")})
+                                     QStringLiteral("sale"), QStringLiteral("rating"), QStringLiteral("second"),
+                                     QStringLiteral("caption"), QStringLiteral("length"), QStringLiteral("start")})
                 if (a.effect.value(k).isString())
                     a.effect.insert(k, formatTextOrFail(a.effect.value(k).toString(), env));
         }

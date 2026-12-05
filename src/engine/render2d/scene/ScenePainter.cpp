@@ -565,6 +565,21 @@ PilBox pilBBox(const SkFont &font, const QString &text, const PilLayout &l = {})
 }
 
 // FreeType's size ascender (PIL's getmetrics()[0]): hhea ascender scaled, rounded up.
+int pilDescender(const SkFont &font)
+{
+    // FreeType's scaled hhea descender, floored to whole pixels (negative)
+    const sk_sp<SkTypeface> tf = font.refTypeface();
+    const int upem = tf ? tf->getUnitsPerEm() : 0;
+    quint8 hhea[8] = {};
+    if (upem > 0 && tf->getTableData(SkSetFourByteTag('h', 'h', 'e', 'a'), 0, sizeof hhea, hhea) == sizeof hhea) {
+        const int desc = qint16(quint16(hhea[6]) << 8 | hhea[7]);
+        return int(std::floor(desc * double(font.getSize()) / upem + 1e-9));
+    }
+    SkFontMetrics m;
+    font.getMetrics(&m);
+    return int(std::floor(-m.fDescent + 1e-9));
+}
+
 int pilAscender(const SkFont &font)
 {
     const sk_sp<SkTypeface> tf = font.refTypeface();
@@ -647,6 +662,8 @@ public:
 
     // size->metrics.ascender in whole pixels (PIL's 'a' anchors and getmetrics()[0]).
     static int ascender(FT_Face f) { return int(f->size->metrics.ascender >> 6); }
+    // size->metrics.descender in whole pixels (negative; PIL's 'd' anchors and −getmetrics()[1]).
+    static int descender(FT_Face f) { return int(f->size->metrics.descender >> 6); }
 
     // getbbox(text, anchor='ls'): the glyphs' pixel control boxes at their pens, the pen line from
     // 0 to the advance, and the baseline.
@@ -1419,6 +1436,14 @@ public:
             return PilFreeType::ascender(ft);
 #endif
         return pilAscender(font_(font, px));
+    }
+    int descender(const QString &font, int px) const override
+    {
+#ifdef DAFIN_SCENE_FREETYPE
+        if (FT_Face ft = pilFreeType().face(face(font), px))
+            return PilFreeType::descender(ft);
+#endif
+        return pilDescender(font_(font, px));
     }
     void draw(scene::gold::M8 &into, const QString &font, int px, const QString &text, double x, double y, int stroke) const override
     {

@@ -705,6 +705,10 @@ private slots:
                             "72C", "72D", "72E", "72F", "73A", "73B", "73C", "73D", "74A", "74B", "74C", "74D", "75A", "75B",
                             "75C", "75D", "76A", "76B", "76C", "76D"})
             QTest::newRow(n) << scenePath(n) << QString::fromLatin1(n) << ports << QString();
+        // draft1x: the Stage 77–88 titles with native drawing (SceneDraftStage77.h); the reference
+        // runs each package's script verbatim (tools/scene-ref/drafts/78, 80, 81, 84).
+        for (const char *n : {"78A", "78B", "78C", "80A", "80C", "80D", "81A", "81B", "81C", "84A", "84B", "84C", "84D"})
+            QTest::newRow(n) << scenePath(n) << QString::fromLatin1(n) << ports << QString();
         // draft1x: the favourite Filmora styles that stand still (5 s).
         for (const char *n : {"68_Art27", "68_Art30", "68_Art33", "69E_OLD_TEXTURE"})
             QTest::newRow(n) << scenePath(n) << QString::fromLatin1(n) << QList<int>{10, 40, 100} << QString();

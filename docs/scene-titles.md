@@ -454,6 +454,52 @@ archived alpha on the tested frames exactly; the native ports pass tst_scenetitl
 0.5 px gates on frames 10, 20, 40, 65 and 135. Not covered: optional range selection (the scripts'
 `--range`/`--select`), colour overrides, other durations, mixed scripts and RTL.
 
+#### Stages 77–88 (creative, Christmas, Orthodox and Romanian titles)
+
+The Stage 77–88 handoff (2026-12-05) brought 46 approved titles; Stages 70–72 in it were already in
+(their scripts are byte-identical to `drafts/70`, `71`, `72`), so 28 are new: 77A Now Playing,
+78A Bookend, 78B Silk, 78C Dial, 80A Beacon, 80B Foldline (v2), 80C Stackmark, 80D Orbit, 81A Gateway,
+81B Shear, 81C Segment, 82A Evergreen, 82B Frost, 82C Giftwrap, 82D Nativity Star, 83A Aurum,
+83B Rubric, 83C Kandela, 84A Pecete, 84B Chenar, 84C Trilob, 84D Psalm, 86A Vecernie, 86B Pascha,
+87A Datina, 87B Tricolor, 87C Unire and 88C Lut.
+
+Reference: each script is kept verbatim in `drafts/77`, `78`, `80`, `80B`, `81`, `82`, `83`, `84`,
+`86`, `87A`, `87B`, `87C`, `88C` (`render.py`), with each asset's settings beside it.
+`drafts.py` (`Stage77_88`) calls the script the way its own encoder loop did: the same hold frame,
+the scene's texts in place of the defaults, and for 81 the frame index `round(t × 25)`. 77A runs
+at 30 fps, as approved. `test_drafts77.py` checks the reference against the per-frame hashes each
+package recorded when its MP4 was made (`drafts/proof/`: raw RGBA sha256, 83's 1600 × 800 canvas,
+82's FFmpeg framemd5 of the decoded alpha). Every frame matches, except where the lab differs:
+78B and 80B need OpenCV 4 (their `cv2.remap`; CI pins it), 87B and 87C use a newer Noto Sans build
+than the proofs' Debian 2.004 (a few anti-aliased subtitle pixels from frame 30, ≤ 9 levels), and
+86A/86B need cairosvg (in CI). 77A's script imports `regex` only to shorten an over-long artist
+name; without the package a small grapheme splitter stands in.
+
+The settings a scene may change besides its text and "secondary": 77A `length` and `start` (the
+song's length and the position it starts from, in seconds), 78C and 81C `value` (0–100), 80C
+`second` (the big middle line) and 83B `caption`. A value the script would refuse draws nothing.
+
+Native (`SceneDraftStage77.h`), so far for 13: 78A–C, 80A, 80C, 80D, 81A–C and 84A–D. The
+scripts' ImageDraw calls are written into RGBA images without blending, as ImageDraw does on RGBA;
+arcs and ellipses use Draw.c's own walker (`pil::ellipse`), the arc ends a clip by angle;
+`draw.text` on RGBA uses Paste.c's alpha-aware fill (`fillMask`); 78B's `cv2.remap` is OpenCV 4's
+5-bit fixed-point bilinear, as the approved MP4 was made; Stage 81's `anchor='mm'` needs the font's
+descender, now part of `GoldText`. Against the reference with FreeType + HarfBuzz standing in for
+Skia (`gold_check/compare_draft77.py`), all 13 have SSIM ≥ 0.98 over their ink on black and grey
+and centroid shifts ≤ 0.43 px on frames 10, 20, 40, 65 and 135, also with Romanian text, a
+three-line quote, a decimal percentage and a title long enough to shrink. 81C is the lowest (0.981):
+Pillow halves the advance of its "72%" in 26.6 units, which moves one glyph by a pixel. Stage 81
+keeps the recovered script's defects on purpose (81A's panels stay at the end, 81B never shows its
+subtitle and bar, 81C's ring stays at both ends); fixing them is a design change for the creator.
+
+The other 15 (77A, 80B, 82A–D, 83A–C, 86A–B, 87A–C, 88C) wait in `tools/scene-ref/scenes-pending/`:
+the reference draws them and `test_drafts77.py` checks them, but they are not bundled into the app
+until their native drawing exists.
+
+86A Vecernie was approved in Kogaion SC FR, whose licence allows personal use only and forbids
+redistribution. Dafin does not ship it: the scene marks the font `optional` with a `fallback` and a
+`notice`. The reference uses Kogaion when the file is installed, otherwise the fallback.
+
 ### cov1x (Chapter A v4 / B v4, RECONSTRUCTED_APPROX)
 
 The original v4 scripts are SOURCE_MISSING; the reference is `dafin_chapters_v4_recon.py`, rebuilt

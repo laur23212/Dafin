@@ -9,6 +9,7 @@ Expected differences, reported but not failures:
             noto-sans): from frame 30 on, a few anti-aliased subtitle pixels differ (≤ 9 levels).
   86A, 86B  need cairosvg (skipped without it); 86A draws with its fallback font unless Kogaion is
             installed, so it matches only with the user's own Kogaion file.
+Scenes without native drawing yet wait in scenes-pending/ (not bundled into the app).
 """
 import hashlib
 import json
@@ -57,7 +58,8 @@ def main():
     ids = args or IDS
     failed = []
     for aid in ids:
-        sc = core.load_scene(HERE / 'scenes' / f'{aid}.scene.json')
+        p = HERE / 'scenes' / f'{aid}.scene.json'
+        sc = core.load_scene(p if p.exists() else HERE / 'scenes-pending' / f'{aid}.scene.json')
         try:
             r = render.make_renderer(sc)
         except ImportError as e:

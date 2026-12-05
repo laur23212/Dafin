@@ -15,6 +15,8 @@
 #include <QJsonObject>
 
 #include <QHash>
+#include "SceneDraftStage77.h"
+
 #include <QRegularExpression>
 #include <QString>
 #include <QStringList>
@@ -2879,11 +2881,14 @@ inline QStringList draftKinds()
     QStringList out;
     for (const DraftKind &k : draftTable())
         out << QString::fromLatin1(k.kind);
+    out << stage77Kinds();
     return out;
 }
 
 inline std::shared_ptr<const DraftEffect> makeDraftEffect(const GoldText &g, DraftActor a)
 {
+    if (stage77Kinds().contains(a.kind)) // Stages 77–88 (SceneDraftStage77.h)
+        return makeStage77(g, a);
     for (const DraftKind &k : draftTable()) {
         if (a.kind != QLatin1String(k.kind))
             continue;

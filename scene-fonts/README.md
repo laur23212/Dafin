@@ -83,3 +83,19 @@ NotoSansSymbols2-Regular.ttf draws the Mac key glyphs `⌘ ⌥ ⇧ ⌃` of the S
 `fonts-noto-core_20201225-2_all.deb` (package sha256 97978d09b68445fcf85342b106cd2e812d7813e3d5626f9884a5f344c3a55973,
 checked before and after extraction). The approved Stage13C script names this file by path only; its
 bytes are proven against the original frames by `test_parity.py --keycaps13c`, not by the hash alone.
+
+Added for the Stage 77–88 titles (`docs/scene-titles.md`):
+
+| File | sha256 | Package |
+|---|---|---|
+| inter-4.1/InterDisplay-Black.otf | 84ca5a51b3303c01b48cdd271637d3d20c263e09d00ec0ff2a945f122492a4d0 | Inter 4.1 (also in title-fonts/ref-inter-display) |
+| inter-4.1/Inter-Regular.otf | d4f2b9e148059a15f014cb0f0b8fea8cd11bfa447dd483bedf1b0adc0e2ba799 | Inter 4.1 (also in title-fonts/ref-inter) |
+| inter-4.1/Inter-Medium.otf | 6c222ed2c3660524dd0c14fb745e00fee65c5361ab28f60fba6730bf4e648763 | Inter 4.1 (also in title-fonts/ref-inter) |
+| NotoSansDisplay-Bold.ttf | 1640ba8acb852d9e00406e166d1fc0cedd62a4c20342fd92f1f6dbc7baa61de2 | fonts-noto-core 20201225-2 |
+| noto-sans/NotoSans-Regular.ttf | 6b04c8dd65af6b73eb4279472ed1580b29102d6496a377340e80a40cdb3b22c9 | Noto Sans (OFL, `noto-sans/OFL.txt`), a newer build than the proofs' Debian 2.004 |
+| dejavu/DejaVuSerif.ttf | 8deba7c78917fb06eafa38f73434b8f50f2b733cf4374bbf54be814699115dc4 | DejaVu Fonts 2.37 (Bitstream Vera licence, `dejavu/LICENSE.txt`); the proofs' Debian file is another build of the same outlines and draws the same frames |
+| dejavu/DejaVuSerif-Bold.ttf | 8ffc6ac18d52250940d4cafddb415ed5ed63925b0f68c82e71bd6956eb2b0053 | DejaVu Fonts 2.37, as above |
+| ponomar/Ponomar-Regular.ttf | 993e3b12863b26483630ba61c01b4501d4aae6948cd02b8d81e98a2be7678ac6 | Ponomar Unicode (SIL OFL 1.1, `ponomar/OFL.txt`) |
+
+Not here on purpose: **Kogaion SC FR** (86A Vecernie). Its licence is personal use only and forbids
+redistribution, so Dafin cannot ship it; the title uses it only if the user has installed the file.

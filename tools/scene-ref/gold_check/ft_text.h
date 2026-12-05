@@ -44,6 +44,7 @@ struct FtText : GoldText {
       int y0=-int(std::ceil(cb.yMax/64.0)), y1=-int(std::floor(cb.yMin/64.0)); if(!any){l=x0;tp=y0;r=x1;bt=y1;any=true;} else {l=std::min(l,x0);tp=std::min(tp,y0);r=std::max(r,x1);bt=std::max(bt,y1);} }
     b.left=std::min(0,l); b.right=std::max(int(std::floor(adv+0.5)),r); b.top=any?std::min(0,tp):0; b.bottom=any?std::max(0,bt):0; return b; }
   int ascender(const QString&k,int px) const override { FT_Face f=face(k,px); return int(std::ceil(f->size->metrics.ascender/64.0)); }
+  int descender(const QString&k,int px) const override { FT_Face f=face(k,px); return int(std::floor(f->size->metrics.descender/64.0)); }
   double length(const QString&k,int px,const QString&t) const override { double adv; shape(k,px,t,&adv); return adv; }
   void draw(M8&m,const QString&k,int px,const QString&t,double x,double y,int stroke) const override { FT_Face f=face(k,px); auto gs=shape(k,px,t,nullptr);
     FT_Stroker st=nullptr; if(stroke>0){ FT_Stroker_New(lib,&st); FT_Stroker_Set(st,stroke*64,FT_STROKER_LINECAP_ROUND,FT_STROKER_LINEJOIN_ROUND,0); }
