@@ -259,6 +259,14 @@ inline void copyInto(Rgba &dst, const Rgba &src, int x, int y)
 struct Text
 {
     const GoldText *g = nullptr;
+    // The actor's text engine lives as long as the effect does (the actor itself is gone once the
+    // effect is built), so the effect keeps it alive here.
+    std::shared_ptr<const GoldText> own;
+    void bind(const GoldText &fallback, const DraftActor &a)
+    {
+        own = a.live;
+        g = own ? own.get() : &fallback;
+    }
     // getbbox(text, anchor='ls')
     TextBox ls(const QString &f, int px, const QString &s) const { return g->bbox(f, px, s); }
     // getbbox(text) (anchor 'la')
@@ -322,7 +330,7 @@ class Stage78 : public DraftEffect
 public:
     Stage78(const GoldText &g, const DraftActor &a, const char *kind) : kind_(QString::fromLatin1(kind)), g_(a.live ? a.live.get() : &g)
     {
-        text_.g = g_;
+        text_.bind(g, a);
         const bool is80 = kind_ == QLatin1String("beacon") || kind_ == QLatin1String("stackmark") || kind_ == QLatin1String("orbit") || kind_ == QLatin1String("foldline");
         roi_ = is80 ? std::array<int, 4>{160, 100, 1760, 980} : std::array<int, 4>{192, 168, 1728, 912};
         struct D { const char *k, *title, *sec; Rgb ink, acc; };
@@ -759,7 +767,7 @@ class Stage81 : public DraftEffect
 public:
     Stage81(const GoldText &g, const DraftActor &a, const char *kind) : kind_(QString::fromLatin1(kind))
     {
-        text_.g = a.live ? a.live.get() : &g;
+        text_.bind(g, a);
         if (kind_ == QLatin1String("gateway"))
             title_ = QStringLiteral("A PLACE TO BEGIN"), sub_ = QStringLiteral("NEW CHAPTER");
         else if (kind_ == QLatin1String("shear"))
@@ -889,7 +897,7 @@ class Stage84 : public DraftEffect
 public:
     Stage84(const GoldText &g, const DraftActor &a, const char *kind) : kind_(QString::fromLatin1(kind))
     {
-        text_.g = a.live ? a.live.get() : &g;
+        text_.bind(g, a);
         struct D { const char *k, *title, *sub, *ink, *acc, *sec; int size; };
         static const D defs[] = {
             {"pecete", "SF\xC3\x82NTUL NICOLAE", "Ierarh al Mirelor Lichiei", "#e8ca85", "#bc8b46", "#f3e7cb", 144},
@@ -1133,7 +1141,7 @@ class Stage82 : public DraftEffect
 public:
     Stage82(const GoldText &g, const DraftActor &a, const char *kind) : kind_(QString::fromLatin1(kind))
     {
-        text_.g = a.live ? a.live.get() : &g;
+        text_.bind(g, a);
         struct D { const char *k, *title, *sub; s77::Ink ink, acc, sec; };
         static const D defs[] = {
             {"evergreen", "Merry Christmas", "May your days be merry and bright", {246, 237, 214, 255}, {215, 183, 116, 255}, {96, 146, 112, 255}},
@@ -1564,7 +1572,7 @@ class Stage83 : public DraftEffect
 public:
     Stage83(const GoldText &g, const DraftActor &a, const char *kind) : kind_(QString::fromLatin1(kind))
     {
-        text_.g = a.live ? a.live.get() : &g;
+        text_.bind(g, a);
         struct D { const char *k, *title, *sub, *cap; s77::Ink ink, acc, sec; };
         static const D defs[] = {
             {"aurum", "Sf\xC3\xA2nta Liturghie", "Rug\xC4\x83" "ciune \xC8\x99i comuniune", "", {229, 193, 118, 255}, {190, 147, 72, 255}, {244, 231, 201, 255}},
@@ -1911,7 +1919,7 @@ class Stage87 : public DraftEffect
 public:
     Stage87(const GoldText &g, const DraftActor &a, const char *kind) : kind_(QString::fromLatin1(kind))
     {
-        text_.g = a.live ? a.live.get() : &g;
+        text_.bind(g, a);
         struct D { const char *k, *title, *sub; int ts, ss, maxw, x, y; const char *tc, *sc, *a0, *a1, *a2; };
         static const D defs[] = {
             {"datina", "ROM\xC3\x82NIA", "\xC8\x9A" "ar\xC4\x83 de dor \xC8\x99i de suflet", 176, 55, 1420, 960, 495, "#76272d", "#44332d", "#9c3139", "#43352d", "#ba8a48"},
@@ -2215,7 +2223,7 @@ class Stage77 : public DraftEffect
 public:
     Stage77(const GoldText &g, const DraftActor &a)
     {
-        text_.g = a.live ? a.live.get() : &g;
+        text_.bind(g, a);
         song_ = a.text ? *a.text : QStringLiteral("Somewhere Between the City Lights");
         artist_ = a.secondary ? *a.secondary : QStringLiteral("Dafin Sessions");
         bool ok1 = true, ok2 = true;

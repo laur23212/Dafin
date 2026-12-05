@@ -18123,7 +18123,7 @@ void EditorStateTest::assetHandoffPackagesLoadAndApply()
         QVERIFY2(!effectCategoryLabel(def->meta.category).isEmpty(), qPrintable(id));
         QVERIFY2(QFileInfo::exists(def->thumbnailPath), qPrintable(id));
     }
-    QCOMPARE(effectIds.size(), 256);
+    QCOMPARE(effectIds.size(), 261); // 256 + the five Wiggle effects
 
     const QSet<QString> transitionCats{QStringLiteral("basic"), QStringLiteral("geometric"), QStringLiteral("liquid"),
                                        QStringLiteral("glitch"), QStringLiteral("cinematic")};

@@ -9618,6 +9618,7 @@ void EngineTest::effectPresetStableIds()
         QStringLiteral("spin_blur"),       QStringLiteral("star_filter"),
         QStringLiteral("strobe_flash"),    QStringLiteral("super8_film"),
         QStringLiteral("vhs_crt"),
+        QStringLiteral("retro_digicam"),   QStringLiteral("camera_flash"),
         QStringLiteral("wave_warp"),       QStringLiteral("zoom_pulse"),
         QStringLiteral("chromatic_aberration"), QStringLiteral("film_grain"),
     };
