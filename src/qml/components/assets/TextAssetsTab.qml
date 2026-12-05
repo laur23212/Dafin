@@ -77,7 +77,8 @@ Item {
         "chatgpt.suite.creator-social-quick-fact", "chatgpt.suite.product-reviews-product-nameplate",
         "chatgpt.suite.product-reviews-verdict-card", "dafin.golden.become", "dafin.golden.unbound",
         "dafin.golden.revolve", "dafin.golden.beyond"]
-    readonly property var restOrder: ["cinematic", "lower-thirds", "social", "elegant", "neon", "gaming", "business",
+    readonly property var restOrder: ["cinematic", "lower-thirds", "social", "elegant", "holidays", "sacred", "romanian",
+                                      "neon", "gaming", "business",
                                       "editorial", "tutorial", "highlights", "playful", "sports", "retro", "basic",
                                       "captions", "shortcuts", "credits", "western"]
     readonly property var dafinAllOrdered: {

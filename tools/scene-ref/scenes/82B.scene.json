@@ -1,0 +1,86 @@
+{
+ "format": "dafin.scene-title",
+ "version": 1,
+ "id": "dafin.library.frost",
+ "label": "Frost",
+ "category": "Holidays",
+ "source": {
+  "asset": "82B",
+  "version": "82B_FROST_v1",
+  "sha256": "e5fdebb2728b0f6f2080bee7636b038e848672d72df59afcc2da4c5680a60184",
+  "script": "drafts/82/render.py",
+  "status": "DESIGN_DRAFT; creator verdict \"All are amazing and pass\""
+ },
+ "canvas": {
+  "width": 1920,
+  "height": 1080
+ },
+ "timing": {
+  "duration": 6.0,
+  "fps": 25,
+  "cadence": "match"
+ },
+ "render": {
+  "profile": "draft1x"
+ },
+ "preview": {
+  "background": {
+   "kind": "base"
+  },
+  "encode": {
+   "preset": "veryfast",
+   "crf": 18
+  }
+ },
+ "fonts": {
+  "serif": {
+   "file": "NotoSerifDisplay-Regular.ttf",
+   "sha256": "bcdc596729c24044e28c54815ecbe6004f83b10169a49a51160b22f59116249f",
+   "package": "Debian fonts-noto-core 20201225-2 (https://github.com/notofonts/latin-greek-cyrillic)"
+  },
+  "sans": {
+   "file": "NotoSansDisplay-Regular.ttf",
+   "sha256": "3dd456595e9226472ab8adaf9408400c671b97dbba241d883d05e2ab70ceadac",
+   "package": "Debian fonts-noto-core 20201225-2 (https://github.com/notofonts/latin-greek-cyrillic)"
+  }
+ },
+ "params": [
+  {
+   "id": "text",
+   "type": "text",
+   "default": "Winter wishes",
+   "label": "Title"
+  },
+  {
+   "id": "secondary",
+   "type": "text",
+   "default": "WARM HEARTS  ·  SNOWY NIGHTS",
+   "label": "Subtitle"
+  }
+ ],
+ "actors": [
+  {
+   "id": "title",
+   "role": "title",
+   "type": "text",
+   "text": "{text}",
+   "font": "serif",
+   "size": 112,
+   "color": [
+    255,
+    255,
+    255
+   ],
+   "at": {
+    "baseline": [
+     960,
+     540
+    ]
+   },
+   "effect": {
+    "type": "frost",
+    "secondary": "{secondary}"
+   }
+  }
+ ]
+}

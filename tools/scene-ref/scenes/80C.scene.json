@@ -1,0 +1,93 @@
+{
+ "format": "dafin.scene-title",
+ "version": 1,
+ "id": "dafin.library.stackmark",
+ "label": "Stackmark",
+ "category": "Social",
+ "source": {
+  "asset": "80C",
+  "version": "80C_STACKMARK_v1",
+  "sha256": "e0b30e3aa89410ff6ebd38787c4eafb6df3fe5028003db2b87fbaca6b269d64e",
+  "script": "drafts/80/render.py",
+  "status": "DESIGN_DRAFT; creator verdict \"I aprove the other ones\""
+ },
+ "canvas": {
+  "width": 1920,
+  "height": 1080
+ },
+ "timing": {
+  "duration": 6.0,
+  "fps": 25,
+  "cadence": "match"
+ },
+ "render": {
+  "profile": "draft1x"
+ },
+ "preview": {
+  "background": {
+   "kind": "base"
+  },
+  "encode": {
+   "preset": "veryfast",
+   "crf": 18
+  }
+ },
+ "fonts": {
+  "sans": {
+   "file": "InterDisplay-Black.otf",
+   "sha256": "84ca5a51b3303c01b48cdd271637d3d20c263e09d00ec0ff2a945f122492a4d0",
+   "package": "Inter 4.1 (github.com/rsms/inter v4.1)"
+  },
+  "small": {
+   "file": "InterDisplay-Medium.otf",
+   "sha256": "9a17712bbd6da13b7ce9beb056d19fe15648799a11d5c35f8086a1270a0d13b2",
+   "package": "Inter 4.1 (github.com/rsms/inter v4.1)"
+  }
+ },
+ "params": [
+  {
+   "id": "text",
+   "type": "text",
+   "default": "BUILD THE",
+   "label": "First line"
+  },
+  {
+   "id": "second",
+   "type": "text",
+   "default": "IDEA",
+   "label": "Big line"
+  },
+  {
+   "id": "secondary",
+   "type": "text",
+   "default": "ONE STEP AT A TIME",
+   "label": "Strap"
+  }
+ ],
+ "actors": [
+  {
+   "id": "title",
+   "role": "title",
+   "type": "text",
+   "text": "{text}",
+   "font": "sans",
+   "size": 112,
+   "color": [
+    255,
+    255,
+    255
+   ],
+   "at": {
+    "baseline": [
+     960,
+     540
+    ]
+   },
+   "effect": {
+    "type": "stackmark",
+    "secondary": "{secondary}",
+    "second": "{second}"
+   }
+  }
+ ]
+}

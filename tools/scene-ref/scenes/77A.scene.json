@@ -1,0 +1,100 @@
+{
+ "format": "dafin.scene-title",
+ "version": 1,
+ "id": "dafin.library.nowplaying",
+ "label": "Now Playing",
+ "category": "Social",
+ "source": {
+  "asset": "77A",
+  "version": "77A_NOW_PLAYING_v1",
+  "sha256": "fdd0facaf353222ad406dad068160a5f6dece3995128f46b153948b916881229",
+  "script": "drafts/77/render.py",
+  "status": "DESIGN_DRAFT; creator verdict \"Excelent! It passes!\" (30 fps reference kept)"
+ },
+ "canvas": {
+  "width": 1920,
+  "height": 1080
+ },
+ "timing": {
+  "duration": 8.0,
+  "fps": 30,
+  "cadence": "match"
+ },
+ "render": {
+  "profile": "draft1x"
+ },
+ "preview": {
+  "background": {
+   "kind": "base"
+  },
+  "encode": {
+   "preset": "veryfast",
+   "crf": 18
+  }
+ },
+ "fonts": {
+  "regular": {
+   "file": "Inter-Regular.otf",
+   "sha256": "d4f2b9e148059a15f014cb0f0b8fea8cd11bfa447dd483bedf1b0adc0e2ba799",
+   "package": "Inter 4.1 (github.com/rsms/inter v4.1)"
+  },
+  "medium": {
+   "file": "Inter-Medium.otf",
+   "sha256": "6c222ed2c3660524dd0c14fb745e00fee65c5361ab28f60fba6730bf4e648763",
+   "package": "Inter 4.1 (github.com/rsms/inter v4.1)"
+  }
+ },
+ "params": [
+  {
+   "id": "text",
+   "type": "text",
+   "default": "Somewhere Between the City Lights",
+   "label": "Song"
+  },
+  {
+   "id": "secondary",
+   "type": "text",
+   "default": "Dafin Sessions",
+   "label": "Artist"
+  },
+  {
+   "id": "length",
+   "type": "text",
+   "default": "222",
+   "label": "Song length (s)"
+  },
+  {
+   "id": "start",
+   "type": "text",
+   "default": "42",
+   "label": "Starts at (s)"
+  }
+ ],
+ "actors": [
+  {
+   "id": "title",
+   "role": "title",
+   "type": "text",
+   "text": "{text}",
+   "font": "regular",
+   "size": 112,
+   "color": [
+    255,
+    255,
+    255
+   ],
+   "at": {
+    "baseline": [
+     960,
+     540
+    ]
+   },
+   "effect": {
+    "type": "nowplaying",
+    "secondary": "{secondary}",
+    "length": "{length}",
+    "start": "{start}"
+   }
+  }
+ ]
+}

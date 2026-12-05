@@ -1,0 +1,50 @@
+{
+  "id": "80D_ORBIT",
+  "kind": "orbit",
+  "title": "AROUND THE MOMENT",
+  "secondary": "EVERY DETAIL COUNTS",
+  "background": [
+    15,
+    24,
+    35
+  ],
+  "ink": [
+    248,
+    244,
+    234
+  ],
+  "accent": [
+    221,
+    183,
+    120
+  ],
+  "fonts": {
+    "regular": {
+      "role": "regular",
+      "family": "Inter Display",
+      "style": "Regular",
+      "weight": 400,
+      "file": "InterDisplay-Regular.otf",
+      "version": "Version 4.001;git-9221beed3",
+      "package_or_url": "Debian fonts-inter; https://github.com/rsms/inter",
+      "sha256": "35c1f7437dd6d63f4e60a49144df4b4e4edc190e13ffc1e54b86083747fe3acf",
+      "licence": "OFL-1.1 (local package; release review pending)",
+      "included_in_package": false,
+      "variable_axes": null
+    },
+    "small": {
+      "role": "small",
+      "family": "Inter Display",
+      "style": "Medium",
+      "weight": 500,
+      "file": "InterDisplay-Medium.otf",
+      "version": "Version 4.001;git-9221beed3",
+      "package_or_url": "Debian fonts-inter; https://github.com/rsms/inter",
+      "sha256": "9a17712bbd6da13b7ce9beb056d19fe15648799a11d5c35f8086a1270a0d13b2",
+      "licence": "OFL-1.1 (local package; release review pending)",
+      "included_in_package": false,
+      "variable_axes": null
+    }
+  },
+  "intent": "A measured orbital accent for calm cinematic introductions."
+}

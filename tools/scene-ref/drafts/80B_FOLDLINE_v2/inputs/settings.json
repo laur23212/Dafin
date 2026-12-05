@@ -1,0 +1,63 @@
+{
+  "id": "80B_FOLDLINE",
+  "kind": "foldline",
+  "title": "TURN THE PAGE",
+  "secondary": "STORIES IN MOTION",
+  "background": [
+    239,
+    224,
+    199
+  ],
+  "ink": [
+    75,
+    46,
+    26
+  ],
+  "accent": [
+    135,
+    91,
+    56
+  ],
+  "fonts": {
+    "serif": {
+      "role": "serif",
+      "family": "Noto Serif Display",
+      "style": "Regular",
+      "weight": 400,
+      "file": "NotoSerifDisplay-Regular.ttf",
+      "version": "Version 2.003; ttfautohint (v1.8.3) -l 8 -r 50 -G 200 -x 14 -D latn -f none -a qsq -X \"\"",
+      "package_or_url": "Debian fonts-noto-core; https://github.com/notofonts/latin-greek-cyrillic",
+      "sha256": "bcdc596729c24044e28c54815ecbe6004f83b10169a49a51160b22f59116249f",
+      "licence": "OFL-1.1 (local package; release review pending)",
+      "included_in_package": false,
+      "variable_axes": null
+    },
+    "small": {
+      "role": "small",
+      "family": "Inter Display",
+      "style": "Medium",
+      "weight": 500,
+      "file": "InterDisplay-Medium.otf",
+      "version": "Version 4.001;git-9221beed3",
+      "package_or_url": "Debian fonts-inter; https://github.com/rsms/inter",
+      "sha256": "9a17712bbd6da13b7ce9beb056d19fe15648799a11d5c35f8086a1270a0d13b2",
+      "licence": "OFL-1.1 (local package; release review pending)",
+      "included_in_package": false,
+      "variable_axes": null
+    }
+  },
+  "intent": "Continuous creased typography, with a persistent paper-fold light and shadow, rather than a two-half flip.",
+  "fold": {
+    "depth": 0.48,
+    "peak_depth": 0.65,
+    "radius_px": 24,
+    "shear_px": 13,
+    "ridge_magnification": 0.024,
+    "crease_opacity": 0.78,
+    "crease_enabled": true,
+    "seam_fraction": 0.61,
+    "entry_start": 0.22,
+    "entry_end": 1.68,
+    "settle_end": 2.12
+  }
+}

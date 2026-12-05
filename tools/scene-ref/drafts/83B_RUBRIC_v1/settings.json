@@ -1,0 +1,30 @@
+{
+  "effect": "RUBRIC",
+  "title": "Acatistul",
+  "subtitle": "Sfântului Nicolae",
+  "caption": "Rugăciune și nădejde",
+  "ink": [
+    54,
+    39,
+    30,
+    255
+  ],
+  "accent": [
+    139,
+    38,
+    40,
+    255
+  ],
+  "secondary": [
+    154,
+    111,
+    58,
+    255
+  ],
+  "background": [
+    244,
+    234,
+    211,
+    255
+  ]
+}

@@ -1,0 +1,50 @@
+{
+  "id": "80A_BEACON",
+  "kind": "beacon",
+  "title": "FIND THE WAY",
+  "secondary": "A CLEARER DIRECTION",
+  "background": [
+    15,
+    26,
+    38
+  ],
+  "ink": [
+    248,
+    239,
+    219
+  ],
+  "accent": [
+    232,
+    188,
+    119
+  ],
+  "fonts": {
+    "serif": {
+      "role": "serif",
+      "family": "Noto Serif Display",
+      "style": "Regular",
+      "weight": 400,
+      "file": "NotoSerifDisplay-Regular.ttf",
+      "version": "Version 2.003; ttfautohint (v1.8.3) -l 8 -r 50 -G 200 -x 14 -D latn -f none -a qsq -X \"\"",
+      "package_or_url": "Debian fonts-noto-core; https://github.com/notofonts/latin-greek-cyrillic",
+      "sha256": "bcdc596729c24044e28c54815ecbe6004f83b10169a49a51160b22f59116249f",
+      "licence": "OFL-1.1 (local package; release review pending)",
+      "included_in_package": false,
+      "variable_axes": null
+    },
+    "small": {
+      "role": "small",
+      "family": "Inter Display",
+      "style": "Medium",
+      "weight": 500,
+      "file": "InterDisplay-Medium.otf",
+      "version": "Version 4.001;git-9221beed3",
+      "package_or_url": "Debian fonts-inter; https://github.com/rsms/inter",
+      "sha256": "9a17712bbd6da13b7ce9beb056d19fe15648799a11d5c35f8086a1270a0d13b2",
+      "licence": "OFL-1.1 (local package; release review pending)",
+      "included_in_package": false,
+      "variable_axes": null
+    }
+  },
+  "intent": "A cinematic light-guided headline reveal for documentary and premium intros."
+}

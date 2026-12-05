@@ -346,20 +346,24 @@ jobs:
   scene-ref:
     name: Scene Title reference (Linux)
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - name: Install Python packages and the proofs' system fonts
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends fonts-noto-core fonts-noto-extra fonts-inter libraqm0
-          # Dafin: system-wide (sudo), because `python3 -I` below ignores the per-user site-packages
-          sudo python3 -m pip install --break-system-packages pillow numpy opencv-python-headless
+          sudo apt-get install -y --no-install-recommends fonts-noto-core fonts-noto-extra fonts-inter libraqm0 libcairo2
+          # Dafin: system-wide (sudo), because `python3 -I` below ignores the per-user site-packages.
+          # OpenCV 4: the Stage 78/80 proofs (cv2.remap) were made with 4.13. regex, scipy, fonttools
+          # and cairosvg: the Stage 77, 84, 86 and 87 scripts import them.
+          sudo python3 -m pip install --break-system-packages pillow numpy 'opencv-python-headless<5' regex scipy fonttools cairosvg
       - name: Reference tests
         run: |
           python3 -I tools/scene-ref/test_scene_ref.py
           python3 -I tools/scene-ref/test_smart_utilities.py
           python3 -I tools/scene-ref/test_keycaps.py
+          # Stages 77–88: the reference against the packages' recorded frame hashes
+          python3 -I tools/scene-ref/test_drafts77.py step=10
 
   macos:
     name: CTest (macOS)

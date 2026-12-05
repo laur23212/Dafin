@@ -1,0 +1,51 @@
+{
+  "id": "80C_STACKMARK",
+  "kind": "stackmark",
+  "title": "BUILD THE",
+  "secondary": "ONE STEP AT A TIME",
+  "background": [
+    226,
+    229,
+    226
+  ],
+  "ink": [
+    25,
+    32,
+    40
+  ],
+  "accent": [
+    100,
+    153,
+    181
+  ],
+  "fonts": {
+    "sans": {
+      "role": "sans",
+      "family": "Inter Display",
+      "style": "Black",
+      "weight": 900,
+      "file": "InterDisplay-Black.otf",
+      "version": "Version 4.001;git-9221beed3",
+      "package_or_url": "Debian fonts-inter; https://github.com/rsms/inter",
+      "sha256": "84ca5a51b3303c01b48cdd271637d3d20c263e09d00ec0ff2a945f122492a4d0",
+      "licence": "OFL-1.1 (local package; release review pending)",
+      "included_in_package": false,
+      "variable_axes": null
+    },
+    "small": {
+      "role": "small",
+      "family": "Inter Display",
+      "style": "Medium",
+      "weight": 500,
+      "file": "InterDisplay-Medium.otf",
+      "version": "Version 4.001;git-9221beed3",
+      "package_or_url": "Debian fonts-inter; https://github.com/rsms/inter",
+      "sha256": "9a17712bbd6da13b7ce9beb056d19fe15648799a11d5c35f8086a1270a0d13b2",
+      "licence": "OFL-1.1 (local package; release review pending)",
+      "included_in_package": false,
+      "variable_axes": null
+    }
+  },
+  "intent": "Layered modular headline strips for bold promotions and editorial storytelling.",
+  "second": "IDEA"
+}

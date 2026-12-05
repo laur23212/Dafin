@@ -1,0 +1,29 @@
+{
+  "effect": "giftwrap",
+  "title": "Merry & bright",
+  "subtitle": "Wishing you a joyful Christmas",
+  "ink": [
+    255,
+    244,
+    221,
+    255
+  ],
+  "accent": [
+    226,
+    188,
+    121,
+    255
+  ],
+  "secondary": [
+    165,
+    48,
+    62,
+    255
+  ],
+  "background": [
+    46,
+    24,
+    33,
+    255
+  ]
+}

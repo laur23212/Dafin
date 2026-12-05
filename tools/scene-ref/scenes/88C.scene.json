@@ -1,0 +1,86 @@
+{
+ "format": "dafin.scene-title",
+ "version": 1,
+ "id": "dafin.library.lut",
+ "label": "Lut",
+ "category": "Romanian",
+ "source": {
+  "asset": "88C",
+  "version": "88C_LUT_v1",
+  "sha256": "7e43ad593d609853ce55e50e1741da2a6ca7e32b3a02216a1d30b3484db1492a",
+  "script": "drafts/88C/render.py",
+  "status": "DESIGN_DRAFT; explicit visual pass"
+ },
+ "canvas": {
+  "width": 1920,
+  "height": 1080
+ },
+ "timing": {
+  "duration": 6.0,
+  "fps": 25,
+  "cadence": "match"
+ },
+ "render": {
+  "profile": "draft1x"
+ },
+ "preview": {
+  "background": {
+   "kind": "base"
+  },
+  "encode": {
+   "preset": "veryfast",
+   "crf": 18
+  }
+ },
+ "fonts": {
+  "title": {
+   "file": "NotoSerifDisplay-Bold.ttf",
+   "sha256": "8666c2488e681a31670f9fc0b5d59fa4f21f2a0664a76876fe49ebd832f673c7",
+   "package": "Debian fonts-noto-core 20201225-2 (https://github.com/notofonts/latin-greek-cyrillic)"
+  },
+  "subtitle": {
+   "file": "NotoSerifDisplay-Italic.ttf",
+   "sha256": "96ad3a5588b1d6e564589d236b8fa1839e8169a6b87a055340c36b87904e93e0",
+   "package": "Debian fonts-noto-core 20201225-2 (https://github.com/notofonts/latin-greek-cyrillic)"
+  }
+ },
+ "params": [
+  {
+   "id": "text",
+   "type": "text",
+   "default": "Pământ românesc",
+   "label": "Title"
+  },
+  {
+   "id": "secondary",
+   "type": "text",
+   "default": "Tradiție, suflet și lumină",
+   "label": "Subtitle"
+  }
+ ],
+ "actors": [
+  {
+   "id": "title",
+   "role": "title",
+   "type": "text",
+   "text": "{text}",
+   "font": "title",
+   "size": 112,
+   "color": [
+    255,
+    255,
+    255
+   ],
+   "at": {
+    "baseline": [
+     960,
+     540
+    ]
+   },
+   "effect": {
+    "type": "lut",
+    "secondary": "{secondary}"
+   }
+  }
+ ]
+}

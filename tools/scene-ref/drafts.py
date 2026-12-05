@@ -70,6 +70,153 @@ STAGE7X_ARGS = {'date': str, 'previous': str, 'count': int, 'total': int, 'mark'
                 'limit': float, 'original': str, 'sale': str, 'rating': str}
 
 
+# Stages 77–88 (creative, Christmas, Orthodox and Romanian titles): effect type -> (asset, script
+# folder under drafts/). Each script is kept verbatim; Stage77_88 below calls it the way its own
+# encoder loop did (same hold, same frame times), with the scene's text in place of the defaults.
+STAGE8X = {
+    'nowplaying': ('77A_NOW_PLAYING_v1', '77'),
+    'bookend': ('78A_BOOKEND_v1', '78'), 'silk': ('78B_SILK_v1', '78'), 'dial': ('78C_DIAL_v1', '78'),
+    'beacon': ('80A_BEACON_v1', '80'), 'foldline': ('80B_FOLDLINE_v2', '80B'),
+    'stackmark': ('80C_STACKMARK_v1', '80'), 'orbit': ('80D_ORBIT_v1', '80'),
+    'gateway': ('81A', '81'), 'shear': ('81B', '81'), 'segment': ('81C', '81'),
+    'evergreen': ('82A_EVERGREEN_v1', '82'), 'frost': ('82B_FROST_v1', '82'),
+    'giftwrap': ('82C_GIFTWRAP_v1', '82'), 'nativitystar': ('82D_NATIVITY_STAR_v1', '82'),
+    'aurum': ('83A_AURUM_v1', '83'), 'rubric': ('83B_RUBRIC_v1', '83'), 'kandela': ('83C_KANDELA_v1', '83'),
+    'pecete': ('84A', '84'), 'chenar': ('84B', '84'), 'trilob': ('84C', '84'), 'psalm': ('84D', '84'),
+    'vecernie': ('86A_VECERNIE_v3', '86'), 'pascha': ('86B_PASCHA_v3', '86'),
+    'datina': ('87A', '87A'), 'tricolor': ('87B', '87B'), 'unire': ('87C', '87C'), 'lut': ('88C', '88C'),
+}
+
+
+def regex_fallback():
+    """77A imports `regex` only for regex.findall(r'\\X', s) (grapheme clusters, to shorten a long
+    artist name). Without the package, a base character plus its combining marks, ZWJ sequences and
+    variation selectors stands in; the default text never reaches that code."""
+    import sys
+    try:
+        import regex  # noqa: F401
+        return
+    except ImportError:
+        pass
+    import unicodedata
+
+    def findall(pattern, s):
+        assert pattern == r'\X'
+        out = []
+        for ch in s:
+            if out and (unicodedata.combining(ch) or ch in '‍︎️' or out[-1].endswith('‍')):
+                out[-1] += ch
+            else:
+                out.append(ch)
+        return out
+    sys.modules['regex'] = type(sys)('regex')
+    sys.modules['regex'].findall = findall
+
+
+def run_script(path, as_file, name):
+    """Execute a verbatim script as a module whose __file__ (and so its ROOT) is `as_file`."""
+    m = type(os)(name)
+    m.__file__ = str(as_file)
+    exec(compile(Path(path).read_text(), m.__file__, 'exec'), m.__dict__)
+    return m
+
+
+def scene_font_dir(sc, find_font):
+    """A folder with the scene's fonts under their own file names (the scripts open them by name).
+    A missing optional font (Kogaion) is left out; Stage77_88 then uses its fallback."""
+    d = Path(tempfile.mkdtemp(prefix='dafin-draft-fonts-'))
+    for spec in sc.raw['fonts'].values():
+        p = find_font(spec['file'], spec['sha256'])
+        if p and not (d / spec['file']).exists():
+            os.symlink(p, d / spec['file'])
+    return d
+
+
+class Stage77_88:
+    def __init__(self, sc, a, e, find_font):
+        import json
+        self.kind = e['type']
+        asset, stage = STAGE8X[self.kind]
+        env = a.get('_env') or {}
+        val = lambda k: core.format_text(str(e[k]), env) if k in e else None
+        text, sec = a['text'], val('secondary')
+        fd = scene_font_dir(sc, find_font)
+        os.environ['DAFIN_FONT_DIR'] = str(fd)
+        src = HERE / 'drafts' / stage / 'render.py'
+        self.hold = None  # (from, to, time drawn instead)
+        if stage == '77':
+            regex_fallback()
+            m = run_script(src, HERE / 'drafts' / asset / 'render' / 'render.py', 'draft77')
+            c = json.loads((HERE / 'drafts' / asset / 'inputs' / 'settings.json').read_text())
+            c.update(song=text, artist=sec, duration=float(val('length')), start_offset=float(val('start')))
+            r = m.Renderer(c, fd)
+            self.render = r.frame
+        elif stage in ('78', '80', '80B'):
+            m = run_script(src, HERE / 'drafts' / asset / 'render' / 'render.py', f'draft{asset}')
+            m.S['secondary'] = sec
+            value = float(val('value')) if self.kind == 'dial' else val('second')
+            self.render = lambda t: m.frame(t, text, value)[0]
+            # main(): the hold repeats the frame drawn at its first hold time
+            self.hold = (m.ENTRY_END, 6 - m.EXIT_LENGTH - 1e-9, next(n for n in range(150) if m.ENTRY_END <= n / 25) / 25)
+        elif stage == '81':
+            m = run_script(src, src, 'draft81')
+            c = m.DEFAULTS[asset].copy()
+            c.update(title=text, subtitle=sec)
+            if self.kind == 'segment':
+                c['value'] = float(val('value'))
+                if not 0 <= c['value'] <= 100:
+                    raise ValueError('value must be 0..100')
+            paths = m.fonts(fd)
+            self.render = lambda t: m.FRAMERS[asset](int(round(t * 25)), c, paths)
+        elif stage in ('82', '83'):
+            m = run_script(src, HERE / 'drafts' / asset / 'render' / 'render.py', f'draft{asset}')
+            c = json.loads((HERE / 'drafts' / asset / 'settings.json').read_text())
+            c.update(title=text, subtitle=sec)
+            if self.kind == 'rubric':
+                c['caption'] = val('caption')
+            from PIL import Image
+
+            def render(t):
+                full = Image.new('RGBA', (1920, 1080))
+                full.paste(m.frame(c, t, 6.0), (160, 140))
+                return full
+            self.render = render
+        elif stage == '84':
+            m = run_script(src, src, 'draft84')
+            c = m.SETTINGS[asset].copy()
+            c.update(title=text, subtitle=sec)
+            font = str(fd / sc.raw['fonts']['main']['file'])
+            self.render = lambda t: m.frame(asset, c, font, t, 149 / 25)
+        elif stage == '86':
+            m = run_script(src, src, 'draft86')
+            c = m.SPECS[asset].copy()
+            c.update(title=text, subtitle=sec)
+            fonts = sc.raw['fonts']
+            title = fd / fonts['title']['file']
+            if not title.exists():  # Kogaion is the user's own; without it, the fallback font
+                title = fd / sc.raw['fonts'][fonts['title']['fallback']]['file']
+            s = m.Scene(c, str(title), str(fd / fonts['subtitle']['file']), 'PASCHA' in asset)
+            end = 149 / 25
+            self.render = lambda t: s.frame(t, end)
+            self.hold = (m.ENTRY, end - m.EXIT, 3.0)
+        else:  # 87A, 87B, 87C, 88C: CONFIG is the asset's own
+            m = run_script(src, src, f'draft{asset}')
+            c = dict(m.CONFIG, title=text, subtitle=sec)
+            # The script checks each font against its CONFIG sha256. The folder holds only files
+            # already matched to the scene's own sha256; 87B/87C ship a newer Noto Sans build
+            # (docs/scene-titles.md), so the check is answered from CONFIG for those names.
+            m.sha = lambda p, c=c: next(f['sha256'] for f in c['fonts'] if f['file'] == Path(p).name)
+            s = m.Scene(c, fd)
+            end = 149 / 25
+            self.render = lambda t: s.frame(t, end)
+            self.hold = (m.ENTRY, end - m.EXIT, m.ENTRY)
+
+    def __call__(self, t):
+        if self.hold and self.hold[0] <= t <= self.hold[1]:
+            t = self.hold[2]
+        return self.render(t)
+
+
 def load_highlights(stage):
     """drafts/70/render.py is the Stage 70 renderer and, unchanged, the base_renderer.py that the
     Stage 71 and 72 scripts import."""
@@ -140,6 +287,9 @@ class Draft1x:
         self.items = []
         for a in sc.actors:
             e = a.get('effect') or {}
+            if a['type'] == 'text' and e.get('type') in STAGE8X:
+                self.items.append((Stage77_88(sc, a, e, find_font), None, {}))
+                continue
             if a['type'] == 'text' and e.get('type') in STAGE7X:
                 self.items.append(self.stage7x(a, e, find_font))
                 continue
@@ -238,6 +388,11 @@ class Draft1x:
         return render, None, {}
 
     def frame(self, t):
+        if len(self.items) == 1 and isinstance(self.items[0][0], Stage77_88):
+            # the script's own frame, byte for byte (its proof hashes the colour of transparent
+            # pixels too, which compositing onto an empty canvas would zero)
+            im = self.items[0][0](t)
+            return im if isinstance(im, Image.Image) else Image.fromarray(np.asarray(im), 'RGBA')
         out = Image.new('RGBA', (self.sc.width, self.sc.height))
         for render, hold, cache in self.items:
             if hold and hold[0] <= t <= hold[1]:

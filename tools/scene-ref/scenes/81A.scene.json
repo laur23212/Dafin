@@ -1,0 +1,86 @@
+{
+ "format": "dafin.scene-title",
+ "version": 1,
+ "id": "dafin.library.gateway",
+ "label": "Gateway",
+ "category": "Cinematic",
+ "source": {
+  "asset": "81A",
+  "version": "81A_GATEWAY_v1",
+  "sha256": "80109abb1fe69fa1c03349953cf27c1aad30370eaa6b3605820381a7ec1656a5",
+  "script": "drafts/81/render.py",
+  "status": "DESIGN_DRAFT, RECONSTRUCTED_APPROX source (recovered logic, exact MP4 replay); creator verdict \"They all pass!\""
+ },
+ "canvas": {
+  "width": 1920,
+  "height": 1080
+ },
+ "timing": {
+  "duration": 6.0,
+  "fps": 25,
+  "cadence": "match"
+ },
+ "render": {
+  "profile": "draft1x"
+ },
+ "preview": {
+  "background": {
+   "kind": "base"
+  },
+  "encode": {
+   "preset": "veryfast",
+   "crf": 18
+  }
+ },
+ "fonts": {
+  "serif_bold": {
+   "file": "DejaVuSerif-Bold.ttf",
+   "sha256": "8ffc6ac18d52250940d4cafddb415ed5ed63925b0f68c82e71bd6956eb2b0053",
+   "package": "DejaVu Fonts 2.37 (dejavu-fonts.github.io); same outlines as Debian fonts-dejavu-core, another build"
+  },
+  "regular": {
+   "file": "InterDisplay-Regular.otf",
+   "sha256": "35c1f7437dd6d63f4e60a49144df4b4e4edc190e13ffc1e54b86083747fe3acf",
+   "package": "Inter 4.1 (github.com/rsms/inter v4.1)"
+  }
+ },
+ "params": [
+  {
+   "id": "text",
+   "type": "text",
+   "default": "A PLACE TO BEGIN",
+   "label": "Title"
+  },
+  {
+   "id": "secondary",
+   "type": "text",
+   "default": "NEW CHAPTER",
+   "label": "Subtitle"
+  }
+ ],
+ "actors": [
+  {
+   "id": "title",
+   "role": "title",
+   "type": "text",
+   "text": "{text}",
+   "font": "serif_bold",
+   "size": 112,
+   "color": [
+    255,
+    255,
+    255
+   ],
+   "at": {
+    "baseline": [
+     960,
+     540
+    ]
+   },
+   "effect": {
+    "type": "gateway",
+    "secondary": "{secondary}"
+   }
+  }
+ ]
+}

@@ -1,0 +1,29 @@
+{
+  "effect": "KANDELA",
+  "title": "Rugăciunea de seară",
+  "subtitle": "În liniște și credință",
+  "ink": [
+    248,
+    236,
+    210,
+    255
+  ],
+  "accent": [
+    211,
+    170,
+    96,
+    255
+  ],
+  "secondary": [
+    151,
+    35,
+    41,
+    255
+  ],
+  "background": [
+    25,
+    29,
+    30,
+    255
+  ]
+}

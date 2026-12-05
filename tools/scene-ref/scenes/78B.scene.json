@@ -1,0 +1,86 @@
+{
+ "format": "dafin.scene-title",
+ "version": 1,
+ "id": "dafin.library.silk",
+ "label": "Silk",
+ "category": "Cinematic",
+ "source": {
+  "asset": "78B",
+  "version": "78B_SILK_v1",
+  "sha256": "ce123d6c692c70cabf72106ecbdb37e430bb71e2024f481ada9aa4bb8e3534b8",
+  "script": "drafts/78/render.py",
+  "status": "DESIGN_DRAFT; creator verdict \"All pass! Please make more\""
+ },
+ "canvas": {
+  "width": 1920,
+  "height": 1080
+ },
+ "timing": {
+  "duration": 6.0,
+  "fps": 25,
+  "cadence": "match"
+ },
+ "render": {
+  "profile": "draft1x"
+ },
+ "preview": {
+  "background": {
+   "kind": "base"
+  },
+  "encode": {
+   "preset": "veryfast",
+   "crf": 18
+  }
+ },
+ "fonts": {
+  "sans": {
+   "file": "InterDisplay-Bold.otf",
+   "sha256": "d7a7394984bbb3bc3c3e507a6618d34e006c94f27c7105d0ef4376667aeaf4ee",
+   "package": "Inter 4.1 (github.com/rsms/inter v4.1)"
+  },
+  "small": {
+   "file": "InterDisplay-Medium.otf",
+   "sha256": "9a17712bbd6da13b7ce9beb056d19fe15648799a11d5c35f8086a1270a0d13b2",
+   "package": "Inter 4.1 (github.com/rsms/inter v4.1)"
+  }
+ },
+ "params": [
+  {
+   "id": "text",
+   "type": "text",
+   "default": "LET THE LIGHT IN",
+   "label": "Text"
+  },
+  {
+   "id": "secondary",
+   "type": "text",
+   "default": "A NEW WAY TO SEE",
+   "label": "Second line"
+  }
+ ],
+ "actors": [
+  {
+   "id": "title",
+   "role": "title",
+   "type": "text",
+   "text": "{text}",
+   "font": "sans",
+   "size": 112,
+   "color": [
+    255,
+    255,
+    255
+   ],
+   "at": {
+    "baseline": [
+     960,
+     540
+    ]
+   },
+   "effect": {
+    "type": "silk",
+    "secondary": "{secondary}"
+   }
+  }
+ ]
+}

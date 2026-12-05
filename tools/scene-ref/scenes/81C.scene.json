@@ -1,0 +1,98 @@
+{
+ "format": "dafin.scene-title",
+ "version": 1,
+ "id": "dafin.library.segment",
+ "label": "Segment",
+ "category": "Business",
+ "source": {
+  "asset": "81C",
+  "version": "81C_SEGMENT_v1",
+  "sha256": "80109abb1fe69fa1c03349953cf27c1aad30370eaa6b3605820381a7ec1656a5",
+  "script": "drafts/81/render.py",
+  "status": "DESIGN_DRAFT, RECONSTRUCTED_APPROX source (recovered logic, exact MP4 replay); creator verdict \"They all pass!\""
+ },
+ "canvas": {
+  "width": 1920,
+  "height": 1080
+ },
+ "timing": {
+  "duration": 6.0,
+  "fps": 25,
+  "cadence": "match"
+ },
+ "render": {
+  "profile": "draft1x"
+ },
+ "preview": {
+  "background": {
+   "kind": "base"
+  },
+  "encode": {
+   "preset": "veryfast",
+   "crf": 18
+  }
+ },
+ "fonts": {
+  "sans": {
+   "file": "InterDisplay-Bold.otf",
+   "sha256": "d7a7394984bbb3bc3c3e507a6618d34e006c94f27c7105d0ef4376667aeaf4ee",
+   "package": "Inter 4.1 (github.com/rsms/inter v4.1)"
+  },
+  "serif": {
+   "file": "DejaVuSerif.ttf",
+   "sha256": "8deba7c78917fb06eafa38f73434b8f50f2b733cf4374bbf54be814699115dc4",
+   "package": "DejaVu Fonts 2.37 (dejavu-fonts.github.io); same outlines as Debian fonts-dejavu-core, another build"
+  },
+  "regular": {
+   "file": "InterDisplay-Regular.otf",
+   "sha256": "35c1f7437dd6d63f4e60a49144df4b4e4edc190e13ffc1e54b86083747fe3acf",
+   "package": "Inter 4.1 (github.com/rsms/inter v4.1)"
+  }
+ },
+ "params": [
+  {
+   "id": "text",
+   "type": "text",
+   "default": "Completion",
+   "label": "Label"
+  },
+  {
+   "id": "secondary",
+   "type": "text",
+   "default": "PROJECT STATUS",
+   "label": "Subtitle"
+  },
+  {
+   "id": "value",
+   "type": "text",
+   "default": "72",
+   "label": "Percent (0–100)"
+  }
+ ],
+ "actors": [
+  {
+   "id": "title",
+   "role": "title",
+   "type": "text",
+   "text": "{text}",
+   "font": "sans",
+   "size": 112,
+   "color": [
+    255,
+    255,
+    255
+   ],
+   "at": {
+    "baseline": [
+     960,
+     540
+    ]
+   },
+   "effect": {
+    "type": "segment",
+    "secondary": "{secondary}",
+    "value": "{value}"
+   }
+  }
+ ]
+}

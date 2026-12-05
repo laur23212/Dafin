@@ -45,6 +45,9 @@ CATEGORIES = [
     ("retro", "Retro & Vintage"),
     ("western", "Western"),
     ("elegant", "Elegant"),
+    ("holidays", "Holidays"),
+    ("sacred", "Sacred & Heritage"),
+    ("romanian", "Romanian & Folk"),
     ("playful", "Kids & Playful"),
     ("gaming", "Gaming & Tech"),
     ("sports", "Sports & Events"),
@@ -88,6 +91,11 @@ CATEGORY_MAP = {
     "Golden Run": "animated", "Highlights": "highlights", "Instructional Titles": "tutorial",
     "Keyboard Shortcuts": "shortcuts", "Library": "animated", "Location Titles": "editorial",
     "Lower Thirds": "lower-thirds", "Tutorial Titles": "tutorial",
+    # Stages 77–88
+    "Social": "social", "Elegant": "elegant", "Cinematic": "cinematic", "Business": "business",
+    "Editorial": "editorial", "Holidays": "holidays", "Sacred": "sacred", "Romanian": "romanian",
+    "christmas": "holidays", "holiday": "holidays", "orthodox": "sacred", "religious": "sacred",
+    "romanian": "romanian", "folk": "romanian",
 }
 
 # Words in a title's name or description that decide its category before CATEGORY_MAP does.
@@ -111,6 +119,12 @@ CATEGORY_TAGS = {
     "retro": ["retro", "vintage", "old school", "nostalgic", "classic"],
     "western": ["western", "cowboy", "wild west", "rustic", "country", "desert", "wanted"],
     "elegant": ["elegant", "luxury", "classy", "premium", "graceful"],
+    "holidays": ["holiday", "holidays", "christmas", "xmas", "winter", "festive", "greeting", "season",
+                 "new year", "craciun", "sarbatori"],
+    "sacred": ["orthodox", "church", "liturgy", "prayer", "faith", "religious", "sacred", "icon",
+               "heritage", "biserica", "rugaciune", "liturgical"],
+    "romanian": ["romania", "romanian", "folk", "traditional", "tradition", "national", "heritage",
+                 "1 decembrie", "unire", "traditie", "romania day"],
     "playful": ["playful", "fun", "kids", "cute", "cartoon", "friendly"],
     "gaming": ["gaming", "game", "gamer", "esports", "tech", "digital", "stream"],
     "sports": ["sports", "event", "match", "score", "energy", "competition"],

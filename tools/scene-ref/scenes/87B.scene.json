@@ -1,0 +1,86 @@
+{
+ "format": "dafin.scene-title",
+ "version": 1,
+ "id": "dafin.library.tricolor",
+ "label": "Tricolor",
+ "category": "Romanian",
+ "source": {
+  "asset": "87B",
+  "version": "87B_TRICOLOR_v1",
+  "sha256": "f0525565001dca646cc584c14f9d6f873e4d05068b19c86e5802204362c6b404",
+  "script": "drafts/87B/render.py",
+  "status": "DESIGN_DRAFT; explicit visual pass"
+ },
+ "canvas": {
+  "width": 1920,
+  "height": 1080
+ },
+ "timing": {
+  "duration": 6.0,
+  "fps": 25,
+  "cadence": "match"
+ },
+ "render": {
+  "profile": "draft1x"
+ },
+ "preview": {
+  "background": {
+   "kind": "base"
+  },
+  "encode": {
+   "preset": "veryfast",
+   "crf": 18
+  }
+ },
+ "fonts": {
+  "title": {
+   "file": "NotoSerifDisplay-Italic.ttf",
+   "sha256": "96ad3a5588b1d6e564589d236b8fa1839e8169a6b87a055340c36b87904e93e0",
+   "package": "Debian fonts-noto-core 20201225-2 (https://github.com/notofonts/latin-greek-cyrillic)"
+  },
+  "subtitle": {
+   "file": "NotoSans-Regular.ttf",
+   "sha256": "6b04c8dd65af6b73eb4279472ed1580b29102d6496a377340e80a40cdb3b22c9",
+   "package": "Noto Sans (notofonts.github.io), a newer build than the proofs' Debian 2.004 (hinting differs on a few subtitle pixels)"
+  }
+ },
+ "params": [
+  {
+   "id": "text",
+   "type": "text",
+   "default": "La mulți ani, România!",
+   "label": "Title"
+  },
+  {
+   "id": "secondary",
+   "type": "text",
+   "default": "1 DECEMBRIE",
+   "label": "Subtitle"
+  }
+ ],
+ "actors": [
+  {
+   "id": "title",
+   "role": "title",
+   "type": "text",
+   "text": "{text}",
+   "font": "title",
+   "size": 112,
+   "color": [
+    255,
+    255,
+    255
+   ],
+   "at": {
+    "baseline": [
+     960,
+     540
+    ]
+   },
+   "effect": {
+    "type": "tricolor",
+    "secondary": "{secondary}"
+   }
+  }
+ ]
+}

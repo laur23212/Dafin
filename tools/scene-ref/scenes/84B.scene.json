@@ -1,0 +1,81 @@
+{
+ "format": "dafin.scene-title",
+ "version": 1,
+ "id": "dafin.library.chenar",
+ "label": "Chenar",
+ "category": "Sacred",
+ "source": {
+  "asset": "84B",
+  "version": "84B_CHENAR_provisional",
+  "sha256": "c4c19a9ca72ac56731b721b47d2c7a11cce7bd5b2209a98844311a4d556add84",
+  "script": "drafts/84/render.py",
+  "status": "DESIGN_DRAFT; provisional Noto Serif Display renderer as approved (explicit visual pass)"
+ },
+ "canvas": {
+  "width": 1920,
+  "height": 1080
+ },
+ "timing": {
+  "duration": 6.0,
+  "fps": 25,
+  "cadence": "match"
+ },
+ "render": {
+  "profile": "draft1x"
+ },
+ "preview": {
+  "background": {
+   "kind": "base"
+  },
+  "encode": {
+   "preset": "veryfast",
+   "crf": 18
+  }
+ },
+ "fonts": {
+  "main": {
+   "file": "NotoSerifDisplay-Regular.ttf",
+   "sha256": "bcdc596729c24044e28c54815ecbe6004f83b10169a49a51160b22f59116249f",
+   "package": "Debian fonts-noto-core 20201225-2 (https://github.com/notofonts/latin-greek-cyrillic)"
+  }
+ },
+ "params": [
+  {
+   "id": "text",
+   "type": "text",
+   "default": "Acatistul Bunei Vestiri",
+   "label": "Title"
+  },
+  {
+   "id": "secondary",
+   "type": "text",
+   "default": "Rugăciune și nădejde",
+   "label": "Subtitle"
+  }
+ ],
+ "actors": [
+  {
+   "id": "title",
+   "role": "title",
+   "type": "text",
+   "text": "{text}",
+   "font": "main",
+   "size": 112,
+   "color": [
+    255,
+    255,
+    255
+   ],
+   "at": {
+    "baseline": [
+     960,
+     540
+    ]
+   },
+   "effect": {
+    "type": "chenar",
+    "secondary": "{secondary}"
+   }
+  }
+ ]
+}

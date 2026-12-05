@@ -1,0 +1,86 @@
+{
+ "format": "dafin.scene-title",
+ "version": 1,
+ "id": "dafin.library.unire",
+ "label": "Unire",
+ "category": "Romanian",
+ "source": {
+  "asset": "87C",
+  "version": "87C_UNIRE_v1",
+  "sha256": "1b8608775d4e033b13ffcd38d5ddb9a089e078948b7bf36a42e0a5cfa5e5aac6",
+  "script": "drafts/87C/render.py",
+  "status": "DESIGN_DRAFT; explicit visual pass"
+ },
+ "canvas": {
+  "width": 1920,
+  "height": 1080
+ },
+ "timing": {
+  "duration": 6.0,
+  "fps": 25,
+  "cadence": "match"
+ },
+ "render": {
+  "profile": "draft1x"
+ },
+ "preview": {
+  "background": {
+   "kind": "base"
+  },
+  "encode": {
+   "preset": "veryfast",
+   "crf": 18
+  }
+ },
+ "fonts": {
+  "title": {
+   "file": "NotoSerifDisplay-Bold.ttf",
+   "sha256": "8666c2488e681a31670f9fc0b5d59fa4f21f2a0664a76876fe49ebd832f673c7",
+   "package": "Debian fonts-noto-core 20201225-2 (https://github.com/notofonts/latin-greek-cyrillic)"
+  },
+  "subtitle": {
+   "file": "NotoSans-Regular.ttf",
+   "sha256": "6b04c8dd65af6b73eb4279472ed1580b29102d6496a377340e80a40cdb3b22c9",
+   "package": "Noto Sans (notofonts.github.io), a newer build than the proofs' Debian 2.004 (hinting differs on a few subtitle pixels)"
+  }
+ },
+ "params": [
+  {
+   "id": "text",
+   "type": "text",
+   "default": "Marea Unire",
+   "label": "Title"
+  },
+  {
+   "id": "secondary",
+   "type": "text",
+   "default": "1 DECEMBRIE 1918",
+   "label": "Subtitle"
+  }
+ ],
+ "actors": [
+  {
+   "id": "title",
+   "role": "title",
+   "type": "text",
+   "text": "{text}",
+   "font": "title",
+   "size": 112,
+   "color": [
+    255,
+    255,
+    255
+   ],
+   "at": {
+    "baseline": [
+     960,
+     540
+    ]
+   },
+   "effect": {
+    "type": "unire",
+    "secondary": "{secondary}"
+   }
+  }
+ ]
+}

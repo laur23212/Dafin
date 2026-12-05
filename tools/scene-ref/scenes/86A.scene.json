@@ -1,0 +1,95 @@
+{
+ "format": "dafin.scene-title",
+ "version": 1,
+ "id": "dafin.library.vecernie",
+ "label": "Vecernie",
+ "category": "Sacred",
+ "source": {
+  "asset": "86A",
+  "version": "86A_VECERNIE_v3",
+  "sha256": "11b94b634893e8a9c7dee5984d8be24509ab2de6bc366b46cb7d31214414fe43",
+  "script": "drafts/86/render.py",
+  "status": "DESIGN_DRAFT v3; explicit visual pass"
+ },
+ "canvas": {
+  "width": 1920,
+  "height": 1080
+ },
+ "timing": {
+  "duration": 6.0,
+  "fps": 25,
+  "cadence": "match"
+ },
+ "render": {
+  "profile": "draft1x"
+ },
+ "preview": {
+  "background": {
+   "kind": "base"
+  },
+  "encode": {
+   "preset": "veryfast",
+   "crf": 18
+  }
+ },
+ "fonts": {
+  "title": {
+   "file": "Kogaion SC FR v39.ttf",
+   "sha256": "3c3679927b6025abcab9ce0ae13676e0ff97bb667cbb960cc902a2f3b0fb61be",
+   "package": "Kogaion SC FR v3.9 by Florin Florea (florinf.wordpress.com). PERSONAL USE ONLY: not shipped with Dafin; used when the user has installed it, otherwise the fallback font draws the title.",
+   "optional": true,
+   "fallback": "fallback",
+   "notice": "Kogaion SC FR is licensed for personal use only. Commercial or public use needs permission from its designer, Florin Florea (florinf@gmail.com)."
+  },
+  "subtitle": {
+   "file": "NotoSerifDisplay-Italic.ttf",
+   "sha256": "96ad3a5588b1d6e564589d236b8fa1839e8169a6b87a055340c36b87904e93e0",
+   "package": "Debian fonts-noto-core 20201225-2 (https://github.com/notofonts/latin-greek-cyrillic)"
+  },
+  "fallback": {
+   "file": "NotoSerifDisplay-Regular.ttf",
+   "sha256": "bcdc596729c24044e28c54815ecbe6004f83b10169a49a51160b22f59116249f",
+   "package": "Debian fonts-noto-core 20201225-2 (https://github.com/notofonts/latin-greek-cyrillic)"
+  }
+ },
+ "params": [
+  {
+   "id": "text",
+   "type": "text",
+   "default": "Vecernie",
+   "label": "Title"
+  },
+  {
+   "id": "secondary",
+   "type": "text",
+   "default": "Lumină din lumină",
+   "label": "Subtitle"
+  }
+ ],
+ "actors": [
+  {
+   "id": "title",
+   "role": "title",
+   "type": "text",
+   "text": "{text}",
+   "font": "title",
+   "size": 112,
+   "color": [
+    255,
+    255,
+    255
+   ],
+   "at": {
+    "baseline": [
+     960,
+     540
+    ]
+   },
+   "effect": {
+    "type": "vecernie",
+    "secondary": "{secondary}"
+   }
+  }
+ ],
+ "notice": "Kogaion SC FR is licensed for personal use only. Commercial or public use needs permission from its designer, Florin Florea (florinf@gmail.com)."
+}

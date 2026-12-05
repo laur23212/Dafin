@@ -1,0 +1,93 @@
+{
+ "format": "dafin.scene-title",
+ "version": 1,
+ "id": "dafin.library.dial",
+ "label": "Dial",
+ "category": "Business",
+ "source": {
+  "asset": "78C",
+  "version": "78C_DIAL_v1",
+  "sha256": "ce123d6c692c70cabf72106ecbdb37e430bb71e2024f481ada9aa4bb8e3534b8",
+  "script": "drafts/78/render.py",
+  "status": "DESIGN_DRAFT; creator verdict \"All pass! Please make more\""
+ },
+ "canvas": {
+  "width": 1920,
+  "height": 1080
+ },
+ "timing": {
+  "duration": 6.0,
+  "fps": 25,
+  "cadence": "match"
+ },
+ "render": {
+  "profile": "draft1x"
+ },
+ "preview": {
+  "background": {
+   "kind": "base"
+  },
+  "encode": {
+   "preset": "veryfast",
+   "crf": 18
+  }
+ },
+ "fonts": {
+  "sans": {
+   "file": "InterDisplay-Bold.otf",
+   "sha256": "d7a7394984bbb3bc3c3e507a6618d34e006c94f27c7105d0ef4376667aeaf4ee",
+   "package": "Inter 4.1 (github.com/rsms/inter v4.1)"
+  },
+  "small": {
+   "file": "InterDisplay-Medium.otf",
+   "sha256": "9a17712bbd6da13b7ce9beb056d19fe15648799a11d5c35f8086a1270a0d13b2",
+   "package": "Inter 4.1 (github.com/rsms/inter v4.1)"
+  }
+ },
+ "params": [
+  {
+   "id": "text",
+   "type": "text",
+   "default": "Project completed",
+   "label": "Label"
+  },
+  {
+   "id": "secondary",
+   "type": "text",
+   "default": "THE NEXT MILESTONE IS IN SIGHT",
+   "label": "Second line"
+  },
+  {
+   "id": "value",
+   "type": "text",
+   "default": "72",
+   "label": "Percent (0–100)"
+  }
+ ],
+ "actors": [
+  {
+   "id": "title",
+   "role": "title",
+   "type": "text",
+   "text": "{text}",
+   "font": "sans",
+   "size": 112,
+   "color": [
+    255,
+    255,
+    255
+   ],
+   "at": {
+    "baseline": [
+     960,
+     540
+    ]
+   },
+   "effect": {
+    "type": "dial",
+    "secondary": "{secondary}",
+    "value": "{value}"
+   }
+  }
+ ]
+}

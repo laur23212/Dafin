@@ -1,0 +1,86 @@
+{
+ "format": "dafin.scene-title",
+ "version": 1,
+ "id": "dafin.library.pascha",
+ "label": "Pascha",
+ "category": "Sacred",
+ "source": {
+  "asset": "86B",
+  "version": "86B_PASCHA_v3",
+  "sha256": "11b94b634893e8a9c7dee5984d8be24509ab2de6bc366b46cb7d31214414fe43",
+  "script": "drafts/86/render.py",
+  "status": "DESIGN_DRAFT v3; explicit visual pass"
+ },
+ "canvas": {
+  "width": 1920,
+  "height": 1080
+ },
+ "timing": {
+  "duration": 6.0,
+  "fps": 25,
+  "cadence": "match"
+ },
+ "render": {
+  "profile": "draft1x"
+ },
+ "preview": {
+  "background": {
+   "kind": "base"
+  },
+  "encode": {
+   "preset": "veryfast",
+   "crf": 18
+  }
+ },
+ "fonts": {
+  "title": {
+   "file": "Ponomar-Regular.ttf",
+   "sha256": "993e3b12863b26483630ba61c01b4501d4aae6948cd02b8d81e98a2be7678ac6",
+   "package": "Ponomar Unicode (SIL OFL 1.1, ponomar.net)"
+  },
+  "subtitle": {
+   "file": "NotoSerifDisplay-Italic.ttf",
+   "sha256": "96ad3a5588b1d6e564589d236b8fa1839e8169a6b87a055340c36b87904e93e0",
+   "package": "Debian fonts-noto-core 20201225-2 (https://github.com/notofonts/latin-greek-cyrillic)"
+  }
+ },
+ "params": [
+  {
+   "id": "text",
+   "type": "text",
+   "default": "Troparul Învierii",
+   "label": "Title"
+  },
+  {
+   "id": "secondary",
+   "type": "text",
+   "default": "Hristos a înviat!",
+   "label": "Subtitle"
+  }
+ ],
+ "actors": [
+  {
+   "id": "title",
+   "role": "title",
+   "type": "text",
+   "text": "{text}",
+   "font": "title",
+   "size": 112,
+   "color": [
+    255,
+    255,
+    255
+   ],
+   "at": {
+    "baseline": [
+     960,
+     540
+    ]
+   },
+   "effect": {
+    "type": "pascha",
+    "secondary": "{secondary}"
+   }
+  }
+ ]
+}

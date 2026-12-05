@@ -1,0 +1,29 @@
+{
+  "effect": "evergreen",
+  "title": "Merry Christmas",
+  "subtitle": "May your days be merry and bright",
+  "ink": [
+    246,
+    237,
+    214,
+    255
+  ],
+  "accent": [
+    215,
+    183,
+    116,
+    255
+  ],
+  "secondary": [
+    96,
+    146,
+    112,
+    255
+  ],
+  "background": [
+    18,
+    43,
+    34,
+    255
+  ]
+}
