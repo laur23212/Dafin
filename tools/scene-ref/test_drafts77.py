@@ -7,8 +7,10 @@ Expected differences, reported but not failures:
             edge pixels by 1–2 levels.
   87B, 87C  the subtitle's Noto Sans is a newer build than the proofs' Debian 2.004 (scene-fonts/
             noto-sans): from frame 30 on, a few anti-aliased subtitle pixels differ (≤ 9 levels).
-  86A, 86B  need cairosvg (skipped without it); 86A draws with its fallback font unless Kogaion is
-            installed, so it matches only with the user's own Kogaion file.
+  86B       needs cairosvg (skipped without it).
+  86A       left out of this test and of the app (scenes-pending/): it needs the Kogaion SC FR font,
+            whose licence is personal use only and forbids redistribution, so neither the repo nor CI
+            can have it. Re-add '86A' to IDS to check it on a machine that has the font.
 Scenes without native drawing yet wait in scenes-pending/ (not bundled into the app).
 """
 import hashlib
@@ -25,7 +27,7 @@ import scene_core as core  # noqa: E402
 
 PROOF = HERE / 'drafts' / 'proof'
 IDS = ['77A', '78A', '78B', '78C', '80A', '80B', '80C', '80D', '81A', '81B', '81C', '82A', '82B', '82C', '82D',
-       '83A', '83B', '83C', '84A', '84B', '84C', '84D', '86A', '86B', '87A', '87B', '87C', '88C']
+       '83A', '83B', '83C', '84A', '84B', '84C', '84D', '86B', '87A', '87B', '87C', '88C']
 
 
 def proof(aid):
