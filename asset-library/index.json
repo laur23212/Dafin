@@ -1005,6 +1005,9 @@
    "title": "Faceted Gold Star",
    "tags": "classics celebrations star gold favorite highlight award classic badge achievement sparkle gold star",
    "category": "classics",
+   "categories": [
+    "celebrations"
+   ],
    "file": "stickers/REVIVAL_CP58_02_V1.json",
    "author": "Dafin / ChatGPT",
    "license": "Original Dafin / ChatGPT artwork",
@@ -1017,6 +1020,10 @@
    "title": "Amber Focus Pulse",
    "tags": "annotations ui utility classics focus pulse highlight ring attention annotation locator callout spotlight focus pulse highlight ring attention circle",
    "category": "annotations",
+   "categories": [
+    "ui",
+    "classics"
+   ],
    "file": "stickers/REVIVAL_CP58_03_V1.json",
    "author": "Dafin / ChatGPT",
    "license": "Original Dafin / ChatGPT artwork",
@@ -1029,6 +1036,10 @@
    "title": "Editorial Callout Connector",
    "tags": "annotations ui utility communication callout connector bracket annotation label editorial tutorial pointer explainer callout connector annotation bracket tutorial pointer editorial callout",
    "category": "annotations",
+   "categories": [
+    "ui",
+    "communication"
+   ],
    "file": "stickers/REVIVAL_CP58_04_V1.json",
    "author": "Dafin / ChatGPT",
    "license": "Original Dafin / ChatGPT artwork",
@@ -1041,6 +1052,10 @@
    "title": "Rounded Ruby Heart",
    "tags": "communication celebrations classics heart love romance affection reaction valentine",
    "category": "communication",
+   "categories": [
+    "celebrations",
+    "classics"
+   ],
    "file": "stickers/REVIVAL_CP58_01_V2.json",
    "author": "Dafin / ChatGPT",
    "license": "Original Dafin / ChatGPT artwork",
@@ -1053,6 +1068,9 @@
    "title": "Ivory Typing Bubble",
    "tags": "communication ui utility speech bubble typing chat message ellipsis conversation",
    "category": "communication",
+   "categories": [
+    "ui"
+   ],
    "file": "stickers/CLASSIC_CP59_01_V1.json",
    "author": "Dafin / ChatGPT",
    "license": "Original Dafin / ChatGPT artwork",
@@ -1065,6 +1083,10 @@
    "title": "Comic Surprise Marks",
    "tags": "communication annotations classics exclamation surprise comic emphasis attention reaction",
    "category": "communication",
+   "categories": [
+    "annotations",
+    "classics"
+   ],
    "file": "stickers/CLASSIC_CP59_02_V1.json",
    "author": "Dafin / ChatGPT",
    "license": "Original Dafin / ChatGPT artwork",
@@ -1077,6 +1099,9 @@
    "title": "Editorial Amber Underline",
    "tags": "annotations ui utility underline emphasis marker highlight editorial text annotation",
    "category": "annotations",
+   "categories": [
+    "ui"
+   ],
    "file": "stickers/CLASSIC_CP59_03_V1.json",
    "author": "Dafin / ChatGPT",
    "license": "Original Dafin / ChatGPT artwork",
@@ -1089,6 +1114,10 @@
    "title": "Mint Check Badge",
    "tags": "ui utility celebrations classics check badge approved success verified ok tick",
    "category": "ui",
+   "categories": [
+    "celebrations",
+    "classics"
+   ],
    "file": "stickers/CLASSIC_CP60_02_V1.json",
    "author": "Dafin / ChatGPT",
    "license": "Original Dafin / ChatGPT artwork",
@@ -1101,6 +1130,10 @@
    "title": "Golden Sparkle Burst",
    "tags": "celebrations classics annotations sparkle starburst shine celebration highlight magic accent",
    "category": "celebrations",
+   "categories": [
+    "classics",
+    "annotations"
+   ],
    "file": "stickers/CLASSIC_CP60_03_V1.json",
    "author": "Dafin / ChatGPT",
    "license": "Original Dafin / ChatGPT artwork",
@@ -1113,6 +1146,9 @@
    "title": "Amber Focus Corners",
    "tags": "annotations ui utility focus corners target locator highlight frame annotation tracking",
    "category": "annotations",
+   "categories": [
+    "ui"
+   ],
    "file": "stickers/CLASSIC_CP60_04_V1.json",
    "author": "Dafin / ChatGPT",
    "license": "Original Dafin / ChatGPT artwork",
@@ -1125,6 +1161,10 @@
    "title": "Crimson Map Locator",
    "tags": "travel annotations ui utility map pin location marker destination navigation locator",
    "category": "travel",
+   "categories": [
+    "annotations",
+    "ui"
+   ],
    "file": "stickers/CLASSIC_CP61_01_V1.json",
    "author": "Dafin / ChatGPT",
    "license": "Original Dafin / ChatGPT artwork",
@@ -1137,6 +1177,10 @@
    "title": "Editorial Quotation Marks",
    "tags": "communication annotations classics quote quotation citation speech testimonial editorial",
    "category": "communication",
+   "categories": [
+    "annotations",
+    "classics"
+   ],
    "file": "stickers/CLASSIC_CP61_02_V1.json",
    "author": "Dafin / ChatGPT",
    "license": "Original Dafin / ChatGPT artwork",
@@ -1149,6 +1193,10 @@
    "title": "Teal Segmented Progress",
    "tags": "ui utility annotations classics progress bar loading completion segments status tutorial",
    "category": "ui",
+   "categories": [
+    "annotations",
+    "classics"
+   ],
    "file": "stickers/CLASSIC_CP61_03_V1.json",
    "author": "Dafin / ChatGPT",
    "license": "Original Dafin / ChatGPT artwork",
@@ -1161,6 +1209,10 @@
    "title": "Golden Notification Bell",
    "tags": "ui utility communication everyday objects notification bell alert ring reminder social subscribe",
    "category": "ui",
+   "categories": [
+    "communication",
+    "objects"
+   ],
    "file": "stickers/SOCIAL_CP62_01_V2.json",
    "author": "Dafin / ChatGPT",
    "license": "Original Dafin / ChatGPT artwork",
@@ -1173,6 +1225,10 @@
    "title": "Christmas Candle and Holly",
    "tags": "holidays everyday objects celebrations Christmas candle holly ribbon berries flame papercraft winter Advent",
    "category": "holidays",
+   "categories": [
+    "objects",
+    "celebrations"
+   ],
    "file": "stickers/CRAFT_CP63_05_V1.json",
    "author": "Dafin / ChatGPT",
    "license": "Original Dafin / ChatGPT artwork",
@@ -1185,6 +1241,10 @@
    "title": "Folded Ice-Blue Snowflake",
    "tags": "holidays nature animals celebrations Christmas snowflake winter ornament folded paper papercraft ice snow",
    "category": "holidays",
+   "categories": [
+    "nature",
+    "celebrations"
+   ],
    "file": "stickers/CRAFT_CP63_06_V1.json",
    "author": "Dafin / ChatGPT",
    "license": "Original Dafin / ChatGPT artwork",
@@ -1197,6 +1257,10 @@
    "title": "Luxury Christmas parcel with gold ribbon",
    "tags": "holidays celebrations everyday objects Christmas gift present parcel ribbon bow gift tag papercraft celebration",
    "category": "holidays",
+   "categories": [
+    "celebrations",
+    "objects"
+   ],
    "file": "stickers/CRAFT_CP64_03_V2.json",
    "author": "Dafin / ChatGPT",
    "license": "Original Dafin / ChatGPT artwork",
@@ -1209,6 +1273,10 @@
    "title": "Gingerbread Christmas cottage",
    "tags": "holidays celebrations everyday objects Christmas gingerbread cottage house icing candy winter papercraft window light",
    "category": "holidays",
+   "categories": [
+    "celebrations",
+    "objects"
+   ],
    "file": "stickers/CRAFT_CP65_01_V1.json",
    "author": "Dafin / ChatGPT",
    "license": "Original Dafin / ChatGPT artwork",
@@ -1221,6 +1289,10 @@
    "title": "Antique Christmas lantern",
    "tags": "holidays everyday objects celebrations Christmas lantern candle bronze snow holly winter papercraft flame",
    "category": "holidays",
+   "categories": [
+    "objects",
+    "celebrations"
+   ],
    "file": "stickers/CRAFT_CP65_02_V1.json",
    "author": "Dafin / ChatGPT",
    "license": "Original Dafin / ChatGPT artwork",
@@ -1233,6 +1305,10 @@
    "title": "Antique Christmas Carousel Music Box",
    "tags": "holidays celebrations everyday objects Christmas carousel music box wooden horse vintage ornament gilded festive papercraft toy fairground Christmas carousel carousel horse vintage music box Christmas ornament",
    "category": "holidays",
+   "categories": [
+    "celebrations",
+    "objects"
+   ],
    "file": "stickers/CRAFT_CP67_01_V1.json",
    "author": "Dafin / ChatGPT",
    "license": "Original Dafin / ChatGPT artwork",
@@ -1245,6 +1321,10 @@
    "title": "Antique Stained Glass Christmas Star",
    "tags": "holidays celebrations everyday objects Christmas star stained glass hanging ornament gold colorful glass vintage festive light holiday",
    "category": "holidays",
+   "categories": [
+    "celebrations",
+    "objects"
+   ],
    "file": "stickers/CRAFT_CP69_02_V1.json",
    "author": "Dafin / ChatGPT",
    "license": "Original Dafin / ChatGPT artwork",
@@ -1257,6 +1337,10 @@
    "title": "Victorian Snowy Streetlamp V2",
    "tags": "holidays celebrations everyday objects Christmas streetlamp snow winter lantern candle Victorian vintage holiday textured illustration",
    "category": "holidays",
+   "categories": [
+    "celebrations",
+    "objects"
+   ],
    "file": "stickers/CRAFT_CP70_01_V2.json",
    "author": "Dafin / ChatGPT",
    "license": "Original Dafin / ChatGPT artwork",
@@ -1269,6 +1353,10 @@
    "title": "Victorian Christmas Rocking Horse",
    "tags": "holidays celebrations everyday objects Christmas rocking horse toy Victorian papercraft vintage holiday wood ornament rocking",
    "category": "holidays",
+   "categories": [
+    "celebrations",
+    "objects"
+   ],
    "file": "stickers/CRAFT_CP71_01_V1.json",
    "author": "Dafin / ChatGPT",
    "license": "Original Dafin / ChatGPT artwork",
@@ -1281,6 +1369,10 @@
    "title": "Illuminated Papercraft Christmas Wreath",
    "tags": "holidays celebrations everyday objects christmas wreath holly fairy lights ribbon bells snow papercraft vintage",
    "category": "holidays",
+   "categories": [
+    "celebrations",
+    "objects"
+   ],
    "file": "stickers/CRAFT_CP72_01_V1.json",
    "author": "Dafin / ChatGPT",
    "license": "Original Dafin / ChatGPT artwork",
@@ -1293,6 +1385,10 @@
    "title": "Embroidered Christmas Stocking",
    "tags": "holidays celebrations everyday objects christmas stocking gingerbread candy cane gift holly papercraft embroidery vintage",
    "category": "holidays",
+   "categories": [
+    "celebrations",
+    "objects"
+   ],
    "file": "stickers/CRAFT_CP72_02_V1.json",
    "author": "Dafin / ChatGPT",
    "license": "Original Dafin / ChatGPT artwork",
@@ -1305,6 +1401,10 @@
    "title": "Ornate single-bell Christmas candle",
    "tags": "holidays celebrations everyday objects christmas candle poinsettia holly papercraft flame festive",
    "category": "holidays",
+   "categories": [
+    "celebrations",
+    "objects"
+   ],
    "file": "stickers/CANDLE_CP73_01_V2.json",
    "author": "Dafin / ChatGPT",
    "license": "Original Dafin / ChatGPT artwork",
