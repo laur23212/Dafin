@@ -16,8 +16,11 @@ namespace dafin::assets {
 // Index format (asset-library/index.json):
 //   { "version": 1, "items": [ { "id", "kind": "sticker"|"title", "title", "tags", "file",
 //     "license", "licenseUrl", "author", "authorUrl", "page", "editableText": bool,
-//     "category" (optional; else taken from the id) } ] }
-// "file" is relative to the index URL.
+//     "category" (optional; else taken from the id),
+//     "categories" (optional list, or one string: further categories the item also belongs to) } ] }
+// "file" is relative to the index URL. "tags" is a string or a list of strings. An item lists under
+// every category it names ("category" is the main one, and the first of "categories" if "category"
+// is missing); a library written with only "category" works as before.
 class DafinLibraryProvider : public AssetProvider
 {
 public:
@@ -39,6 +42,9 @@ public:
     // SearchRequest::category "bundled" or "bundled/<category>": answered from the bundled index
     // alone, with no network.
     static bool isBundledRequest(const SearchRequest &request);
+    // True when `category` is one of the item's categories (extra "categories"; items made before
+    // that key existed fall back to the single "category").
+    static bool itemInCategory(const AssetItem &item, const QString &category);
 
 private:
     void ensureIndex(std::function<void()> then);

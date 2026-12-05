@@ -291,6 +291,8 @@ private slots:
                 continue;
             ++stickers;
             QVERIFY2(known.contains(a.extra.value(QStringLiteral("category")).toString()), qPrintable(a.id));
+            for (const QString &c : a.extra.value(QStringLiteral("categories")).toStringList())
+                QVERIFY2(known.contains(c), qPrintable(a.id + QLatin1Char(' ') + c));
         }
         r = SearchRequest();
         r.kind = AssetKind::Sticker;
@@ -301,11 +303,68 @@ private slots:
         r.category = QStringLiteral("bundled/nature");
         const SearchPage nature = DafinLibraryProvider::filter(items, r);
         QVERIFY(nature.items.size() > 0 && nature.items.size() < stickers);
+        // A group lists every item that names it, as its main category or as a further one.
         for (const AssetItem &a : nature.items)
-            QCOMPARE(a.extra.value(QStringLiteral("category")).toString(), QStringLiteral("nature"));
+            QVERIFY2(DafinLibraryProvider::itemInCategory(a, QStringLiteral("nature")), qPrintable(a.id));
         // A category that is not ours (another provider's group) is still ignored.
         r.category = QStringLiteral("air");
         QCOMPARE(DafinLibraryProvider::filter(items, r).items.size(), stickers);
+    }
+
+    // An item may belong to several categories and carry its tags as a list. The old single
+    // "category" string and the tags string keep working.
+    void dafinLibraryItemsCanHaveSeveralCategoriesAndTags()
+    {
+        const char index[] = R"({"version":1,"items":[
+            {"id":"a","kind":"sticker","title":"Star","tags":["gold star","award"],"category":"classics",
+             "categories":["celebrations","annotations"],"file":"stickers/a.json"},
+            {"id":"b","kind":"sticker","title":"Bell","tags":"alert ring","categories":["ui","communication"],
+             "file":"stickers/b.json"},
+            {"id":"c","kind":"sticker","title":"Old style","tags":"plain","category":"nature","file":"stickers/c.json"},
+            {"id":"d","kind":"sticker","title":"One string","categories":"travel,holidays","file":"stickers/d.json"},
+            {"id":"heart-pop","kind":"sticker","title":"No category","file":"stickers/e.json"}]})";
+        const QList<AssetItem> items = DafinLibraryProvider::parseIndex(
+            QJsonDocument::fromJson(index), QUrl(QStringLiteral("qrc:/asset-library/index.json")));
+        QCOMPARE(items.size(), 5);
+
+        // The main category is "category", else the first of "categories", else the one from the id.
+        QCOMPARE(items.at(0).extra.value(QStringLiteral("category")).toString(), QStringLiteral("classics"));
+        QCOMPARE(items.at(0).extra.value(QStringLiteral("categories")).toStringList(),
+                 (QStringList{QStringLiteral("classics"), QStringLiteral("celebrations"), QStringLiteral("annotations")}));
+        QCOMPARE(items.at(1).extra.value(QStringLiteral("category")).toString(), QStringLiteral("ui"));
+        QCOMPARE(items.at(2).extra.value(QStringLiteral("categories")).toStringList(), (QStringList{QStringLiteral("nature")}));
+        QCOMPARE(items.at(3).extra.value(QStringLiteral("categories")).toStringList(),
+                 (QStringList{QStringLiteral("travel"), QStringLiteral("holidays")}));
+        QCOMPARE(items.at(4).extra.value(QStringLiteral("category")).toString(), QStringLiteral("classics"));
+
+        // Tags as a list become one searchable string; a tag may be a phrase.
+        QCOMPARE(items.at(0).extra.value(QStringLiteral("tags")).toString(), QStringLiteral("gold star award"));
+        QCOMPARE(items.at(1).extra.value(QStringLiteral("tags")).toString(), QStringLiteral("alert ring"));
+
+        SearchRequest r;
+        r.kind = AssetKind::Sticker;
+        r.pageSize = 50;
+        r.category = QStringLiteral("bundled/celebrations");
+        SearchPage page = DafinLibraryProvider::filter(items, r);
+        QCOMPARE(page.items.size(), 1);
+        QCOMPARE(page.items.first().id, QStringLiteral("a"));
+        r.category = QStringLiteral("bundled/classics"); // main category and the id-derived default
+        QCOMPARE(DafinLibraryProvider::filter(items, r).items.size(), 2);
+        r.category = QStringLiteral("bundled/communication");
+        QCOMPARE(DafinLibraryProvider::filter(items, r).items.first().id, QStringLiteral("b"));
+        r.category = QStringLiteral("bundled/holidays");
+        QCOMPARE(DafinLibraryProvider::filter(items, r).items.first().id, QStringLiteral("d"));
+        r.category = QStringLiteral("bundled/nature"); // an item is not in a category it does not list
+        QCOMPARE(DafinLibraryProvider::filter(items, r).items.size(), 1);
+        r.category = QStringLiteral("bundled");
+        QCOMPARE(DafinLibraryProvider::filter(items, r).items.size(), 5);
+
+        // Search sees every tag, also inside a category.
+        r.category = QStringLiteral("bundled/annotations");
+        r.query = QStringLiteral("gold award");
+        QCOMPARE(DafinLibraryProvider::filter(items, r).items.size(), 1);
+        r.query = QStringLiteral("ring");
+        QCOMPARE(DafinLibraryProvider::filter(items, r).items.size(), 0);
     }
 
     void bundledLibraryIsValid()

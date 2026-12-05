@@ -6,6 +6,7 @@
 #include <QJsonObject>
 #include <QNetworkAccessManager>
 #include <QNetworkReply>
+#include <QRegularExpression>
 #include <QSettings>
 
 namespace dafin::assets {
@@ -66,6 +67,29 @@ bool DafinLibraryProvider::isBundledRequest(const SearchRequest &request)
     return request.category == QLatin1String("bundled") || request.category.startsWith(QLatin1String("bundled/"));
 }
 
+namespace {
+
+// A list of words written either as a JSON array or as one string (space or comma separated).
+QStringList wordList(const QJsonValue &v)
+{
+    QStringList out;
+    const auto add = [&out](const QString &s) {
+        const QString w = s.trimmed();
+        if (!w.isEmpty())
+            out.append(w);
+    };
+    if (v.isArray()) {
+        for (const QJsonValue &e : v.toArray())
+            add(e.toString());
+    } else if (v.isString()) {
+        for (const QString &w : v.toString().split(QRegularExpression(QStringLiteral("[,\\s]+")), Qt::SkipEmptyParts))
+            add(w);
+    }
+    return out;
+}
+
+} // namespace
+
 QList<AssetItem> DafinLibraryProvider::parseIndex(const QJsonDocument &doc, const QUrl &base)
 {
     QList<AssetItem> out;
@@ -95,13 +119,50 @@ QList<AssetItem> DafinLibraryProvider::parseIndex(const QJsonDocument &doc, cons
                             ? QString()
                             : QObject::tr("\"%1\" by %2, %3").arg(a.title, a.author, a.license);
         a.durationSeconds = o.value(QStringLiteral("duration")).toDouble();
-        a.extra.insert(QStringLiteral("tags"), o.value(QStringLiteral("tags")).toString());
+        // "tags" is one string ("love heart") or a list (["love", "heart", "first date"]: an entry
+        // may hold a phrase); either way it is kept as one searchable string.
+        const QJsonValue tagsValue = o.value(QStringLiteral("tags"));
+        QString tags;
+        if (tagsValue.isArray()) {
+            QStringList parts;
+            for (const QJsonValue &t : tagsValue.toArray()) {
+                const QString s = t.toString().trimmed();
+                if (!s.isEmpty())
+                    parts.append(s);
+            }
+            tags = parts.join(QLatin1Char(' '));
+        } else {
+            tags = tagsValue.toString();
+        }
+        a.extra.insert(QStringLiteral("tags"), tags);
         a.extra.insert(QStringLiteral("editableText"), o.value(QStringLiteral("editableText")).toBool());
-        a.extra.insert(QStringLiteral("category"),
-                       o.value(QStringLiteral("category")).toString(categoryForId(a.id)));
+        // One main category (what the old single "category" meant) plus any others the item also
+        // belongs to: "category" and/or "categories" (a list, or one string). The main one is
+        // "category", else the first of "categories", else the one taken from the id. An item
+        // shows under every category it lists.
+        const QStringList listed = wordList(o.value(QStringLiteral("categories")));
+        const QString primary = o.value(QStringLiteral("category")).toString().trimmed();
+        QStringList all;
+        const auto addCategory = [&all](const QString &c) {
+            if (!c.isEmpty() && !all.contains(c))
+                all.append(c);
+        };
+        addCategory(!primary.isEmpty() ? primary : (!listed.isEmpty() ? listed.first() : categoryForId(a.id)));
+        for (const QString &c : listed)
+            addCategory(c);
+        a.extra.insert(QStringLiteral("category"), all.first());
+        a.extra.insert(QStringLiteral("categories"), all);
         out.append(a);
     }
     return out;
+}
+
+bool DafinLibraryProvider::itemInCategory(const AssetItem &item, const QString &category)
+{
+    const QStringList all = item.extra.value(QStringLiteral("categories")).toStringList();
+    if (!all.isEmpty())
+        return all.contains(category);
+    return item.extra.value(QStringLiteral("category")).toString() == category;
 }
 
 SearchPage DafinLibraryProvider::filter(const QList<AssetItem> &all, const SearchRequest &request)
@@ -114,7 +175,7 @@ SearchPage DafinLibraryProvider::filter(const QList<AssetItem> &all, const Searc
     for (const AssetItem &a : all) {
         if (a.kind != request.kind)
             continue;
-        if (!category.isEmpty() && a.extra.value(QStringLiteral("category")).toString() != category)
+        if (!category.isEmpty() && !itemInCategory(a, category))
             continue;
         const QString hay = (a.title + QLatin1Char(' ') + a.extra.value(QStringLiteral("tags")).toString()
                              + QLatin1Char(' ') + a.author).toLower();
