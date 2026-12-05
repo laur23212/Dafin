@@ -100,20 +100,29 @@ Item {
         return meta.shortcut ? withShortcut(label, meta.shortcut) : label
     }
 
+    // Dafin: the selected clip, read once per change and shared by every state below. Each
+    // EditorState.selectedClipData read builds the whole clip map in C++ and converts it to JS;
+    // this toolbar did that about nine times per edit, and twice per frame during playback (the
+    // freeze frame and keyframe states also follow the playhead).
+    readonly property var selectedData: EditorState.selectedClipData
+    // Likewise the bookmark list (beat markers included, so it can be long): read when it
+    // changes, not on every edit and selection change through beatMarkersState.
+    readonly property var bookmarkList: EditorState.bookmarks
+
     // Dafin: the selected clip's chroma key ({eligible, present, enabled}): the button lights up
     // while the key is on.
-    readonly property var chromaKeyState: (EditorState.selectedClipData, EditorState.tracksRevision,
+    readonly property var chromaKeyState: (toolbar.selectedData, EditorState.tracksRevision,
         EditorState.selectedTrack >= 0 && EditorState.selectedClip >= 0
         ? EditorState.chromaKeyInfo(EditorState.selectedTrack, EditorState.selectedClip)
         : ({ eligible: false, present: false, enabled: false }))
     // ...beat markers ({eligible, count, busy}): lit while the selected music has markers...
-    readonly property var beatMarkersState: (EditorState.selectedClipData, EditorState.tracksRevision,
-        EditorState.bookmarks, toolbar.beatMarkersBusy,
+    readonly property var beatMarkersState: (toolbar.selectedData, EditorState.tracksRevision,
+        toolbar.bookmarkList, toolbar.beatMarkersBusy,
         EditorState.selectedTrack >= 0 && EditorState.selectedClip >= 0
         ? EditorState.beatMarkersInfo(EditorState.selectedTrack, EditorState.selectedClip)
         : ({ eligible: false, count: 0, busy: false }))
     // ...and auto ducking ({eligible, on, busy}): lit while the selected music is ducked.
-    readonly property var autoDuckState: (EditorState.selectedClipData, EditorState.tracksRevision,
+    readonly property var autoDuckState: (toolbar.selectedData, EditorState.tracksRevision,
         toolbar.autoDuckBusy,
         EditorState.selectedTrack >= 0 && EditorState.selectedClip >= 0
         ? EditorState.autoDuckInfo(EditorState.selectedTrack, EditorState.selectedClip)
@@ -131,22 +140,22 @@ Item {
     }
     // ...and the selected element follows a tracked point: the motion tracking button lights up.
     readonly property bool selectedFollows: (EditorState.tracksRevision,
-        !!EditorState.selectedClipData.id
-        && EditorState.tracking.motionInfo(EditorState.selectedClipData.id).following === true)
+        !!toolbar.selectedData.id
+        && EditorState.tracking.motionInfo(toolbar.selectedData.id).following === true)
 
     // Dafin: the selected clip can be retimed (video, audio, compound), and shows its speed bar —
     // the speed control button lights up while it does.
     readonly property bool speedControlEligible: {
-        const kind = EditorState.selectedClipData.kind
+        const kind = toolbar.selectedData.kind
         return EditorState.selectedTrack >= 0 && EditorState.selectedClip >= 0
                && (kind === "video" || kind === "audio" || kind === "composite")
     }
-    readonly property bool speedControlOn: (EditorState.selectedClipData, EditorState.tracksRevision,
+    readonly property bool speedControlOn: (toolbar.selectedData, EditorState.tracksRevision,
         toolbar.speedControlEligible
         && EditorState.speedControlVisible(EditorState.selectedTrack, EditorState.selectedClip))
     // ...and the playhead is on the selected video clip, outside a freeze frame: freeze frame can act.
     readonly property bool freezeFrameAvailable: {
-        const data = EditorState.selectedClipData
+        const data = toolbar.selectedData
         const start = data.start || 0
         return EditorState.selectedTrack >= 0 && data.kind === "video"
                && EditorState.playheadSeconds >= start
@@ -155,7 +164,7 @@ Item {
 
     // The playhead sits on a keyframe of the selected clip: the keyframe button lights up and
     // a click removes that keyframe instead of adding one (as Filmora's diamonds do).
-    readonly property bool keyframeAtPlayhead: (EditorState.selectedClipData, EditorState.playheadSeconds,
+    readonly property bool keyframeAtPlayhead: (toolbar.selectedData, EditorState.playheadSeconds,
         EditorState.selectedTrack >= 0 && EditorState.selectedClip >= 0
         && EditorState.clipHasKeyframeAt(EditorState.selectedTrack, EditorState.selectedClip,
                                          EditorState.playheadSeconds))
@@ -224,7 +233,7 @@ Item {
         case "undo": return EditorState.undoAvailable
         case "redo": return EditorState.redoAvailable
         case "previousBookmark":
-        case "nextBookmark": return EditorState.bookmarks.length > 0
+        case "nextBookmark": return toolbar.bookmarkList.length > 0
         case "loop": return EditorState.workAreaActive
         case "clearWorkArea": return EditorState.workAreaInSeconds >= 0
                                      || EditorState.workAreaOutSeconds >= 0

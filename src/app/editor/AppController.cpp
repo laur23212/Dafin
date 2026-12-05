@@ -723,6 +723,18 @@ AppController::AppController(AssetLibrary *assetLibrary, QObject *parent)
     connect(&m_undoStack, &QUndoStack::indexChanged, this, &AppController::undoHistoryChanged);
     connect(&m_undoStack, &QUndoStack::undoTextChanged, this, &AppController::undoHistoryChanged);
     connect(&m_undoStack, &QUndoStack::redoTextChanged, this, &AppController::undoHistoryChanged);
+    // Dafin: m_announced follows every announcement of these four, from wherever it is sent, so
+    // the hook below can tell "QML already shows this" from "an undo just swapped it".
+    connect(this, &AppController::bookmarksChanged, this,
+            [this] { m_announced.bookmarks = m_project.bookmarks(); });
+    connect(this, &AppController::workAreaChanged, this, [this] {
+        m_announced.workAreaInUs = m_project.workAreaInUs();
+        m_announced.workAreaOutUs = m_project.workAreaOutUs();
+    });
+    connect(m_projectFile, &ProjectFileController::projectNameChanged, this,
+            [this] { m_announced.name = m_project.name(); });
+    connect(m_projectFile, &ProjectFileController::backgroundChanged, this,
+            [this] { m_announced.background = m_project.background(); });
     connect(&m_undoStack, &QUndoStack::indexChanged, this, [this] {
         // Undo/redo swaps the whole project, including the asset table the
         // media bin reads through; without this an undone removal leaves the
@@ -740,10 +752,19 @@ AppController::AppController(AssetLibrary *assetLibrary, QObject *parent)
         normalizeSelection();
         reconcileSequenceTabs();
         m_projectFile->setDirty(true);
-        emit bookmarksChanged();
-        emit workAreaChanged();
-        emit m_projectFile->projectNameChanged();
-        emit m_projectFile->backgroundChanged();
+        // An undo/redo can swap any of these; an ordinary edit almost never does. Each is sent
+        // only when it differs from what QML was last told (m_announced): the bookmark row is a
+        // Repeater over the whole list (beat markers included), and the project name drives the
+        // MCP session file, which was rewritten on disk after every edit.
+        if (m_project.bookmarks() != m_announced.bookmarks)
+            emit bookmarksChanged();
+        if (m_project.workAreaInUs() != m_announced.workAreaInUs
+            || m_project.workAreaOutUs() != m_announced.workAreaOutUs)
+            emit workAreaChanged();
+        if (m_project.name() != m_announced.name)
+            emit m_projectFile->projectNameChanged();
+        if (!(m_project.background() == m_announced.background))
+            emit m_projectFile->backgroundChanged();
         // The timeline and selection refresh is the expensive part. An edit's own push leaves it
         // to finishEdit, which sends it anyway; undo and redo send it here.
         m_undoRefreshOwed = true;

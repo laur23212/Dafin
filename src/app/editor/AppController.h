@@ -2571,6 +2571,20 @@ protected:
     mutable double m_durationSecondsCache = 0.0;
     mutable bool m_durationCacheValid = false;
     quint32 m_tracksRevision = 0;
+    // Dafin: the project fields an undo/redo can swap with no edit of its own to announce them,
+    // as QML was last told them. The undo stack hook re-announces each one only when it differs:
+    // sending all four on every edit rebuilt every bookmark and beat marker on the ruler, and with
+    // agent access on rewrote the MCP session file on disk, for each timeline command. Kept
+    // current by the signals themselves (see the constructor), whoever emits them.
+    struct AnnouncedProjectFields
+    {
+        QList<drift::Bookmark> bookmarks;
+        drift::TimeUs workAreaInUs = -1;
+        drift::TimeUs workAreaOutUs = -1;
+        QString name;
+        drift::Background background;
+    };
+    AnnouncedProjectFields m_announced;
     double m_timelineSize = 1.0;
     // One model per track index, parented to this. Grown on demand and never shrunk: a Repeater
     // holds the pointer it was handed, and deleting the model out from under it on a track

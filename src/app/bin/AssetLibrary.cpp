@@ -876,7 +876,12 @@ void AssetLibrary::syncToProject()
         endResetModel();
         refreshSidecars();
         refreshMissing();
-        m_syncedLab = currentLabState();
+        // Dafin: the whole snapshot, order included. Only the lab state used to be recorded here,
+        // so once the order had moved (any import, a project load) every later edit landed in
+        // this branch again: each timeline command rebuilt every media card, checked every file
+        // on disk and rescanned every video's folder for proxies, more of it the more media the
+        // project held.
+        snapshotAssets();
         return;
     }
 
@@ -942,6 +947,9 @@ void AssetLibrary::setProject(drift::Project *project, bool newDocument)
     endResetModel();
     refreshSidecars();
     refreshMissing();
+    // The reset above has shown the views this project; without the snapshot the first edit
+    // after a load would reset the bin a second time.
+    snapshotAssets();
 }
 
 int AssetLibrary::rowCount(const QModelIndex &parent) const
@@ -1352,6 +1360,7 @@ void AssetLibrary::applyImportResult(const QString &assetId, const drift::MediaA
         m_project->assets().remove(assetId);
         m_project->assetOrder().removeAll(assetId);
         endRemoveRows();
+        snapshotAssets();
         emit assetImportFailed(name, failReason);
         return;
     }
@@ -2018,6 +2027,7 @@ void AssetLibrary::sortByName()
     });
     m_project->assetOrder() = order;
     endResetModel();
+    snapshotAssets();
 }
 
 bool AssetLibrary::setAssetName(int index, const QString &name)
@@ -2189,6 +2199,7 @@ void AssetLibrary::sortByKind()
     });
     m_project->assetOrder() = order;
     endResetModel();
+    snapshotAssets();
 }
 
 bool AssetLibrary::removeAssetAt(int index)
@@ -2203,6 +2214,7 @@ bool AssetLibrary::removeAssetAt(int index)
     m_project->assets().remove(assetId);
     m_project->assetOrder().removeAll(assetId);
     endRemoveRows();
+    snapshotAssets();
 
     // In-flight probe/thumb jobs already no-op when the id is gone; this just
     // keeps the pending sets from retaining ids nothing will ever clear.
@@ -2228,6 +2240,7 @@ void AssetLibrary::clear()
     m_thumbPending.clear();
     m_audioProbePending.clear();
     endResetModel();
+    snapshotAssets();
     refreshMissing();
 }
 
@@ -2321,6 +2334,7 @@ void AssetLibrary::loadFromJsonArray(const QJsonArray &assets)
     }
 
     endResetModel();
+    snapshotAssets();
 
     for (int i = 0; i < m_project->assetOrder().size(); ++i)
         refreshMediaAt(i);
@@ -2552,6 +2566,7 @@ QString AssetLibrary::addGeneratedAsset(drift::MediaAsset asset)
     beginInsertRows({}, row, row);
     const QString id = m_project->addAsset(asset);
     endInsertRows();
+    snapshotAssets();
     return id;
 }
 
@@ -2566,6 +2581,7 @@ QStringList AssetLibrary::importFilesReturningIds(const QStringList &paths,
                                                   const QString &destinationFolderId)
 {
     QStringList ids;
+    bool inserted = false;
     if (!m_project)
         return ids;
 
@@ -2647,7 +2663,11 @@ QStringList AssetLibrary::importFilesReturningIds(const QStringList &paths,
 
         startImportJob(placeholder.id, absolutePath, !sequence && isImagePath(path));
         ids.append(placeholder.id);
+        inserted = true;
     }
+    // Once per batch rather than per row: the rows were announced as they went in.
+    if (inserted)
+        snapshotAssets();
     if (!ids.isEmpty())
         emit assetsImported(ids);
     return ids;

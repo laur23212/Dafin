@@ -442,6 +442,11 @@ private:
     // write that finishes after the file was meant to be gone does not bring it back.
     QFuture<QString> m_recoveryWrite;
     quint64 m_recoveryGeneration = 0;
+    // Dafin: the dirty revision the recovery file on disk holds, when it holds the current one.
+    // The autosave tick skips while it does: the project stays dirty until saved, so an idle
+    // editor used to re-serialise the project and its whole undo history every interval.
+    quint64 m_recoveryDirtyRevision = 0;
+    bool m_recoveryCurrent = false;
     bool m_recoveryAvailable = false;
     QVariantMap m_recoveryInfo;
     QUrl m_pendingStartupProject;
@@ -456,5 +461,7 @@ private:
     int m_zipBusy = 0; // ZIP jobs running for the browser
 
     static constexpr int kAutosaveIntervalMs = 60000;
+    // Dafin: undo steps kept in the recovery file (saved projects keep the whole history).
+    static constexpr int kRecoveryHistorySteps = 100;
     static constexpr int kMaxRecentProjects = 10;
 };

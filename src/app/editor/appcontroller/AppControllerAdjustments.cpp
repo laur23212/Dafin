@@ -332,18 +332,26 @@ void AppController::syncLinkedAdjustments(drift::Project &project) const
 {
     // One pass over every clip to build the span table, then one over the adjustments. Scanning
     // per adjustment instead would be quadratic on a timeline with many effects.
+    //
+    // Dafin: read first, write only what is out of step. This runs after every edit, once the
+    // undo step already shares the project's lists, so walking the lanes through non-const
+    // references copied every effect, mask and adjustment clip in the project on each edit (and
+    // each undo step kept its own copy), though nearly always nothing had moved.
+    const QList<drift::Track> &readTracks = std::as_const(project).tracks();
     QHash<QString, QPair<drift::TimeUs, drift::TimeUs>> spans;
-    for (const drift::Track &track : project.tracks()) {
+    for (const drift::Track &track : readTracks) {
         if (track.isAdjustment())
             continue;
         for (const drift::Clip &clip : track.clips)
             spans.insert(clip.id, {clip.timelineStart, clip.timelineDuration});
     }
 
-    for (drift::Track &track : project.tracks()) {
-        if (!track.isAdjustment())
+    for (int t = 0; t < project.tracks().size(); ++t) {
+        if (!std::as_const(project).tracks().at(t).isAdjustment())
             continue;
-        for (drift::Clip &adjustment : track.clips) {
+        for (int c = 0; c < std::as_const(project).tracks().at(t).clips.size(); ++c) {
+            // Re-read every time: a write below detaches the lists this would point into.
+            const drift::Clip &adjustment = std::as_const(project).tracks().at(t).clips.at(c);
             if (adjustment.linkedClipId.isEmpty()
                 || adjustment.adjustmentKind == drift::AdjustmentKind::Transform)
                 continue;
@@ -351,13 +359,17 @@ void AppController::syncLinkedAdjustments(drift::Project &project) const
             if (it == spans.constEnd()) {
                 // The clip it was pinned to is gone. Unlink rather than delete: the effects are
                 // the user's work, and a stranded adjustment is visible and recoverable.
-                adjustment.linkedClipId.clear();
+                project.tracks()[t].clips[c].linkedClipId.clear();
                 continue;
             }
-            adjustment.timelineStart = it->first;
-            adjustment.timelineDuration = it->second;
-            adjustment.srcIn = 0;
-            adjustment.srcOut = it->second;
+            if (adjustment.timelineStart == it->first && adjustment.timelineDuration == it->second
+                && adjustment.srcIn == 0 && adjustment.srcOut == it->second)
+                continue;
+            drift::Clip &target = project.tracks()[t].clips[c];
+            target.timelineStart = it->first;
+            target.timelineDuration = it->second;
+            target.srcIn = 0;
+            target.srcOut = it->second;
         }
     }
 }

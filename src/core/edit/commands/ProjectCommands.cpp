@@ -98,6 +98,21 @@ HistoryCapture captureHistory(const QUndoStack &stack)
     return capture;
 }
 
+HistoryCapture recentHistory(const HistoryCapture &capture, int maxSteps)
+{
+    const int count = static_cast<int>(capture.steps.size());
+    if (maxSteps <= 0 || count <= maxSteps)
+        return capture;
+    int start = count - maxSteps;
+    // Undone past the window's start: keep the redo side instead, from where the user stands.
+    if (capture.index < start)
+        start = qMax(0, capture.index);
+    HistoryCapture out;
+    out.steps = capture.steps.mid(start, maxSteps);
+    out.index = qBound(0, capture.index - start, static_cast<int>(out.steps.size()));
+    return out;
+}
+
 HistoryDocument historyToJson(const HistoryCapture &capture)
 {
     HistoryDocument document;

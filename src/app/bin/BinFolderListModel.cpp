@@ -22,6 +22,7 @@ void BinFolderListModel::setProject(drift::Project *project)
     beginResetModel();
     m_project = project;
     endResetModel();
+    snapshotFolders();
 }
 
 int BinFolderListModel::rowCount(const QModelIndex &parent) const
@@ -174,6 +175,8 @@ void BinFolderListModel::syncToProject()
     if (m_syncedOrder != m_project->binFolderOrder()) {
         beginResetModel();
         endResetModel();
+        // Dafin: recorded, or every later edit would land here and reset the folder list again.
+        snapshotFolders();
         return;
     }
 
@@ -213,6 +216,7 @@ QString BinFolderListModel::createFolder(const QString &name, const QString &par
     beginInsertRows({}, row, row);
     const QString id = m_project->addBinFolder(folder);
     endInsertRows();
+    snapshotFolders();
     return id;
 }
 
@@ -294,6 +298,7 @@ bool BinFolderListModel::deleteFolder(const QString &id)
     m_project->binFolders().remove(id);
     m_project->binFolderOrder().removeAll(id);
     endRemoveRows();
+    snapshotFolders();
     return true;
 }
 

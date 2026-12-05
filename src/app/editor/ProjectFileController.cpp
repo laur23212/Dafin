@@ -163,6 +163,9 @@ ProjectFileController::ProjectFileController(AppController *app, QObject *parent
         // The next tick (or the first one after playback stops) takes it.
         if (m_app->m_playing || m_app->m_exportInProgress)
             return;
+        // Dafin: nothing edited since the snapshot on disk was taken.
+        if (m_recoveryCurrent && m_recoveryDirtyRevision == m_dirtyRevision)
+            return;
         writeRecoveryFile();
     });
     m_autosaveTimer->start(kAutosaveIntervalMs);
@@ -2667,13 +2670,18 @@ void ProjectFileController::writeRecoveryFile(bool synchronous)
     meta.insert(QStringLiteral("savedAt"), QDateTime::currentDateTime().toString(Qt::ISODate));
     const QJsonObject session = m_app->sessionJson();
 
+    const quint64 revision = m_dirtyRevision;
     if (synchronous) {
         // Waits on the worker only: its continuation needs this thread's event loop.
         m_recoveryWrite.waitForFinished();
         ++m_recoveryGeneration;
-        promoteRecoveryTemp(writeRecoveryTemp(m_app->m_project, session,
-                                              drift::captureHistory(m_app->m_undoStack), meta, path),
-                            path);
+        const QString tmpPath = writeRecoveryTemp(
+            m_app->m_project, session,
+            drift::recentHistory(drift::captureHistory(m_app->m_undoStack), kRecoveryHistorySteps),
+            meta, path);
+        promoteRecoveryTemp(tmpPath, path);
+        m_recoveryCurrent = !tmpPath.isEmpty();
+        m_recoveryDirtyRevision = revision;
         return;
     }
 
@@ -2685,12 +2693,13 @@ void ProjectFileController::writeRecoveryFile(bool synchronous)
     std::shared_ptr<const drift::Project> snapshot = m_app->m_playback.projectSnapshot(&m_app->m_project);
     if (!snapshot)
         snapshot = std::make_shared<const drift::Project>(m_app->m_project.detachedCopy());
-    const drift::HistoryCapture history = drift::captureHistory(m_app->m_undoStack);
+    const drift::HistoryCapture history =
+        drift::recentHistory(drift::captureHistory(m_app->m_undoStack), kRecoveryHistorySteps);
     const quint64 generation = m_recoveryGeneration;
     m_recoveryWrite = QtConcurrent::run([snapshot, session, history, meta, path] {
         return writeRecoveryTemp(*snapshot, session, history, meta, path);
     });
-    m_recoveryWrite.then(this, [this, generation, path](const QString &tmpPath) {
+    m_recoveryWrite.then(this, [this, generation, revision, path](const QString &tmpPath) {
         // The file was deleted (a save, a new project) while this was being written.
         if (generation != m_recoveryGeneration) {
             if (!tmpPath.isEmpty())
@@ -2698,12 +2707,16 @@ void ProjectFileController::writeRecoveryFile(bool synchronous)
             return;
         }
         promoteRecoveryTemp(tmpPath, path);
+        // A failed write is retried on the next tick.
+        m_recoveryCurrent = !tmpPath.isEmpty();
+        m_recoveryDirtyRevision = revision;
     });
 }
 
 void ProjectFileController::deleteRecoveryFile()
 {
     ++m_recoveryGeneration;
+    m_recoveryCurrent = false;
     const QString path = recoveryFilePath();
     if (!m_isolatedSession && QFile::exists(path))
         QFile::remove(path);

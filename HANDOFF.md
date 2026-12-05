@@ -1,3 +1,43 @@
+# HANDOFF: Smoother timeline commands, branch `claude/timeline-smoothness`
+
+Base: `origin/dafin-edition` (9763fb9). One commit. The user reported choppiness and micro delays on
+timeline commands that grew after importing more media and with longer editing. Causes were found
+by reading the edit path; nothing was profiled on a real project.
+
+## Done
+- **Media bin reset on every edit** (`AssetLibrary.cpp`, `BinFolderListModel.cpp`): the reset branch
+  of `syncToProject` now calls `snapshotAssets()` / `snapshotFolders()`. Also snapshot after
+  `setProject`, import (once per batch), `addGeneratedAsset`, `removeAssetAt`, a failed import's
+  removal, `sortByName`, `sortByKind`, `clear`, `loadFromJsonArray`, and the folder model's
+  `setProject`, `createFolder`, `deleteFolder`. Before: after any import or load, every edit reset
+  the bin, ran `QFileInfo::exists` on every asset and queued `refreshSidecars()` over every video.
+- **Project fields** (`AppController.h/.cpp`, `Project.h`): the undo stack hook emits
+  `bookmarksChanged` / `workAreaChanged` / `projectNameChanged` / `backgroundChanged` only when the
+  value differs from `m_announced`, which four constructor connections refresh on every emission.
+  `Bookmark` and `Background` got a defaulted `operator==`.
+- **Autosave** (`ProjectFileController.h/.cpp`, `ProjectCommands.h/.cpp`): the timer skips when
+  `m_recoveryCurrent && m_recoveryDirtyRevision == m_dirtyRevision`; `deleteRecoveryFile` clears it, a
+  failed write leaves it false. Recovery files keep `kRecoveryHistorySteps` = 100 steps
+  (`drift::recentHistory`). Saved `.drift` files still keep the whole history.
+- **TimelineToolbar.qml**: `selectedData` and `bookmarkList` read once; all states use them.
+- **syncLinkedAdjustments**: index-based, const reads, writes only changed clips.
+- Tests in `tst_editorstate`: `editsAnnounceProjectFieldsOnlyWhenTheyChange`,
+  `editsDoNotResetTheMediaBin` (fails on the old code: three or more resets),
+  `recoveryHistoryKeepsTheStepsAroundThePosition`.
+
+## NOT run (IMPLEMENTED_UNTESTED)
+- Nothing was compiled or run: this sandbox has no Qt. First compile and test run = CI.
+- QML not run. The app was not profiled before or after.
+
+## Things to know
+- To measure, run with `DRIFT_PERF_LOG=1` (`edit.push`, `edit.finish`, `edit.tracks`, `snapshot.copy`).
+- Not changed, worth a look next: the Properties panel re-runs its open inspector on every edit
+  even when the selected clip did not change (`PropertiesPanel.qml` `onTracksChanged`); every edit
+  makes a deep copy of the project for the preview (`CompositorService::snapshot`); the undo stack
+  has no limit, and a save writes every state of it into the `.drift`.
+
+---
+
 # HANDOFF: Move and align on the preview, branch `claude/preview-drag-align`
 
 Base: `origin/dafin-edition` (9763fb9). One commit. What it does: DAFIN.md row "Move and align on the preview (Filmora)".

@@ -234,6 +234,9 @@ private slots:
     void undoTrackMute();
     void packagedProjectCarriesDerivedArtifacts();
     void undoBookmarkAdd();
+    void editsAnnounceProjectFieldsOnlyWhenTheyChange();
+    void editsDoNotResetTheMediaBin();
+    void recoveryHistoryKeepsTheStepsAroundThePosition();
     void bookmarkColorUndoAndSave();
     void undoHistorySurvivesSaveAndLoad();
     void undoHistoryNamesAreReadableAndJumpable();
@@ -2373,6 +2376,110 @@ void EditorStateTest::bookmarkColorUndoAndSave()
     state.undo();
     QVERIFY(state.project()->bookmarks().at(0).color.isEmpty());
     QCOMPARE(state.bookmarks().size(), 1);
+}
+
+// Dafin: the undo stack hook used to send bookmarksChanged, workAreaChanged, projectNameChanged and
+// backgroundChanged after every edit. The bookmark row rebuilt every marker (beat markers too) and
+// the MCP session file was rewritten on disk each time. Now each goes out only when it changed.
+void EditorStateTest::editsAnnounceProjectFieldsOnlyWhenTheyChange()
+{
+    AssetLibrary library;
+    AppController state(&library);
+    state.addBookmark(1.0, QStringLiteral("A"));
+
+    QSignalSpy bookmarks(&state, &AppController::bookmarksChanged);
+    QSignalSpy workArea(&state, &AppController::workAreaChanged);
+    QSignalSpy name(state.projectFile(), &ProjectFileController::projectNameChanged);
+    QSignalSpy background(state.projectFile(), &ProjectFileController::backgroundChanged);
+
+    // An edit that touches none of them, and its undo and redo, announce none of them.
+    const int before = state.undoIndex();
+    state.addTextClip(QStringLiteral("Title"), 2.0);
+    QCOMPARE(state.undoIndex(), before + 1);
+    state.undo();
+    state.redo();
+    QCOMPARE(bookmarks.count(), 0);
+    QCOMPARE(workArea.count(), 0);
+    QCOMPARE(name.count(), 0);
+    QCOMPARE(background.count(), 0);
+
+    // Undoing past the bookmark swaps it out behind QML's back: that one is announced.
+    state.undo();
+    state.undo();
+    QCOMPARE(state.bookmarks().size(), 0);
+    QVERIFY(bookmarks.count() >= 1);
+    const int afterUndo = bookmarks.count();
+    state.redo();
+    QCOMPARE(state.bookmarks().size(), 1);
+    QVERIFY(bookmarks.count() > afterUndo);
+    QCOMPARE(name.count(), 0);
+    QCOMPARE(background.count(), 0);
+}
+
+// Dafin: the media bin's syncToProject() never recorded the asset order after a reset, so once the
+// order had moved (an import, a load) every later edit reset the whole bin, rechecked every file
+// on disk and rescanned every video's folder for proxies.
+void EditorStateTest::editsDoNotResetTheMediaBin()
+{
+    AssetLibrary library;
+    AppController state(&library);
+    QSignalSpy resets(&library, &QAbstractItemModel::modelReset);
+
+    drift::MediaAsset asset;
+    asset.name = QStringLiteral("clip.mp4");
+    asset.kind = drift::MediaKind::Video;
+    asset.path = QStringLiteral("/nonexistent/clip.mp4");
+    asset.durationUs = drift::secondsToUs(5.0);
+    state.project()->addAsset(asset);
+    // Changed behind the bin's back, as an undo or a load does: one reset.
+    library.syncToProject();
+    QCOMPARE(resets.count(), 1);
+    QCOMPARE(library.rowCount(), 1);
+
+    state.setSnapEnabled(false);
+    state.addClipFromAssetAt(0, 0, 1.0);
+    state.addClipFromAssetAt(0, 0, 10.0);
+    state.undo();
+    state.redo();
+    library.syncToProject();
+    QCOMPARE(resets.count(), 1);
+    QCOMPARE(library.rowCount(), 1);
+}
+
+// Dafin: a recovery snapshot keeps a bounded history: the newest steps, or the redo side from the
+// current position once the user has undone further back than the window reaches.
+void EditorStateTest::recoveryHistoryKeepsTheStepsAroundThePosition()
+{
+    drift::HistoryCapture capture;
+    for (int i = 0; i < 150; ++i) {
+        const auto state = std::make_shared<const drift::HistoryState>(drift::Project{});
+        capture.steps.append({state, state, QStringLiteral("step %1").arg(i)});
+    }
+
+    capture.index = 150;
+    drift::HistoryCapture trimmed = drift::recentHistory(capture, 100);
+    QCOMPARE(trimmed.steps.size(), 100);
+    QCOMPARE(trimmed.steps.first().text, QStringLiteral("step 50"));
+    QCOMPARE(trimmed.steps.last().text, QStringLiteral("step 149"));
+    QCOMPARE(trimmed.index, 100);
+
+    capture.index = 120;
+    trimmed = drift::recentHistory(capture, 100);
+    QCOMPARE(trimmed.steps.first().text, QStringLiteral("step 50"));
+    QCOMPARE(trimmed.index, 70);
+
+    capture.index = 20;
+    trimmed = drift::recentHistory(capture, 100);
+    QCOMPARE(trimmed.steps.size(), 100);
+    QCOMPARE(trimmed.steps.first().text, QStringLiteral("step 20"));
+    QCOMPARE(trimmed.index, 0);
+
+    // Within the limit nothing changes.
+    capture.steps = capture.steps.mid(0, 40);
+    capture.index = 40;
+    trimmed = drift::recentHistory(capture, 100);
+    QCOMPARE(trimmed.steps.size(), 40);
+    QCOMPARE(trimmed.index, 40);
 }
 
 // Dafin: the History panel lists undoHistory() and jumps with setUndoIndex().

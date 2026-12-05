@@ -28,6 +28,8 @@ struct Bookmark
     QString label;
     // Dafin: marker colour as "#rrggbb"; empty draws the theme's marker colour.
     QString color;
+
+    bool operator==(const Bookmark &) const = default;
 };
 
 // How the canvas area behind/around clips is filled.
@@ -38,6 +40,8 @@ struct Background
     BackgroundKind kind = BackgroundKind::Color;
     QColor color = Qt::black;    // used when kind == Color
     double blurStrength = 20.0;  // px blur radius; used when kind == Blur
+
+    bool operator==(const Background &) const = default;
 };
 
 inline QString backgroundKindToString(BackgroundKind kind)

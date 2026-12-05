@@ -111,6 +111,12 @@ struct HistoryCapture
 
 HistoryCapture captureHistory(const QUndoStack &stack);
 
+// Dafin: at most `maxSteps` steps of `capture`, the newest ones, or from the current position
+// on when the user has undone further back than that. The index moves with the window. Every
+// distinct state is serialised whole each time a history is written, so a recovery snapshot of
+// an unbounded history cost more with every edit of the session.
+HistoryCapture recentHistory(const HistoryCapture &capture, int maxSteps);
+
 struct HistoryDocument
 {
     QJsonObject json; // empty when there is no history
