@@ -319,6 +319,8 @@ private slots:
     void caretDrawsAfterLastVisibleFragment();
     void inlineCaretIsMonotonicOnALatinLine();
     void inlineCaretRunsRightToLeftInArabic();
+    void justifyStretchesWrappedLinesToTheBox();
+    void contentHeightGrowsWithTheLineCount();
     void inlineCaretNeverStopsInsideASinhalaConjunct();
     void inlineHitTestInvertsCaretRect();
     void inlineCaretOnEmptyAndBlankLines();
@@ -1841,6 +1843,44 @@ void SkiaTest::inlineCaretIsMonotonicOnALatinLine()
         previous = caret.x();
     }
     QVERIFY(qAbs(text::caretRect(*set, 0).x()) < 1.0);
+}
+
+void SkiaTest::justifyStretchesWrappedLinesToTheBox()
+{
+    reloadFontCatalog({QString::fromUtf8(DRIFT_TEST_FONTS_DIR)});
+    SKIP_WITHOUT_FONTS();
+    const QString string = QStringLiteral("alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu nu xi omicron");
+    const auto rightEdgeOfLine = [&](TextAlign align, int line) {
+        TextStyle style = layoutTestStyle();
+        style.wordWrap = true;
+        style.align = align;
+        style.valign = TextVAlign::Top;
+        const auto set = text::fragmentsFor(string, style, 400.0, 400.0, 1.0, -1, text::WordSplit::Whole);
+        const auto &layout = *set->paragraph;
+        const int end = layout.lineVisibleEnd.at(line);
+        return text::caretRect(*set, end).x();
+    };
+    // A left-aligned wrapped line stops short of the box; a justified one reaches the right edge,
+    // and the last line stays where left alignment put it.
+    QVERIFY(rightEdgeOfLine(TextAlign::Left, 0) < 395.0);
+    QVERIFY2(qAbs(rightEdgeOfLine(TextAlign::Justify, 0) - 400.0) < 2.0,
+             qPrintable(QString::number(rightEdgeOfLine(TextAlign::Justify, 0))));
+    const int last = int(text::fragmentsFor(string, [] { TextStyle t = layoutTestStyle(); t.wordWrap = true; return t; }(),
+                                            400.0, 400.0, 1.0, -1, text::WordSplit::Whole)->paragraph->lineStart.size()) - 1;
+    QVERIFY(qAbs(rightEdgeOfLine(TextAlign::Justify, last) - rightEdgeOfLine(TextAlign::Left, last)) < 1.0);
+}
+
+void SkiaTest::contentHeightGrowsWithTheLineCount()
+{
+    reloadFontCatalog({QString::fromUtf8(DRIFT_TEST_FONTS_DIR)});
+    SKIP_WITHOUT_FONTS();
+    TextStyle style = layoutTestStyle();
+    style.wordWrap = true;
+    const double one = text::contentHeightFor(QStringLiteral("one"), style, 600.0, 1.0);
+    const double three = text::contentHeightFor(QStringLiteral("one\ntwo\nthree"), style, 600.0, 1.0);
+    QVERIFY(one > 20.0);
+    QVERIFY2(qAbs(three - 3.0 * one) < 3.0, qPrintable(QStringLiteral("%1 vs %2").arg(one).arg(three)));
+    QCOMPARE(text::contentHeightFor(QString(), style, 600.0, 1.0), 0.0);
 }
 
 void SkiaTest::inlineCaretRunsRightToLeftInArabic()

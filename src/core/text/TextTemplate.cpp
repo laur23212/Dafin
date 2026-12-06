@@ -204,7 +204,7 @@ const QList<TemplateBindingForm> &templateBindingCatalog()
         {QStringLiteral("font.weight"), QStringLiteral("scalar"), QStringLiteral("100..900")},
         {QStringLiteral("font.size"), QStringLiteral("scalar"), QStringLiteral("Text size, px at project height (same as pixelSize)")},
         {QStringLiteral("font.italic"), QStringLiteral("bool"), QString()},
-        {QStringLiteral("align"), QStringLiteral("enum"), QStringLiteral("left | center | right")},
+        {QStringLiteral("align"), QStringLiteral("enum"), QStringLiteral("left | center | right | justify")},
         {QStringLiteral("pixelSize"), QStringLiteral("scalar"), QStringLiteral("Text size, px")},
         {QStringLiteral("letterSpacing"), QStringLiteral("scalar"), QStringLiteral("px")},
         {QStringLiteral("lineHeight"), QStringLiteral("scalar"), QStringLiteral("Multiple of the font's line spacing")},
@@ -482,7 +482,8 @@ QString templateBindingType(const QString &bind, const TextStyle &style, const Q
         return QStringLiteral("color");
     if (bind == QLatin1String("align")) {
         if (enumValues)
-            *enumValues = {QStringLiteral("left"), QStringLiteral("center"), QStringLiteral("right")};
+            *enumValues = {QStringLiteral("left"), QStringLiteral("center"), QStringLiteral("right"),
+                           QStringLiteral("justify")};
         return QStringLiteral("enum");
     }
     if (flatScalarBindings().contains(bind))
@@ -773,7 +774,8 @@ bool writeTemplateBinding(const QString &bind, const QVariant &value, TextStyle 
     }
     if (bind == QLatin1String("align")) {
         const QString a = value.toString();
-        if (a != QLatin1String("left") && a != QLatin1String("center") && a != QLatin1String("right"))
+        if (a != QLatin1String("left") && a != QLatin1String("center") && a != QLatin1String("right")
+            && a != QLatin1String("justify"))
             return false;
         style->align = textAlignFromString(a);
         return true;
@@ -1051,9 +1053,10 @@ void checkStyle(const QJsonObject &json, const TextStyle &style, const TemplateE
     }
     if (json.contains(QStringLiteral("align"))) {
         const QString a = json.value(QStringLiteral("align")).toString();
-        if (a != QLatin1String("left") && a != QLatin1String("center") && a != QLatin1String("right"))
+        if (a != QLatin1String("left") && a != QLatin1String("center") && a != QLatin1String("right")
+            && a != QLatin1String("justify"))
             issues.error(QStringLiteral("schema"), QStringLiteral("style.align"), QStringLiteral("\"%1\" is not an alignment").arg(a),
-                         QStringLiteral("left | center | right"));
+                         QStringLiteral("left | center | right | justify"));
     }
 
     // Layers: kinds, paints, unique ids, known shader paints.

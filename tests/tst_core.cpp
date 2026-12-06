@@ -1818,6 +1818,8 @@ void CoreTest::textStyleAndBlendModeSerialization()
     QCOMPARE(s.primaryColor(), QColor(10, 20, 30, 200));
     QCOMPARE(s.align, drift::TextAlign::Right);
     QCOMPARE(s.valign, drift::TextVAlign::Bottom);
+    QCOMPARE(drift::textAlignFromString(drift::textAlignToString(drift::TextAlign::Justify)),
+             drift::TextAlign::Justify);
     QCOMPARE(s.wordWrap, false);
     QCOMPARE(s.lineHeight, 1.6);
     QCOMPARE(s.letterSpacing, 3.5);

@@ -374,8 +374,12 @@ TextLayoutResult layoutStyledText(const QString &text, const drift::TextStyle &s
     skt::ParagraphStyle paragraphStyle;
     paragraphStyle.setTextStyle(styleFor(false, false));
     // Alignment is applied by hand below, so it stays correct with NoWrap, where the natural text
-    // can be wider than the box.
-    paragraphStyle.setTextAlign(skt::TextAlign::kLeft);
+    // can be wider than the box. Justify is the exception: the paragraph itself spreads the words
+    // of every soft-wrapped line to the box width (a hard-break line and the last line stay at the
+    // start), so its glyph positions, caret rectangles and hit tests all agree. Without wrapping
+    // there is no box width to spread to, so it falls back to left.
+    paragraphStyle.setTextAlign(style.align == drift::TextAlign::Justify && style.wordWrap ? skt::TextAlign::kJustify
+                                                                                          : skt::TextAlign::kLeft);
     paragraphStyle.setTextDirection(rightToLeft(source) ? skt::TextDirection::kRtl : skt::TextDirection::kLtr);
     paragraphStyle.setApplyRoundingHack(false);
 
@@ -492,6 +496,7 @@ TextLayoutResult layoutStyledText(const QString &text, const drift::TextStyle &s
     else if (style.valign == drift::TextVAlign::Bottom)
         blockTop = blockHeight - totalH;
     layoutData->blockTop = blockTop;
+    layoutData->totalHeight = totalH;
 
     QList<StyledWord> words;
     double y = 0.0;
@@ -1130,6 +1135,17 @@ void clearLayoutCache()
     g_layoutCache.clear();
 }
 
+double contentHeightFor(const QString &text, const drift::TextStyle &style, double wrapWidth, double renderScale)
+{
+    if (text.trimmed().isEmpty() || wrapWidth <= 0.0)
+        return 0.0;
+    // The block height only moves the vertical-alignment offset, not the lines, so 0 is as good as
+    // any; the layout is cached under it like every other.
+    const std::shared_ptr<const FragmentSet> set =
+        fragmentsFor(text, style, wrapWidth, 0.0, renderScale, -1, WordSplit::Whole);
+    return set && set->paragraph ? set->paragraph->totalHeight : 0.0;
+}
+
 WordSplit splitFor(const drift::textanim::ResolvedSlots &resolved, const drift::TextStyle &style)
 {
     if (textBendRise(style) > 0.0)
@@ -1168,7 +1184,9 @@ drift::textanim::EvalContext evalContextFor(const drift::TextStyle &style, const
     ctx.boxWidthPx = layoutRect.width();
     ctx.boxHeightPx = layoutRect.height();
     ctx.renderScale = renderScale;
-    ctx.alignFactor = style.align == drift::TextAlign::Left ? 0.0 : (style.align == drift::TextAlign::Right ? 1.0 : 0.5);
+    ctx.alignFactor = (style.align == drift::TextAlign::Left || style.align == drift::TextAlign::Justify)
+                          ? 0.0
+                          : (style.align == drift::TextAlign::Right ? 1.0 : 0.5);
     ctx.activeWordIndex = activeWordIndex;
     ctx.baseFillColor = drift::textFillColor(style, false);
     ctx.baseStrokeColor = drift::textStrokeColor(style, false);

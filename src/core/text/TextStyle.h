@@ -19,7 +19,7 @@
 
 namespace drift {
 
-enum class TextAlign { Left, Center, Right };
+enum class TextAlign { Left, Center, Right, Justify };
 enum class TextVAlign { Top, Middle, Bottom };
 enum class TextCase { None, Upper, Lower, Title, Sentence };
 

@@ -67,6 +67,7 @@ struct ParagraphLayout
     QList<double> lineX;        // per line: x added to the paragraph's x (the manual alignment)
     QList<double> lineBaseline; // per line: block-local baseline y
     double blockTop = 0.0;      // the valign offset applied to the paragraph's own y
+    double totalHeight = 0.0;   // the laid-out lines' combined height (line steps), render px
     // UTF-16 offsets a caret may stop at, ascending, 0 and text.size() included: grapheme
     // boundaries that are also shaping-cluster boundaries, so a Sinhala conjunct or a
     // consonant plus its pre-base vowel is never split.
@@ -117,6 +118,11 @@ std::shared_ptr<const FragmentSet> fragmentsFor(const QString &text, const TextS
                                                 double blockHeight, double renderScale, int activeWordIndex,
                                                 WordSplit split);
 void clearLayoutCache();
+
+// The height the text needs when wrapped to `wrapWidth` at `renderScale`, in render px: what a box
+// must be tall enough for so that nothing falls outside it. 0 when there is nothing to measure
+// (no text, or a build without Skia).
+double contentHeightFor(const QString &text, const TextStyle &style, double wrapWidth, double renderScale);
 
 // The split the animators need: characters when any selector works per character, when an
 // animator without selectors changes the tracking (letter spacing), or when the line is bent

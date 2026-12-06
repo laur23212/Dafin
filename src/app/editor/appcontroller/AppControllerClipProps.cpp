@@ -24,6 +24,8 @@
 #include <QTemporaryDir>
 
 #include <QScopedValueRollback>
+
+#include <cmath>
 using namespace drift::appdetail;
 using drift::mcpdetail::findClipById;
 using drift::mcpdetail::runBeatAnalysis;
@@ -646,6 +648,37 @@ void AppController::setClipDuration(int trackIndex, int clipIndex, double durati
     finishEdit(tr("Duration updated"));
 }
 
+namespace {
+
+// A text box that is too short for its text hides the overflow, so when text is typed or pasted the
+// box grows downward (its top edge stays put) until every line fits, as the box of a text layer
+// does in other editors. It only ever grows: a box the user made taller on purpose keeps its
+// height, and a box whose size is animated is left alone, since there is no single height to fix.
+// Returns whether the height changed.
+bool growTextBoxToFit(drift::Clip &clip, const QString &text, int projectWidth)
+{
+#ifdef DRIFT_WITH_SKIA
+    if (clip.type != drift::ClipType::Text || clip.transformH.isEmpty() || clip.transformH.keyframes().size() > 1
+        || clip.transformW.keyframes().size() > 1)
+        return false;
+    const drift::TimeUs key = clip.transformH.keyframes().firstKey();
+    const double width = clip.transformW.isEmpty() ? double(projectWidth) : clip.transformW.evaluateAt(key);
+    const QString shown = drift::applyTextCase(text, clip.textStyle.textCase);
+    const double needed = std::ceil(drift::text::contentHeightFor(shown, clip.textStyle, width, 1.0));
+    if (needed <= 0.0 || needed <= clip.transformH.evaluateAt(key) + 0.5)
+        return false;
+    clip.transformH.setKeyframe(key, needed);
+    return true;
+#else
+    Q_UNUSED(clip);
+    Q_UNUSED(text);
+    Q_UNUSED(projectWidth);
+    return false;
+#endif
+}
+
+} // namespace
+
 void AppController::setClipTextContent(int trackIndex, int clipIndex, const QString &text)
 {
     if (trackIndex < 0 || trackIndex >= m_project.tracks().size())
@@ -662,6 +695,7 @@ void AppController::setClipTextContent(int trackIndex, int clipIndex, const QStr
     const drift::Project before = m_project;
     clip.textContent = text.trimmed();
     clip.name = clip.textContent.left(32);
+    growTextBoxToFit(clip, clip.textContent, m_project.width());
     pushProjectEdit(before, tr("Text updated"));
     finishEdit(tr("Text updated"));
 }
@@ -717,6 +751,7 @@ void AppController::commitTextEdit(int trackIndex, int clipIndex, const QString 
     if (m_previewDragActive) {
         clip.textContent = trimmed;
         clip.name = trimmed.left(32);
+        growTextBoxToFit(clip, trimmed, m_project.width());
         m_previewDragDirty = true;
         commitPreviewDrag();
         return;
@@ -728,6 +763,7 @@ void AppController::commitTextEdit(int trackIndex, int clipIndex, const QString 
     const drift::Project before = m_project;
     clip.textContent = trimmed;
     clip.name = trimmed.left(32);
+    growTextBoxToFit(clip, trimmed, m_project.width());
     pushProjectEdit(before, tr("Text updated"));
     finishEdit(tr("Text updated"));
 }
@@ -844,9 +880,13 @@ void AppController::updateInlineTextEdit(int trackIndex, int clipIndex, const QS
     // The preedit goes into the rendered text only; the model text stays the editor's.
     const QString rendered = text.left(cursor) + preeditText + text.mid(cursor);
     const bool textChanged = clip->textContent != rendered;
+    bool grewBox = false;
     if (textChanged) {
         clip->textContent = rendered;
         clip->name = rendered.left(32);
+        // Typing or pasting past the bottom of the box grows it as you go (the preview drag
+        // started with the edit is the undo snapshot, and abandoning the edit restores it).
+        grewBox = growTextBoxToFit(*clip, rendered, m_project.width());
     }
 
     FrameCompositor::RenderOptions::TextEditDecor decor;
@@ -862,7 +902,9 @@ void AppController::updateInlineTextEdit(int trackIndex, int clipIndex, const QS
     }
     // One render: a text change goes out with the project edit, a caret move on its own.
     m_playback.setTextEditDecor(decor, !textChanged);
-    if (textChanged)
+    if (grewBox)
+        emitPreviewEdit(trackIndex, clipIndex, {QStringLiteral("height")});
+    else if (textChanged)
         emitPreviewFrame();
     emit inlineEditGeometryChanged();
 }

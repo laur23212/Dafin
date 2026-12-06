@@ -352,7 +352,7 @@ QJsonObject textStyleSchema()
         {QStringLiteral("italic"), boolProp(QStringLiteral("Italic"))},
         {QStringLiteral("align"), enumProp(QStringLiteral("Horizontal alignment"),
                                           {QStringLiteral("left"), QStringLiteral("center"),
-                                           QStringLiteral("right")})},
+                                           QStringLiteral("right"), QStringLiteral("justify")})},
         {QStringLiteral("valign"), enumProp(QStringLiteral("Vertical alignment"),
                                             {QStringLiteral("top"), QStringLiteral("center"),
                                              QStringLiteral("bottom")})},

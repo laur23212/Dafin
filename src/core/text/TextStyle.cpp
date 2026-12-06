@@ -18,6 +18,8 @@ QString textAlignToString(TextAlign align)
         return QStringLiteral("left");
     case TextAlign::Right:
         return QStringLiteral("right");
+    case TextAlign::Justify:
+        return QStringLiteral("justify");
     case TextAlign::Center:
         return QStringLiteral("center");
     }
@@ -30,6 +32,8 @@ TextAlign textAlignFromString(const QString &align)
         return TextAlign::Left;
     if (align == QStringLiteral("right"))
         return TextAlign::Right;
+    if (align == QStringLiteral("justify"))
+        return TextAlign::Justify;
     return TextAlign::Center;
 }
 

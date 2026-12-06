@@ -558,7 +558,8 @@ ThemedDialog {
                     model: [
                         { value: "left",   glyph: Theme.icons.alignLeft,   label: qsTr("Align left") },
                         { value: "center", glyph: Theme.icons.alignCenter, label: qsTr("Align centre") },
-                        { value: "right",  glyph: Theme.icons.alignRight,  label: qsTr("Align right") }
+                        { value: "right",  glyph: Theme.icons.alignRight,  label: qsTr("Align right") },
+                        { value: "justify", glyph: Theme.icons.alignJustify, label: qsTr("Justify") }
                     ]
                     delegate: ToolToggle {
                         required property var modelData

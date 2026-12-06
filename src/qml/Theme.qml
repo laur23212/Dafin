@@ -708,6 +708,7 @@ QtObject {
         alignLeft: "text-align-start",
         alignCenter: "text-align-center",
         alignRight: "text-align-end",
+        alignJustify: "text-align-justify",
         // Dafin: the Advanced Text Edit toolbar.
         bold: "bold",
         italic: "italic",

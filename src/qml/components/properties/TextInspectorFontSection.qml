@@ -5,9 +5,60 @@ CollapsibleSection {
     id: root
     property var inspector
     width: parent.width
-    title: inspector.mode === "settings" ? qsTr("Alignment") : qsTr("Font")
+    title: inspector.mode === "settings" ? qsTr("Alignment") : qsTr("Alignment & font")
     collapsible: false
     visible: inspector.hasTextStyle
+
+    // Alignment sits first, where it is seen the moment the Text tab opens: horizontal (left,
+    // centre, right, justify) then vertical (top, middle, bottom).
+    Text {
+        visible: inspector.mode === ""
+        text: qsTr("Alignment")
+        color: Theme.c.textInspectorFontSection.foregroundMuted
+        font.family: Theme.fontFamily
+        font.pixelSize: Theme.fontSizeXs
+    }
+
+    Row {
+        visible: inspector.mode !== "style"
+        width: parent.width
+        spacing: 4
+
+        Repeater {
+            model: [
+                { value: "left",    glyph: Theme.icons.alignLeft,    label: qsTr("Align left") },
+                { value: "center",  glyph: Theme.icons.alignCenter,  label: qsTr("Align centre") },
+                { value: "right",   glyph: Theme.icons.alignRight,   label: qsTr("Align right") },
+                { value: "justify", glyph: Theme.icons.alignJustify, label: qsTr("Justify: stretch each line to the full box width") }
+            ]
+            delegate: ThemedToggleButton {
+                required property var modelData
+                width: 32
+                glyph: modelData.glyph
+                checked: inspector.textStyle.align === modelData.value
+                tooltip: modelData.label
+                onClicked: inspector.setTextStyleKey("align", modelData.value)
+            }
+        }
+
+        TextAlignDivider { }
+
+        Repeater {
+            model: [
+                { value: "top",    glyph: Theme.icons.alignTop,    label: qsTr("Align top") },
+                { value: "middle", glyph: Theme.icons.alignMiddle, label: qsTr("Align middle") },
+                { value: "bottom", glyph: Theme.icons.alignBottom, label: qsTr("Align bottom") }
+            ]
+            delegate: ThemedToggleButton {
+                required property var modelData
+                width: 32
+                glyph: modelData.glyph
+                checked: inspector.textStyle.valign === modelData.value
+                tooltip: modelData.label
+                onClicked: inspector.setTextStyleKey("valign", modelData.value)
+            }
+        }
+    }
 
     Text {
         visible: inspector.mode !== "settings"
@@ -165,46 +216,6 @@ CollapsibleSection {
                 model: inspector.caseLabels
                 currentIndex: Math.max(0, inspector.caseOptions.indexOf(inspector.textStyle.textCase))
                 onActivated: inspector.setTextStyleKey("textCase", inspector.caseOptions[currentIndex])
-            }
-        }
-    }
-
-    Row {
-        visible: inspector.mode !== "style"
-        width: parent.width
-        spacing: Theme.spacingMd
-
-        Repeater {
-            model: [
-                { value: "left",   glyph: Theme.icons.alignLeft,   label: qsTr("Align left") },
-                { value: "center", glyph: Theme.icons.alignCenter, label: qsTr("Align centre") },
-                { value: "right",  glyph: Theme.icons.alignRight,  label: qsTr("Align right") }
-            ]
-            delegate: ThemedToggleButton {
-                required property var modelData
-                width: 34
-                glyph: modelData.glyph
-                checked: inspector.textStyle.align === modelData.value
-                tooltip: modelData.label
-                onClicked: inspector.setTextStyleKey("align", modelData.value)
-            }
-        }
-
-        TextAlignDivider { }
-
-        Repeater {
-            model: [
-                { value: "top",    glyph: Theme.icons.alignTop,    label: qsTr("Align top") },
-                { value: "middle", glyph: Theme.icons.alignMiddle, label: qsTr("Align middle") },
-                { value: "bottom", glyph: Theme.icons.alignBottom, label: qsTr("Align bottom") }
-            ]
-            delegate: ThemedToggleButton {
-                required property var modelData
-                width: 34
-                glyph: modelData.glyph
-                checked: inspector.textStyle.valign === modelData.value
-                tooltip: modelData.label
-                onClicked: inspector.setTextStyleKey("valign", modelData.value)
             }
         }
     }
