@@ -110,9 +110,10 @@ const char kSketchfabSearch[] = R"({"results":[{"uid":"u1","name":"Red Car","vie
 const char kSketchfabDownload[] = R"({"gltf":{"url":"https://s3/zip","size":10,"expires":300},
             "glb":{"url":"https://s3/model.glb","size":9,"expires":300}})";
 
-const char kPolyPizzaPage[] = R"({"cursor":"next-1","results":[
+// The shape of Poly Pizza's v1.1 answer: a total and a results list, no cursor.
+const char kPolyPizzaPage[] = R"({"total":2,"results":[
             {"ID":"p1","Title":"Bench","Creator":{"Username":"Quaternius","PURL":"https://poly.pizza/u/q"},
-             "Thumbnail":"https://p/t.webp","Download":"https://p/m.glb","Licence":"CC0 1.0","Animated":false,"TriangleCount":500},
+             "Thumbnail":"https://p/t.webp","Download":"https://p/m.glb","Licence":"CC0 1.0","Animated":false,"Tri Count":500},
             {"ID":"p2","Title":"No file"}]})";
 
 const char kFmaTrackPage[] = R"(<html><body><div class="play-item"

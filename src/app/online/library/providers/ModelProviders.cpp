@@ -271,14 +271,15 @@ ProviderInfo PolyPizzaProvider::info() const
 QUrl PolyPizzaProvider::apiBase()
 {
     const QString custom = QSettings().value(QStringLiteral("AssetProviders/polyPizzaApi")).toString();
-    return QUrl(custom.isEmpty() ? QStringLiteral("https://api.poly.pizza/v1") : custom);
+    return QUrl(custom.isEmpty() ? QStringLiteral("https://api.poly.pizza/v1.1") : custom);
 }
 
-SearchPage PolyPizzaProvider::parse(const QJsonDocument &doc, QString *nextCursor)
+SearchPage PolyPizzaProvider::parse(const QJsonDocument &doc, int pageSize)
 {
     SearchPage out;
     const QJsonObject root = doc.object();
-    for (const QJsonValue &v : field(root, "results", "Results").toArray()) {
+    const QJsonArray results = field(root, "results", "Results").toArray();
+    for (const QJsonValue &v : results) {
         const QJsonObject o = v.toObject();
         const QString id = field(o, "ID", "Id").toVariant().toString();
         const QString file = field(o, "Download", "download").toString();
@@ -306,12 +307,31 @@ SearchPage PolyPizzaProvider::parse(const QJsonDocument &doc, QString *nextCurso
         a.extra.insert(QStringLiteral("faces"), field(o, "TriangleCount", "Tri Count").toVariant().toLongLong());
         out.items.append(a);
     }
-    const QString next = field(root, "cursor", "Cursor").toVariant().toString();
-    if (nextCursor)
-        *nextCursor = next;
     out.totalResults = field(root, "total", "Total").toInt(-1);
-    out.hasMore = !next.isEmpty() && !out.items.isEmpty();
+    // v1.1 pages by number and sends no cursor: a full page means there may be one more. The
+    // count is of what the API sent, not of what was kept (a model with no file is skipped).
+    out.hasMore = pageSize > 0 && results.size() >= pageSize;
     return out;
+}
+
+QUrl PolyPizzaProvider::searchUrl(const SearchRequest &request)
+{
+    const QString typed = request.query.trimmed().left(100);
+    const int page = qMax(1, request.page);
+    QUrl url = apiBase();
+    url.setPath(url.path() + (typed.isEmpty() ? QStringLiteral("/search")
+                                              : QStringLiteral("/search/") + QString(typed).replace(QLatin1Char('/'), QLatin1Char(' '))));
+    QUrlQuery q;
+    // Capitalised on purpose: the API ignores "limit" and "page" without saying so.
+    q.addQueryItem(QStringLiteral("Limit"), QString::number(qBound(1, request.pageSize, 32)));
+    if (page > 1)
+        q.addQueryItem(QStringLiteral("Page"), QString::number(page - 1)); // the API counts from 0
+    // With nothing typed the API refuses an unfiltered listing, so browse the CC0 models
+    // (License 1 = CC0, 0 = CC BY), which need no credit either.
+    if (typed.isEmpty())
+        q.addQueryItem(QStringLiteral("License"), QStringLiteral("1"));
+    url.setQuery(q);
+    return url;
 }
 
 RequestHandle PolyPizzaProvider::search(const SearchRequest &request, SearchCallback callback)
@@ -322,36 +342,23 @@ RequestHandle PolyPizzaProvider::search(const SearchRequest &request, SearchCall
                                          QObject::tr("Connect Poly Pizza in Settings to browse its models.")));
         return {};
     }
-    const QString typed = request.query.trimmed().left(100);
-    bool known = false;
-    const QString cursor = m_cursors.cursorFor(typed, request.page, &known);
-    if (!known) {
-        callback({}, ProviderError::none());
-        return {};
-    }
-    QUrl url = apiBase();
-    url.setPath(url.path() + (typed.isEmpty() ? QStringLiteral("/popular")
-                                              : QStringLiteral("/search/") + QString(typed).replace(QLatin1Char('/'), QLatin1Char(' '))));
-    QUrlQuery q;
-    q.addQueryItem(QStringLiteral("limit"), QString::number(qBound(1, request.pageSize, 32)));
-    q.addQueryItem(QStringLiteral("format"), QStringLiteral("glb"));
-    if (!cursor.isEmpty())
-        q.addQueryItem(QStringLiteral("cursor"), cursor);
-    url.setQuery(q);
-    QNetworkRequest r = makeRequest(url);
-    r.setRawHeader("X-Auth-Token", key.toUtf8());
-    CursorBook book = m_cursors;
-    const int page = qMax(1, request.page);
-    return getJson(r, [callback, book, typed, page](const QJsonDocument &doc, const ProviderError &error) mutable {
+    QNetworkRequest r = makeRequest(searchUrl(request));
+    r.setRawHeader("x-auth-token", key.toUtf8());
+    const int pageSize = qBound(1, request.pageSize, 32);
+    return getJson(r, [callback, pageSize](const QJsonDocument &doc, const ProviderError &error) {
         if (!error.ok()) {
-            callback({}, error);
+            ProviderError shown = error;
+            // A 404 here means the address is wrong, not that a model was removed (the generic
+            // wording is for single items), so say what it is.
+            if (error.code == ProviderError::Code::NotFound)
+                shown = ProviderError::make(ProviderError::Code::BadResponse,
+                                            QObject::tr("Poly Pizza did not recognise Dafin's search request. "
+                                                        "Dafin may need an update."),
+                                            error.httpStatus);
+            callback({}, shown);
             return;
         }
-        QString next;
-        const SearchPage result = parse(doc, &next);
-        if (!next.isEmpty())
-            book.remember(typed, page + 1, next);
-        callback(result, ProviderError::none());
+        callback(parse(doc, pageSize), ProviderError::none());
     });
 }
 

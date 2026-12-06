@@ -36,6 +36,7 @@
 #include <QTemporaryDir>
 #include <QTest>
 #include <QTimer>
+#include <QUrlQuery>
 
 #include "tst_onlineassets_fixtures.h"
 
@@ -987,11 +988,17 @@ private slots:
         QCOMPARE(s.items.at(1).license, QStringLiteral("CC BY-NC 4.0")); // a slug becomes a name
         QCOMPARE(SketchfabProvider::glbUrl(json(kSketchfabDownload)).toString(), QStringLiteral("https://s3/model.glb"));
 
-        const SearchPage p = PolyPizzaProvider::parse(json(kPolyPizzaPage), &next);
+        // Two results came back for a page of two, so there may be another page; the one with no
+        // file is left out.
+        const SearchPage p = PolyPizzaProvider::parse(json(kPolyPizzaPage), 2);
         QCOMPARE(p.items.size(), 1);
-        QCOMPARE(next, QStringLiteral("next-1"));
+        QVERIFY(p.hasMore);
+        QCOMPARE(p.totalResults, 2);
         QCOMPARE(p.items.first().author, QStringLiteral("Quaternius"));
+        QCOMPARE(p.items.first().extra.value(QStringLiteral("faces")).toLongLong(), 500LL);
         QCOMPARE(util::fileExtensionFor(p.items.first().downloadUrl, AssetKind::Model3d), QStringLiteral("glb"));
+        // A short page is the last one.
+        QVERIFY(!PolyPizzaProvider::parse(json(kPolyPizzaPage), 32).hasMore);
 
         CursorBook book;
         bool known = false;
@@ -1000,6 +1007,39 @@ private slots:
         book.remember(QStringLiteral("car"), 2, QStringLiteral("24"));
         QCOMPARE(book.cursorFor(QStringLiteral("car"), 2, &known), QStringLiteral("24"));
         QVERIFY(known);
+    }
+
+    // Poly Pizza's v1.1 API has no /popular, ignores lowercase parameters and counts pages from 0.
+    // This pins the address so none of that comes back.
+    void polyPizzaAsksForTheV11Address()
+    {
+        SearchRequest typed;
+        typed.kind = AssetKind::Model3d;
+        typed.query = QStringLiteral(" tree/house ");
+        typed.pageSize = 24;
+        const QUrl first = PolyPizzaProvider::searchUrl(typed);
+        QCOMPARE(first.host(), QStringLiteral("api.poly.pizza"));
+        QCOMPARE(first.path(), QStringLiteral("/v1.1/search/tree house"));
+        QCOMPARE(QUrlQuery(first).queryItemValue(QStringLiteral("Limit")), QStringLiteral("24"));
+        QVERIFY(!QUrlQuery(first).hasQueryItem(QStringLiteral("Page"))); // page 1 is the default
+        QVERIFY(!QUrlQuery(first).hasQueryItem(QStringLiteral("License")));
+        QVERIFY(!first.query().contains(QStringLiteral("limit"))); // lowercase is silently ignored
+
+        typed.page = 3;
+        QCOMPARE(QUrlQuery(PolyPizzaProvider::searchUrl(typed)).queryItemValue(QStringLiteral("Page")),
+                 QStringLiteral("2"));
+
+        typed.pageSize = 500; // the API's cap is 32
+        QCOMPARE(QUrlQuery(PolyPizzaProvider::searchUrl(typed)).queryItemValue(QStringLiteral("Limit")),
+                 QStringLiteral("32"));
+
+        // Nothing typed: no /popular. A bare /search is a 400, so it browses CC0 models.
+        SearchRequest browse;
+        browse.kind = AssetKind::Model3d;
+        const QUrl browseUrl = PolyPizzaProvider::searchUrl(browse);
+        QCOMPARE(browseUrl.path(), QStringLiteral("/v1.1/search"));
+        QCOMPARE(QUrlQuery(browseUrl).queryItemValue(QStringLiteral("License")), QStringLiteral("1"));
+        QVERIFY(!browseUrl.path().contains(QStringLiteral("popular")));
     }
 
     void freeMusicArchiveIndexSearchAndPages()

@@ -48,8 +48,15 @@ private:
 };
 
 // Poly Pizza: thousands of free low-poly models (CC0 and CC BY). Needs a free API key, sent as
-// X-Auth-Token. The API base can be changed with the setting AssetProviders/polyPizzaApi.
-// https://poly.pizza/docs/api
+// x-auth-token. The API base can be changed with the setting AssetProviders/polyPizzaApi.
+// https://poly.pizza/docs/api/v1.1 (v1 is deprecated).
+//
+// What the v1.1 API does, which an earlier version of this class got wrong:
+//  - search is GET /v1.1/search/{keyword}; there is no /popular. With no keyword the API needs at
+//    least one filter (a bare /search answers 400), so browsing with nothing typed lists CC0 models.
+//  - the query parameters are Capitalised (Limit, Page, License...). Lowercase ones are accepted
+//    and silently ignored, so a lowercase "limit" or "cursor" does nothing.
+//  - pages are numbered from 0 (Page); there is no cursor in the answer.
 class PolyPizzaProvider : public AssetProvider
 {
 public:
@@ -58,11 +65,11 @@ public:
     ProviderInfo info() const override;
     RequestHandle search(const SearchRequest &request, SearchCallback callback) override;
 
-    static SearchPage parse(const QJsonDocument &doc, QString *nextCursor);
+    // pageSize is the Limit that was asked for: a full page means there may be another one.
+    static SearchPage parse(const QJsonDocument &doc, int pageSize);
+    // The exact address search() asks for. Separate so a test can check it without a network.
+    static QUrl searchUrl(const SearchRequest &request);
     static QUrl apiBase();
-
-private:
-    CursorBook m_cursors;
 };
 
 } // namespace dafin::assets
