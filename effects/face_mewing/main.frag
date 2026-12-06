@@ -83,7 +83,15 @@ vec2 magnify(vec2 w, vec2 c, vec2 r, float amount, float core) {
 }
 // ---- end face prelude ----
 
-uniform float jaw; uniform float chin; uniform float definition; uniform float smolder;
+uniform float jaw; uniform float chin; uniform float definition; uniform float smolder; uniform float brows;
+
+// How much narrower the face reads at height y (face units, 0 = eye line), 0..1 of the jaw setting:
+// a little at the temples, then rising to the full amount at the chin, which is what makes the V.
+float narrowAt(float y, float chinY) {
+    float temple = 0.06 * smoothstep(-0.9, 0.2, y);
+    float vee = 0.30 * smoothstep(0.25, chinY * 0.92, y);
+    return (temple + vee) * (1.0 - smoothstep(chinY + 0.25, chinY + 1.1, y));
+}
 
 void main() {
     vec4 orig = texture(u_currentTexture, v_texCoord);
@@ -91,35 +99,65 @@ void main() {
     setupFace();
     vec2 out_ = toW(v_texCoord);
 
-    // A sharper jaw: below the nose the sides of the face read from further out, more so toward
-    // the chin, which turns a round jaw into a V. The chin reads from a little above, so it comes
-    // down and forward.
     vec2 f = toFace(out_, F_eyeMid);
-    float chinY = clamp(toFace(F_chin, F_eyeMid).y, 1.0, 2.6);
-    float low = smoothstep(0.45, chinY * 0.95, f.y) * (1.0 - smoothstep(chinY + 0.1, chinY + 0.6, f.y));
-    float band = smoothstep(0.25, 0.9, abs(f.x)) * (1.0 - smoothstep(1.35, 1.9, abs(f.x)));
-    f.x *= 1.0 + 0.16 * jaw * low * band;
-    float chinZone = exp(-pow((f.y - chinY) / 0.45, 2.0)) * (1.0 - smoothstep(0.2, 0.7, abs(f.x)));
-    f.y -= 0.1 * chin * chinZone;
+    float chinY = clamp(toFace(F_chin, F_eyeMid).y, 1.2, 3.0);
+    float mouthY = clamp(toFace(F_mouth, F_eyeMid).y, 0.6, chinY - 0.3);
 
-    // The smoulder: eyes narrowed a little, the lower lid coming up.
+    // Narrow face, sharp V jaw. Backwards warp: the output reads from further out sideways, so the
+    // face edge moves in. The pull fades out with distance (1.3 -> 3.2 eye-units) so the background
+    // is left alone, and its slope stays positive, so nothing folds over.
+    float a = jaw * narrowAt(f.y, chinY);
+    float ax = abs(f.x);
+    f.x *= 1.0 + a * (1.0 - smoothstep(1.3, 3.2, ax));
+
+    // Long, forward chin: below the mouth the picture slides down, only near the middle, so the
+    // chin lengthens into a point instead of the whole lower face stretching.
+    float chinMask = smoothstep(mouthY, chinY - 0.05, f.y) * (1.0 - smoothstep(chinY + 0.3, chinY + 1.2, f.y));
+    float centre = 1.0 - smoothstep(0.25, 1.0, abs(f.x));
+    f.y -= 0.34 * chin * chinMask * (0.35 + 0.65 * centre);
+
+    // Hooded eyes: the upper lid comes down, the lower lid comes up.
     for (int i = 0; i < 2; ++i) {
         vec2 e = toFace(fromFace(f, F_eyeMid), i == 0 ? F_eyeL : F_eyeR);
-        float m = exp(-dot(e / vec2(0.32, 0.2), e / vec2(0.32, 0.2)));
-        f += vec2(0.0, e.y * 0.35 * smolder * m * step(0.0, e.y));
+        float up = exp(-dot((e - vec2(0.0, -0.14)) / vec2(0.42, 0.24), (e - vec2(0.0, -0.14)) / vec2(0.42, 0.24)));
+        float lo = exp(-dot((e - vec2(0.0, 0.1)) / vec2(0.34, 0.16), (e - vec2(0.0, 0.1)) / vec2(0.34, 0.16)));
+        f.y -= 0.26 * smolder * up * step(e.y, 0.0);   // content slides down over the eye
+        f.y += 0.20 * smolder * lo * step(0.0, e.y);   // content slides up under it
     }
-    vec3 col = srcW(fromFace(f, F_eyeMid)).rgb;
 
-    // Definition: shadow under the cheekbones and along the underside of the jaw, a soft highlight
-    // on the cheekbone above it. Laid on the output, so it follows the new jawline.
+    vec2 w = fromFace(f, F_eyeMid);
+    // A small pursed mouth, pulled in a touch with the jaw.
+    w = magnify(w, F_mouth, vec2(0.62, 0.34), -0.16 * clamp(jaw, 0.0, 1.5) / 1.5 * (0.4 + 0.6 * chin), 0.0);
+    vec3 col = srcW(w).rgb;
+
+    // Definition, laid on the output so it follows the new jawline: cheek hollows, a shadow along
+    // the jaw, a bright cheekbone, and a deep shadow under the brow ridge.
     vec2 o = toFace(out_, F_eyeMid);
     float sx = abs(o.x);
-    float hollowLine = 0.55 + 0.45 * (1.2 - sx);   // runs from below the ear toward the mouth corner
-    float hollow = exp(-pow((o.y - hollowLine) / 0.12, 2.0)) * smoothstep(0.45, 0.8, sx) * (1.0 - smoothstep(1.05, 1.3, sx));
-    float jawEdge = (sx / 1.15) * (sx / 1.15) + pow((o.y - 0.35) / (chinY - 0.25), 2.0);
-    float under = smoothstep(0.78, 0.98, jawEdge) * (1.0 - smoothstep(1.0, 1.15, jawEdge)) * step(0.6, o.y);
-    float cheekbone = exp(-pow((o.y - hollowLine + 0.2) / 0.1, 2.0)) * smoothstep(0.5, 0.8, sx) * (1.0 - smoothstep(1.0, 1.2, sx));
-    col *= 1.0 - definition * (0.14 * hollow + 0.22 * under);
-    col += definition * 0.06 * cheekbone;
+    float hw = 1.12 / (1.0 + jaw * narrowAt(o.y, chinY));          // half-width of the face at this height
+    float inside = sx / hw;
+    float hollowLine = 0.55 + 0.45 * (1.2 - sx);
+    float hollow = exp(-pow((o.y - hollowLine) / 0.16, 2.0)) * smoothstep(0.35, 0.7, sx) * (1.0 - smoothstep(0.95, 1.2, sx));
+    float edge = smoothstep(0.72, 0.97, inside) * (1.0 - smoothstep(0.99, 1.1, inside)) * smoothstep(0.35, 0.9, o.y) * (1.0 - smoothstep(chinY, chinY + 0.5, o.y));
+    float cheekbone = exp(-pow((o.y - hollowLine + 0.22) / 0.11, 2.0)) * smoothstep(0.4, 0.75, sx) * (1.0 - smoothstep(0.95, 1.15, sx));
+    float chinLight = exp(-dot((o - vec2(0.0, chinY - 0.28)) / vec2(0.3, 0.2), (o - vec2(0.0, chinY - 0.28)) / vec2(0.3, 0.2)));
+    col *= 1.0 - definition * (0.32 * hollow + 0.42 * edge);
+    col += definition * (0.10 * cheekbone + 0.06 * chinLight);
+
+    // Heavy brows: thick dark strokes slanting down toward the nose, with a shadow under them.
+    float browMask = 0.0, ridge = 0.0;
+    for (int i = 0; i < 2; ++i) {
+        vec2 e = toFace(out_, i == 0 ? F_eyeL : F_eyeR);
+        float u = (i == 0 ? e.x : -e.x);                 // positive toward the nose
+        float t = clamp((u + 0.46) / 0.88, 0.0, 1.0);    // 0 outer end .. 1 inner end
+        float yb = mix(-0.46, -0.21, t) - 0.05 * sin(3.14159 * t);
+        float half_ = mix(0.03, 0.07, smoothstep(0.0, 0.7, t)) * (1.0 - 0.45 * smoothstep(0.8, 1.0, t));
+        float along = smoothstep(-0.48, -0.38, u) * (1.0 - smoothstep(0.38, 0.44, u));
+        float d = abs(e.y - yb) - half_;
+        browMask = max(browMask, along * (1.0 - smoothstep(0.0, 2.5 * facePx(), d)));
+        ridge = max(ridge, along * exp(-pow((e.y - (yb + 0.16)) / 0.11, 2.0)));
+    }
+    col *= 1.0 - brows * 0.22 * ridge;
+    col = mix(col, col * vec3(0.20, 0.16, 0.14), brows * browMask * 0.94);
     fragColor = vec4(clamp(col, 0.0, 1.0), orig.a);
 }

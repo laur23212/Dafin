@@ -38,7 +38,7 @@ THUMBNAILS = {
     "face_anime_eyes": ({}, 0.0),
     # The drawn mouth is a thin arc, so the tracked-lip outline would paint a ring round it.
     "face_makeup": ({"u_faceHasContours": 0.0, "lipstick": 0.9, "eyeshadow": 0.8}, 0.0),
-    "face_mewing": ({"jaw": 1.2, "smolder": 0.5}, 0.0),
+    "face_mewing": ({}, 0.0),
     "face_tiny_face": ({"shrink": 0.5}, 0.0),
     "face_jelly": ({"amount": 0.9}, 0.3),
     "face_heart_eyes": ({}, 0.2),
