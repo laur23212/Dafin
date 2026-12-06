@@ -15,6 +15,11 @@ uniform vec3 flakeColor;
 uniform float cold;
 uniform float haze;
 
+// Snow: five depth slices of flakes, many small far ones and a few large soft near ones, each
+// falling faster and drifting further with the wind the nearer it is, motion blurred over the
+// shutter. Flakes are lit by the light around them, so they glow near lamps and stay soft grey
+// against a bright sky, and the air thickens a little with snow haze.
+
 // Time from the frame index, so preview, scrubbing and export land on the same pattern.
 float wxTime() { return float(u_frameIndex) / max(u_frameRate, 1.0); }
 
@@ -50,40 +55,90 @@ float fbm(vec2 p)
 
 float luma(vec3 c) { return dot(c, vec3(0.2126, 0.7152, 0.0722)); }
 
-// Coverage of one layer of flakes. size and cell are in frame heights.
-float snowLayer(vec2 uv, float t, float cell, float size, float fallSpeed, float soft,
-                float density, float windX, float swayAmt, float streak, float seed)
+// Distance from p to the segment a-b.
+float segDist(vec2 p, vec2 a, vec2 b)
 {
-    float aspect = u_resolution.x / max(u_resolution.y, 1.0);
+    vec2 ab = b - a;
+    float h = clamp(dot(p - a, ab) / max(dot(ab, ab), 1e-9), 0.0, 1.0);
+    return length(p - a - ab * h);
+}
+
+// A cheap wide average of the picture around uv (four taps), for haze and mist, which only need
+// the general light level.
+vec3 wideAverage(vec2 uv, float aspect, float r)
+{
+    return 0.25 * (texture(u_currentTexture, uv + vec2(r / aspect, r * 0.6)).rgb
+                 + texture(u_currentTexture, uv + vec2(-r / aspect, r * 0.6)).rgb
+                 + texture(u_currentTexture, uv + vec2(r * 0.6 / aspect, -r)).rgb
+                 + texture(u_currentTexture, uv + vec2(-r * 0.6 / aspect, -r)).rgb);
+}
+
+// Light in the air around uv: a wide average of the picture (ambient) and what stands well above
+// it (lamps, windows, a low sun). Falling snow and rain scatter both, lamps most strongly.
+void airLight(vec2 uv, float aspect, float radius, out vec3 ambient, out vec3 hot)
+{
+    ambient = vec3(0.0);
+    hot = vec3(0.0);
+    float wsum = 0.0;
+    for (int k = 0; k < 16; ++k) {
+        float fk = float(k);
+        float a = fk * 2.39996;
+        float rr = radius * (0.12 + 0.88 * sqrt((fk + 0.5) / 16.0));
+        vec3 s = texture(u_currentTexture, uv + vec2(cos(a) / aspect, sin(a)) * rr).rgb;
+        float w = 1.0 / (1.0 + rr * 12.0);
+        ambient += s * w;
+        hot += max(s - vec3(0.55), vec3(0.0)) * w;
+        wsum += w;
+    }
+    ambient /= wsum;
+    hot /= wsum;
+}
+
+// Shutter as a fraction of the frame time (0.5: a 180-degree shutter). An effect may lower it in
+// main() for the short streaks of a fast daylight shutter.
+float wxShutter = 0.5;
+
+// One depth slice of falling flakes. p is in frame heights (x scaled by aspect), y down. Columns
+// fall at slightly different speeds so the field never reads as a grid. rad is the flake radius in
+// frame heights, blur the defocus (0 a sharp soft dot, 1 a filled feathered disc), fall and windX
+// in frame heights per second. Flakes are motion blurred over a 180-degree shutter. Coverage 0..1.
+float flakeLayer(vec2 p, float t, float cell, float rad, float blur, float fall, float windX,
+                 float swayAmt, float density, float seed)
+{
     float px = 1.0 / max(u_resolution.y, 1.0);
-    vec2 p = vec2(uv.x * aspect, uv.y);
+    float shutter = wxShutter / max(u_frameRate, 1.0);
     p.x -= mod(t * windX, 256.0);
-    p.y -= mod(t * fallSpeed, 256.0);
-    vec2 g = p / cell;
-    vec2 id = floor(g);
-    vec2 f = fract(g);
+    float col0 = floor(p.x / cell);
     float acc = 0.0;
-    // Neighbouring cells too, so a swaying flake is never cut at its cell edge.
-    for (int j = -1; j <= 1; ++j) {
-        for (int i = -1; i <= 1; ++i) {
-            vec2 n = id + vec2(float(i), float(j));
-            float h = hash12(n + seed * 3.17);
+    for (int i = -1; i <= 1; ++i) {
+        float cx = col0 + float(i);
+        float cs = 0.7 + 0.6 * hash11(cx * 7.13 + seed * 1.7);
+        float y = p.y - mod(t * fall * cs, 256.0);
+        float row0 = floor(y / cell);
+        for (int j = -1; j <= 1; ++j) {
+            vec2 n = vec2(cx, row0 + float(j));
+            float h = hash12(n * 0.937 + seed * 3.17);
             if (h > density)
                 continue;
             vec2 r = hash22(n * 1.13 + seed);
+            vec2 centre = (n + 0.5 + (r - 0.5) * 0.55) * cell;
             float ph = r.x * 6.2831;
-            vec2 centre = vec2(float(i), float(j)) + 0.5 + (r - 0.5) * 0.6;
-            centre.x += swayAmt * 0.35 * sin(t * (0.8 + r.y) + ph);
-            vec2 d = (f - centre) * cell;
-            // Blizzard: smear flakes along their motion.
-            vec2 dir = normalize(vec2(windX, fallSpeed) + 1e-4);
-            float along = dot(d, dir);
-            float across = dot(d, vec2(-dir.y, dir.x));
-            along /= 1.0 + streak * 6.0;
-            float rad = size * (0.6 + 0.8 * hash11(h * 57.0));
-            float dist = length(vec2(along, across));
-            float edge = max(rad * soft, px);
-            acc = max(acc, (1.0 - smoothstep(rad - edge, rad + edge, dist)) * (0.6 + 0.4 * r.y));
+            float sw = swayAmt * cell * 0.22;
+            float om = 0.5 + 0.7 * r.y;
+            centre.x += sw * sin(t * om + ph);
+            vec2 vel = vec2(windX + sw * om * cos(t * om + ph), fall * cs);
+            float sz = rad * (0.45 + 1.1 * r.y * r.y);
+            float rPix = max(sz, 0.7 * px);
+            float d = segDist(vec2(p.x, y), centre, centre - vel * shutter) / rPix;
+            float sharp = exp(-d * d * 2.2);
+            float soft = 1.0 - smoothstep(1.0 - 0.55 * blur - 0.08, 1.0, d);
+            soft *= 0.88 + 0.12 * smoothstep(0.45, 0.92, d);
+            float f = mix(sharp, soft, blur);
+            float streak = length(vel) * shutter;
+            f *= rPix / (rPix + streak * 0.6);
+            f *= min(1.0, sz / (0.7 * px));
+            f *= 0.45 + 0.55 * hash11(h * 91.7 + seed);
+            acc = acc + f - acc * f;
         }
     }
     return acc;
@@ -95,25 +150,47 @@ void main()
     vec4 src = texture(u_currentTexture, uv);
     vec3 c = src.rgb;
     float t = wxTime();
-    float l = luma(c);
+    float aspect = u_resolution.x / max(u_resolution.y, 1.0);
+    vec2 p = vec2(uv.x * aspect, uv.y);
 
-    // Cold: lifted shadows, less colour, blue.
-    vec3 coldC = mix(vec3(l), c, 0.6) * vec3(0.93, 0.98, 1.07);
-    coldC = mix(coldC, vec3(1.0), 0.08);
+    // The general light level, for the haze; the full light around a flake is read below, only
+    // where there is a flake.
+    vec3 wide = wideAverage(uv, aspect, 0.08);
+    float amb = luma(wide);
+    vec3 hot = max(wide - vec3(0.55), vec3(0.0));
+
+    // Cold: a little less colour, cooler, shadows lifted as snow light fills them.
+    float l = luma(c);
+    vec3 coldC = mix(vec3(l), c, 0.72) * vec3(0.95, 0.99, 1.05);
+    coldC = coldC * 0.94 + 0.045;
     c = mix(c, coldC, cold);
 
-    float wx = wind * (0.35 + blizzard * 1.2);
-    float hz = haze + blizzard * 0.5;
-    float drift = fbm(vec2(uv.x * 2.5 - t * wx * 0.6, uv.y * 1.5 - t * 0.05));
-    c = mix(c, vec3(0.88, 0.91, 0.96), clamp(hz * (0.3 + 0.7 * drift) * 0.55, 0.0, 1.0));
+    float bz = clamp(blizzard, 0.0, 1.0);
+    float wx = wind * (0.10 + bz * 0.55);
+    float dens = clamp(amount * (1.0 + bz * 0.4), 0.0, 1.0);
+    float sp = speed * (1.0 + bz * 0.8);
+    float s = flakeSize;
 
-    float density = clamp(amount, 0.0, 1.0);
-    float sz = flakeSize;
+    // Snow haze: the air between camera and scene fills with fine snow. It is the colour of lit
+    // snow, drifts with the wind and is a bit thicker towards the top (further away, more air).
+    vec3 airC = flakeColor * (0.45 + 0.6 * amb) + hot * 0.8;
+    float hz = clamp(haze + bz * 0.45, 0.0, 1.5);
+    float drift = fbm(vec2(uv.x * 2.2 - t * wx * 0.8, uv.y * 1.6 - t * 0.03 * sp));
+    float veil = hz * (0.10 + 0.22 * drift) * (0.75 + 0.25 * (1.0 - uv.y)) * (0.5 + 0.5 * dens);
+    c = mix(c, airC, clamp(veil, 0.0, 0.85));
+
     float a = 0.0;
-    a = max(a, 0.55 * snowLayer(uv, t, 0.022, 0.0018 * sz, 0.05 * speed, 0.6, density, wx * 0.5, sway, blizzard, 1.0));
-    a = max(a, 0.70 * snowLayer(uv, t, 0.040, 0.0030 * sz, 0.08 * speed, 0.5, density * 0.9, wx * 0.7, sway, blizzard, 2.0));
-    a = max(a, 0.85 * snowLayer(uv, t, 0.075, 0.0055 * sz, 0.13 * speed, 0.45, density * 0.7, wx, sway, blizzard, 3.0));
-    a = max(a, 0.55 * snowLayer(uv, t, 0.160, 0.0130 * sz, 0.22 * speed, 0.9, density * 0.45, wx * 1.4, sway, blizzard, 4.0));
-    c = mix(c, flakeColor, clamp(a, 0.0, 1.0));
+    float f;
+    f = flakeLayer(p, t, 0.016, 0.0013 * s, 0.0, 0.045 * sp, wx * 0.35, sway, dens * 0.95, 1.0); a = a + 0.60 * f - a * 0.60 * f;
+    f = flakeLayer(p, t, 0.026, 0.0020 * s, 0.0, 0.070 * sp, wx * 0.50, sway, dens * 0.90, 2.0); a = a + 0.80 * f - a * 0.80 * f;
+    f = flakeLayer(p, t, 0.045, 0.0032 * s, 0.10, 0.110 * sp, wx * 0.70, sway, dens * 0.85, 3.0); a = a + 0.95 * f - a * 0.95 * f;
+    f = flakeLayer(p, t, 0.085, 0.0060 * s, 0.35, 0.190 * sp, wx * 1.00, sway, dens * 0.75, 4.0); a = a + 0.95 * f - a * 0.95 * f;
+    f = flakeLayer(p, t, 0.180, 0.0150 * s, 0.85, 0.330 * sp, wx * 1.50, sway, dens * 0.55, 5.0); a = a + 0.55 * f - a * 0.55 * f;
+    if (a > 0.002) {
+        vec3 ambient;
+        airLight(uv, aspect, 0.12, ambient, hot);
+        vec3 lit = flakeColor * (0.74 + 0.40 * luma(ambient)) + hot * 2.2;
+        c = mix(c, lit, clamp(a, 0.0, 1.0));
+    }
     fragColor = vec4(clamp(c, 0.0, 1.0), src.a);
 }

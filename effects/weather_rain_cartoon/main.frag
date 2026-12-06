@@ -51,6 +51,14 @@ float fbm(vec2 p)
 float luma(vec3 c) { return dot(c, vec3(0.2126, 0.7152, 0.0722)); }
 
 // Approximate distance to a teardrop: a round bottom of radius r and a point 2.2 r above it.
+// Distance from p to the segment a-b.
+float segDist(vec2 p, vec2 a, vec2 b)
+{
+    vec2 ab = b - a;
+    float h = clamp(dot(p - a, ab) / max(dot(ab, ab), 1e-9), 0.0, 1.0);
+    return length(p - a - ab * h);
+}
+
 float dropDist(vec2 d, float r)
 {
     float dc = length(d) - r;
@@ -71,27 +79,44 @@ void main()
     vec3 c = mix(src.rgb, src.rgb * vec3(0.88, 0.95, 1.08), tint);
 
     vec2 p = vec2(uv.x * aspect, uv.y);
-    float cell = 0.11 * size;
-    float col = floor(p.x / cell);
-    float cr = hash12(vec2(col, 5.0));
-    float fall = mod(t * 0.9 * speed * (0.8 + 0.4 * cr), 256.0);
-    vec2 q = vec2(p.x, p.y - fall + cr * 5.0);
-    vec2 id = floor(q / vec2(cell, cell * 1.6));
-    vec2 f = q - id * vec2(cell, cell * 1.6);
     float ow = (0.0015 + 0.004 * outline) * size;
-    if (hash12(id + 0.5) < amount) {
-        vec2 r2 = hash22(id);
-        float r = cell * (0.12 + 0.06 * r2.y);
-        vec2 centre = vec2(cell * (0.3 + 0.4 * r2.x), cell * 1.6 * 0.6);
+    // Two depths: small faint drops behind, bigger bold ones in front with comic speed lines
+    // above them, so the rain has depth and reads as falling, not as stickers on the glass.
+    for (int L = 0; L < 2; ++L) {
+        float fl = float(L);
+        float cell = (0.065 + 0.05 * fl) * size;
+        float col = floor(p.x / cell);
+        float cr = hash12(vec2(col, 5.0 + fl * 11.0));
+        float fall = mod(t * (0.6 + 0.35 * fl) * speed * (0.8 + 0.4 * cr), 256.0);
+        vec2 q = vec2(p.x, p.y - fall + cr * 5.0);
+        vec2 id = floor(q / vec2(cell, cell * 1.7));
+        vec2 f = q - id * vec2(cell, cell * 1.7);
+        if (hash12(id + 0.5 + fl * 7.0) >= amount * (1.0 - 0.2 * fl))
+            continue;
+        vec2 r2 = hash22(id + fl * 13.0);
+        float r = cell * (0.10 + 0.07 * r2.y);
+        vec2 centre = vec2(cell * (0.3 + 0.4 * r2.x), cell * 1.7 * 0.62);
         vec2 d = f - centre;
+        float alpha = 0.6 + 0.4 * fl;
+        float lw = ow * (0.6 + 0.4 * fl);
+        // Speed lines: two short strokes trailing above the drop (front layer only).
+        if (fl > 0.5) {
+            for (int k = 0; k < 2; ++k) {
+                float sx = (float(k) - 0.5) * r * 0.9;
+                float y0 = -r * 2.0;
+                float y1 = -r * (3.2 + 0.8 * float(k));
+                float ld = segDist(d, vec2(sx, y0), vec2(sx, y1));
+                c = mix(c, outlineColor, 0.55 * (1.0 - smoothstep(lw * 0.5 - px, lw * 0.5 + px, ld)));
+            }
+        }
         float dist = dropDist(d, r);
         float fillA = 1.0 - smoothstep(-px, px, dist);
-        float lineA = 1.0 - smoothstep(ow - px, ow + px, dist);
-        c = mix(c, outlineColor, lineA);
-        c = mix(c, fillColor, fillA);
+        float lineA = 1.0 - smoothstep(lw - px, lw + px, dist);
+        c = mix(c, outlineColor, lineA * alpha);
+        c = mix(c, fillColor, fillA * alpha);
         // A white shine on the upper left of the drop.
         float shine = 1.0 - smoothstep(r * 0.22 - px, r * 0.22 + px, length(d - vec2(-0.35 * r, -0.25 * r)));
-        c = mix(c, vec3(1.0), shine * fillA);
+        c = mix(c, vec3(1.0), shine * fillA * alpha);
     }
 
     // Splashes on the ground line: two little arcs that open up and fade.

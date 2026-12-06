@@ -2,7 +2,7 @@
   "id": "weather.snow_bokeh",
   "displayName": "Bokeh Snow",
   "category": "weather",
-  "description": "Large out-of-focus snowflakes glowing softly in front of the lens.",
+  "description": "Snow falling close to the lens: a few large soft out-of-focus flakes in front, sharp flakes behind, glowing where the scene's lights are.",
   "order": 1123,
   "backend": "gpu",
   "parameters": [

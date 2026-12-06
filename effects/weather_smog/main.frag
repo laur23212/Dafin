@@ -56,19 +56,23 @@ void main()
     float t = wxTime();
     float aspect = u_resolution.x / max(u_resolution.y, 1.0);
 
-    // Smog is densest along the horizon, where the line of sight crosses the most air.
-    float band = exp(-pow((uv.y - horizon) / 0.28, 2.0));
-    float veil = amount * mix(0.55, 0.55 + 0.6 * band, thickness);
+    // Smog is densest along the horizon, where the line of sight crosses the most air, and
+    // thinner over the foreground, which keeps most of its colour and contrast.
+    float band = exp(-pow((uv.y - horizon) / 0.26, 2.0));
+    float above = smoothstep(horizon + 0.05, horizon - 0.35, uv.y);          // the sky above it
+    float dist = clamp(mix(0.30, 1.0, band) * mix(1.0, 0.75, above) + above * 0.35, 0.0, 1.0);
+    dist = mix(0.55, dist, thickness);
+    float veil = amount * dist;
     veil *= 0.8 + 0.4 * fbm(vec2(uv.x * aspect * 1.2 - t * drift * 0.02, uv.y * 2.0));
 
-    // Polluted air dulls highlights and colour before it tints.
+    // Polluted air dulls highlights and colour before it tints, most in the distance.
     float l = luma(c);
-    vec3 dull = mix(vec3(l), c, 0.55);
+    vec3 dull = mix(vec3(l), c, 0.6);
     dull = mix(dull, dull * (1.0 - 0.35 * smoothstep(0.55, 1.0, l)), dimSun);
-    c = mix(c, dull, clamp(amount, 0.0, 1.0));
-    c = mix(c, smogColor * (0.75 + 0.35 * l), clamp(veil * 0.75, 0.0, 1.0));
-    // Warm-brown cast across the whole frame.
-    c *= mix(vec3(1.0), normalize(smogColor + 0.2) * 1.6, amount * 0.35);
+    c = mix(c, dull, clamp(amount * (0.35 + 0.65 * dist), 0.0, 1.0));
+    c = mix(c, smogColor * (0.55 + 0.6 * l), clamp(veil * 0.8, 0.0, 0.9));
+    // A light warm-brown cast across the whole frame.
+    c *= mix(vec3(1.0), normalize(smogColor + 0.2) * 1.6, amount * 0.15);
 
     // Suspended grit, regenerated each frame like film grain but sparse and soft.
     float g = hash13(vec3(floor(uv * u_resolution / max(u_resolution.y / 540.0, 1.0)), float(u_frameIndex)));

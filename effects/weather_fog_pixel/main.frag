@@ -87,9 +87,15 @@ void main()
     float banks = fbm(p * 2.2 + vec2(stepT * speed * 0.12, 0.0)) * 0.6 + fbm(p * 1.1 - vec2(stepT * speed * 0.05, 1.7)) * 0.6;
     float vertical = mix(1.0, smoothstep(0.15, 0.95, buv.y), height);
     float fog = clamp(density * vertical * (0.35 + banks), 0.0, 1.0);
-    // Quantise to a few levels and dither between them with a Bayer pattern.
+    // Quantise to a few flat bands with blocky edges, as retro games drew fog layers. Only the
+    // single row of blocks along a band's edge is dithered (checkered), never whole areas, so the
+    // fog reads as soft layers rather than a screen door.
     float lv = max(levels, 2.0) - 1.0;
-    float q = floor(fog * lv + bayer8(g)) / lv;
-    c = mix(c, fogColor, clamp(q, 0.0, 1.0) * 0.9);
+    float f = fog * lv;
+    float base = floor(f);
+    float fr = f - base;
+    float nearEdge = step(0.47, fr) * step(fr, 0.53);
+    float q = (base + step(0.5, fr) * (1.0 - nearEdge) + nearEdge * step(0.5, bayer2(g))) / lv;
+    c = mix(c, fogColor, clamp(q, 0.0, 1.0) * 0.82);
     fragColor = vec4(clamp(c, 0.0, 1.0), texture(u_currentTexture, uv).a);
 }

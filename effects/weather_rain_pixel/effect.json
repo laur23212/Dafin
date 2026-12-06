@@ -42,13 +42,13 @@
       "identifier": "dropColor",
       "displayName": "Drop colour",
       "type": "color",
-      "defaultValue": "#9cc4ff"
+      "defaultValue": "#d4e4ff"
     },
     {
       "identifier": "tailColor",
       "displayName": "Tail colour",
       "type": "color",
-      "defaultValue": "#4f78c9"
+      "defaultValue": "#7e9fd6"
     },
     {
       "identifier": "pixelate",

@@ -2,7 +2,7 @@
   "id": "weather.frost",
   "displayName": "Frost",
   "category": "weather",
-  "description": "Ice crystals growing over the glass from the edges of the frame.",
+  "description": "Frost creeping over the glass from the edges and corners: needle crystals, a frosted bloom and a blur of what is behind.",
   "order": 1170,
   "backend": "gpu",
   "parameters": [

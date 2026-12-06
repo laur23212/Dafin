@@ -89,23 +89,26 @@ void main()
     float colShift = wind == 0.0 ? 0.0 : sign(wind) * floor(g.y / stepRows);
     float col = g.x - colShift;
     float cr = hash12(vec2(col, 3.0));
-    // Only some columns carry rain, so the drops read as separate streaks.
-    bool activeCol = hash12(vec2(col, 11.0)) < 0.15 + 0.45 * amount;
+    // Only some columns carry rain, so the drops read as separate streaks in the rain.
+    bool activeCol = hash12(vec2(col, 11.0)) < 0.10 + 0.30 * amount;
     // Whole blocks per frame step: drops jump, as on old consoles.
     float fallRows = floor(mod(t * speed * rows * (1.6 + 0.8 * cr), 4096.0));
     float y = g.y - fallRows + floor(cr * 400.0);
-    float cellRows = 10.0;
+    float cellRows = 14.0;
     float cell = floor(y / cellRows);
     float inCell = y - cell * cellRows;
     float a = 0.0;
     vec3 col3 = dropColor;
-    if (activeCol && hash12(vec2(col, cell)) < 0.35 + 0.5 * amount) {
-        float len = 2.0 + floor(hash12(vec2(cell, col) + 7.0) * 3.0);
+    if (activeCol && hash12(vec2(col, cell)) < 0.30 + 0.45 * amount) {
+        // A drop is a thin dash: a bright head block with a tail that fades out in steps, as
+        // pixel art draws rain. Semi-transparent, so the picture stays readable behind it.
+        float len = 3.0 + floor(hash12(vec2(cell, col) + 7.0) * 3.0);
         float start = floor(hash12(vec2(col, cell) + 2.0) * (cellRows - len));
         float k = inCell - start;
         if (k >= 0.0 && k < len) {
-            a = 1.0;
-            col3 = (k >= len - 1.0) ? dropColor : tailColor;
+            float fromHead = len - 1.0 - k;
+            col3 = fromHead < 0.5 ? dropColor : tailColor;
+            a = fromHead < 0.5 ? 0.85 : (fromHead < 1.5 ? 0.6 : (fromHead < 2.5 ? 0.4 : 0.22));
         }
     }
     c = mix(c, col3, a);
@@ -120,7 +123,7 @@ void main()
             float age = fract(t * 6.0);
             bool hit = (lp.y == 2.0 && lp.x == 1.0) || (age > 0.4 && lp.y == 1.0 && (lp.x == 0.0 || lp.x == 2.0));
             if (hit)
-                c = mix(c, dropColor, 0.9);
+                c = mix(c, dropColor, 0.75);
         }
     }
     fragColor = vec4(clamp(c, 0.0, 1.0), texture(u_currentTexture, uv).a);

@@ -9,7 +9,7 @@
       "effectId": "weather.volumetric_fog",
       "params": {
         "kind": 1,
-        "density": 0.55,
+        "density": 0.4,
         "lowLying": 0.75,
         "tint": "#fff3e0",
         "shafts": 0.7

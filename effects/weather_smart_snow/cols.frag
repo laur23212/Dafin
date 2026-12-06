@@ -43,16 +43,25 @@ float luma(vec3 c) { return dot(c, vec3(0.2126, 0.7152, 0.0722)); }
 
 vec3 srcAt(vec2 uv) { return texture(u_currentTexture, clamp(uv, vec2(0.001), vec2(0.999))).rgb; }
 
-// How free of fine texture and edges the picture is at uv: soft cloud edges and gradients
-// still count as smooth.
+// Average of a small block of source pixels around uv (four bilinear taps a pixel apart), so film
+// grain and compression noise do not count as texture.
+vec3 blockAt(vec2 uv)
+{
+    vec2 tx = 1.0 / vec2(textureSize(u_currentTexture, 0));
+    return 0.25 * (srcAt(uv + tx * vec2(-1.0, -1.0)) + srcAt(uv + tx * vec2(1.0, -1.0))
+                 + srcAt(uv + tx * vec2(-1.0, 1.0)) + srcAt(uv + tx * vec2(1.0, 1.0)));
+}
+
+// How free of fine texture and edges the picture is at uv: soft cloud edges, gradients and
+// grain still count as smooth.
 float smoothAt(vec2 uv)
 {
-    float o = 0.003;
+    float o = 0.004;
     float aspect = u_resolution.x / max(u_resolution.y, 1.0);
-    vec3 a = srcAt(uv + vec2(o / aspect, 0.0));
-    vec3 b = srcAt(uv - vec2(o / aspect, 0.0));
-    vec3 d = srcAt(uv + vec2(0.0, o));
-    vec3 e = srcAt(uv - vec2(0.0, o));
+    vec3 a = blockAt(uv + vec2(o / aspect, 0.0));
+    vec3 b = blockAt(uv - vec2(o / aspect, 0.0));
+    vec3 d = blockAt(uv + vec2(0.0, o));
+    vec3 e = blockAt(uv - vec2(0.0, o));
     float busy = length(a - b) + length(d - e);
     return 1.0 - smoothstep(0.035, 0.13, busy);
 }

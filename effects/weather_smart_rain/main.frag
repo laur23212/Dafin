@@ -26,6 +26,10 @@ uniform float seed;
 uniform float useDepth;
 uniform float showAnalysis;
 
+// Smart Rain: rain in four depth slices that hide behind nearer things, splashes and ripples on
+// the ground and ledges, wet ground that darkens and mirrors the lamps, mist with distance and
+// lightning drawn only over the sky.
+
 // Time from the frame index, so preview, scrubbing and export land on the same pattern.
 float wxTime() { return float(u_frameIndex) / max(u_frameRate, 1.0); }
 
@@ -61,44 +65,140 @@ float fbm(vec2 p)
 
 float luma(vec3 c) { return dot(c, vec3(0.2126, 0.7152, 0.0722)); }
 
-// Streak coverage (0..1) of one rain layer at uv.
-//   cols   streak columns per frame height     speed  frame heights per second
-//   len    streak length (frame heights)       width  streak width (frame heights)
-//   slant  horizontal drift per unit of fall   seed   decorrelates layers
-float rainLayer(vec2 uv, float t, float cols, float speed, float len, float width,
-                float density, float slant, float seed)
+// Distance from p to the segment a-b.
+float segDist(vec2 p, vec2 a, vec2 b)
 {
-    float aspect = u_resolution.x / max(u_resolution.y, 1.0);
+    vec2 ab = b - a;
+    float h = clamp(dot(p - a, ab) / max(dot(ab, ab), 1e-9), 0.0, 1.0);
+    return length(p - a - ab * h);
+}
+
+// A cheap wide average of the picture around uv (four taps), for haze and mist, which only need
+// the general light level.
+vec3 wideAverage(vec2 uv, float aspect, float r)
+{
+    return 0.25 * (texture(u_currentTexture, uv + vec2(r / aspect, r * 0.6)).rgb
+                 + texture(u_currentTexture, uv + vec2(-r / aspect, r * 0.6)).rgb
+                 + texture(u_currentTexture, uv + vec2(r * 0.6 / aspect, -r)).rgb
+                 + texture(u_currentTexture, uv + vec2(-r * 0.6 / aspect, -r)).rgb);
+}
+
+// Light in the air around uv: a wide average of the picture (ambient) and what stands well above
+// it (lamps, windows, a low sun). Falling snow and rain scatter both, lamps most strongly.
+void airLight(vec2 uv, float aspect, float radius, out vec3 ambient, out vec3 hot)
+{
+    ambient = vec3(0.0);
+    hot = vec3(0.0);
+    float wsum = 0.0;
+    for (int k = 0; k < 16; ++k) {
+        float fk = float(k);
+        float a = fk * 2.39996;
+        float rr = radius * (0.12 + 0.88 * sqrt((fk + 0.5) / 16.0));
+        vec3 s = texture(u_currentTexture, uv + vec2(cos(a) / aspect, sin(a)) * rr).rgb;
+        float w = 1.0 / (1.0 + rr * 12.0);
+        ambient += s * w;
+        hot += max(s - vec3(0.55), vec3(0.0)) * w;
+        wsum += w;
+    }
+    ambient /= wsum;
+    hot /= wsum;
+}
+
+// Shutter as a fraction of the frame time (0.5: a 180-degree shutter). An effect may lower it in
+// main() for the short streaks of a fast daylight shutter.
+float wxShutter = 0.5;
+
+// One depth slice of falling flakes. p is in frame heights (x scaled by aspect), y down. Columns
+// fall at slightly different speeds so the field never reads as a grid. rad is the flake radius in
+// frame heights, blur the defocus (0 a sharp soft dot, 1 a filled feathered disc), fall and windX
+// in frame heights per second. Flakes are motion blurred over a 180-degree shutter. Coverage 0..1.
+float flakeLayer(vec2 p, float t, float cell, float rad, float blur, float fall, float windX,
+                 float swayAmt, float density, float seed)
+{
     float px = 1.0 / max(u_resolution.y, 1.0);
-    vec2 p = vec2(uv.x * aspect, uv.y);
-    // Shear space so streaks lean with the wind and fall along the lean.
-    p.x -= p.y * slant;
-    float colW = 1.0 / cols;
-    float col = floor(p.x / colW);
-    float cr = hash12(vec2(col, seed));
-    // Each column falls at its own pace and phase, which hides the grid.
-    float fall = mod(t * speed * (0.85 + 0.3 * cr), 256.0);
+    float shutter = wxShutter / max(u_frameRate, 1.0);
+    p.x -= mod(t * windX, 256.0);
+    float col0 = floor(p.x / cell);
+    float acc = 0.0;
+    for (int i = -1; i <= 1; ++i) {
+        float cx = col0 + float(i);
+        float cs = 0.7 + 0.6 * hash11(cx * 7.13 + seed * 1.7);
+        float y = p.y - mod(t * fall * cs, 256.0);
+        float row0 = floor(y / cell);
+        for (int j = -1; j <= 1; ++j) {
+            vec2 n = vec2(cx, row0 + float(j));
+            float h = hash12(n * 0.937 + seed * 3.17);
+            if (h > density)
+                continue;
+            vec2 r = hash22(n * 1.13 + seed);
+            vec2 centre = (n + 0.5 + (r - 0.5) * 0.55) * cell;
+            float ph = r.x * 6.2831;
+            float sw = swayAmt * cell * 0.22;
+            float om = 0.5 + 0.7 * r.y;
+            centre.x += sw * sin(t * om + ph);
+            vec2 vel = vec2(windX + sw * om * cos(t * om + ph), fall * cs);
+            float sz = rad * (0.45 + 1.1 * r.y * r.y);
+            float rPix = max(sz, 0.7 * px);
+            float d = segDist(vec2(p.x, y), centre, centre - vel * shutter) / rPix;
+            float sharp = exp(-d * d * 2.2);
+            float soft = 1.0 - smoothstep(1.0 - 0.55 * blur - 0.08, 1.0, d);
+            soft *= 0.88 + 0.12 * smoothstep(0.45, 0.92, d);
+            float f = mix(sharp, soft, blur);
+            float streak = length(vel) * shutter;
+            f *= rPix / (rPix + streak * 0.6);
+            f *= min(1.0, sz / (0.7 * px));
+            f *= 0.45 + 0.55 * hash11(h * 91.7 + seed);
+            acc = acc + f - acc * f;
+        }
+    }
+    return acc;
+}
+
+// One depth slice of falling rain. p is in frame heights (x scaled by aspect), y down. Drops fall
+// along a slant (dx per dy, from the wind), so the grid is sheared along it and each column of
+// cells falls at its own speed. A drop is drawn as its motion-blur streak: len long (frame
+// heights), width wide, brightest at the head and fading towards the tail, with a soft round
+// cross-section. Below a pixel wide the streak keeps one pixel and dims instead, so the light it
+// carries stays the same at any resolution. Returns intensity 0..1.
+float rainLayer(vec2 p, float t, float cellW, float len, float width, float fall, float slant,
+                float density, float seed)
+{
+    float px = 1.0 / max(u_resolution.y, 1.0);
+    // Shear so that the fall direction is straight down.
+    vec2 q = vec2(p.x - slant * p.y, p.y);
     float cellH = len * 2.6;
-    float y = p.y - fall + cr * 13.0;
-    float row = floor(y / cellH);
-    float fy = fract(y / cellH);
-    vec2 id = vec2(col, row);
-    float h = hash12(id + seed * 7.31);
-    if (h > density)
-        return 0.0;
-    vec2 r = hash22(id * 1.37 + seed);
-    float xoff = 0.2 + 0.6 * r.x;
-    float dx = (fract(p.x / colW) - xoff) * colW / sqrt(1.0 + slant * slant);
-    float start = r.y * (1.0 - 1.0 / 2.6);
-    float s = (fy - start) * 2.6;
-    if (s < 0.0 || s > 1.0)
-        return 0.0;
-    // Faint tail at the top, brighter head at the bottom.
-    float along = smoothstep(0.0, 0.55, s) * (1.0 - smoothstep(0.88, 1.0, s));
-    float w = max(width, px);
-    float across = 1.0 - smoothstep(w * 0.5, w * 0.5 + px, abs(dx));
-    // Streaks thinner than a pixel fade instead of flickering.
-    return along * across * min(1.0, width / px) * (0.55 + 0.45 * hash11(h * 91.0));
+    float col0 = floor(q.x / cellW);
+    float w = max(width, 0.75 * px);
+    float dim = width / w;
+    float acc = 0.0;
+    for (int i = -1; i <= 1; ++i) {
+        float cx = col0 + float(i);
+        float cs = 0.8 + 0.4 * hash11(cx * 3.71 + seed * 1.3);
+        float off = hash11(cx * 1.37 + seed) * cellH;
+        float y = q.y - mod(t * fall * cs + off, 256.0);
+        float row = floor(y / cellH);
+        for (int j = -1; j <= 0; ++j) {
+            vec2 n = vec2(cx, row + float(j));
+            float h = hash12(n * 0.731 + seed * 5.3);
+            if (h > density)
+                continue;
+            vec2 r = hash22(n * 1.91 + seed);
+            float x0 = (cx + 0.15 + 0.7 * r.x) * cellW;
+            float l = len * (0.6 + 0.8 * r.y);
+            // Head of the streak; the tail trails above it.
+            float yHead = (n.y + 0.2 + 0.6 * hash11(h * 13.1)) * cellH + l;
+            float along = (yHead - y) / l;         // 0 at the head, 1 at the tail
+            if (along < -0.05 || along > 1.0)
+                continue;
+            float dx = (q.x - x0) / w;
+            float across = exp(-dx * dx * 1.6);
+            // Bright head that fades along the trail, soft ends.
+            float body = smoothstep(-0.05, 0.08, along) * (1.0 - smoothstep(0.35, 1.0, along));
+            float f = across * body * dim * (0.45 + 0.55 * hash11(h * 47.3));
+            acc = max(acc, f);
+        }
+    }
+    return acc;
 }
 
 // Lightning timing: the timeline is cut into slots; most slots hold one strike at a random
@@ -213,51 +313,65 @@ vec3 analysisView(vec3 c, vec4 s)
 
 // Splashes where drops land on surfaces facing up. Each cell of a screen grid fires one splash
 // per time slot at a random spot; it only shows if that spot is ground or a ledge.
-float splashField(vec2 uv, float t, float density)
+// Splashes where drops land on the ground and on ledges: a tiny burst of spray that lasts a few
+// frames, and on near flat ground a faint ripple that spreads and fades. Sizes shrink with
+// distance. Returns (spray, ripple).
+vec2 splashField(vec2 uv, float t, float density)
 {
     float aspect = u_resolution.x / max(u_resolution.y, 1.0);
     float px = 1.0 / max(u_resolution.y, 1.0);
     vec2 p = vec2(uv.x * aspect, uv.y);
-    float acc = 0.0;
+    float spray = 0.0;
+    float ripple = 0.0;
     for (int g = 0; g < 2; ++g) {
         float fg = float(g);
-        float cell = 0.028 + 0.02 * fg;
+        float cell = 0.022 + 0.018 * fg;
         vec2 id0 = floor(p / cell);
         for (int j = -1; j <= 0; ++j) {
             for (int i = -1; i <= 1; ++i) {
                 vec2 id = id0 + vec2(float(i), float(j));
                 float h = hash12(id + 17.0 * fg);
-                float slotLen = 0.22 + 0.12 * h;
+                float slotLen = 0.35 + 0.25 * h;
                 float tt = t + h * 5.0;
                 float slot = floor(tt / slotLen);
-                float age = fract(tt / slotLen);
+                float age = fract(tt / slotLen) * slotLen; // seconds since landing
                 vec2 r = hash22(id * 1.7 + slot * 0.37 + fg);
-                if (hash12(r + slot) > density * 0.2)
+                if (hash12(r + slot) > density * 0.35)
                     continue;
                 vec2 centre = (id + 0.15 + 0.7 * r) * cell;
-                vec2 cuv = vec2(centre.x / aspect, centre.y);
-                vec4 s = texture(u_texture1, cuv);
+                vec4 s = texture(u_texture1, vec2(centre.x / aspect, centre.y));
                 if (s.a < 0.45 || s.r > 0.3)
                     continue;
-                // Nearer splashes are bigger; the ring is squashed by the ground's perspective.
-                float size = mix(0.006, 0.03, s.g) * (0.7 + 0.6 * r.x);
+                float size = mix(0.0025, 0.012, s.g * s.g) * (0.7 + 0.6 * r.x);
                 vec2 d = p - centre;
-                float ringR = size * (0.25 + 0.9 * age);
-                float ring = abs(length(d * vec2(1.0, 2.8)) - ringR);
-                float ringA = (1.0 - smoothstep(0.0, max(size * 0.12, px), ring)) * (1.0 - age);
-                // A crown of droplets thrown up on a short arc.
-                float drops = 0.0;
-                for (int k = 0; k < 3; ++k) {
-                    float fk = float(k) - 1.0;
-                    vec2 dp = vec2(fk * size * 0.9 * age, -size * 3.0 * (age - age * age) * (1.2 - abs(fk) * 0.4));
-                    float dd = length(d - dp);
-                    drops = max(drops, 1.0 - smoothstep(size * 0.08, size * 0.08 + px, dd));
+                // Spray: a few droplets thrown up and out, gone in about a tenth of a second.
+                float life = 0.10 + 0.05 * r.y;
+                if (age < life) {
+                    float k = age / life;
+                    float fade = (1.0 - k) * (1.0 - k);
+                    for (int m = 0; m < 4; ++m) {
+                        float fm = float(m);
+                        float ang = (fm - 1.5) * 0.55 + (hash11(fm + r.x * 31.0) - 0.5) * 0.4;
+                        vec2 dp = vec2(sin(ang) * size * 1.8 * k, -size * 2.6 * (k - k * k * 0.9) * cos(ang));
+                        float dd = length(d - dp) / max(size * 0.16, 0.6 * px);
+                        spray = max(spray, exp(-dd * dd) * fade);
+                    }
+                    float base = length(d * vec2(1.0, 3.0)) / max(size * 0.5, px);
+                    spray = max(spray, exp(-base * base) * fade * 0.8);
                 }
-                acc = max(acc, max(ringA * 0.7, drops * 0.45 * (1.0 - age)));
+                // Ripple: only on near ground, where it is big enough to see.
+                if (s.g > 0.45) {
+                    float rk = age / 0.5;
+                    if (rk < 1.0) {
+                        float rr = size * (0.4 + 1.8 * rk);
+                        float ring = abs(length(d * vec2(1.0, 3.2)) - rr) / max(size * 0.10, px);
+                        ripple = max(ripple, exp(-ring * ring) * (1.0 - rk) * (1.0 - rk) * smoothstep(0.45, 0.7, s.g));
+                    }
+                }
             }
         }
     }
-    return acc;
+    return vec2(spray, ripple);
 }
 
 void main()
@@ -286,7 +400,7 @@ void main()
 
     // Wet surfaces: darker, deeper colour, and a sheen of the sky at grazing angles (far ground).
     float wet = wetness * up;
-    vec3 wetC = pow(c, vec3(1.35)) * 0.8;
+    vec3 wetC = pow(c, vec3(1.3)) * 0.85;
     c = mix(c, wetC, wet);
     c += skyC * 0.18 * wet * (1.0 - near) * mood;
     // Lamps reflected in the wet ground, as streaks below them.
@@ -307,27 +421,40 @@ void main()
         c += boltColor * boltShape(uv, slot, float(seed), bottom) * clamp(e * 1.3, 0.0, 1.0) * smoothstep(0.3, 0.7, sky);
     }
 
-    // Rain in four depth layers. A layer only shows where the scene is farther than it,
-    // so near things hide the distant rain.
-    float density = clamp(amount, 0.0, 1.0) * 0.85;
-    float slant = wind * 0.6;
-    float vis0 = 1.0 - smoothstep(0.2, 0.32, near);
-    float vis1 = 1.0 - smoothstep(0.4, 0.55, near);
-    float vis2 = 1.0 - smoothstep(0.65, 0.8, near);
-    float a = 0.0;
-    a = max(a, 0.45 * vis0 * rainLayer(uv, t, 230.0, 1.3 * speed, 0.030 * dropLength, 0.0007, density, slant, 1.0));
-    a = max(a, 0.55 * vis1 * rainLayer(uv, t, 130.0, 1.9 * speed, 0.048 * dropLength, 0.0010, density, slant, 2.0));
-    a = max(a, 0.70 * vis2 * rainLayer(uv, t, 70.0, 2.7 * speed, 0.075 * dropLength, 0.0016, density * 0.8, slant, 3.0));
-    a = max(a, 0.45 * rainLayer(uv, t, 28.0, 3.6 * speed, 0.120 * dropLength, 0.0030, density * 0.5, slant, 4.0));
-    // Drops are lit by what is around them: brighter against dark, glinting near lamps.
-    vec3 dropC = mix(skyC * 0.6 + 0.4, vec3(0.85, 0.9, 0.97), 0.5);
-    dropC += lampC * glow * backlight * 2.0 + boltColor * e;
-    c = mix(c, dropC, clamp(a * opacity * (0.55 + 0.6 * (1.0 - l) + glow * backlight * 2.0), 0.0, 1.0));
+    // Rain in four depth slices. A slice only shows where the scene is farther than it, so near
+    // things hide the distant rain.
+    float aspect = u_resolution.x / max(u_resolution.y, 1.0);
+    vec2 p = vec2(uv.x * aspect, uv.y);
+    float dens = clamp(amount, 0.0, 1.0);
+    float dl = dropLength;
+    float slant = wind * 0.32;
+    float vis0 = 1.0 - smoothstep(0.20, 0.32, near);
+    float vis1 = 1.0 - smoothstep(0.40, 0.55, near);
+    float vis2 = 1.0 - smoothstep(0.65, 0.80, near);
+    float r0 = vis0 * rainLayer(p, t, 0.0055, 0.030 * dl, 0.00045, 2.2 * speed, slant * 0.8, min(1.0, dens * 1.4), 1.0);
+    float r1 = vis1 * rainLayer(p, t, 0.0095, 0.048 * dl, 0.00075, 3.0 * speed, slant * 0.9, min(1.0, dens * 1.3), 2.0);
+    float r2 = vis2 * rainLayer(p, t, 0.0170, 0.080 * dl, 0.00120, 4.0 * speed, slant, min(1.0, dens * 1.1), 3.0);
+    float r3 = rainLayer(p, t, 0.0420, 0.160 * dl, 0.00230, 5.5 * speed, slant * 1.1, dens * 0.75, 4.0);
+    float a = 0.45 * r0 + 0.60 * r1 + 0.70 * r2 + 0.65 * r3;
+    a = clamp(a * (0.35 + 0.95 * opacity), 0.0, 1.0);
+    // The light around this pixel, read only where something is drawn.
+    vec3 ambient = vec3(0.0);
+    vec3 hot = vec3(0.0);
+    if (a > 0.002 || splashes > 0.0)
+        airLight(uv, aspect, 0.10, ambient, hot);
+    float amb = luma(ambient);
+    // A drop shows the light around it: brighter than the air, glinting strongly near lamps
+    // (Backlight), and white for an instant in a lightning flash.
+    vec3 dropC = vec3(0.84, 0.88, 0.94) * (0.50 + 0.65 * amb) + hot * (1.0 + 3.0 * backlight)
+               + lampC * glow * backlight * 1.5 + boltColor * e;
+    float contrast = clamp(luma(dropC) - l + 0.25, 0.15, 1.0);
+    c = mix(c, max(c, dropC), a * contrast);
 
-    // Splashes on the ground and on ledges.
+    // Splashes on the ground and on ledges, and ripples on near wet ground.
     if (splashes > 0.0) {
-        float sp = splashField(uv, t, clamp(amount, 0.0, 1.0) * splashes);
-        c = mix(c, dropC * 1.1 + glow * lampC, clamp(sp * 0.75, 0.0, 1.0));
+        vec2 sp = splashField(uv, t, clamp(amount, 0.0, 1.0) * splashes);
+        c = mix(c, max(c, dropC * 1.15), clamp(sp.x * 0.85, 0.0, 1.0));
+        c = mix(c, max(c, mix(skyC, dropC, 0.5) * 1.05), clamp(sp.y * 0.30 * wetness, 0.0, 1.0));
     }
 
     c = clamp(c, 0.0, 1.0);

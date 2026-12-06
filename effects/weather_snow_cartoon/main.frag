@@ -80,26 +80,30 @@ void main()
     vec3 c = src.rgb;
     vec2 p = vec2(uv.x * aspect, uv.y);
 
-    for (int L = 0; L < 2; ++L) {
+    // Three depths: small faint flakes far back, larger bolder ones in front, so the snowfall has
+    // depth instead of a flat layer of identical stickers. Far flakes fall and spin slower.
+    for (int L = 0; L < 3; ++L) {
         float fl = float(L);
-        float cell = (0.10 + 0.08 * fl) * size;
-        vec2 q = p - vec2(mod(t * wind * (0.04 + 0.04 * fl), 256.0), mod(t * speed * (0.05 + 0.05 * fl), 256.0));
+        float cell = (0.055 + 0.055 * fl) * size;
+        float fall = 0.035 + 0.035 * fl;
+        vec2 q = p - vec2(mod(t * wind * (0.03 + 0.03 * fl), 256.0), mod(t * speed * fall, 256.0));
         vec2 id = floor(q / cell);
         vec2 f = q - id * cell;
-        if (hash12(id + fl * 31.0) > amount)
+        if (hash12(id + fl * 31.0) > amount * (1.0 - 0.18 * fl))
             continue;
         vec2 r = hash22(id + fl * 3.0);
         vec2 centre = cell * (0.3 + 0.4 * r);
-        centre.x += sin(t * (0.7 + r.y) + r.x * 6.28) * cell * 0.12;
-        float R = cell * (0.18 + 0.1 * r.y);
-        float ang = t * spin * (r.x - 0.5) * 2.0 + r.y * 6.28;
+        centre.x += sin(t * (0.5 + 0.6 * r.y) + r.x * 6.28) * cell * 0.12;
+        float R = cell * (0.13 + 0.14 * r.y * r.y);
+        float ang = t * spin * (r.x - 0.5) * (1.2 + fl * 0.5) + r.y * 6.28;
         vec2 d = f - centre;
         d = mat2(cos(ang), -sin(ang), sin(ang), cos(ang)) * d;
         float w = R * 0.07;
         float dist = flakeDist(d, R, w);
-        float ow = (0.0012 + 0.003 * outline) * size;
-        c = mix(c, outlineColor, 1.0 - smoothstep(ow - px, ow + px, dist));
-        c = mix(c, flakeColor, 1.0 - smoothstep(-px, px, dist));
+        float ow = (0.0008 + 0.0022 * outline) * size * (0.6 + 0.4 * fl);
+        float alpha = 0.55 + 0.225 * fl;
+        c = mix(c, outlineColor, alpha * (1.0 - smoothstep(ow - px, ow + px, dist)));
+        c = mix(c, flakeColor, alpha * (1.0 - smoothstep(-px, px, dist)));
     }
     fragColor = vec4(clamp(c, 0.0, 1.0), src.a);
 }

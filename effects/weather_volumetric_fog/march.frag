@@ -109,8 +109,9 @@ void main()
     vec3 dir = normalize(vec3((uv.x - 0.5) * aspect * 2.0 * tanF, (horizon - uv.y) * 2.0 * tanF, 1.0));
     float farD = 60.0;
     float dist = 1.2 / mix(1.2 / farD, 1.0, near);
-    if (sky > 0.5)
-        dist = farD;
+    // Open sky is as far as the march goes; blended, so a ragged sky line does not become a
+    // ragged edge in the fog.
+    dist = mix(dist, farD, smoothstep(0.35, 0.8, sky));
     // A ray looking down meets the ground; never march below it.
     if (dir.y < 0.0)
         dist = min(dist, 1.0 / max(-dir.y, 1e-3));
@@ -134,7 +135,7 @@ void main()
         float height = 1.0 + pos.y;
         float layer = exp(-max(height, 0.0) * falloff);
         float n = fbm3((pos + wind) * 0.18 / scale);
-        float rho = k * 0.9 * layer * (0.2 + 1.6 * n * n);
+        float rho = k * 1.6 * layer * (0.2 + 1.6 * n * n);
         float stepT = exp(-rho * ds);
         scatter += T * (1.0 - stepT);
         T *= stepT;

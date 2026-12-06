@@ -113,15 +113,17 @@ vec4 palette(float k)
 // Fog upsampled along the picture's edges, so it does not bleed over a near silhouette.
 vec2 fogAt(vec2 uv)
 {
-    vec2 ts = 1.0 / vec2(textureSize(u_texture3, 0));
+    // A wide joint-bilateral upsample: 5x5 taps of the half-size fog, weighted by how alike the
+    // picture is, so the fog stops at real edges but small ragged spots in it melt away.
+    vec2 ts = 1.5 / vec2(textureSize(u_texture3, 0));
     vec3 centre = texture(u_currentTexture, uv).rgb;
     vec2 sum = vec2(0.0);
     float wsum = 0.0;
-    for (int y = -1; y <= 1; ++y) {
-        for (int x = -1; x <= 1; ++x) {
+    for (int y = -2; y <= 2; ++y) {
+        for (int x = -2; x <= 2; ++x) {
             vec2 at = uv + vec2(float(x), float(y)) * ts;
             vec3 d = texture(u_currentTexture, at).rgb - centre;
-            float w = exp(-dot(d, d) * 25.0);
+            float w = exp(-dot(d, d) * 14.0 - float(x * x + y * y) * 0.12);
             sum += texture(u_texture3, at).rg * w;
             wsum += w;
         }
@@ -187,18 +189,21 @@ void main()
         }
         if (wsum > 0.01) {
             sun = acc / wsum;
+            // Only bright open sky and lamps send shafts; the start is jittered per pixel so the
+            // rays come out as soft beams, not copies of the sky's edge.
             vec2 stepV = (sun - uv) / 24.0;
             float ray = 0.0;
             float decay = 1.0;
-            vec2 at = uv;
+            vec2 at = uv + stepV * hash12(uv * u_resolution);
             for (int k = 0; k < 24; ++k) {
                 at += stepV;
                 vec4 s = texture(u_texture1, at);
-                ray += (s.r * luma(texture(u_currentTexture, at).rgb) + s.b) * decay;
-                decay *= 0.94;
+                float b = max(luma(texture(u_currentTexture, at).rgb) - 0.45, 0.0) * 1.8;
+                ray += (s.r * b + s.b) * decay;
+                decay *= 0.93;
             }
             ray /= 12.0;
-            c += fogC * 1.2 * ray * shafts * clamp(best * 2.0, 0.0, 1.0) * (0.3 + 0.7 * (1.0 - T));
+            c += fogC * 0.8 * ray * shafts * clamp(best * 2.0, 0.0, 1.0) * (0.25 + 0.75 * (1.0 - T));
         }
     }
 

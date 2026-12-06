@@ -45,16 +45,25 @@ float luma(vec3 c) { return dot(c, vec3(0.2126, 0.7152, 0.0722)); }
 
 vec3 srcAt(vec2 uv) { return texture(u_currentTexture, clamp(uv, vec2(0.001), vec2(0.999))).rgb; }
 
-// How free of fine texture and edges the picture is at uv: soft cloud edges and gradients
-// still count as smooth.
+// Average of a small block of source pixels around uv (four bilinear taps a pixel apart), so film
+// grain and compression noise do not count as texture.
+vec3 blockAt(vec2 uv)
+{
+    vec2 tx = 1.0 / vec2(textureSize(u_currentTexture, 0));
+    return 0.25 * (srcAt(uv + tx * vec2(-1.0, -1.0)) + srcAt(uv + tx * vec2(1.0, -1.0))
+                 + srcAt(uv + tx * vec2(-1.0, 1.0)) + srcAt(uv + tx * vec2(1.0, 1.0)));
+}
+
+// How free of fine texture and edges the picture is at uv: soft cloud edges, gradients and
+// grain still count as smooth.
 float smoothAt(vec2 uv)
 {
-    float o = 0.003;
+    float o = 0.004;
     float aspect = u_resolution.x / max(u_resolution.y, 1.0);
-    vec3 a = srcAt(uv + vec2(o / aspect, 0.0));
-    vec3 b = srcAt(uv - vec2(o / aspect, 0.0));
-    vec3 d = srcAt(uv + vec2(0.0, o));
-    vec3 e = srcAt(uv - vec2(0.0, o));
+    vec3 a = blockAt(uv + vec2(o / aspect, 0.0));
+    vec3 b = blockAt(uv - vec2(o / aspect, 0.0));
+    vec3 d = blockAt(uv + vec2(0.0, o));
+    vec3 e = blockAt(uv - vec2(0.0, o));
     float busy = length(a - b) + length(d - e);
     return 1.0 - smoothstep(0.035, 0.13, busy);
 }
@@ -76,7 +85,37 @@ float skyLike(vec2 uv)
     return smoothAt(uv) * (0.15 + 0.85 * cue) * (1.0 - smoothstep(0.75, 0.95, uv.y));
 }
 
-float colBottom(float x) { return texture(u_texture1, vec2(x, 0.5)).r; }
+// Where open sky ends in the column at x: the median of seven columns two apart, so a few
+// columns whose walk stopped early (grain, a wire, a fading dusk sky) or ran on do not cut
+// notches into the sky.
+float colBottom(float x)
+{
+    float dx = 1.0 / float(textureSize(u_texture1, 0).x);
+    float v[7];
+    for (int i = 0; i < 7; ++i)
+        v[i] = texture(u_texture1, vec2(x + float(i - 3) * dx * 2.0, 0.5)).r;
+    for (int i = 0; i < 4; ++i) {
+        for (int j = i + 1; j < 7; ++j) {
+            float lo = min(v[i], v[j]);
+            v[j] = max(v[i], v[j]);
+            v[i] = lo;
+        }
+    }
+    return v[3];
+}
+
+// Skin: warm, moderately saturated, red above green above blue. Faces and hands are never ground
+// or ledges, so no snow settles on them and no rain wets them.
+float skinLike(vec3 c)
+{
+    float mx = max(c.r, max(c.g, c.b));
+    float sat = (mx - min(c.r, min(c.g, c.b))) / (mx + 1e-3);
+    float order = step(c.b, c.g) * step(c.g, c.r);
+    float hue = smoothstep(0.03, 0.08, c.r - c.g) * (1.0 - smoothstep(0.30, 0.42, c.r - c.g));
+    float s = smoothstep(0.12, 0.22, sat) * (1.0 - smoothstep(0.62, 0.75, sat));
+    float l = smoothstep(0.12, 0.25, luma(c)) * (1.0 - smoothstep(0.88, 0.97, luma(c)));
+    return order * hue * s * l;
+}
 
 void main()
 {
@@ -149,8 +188,12 @@ void main()
     float up = (1.0 - sky) * smoothstep(horizon + 0.01, horizon + 0.08, uv.y) * (1.0 - 0.7 * wall)
                * mix(0.2, 1.0, likeGround);
     float above = smoothAt(uv - vec2(0.0, 0.02)) * (1.0 - smoothstep(myBottom - 0.01, myBottom + 0.02, uv.y - 0.02));
-    float ledge = (1.0 - sky) * smoothstep(0.4, 0.7, above);
+    // A ledge is a real edge: the picture changes sharply from the open sky above to the thing
+    // below. A sky that merely darkens (dusk, a gradient the sky walk stopped in) is not one.
+    float edgeStep = distance(blockAt(uv - vec2(0.0, 0.02)), blockAt(uv));
+    float ledge = (1.0 - sky) * smoothstep(0.4, 0.7, above) * smoothstep(0.10, 0.22, edgeStep);
     up = max(up, ledge);
+    up *= 1.0 - 0.95 * skinLike(blockAt(uv));
 
     if (u_hasDepth > 0.5 && useDepth > 0.5) {
         float d = driftDepth(uv);
@@ -158,7 +201,7 @@ void main()
         vec3 n = driftNormal(uv, 2.5);
         float facing = smoothstep(0.12, 0.5, -n.y);
         float step2 = smoothstep(0.04, 0.12, d - driftDepth(uv - vec2(0.0, 0.025)));
-        up = max(facing, step2) * (1.0 - sky);
+        up = max(facing, step2) * (1.0 - sky) * (1.0 - 0.95 * skinLike(blockAt(uv)));
         // A real depth map knows the sky too: the farthest part of the frame.
         float depthSky = (1.0 - smoothstep(0.02, 0.06, d)) * (0.4 + 0.6 * smoothstep(0.15, 0.45, skyLike(uv)));
         sky = max(sky * (1.0 - smoothstep(0.08, 0.16, d)), depthSky);

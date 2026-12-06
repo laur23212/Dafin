@@ -19,6 +19,9 @@ uniform float darkness;
 uniform float clouds;
 uniform float mist;
 
+// Heavy Rain & Thunderstorm: driving rain in four depth slices with gusts, storm light, rolling
+// clouds, spray and lightning flashes with a forked bolt.
+
 // Time from the frame index, so preview, scrubbing and export land on the same pattern.
 float wxTime() { return float(u_frameIndex) / max(u_frameRate, 1.0); }
 
@@ -54,44 +57,140 @@ float fbm(vec2 p)
 
 float luma(vec3 c) { return dot(c, vec3(0.2126, 0.7152, 0.0722)); }
 
-// Streak coverage (0..1) of one rain layer at uv.
-//   cols   streak columns per frame height     speed  frame heights per second
-//   len    streak length (frame heights)       width  streak width (frame heights)
-//   slant  horizontal drift per unit of fall   seed   decorrelates layers
-float rainLayer(vec2 uv, float t, float cols, float speed, float len, float width,
-                float density, float slant, float seed)
+// Distance from p to the segment a-b.
+float segDist(vec2 p, vec2 a, vec2 b)
 {
-    float aspect = u_resolution.x / max(u_resolution.y, 1.0);
+    vec2 ab = b - a;
+    float h = clamp(dot(p - a, ab) / max(dot(ab, ab), 1e-9), 0.0, 1.0);
+    return length(p - a - ab * h);
+}
+
+// A cheap wide average of the picture around uv (four taps), for haze and mist, which only need
+// the general light level.
+vec3 wideAverage(vec2 uv, float aspect, float r)
+{
+    return 0.25 * (texture(u_currentTexture, uv + vec2(r / aspect, r * 0.6)).rgb
+                 + texture(u_currentTexture, uv + vec2(-r / aspect, r * 0.6)).rgb
+                 + texture(u_currentTexture, uv + vec2(r * 0.6 / aspect, -r)).rgb
+                 + texture(u_currentTexture, uv + vec2(-r * 0.6 / aspect, -r)).rgb);
+}
+
+// Light in the air around uv: a wide average of the picture (ambient) and what stands well above
+// it (lamps, windows, a low sun). Falling snow and rain scatter both, lamps most strongly.
+void airLight(vec2 uv, float aspect, float radius, out vec3 ambient, out vec3 hot)
+{
+    ambient = vec3(0.0);
+    hot = vec3(0.0);
+    float wsum = 0.0;
+    for (int k = 0; k < 16; ++k) {
+        float fk = float(k);
+        float a = fk * 2.39996;
+        float rr = radius * (0.12 + 0.88 * sqrt((fk + 0.5) / 16.0));
+        vec3 s = texture(u_currentTexture, uv + vec2(cos(a) / aspect, sin(a)) * rr).rgb;
+        float w = 1.0 / (1.0 + rr * 12.0);
+        ambient += s * w;
+        hot += max(s - vec3(0.55), vec3(0.0)) * w;
+        wsum += w;
+    }
+    ambient /= wsum;
+    hot /= wsum;
+}
+
+// Shutter as a fraction of the frame time (0.5: a 180-degree shutter). An effect may lower it in
+// main() for the short streaks of a fast daylight shutter.
+float wxShutter = 0.5;
+
+// One depth slice of falling flakes. p is in frame heights (x scaled by aspect), y down. Columns
+// fall at slightly different speeds so the field never reads as a grid. rad is the flake radius in
+// frame heights, blur the defocus (0 a sharp soft dot, 1 a filled feathered disc), fall and windX
+// in frame heights per second. Flakes are motion blurred over a 180-degree shutter. Coverage 0..1.
+float flakeLayer(vec2 p, float t, float cell, float rad, float blur, float fall, float windX,
+                 float swayAmt, float density, float seed)
+{
     float px = 1.0 / max(u_resolution.y, 1.0);
-    vec2 p = vec2(uv.x * aspect, uv.y);
-    // Shear space so streaks lean with the wind and fall along the lean.
-    p.x -= p.y * slant;
-    float colW = 1.0 / cols;
-    float col = floor(p.x / colW);
-    float cr = hash12(vec2(col, seed));
-    // Each column falls at its own pace and phase, which hides the grid.
-    float fall = mod(t * speed * (0.85 + 0.3 * cr), 256.0);
+    float shutter = wxShutter / max(u_frameRate, 1.0);
+    p.x -= mod(t * windX, 256.0);
+    float col0 = floor(p.x / cell);
+    float acc = 0.0;
+    for (int i = -1; i <= 1; ++i) {
+        float cx = col0 + float(i);
+        float cs = 0.7 + 0.6 * hash11(cx * 7.13 + seed * 1.7);
+        float y = p.y - mod(t * fall * cs, 256.0);
+        float row0 = floor(y / cell);
+        for (int j = -1; j <= 1; ++j) {
+            vec2 n = vec2(cx, row0 + float(j));
+            float h = hash12(n * 0.937 + seed * 3.17);
+            if (h > density)
+                continue;
+            vec2 r = hash22(n * 1.13 + seed);
+            vec2 centre = (n + 0.5 + (r - 0.5) * 0.55) * cell;
+            float ph = r.x * 6.2831;
+            float sw = swayAmt * cell * 0.22;
+            float om = 0.5 + 0.7 * r.y;
+            centre.x += sw * sin(t * om + ph);
+            vec2 vel = vec2(windX + sw * om * cos(t * om + ph), fall * cs);
+            float sz = rad * (0.45 + 1.1 * r.y * r.y);
+            float rPix = max(sz, 0.7 * px);
+            float d = segDist(vec2(p.x, y), centre, centre - vel * shutter) / rPix;
+            float sharp = exp(-d * d * 2.2);
+            float soft = 1.0 - smoothstep(1.0 - 0.55 * blur - 0.08, 1.0, d);
+            soft *= 0.88 + 0.12 * smoothstep(0.45, 0.92, d);
+            float f = mix(sharp, soft, blur);
+            float streak = length(vel) * shutter;
+            f *= rPix / (rPix + streak * 0.6);
+            f *= min(1.0, sz / (0.7 * px));
+            f *= 0.45 + 0.55 * hash11(h * 91.7 + seed);
+            acc = acc + f - acc * f;
+        }
+    }
+    return acc;
+}
+
+// One depth slice of falling rain. p is in frame heights (x scaled by aspect), y down. Drops fall
+// along a slant (dx per dy, from the wind), so the grid is sheared along it and each column of
+// cells falls at its own speed. A drop is drawn as its motion-blur streak: len long (frame
+// heights), width wide, brightest at the head and fading towards the tail, with a soft round
+// cross-section. Below a pixel wide the streak keeps one pixel and dims instead, so the light it
+// carries stays the same at any resolution. Returns intensity 0..1.
+float rainLayer(vec2 p, float t, float cellW, float len, float width, float fall, float slant,
+                float density, float seed)
+{
+    float px = 1.0 / max(u_resolution.y, 1.0);
+    // Shear so that the fall direction is straight down.
+    vec2 q = vec2(p.x - slant * p.y, p.y);
     float cellH = len * 2.6;
-    float y = p.y - fall + cr * 13.0;
-    float row = floor(y / cellH);
-    float fy = fract(y / cellH);
-    vec2 id = vec2(col, row);
-    float h = hash12(id + seed * 7.31);
-    if (h > density)
-        return 0.0;
-    vec2 r = hash22(id * 1.37 + seed);
-    float xoff = 0.2 + 0.6 * r.x;
-    float dx = (fract(p.x / colW) - xoff) * colW / sqrt(1.0 + slant * slant);
-    float start = r.y * (1.0 - 1.0 / 2.6);
-    float s = (fy - start) * 2.6;
-    if (s < 0.0 || s > 1.0)
-        return 0.0;
-    // Faint tail at the top, brighter head at the bottom.
-    float along = smoothstep(0.0, 0.55, s) * (1.0 - smoothstep(0.88, 1.0, s));
-    float w = max(width, px);
-    float across = 1.0 - smoothstep(w * 0.5, w * 0.5 + px, abs(dx));
-    // Streaks thinner than a pixel fade instead of flickering.
-    return along * across * min(1.0, width / px) * (0.55 + 0.45 * hash11(h * 91.0));
+    float col0 = floor(q.x / cellW);
+    float w = max(width, 0.75 * px);
+    float dim = width / w;
+    float acc = 0.0;
+    for (int i = -1; i <= 1; ++i) {
+        float cx = col0 + float(i);
+        float cs = 0.8 + 0.4 * hash11(cx * 3.71 + seed * 1.3);
+        float off = hash11(cx * 1.37 + seed) * cellH;
+        float y = q.y - mod(t * fall * cs + off, 256.0);
+        float row = floor(y / cellH);
+        for (int j = -1; j <= 0; ++j) {
+            vec2 n = vec2(cx, row + float(j));
+            float h = hash12(n * 0.731 + seed * 5.3);
+            if (h > density)
+                continue;
+            vec2 r = hash22(n * 1.91 + seed);
+            float x0 = (cx + 0.15 + 0.7 * r.x) * cellW;
+            float l = len * (0.6 + 0.8 * r.y);
+            // Head of the streak; the tail trails above it.
+            float yHead = (n.y + 0.2 + 0.6 * hash11(h * 13.1)) * cellH + l;
+            float along = (yHead - y) / l;         // 0 at the head, 1 at the tail
+            if (along < -0.05 || along > 1.0)
+                continue;
+            float dx = (q.x - x0) / w;
+            float across = exp(-dx * dx * 1.6);
+            // Bright head that fades along the trail, soft ends.
+            float body = smoothstep(-0.05, 0.08, along) * (1.0 - smoothstep(0.35, 1.0, along));
+            float f = across * body * dim * (0.45 + 0.55 * hash11(h * 47.3));
+            acc = max(acc, f);
+        }
+    }
+    return acc;
 }
 
 // Lightning timing: the timeline is cut into slots; most slots hold one strike at a random
@@ -165,40 +264,64 @@ void main()
     vec3 c = src.rgb;
     float t = wxTime();
     float l = luma(c);
+    float aspect = u_resolution.x / max(u_resolution.y, 1.0);
+    vec2 p = vec2(uv.x * aspect, uv.y);
 
-    // Storm light: dark, flat, blue-grey.
-    c = mix(c, mix(vec3(l), c, 0.5) * vec3(0.86, 0.92, 1.02) * 0.62, darkness);
+    // Storm light: darker and bluer with less colour, but the contrast stays, so the picture
+    // still reads instead of going to a grey wash.
+    vec3 storm = mix(vec3(l), c, 0.62) * vec3(0.88, 0.94, 1.04);
+    storm = pow(storm, vec3(1.12)) * 0.72;
+    c = mix(c, storm, darkness);
 
-    // Heavy clouds roll across the top of the frame.
-    float cl = fbm(vec2(uv.x * 2.2 - t * 0.03, uv.y * 3.0 + t * 0.01));
-    float top = 1.0 - smoothstep(0.0, 0.65, uv.y);
-    c *= 1.0 - clouds * top * smoothstep(0.35, 0.8, cl) * 0.55;
+    // Heavy clouds roll across the top of the frame, darkening it in soft masses.
+    float cl = fbm(vec2(uv.x * 1.8 - t * 0.025, uv.y * 2.6 + t * 0.008));
+    float top = 1.0 - smoothstep(0.0, 0.6, uv.y);
+    c *= 1.0 - clouds * top * smoothstep(0.30, 0.80, cl) * 0.5;
 
     float slot;
     float e = strikeEnvelope(t, lightning, float(seed), slot) * flash;
-    // The flash lights the sky most and the ground least.
-    vec3 flashLight = boltColor * e * (0.35 + 0.65 * top);
-    c += flashLight * (0.35 + 0.65 * l);
+    // The flash lights the sky most and the ground least; things keep their own brightness.
+    float skyward = 0.30 + 0.70 * top;
+    c += boltColor * e * skyward * (0.30 + 0.70 * l) * (0.6 + 0.4 * cl);
 
-    float m = mist * (0.3 + 0.7 * smoothstep(0.3, 1.0, uv.y));
-    m *= 0.7 + 0.3 * fbm(vec2(uv.x * 4.0 - t * 0.25, uv.y * 3.0 - t * 0.1));
-    c = mix(c, vec3(0.55, 0.58, 0.62) * (0.7 + 0.6 * e), clamp(m * 0.55, 0.0, 1.0));
+    vec3 ambient = wideAverage(uv, aspect, 0.07);
+    float amb = luma(ambient);
+    vec3 hot = max(ambient - vec3(0.55), vec3(0.0));
 
+    // Spray: wind-driven rain haze, thickest low down and in sweeping gusts.
     float gust = gusts * (vnoise(vec2(t * 0.35, 2.0)) - 0.5) * 1.2;
-    float slant = (wind + gust) * 0.7;
-    float density = clamp(amount, 0.0, 1.0);
-    float a = 0.0;
-    a = max(a, 0.40 * rainLayer(uv, t, 260.0, 1.5 * speed, 0.040, 0.0007, density, slant, 11.0));
-    a = max(a, 0.55 * rainLayer(uv, t, 150.0, 2.2 * speed, 0.060, 0.0011, density, slant, 12.0));
-    a = max(a, 0.70 * rainLayer(uv, t, 80.0, 3.0 * speed, 0.095, 0.0017, density * 0.9, slant, 13.0));
-    a = max(a, 0.50 * rainLayer(uv, t, 32.0, 4.0 * speed, 0.150, 0.0032, density * 0.6, slant, 14.0));
-    vec3 drop = mix(vec3(0.78, 0.82, 0.88), boltColor, clamp(e, 0.0, 1.0));
-    c = mix(c, drop * (0.8 + 0.6 * e), clamp(a * opacity * (0.7 + 0.5 * (1.0 - l)), 0.0, 1.0));
+    float sweep = fbm(vec2(uv.x * 2.5 - t * (0.15 + (wind + gust) * 0.25), uv.y * 2.0 - t * 0.08));
+    float m = mist * (0.35 + 0.65 * smoothstep(0.25, 1.0, uv.y)) * (0.4 + 0.6 * sweep);
+    vec3 sprayC = mix(vec3(0.55, 0.59, 0.64), ambient * 1.15 + 0.06, 0.6) + boltColor * e * 0.5;
+    c = mix(c, sprayC, clamp(m * 0.45, 0.0, 0.7));
+
+    float slant = (wind + gust) * 0.45;
+    float dens = clamp(amount, 0.0, 1.0);
+    float sp = speed;
+    float r0 = rainLayer(p, t, 0.0050, 0.036, 0.00045, 2.6 * sp, slant * 0.8, min(1.0, dens * 1.4), 11.0);
+    float r1 = rainLayer(p, t, 0.0085, 0.056, 0.00075, 3.4 * sp, slant * 0.9, min(1.0, dens * 1.3), 12.0);
+    float r2 = rainLayer(p, t, 0.0150, 0.095, 0.00125, 4.6 * sp, slant, min(1.0, dens * 1.1), 13.0);
+    float r3 = rainLayer(p, t, 0.0360, 0.180, 0.00250, 6.0 * sp, slant * 1.1, dens * 0.8, 14.0);
+    float a = 0.45 * r0 + 0.60 * r1 + 0.72 * r2 + 0.65 * r3;
+    a = clamp(a * (0.35 + 0.95 * opacity), 0.0, 1.0);
+    if (a > 0.002) {
+        // Drops show the light around them; in a flash every drop lights up at once.
+        airLight(uv, aspect, 0.10, ambient, hot);
+        vec3 drop = vec3(0.80, 0.85, 0.92) * (0.45 + 0.65 * luma(ambient)) + hot * 3.0 + boltColor * e * 1.2;
+        float contrast = clamp(luma(drop) - luma(c) + 0.25, 0.15, 1.0);
+        c = mix(c, max(c, drop), a * contrast);
+    }
 
     if (bolt > 0.5 && e > 0.01) {
-        float bottom = 0.45 + 0.25 * hash12(vec2(slot, 4.0 + float(seed)));
+        // The bolt stays in the upper part of the frame, where the sky usually is, and fades over
+        // textured areas (trees, buildings), so it rarely passes in front of them.
+        float bottom = 0.30 + 0.20 * hash12(vec2(slot, 4.0 + float(seed)));
         float b = boltShape(uv, slot, float(seed), bottom);
-        c += boltColor * b * clamp(e * 1.3, 0.0, 1.0);
+        vec2 o = vec2(0.004 / aspect, 0.004);
+        vec3 gx = texture(u_currentTexture, uv + vec2(o.x, 0.0)).rgb - texture(u_currentTexture, uv - vec2(o.x, 0.0)).rgb;
+        vec3 gy = texture(u_currentTexture, uv + vec2(0.0, o.y)).rgb - texture(u_currentTexture, uv - vec2(0.0, o.y)).rgb;
+        float openSky = 1.0 - smoothstep(0.08, 0.25, length(gx) + length(gy));
+        c += boltColor * b * clamp(e * 1.3, 0.0, 1.0) * (0.25 + 0.75 * openSky) * (1.0 - smoothstep(bottom - 0.08, bottom, uv.y) * 0.6);
     }
     fragColor = vec4(clamp(c, 0.0, 1.0), src.a);
 }

@@ -61,8 +61,14 @@ vec3 staticDrops(vec2 p, float t, float cell, float density, float seed)
     vec2 centre = 0.25 + 0.5 * r;
     float rad = (0.12 + 0.18 * hash11(r.y * 13.0)) * grow;
     vec2 d = (f - centre) / max(rad, 1e-4);
-    float m = 1.0 - smoothstep(0.85, 1.0, length(d));
-    return vec3(d, m * step(0.001, rad));
+    // Drops on glass are not circles: gravity pulls them a little fuller at the bottom, and
+    // their outline wanders where the glass is uneven.
+    d.y *= d.y > 0.0 ? 0.86 : 1.06;
+    float ang = atan(d.y, d.x);
+    float wobble = 1.0 + 0.16 * (vnoise(vec2(cos(ang), sin(ang)) * 1.7 + r * 40.0) - 0.5);
+    float len = length(d) * wobble;
+    float m = 1.0 - smoothstep(0.82, 1.0, len);
+    return vec3(d * wobble, m * step(0.001, rad));
 }
 
 // Big drops that run down the glass in stops and starts, leaving a trail.
@@ -105,8 +111,9 @@ void main()
     }
     blurred = blurred / 16.0;
 
-    vec3 s1 = staticDrops(p, t, 0.035 * size, amount * 0.75, 1.0);
-    vec3 s2 = staticDrops(p + 0.37, t, 0.018 * size, amount * 0.6, 2.0);
+    vec3 s1 = staticDrops(p, t, 0.042 * size, amount * 0.70, 1.0);
+    vec3 s2 = staticDrops(p + 0.37, t, 0.020 * size, amount * 0.55, 2.0);
+    vec3 s3 = staticDrops(p + 0.71, t, 0.009 * size, amount * 0.75, 4.0);
     vec4 run = runningDrops(p, t, 0.11 * size, speed, 3.0) * step(0.001, sliding);
     run.z *= step(hash12(vec2(floor(p.x / (0.11 * size)), 9.0)), sliding);
     run.w *= step(hash12(vec2(floor(p.x / (0.11 * size)), 9.0)), sliding);
@@ -120,14 +127,15 @@ void main()
     float cover = 0.0;
     dOff += s1.xy * s1.z * 0.035 * size; cover = max(cover, s1.z);
     dOff += s2.xy * s2.z * 0.018 * size; cover = max(cover, s2.z);
+    dOff += s3.xy * s3.z * 0.008 * size; cover = max(cover, s3.z * 0.85);
     dOff += run.xy * run.z * 0.03 * size; cover = max(cover, run.z);
     vec2 ruv = uv - vec2(dOff.x / aspect, dOff.y) * refraction * 1.6;
     vec3 inDrop = texture(u_currentTexture, clamp(ruv, 0.001, 0.999)).rgb;
     // Rim darkening and a highlight on the top-left of each drop.
-    vec2 n = (s1.xy * s1.z + s2.xy * s2.z + run.xy * run.z);
+    vec2 n = (s1.xy * s1.z + s2.xy * s2.z + s3.xy * s3.z + run.xy * run.z);
     float rim = smoothstep(0.55, 1.0, length(n));
     inDrop *= 1.0 - rim * 0.45;
-    inDrop += smoothstep(0.75, 0.95, dot(normalize(n + 1e-4), vec2(-0.6, -0.8))) * (1.0 - rim) * 0.35 * step(0.2, length(n));
+    inDrop += smoothstep(0.75, 0.95, dot(normalize(n + 1e-4), vec2(-0.6, -0.8))) * (1.0 - rim) * 0.22 * step(0.2, length(n));
     c = mix(c, inDrop, cover);
     fragColor = vec4(clamp(c, 0.0, 1.0), texture(u_currentTexture, uv).a);
 }
