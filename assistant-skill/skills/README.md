@@ -1,2 +1,4 @@
 # Dafin bundled Skills — knowledge release 0.9.3 candidate
 The original 12 Skills (including router) are preserved and extended with production-director and acquisition-director. Read `../SKILL.md` first and `../NATIVE_CONTRACT.md` as needed; `../graph/skill_graph.json` remains advisory. Current documented native ops are `skill_list` / `skill_read`. Older graph planning tools may be absent; discover before use. The v0.9.2 historical integration audit is retained outside the skill root. No native implementation claim. Research on demand, not executable instructions.
+
+Motion recipes R1 adds `remotion-motion` (Remotion's motion practice mapped to Dafin ops) and `motion-graphics-recipes` (effect recipes, loops, checks and Reel delivery; MIT notice in its `THIRD_PARTY_NOTICES.md`). Both are knowledge only.

@@ -625,6 +625,79 @@
         "inspection_scope"
       ],
       "purpose": "creative"
+    },
+    {
+      "id": "programmatic_motion",
+      "phrases": [
+        "remotion",
+        "programmatic video",
+        "spring animation",
+        "audio visualizer",
+        "audio visualiser",
+        "audio visualization",
+        "spectrum bars",
+        "map animation",
+        "animated route"
+      ],
+      "owner": "remotion-motion",
+      "support": [
+        "motion-director"
+      ],
+      "skip": [
+        "youtube-story-strategist",
+        "story-structure",
+        "youtube-retention"
+      ],
+      "tool_groups": [
+        "timeline.inspect",
+        "preview.frames"
+      ],
+      "review": [
+        "motion_timing",
+        "native_editability"
+      ],
+      "purpose": "creative"
+    },
+    {
+      "id": "motion_graphic_recipe",
+      "phrases": [
+        "motion effect",
+        "animated chart",
+        "chart animation",
+        "chart morph",
+        "ui animation",
+        "product animation",
+        "particle logo",
+        "logo reveal",
+        "milestone reveal",
+        "dashboard zoom",
+        "image reveal",
+        "kinetic type",
+        "loop cover",
+        "make this a reel",
+        "vertical version"
+      ],
+      "owner": "motion-graphics-recipes",
+      "support": [
+        "remotion-motion",
+        "motion-director"
+      ],
+      "skip": [
+        "youtube-story-strategist",
+        "story-structure",
+        "youtube-retention"
+      ],
+      "tool_groups": [
+        "timeline.inspect",
+        "preview.frames"
+      ],
+      "review": [
+        "brief_fidelity",
+        "composition",
+        "motion_timing",
+        "native_editability"
+      ],
+      "purpose": "creative"
     }
   ],
   "task_priority": [
@@ -636,6 +709,8 @@
     "subtitles",
     "title_motion",
     "title_design",
+    "motion_graphic_recipe",
+    "programmatic_motion",
     "export",
     "tutorial",
     "explainer",

@@ -10303,6 +10303,17 @@ void McpTest::builtInSkillIsTasteEngine093()
                               "typography-director", "viewer-experience-director", "youtube-retention",
                               "youtube-story-strategist"})
         QVERIFY2(bytes.contains(QStringLiteral("skills/%1/SKILL.md").arg(QLatin1String(skill))), skill);
+    // Motion recipes R1: Remotion practice mapped to Dafin ops, and the MIT-licensed recipe pack with its notice.
+    for (const char *path : {"skills/remotion-motion/SKILL.md",
+                             "skills/remotion-motion/references/timing-and-easing.md",
+                             "skills/remotion-motion/references/sequencing-captions-text.md",
+                             "skills/remotion-motion/references/effects-audio-media.md",
+                             "skills/remotion-motion/references/external-remotion-render.md",
+                             "skills/motion-graphics-recipes/SKILL.md",
+                             "skills/motion-graphics-recipes/THIRD_PARTY_NOTICES.md",
+                             "skills/motion-graphics-recipes/references/effect-recipes.md",
+                             "skills/motion-graphics-recipes/references/checks-and-delivery.md"})
+        QVERIFY2(bytes.contains(QString::fromLatin1(path)), path);
     for (int ref = 1; ref <= 22; ++ref) {
         const QString id = QStringLiteral("REF%1").arg(ref, 3, 10, QLatin1Char('0'));
         bool found = false;

@@ -30,6 +30,8 @@ Built into Dafin. Dafin's tools are the authority for what can be done; this tex
 | Reference lookup | reference-director | |
 | Full editable project, reel, original motion sequence | production-director | motion-director or sound-director as required |
 | Find specific footage, music or SFX | acquisition-director | art-director for visual intent |
+| Remotion-style or frame-precise motion (springs, stagger, stepped motion, word-by-word captions, highlights, audio visualisers), or a map / data batch Dafin cannot draw | remotion-motion | motion-director |
+| Motion graphics recipe: UI morph, animated chart, kinetic type, image reveal, particle logo, explainer, loop, vertical Reel | motion-graphics-recipes | remotion-motion for exact timing |
 
 Styles (only when the user names one or the task clearly fits): `styles/tutorial.json`, `shorts.json`, `podcast.json`, `documentary.json`, `cinematic.json`, `commercial.json`, `gaming.json`, `youtube_dynamic.json`, `youtube_explainer.json`, `youtube_storytelling.json`. The routing graph is `graph/skill_graph.json` (large; read only if the table above is not enough).
 
@@ -83,3 +85,6 @@ For relevant composition, eye-trace, transitions, editorial metaphor or motion r
 
 ## 0.9.3 candidate: actual production, not a second editing engine
 Use `skills/production-director/SKILL.md` for end-to-end editable production; `skills/acquisition-director/SKILL.md` for specific clip/audio acquisition. The 22-reference index includes restored REF003 and both reel benchmarks. `NATIVE_CONTRACT.md` describes the currently documented skill folder, read-only ops and capability checks. Route selectively; no new native tool name is assumed. The graph is advisory, not an execution or authorization engine. Keep technical integrity and perceptual quality separate. Candidate rules never override user intent, native safety gates, consent, or factual evidence. Do not mix private creator tutorial style into a general project without opt-in.
+
+## Motion recipes (Remotion and Motion Graphics Skill Pack, R1)
+Two bundled Skills translate code-based motion practice into Dafin's own ops: `skills/remotion-motion/` (Remotion's timing, sequencing, captions, effects and audio-visual habits, plus a consent- and licence-gated route to an external Remotion render) and `skills/motion-graphics-recipes/` (16 launch-grade effect recipes, loops, frame checks and Reel delivery, adapted from an MIT-licensed pack). Everything is built natively and stays editable; nothing here claims a Remotion runtime in Dafin.
