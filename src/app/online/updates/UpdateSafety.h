@@ -37,6 +37,8 @@ struct InstallScriptArgs
     // Created by a Dafin started while the helper works: the helper opens Dafin once it is done,
     // even for an install on close.
     QString relaunchRequest;
+    // Windows: the version being installed, as plain text (not quoted), for the progress window.
+    QString version;
     bool relaunch = false;
 };
 
@@ -46,10 +48,15 @@ struct InstallScriptArgs
 QString linuxInstallScript(const InstallScriptArgs &args);
 
 // PowerShell script: waits for pid, copies the install folder to `previous`, runs the Inno
-// installer (UAC). When relaunch is set (the installer starts the new copy itself) it waits for
-// `marker`; if the new copy is gone without writing it, the old folder is copied back (UAC) and
-// started.
+// installer (UAC). Dafin: it shows a window meanwhile (a progress bar through those steps, then
+// fireworks and Open Dafin); Open Dafin starts the new copy and waits for `marker`; if the copy
+// is gone without writing it, the old folder is copied back (UAC) and started. With no window
+// (WPF missing) it behaves as before: when relaunch is set the installer starts the new copy
+// itself and that copy is watched the same way.
 QString windowsInstallScript(const InstallScriptArgs &args);
+
+// The progress window's words as a PowerShell hashtable literal (translated, quoted).
+QString windowsInstallTexts(const QString &version);
 
 // The helper's result file in words for the user, or empty when it says the install went fine.
 // An empty or missing result after an attempt means the helper never got to the end.

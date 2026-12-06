@@ -32,8 +32,18 @@
 #include <QTimer>
 #include <QUrl>
 
+#include <QGuiApplication>
+#include <QIcon>
+#include <QPixmap>
 #include <functional>
 #include <memory>
+
+#if defined(Q_OS_WIN)
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#endif
 
 // Configured in CMakeLists.txt (DRIFT_UPDATE_FEED_URL) and injected as a compile definition, the
 // same way the addon service is, so a fork points at its own repository without touching code.
@@ -117,9 +127,17 @@ QString shellSingleQuote(const QString &text)
 
 QString powerShellQuote(const QString &text)
 {
-    QString escaped = text;
-    escaped.replace(QLatin1Char('\''), QLatin1String("''"));
-    return QLatin1Char('\'') + escaped + QLatin1Char('\'');
+    // PowerShell also ends a single-quoted string at ’ ‘ ‚ ‛ (a folder named "Ana’s"), so those
+    // are doubled as well.
+    QString out = QStringLiteral("'");
+    for (const QChar c : text) {
+        out += c;
+        if (c == QLatin1Char('\'') || c == QChar(0x2018) || c == QChar(0x2019) || c == QChar(0x201A)
+            || c == QChar(0x201B))
+            out += c;
+    }
+    out += QLatin1Char('\'');
+    return out;
 }
 
 QString updatePlatform()
@@ -196,8 +214,14 @@ UpdateChecker::UpdateChecker(QObject *parent)
 
 UpdateChecker::~UpdateChecker()
 {
-    if (m_reply)
+    // Dafin: closing Dafin mid-download keeps the partial file; the next download of the same
+    // release continues it (beginDownload) instead of starting from the first byte.
+    if (m_reply) {
+        m_reply->disconnect(this);
         m_reply->abort();
+    }
+    if (m_downloadFile)
+        m_downloadFile->close();
 }
 
 bool UpdateChecker::supported() const
@@ -489,7 +513,9 @@ QVariantMap UpdateChecker::downloadJob() const
         {QStringLiteral("progress"), m_progress},
         {QStringLiteral("bytesReceived"), m_bytesReceived},
         {QStringLiteral("bytesTotal"), m_bytesTotal},
-        {QStringLiteral("speed"), m_downloading && seconds > 0.5 ? m_bytesReceived / seconds : 0.0},
+        {QStringLiteral("speed"), m_downloading && !m_reconnecting && seconds > 0.5
+                                          ? (m_bytesReceived - m_downloadResumedFrom) / seconds : 0.0},
+        {QStringLiteral("reconnecting"), m_reconnecting},
         {QStringLiteral("errorMessage"), error()},
         // Dafin: the installer is downloaded and verified; the row offers "Restart and update now".
         {QStringLiteral("readyToInstall"), m_readyToInstall},
@@ -1068,6 +1094,12 @@ QString UpdateChecker::relaunchRequestPath()
     return updatesDir() + QStringLiteral("/relaunch-after-install");
 }
 
+QString UpdateChecker::installWindowPath()
+{
+    // Written by the Windows helper (drift::windowsInstallScript) while its window is up.
+    return updatesDir() + QStringLiteral("/install-window");
+}
+
 QString UpdateChecker::installResultPath()
 {
     return updatesDir() + QStringLiteral("/install-result");
@@ -1096,6 +1128,27 @@ bool UpdateChecker::continueWhileInstalling()
 {
     if (kFeedUrl.isEmpty() || !helperRunning())
         return true;
+#if defined(Q_OS_WIN)
+    // Dafin: the helper shows its progress window (it writes its pid to install-window once the
+    // window is up). No question then: this start asks the helper to bring the window forward,
+    // lets it take the foreground, and closes. Open Dafin in that window opens the new version.
+    {
+        const auto readPid = [](const QString &path) {
+            QFile file(path);
+            if (!file.open(QIODevice::ReadOnly))
+                return qint64(0);
+            return QString::fromUtf8(file.readAll()).trimmed().toLongLong();
+        };
+        const qint64 helperPid = readPid(helperRunningPath());
+        if (helperPid > 0 && readPid(installWindowPath()) == helperPid) {
+            QFile request(relaunchRequestPath());
+            if (request.open(QIODevice::WriteOnly | QIODevice::Truncate))
+                request.write("1");
+            AllowSetForegroundWindow(DWORD(helperPid));
+            return false;
+        }
+    }
+#endif
 #if !defined(Q_OS_ANDROID) && !defined(Q_OS_WASM)
     QMessageBox box;
     box.setIcon(QMessageBox::Information);
@@ -1167,7 +1220,21 @@ void UpdateChecker::cancelDownload()
     if (m_reply) {
         m_reply->abort();
         m_reply = nullptr;
+        return;
     }
+    // Waiting to reconnect: there is no request to abort, so end it here.
+    if (m_retryTimer && m_retryTimer->isActive()) {
+        m_retryTimer->stop();
+        endDownloadFailed(QString(), true);
+    }
+}
+
+void UpdateChecker::setReconnecting(bool reconnecting)
+{
+    if (m_reconnecting == reconnecting)
+        return;
+    m_reconnecting = reconnecting;
+    emit activityChanged();
 }
 
 void UpdateChecker::beginDownload()
@@ -1179,7 +1246,7 @@ void UpdateChecker::beginDownload()
     m_stagedPath.clear();
     m_packagePath = updatesDir() + QLatin1Char('/') + m_assetName;
 
-    // A previous attempt that finished is reused once its hash checks out. A partial file is not.
+    // A previous attempt that finished is reused once its hash checks out.
     QFile previous(m_packagePath);
     if (previous.open(QIODevice::ReadOnly)) {
         QCryptographicHash hash(QCryptographicHash::Sha256);
@@ -1192,34 +1259,74 @@ void UpdateChecker::beginDownload()
     }
     QFile::remove(m_packagePath);
 
+    // Dafin: a partial file of this same release (closed mid-download, or a connection that gave
+    // out) is continued instead of thrown away. Its bytes go through the hash first, so the
+    // finished file is still checked end to end. `.for` names the release it belongs to.
     m_partialPath = m_packagePath + QStringLiteral(".part");
-    QFile::remove(m_partialPath);
+    const QString partialOwner = m_partialPath + QStringLiteral(".for");
+    delete m_hasher;
+    m_hasher = new QCryptographicHash(QCryptographicHash::Sha256);
+    m_downloadWritten = 0;
+    {
+        QFile owner(partialOwner);
+        const bool sameRelease = owner.open(QIODevice::ReadOnly)
+                && QString::fromLatin1(owner.readAll()).trimmed() == m_assetSha256;
+        QFile partial(m_partialPath);
+        if (sameRelease && m_assetSize > 0 && partial.size() > 0 && partial.size() < m_assetSize
+            && partial.open(QIODevice::ReadOnly) && m_hasher->addData(&partial)) {
+            m_downloadWritten = partial.size();
+        } else {
+            m_hasher->reset();
+            QFile::remove(m_partialPath);
+        }
+    }
+    {
+        QFile owner(partialOwner);
+        if (owner.open(QIODevice::WriteOnly | QIODevice::Truncate))
+            owner.write(m_assetSha256.toLatin1());
+    }
 
     m_downloadFile = new QFile(m_partialPath, this);
-    if (!m_downloadFile->open(QIODevice::WriteOnly)) {
+    const QIODevice::OpenMode mode = m_downloadWritten > 0 ? QIODevice::Append
+                                                           : (QIODevice::WriteOnly | QIODevice::Truncate);
+    if (!m_downloadFile->open(mode)) {
         delete m_downloadFile;
         m_downloadFile = nullptr;
+        delete m_hasher;
+        m_hasher = nullptr;
         m_downloadOutcome = QStringLiteral("failed");
         setError(tr("Couldn’t download the update: the cache isn’t writable."));
         return;
     }
 
-    delete m_hasher;
-    m_hasher = new QCryptographicHash(QCryptographicHash::Sha256);
     m_downloadCancelled = false;
-    m_bytesReceived = 0;
+    m_downloadWriteFailed = false;
+    m_retryCount = 0;
+    m_bytesReceived = m_downloadWritten;
+    m_downloadResumedFrom = m_downloadWritten;
     m_bytesTotal = m_assetSize;
     m_downloadClock.start();
-    setProgress(0);
+    setProgress(m_assetSize > 0 ? qMin(1.0, double(m_downloadWritten) / double(m_assetSize)) : 0.0);
+    setReconnecting(false);
     setDownloading(true);
     emit downloadStarted();
+    startTransfer();
+}
 
+void UpdateChecker::startTransfer()
+{
     QNetworkRequest request{QUrl(m_assetUrl)};
     request.setHeader(QNetworkRequest::UserAgentHeader, userAgent());
     request.setAttribute(QNetworkRequest::RedirectPolicyAttribute,
                          QNetworkRequest::NoLessSafeRedirectPolicy);
+    // Not a limit on the whole download: it only ends a request that receives nothing for this
+    // long. A slow connection that keeps moving is never cut, and a stalled one is picked up
+    // again by finishDownload() from the byte it stopped at.
     request.setTransferTimeout(kDownloadIdleTimeoutMs);
+    if (m_downloadWritten > 0)
+        request.setRawHeader("Range", "bytes=" + QByteArray::number(m_downloadWritten) + '-');
 
+    m_replyChecked = false;
     m_reply = m_network->get(request);
     connect(m_reply, &QNetworkReply::readyRead, this, [this] {
         if (!m_reply || !m_downloadFile)
@@ -1228,22 +1335,70 @@ void UpdateChecker::beginDownload()
         const QByteArray chunk = m_reply->readAll();
         if (status != 0 && (status < 200 || status >= 300))
             return;
+        if (!m_replyChecked) {
+            m_replyChecked = true;
+            // 206 must continue exactly where the file stops. Anything else (a server or proxy
+            // that ignored the Range header and sends the whole file) starts the file over.
+            const QByteArray range = m_reply->rawHeader("Content-Range");
+            const QByteArray expected = "bytes " + QByteArray::number(m_downloadWritten) + '-';
+            const bool continues = status == 206 && range.startsWith(expected);
+            if (!continues && m_downloadWritten > 0) {
+                if (status == 206) {
+                    // Some other slice of the file: useless. Ask again for the whole file.
+                    m_downloadWritten = -1;
+                    m_reply->abort();
+                    return;
+                }
+                m_downloadFile->resize(0);
+                m_downloadFile->seek(0);
+                if (m_hasher)
+                    m_hasher->reset();
+                m_downloadWritten = 0;
+                m_downloadResumedFrom = 0;
+            }
+        }
         if (m_downloadFile->write(chunk) != chunk.size()) {
-            m_downloadCancelled = true;
+            m_downloadWriteFailed = true;
             m_reply->abort();
             return;
         }
         if (m_hasher)
             m_hasher->addData(chunk);
-    });
-    connect(m_reply, &QNetworkReply::downloadProgress, this, [this](qint64 received, qint64 total) {
-        const qint64 expected = total > 0 ? total : m_assetSize;
-        m_bytesReceived = received;
-        m_bytesTotal = expected;
-        if (expected > 0)
-            setProgress(qMin(1.0, double(received) / double(expected)));
+        m_downloadWritten += chunk.size();
+        if (m_retryCount > 0 || m_reconnecting) {
+            // Bytes are moving again.
+            m_retryCount = 0;
+            setReconnecting(false);
+        }
+        m_bytesReceived = m_downloadWritten;
+        m_bytesTotal = m_assetSize;
+        if (m_assetSize > 0)
+            setProgress(qMin(1.0, double(m_downloadWritten) / double(m_assetSize)));
     });
     connect(m_reply, &QNetworkReply::finished, this, [this] { finishDownload(); });
+}
+
+void UpdateChecker::endDownloadFailed(const QString &message, bool cancelled)
+{
+    if (m_retryTimer)
+        m_retryTimer->stop();
+    if (m_downloadFile) {
+        m_downloadFile->close();
+        m_downloadFile->deleteLater();
+        m_downloadFile = nullptr;
+    }
+    delete m_hasher;
+    m_hasher = nullptr;
+    m_downloadWritten = 0;
+    QFile::remove(m_partialPath);
+    QFile::remove(m_partialPath + QStringLiteral(".for"));
+    setReconnecting(false);
+    setDownloading(false);
+    abandonInstall();
+    m_downloadOutcome = cancelled ? QStringLiteral("cancelled") : QStringLiteral("failed");
+    emit downloadJobChanged();
+    if (!cancelled && !message.isEmpty())
+        setError(message);
 }
 
 void UpdateChecker::finishDownload()
@@ -1253,12 +1408,78 @@ void UpdateChecker::finishDownload()
     if (reply)
         reply->deleteLater();
 
-    const bool cancelled = m_downloadCancelled;
-    const int status = reply ? reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt() : 0;
-    if (reply && !cancelled && (status == 0 || (status >= 200 && status < 300))) {
+    if (m_downloadCancelled || !reply) {
+        endDownloadFailed(QString(), true);
+        return;
+    }
+    if (m_downloadWriteFailed) {
+        endDownloadFailed(tr("Couldn’t download the update: the cache isn’t writable."), false);
+        return;
+    }
+
+    const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+    const bool httpOk = status == 0 || (status >= 200 && status < 300);
+    if (httpOk && reply->error() == QNetworkReply::NoError && m_downloadFile && m_downloadWritten >= 0) {
         const QByteArray tail = reply->readAll();
-        if (m_downloadFile && m_downloadFile->write(tail) == tail.size() && m_hasher)
-            m_hasher->addData(tail);
+        if (!tail.isEmpty()) {
+            if (m_downloadFile->write(tail) != tail.size()) {
+                endDownloadFailed(tr("Couldn’t download the update: the cache isn’t writable."), false);
+                return;
+            }
+            if (m_hasher)
+                m_hasher->addData(tail);
+            m_downloadWritten += tail.size();
+        }
+    }
+    if (m_downloadFile)
+        m_downloadFile->flush();
+
+    // Dafin: a slow or dropped connection never ends the download. Whatever stopped it (a stall,
+    // a reset, Wi-Fi gone, a busy server, or a reply that closed early), it waits a little and
+    // asks for the rest of the file, for as long as it takes, until it is complete or Cancel is
+    // pressed. Only answers that will not change by asking again end it: the file is gone (404
+    // and the like) or the bytes do not match the release.
+    const QNetworkReply::NetworkError error = reply->error();
+    const bool serverBusy = status == 408 || status == 429 || status >= 500;
+    const bool rangeRefused = status == 416 || m_downloadWritten < 0;
+    const bool incomplete = httpOk && error == QNetworkReply::NoError && m_assetSize > 0
+            && m_downloadWritten < m_assetSize;
+    const bool permanent = !serverBusy && !rangeRefused
+            && ((status >= 400 && status < 500) || error == QNetworkReply::ContentNotFoundError
+                || error == QNetworkReply::ContentAccessDenied || error == QNetworkReply::ContentGoneError
+                || error == QNetworkReply::AuthenticationRequiredError
+                || error == QNetworkReply::ProtocolUnknownError
+                || error == QNetworkReply::ProtocolInvalidOperationError);
+    if (permanent) {
+        endDownloadFailed(tr("Couldn’t download the update: %1").arg(reply->errorString()), false);
+        return;
+    }
+    if (rangeRefused || error != QNetworkReply::NoError || !httpOk || incomplete) {
+        if (rangeRefused) {
+            // The server will not continue this file: start it over from the first byte.
+            if (m_downloadFile) {
+                m_downloadFile->resize(0);
+                m_downloadFile->seek(0);
+            }
+            if (m_hasher)
+                m_hasher->reset();
+            m_downloadWritten = 0;
+            m_downloadResumedFrom = 0;
+        }
+        ++m_retryCount;
+        setReconnecting(true);
+        // 2 s, 4 s, 8 s… then every 30 s.
+        const int delayMs = qMin(30000, 1000 << qMin(m_retryCount, 5));
+        if (!m_retryTimer) {
+            m_retryTimer = new QTimer(this);
+            m_retryTimer->setSingleShot(true);
+            connect(m_retryTimer, &QTimer::timeout, this, [this] {
+                if (!m_downloadCancelled && m_downloadFile)
+                    startTransfer();
+            });
+        }
+        m_retryTimer->start(delayMs);
+        return;
     }
 
     const QByteArray digest = m_hasher ? m_hasher->result().toHex() : QByteArray();
@@ -1269,36 +1490,20 @@ void UpdateChecker::finishDownload()
     }
     delete m_hasher;
     m_hasher = nullptr;
-
-    setDownloading(false);
-
-    if (cancelled || !reply || reply->error() != QNetworkReply::NoError) {
-        QFile::remove(m_partialPath);
-        abandonInstall();
-        m_downloadOutcome = cancelled ? QStringLiteral("cancelled") : QStringLiteral("failed");
-        emit downloadJobChanged();
-        if (!cancelled)
-            setError(tr("Couldn’t download the update: %1")
-                             .arg(reply ? reply->errorString() : tr("the download was interrupted.")));
-        return;
-    }
+    setReconnecting(false);
 
     if (QString::fromLatin1(digest) != m_assetSha256) {
-        QFile::remove(m_partialPath);
-        abandonInstall();
-        m_downloadOutcome = QStringLiteral("failed");
-        setError(tr("Couldn’t download the update: the file didn’t match the release."));
+        endDownloadFailed(tr("Couldn’t download the update: the file didn’t match the release."), false);
         return;
     }
 
     QFile::remove(m_packagePath);
     if (!QFile::rename(m_partialPath, m_packagePath)) {
-        QFile::remove(m_partialPath);
-        abandonInstall();
-        m_downloadOutcome = QStringLiteral("failed");
-        setError(tr("Couldn’t download the update: the cache isn’t writable."));
+        endDownloadFailed(tr("Couldn’t download the update: the cache isn’t writable."), false);
         return;
     }
+    QFile::remove(m_partialPath + QStringLiteral(".for"));
+    setDownloading(false);
 
     setProgress(1);
     stagePackage();
@@ -1511,7 +1716,15 @@ void UpdateChecker::launchStagedInstall()
     args.result = powerShellQuote(QDir::toNativeSeparators(installResultPath()));
     args.running = powerShellQuote(QDir::toNativeSeparators(helperRunningPath()));
     args.relaunchRequest = powerShellQuote(QDir::toNativeSeparators(relaunchRequestPath()));
+    args.version = m_latestVersion;
     args.relaunch = m_relaunch;
+    // Dafin: the helper's progress window shows Dafin's own icon, sharper than the one it could
+    // pull out of the exe.
+    const QIcon appIcon = QGuiApplication::windowIcon();
+    if (!appIcon.isNull())
+        appIcon.pixmap(QSize(128, 128)).save(dir + QStringLiteral("/install-logo.png"), "PNG");
+    else
+        QFile::remove(dir + QStringLiteral("/install-logo.png"));
     // Windows PowerShell 5.1 reads a script without a byte-order mark in the ANSI code page, which
     // garbles any non-ASCII letter in a path (a user folder like C:\Users\Ștefan): the installer is
     // then "not found" and nothing installs. The BOM makes it read the file as UTF-8.
@@ -1519,11 +1732,16 @@ void UpdateChecker::launchStagedInstall()
     script.write(drift::windowsInstallScript(args).toUtf8());
     script.close();
 
+    // Dafin is in front right now; this lets the helper's window come to the front in its place
+    // instead of opening behind other windows.
+    AllowSetForegroundWindow(ASFW_ANY);
+    // -Sta: the progress window is WPF, which needs a single-threaded apartment.
     QProcess helper;
     helper.setProgram(QStringLiteral("powershell.exe"));
-    helper.setArguments({QStringLiteral("-NoProfile"), QStringLiteral("-ExecutionPolicy"),
-                         QStringLiteral("Bypass"), QStringLiteral("-WindowStyle"),
-                         QStringLiteral("Hidden"), QStringLiteral("-File"), scriptPath});
+    helper.setArguments({QStringLiteral("-NoProfile"), QStringLiteral("-Sta"),
+                         QStringLiteral("-ExecutionPolicy"), QStringLiteral("Bypass"),
+                         QStringLiteral("-WindowStyle"), QStringLiteral("Hidden"),
+                         QStringLiteral("-File"), scriptPath});
     helper.startDetached();
 #elif defined(Q_OS_MACOS)
     const QString dest = QStringLiteral("/Applications/") + macBundleName() + QStringLiteral(".app");

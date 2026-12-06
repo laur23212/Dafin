@@ -8,12 +8,14 @@ Tracks work done on `main` **since the last public release**. Use this to see wh
 
 ## ✅ Fixed
 
+- Updates: a slow or dropped connection no longer ends the download with "timed out". It keeps what it has and carries on from there, for as long as it takes, until it finishes or you press Cancel. Closing Dafin mid-download keeps the downloaded part too.
 - Timeline: a file dragged in from the file manager (a picture, say) and let go above the top track, or between two tracks, now lands on the new track the ghost lane showed there and stays where you dropped it. It used to ignore that spot after the import and land on the first row that took its kind, which put it under the text tracks.
 - Timeline: after trimming or moving clips, the trim pointer (and the "Drag to trim the end" tooltip) could stay stuck over every panel, and on Windows clicks and double-clicks elsewhere, Explorer included, needed extra clicks. The trim pointer now drops itself when no button is down and the pointer is away from the handle, or when Dafin loses focus, and Dafin hands back a mouse capture it still holds after the last button is released.
 - AI Assist read only the first 12,000 characters of a long editing-knowledge file and never saw the rest; it now reads such a file page by page.
 
 ## ✨ Added
 
+- Updates on Windows: once Dafin closes to install an update, a window shows the install's progress, then fireworks and an **Open Dafin** button. Opening Dafin during the install brings that window forward instead of asking you to wait.
 - Funny face effects: **Big Mouth**, **Crying Face**, **Eyes & Mouth Cutout**, **Long Nose**, **Anime Eyes**, **Mewing**, **Tiny Face**, **Jelly Face** and **Heart Eyes**, plus **Moustache & Beard** (five styles) in Face Props and **Makeup** (lipstick, eyeshadow, winged eyeliner, blush) in Beauty & Makeup. They follow the tracked face and need the AI engine's face tracking.
 - Camera effects: **Retro Digicam** (flash, colour cast, noise, orange date stamp) and **Camera Flash**.
 - Looks: a **Social** category with eight grades in the spirit of Instagram's most used filters. Search the Instagram name (Clarendon, Juno, Valencia, Gingham, Lark, Oslo, Melbourne, Tokyo) to find each one.

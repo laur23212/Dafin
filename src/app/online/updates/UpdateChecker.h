@@ -69,6 +69,9 @@ class UpdateChecker : public QObject
     Q_PROPERTY(bool readyToInstall READ readyToInstall NOTIFY activityChanged)
     // The staged update will be installed when Drift is closed.
     Q_PROPERTY(bool installScheduled READ installScheduled NOTIFY activityChanged)
+    // Dafin: the connection dropped or stalled and the download waits to pick up where it
+    // stopped. It never gives up on its own; only Cancel ends it.
+    Q_PROPERTY(bool reconnecting READ reconnecting NOTIFY activityChanged)
     // 0..1 while downloading. Stays at 1 while the disk image is being unpacked.
     Q_PROPERTY(qreal progress READ progress NOTIFY progressChanged)
     Q_PROPERTY(bool updateAvailable READ updateAvailable NOTIFY resultChanged)
@@ -116,6 +119,7 @@ public:
     bool whatsNewPending() const { return m_whatsNewPending; }
     bool checking() const;
     bool downloading() const;
+    bool reconnecting() const { return m_reconnecting; }
     bool preparing() const;
     bool readyToInstall() const;
     bool installScheduled() const;
@@ -222,6 +226,7 @@ private:
     void setInstallError(const QString &message);
     static QString helperRunningPath();
     static QString relaunchRequestPath();
+    static QString installWindowPath();
     static QString installResultPath();
     static bool helperRunning();
     void storePending();
@@ -240,7 +245,12 @@ private:
     void setStatus(const QString &status);
     void setError(const QString &error);
     void beginDownload();
+    // Dafin: one HTTP request for the rest of the file (a Range request once part of it is in).
+    void startTransfer();
     void finishDownload();
+    // Cleans up a download that ends without an installer: the partial file goes, Retry starts over.
+    void endDownloadFailed(const QString &message, bool cancelled);
+    void setReconnecting(bool reconnecting);
     void stagePackage();
     void stageMacApp();
     void stageAppImage();
@@ -265,6 +275,17 @@ private:
     // Restart and install was pressed during an export; the restart happens when it ends.
     bool m_restartWhenIdle = false;
     bool m_downloadCancelled = false;
+    // Dafin: the disk refused a chunk; ends the download instead of retrying it.
+    bool m_downloadWriteFailed = false;
+    bool m_reconnecting = false;
+    // Bytes already in the partial file (and in m_hasher). A retry asks for the rest only.
+    qint64 m_downloadWritten = 0;
+    // What the partial file already held when this download started (not counted in the speed).
+    qint64 m_downloadResumedFrom = 0;
+    // The current reply's status was looked at (206 resumes, 200 starts the file over).
+    bool m_replyChecked = false;
+    int m_retryCount = 0;
+    QTimer *m_retryTimer = nullptr;
     // "failed" or "cancelled" after a download that did not finish; empty otherwise.
     QString m_downloadOutcome;
     qint64 m_bytesReceived = 0;

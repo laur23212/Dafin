@@ -7,6 +7,7 @@
 #include "app/online/updates/UpdateSafety.h"
 
 #include <QCryptographicHash>
+#include <QRegularExpression>
 #include <QTemporaryFile>
 
 class UpdateAssetTest : public QObject
@@ -27,6 +28,7 @@ private slots:
     void installScriptsKeepThePreviousVersion();
     void noInstallDuringExport();
     void installScriptsReportTheirResult();
+    void installWindowTextsAreQuoted();
     void installResultsReadAsMessages();
     void silentUpdateRelaunchIsNotElevated();
 };
@@ -234,11 +236,12 @@ void UpdateAssetTest::installScriptsKeepThePreviousVersion()
     QVERIFY(!quietLinux.contains(QStringLiteral("while [ \"$waited\"")));
     QVERIFY(quietLinux.contains(QStringLiteral("if [ -f '/c/relaunch' ]; then\n  rm -f '/c/relaunch'\n  nohup")));
     const QString quietWindows = drift::windowsInstallScript(args);
-    QVERIFY(quietWindows.contains(QStringLiteral("robocopy.exe $installDir $previous /MIR")));
+    QVERIFY(quietWindows.contains(QStringLiteral("$copyArgs = '\"' + $installDir + '\" \"' + $previous + '\" /MIR")));
+    // The installer never starts Dafin after an install on close; without the window, only a
+    // Dafin opened meanwhile is started again.
     QVERIFY(!quietWindows.contains(QStringLiteral("/DRIFTUPDATE=1")));
-    QVERIFY(!quietWindows.contains(QStringLiteral("Start-Process -FilePath $exe")));
-    QVERIFY(!quietWindows.contains(QStringLiteral("$i -lt 60")));
-    QVERIFY(quietWindows.contains(QStringLiteral("if (Test-Path -LiteralPath $relaunchRequest) {")));
+    QVERIFY(quietWindows.contains(QStringLiteral("    Start-Process $exe\r\n")));
+    QVERIFY(!quietWindows.contains(QStringLiteral("\r\nWatch-NewCopy\r\n")));
 
     // Restart and install: the new copy is watched and the old one restored if it dies.
     args.relaunch = true;
@@ -246,14 +249,25 @@ void UpdateAssetTest::installScriptsKeepThePreviousVersion()
     QVERIFY(linuxScript.contains(QStringLiteral("while [ \"$waited\" -lt 60 ]")));
     QVERIFY(linuxScript.contains(QStringLiteral("cp -f '/a/Dafin.AppImage.previous' '/a/Dafin.AppImage.drift-update'")));
     const QString windowsScript = drift::windowsInstallScript(args);
-    QVERIFY(windowsScript.contains(QStringLiteral("/DRIFTUPDATE=1")));
+    // Only without the progress window does the installer start Dafin itself.
+    QVERIFY(windowsScript.contains(QStringLiteral("if (-not $ui) { $setupArgs += '/DRIFTUPDATE=1' }")));
     QVERIFY(windowsScript.contains(QStringLiteral("$i -lt 60")));
-    QVERIFY(windowsScript.contains(QStringLiteral("Start-Process -FilePath $exe")));
-    for (const QString &text : {linuxScript, windowsScript})
+    QVERIFY(windowsScript.contains(QStringLiteral("\r\nWatch-NewCopy\r\n")));
+    for (const QString &text : {linuxScript, windowsScript, quietWindows})
         for (const char *placeholder : {"{PID}", "{STAGED}", "{TARGET}", "{TEMP}", "{PREVIOUS}",
                                         "{INSTALLDIR}", "{EXE}", "{MARKER}", "{TIMEOUT}", "{RESULT}",
-                                        "{RUNNING}", "{RELAUNCHREQ}"})
+                                        "{RUNNING}", "{RELAUNCHREQ}", "{TEXTS}", "{SILENTRELAUNCH}",
+                                        "{NOWINDOWEND}"})
             QVERIFY(!text.contains(QLatin1String(placeholder)));
+    // Dafin: with the progress window, Open Dafin starts the new copy (at the user's own level,
+    // not as administrator like the installer) and it is watched the same way.
+    for (const QString &text : {windowsScript, quietWindows}) {
+        QVERIFY(text.contains(QStringLiteral("if (Wait-Choice) { Watch-NewCopy }")));
+        QVERIFY(text.contains(QStringLiteral("Start-Process -FilePath $exe")));
+        QVERIFY(text.contains(QStringLiteral("/LOG=\"' + $setupLog + '\"")));
+        // Every line ends in CRLF: no bare LF left from the template.
+        QVERIFY(!QString(text).replace(QStringLiteral("\r\n"), QString()).contains(QLatin1Char('\n')));
+    }
 }
 
 void UpdateAssetTest::noInstallDuringExport()
@@ -297,8 +311,37 @@ void UpdateAssetTest::installScriptsReportTheirResult()
         QVERIFY(windows.contains(QStringLiteral("Set-Result ('failed:' + $code)")));
         QVERIFY(windows.contains(QStringLiteral("Set-Result 'ok'")));
         QVERIFY(windows.trimmed().endsWith(QStringLiteral(
-                "} finally {\r\n    Remove-Item -LiteralPath $running -Force -ErrorAction SilentlyContinue\r\n}")));
-        QCOMPARE(windows.contains(QStringLiteral("Set-Result 'rolledback'")), relaunch);
+                "} finally {\r\n    Remove-Item -LiteralPath $running -Force -ErrorAction SilentlyContinue\r\n"
+                "    Remove-Item -LiteralPath $windowMarker -Force -ErrorAction SilentlyContinue\r\n}")));
+        // Open Dafin in the window can start a copy that dies, so both kinds can roll back.
+        QVERIFY(windows.contains(QStringLiteral("Set-Result 'rolledback'")));
+    }
+}
+
+// Dafin: the Windows progress window's words go into the script as PowerShell strings. A
+// typographic apostrophe (didn’t) ends such a string just like ', so both are doubled.
+void UpdateAssetTest::installWindowTextsAreQuoted()
+{
+    const QString texts = drift::windowsInstallTexts(QStringLiteral("5.2.0"));
+    QVERIFY(texts.startsWith(QStringLiteral("@{\n")));
+    QVERIFY(texts.endsWith(QLatin1Char('}')));
+    QVERIFY(texts.contains(QStringLiteral("    DoneTitle = 'Dafin 5.2.0 is ready'\n")));
+    QVERIFY(texts.contains(QStringLiteral("    FailedTitle = 'The update didn\u2019\u2019t install'\n")));
+    QVERIFY(texts.contains(QStringLiteral("{code}")));
+    for (const char *key : {"Title", "Subtitle", "Closing", "Backup", "BackupDetail", "Permission",
+                            "PermissionDetail", "Installing", "InstallingDetail", "DoneTitle", "Done",
+                            "DoneDetail", "CancelledTitle", "Cancelled", "CancelledDetail", "FailedTitle",
+                            "Failed", "FailedDetail", "FailedStartDetail", "Open", "Close", "Minimize"})
+        QVERIFY2(texts.contains(QStringLiteral("    %1 = '").arg(QLatin1String(key))), key);
+
+    // Every text the script reads is defined.
+    drift::InstallScriptArgs args;
+    args.version = QStringLiteral("5.2.0");
+    const QString script = drift::windowsInstallScript(args);
+    const QRegularExpression used(QStringLiteral("\\$text\\.([A-Za-z]+)"));
+    for (auto it = used.globalMatch(script); it.hasNext();) {
+        const QString key = it.next().captured(1);
+        QVERIFY2(texts.contains(QStringLiteral("    %1 = '").arg(key)), qPrintable(key));
     }
 }
 

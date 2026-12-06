@@ -61,6 +61,11 @@ ThemedDialog {
                    : qsTr("Your new version is wrapped up and waiting. Save your work, then open it.")
         if (Updates.preparing)
             return qsTr("Getting the update ready…")
+        // The download never gives up on a slow or dropped connection: it waits, then carries
+        // on from the byte it stopped at.
+        if (Updates.reconnecting)
+            return qsTr("The connection dropped. Picking up where it stopped… %1%")
+                   .arg(Math.round(Updates.progress * 100))
         if (Updates.progress > 0)
             return qsTr("Downloading Dafin %1… %2%").arg(Updates.latestVersion)
                    .arg(Math.round(Updates.progress * 100))
