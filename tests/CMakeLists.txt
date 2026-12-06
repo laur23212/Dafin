@@ -755,8 +755,7 @@ set(DAFIN_ASSET_LIBRARY_SOURCES
     ../src/app/online/library/providers/CoverrProvider.cpp
     ../src/app/online/library/providers/ArchiveProviders.cpp
     ../src/app/online/library/providers/StickerProviders.cpp
-    ../src/app/online/library/providers/ModelProviders.cpp
-    ../src/app/online/library/providers/FreeMusicArchiveProvider.cpp)
+    ../src/app/online/library/providers/ModelProviders.cpp)
 qt_add_executable(tst_onlineassets tst_onlineassets.cpp ${DAFIN_ASSET_LIBRARY_SOURCES})
 target_include_directories(tst_onlineassets PRIVATE ../src)
 target_compile_definitions(tst_onlineassets PRIVATE DAFIN_SOURCE_DIR="${CMAKE_SOURCE_DIR}")

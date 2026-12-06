@@ -6,7 +6,6 @@
 #include "app/online/library/providers/ArchiveProviders.h"
 #include "app/online/library/providers/CatalogProvider.h"
 #include "app/online/library/providers/CoverrProvider.h"
-#include "app/online/library/providers/FreeMusicArchiveProvider.h"
 #include "app/online/library/providers/ModelProviders.h"
 #include "app/online/library/providers/StickerProviders.h"
 #include "app/online/library/providers/FreesoundProvider.h"
@@ -42,7 +41,6 @@ void ProviderRegistry::registerBuiltins()
     // Audio
     add(std::make_unique<OpenverseProvider>(this));
     add(std::make_unique<JamendoProvider>(this));
-    add(std::make_unique<FreeMusicArchiveProvider>(this));
     add(std::make_unique<FreesoundProvider>(this));
     // Dafin: sections of their own (Stock Media, then Stickers)
     add(std::make_unique<WikimediaCommonsProvider>(this));

@@ -24,7 +24,7 @@ SettingsPage {
                               ? qsTr("Sign-ins are stored in %1.").arg(OnlineAssets.credentialStorage)
                               : qsTr("Sign-ins are stored in %1 — not encrypted, but readable only by your user account.")
                                     .arg(OnlineAssets.credentialStorage))
-        keywords: "asset providers accounts login api key coverr pixabay freesound jamendo openverse wikimedia archive nasa iconify lottiefiles giphy dicebear sketchfab poly pizza fma stock music stickers 3d"
+        keywords: "asset providers accounts login api key coverr pixabay freesound jamendo openverse wikimedia archive nasa iconify lottiefiles giphy dicebear sketchfab poly pizza stock music stickers 3d"
         query: page.query
         stacked: true
 

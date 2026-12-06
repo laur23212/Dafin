@@ -34,7 +34,7 @@ Item {
         { id: "performance", title: qsTr("Performance"), keywords: "advanced tuning cache memory ram vram read-ahead buffer drop frames hardware encoder export pool" },
         { id: "audio", title: qsTr("Audio"), keywords: "sound speakers microphone output input" },
         { id: "ai", title: qsTr("AI & Cloud"), keywords: "agent mcp claude cursor api key elevenlabs voice scene detection" },
-        { id: "assetproviders", title: qsTr("Asset Providers"), keywords: "asset providers accounts login api key stock music stickers 3d coverr pixabay freesound jamendo openverse wikimedia archive nasa iconify lottiefiles giphy dicebear sketchfab poly pizza fma" },
+        { id: "assetproviders", title: qsTr("Asset Providers"), keywords: "asset providers accounts login api key stock music stickers 3d coverr pixabay freesound jamendo openverse wikimedia archive nasa iconify lottiefiles giphy dicebear sketchfab poly pizza" },
         // Dafin: learning mode, where the learned style is kept, and export / import.
         { id: "style", title: qsTr("Style"), keywords: "learn my style learning ai taste category tutorial wedding amv export import backup" },
         { id: "network", title: qsTr("Network"), keywords: "proxy http socks internet firewall" },

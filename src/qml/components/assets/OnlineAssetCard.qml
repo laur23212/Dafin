@@ -71,8 +71,8 @@ Item {
     property bool lottieFailed: false
     property bool playing: false
     property var peaks: (item.extra && item.extra.peaks) ? item.extra.peaks : []
-    // Dafin: a sound whose file is found only when asked for (Free Music Archive reads it from the
-    // track's page): ▶ asks the provider first and plays what it finds.
+    // Dafin: a sound whose file is found only when asked for (extra.resolvePreview): ▶ asks the
+    // provider first and plays what it finds.
     property string resolvedAudio: ""
     readonly property bool needsResolve: isAudio && !item.previewUrl && !item.downloadUrl
                                          && !!(item.extra && item.extra.resolvePreview)

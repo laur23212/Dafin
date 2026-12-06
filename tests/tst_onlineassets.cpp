@@ -18,7 +18,6 @@
 #include "app/online/library/providers/PixabayProvider.h"
 #include "app/online/library/providers/ArchiveProviders.h"
 #include "app/online/library/providers/CoverrProvider.h"
-#include "app/online/library/providers/FreeMusicArchiveProvider.h"
 #include "app/online/library/providers/ModelProviders.h"
 #include "app/online/library/providers/StickerProviders.h"
 
@@ -1040,41 +1039,6 @@ private slots:
         QCOMPARE(browseUrl.path(), QStringLiteral("/v1.1/search"));
         QCOMPARE(QUrlQuery(browseUrl).queryItemValue(QStringLiteral("License")), QStringLiteral("1"));
         QVERIFY(!browseUrl.path().contains(QStringLiteral("popular")));
-    }
-
-    void freeMusicArchiveIndexSearchAndPages()
-    {
-        const QByteArray tsv =
-            "#fma-index v1\tid\ttitle\tartist\talbum\tgenres\tseconds\tlicence\tcommercial\tmoods\tpath\tlistens\n"
-            "3\tMoonlight\tKai Engel\tSpace\tambient,electronic\t200\tCC BY 4.0\t1\tcalm,dreamy\tKai_Engel/Space/Moonlight/\t500\n"
-            "2\tFood\tAWOL\tA Way Of Life\thiphop\t168\tCC BY-NC-SA 3.0\t0\t\tAWOL/AWOL/Food/\t900\n"
-            "5\tRise of the Moon\tZ\tScore\tsoundtrack\t45\tCC0 1.0\t1\tepic\tZ/Score/Rise/\t7\n"
-            "broken line\n";
-        const QList<FreeMusicArchiveProvider::Track> tracks = FreeMusicArchiveProvider::parseIndex(tsv);
-        QCOMPARE(tracks.size(), 3);
-        using F = FreeMusicArchiveProvider;
-        QCOMPARE(F::match(tracks, {}, {}), (QList<int>{1, 0, 2}));                       // most listened first
-        QCOMPARE(F::match(tracks, QStringLiteral("moon"), {}), (QList<int>{0, 2}));       // title matches
-        QCOMPARE(F::match(tracks, QStringLiteral("awol"), {}), (QList<int>{1}));          // artist
-        QCOMPARE(F::match(tracks, {}, {{QStringLiteral("genre"), QStringLiteral("ambient")}}), (QList<int>{0}));
-        QCOMPARE(F::match(tracks, {}, {{QStringLiteral("mood"), QStringLiteral("epic")}}), (QList<int>{2}));
-        QCOMPARE(F::match(tracks, {}, {{QStringLiteral("commercial"), true}}), (QList<int>{0, 2}));
-        QCOMPARE(F::match(tracks, {}, {{QStringLiteral("length"), QStringLiteral("short")}}), (QList<int>{2}));
-        QCOMPARE(F::match(tracks, {}, {{QStringLiteral("length"), QStringLiteral("long")}}), (QList<int>{0})); // 3–6 min
-
-        const AssetItem a = F::toItem(tracks.at(1));
-        QCOMPARE(a.pageUrl.toString(), QStringLiteral("https://freemusicarchive.org/music/AWOL/AWOL/Food/"));
-        QCOMPARE(a.licenseUrl.toString(), QStringLiteral("https://creativecommons.org/licenses/by-nc-sa/3.0/"));
-        QVERIFY(a.attribution.contains(QStringLiteral("non-commercial")));
-        QVERIFY(a.extra.value(QStringLiteral("resolvePreview")).toBool());
-
-        QCOMPARE(F::audioFromPage(kFmaTrackPage, false).toString(),
-                 QStringLiteral("https://files.freemusicarchive.org/storage-freemusicarchive-org/tracks/abc.mp3"));
-        QCOMPARE(F::audioFromPage(kFmaTrackPage, true).toString(), QStringLiteral("https://freemusicarchive.org/track/moonlight/download/"));
-        QCOMPARE(F::audioFromPage(kFmaTrackPageLinkOnly, false).toString(),
-                 QStringLiteral("https://files.freemusicarchive.org/storage-freemusicarchive-org/music/x/food.mp3?download=1&name=Food"));
-        QCOMPARE(F::audioFromPage(kFmaTrackPageLinkOnly, true).toString(), QStringLiteral("https://freemusicarchive.org/track/food/download/"));
-        QVERIFY(F::audioFromPage("<html>nothing</html>", true).isEmpty());
     }
 
     void filtersAndOwnSections()

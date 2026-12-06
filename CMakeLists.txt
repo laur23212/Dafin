@@ -1623,8 +1623,6 @@ target_sources(driftapp PRIVATE
     src/app/online/library/providers/StickerProviders.cpp
     src/app/online/library/providers/ModelProviders.h
     src/app/online/library/providers/ModelProviders.cpp
-    src/app/online/library/providers/FreeMusicArchiveProvider.h
-    src/app/online/library/providers/FreeMusicArchiveProvider.cpp
     src/app/online/library/providers/PixabayProvider.h
     src/app/online/library/providers/PixabayProvider.cpp
     src/app/online/library/providers/FreesoundProvider.h

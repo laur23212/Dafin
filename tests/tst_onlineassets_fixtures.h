@@ -116,11 +116,4 @@ const char kPolyPizzaPage[] = R"({"total":2,"results":[
              "Thumbnail":"https://p/t.webp","Download":"https://p/m.glb","Licence":"CC0 1.0","Animated":false,"Tri Count":500},
             {"ID":"p2","Title":"No file"}]})";
 
-const char kFmaTrackPage[] = R"(<html><body><div class="play-item"
-            data-track-info="{&quot;id&quot;:3,&quot;title&quot;:&quot;Moonlight&quot;,&quot;fileUrl&quot;:&quot;https:\/\/files.freemusicarchive.org\/storage-freemusicarchive-org\/tracks\/abc.mp3&quot;,&quot;downloadUrl&quot;:&quot;https:\/\/freemusicarchive.org\/track\/moonlight\/download\/&quot;}"></div>
-            <a href="/track/moonlight/download/">Download</a></body></html>)";
-
-const char kFmaTrackPageLinkOnly[] = R"(<html><a class="dl" href="https://freemusicarchive.org/track/food/download/">Download</a>
-            <audio src="http://files.freemusicarchive.org/storage-freemusicarchive-org/music/x/food.mp3?download=1&amp;name=Food"></audio></html>)";
-
 } // namespace fixtures
