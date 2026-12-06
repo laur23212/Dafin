@@ -2,7 +2,7 @@
   "id": "face_mewing",
   "displayName": "Mewing",
   "category": "funny",
-  "description": "The mewing meme: a sharper V-shaped jaw, a stronger chin, defined cheekbones and a smoulder.",
+  "description": "The mewing meme: a narrow V-shaped jaw, a long pointed chin, hollow cheeks, heavy dark brows and hooded eyes.",
   "thumbnail": "thumbnail.webp",
   "order": 670,
   "requires": "face",
@@ -13,7 +13,7 @@
       "type": "float",
       "minValue": 0,
       "maxValue": 1.5,
-      "defaultValue": 0.8
+      "defaultValue": 1.0
     },
     {
       "identifier": "chin",
@@ -21,7 +21,7 @@
       "type": "float",
       "minValue": 0,
       "maxValue": 1,
-      "defaultValue": 0.5
+      "defaultValue": 0.7
     },
     {
       "identifier": "definition",
@@ -29,7 +29,7 @@
       "type": "float",
       "minValue": 0,
       "maxValue": 1,
-      "defaultValue": 0.45
+      "defaultValue": 0.6
     },
     {
       "identifier": "smolder",
@@ -37,7 +37,15 @@
       "type": "float",
       "minValue": 0,
       "maxValue": 1,
-      "defaultValue": 0.35
+      "defaultValue": 0.5
+    },
+    {
+      "identifier": "brows",
+      "displayName": "Heavy brows",
+      "type": "float",
+      "minValue": 0,
+      "maxValue": 1,
+      "defaultValue": 0.8
     },
     {
       "identifier": "faceIndex",

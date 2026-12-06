@@ -260,7 +260,7 @@ QMap<QString, QVariant> dramaticDefaults(const EffectPresetEntry &def)
         params.insert(QStringLiteral("size"), 1.0);
         params.insert(QStringLiteral("raise"), 0.0);
     } else if (def.meta.id == QLatin1String("face_mewing")) {
-        params.insert(QStringLiteral("jaw"), 1.2);
+        params.insert(QStringLiteral("jaw"), 1.0);
         params.insert(QStringLiteral("smolder"), 0.5);
     } else if (def.meta.id == QLatin1String("face_tiny_face")) {
         params.insert(QStringLiteral("shrink"), 0.5);
