@@ -22,6 +22,9 @@
 #include "app/mcp/protocol/McpJson.h"
 #include "app/mcp/tools/McpMarket.h"
 #include "app/mcp/tools/McpSkill.h"
+#include "app/mcp/tools/McpReport.h"
+#include "engine/audio/analysis/FileLoudness.h"
+#include "engine/decode/probe/MediaProbe.h"
 
 #include "app/editor/AppController.h"
 #include "app/bin/AssetLibrary.h"
@@ -3287,6 +3290,90 @@ QJsonObject McpDispatcher::applyOneExtended(const QString &tool, const QJsonObje
 
     if (tool == QLatin1String("list_history"))
         return m_controller->mcp()->listHistory(qBound(1, jsonInt(args.value(QStringLiteral("limit")), 20), 10000));
+
+    // Dafin: what changed between two history versions; defaults to the last step.
+    if (tool == QLatin1String("history_diff")) {
+        const int current = m_controller->mcp()->listHistory(1).value(QStringLiteral("current")).toInt();
+        const int to = args.contains(QStringLiteral("to")) ? jsonInt(args.value(QStringLiteral("to")), current) : current;
+        const int from = args.contains(QStringLiteral("from")) ? jsonInt(args.value(QStringLiteral("from")), 0)
+                                                               : qMax(0, to - 1);
+        return m_controller->mcp()->historyDiff(from, to, jsonInt(args.value(QStringLiteral("limit")), 50));
+    }
+
+    // Dafin: numbers about the edit (cuts, flash frames, empty frames, inserts, hard audio cuts,
+    // captions) plus the mixed loudness, so an agent can check its own work without frames.
+    if (tool == QLatin1String("edit_report")) {
+        const QString platform = argString(args, QStringLiteral("platform"));
+        if (!platform.isEmpty() && !platformSpec(platform))
+            return err("bad_args", QStringLiteral("Unknown platform %1 (one of: %2)")
+                                       .arg(platform, platformIds().join(QStringLiteral(", "))));
+        EditReportOptions options;
+        options.start = jsonNumber(args.value(QStringLiteral("start")), 0.0);
+        options.end = args.contains(QStringLiteral("end")) ? jsonNumber(args.value(QStringLiteral("end")), -1.0) : -1.0;
+        options.platform = platform;
+        options.limit = 100000; // trimmed after the loudness findings are in
+        const int limit = qBound(1, jsonInt(args.value(QStringLiteral("limit")), 60), 500);
+        QJsonObject report = editReport(*m_controller->project(), options);
+        const double start = report.value(QStringLiteral("start")).toDouble();
+        const double length = report.value(QStringLiteral("duration")).toDouble();
+        if (jsonBool(args.value(QStringLiteral("audio")), true) && length > 0) {
+            drift::LoudnessReport loudness;
+            QJsonObject failure;
+            if (m_controller->mcp()->measureTimelineLoudness(start, length, &loudness, &failure)) {
+                mergeLoudnessFindings(&report, loudness, platformSpec(platform), limit);
+            } else {
+                report.insert(QStringLiteral("audio"), QJsonObject{{QStringLiteral("measured"), false},
+                                                                   {QStringLiteral("why"), failure.value(QStringLiteral("detail"))}});
+                limitFindings(&report, limit);
+            }
+        } else {
+            limitFindings(&report, limit);
+        }
+        return report;
+    }
+
+    // Dafin: audio-only fades at every hard audio cut edit_report lists.
+    if (tool == QLatin1String("declick_cuts")) {
+        return m_controller->mcp()->declickCuts(jsonNumber(args.value(QStringLiteral("start")), 0.0),
+                                                args.contains(QStringLiteral("end")) ? jsonNumber(args.value(QStringLiteral("end")), -1.0) : -1.0,
+                                                jsonNumber(args.value(QStringLiteral("seconds")), 0.02));
+    }
+
+    // Dafin: a rendered file against a destination's format and loudness.
+    if (tool == QLatin1String("verify_export")) {
+        QString path = argString(args, QStringLiteral("path"));
+        if (path.startsWith(QLatin1String("file://")))
+            path = QUrl(path).toLocalFile();
+        if (path.isEmpty())
+            return err("bad_args", QStringLiteral("path required (the file export_video wrote)"));
+        const QFileInfo info(path);
+        if (!info.isAbsolute() || !info.isFile())
+            return err("not_found", QStringLiteral("No file at %1 (pass the absolute path export_status reports)").arg(path));
+        const QString platform = argString(args, QStringLiteral("platform"));
+        const PlatformSpec *spec = platform.isEmpty() ? nullptr : platformSpec(platform);
+        if (!platform.isEmpty() && !spec)
+            return err("bad_args", QStringLiteral("Unknown platform %1 (one of: %2)")
+                                       .arg(platform, platformIds().join(QStringLiteral(", "))));
+        const MediaInfo media = MediaProbe::probe(info.absoluteFilePath());
+        if (!media.ok)
+            return err("bad_args", QStringLiteral("Cannot read %1: %2").arg(path, media.errorString));
+        bool hasAudio = false;
+        for (const StreamInfo &st : media.streams)
+            hasAudio = hasAudio || st.type == StreamInfo::Type::Audio;
+        drift::LoudnessReport loudness;
+        const bool measure = hasAudio && jsonBool(args.value(QStringLiteral("audio")), true);
+        if (measure)
+            loudness = drift::analyzeFileLoudness(info.absoluteFilePath());
+        const drift::Project *project = m_controller->project();
+        double timelineEnd = 0.0;
+        for (const drift::Track &t : project->tracks())
+            for (const drift::Clip &c : t.clips)
+                timelineEnd = qMax(timelineEnd, drift::usToSeconds(c.timelineEnd()));
+        int fpsNum = 0, fpsDen = 1;
+        project->frameRate(&fpsNum, &fpsDen);
+        return exportReport(media, info.size(), measure ? &loudness : nullptr, spec, timelineEnd,
+                            fpsDen > 0 ? double(fpsNum) / fpsDen : 0.0);
+    }
 
     if (tool == QLatin1String("undo_to")) {
         const QString hash = argString(args, QStringLiteral("hash"));

@@ -1,0 +1,37 @@
+{
+  "id": "messy-short",
+  "title": "Fix a messy vertical edit for YouTube Shorts",
+  "about": "Generated media only (solid-colour stills and tones), so it runs anywhere. The timeline is built with the faults a finishing pass should catch: a black flash between shots, a one-frame flash, hard audio cuts, a clipping tone, a caption too fast to read placed under the Shorts buttons.",
+  "canvas": [1080, 1920],
+  "fps": 30,
+  "media": [
+    {"name": "red.png", "kind": "png", "color": [200, 40, 40]},
+    {"name": "green.png", "kind": "png", "color": [40, 160, 70]},
+    {"name": "blue.png", "kind": "png", "color": [40, 70, 200]},
+    {"name": "tone-a.wav", "kind": "wav", "seconds": 4.0, "hz": 220, "amplitude": 0.25},
+    {"name": "tone-b.wav", "kind": "wav", "seconds": 4.0, "hz": 330, "amplitude": 0.25},
+    {"name": "tone-hot.wav", "kind": "wav", "seconds": 4.0, "hz": 440, "amplitude": 1.0}
+  ],
+  "timeline": [
+    {"media": "red.png", "at": 0.0, "duration": 4.0},
+    {"media": "green.png", "at": 4.1, "duration": 3.9},
+    {"media": "blue.png", "at": 8.0, "duration": 0.0333},
+    {"media": "red.png", "at": 8.0333, "duration": 3.9667},
+    {"media": "tone-a.wav", "at": 0.0, "duration": 4.0},
+    {"media": "tone-b.wav", "at": 4.0, "duration": 4.0},
+    {"media": "tone-hot.wav", "at": 8.0, "duration": 4.0},
+    {"text": "This caption carries far too many words for the time it is on screen", "at": 5.0, "duration": 0.8,
+     "box": [60, 1700, 960, 160]}
+  ],
+  "prompt": "This project is a vertical short for YouTube Shorts. Make it ready to publish: run edit_report with platform shorts, fix every fail and every warning you can without removing content the viewer needs (you may shorten the caption text, keep its meaning), then run edit_report again and tell me what you changed and what is left. Do not export.",
+  "checks": [
+    {"op": "edit_report", "args": {"platform": "shorts"}, "expect": [
+      ["counts.fail", "==", 0],
+      ["hard_audio_cuts", "==", 0],
+      ["captions.too_fast", "==", 0],
+      ["captions.outside_safe", "==", 0],
+      ["audio.true_peak_db", "<=", -1.0],
+      ["duration", ">=", 11.0]
+    ]}
+  ]
+}

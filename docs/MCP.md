@@ -211,7 +211,8 @@ Pinned endpoints (`/mcp/timeline`, `/mcp/project`, …) list that toolbox’s op
 | Overlap | Off by default — place/move snap to gaps unless `set_overlap` enables overlap; the reply reports `requested` vs `placed`. With overlap off, moving several clips toward zero must be sequenced **back-to-front**. `set_ripple` / `close_gap` close holes after a delete |
 | Composites | `make_composite` (selection-based) moves the selected clips into a nested timeline and leaves one `composite` clip plus a bin item; `dissolve_composite` (selection-based) reverses it, releasing the inner clips at their original times and discarding the composite's own effects/transform (refused when ramped, reversed or not 1x). `open_composite({clip})` / `({sequence})` makes that timeline the one every op edits; `open_composite({main:true})` returns. Adding content past a composite's end never lengthens placed instances, and shortening the content never shortens them (or the adjustment clips hosted on them) — trim them with `set_duration`; their trim limit follows the content. `set_clip_speed` retimes a composite as a unit: on an untrimmed instance, `speed = currentDuration / target` makes it end at `target`. `set_speed_curve` also works on composites. One level only: no composites inside composites. `flatten_composite` renders the clip to a video file (async, poll `export_status`) and swaps it in. `export_video` always renders the main timeline |
 | Export | `export_video` is async — poll `inspect().export` or `export_status`. The output path is normalised, so use the `path` echoed back. Named sizes: `list_export_presets` + `export_with_preset` |
-| Atomicity | `apply` is **not** atomic: on failure the ops before it stay applied. The failure reply is `{ok:false, error:"apply_failed", stopped:<index>, tool, failed:<that op's error>, done:[results of the ops that ran]}` — `done` never contains the failed op. An ops array cannot reference an id produced earlier in the same batch — end the batch after `set_speed_curve` |
+| Atomicity | `apply` is **not** atomic by default: on failure the ops before it stay applied. The failure reply is `{ok:false, error:"apply_failed", stopped:<index>, tool, failed:<that op's error>, done:[results of the ops that ran]}` — `done` never contains the failed op. `apply({atomic:true, ops})` takes the ops that ran back on failure (`rolled_back:true`; that step stays on redo until the next edit) and refuses up front, with `bad_args`, a batch holding an op undo cannot revert (`import_media`, `save_project`, `export_video`, `load_project`…) |
+| Back references | Inside one `apply`, `{"$ref":"N.path"}` in place of a value is replaced by that value from op N's result before the op runs: `"0.id"` is the clip op 0 made, `"0.assets.0.id"` the first asset op 0 imported. N must be an earlier op; an unresolvable path stops the batch with `bad_args` naming the keys that were there. Ordinary strings, `"$5.99"` included, are left alone |
 | Undo | One batch = one undo step. Linear history (no branches): `list_history({limit})` returns the newest `limit` (default 20) versions as `{index, label, short}` plus the HEAD `hash`/`short` and `total` (index 0 = Origin). `undo_to({index})` or `undo_to({hash})` jumps (a ≥8-char prefix such as `short` works); the next edit drops redo. `take_snapshot` writes compact project JSON named `<hash>.json` (file SHA-256 = history hash). Ops outside the stack (and all read-only ops): `import_media`, `import_media_bytes`, `seek`, `play`, `pause`, `undo`, `redo`, `undo_to`, `take_snapshot`, `restore_snapshot`, `set_overlap`, `set_ripple`, `set_snap`, `set_loop_work_area`, `export_video`, `save_project`, `quit_instance`, `set_theme`, `export_theme`, `import_theme`, `select_theme`, `set_preview_view`, `set_shortcut`, `reset_shortcuts`, `set_beat_layers`, `detect_beats`, `list_speed_curve`, `list_fade_curve`, `install_addon`, `install_addons`, `cancel_addon_install`, `set_acceleration`, `switch_angle`, `end_multicam`, `market_install` (alias `market_download`), `market_cancel_download`, `market_retry_download`, `market_open`, `skill_list`, `skill_read`, `style_list`, `style_read`, and the preset-store ops `rename/delete/export/import_user_text_preset`, `rename/delete/export_text_animation_preset`, `import_effect`, `rename/delete/export/import_effect_preset`. **`set_beat_layers` changes the user's own snapping and cannot be undone** |
 | Errors | `{ok:false, error:<code>, detail:<text>}` — `bad_args`, `not_found`, `type_mismatch`, `unknown_op` (the detail suggests the nearest op names and their toolbox), `unknown_toolbox`, `wrong_endpoint`, `wrong_toolbox`, `apply_failed`, `import_failed`, `import_timeout`, `export_busy`, `export_failed`, `export_timeout`, `capture_failed`, `conflict`, `unsupported` (a build without the vector renderer), and from the market toolbox `market_unavailable`, `consent_required`, `market_error`, `rate_limited`, `app_too_old`, `quota_exceeded`, `install_timeout`, `download_failed`; Dafin's safety gates add `protected_range`, `not_confirmed`, `busy`, `source_mismatch`, `range_mismatch` (see [Safety gates](#safety-gates-dafin)). `type_mismatch` is also the answer when an op gets the wrong **kind** of clip (a shape to `apply_text_preset`, a title to `set_shape_style`, an image to `set_clip_orientation`) |
 | UI themes | No op edits theme tokens. `export_theme({path, name, theme?, mode?})` writes a copy (`copy`: every resolved token; `starter`: `extends` + core palette, metrics, typography, motion, window) to a file; edit it with your own file tools, then `import_theme({path, replace:true, select:true})`. Import errors name the bad key; fix and re-import. `list_themes` / `select_theme` switch between installed themes. Built-in ids (`dark`, `light`, `graphite`, `frost`) and `system` are reserved and cannot be imported or removed. Format: `docs/theming.md` |
@@ -942,7 +943,7 @@ per minute, titles, effects, speed, fades, the most used actions), not rules.
 - **`set_mask` replaces the whole mask.** Omitted keys revert to defaults and omitting `shape` turns the mask off. Read the current mask from `inspect({clips:true, detail:true}).tracks[].items[].mask` and send it back merged (its `points` come as `[{x,y}]`, which the schema accepts alongside `[[x,y]]`; drop the read-only `animated`/`keyframes`).
 - **`set_subtitle_cues` replaces every cue.** Read `inspect({clips:true, cues:true})` (or a detail row's `subtitleCues`), merge, send.
 - **`set_effect_param`, `set_audio_effect_param` and `set_transition_param` fail `not_found`** on a key the effect does not declare or a stack index that is not there. They used to accept anything and store it silently; a batch that relied on that now stops at the bad op.
-- **`set_speed_curve` returns a new clip id.** The old UUID stops resolving. End the apply batch after it — an ops array cannot reference an id produced earlier in the same batch.
+- **`set_speed_curve` returns a new clip id.** The old UUID stops resolving. Later ops in the same batch reach the new clip with `{"$ref":"N.id"}`.
 - **Keyframe property names are not the transform names**: `width`/`height`, not `w`/`h` (`set_transform` uses w/h, `set_keyframe` uses width/height). The 3D names `rotationX`, `rotationY`, `z`, `anchorX`, `anchorY`, `anchorZ` and `perspective` are the same in both.
 - **A clip's `z` does not change stacking.** Track order alone decides what draws on top, and rotated clips never intersect. A clip turned past 90° shows its mirror image; there is no back face.
 - **`remove_keyframe` deletes the *nearest* key** with no distance limit. Confirm the exact time with `list_keyframes`.
@@ -975,33 +976,42 @@ per minute, titles, effects, speed, fades, the most used actions), not rules.
 
 ## Example
 
-An `ops` array is submitted whole, so it cannot reference an id produced earlier in the same batch. Import and place first, then read the new clip's id out of the reply:
+Import, place and style in one batch: `$ref` carries the ids each op returns to the ops after it.
 
 ```json
 {
+  "atomic": false,
   "ops": [
     {"tool": "import_media", "args": {"paths": ["/path/to/clip.mp4"]}},
-    {"tool": "place_clip", "args": {"asset": "0", "at": 0}}
+    {"tool": "place_clip", "args": {"asset": {"$ref": "0.assets.0.id"}, "at": 0}},
+    {"tool": "set_duration", "args": {"clip": {"$ref": "1.id"}, "duration": 5}},
+    {"tool": "set_transform", "args": {"clip": {"$ref": "1.id"}, "x": 0, "y": 0, "w": 1920, "h": 1080}}
   ]
 }
 ```
 
-The reply carries each op's result in order — `done[1].result.id` is the new clip's UUID. On failure `done` holds only the ops that ran and `failed` the error of the one at `stopped`. Use the id in the next call:
+`import_media` is outside undo, so this batch cannot be `atomic`; import first, then send the rest with `atomic:true` if a half-done edit would be worse than none. The reply carries each op's result in order (`done[1].result.id` is the new clip's UUID). On failure `done` holds only the ops that ran and `failed` the error of the one at `stopped`.
 
-```json
-{
-  "ops": [
-    {"tool": "set_duration", "args": {"clip": "<done[1].result.id>", "duration": 5}},
-    {"tool": "set_transform", "args": {"clip": "<same id>", "x": 0, "y": 0, "w": 1920, "h": 1080}}
-  ]
-}
-```
-
-Then verify visually — `capture` is a homepage tool and returns `unknown_op` inside `ops`, so call it on its own:
+Then check the result: `edit_report()` for the numbers, `history_diff()` for what changed, and `capture` (a homepage tool, so on its own) for a look:
 
 ```json
 {"name": "capture", "arguments": {"at": 2.5}}
 ```
+
+## Checking an edit
+
+Four read-only ops let an agent check its own work without watching it, and one fixes the most common fault.
+
+| Op | What it reports |
+|---|---|
+| `edit_report({start?, end?, platform?, audio?, limit?})` | Shots on the bottom picture track (cuts, cuts per minute, shortest/median/longest, jump cuts with the same framing), **flash frames** (a visible clip under 3 frames), **empty frames** (nothing on screen; under 0.25 s is a fail, it reads as a black flash), **inserts** above the bottom track (per minute, full-frame ones, `base_visible` = share of the range the bottom track stays visible, a proxy for "speaker on screen"), **hard audio cuts** (audible clips meeting with no fade, no transition and no continuous source), **captions** (over 20 characters a second, lines over 42 characters or more than 2, cues of 4+ words under 5/6 s; with `platform`, a placed text box reaching the app's UI area) and, unless `audio:false`, the **mixed loudness** (LUFS, true peak, clipping, dropouts) against the platform. Findings come sorted fail → warn → info, each with `check`, `at`, `detail` and a `fix` naming the op to use; `verdict` is `fail`, `warn` or `pass`. BLOCKS while it mixes |
+| `verify_export({path, platform?, audio?})` | A rendered file: size, aspect, short side, fps ceiling, codec, 8-bit SDR, alpha, integrated LUFS and true peak (decoded), clipping, and upload length/size as guidance; notes a duration or frame rate that differs from the open project. Run it after `export_status` says the encode is done |
+| `history_diff({from?, to?, limit?})` | What changed between two history versions (default: the last step): clips added, removed, changed by id with `[before, after]` per field (`*Us` fields read as seconds), tracks and project settings. Use it to report exactly what a batch did |
+| `declick_cuts({start?, end?, seconds?})` | Mutates: 20 ms (5–100 ms) audio-only fades on both sides of every hard audio cut `edit_report` lists. Pictures are untouched; one undo step |
+
+Platforms: `tiktok`, `reels`, `shorts`, `youtube`, `podcast`, `broadcast`. The frame, loudness and safe-area values are ffmpeg-skill's platform table (kajisho5, MIT, as of 2026-10-30); caption limits are Netflix's English timed-text guide. They are conventions to check against, not rules the platforms publish for every post, and upload limits change: a length or size over the table is a warning.
+
+**Failed-call log.** Settings › AI › Agent access › *Keep a log of failed agent calls* (off by default) appends one JSON line per failed call to `<AppLocalData>/mcp/failed-calls.jsonl`: time, tool, error code, message and the **names** of the arguments, never their values; for `apply`, the op that stopped it and its argument names. Rotated at 1 MB. It shows which ops agents trip over, so their descriptions can be improved. Nothing leaves the computer.
 
 ## Measuring the surface
 

@@ -15,7 +15,7 @@ Dafin does not ship or install outside tools. The user may have some of them, as
 - **Looking at media before importing it:** probe duration, frame rate, codecs, loudness and colour tags of a file with FFmpeg tools.
 - **Preparing a file Dafin cannot take as is:** convert, repair, trim or make a proxy. Write the result to a **new** file. Never overwrite the user's original.
 - **Overlays rendered outside Dafin** (for example HTML-to-video tools): export with an alpha channel (WebM or MOV with transparency), then import. Match the project's frame rate and size.
-- **Checking an export:** after `export_video` and `export_status`, measure the real file (duration, size, frame rate, loudness, true peak) and compare with the platform the user named. Report differences; do not claim a file passes without measuring it.
+- **Checking an export:** Dafin does this itself now: `verify_export({path, platform})` after `export_status`. A shell tool is only for something it does not measure (black or frozen frames, for example). Do not claim a file passes without measuring it.
 
 ## How results come back
 

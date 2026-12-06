@@ -293,6 +293,12 @@ Column {
             tooltip: qsTr("Turning access off resets this.")
             onToggled: EditorState.mcp.startOnLaunch = checked
         }
+        ThemedSwitch {
+            checked: EditorState.mcp.logFailures
+            text: qsTr("Keep a log of failed agent calls")
+            tooltip: qsTr("Writes the name of each call that failed, its error and the names of its settings (never their values) to %1 on this computer. Shows which steps assistants trip over.").arg(EditorState.mcp.failureLogPath)
+            onToggled: EditorState.mcp.logFailures = checked
+        }
         ThemedButton {
             variant: "ghost"
             glyph: Theme.icons.refresh

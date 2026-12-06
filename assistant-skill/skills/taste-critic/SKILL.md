@@ -23,3 +23,6 @@ description: Review the actual video/audio outcome independently, distinguish hy
 
 ## 0.9.3 release gate
 Separate archive/structural checks, independent render, native open/reopen/export, visual motion review, perceptual listening, and creator approval. No one score compensates for broken media, lost edits, rights failures or native playback gaps. BENCH_A R1/R2 and REF003 R1–R3 are candidate experiments, not validated professional examples.
+
+## Finishing craft (measured and by eye)
+For a finished edit, load `finishing-craft.md`: the tells `edit_report` measures (flash frames, black flashes, hard audio cuts, caption speed, safe area, true peak) and the ones only frames and listening catch (split edits, shot-to-shot colour, room tone, endings).

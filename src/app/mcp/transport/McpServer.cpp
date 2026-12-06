@@ -1,4 +1,5 @@
 #include "app/mcp/transport/McpServer.h"
+#include "app/mcp/McpFailureLog.h"
 #include "app/editor/AppController.h"
 #include "app/editor/ProjectFileController.h"
 #include "app/mcp/tools/McpCatalog.h"
@@ -352,8 +353,9 @@ QJsonObject McpServer::dispatchTool(const QString &name, const QJsonObject &args
     return runTool(*m_dispatcher, name, args);
 }
 
-// Dafin: shared with the in-app AI Assist panel, which calls tools in-process.
-QJsonObject runTool(McpDispatcher &dispatcher, const QString &name, const QJsonObject &args)
+namespace {
+
+QJsonObject runToolUnlogged(McpDispatcher &dispatcher, const QString &name, const QJsonObject &args)
 {
     McpDispatcher *m_dispatcher = &dispatcher;
     if (name == QLatin1String("catalog"))
@@ -381,6 +383,17 @@ QJsonObject runTool(McpDispatcher &dispatcher, const QString &name, const QJsonO
         return textResult(m_dispatcher->activity(args));
     const QJsonObject result = m_dispatcher->applyOne(name, args);
     return isRawResult(result) ? result : textResult(result);
+}
+
+} // namespace
+
+// Dafin: shared with the in-app AI Assist panel, which calls tools in-process. Every call, from
+// either transport or the panel, passes the opt-in failure log on its way out.
+QJsonObject runTool(McpDispatcher &dispatcher, const QString &name, const QJsonObject &args)
+{
+    const QJsonObject result = runToolUnlogged(dispatcher, name, args);
+    McpFailureLog::noteResult(name, args, result);
+    return result;
 }
 
 } // namespace drift::mcp

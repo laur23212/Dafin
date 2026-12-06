@@ -26,7 +26,8 @@ Built into Dafin. Dafin's tools are the authority for what can be done; this tex
 | Captions, titles, text motion | typography-director | motion-director |
 | Hum, silence, music, sound design | sound-director | its references/sound-accents.md for pops, whooshes and impacts |
 | Look, thumbnails, optional AI assets | art-director | |
-| Review a finished edit | taste-critic | its references/evidence-protocol.md |
+| Review a finished edit | taste-critic | its references/evidence-protocol.md; recipes/finish-and-check.md for the measured pass (edit_report, declick_cuts, verify_export) |
+| Finish, check and export | recipes/finish-and-check.md | recipes/README.md lists the other recipes (talking head, vertical short) |
 | Reference lookup | reference-director | |
 | Full editable project, reel, original motion sequence | production-director | motion-director or sound-director as required |
 | Find specific footage, music or SFX | acquisition-director | art-director for visual intent |
@@ -47,15 +48,16 @@ The Skill files use abstract names. Verify real ops with `search` before calling
 | cuts | cut_words, keep_ranges, remove_silence (use dry_run first) |
 | captions.* | generate_subtitles, set_subtitle_cues |
 | text.* | set_text, apply_text_preset, apply_text_look, set_text_animation, list_text_presets, list_text_animations, list_fonts |
-| timeline.inspect | inspect, list_history, list_protected_ranges |
+| timeline.inspect | inspect, list_history, list_protected_ranges, history_diff, edit_report |
 | preview.frames | frames, capture, activity (only if frames are allowed) |
 | audio.* | get_waveform, detect_silence, analyze_loudness, set_volume, add_audio_effect, duck_under |
-| export.* | list_export_presets, export_with_preset, export_status |
+| export.* | list_export_presets, export_with_preset, export_status, verify_export |
 | analytics.read | not available in Dafin; say so and ask the user for the numbers |
 
 ## Always
 
 - Read before editing. Prefer `dry_run`. Use `apply` for several edits as one undo step. End by saying what changed and how to undo it.
+- After an edit, run `edit_report` and fix its fails before calling the work done; after an export, `verify_export`. Report with `history_diff`, not from memory.
 - Cuts and narration trims need real transcript timestamps from Dafin; if words are estimated or not aligned, do not claim frame-accurate cuts.
 - Never remove a correct step, a warning, a backup reminder or a data-loss notice from a tutorial.
 - Do not publish, upload or share footage or frames; frames go only to the AI service the user agreed to.

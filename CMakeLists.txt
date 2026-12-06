@@ -1047,6 +1047,8 @@ add_library(driftengine STATIC
     src/engine/media/waveforms/MediaWaveform.cpp
     src/engine/audio/analysis/LoudnessMeter.h
     src/engine/audio/analysis/LoudnessMeter.cpp
+    src/engine/audio/analysis/FileLoudness.h
+    src/engine/audio/analysis/FileLoudness.cpp
     src/engine/audio/dsp/FfmpegAudioFilter.h
     src/engine/audio/dsp/FfmpegAudioFilter.cpp
     src/engine/media/waveforms/WaveformBlockCache.h
@@ -1831,6 +1833,10 @@ target_sources(driftapp PRIVATE
     src/app/mcp/protocol/McpValidate.cpp
     src/app/mcp/tools/McpMarket.cpp
     src/app/mcp/tools/McpSkill.cpp
+    src/app/mcp/tools/McpReport.h
+    src/app/mcp/tools/McpReport.cpp
+    src/app/mcp/McpFailureLog.h
+    src/app/mcp/McpFailureLog.cpp
     src/app/style/StyleProfile.cpp
     src/app/style/StyleStore.cpp
     src/app/style/StyleLearner.cpp

@@ -1,4 +1,5 @@
 #include "app/mcp/tools/McpDispatcher.h"
+#include "app/mcp/tools/McpReport.h"
 #include "app/editor/PreferencesController.h"
 #include "app/editor/sessions/SpeedCurveController.h"
 #include "app/mcp/McpController.h"
@@ -714,6 +715,7 @@ QJsonObject McpDispatcher::apply(const QJsonObject &args)
     const QJsonArray ops = args.value(QStringLiteral("ops")).toArray();
     if (ops.isEmpty())
         return err("bad_args", QStringLiteral("ops must be a non-empty array"));
+    const bool atomic = jsonBool(args.value(QStringLiteral("atomic")));
 
     auto batchLabel = [&](int count) {
         QStringList names;
@@ -725,6 +727,24 @@ QJsonObject McpDispatcher::apply(const QJsonObject &args)
         return label;
     };
 
+    // Dafin: atomic batches roll back through the undo stack, so every op in one has to be
+    // undoable (or read-only) and none may replace the document. Refused before anything runs.
+    if (atomic) {
+        QStringList outside;
+        for (const QJsonValue &v : ops) {
+            const QString tool = v.toObject().value(QStringLiteral("tool")).toString();
+            const bool replaces = tool == QLatin1String("load_project") || tool == QLatin1String("new_project");
+            if (replaces || (!isReadOnlyOp(tool) && undoExemptOps().contains(tool)))
+                outside.append(tool);
+        }
+        if (!outside.isEmpty()) {
+            outside.removeDuplicates();
+            return err("bad_args", QStringLiteral("atomic:true needs ops undo can take back; these cannot be: %1. "
+                                                  "Run them in a batch of their own first.")
+                                       .arg(outside.join(QStringLiteral(", "))));
+        }
+    }
+
     // load_project and new_project are ordinary batchable ops, so a batch can have the document
     // replaced underneath it. The remaining ops were written against the project that is gone.
     const int generation = m_controller->documentGeneration();
@@ -735,23 +755,45 @@ QJsonObject McpDispatcher::apply(const QJsonObject &args)
     for (; i < ops.size(); ++i) {
         const QJsonObject op = ops.at(i).toObject();
         const QString tool = op.value(QStringLiteral("tool")).toString();
-        const QJsonObject opArgs = op.value(QStringLiteral("args")).toObject();
+        QJsonObject opArgs = op.value(QStringLiteral("args")).toObject();
+        // Dafin: {"$ref":"N.path"} reads a value out of an earlier op's result in this batch
+        // (a new clip id, an imported asset), so import → place → style is one batch.
+        QJsonObject one;
+        if (containsBatchRef(opArgs)) {
+            QString refError;
+            const QJsonValue resolved = resolveBatchRefs(opArgs, results, i, &refError);
+            if (!refError.isEmpty())
+                one = err("bad_args", refError);
+            else
+                opArgs = resolved.toObject();
+        }
         const bool rawImage = kRawResultOps.contains(tool)
                               && (tool == QLatin1String("audio_sheet")
                                       ? opArgs.value(QStringLiteral("return")).toString() != QLatin1String("path")
                                       : jsonBool(opArgs.value(QStringLiteral("image")), tool == QLatin1String("market_preview")));
-        const QJsonObject one =
-            rawImage ? err("bad_args", QStringLiteral("%1 returns an image and cannot be batched — call it directly").arg(tool))
-                     : applyOne(tool, opArgs);
+        if (one.isEmpty())
+            one = rawImage ? err("bad_args", QStringLiteral("%1 returns an image and cannot be batched — call it directly").arg(tool))
+                           : applyOne(tool, opArgs);
         if (!one.value(QStringLiteral("ok")).toBool()) {
-            m_controller->mcp()->endBatch(batchLabel(i),
-                                      hadUndoable && i > 0);
-            return {{QStringLiteral("ok"), false},
-                    {QStringLiteral("error"), QStringLiteral("apply_failed")},
-                    {QStringLiteral("stopped"), i},
-                    {QStringLiteral("tool"), tool},
-                    {QStringLiteral("failed"), one},
-                    {QStringLiteral("done"), results}};
+            const bool pushed = hadUndoable && i > 0;
+            m_controller->mcp()->endBatch(batchLabel(i), pushed);
+            QJsonObject reply{{QStringLiteral("ok"), false},
+                              {QStringLiteral("error"), QStringLiteral("apply_failed")},
+                              {QStringLiteral("stopped"), i},
+                              {QStringLiteral("tool"), tool},
+                              {QStringLiteral("failed"), one},
+                              {QStringLiteral("done"), results}};
+            if (atomic) {
+                // The ops that ran were collected into one undo step; taking it back leaves the
+                // project as it was before the batch. Redo holds that step until the next edit.
+                bool rolledBack = !pushed;
+                if (pushed && m_controller->undoAvailable()) {
+                    m_controller->undo();
+                    rolledBack = true;
+                }
+                reply.insert(QStringLiteral("rolled_back"), rolledBack);
+            }
+            return reply;
         }
         results.append(QJsonObject{{QStringLiteral("tool"), tool}, {QStringLiteral("result"), one}});
         // A re-read lands its "Media refreshed" edit inside this batch, where undo is suspended.

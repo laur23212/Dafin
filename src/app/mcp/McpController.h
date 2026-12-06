@@ -56,6 +56,9 @@ class McpController : public QObject
     Q_PROPERTY(bool audioSearchBusy READ audioSearchBusy NOTIFY audioSearchChanged)
     Q_PROPERTY(QVariantMap audioSearchResult READ audioSearchResult NOTIFY audioSearchChanged)
     Q_PROPERTY(bool startOnLaunch READ startOnLaunch WRITE setStartOnLaunch NOTIFY startOnLaunchChanged)
+    // Dafin: opt-in local log of failed agent calls (McpFailureLog), and where it is written.
+    Q_PROPERTY(bool logFailures READ logFailures WRITE setLogFailures NOTIFY logFailuresChanged)
+    Q_PROPERTY(QString failureLogPath READ failureLogPath CONSTANT)
     // What Dafin itself measures about the connected assistant's calls (see McpUsage.h).
     Q_PROPERTY(QVariantList usageRows READ usageRows NOTIFY usageChanged)
     Q_PROPERTY(QVariantMap usageTotals READ usageTotals NOTIFY usageChanged)
@@ -134,6 +137,9 @@ public:
     Q_INVOKABLE void rotateToken();
     bool startOnLaunch() const { return m_mcpStartOnLaunch; }
     Q_INVOKABLE void setStartOnLaunch(bool enabled);
+    bool logFailures() const;
+    Q_INVOKABLE void setLogFailures(bool enabled);
+    QString failureLogPath() const;
     // Starts the server if startOnLaunch is set. GUI-only — called once from
     // Main.qml's startup sequence; headless mode never calls this, since it configures
     // and starts the server itself from --mcp-port/--mcp-token/--mcp-stdio.
@@ -217,6 +223,11 @@ public:
     void noteBatchEdit() { m_batchTouched = true; }
     bool batchTouched() const { return m_batchTouched; }
     QJsonObject listHistory(int limit = 20) const;
+    // Dafin: what changed between two history versions (index 0 = Origin), as McpReport's projectDiff.
+    QJsonObject historyDiff(int from, int to, int limit) const;
+    // Dafin: audio-only fades of `seconds` on both sides of every hard audio cut in [start, end)
+    // (McpReport::findHardAudioCuts), one undo step. Pictures are untouched.
+    QJsonObject declickCuts(double start, double end, double seconds);
     QJsonObject undoTo(int index, const QString &hash);
     QJsonObject takeSnapshot(const QString &label);
     QJsonObject listSnapshots() const;
@@ -365,6 +376,10 @@ public:
         bool sections = true;         // tag
     };
     QJsonObject audioMeasure(const AudioRequest &request) const;
+    // Dafin: the mixed timeline's loudness over [start, start+duration), as audio_measure measures it
+    // (edit_report). False with *failure set when the range cannot be measured.
+    bool measureTimelineLoudness(double start, double duration, drift::LoudnessReport *out,
+                                 QJsonObject *failure = nullptr) const;
     QJsonObject audioEvents(const AudioRequest &request) const;
     QJsonObject audioSync(const AudioRequest &request) const;
     QJsonObject audioSheet(const AudioRequest &request);
@@ -405,6 +420,7 @@ signals:
     void runningChanged();
     void errorChanged();
     void startOnLaunchChanged();
+    void logFailuresChanged();
     void confirmIrreversibleChanged();
     // Show the confirm dialog for this request; `reason` says what cannot be undone.
     void confirmationRequested(const QString &requestId, const QString &tool, const QString &reason);

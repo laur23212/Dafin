@@ -1,4 +1,7 @@
 #include "app/mcp/McpController.h"
+#include "app/mcp/McpFailureLog.h"
+#include "app/mcp/tools/McpReport.h"
+#include "core/edit/commands/ProjectCommands.h"
 #include "app/mcp/ChatGptConnector.h"
 #include "app/assistant/ModelCatalog.h"
 #include "app/editor/ProjectFileController.h"
@@ -412,6 +415,24 @@ void McpController::resetUsage()
         return;
     m_usage.reset();
     emit usageChanged();
+}
+
+bool McpController::logFailures() const
+{
+    return drift::mcp::McpFailureLog::enabled();
+}
+
+void McpController::setLogFailures(bool enabled)
+{
+    if (drift::mcp::McpFailureLog::enabled() == enabled)
+        return;
+    drift::mcp::McpFailureLog::setEnabled(enabled);
+    emit logFailuresChanged();
+}
+
+QString McpController::failureLogPath() const
+{
+    return drift::mcp::McpFailureLog::path();
 }
 
 void McpController::setStartOnLaunch(bool enabled)
@@ -1844,6 +1865,81 @@ QJsonObject McpController::listHistory(int limit) const
                {QStringLiteral("short"), shortHash(head)},
                {QStringLiteral("total"), total},
                {QStringLiteral("linear"), true}});
+}
+
+QJsonObject McpController::historyDiff(int from, int to, int limit) const
+{
+    using namespace drift::mcp;
+    const int count = m_app->m_undoStack.count();
+    if (from < 0 || from > count || to < 0 || to > count)
+        return err("bad_args", QStringLiteral("from and to must be history indexes 0..%1 (list_history)").arg(count));
+    // The state at index i: Origin is the first step's before, every later index a step's after.
+    // The current index is the live project, which is that same state.
+    auto stateAt = [this, count](int index, drift::Project *out) {
+        if (index == m_app->m_undoStack.index() || count == 0) {
+            *out = m_app->m_project;
+            return true;
+        }
+        const int command = index == 0 ? 0 : index - 1;
+        const auto *snap = dynamic_cast<const drift::ProjectSnapshotCommand *>(m_app->m_undoStack.command(command));
+        if (!snap)
+            return false;
+        *out = index == 0 ? snap->before() : snap->after();
+        return true;
+    };
+    drift::Project a, b;
+    if (!stateAt(from, &a) || !stateAt(to, &b))
+        return err("not_found", QStringLiteral("That history step holds no project snapshot"));
+    QJsonObject out = projectDiff(a, b, limit);
+    out.insert(QStringLiteral("from"), QJsonObject{{QStringLiteral("index"), from},
+                                                  {QStringLiteral("label"), from == 0 ? QStringLiteral("Origin")
+                                                                                      : m_app->m_undoStack.text(from - 1)}});
+    out.insert(QStringLiteral("to"), QJsonObject{{QStringLiteral("index"), to},
+                                                {QStringLiteral("label"), to == 0 ? QStringLiteral("Origin")
+                                                                                  : m_app->m_undoStack.text(to - 1)}});
+    out.insert(QStringLiteral("current"), m_app->m_undoStack.index());
+    return ok(out);
+}
+
+QJsonObject McpController::declickCuts(double start, double end, double seconds)
+{
+    using namespace drift::mcp;
+    double timelineEnd = 0.0;
+    for (const drift::Track &t : m_app->m_project.tracks())
+        for (const drift::Clip &c : t.clips)
+            timelineEnd = qMax(timelineEnd, drift::usToSeconds(c.timelineEnd()));
+    const double a = qMax(0.0, start);
+    const double b = end < 0 ? timelineEnd : end;
+    const QList<HardAudioCut> cuts = findHardAudioCuts(m_app->m_project, a, b);
+    QJsonArray rows;
+    for (const HardAudioCut &cut : cuts)
+        rows.append(QJsonObject{{QStringLiteral("track"), cut.track}, {QStringLiteral("at"), round3(cut.at)}});
+    if (cuts.isEmpty())
+        return ok({{QStringLiteral("fixed"), 0}, {QStringLiteral("cuts"), rows}});
+    const drift::TimeUs rampUs = drift::secondsToUs(qBound(0.005, seconds, 0.1));
+    const drift::Project before = m_app->m_project.detachedCopy();
+    QHash<QString, QPair<bool, bool>> wanted; // id -> (fade in, fade out)
+    for (const HardAudioCut &cut : cuts) {
+        wanted[cut.prev].second = true;
+        wanted[cut.next].first = true;
+    }
+    for (drift::Track &t : m_app->m_project.tracks()) {
+        for (drift::Clip &c : t.clips) {
+            const auto it = wanted.constFind(c.id);
+            if (it == wanted.constEnd())
+                continue;
+            if (it->first)
+                c.audioFadeInUs = qMax(c.audioFadeInUs, rampUs);
+            if (it->second)
+                c.audioFadeOutUs = qMax(c.audioFadeOutUs, rampUs);
+        }
+    }
+    const QString label = QStringLiteral("Declick %1 cut(s)").arg(cuts.size());
+    m_app->pushProjectEdit(before, label);
+    m_app->finishEdit(label);
+    return ok({{QStringLiteral("fixed"), static_cast<int>(cuts.size())},
+               {QStringLiteral("ramp"), round3(drift::usToSeconds(rampUs))},
+               {QStringLiteral("cuts"), rows}});
 }
 
 QJsonObject McpController::undoTo(int index, const QString &hash)
@@ -3934,6 +4030,22 @@ QJsonObject McpController::resolveAudio(const AudioRequest &request, double maxS
     if (request.mode != QLatin1String("asset"))
         out->cuts = videoCutTimes(m_app->m_project, out->start, out->start + out->duration);
     return {};
+}
+
+bool McpController::measureTimelineLoudness(double start, double duration, drift::LoudnessReport *out,
+                                            QJsonObject *failure) const
+{
+    AudioRequest request;
+    request.start = start;
+    request.duration = duration;
+    ResolvedAudio audio;
+    if (const QJsonObject refused = resolveAudio(request, kMcpMaxMeasureSeconds, &audio); !refused.isEmpty()) {
+        if (failure)
+            *failure = refused;
+        return false;
+    }
+    *out = blockingMixAnalysis(audio.snap, audio.start, audio.duration, false, true).loudness;
+    return true;
 }
 
 QJsonObject McpController::audioMeasure(const AudioRequest &request) const

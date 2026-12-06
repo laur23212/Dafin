@@ -694,6 +694,37 @@ const QList<Op> &ops()
           "take_snapshot writes to <hash>.json. Read-only.",
           objectSchema({{QStringLiteral("limit"), propWithDefault(integerProp(QStringLiteral("Newest entries to return"), 1, 10000), 20)}}),
           true, false, true },
+        { "history_diff", "timeline", "See what an edit changed",
+          "Compares two linear history versions (index from list_history, 0 = Origin) and lists what "
+          "differs: clips added, removed and changed by id (changed rows name each field with "
+          "[before, after]; *Us fields read as seconds without the suffix; lists and maps show as "
+          "changed with their sizes), tracks added, removed or changed, and project settings. "
+          "Defaults: to = current, from = the step before it, so a bare call shows the last edit. "
+          "Use it to report exactly what a batch did. Read-only.",
+          objectSchema({{QStringLiteral("from"), integerProp(QStringLiteral("Older history index (default: to - 1)"))},
+                        {QStringLiteral("to"), integerProp(QStringLiteral("Newer history index (default: current)"))},
+                        {QStringLiteral("limit"), propWithDefault(integerProp(QStringLiteral("Rows kept across all lists"), 1, 500), 50)}}),
+          true, false, true },
+        { "edit_report", "timeline", "Check the edit with numbers",
+          "Reads the open timeline and reports what a finishing editor checks, without rendering frames: "
+          "shots on the bottom picture track (cuts, cuts per minute, shortest, median, longest), flash "
+          "frames (a visible clip under 3 frames), empty frames (nothing on screen; under 0.25 s reads as a "
+          "black flash), inserts above the bottom track (per minute, full-frame ones, base_visible = share of "
+          "the range the bottom track stays visible), hard audio cuts (audible clips meeting with no fade, "
+          "no transition and no continuous source: clicks), captions and text (characters a second over 20, "
+          "lines over 42 characters or more than 2, cues of 4+ words under 5/6 s, and with platform a placed "
+          "text box reaching the app's UI area), and the mixed loudness (LUFS, true peak, clipping, "
+          "dropouts) against the platform when audio is on. Caption limits are Netflix's timed-text "
+          "guide, safe areas ffmpeg-skill's table: conventions, not rules. BLOCKS while it mixes the audio. "
+          "Returns {shots, inserts, empty, hard_audio_cuts, captions, audio, findings:[{severity, check, "
+          "at, end?, detail, fix?}], counts, verdict, basis}. Run it after an edit and fix the fails first. Read-only.",
+          objectSchema({{QStringLiteral("start"), numberProp(QStringLiteral("Range start, timeline seconds (default 0)"))},
+                        {QStringLiteral("end"), numberProp(QStringLiteral("Range end, timeline seconds (default: timeline end)"))},
+                        {QStringLiteral("platform"), enumProp(QStringLiteral("Adds the platform's safe area and loudness target"),
+                                                              {QStringLiteral("tiktok"), QStringLiteral("reels"), QStringLiteral("shorts"), QStringLiteral("youtube"), QStringLiteral("podcast"), QStringLiteral("broadcast")})},
+                        {QStringLiteral("audio"), propWithDefault(boolProp(QStringLiteral("Mix and measure the audio (slower)")), true)},
+                        {QStringLiteral("limit"), propWithDefault(integerProp(QStringLiteral("Findings kept, most severe first"), 1, 500), 60)}}),
+          true, false, true },
         { "undo_to", "timeline", "Jump to a history version",
           "Restore the project to a linear history version. Pass index (from list_history) or hash "
           "(full SHA-256 or unique 8+ char prefix). Redo of later steps remains until the next edit, "
@@ -957,6 +988,21 @@ const QList<Op> &ops()
         { "export_status", "project", "Check an in-flight encode",
           "Returns {busy, progress 0..1, message}. Same data as inspect().export.",
           objectSchema({}), true, false, true },
+        { "verify_export", "project", "Check a rendered file before it ships",
+          "Measures a file on disk (the path export_video / export_status reports) against a destination: "
+          "frame size and aspect, short side, fps ceiling, video codec, 8-bit SDR, alpha, integrated LUFS "
+          "and true peak (decoded, BS.1770), clipped samples, plus the upload length and size limits as "
+          "guidance. Also notes a duration or frame rate that differs from the open project. Without "
+          "platform only the measurements and the -1 dBTP ceiling. Values are ffmpeg-skill's platform "
+          "table (MIT, as of 2026-10-30), not live platform rules. BLOCKS while it decodes the audio. "
+          "Returns {path, bytes, duration, video, audio, findings:[{severity fail|warn|info, check, detail, "
+          "fix?}], counts, verdict pass|warn|fail, basis}. Read-only.",
+          objectSchema({{QStringLiteral("path"), stringProp(QStringLiteral("Absolute path of the rendered file"))},
+                        {QStringLiteral("platform"), enumProp(QStringLiteral("Destination the file is checked against"),
+                                                              {QStringLiteral("tiktok"), QStringLiteral("reels"), QStringLiteral("shorts"), QStringLiteral("youtube"), QStringLiteral("podcast"), QStringLiteral("broadcast")})},
+                        {QStringLiteral("audio"), propWithDefault(boolProp(QStringLiteral("Decode and measure the audio")), true)}},
+                       {QStringLiteral("path")}),
+          true, false, true },
 
         { "list_animated_properties", "keyframes", "See what already has keys",
           "Returns {props:[…]} — only the properties that already carry keyframes on this clip. Empty "
@@ -1063,9 +1109,9 @@ const QList<Op> &ops()
           objectSchema(clipRefProps()), false, false, true },
         { "set_speed_curve", "speed", "Apply a custom speed ramp",
           "Replace the clip with a retimed copy carrying the curve. Needs at least two points. Returns "
-          "{id, track, index, retimedDuration} with a NEW id — the old clip UUID is dead. An ops array "
-          "cannot reference an id produced earlier in the same batch, so END THE BATCH after this op "
-          "and use the returned id in the next apply. Works on video, audio and composite clips "
+          "{id, track, index, retimedDuration} with a NEW id — the old clip UUID is dead. Later ops "
+          "in the same apply reach the new clip with {\"$ref\":\"N.id\"} (N = this op's index); "
+          "the old id fails not_found. Works on video, audio and composite clips "
           "(composite ramps are MCP-only; the Custom speed window does not open on them). Fails "
           "bad_args on clips that cannot carry a curve.",
           objectSchema(mergeProps(
@@ -1493,7 +1539,7 @@ QJsonObject catalogPayload(const QJsonObject &args)
         {QStringLiteral("toolboxes"), toolboxes},
         {QStringLiteral("limitations"),
          QJsonArray{
-             QStringLiteral("apply is not atomic: on failure the ops before it stay applied; done lists only those, failed carries the error."),
+             QStringLiteral("apply is not atomic unless atomic:true: on failure the ops before it stay applied; done lists only those, failed carries the error. atomic:true rolls them back and refuses ops outside undo."),
              QStringLiteral("apply cannot run catalog, toolbox, search, inspect, capture, frames, activity, or apply; call those directly."),
              QStringLiteral("Clip-ref ops need clip (uuid) or track+index; they never fall back to the selection (read it from inspect.selection)."),
              QStringLiteral("Effect and transition parameter writes fail not_found on an unknown key or a stack index that is not there."),
@@ -1503,7 +1549,7 @@ QJsonObject catalogPayload(const QJsonObject &args)
              QStringLiteral("Dafin: cut_words, keep_ranges and remove_silence refuse cuts into protected source ranges (protected_range; see list_protected_ranges). With the editor open, irreversible ops (set_beat_layers, restore_snapshot, reset_shortcuts, import_theme replace, export_video over an existing file, removing a protected range) wait for the user's click and fail not_confirmed if declined; no argument confirms."),
              QStringLiteral("Outside the undo stack (as are all read-only ops): %1. set_beat_layers changes the user's own snapping and cannot be undone.")
                  .arg(undoExemptOps().join(QStringLiteral(", "))),
-             QStringLiteral("set_speed_curve returns a new clip id and the old UUID stops resolving; end the apply batch after it."),
+             QStringLiteral("set_speed_curve returns a new clip id and the old UUID stops resolving; later ops in the batch reach the new one with {\"$ref\":\"N.id\"}."),
              QStringLiteral("generate_subtitles makes a caption clip with fixed times: run it after cutting. From a transcribed asset it is instant and word-exact."),
              QStringLiteral("import_media takes absolute paths only; there is no directory listing, so find files with your own filesystem tools and check missing:[]."),
          }},
@@ -1602,14 +1648,15 @@ QJsonArray homepageTools()
         toolAnnotations(true, false, true)));
     tools.append(toolDef(
         QStringLiteral("apply"),
-        QStringLiteral("When: Mutate. Runs ops in order and stops at the first failure. NOT atomic — ops before the failure stay applied; the reply is {ok:false, error:\"apply_failed\", stopped:<index>, tool, failed:<that op's error>, done:[results of the ops before it]}. On success: {ok:true, n, done}. Successful mutations collapse into a single undo step labelled from the op names, except the ops listed in catalog.limitations (import, save, playback, export, view-state toggles including set_beat_layers), which undo cannot revert. Only toolbox ops go here — catalog, toolbox, search, inspect, capture, frames, activity, and apply itself return unknown_op, so call those directly. Args are validated against the op schema (required, type, enum, min/max); unknown keys are reported back as ignored:[…]. An ops array cannot reference an id produced earlier in the same batch — end the batch after set_speed_curve or any op that mints a clip id you need next."),
+        QStringLiteral("When: Mutate. Runs ops in order and stops at the first failure. NOT atomic by default — ops before the failure stay applied; the reply is {ok:false, error:\"apply_failed\", stopped:<index>, tool, failed:<that op's error>, done:[results of the ops before it]}. atomic:true takes the ops that ran back on failure (rolled_back:true; the step stays on redo until the next edit) and refuses up front a batch holding an op undo cannot revert. On success: {ok:true, n, done}. Successful mutations collapse into a single undo step labelled from the op names, except the ops listed in catalog.limitations (import, save, playback, export, view-state toggles including set_beat_layers), which undo cannot revert. Only toolbox ops go here — catalog, toolbox, search, inspect, capture, frames, activity, and apply itself return unknown_op, so call those directly. Args are validated against the op schema (required, type, enum, min/max); unknown keys are reported back as ignored:[…]. To use a value an earlier op of the same batch returned, put {\"$ref\":\"N.path\"} where the value goes: N is that op's index, the path walks its result (\"0.assets.0.id\" is the first imported asset, \"1.id\" a placed clip's id). An unresolvable $ref stops the batch with bad_args."),
         objectSchema({{QStringLiteral("ops"),
                        arrayProp(objectSchema({{QStringLiteral("tool"), stringProp(QStringLiteral("Toolbox op name, e.g. place_clip"))},
                                                {QStringLiteral("args"),
                                                 QJsonObject{{QStringLiteral("type"), QStringLiteral("object")},
                                                             {QStringLiteral("description"), QStringLiteral("That op's arguments, per its inputSchema from toolbox")}}}},
                                               {QStringLiteral("tool")}),
-                                 QStringLiteral("Sequential operations"))}},
+                                 QStringLiteral("Sequential operations"))},
+                      {QStringLiteral("atomic"), propWithDefault(boolProp(QStringLiteral("Take every op back if one fails (undoable ops only)")), false)}},
                      {QStringLiteral("ops")})));
     tools.append(toolDef(
         QStringLiteral("capture"),

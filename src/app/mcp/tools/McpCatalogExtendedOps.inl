@@ -2067,6 +2067,14 @@
                {QStringLiteral("padding"), propWithDefault(numberProp(QStringLiteral("Same as detect_silence")), 0.08)},
                {QStringLiteral("declick"), propWithDefault(numberProp(QStringLiteral("Audio ramp in seconds at each cut; 0 turns it off"), 0, 0.5), 0.03)}},
               clipRefProps())) },
+        { "declick_cuts", "audio", "Stop clicks at hard audio cuts",
+          "Puts short audio-only fades (default 20 ms, 5-100 ms) on both sides of every hard audio cut in "
+          "the range: two audible clips that meet with no fade, no transition and no continuous source, the "
+          "cuts edit_report lists as hard_audio_cut. The picture is untouched (unlike set_fade). Existing "
+          "longer audio fades are kept. One undo step. Returns {fixed, ramp, cuts:[{track, at}]}.",
+          objectSchema({{QStringLiteral("start"), numberProp(QStringLiteral("Range start, timeline seconds (default 0)"))},
+                        {QStringLiteral("end"), numberProp(QStringLiteral("Range end, timeline seconds (default: timeline end)"))},
+                        {QStringLiteral("seconds"), propWithDefault(numberProp(QStringLiteral("Fade length on each side"), 0.005, 0.1), 0.02)}}) },
         { "analyze_loudness", "audio", "Measure LUFS and true peak",
           "Integrated loudness (EBU R128 / BS.1770) plus a 4×-interpolated true-peak estimate. Pass "
           "clip or start+duration. BLOCKS. Returns {lufs, true_peak_db, duration}.",

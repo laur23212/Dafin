@@ -1,0 +1,19 @@
+{
+  "id": "talking-head",
+  "title": "Clean a talking-head recording (your own footage)",
+  "about": "Needs a real recording of someone speaking to camera, passed with --media. Measures the cut, not the taste: dead air and fillers gone, no clicks, captions readable.",
+  "canvas": null,
+  "media": [],
+  "user_media": true,
+  "timeline": [{"media": "$user", "at": 0.0}],
+  "prompt": "Clean this talking-head clip: remove dead air and filler words without cutting meaningful pauses, then add captions. Use Dafin's transcript. Run edit_report at the end and fix its fails. Tell me what you removed and how to undo it.",
+  "checks": [
+    {"op": "edit_report", "args": {"audio": true}, "expect": [
+      ["counts.fail", "==", 0],
+      ["hard_audio_cuts", "==", 0],
+      ["captions.n", ">", 0],
+      ["captions.too_fast", "==", 0],
+      ["duration", "<", "$before.duration"]
+    ]}
+  ]
+}
