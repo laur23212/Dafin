@@ -82,6 +82,31 @@ Base: `origin/dafin-edition` (1ac8c51). One commit. Not pushed: the push chat me
 ## Things to know
 - Android preview has no face picker (desktop companion only); the Face tracking rows work everywhere the Effects tab does.
 - A rotated crop (`sourceFrameAngle`) places boxes by the crop's axis-aligned rect.
+# HANDOFF: Split screen editing like Filmora, branch `claude/split-screen-editing`
+
+Base: `origin/dafin-edition` (1ac8c51). One commit. Not pushed: the push chat merges it (CLAUDE.md rules 2–3).
+
+## Done (from the creator's two Filmora screen recordings)
+- Preview: click a cell → split screen selected, cell outlined, cell bar under it (zoom − slider +, mute for video, Fit, empty, close).
+- Preview: drag inside a filled cell slides the picture (one undo step per drag). Clicks on a title/sticker over the split screen still reach it.
+- Picture always covers its cell; zoom 1–5; mask recomputed so the cut stays on the cell.
+- Split Screen tab: cell rows pick a cell; Zoom / Horizontal / Vertical sliders + Fit; mute button on video cells.
+- One clip: double-click selects (no longer opens the cells); right edge drags longer (group trims too), cells that reached the end follow. Never shortens cells.
+- Advanced edit moved to the bottom of the tab; "Back to main timeline" bar over the tracks whenever a composite is open (the creator got stuck: the tab strip hides when the toolbar is crowded).
+- Test `tst_editorstate::splitScreenCellsArePlacedAndStretch`.
+
+## Checked outside CI
+- The placement maths (`readPlacement` / `placedRect`) round-trips and always covers the cell, in a standalone C++ harness.
+
+## NOT run (IMPLEMENTED_UNTESTED)
+- No Qt here: nothing compiled or run. First compile and test run = CI.
+- The preview cell bar, the drag and the sliders were never seen on screen.
+- Live drag relies on `emitPreviewEdit` → `PlaybackEngine::notifyProjectEdited` re-rendering a nested sequence change; if the preview only updates on release, switch the preview path to `emitPreviewFrame()`.
+- Muting a cell sets the cell track's `muted`; not checked that the composite's audio mix honours a nested track's mute.
+
+## Things to know
+- `sourceDurationForClip` now treats a split screen like a picture (no source limit); `syncSplitScreenLengths` (in `pushProjectEdit`, `commitPreviewDrag`, `applyTrim`) carries the cells on.
+- The split screen's whole-clip move by dragging in the preview is gone while it is selected (Filmora too); Transform sliders still move it.
 
 # HANDOFF: Weather effects, branch `claude/weather-effects`
 

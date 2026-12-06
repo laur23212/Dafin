@@ -393,6 +393,9 @@ class AppController : public QObject
     // Open composite tabs as [{id, name}], main timeline excluded; "" is the main timeline's id.
     Q_PROPERTY(QVariantList sequenceTabs READ sequenceTabs NOTIFY sequenceTabsChanged)
     Q_PROPERTY(QString activeSequenceId READ activeSequenceId NOTIFY sequenceTabsChanged)
+    // Dafin: the cell of the selected split screen picked in the preview or its Properties tab, or -1
+    // (always -1 once another clip is selected).
+    Q_PROPERTY(int splitScreenCell READ splitScreenCell WRITE setSplitScreenCell NOTIFY splitScreenCellChanged)
     Q_PROPERTY(bool unlinkAvailable READ canUnlinkSelection NOTIFY editCapabilitiesChanged)
     Q_PROPERTY(bool linkAvailable READ canLinkSelection NOTIFY editCapabilitiesChanged)
     Q_PROPERTY(bool mergeAvailable READ canMergeSelection NOTIFY editCapabilitiesChanged)
@@ -1561,6 +1564,20 @@ public:
     // The cell of a split screen at the playhead under a canvas point (px): {track, clip, cell, x, y,
     // width, height, rotation}, the box being the cell's in canvas px; empty map when none is there.
     Q_INVOKABLE QVariantMap splitScreenCellAtCanvasPoint(double canvasX, double canvasY) const;
+    int splitScreenCell() const;
+    void setSplitScreenCell(int cell);
+    // How the media of a cell sits in it, as Filmora's cell bar shows it: {filled, kind, muted, zoom
+    // (1 = just covers the cell), panX, panY (-1 … 1, 0 = centred; +1 shows the media's left / top
+    // edge), slackX, slackY (canvas px the media reaches past the cell's box; 0 = no room to move)}.
+    Q_INVOKABLE QVariantMap splitScreenCellView(int trackIndex, int clipIndex, int cell) const;
+    // Zooms and moves the media inside its cell. zoom 1 … 5 (1 = covers the cell), pan as above; the
+    // media always covers the cell and the cell's mask stays where the cell is. preview = true writes
+    // without an undo step, for a drag or a slider held down inside begin/commitPreviewDrag; false is
+    // one undo step. False when the cell is empty.
+    Q_INVOKABLE bool setSplitScreenCellView(int trackIndex, int clipIndex, int cell, double zoom, double panX,
+                                            double panY, bool preview = false);
+    // Silences (or brings back) the sound of a video in a cell. One undo step.
+    Q_INVOKABLE void setSplitScreenCellMuted(int trackIndex, int clipIndex, int cell, bool muted);
     // Dafin: the Video tab's Chroma Key switch. Adds the key like toggleChromaKey (backdrop colour
     // read from the frame) or switches the existing one on or off. Either way the media clip stays
     // selected, so the key's settings open right under the switch.
@@ -2161,6 +2178,7 @@ signals:
     void selectionChanged();
     void editCapabilitiesChanged();
     void sequenceTabsChanged();
+    void splitScreenCellChanged();
     void selectedClipDataChanged();
     void selectedClipRotationAtPlayheadChanged();
     void selectedTransitionDataChanged();
@@ -2433,6 +2451,13 @@ protected:
                          const std::function<bool(drift::Project &cells, drift::Clip &splitClip)> &edit);
     // The size a cell's media is drawn at before it is fitted (the asset's, turned by its correction).
     QSizeF splitMediaSize(const drift::Clip &clip) const;
+    // A split screen clip made longer on its timeline (an edge dragged, a group trim) lengthens its
+    // cells to match: every cell clip that reached the end of the nested timeline is carried on (a video
+    // only as far as its media goes). Never shortens, so cells trimmed in Advanced edit stay trimmed.
+    // Runs in pushProjectEdit and commitPreviewDrag, inside the edit's own undo step.
+    void syncSplitScreenLengths();
+    int m_splitScreenCell = -1;
+    QString m_splitScreenCellClipId;
 
     // Write a mask for (trackIndex, clipIndex), whether that names a mask adjustment (the mask is
     // its payload) or a media clip (the mask is pinned to it through a lane). MAY INSERT TRACKS.

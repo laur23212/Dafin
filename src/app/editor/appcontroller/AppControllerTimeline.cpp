@@ -762,6 +762,8 @@ void AppController::pushProjectEdit(const drift::Project &before, const QString 
     // This is also where a track created by this edit gets its id — nested lanes address their
     // parent by it, and the dozen places that append a track all leave it empty.
     normalizeProjectStructure(&before);
+    // Dafin: a split screen made longer carries its cells on, in this same step.
+    syncSplitScreenLengths();
     syncCompositeAssetDurations();
     // Belt and braces for the tracks cache: normalizeProjectStructure() rewrites the project, and
     // every edit in the app reaches this function or finishEdit(). One bool write buys immunity
@@ -2568,6 +2570,8 @@ int AppController::applyTrim(int trackIndex, int clipIndex, const TrimComputatio
     // A pinned adjustment takes its extent from its clip, so it has to be brought along here --
     // this path does not always reach finishEdit.
     syncLinkedAdjustments(m_project);
+    // Dafin: a split screen dragged longer shows its cells carried on while the edge moves.
+    syncSplitScreenLengths();
     m_trimGestureChanged = true;
     notifyTracksChanged();
     return m_trimGestureLastOutcome = computed.outcome;

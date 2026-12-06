@@ -1828,7 +1828,12 @@ void TimelineTrackItem::mouseDoubleClickEvent(QMouseEvent *event)
         event->ignore();
         return;
     }
-    if (m_clips->rows().at(index).kind == QLatin1String("composite"))
+    // Dafin: a split screen stays one clip, as in Filmora: a double-click selects it and its Split
+    // Screen tab, where cells are placed in the preview. Its cells as a timeline: Advanced edit.
+    if (m_clips->rows().at(index).kind == QLatin1String("composite")
+        && !m_editor->splitScreenInfo(m_trackIndex, index).isEmpty())
+        m_editor->selectClip(m_trackIndex, index);
+    else if (m_clips->rows().at(index).kind == QLatin1String("composite"))
         m_editor->openCompositeClip(m_trackIndex, index);
     else
         emit renameRequested(index); // Dafin: double-click renames

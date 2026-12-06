@@ -1745,6 +1745,55 @@ PanelFrame {
             panel: root
         }
 
+        // === Dafin: inside a composite (a split screen's Advanced edit, an opened compound clip) ==
+        // Always in sight, however crowded the toolbar is (the tab strip in it hides when there is
+        // no room), so the way back to the main timeline is never lost.
+        Rectangle {
+            id: nestedBar
+
+            readonly property string sequenceName: {
+                const tabs = EditorState.sequenceTabs
+                for (let i = 0; i < tabs.length; ++i) {
+                    if (tabs[i].id === EditorState.activeSequenceId)
+                        return tabs[i].name || ""
+                }
+                return ""
+            }
+
+            width: parent.width
+            visible: EditorState.activeSequenceId !== ""
+            height: visible ? Math.max(Theme.controlHeightSm, backToMain.implicitHeight) + Theme.spacingXs * 2 : 0
+            color: Qt.rgba(Theme.c.effectTemplateCard.accent.r, Theme.c.effectTemplateCard.accent.g,
+                           Theme.c.effectTemplateCard.accent.b, 0.16)
+
+            ThemedButton {
+                id: backToMain
+                anchors.left: parent.left
+                anchors.leftMargin: Theme.spacingSm
+                anchors.verticalCenter: parent.verticalCenter
+                variant: "primary"
+                glyph: Theme.icons.chevronLeft
+                text: qsTr("Back to main timeline")
+                tooltip: qsTr("Leave this timeline; the clip stays one clip on the main timeline")
+                onClicked: EditorState.openSequence("")
+            }
+
+            Text {
+                anchors.left: backToMain.right
+                anchors.leftMargin: Theme.spacingMd
+                anchors.right: parent.right
+                anchors.rightMargin: Theme.spacingSm
+                anchors.verticalCenter: parent.verticalCenter
+                text: nestedBar.sequenceName !== ""
+                      ? qsTr("Editing inside “%1”").arg(nestedBar.sequenceName)
+                      : qsTr("Editing inside a composite clip")
+                color: Theme.panelForeground
+                font.family: Theme.fontFamily
+                font.pixelSize: Theme.fontSizeSm
+                elide: Text.ElideRight
+            }
+        }
+
         // === full-project overview strip ==============================================
         // Toggled from the toolbar's right end; collapses to nothing rather than merely
         // hiding, so the tracks get the height back. Unloaded while off.
@@ -1762,7 +1811,7 @@ PanelFrame {
         // === ruler + track labels + tracks ================================================
         Column {
             width: parent.width
-            height: parent.height - toolbar.height - overviewStrip.height
+            height: parent.height - toolbar.height - nestedBar.height - overviewStrip.height
 
             // Loaded only on the tabs it can show on; the graph still hides itself when the
             // clip has no curves. Its height is left to the item, so the lane can resize.

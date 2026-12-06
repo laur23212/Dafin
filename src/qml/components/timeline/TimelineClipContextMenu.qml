@@ -170,7 +170,9 @@ ThemedContextMenu {
         onTriggered: owner.panel.multiSelectActive = true
     }
     ThemedMenuItem {
-        text: qsTr("Open composite")
+        // Dafin: on a split screen this is Filmora's Advanced edit (the cells as a timeline).
+        text: (owner.clipData.caps || []).indexOf("splitScreen") >= 0 ? qsTr("Advanced edit (cells as a timeline)")
+                                                                       : qsTr("Open composite")
         icon.name: Theme.icons.layers
         visible: owner.clipData.kind === "composite"
         onTriggered: EditorState.openCompositeClip(owner.trackIndex, owner.clipIndex)

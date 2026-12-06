@@ -1359,6 +1359,10 @@ TimeUs clipDurationForAsset(const MediaAsset *asset)
 
 TimeUs sourceDurationForClip(const Project &project, const Clip &clip)
 {
+    // Dafin: a split screen stretches like a picture: made longer on its timeline, its cells follow
+    // (AppController::syncSplitScreenLengths), so its nested timeline is no limit.
+    if (!clip.splitScreen.isEmpty() && !clip.sequenceId.isEmpty())
+        return secondsToUs(86400.0);
     // A composite's source is its nested timeline, which grows as content is added inside it.
     if (!clip.sequenceId.isEmpty())
         return project.sequenceDurationUs(clip.sequenceId);

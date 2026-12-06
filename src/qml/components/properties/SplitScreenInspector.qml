@@ -5,9 +5,11 @@ import Drift
 // Dafin: the Split Screen tab of a split screen clip (AppControllerSplitScreen.cpp), opened when one
 // is selected. What each cell shows (media goes in by dropping it onto a cell in the preview, or onto
 // the clip in the timeline for the next empty cell), swap or empty a cell, another layout (each cell
-// keeps its media), the entrance animation, the border and its colour, and the length. Advanced
-// edit opens the cells as a timeline of their own, one row per cell, as Filmora's Advanced Split
-// Screen Edit does. Every change is one undo step.
+// keeps its media), the entrance animation, the border and its colour, and the length. A cell picked
+// here or in the preview (EditorState.splitScreenCell) gets Zoom, Horizontal and Vertical sliders that
+// place its media inside it, as dragging it in the preview does. Advanced edit opens the cells as a
+// timeline of their own, one row per cell, as Filmora's Advanced Split Screen Edit does; a bar over
+// the timeline leads back. Every change is one undo step.
 Item {
     id: root
 
@@ -19,6 +21,22 @@ Item {
         return EditorState.splitScreenInfo(root.trackIndex, root.clipIndex)
     }
     readonly property var cells: root.info.cells || []
+    // The cell picked in the preview or in the list below, and how its media sits in it.
+    readonly property int pickedCell: {
+        void clipDataRevision
+        return EditorState.splitScreenCell
+    }
+    readonly property var view: {
+        void clipDataRevision
+        if (root.pickedCell < 0)
+            return ({})
+        return EditorState.splitScreenCellView(root.trackIndex, root.clipIndex, root.pickedCell)
+    }
+    readonly property bool viewFilled: !!root.view.filled
+
+    function placeCell(zoom, panX, panY, preview) {
+        EditorState.setSplitScreenCellView(root.trackIndex, root.clipIndex, root.pickedCell, zoom, panX, panY, preview)
+    }
     readonly property var layouts: EditorState.splitScreenLayouts()
     readonly property real borderPx: root.info.borderPx || 0
     // The width the border comes back at when it is switched on again.
@@ -31,6 +49,7 @@ Item {
         target: EditorState
         function onSelectionChanged() { root.clipDataRevision++ }
         function onTracksChanged() { root.clipDataRevision++ }
+        function onSplitScreenCellChanged() { root.clipDataRevision++ }
     }
 
     onBorderPxChanged: if (root.borderPx > 0) root.lastBorderPx = root.borderPx
@@ -43,40 +62,79 @@ Item {
         elide: Text.ElideRight
     }
 
+    // A placing slider: one undo step per drag (begin/commitPreviewDrag), a double-click puts it back.
+    component PlaceSlider: Row {
+        id: placeRow
+        property string title: ""
+        property real from: 0
+        property real to: 1
+        property real current: 0
+        property real defaultValue: 0
+        property bool live: true
+        property var formatter: function (v) { return String(v) }
+        property string undoText: ""
+        signal edited(real value, bool preview)
+        width: parent ? parent.width : 0
+        spacing: Theme.spacingSm
+
+        Text {
+            width: 72
+            anchors.verticalCenter: parent.verticalCenter
+            text: placeRow.title
+            color: placeRow.live ? Theme.panelForeground : Theme.c.transformInspector.foregroundMuted
+            font.family: Theme.fontFamily
+            font.pixelSize: Theme.fontSizeSm
+            elide: Text.ElideRight
+        }
+        ThemedSlider {
+            id: placeSlider
+            width: parent.width - 72 - 52 - parent.spacing * 2
+            anchors.verticalCenter: parent.verticalCenter
+            enabled: placeRow.live && !EditorState.playing
+            label: placeRow.title
+            from: placeRow.from
+            to: placeRow.to
+            defaultValue: placeRow.defaultValue
+            valueFormatter: placeRow.formatter
+            Binding on value {
+                when: !placeSlider.pressed
+                value: placeRow.current
+            }
+            onPressedChanged: {
+                if (pressed)
+                    EditorState.beginPreviewDrag(placeRow.undoText)
+                else
+                    EditorState.commitPreviewDrag()
+            }
+            onMoved: placeRow.edited(value, true)
+            onDefaultRestored: (value) => placeRow.edited(value, false)
+        }
+        Text {
+            width: 52
+            anchors.verticalCenter: parent.verticalCenter
+            horizontalAlignment: Text.AlignRight
+            text: placeRow.formatter(placeSlider.pressed ? placeSlider.value : placeRow.current)
+            color: Theme.c.transformInspector.foreground
+            font.family: Theme.monoFontFamily
+            font.pixelSize: Theme.fontSizeSm
+        }
+    }
+
     Column {
         id: contentCol
         width: root.width
         spacing: Theme.spacingLg
 
-        // ----- name and Advanced edit ----------------------------------------------------------
-        Item {
+        // ----- name ------------------------------------------------------------------------------
+        ThemedLabel {
+            id: nameLabel
             width: parent.width
-            height: Math.max(nameLabel.implicitHeight, advancedButton.height)
-
-            ThemedLabel {
-                id: nameLabel
-                anchors.left: parent.left
-                anchors.right: advancedButton.left
-                anchors.rightMargin: Theme.spacingSm
-                anchors.verticalCenter: parent.verticalCenter
-                elide: Text.ElideRight
-                text: root.info.label || qsTr("Split screen")
-                SearchAnchor {
-                    searchId: "split-screen"
-                    title: qsTr("Split screen")
-                    keywords: "split screen layout cells border animation collage grid"
-                }
-            }
-
-            ThemedButton {
-                id: advancedButton
-                anchors.right: parent.right
-                anchors.verticalCenter: parent.verticalCenter
-                variant: "secondary"
-                glyph: Theme.icons.layers
-                text: qsTr("Advanced edit")
-                tooltip: qsTr("Opens the cells as a timeline of their own, one row per cell: trim them, move them in time, add effects or titles. Double-clicking the clip does the same.")
-                onClicked: EditorState.openCompositeClip(root.trackIndex, root.clipIndex)
+            elide: Text.ElideRight
+            text: root.info.label || qsTr("Split screen")
+            SearchAnchor {
+                searchId: "split-screen"
+                title: qsTr("Split screen")
+                keywords: "split screen layout cells border animation collage grid zoom position move picture"
             }
         }
 
@@ -85,7 +143,7 @@ Item {
             size: "sm"
             opacity: 0.8
             wrapMode: Text.WordWrap
-            text: qsTr("Drag a video or picture from Media onto a cell in the preview. Dropped on the clip in the timeline, it goes into the next empty cell.")
+            text: qsTr("Drag a video or picture from Media onto a cell in the preview. Click a cell to zoom its picture, and drag the picture to choose what shows.")
         }
 
         // ----- cells ---------------------------------------------------------------------------
@@ -105,10 +163,21 @@ Item {
                     id: cellRow
                     required property var modelData
                     required property int index
+                    readonly property bool picked: cellRow.index === root.pickedCell
                     width: parent ? parent.width : 0
                     height: 36
                     radius: 4
                     color: Theme.panelSecondaryBg
+                    border.width: cellRow.picked ? 2 : 0
+                    border.color: Theme.c.effectTemplateCard.accent
+
+                    // A click picks the cell (its media gets the sliders below; the preview outlines it).
+                    TapHandler {
+                        onTapped: EditorState.splitScreenCell = cellRow.picked ? -1 : cellRow.index
+                    }
+                    HoverHandler {
+                        cursorShape: Qt.PointingHandCursor
+                    }
 
                     Rectangle {
                         id: badge
@@ -154,6 +223,14 @@ Item {
                         spacing: 2
 
                         ThemedButton {
+                            visible: cellRow.modelData.filled && cellRow.modelData.kind === "video"
+                            variant: "ghost"
+                            glyph: cellRow.modelData.muted ? Theme.icons.volumeOff : Theme.icons.volumeHigh
+                            tooltip: cellRow.modelData.muted ? qsTr("Turn this cell's sound back on") : qsTr("Mute this cell")
+                            onClicked: EditorState.setSplitScreenCellMuted(root.trackIndex, root.clipIndex, cellRow.index,
+                                                                           !cellRow.modelData.muted)
+                        }
+                        ThemedButton {
                             visible: cellRow.index > 0
                             variant: "ghost"
                             glyph: Theme.icons.chevronUp
@@ -170,6 +247,71 @@ Item {
                         }
                     }
                 }
+            }
+        }
+
+        // ----- the picked cell's media: zoom and position ------------------------------------------
+        Column {
+            visible: root.pickedCell >= 0 && root.viewFilled
+            width: parent.width
+            spacing: Theme.spacingSm
+
+            Item {
+                width: parent.width
+                height: Math.max(placeLabel.implicitHeight, fitButton.height)
+
+                RowLabel {
+                    id: placeLabel
+                    anchors.left: parent.left
+                    anchors.right: fitButton.left
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: qsTr("Cell %1 picture").arg(root.pickedCell + 1)
+                }
+                ThemedButton {
+                    id: fitButton
+                    anchors.right: parent.right
+                    anchors.verticalCenter: parent.verticalCenter
+                    variant: "ghost"
+                    glyph: Theme.icons.reset
+                    text: qsTr("Fit")
+                    tooltip: qsTr("Fit to the cell again: centred, no zoom")
+                    onClicked: root.placeCell(1, 0, 0, false)
+                }
+            }
+
+            PlaceSlider {
+                undoText: qsTr("Picture placed in cell %1").arg(root.pickedCell + 1)
+                title: qsTr("Zoom")
+                from: 1
+                to: root.view.maxZoom || 5
+                defaultValue: 1
+                current: root.view.zoom || 1
+                formatter: function (v) { return Math.round(v * 100) + "%" }
+                onEdited: (value, preview) => root.placeCell(value, root.view.panX || 0, root.view.panY || 0, preview)
+            }
+            // Pan as the share of the room there is: -100 % shows the picture's right / bottom edge,
+            // +100 % its left / top edge. Greyed out where the picture has no room to move that way.
+            PlaceSlider {
+                undoText: qsTr("Picture placed in cell %1").arg(root.pickedCell + 1)
+                title: qsTr("Horizontal")
+                from: -1
+                to: 1
+                defaultValue: 0
+                live: (root.view.slackX || 0) > 0.5
+                current: root.view.panX || 0
+                formatter: function (v) { return Math.round(v * 100) + "%" }
+                onEdited: (value, preview) => root.placeCell(root.view.zoom || 1, value, root.view.panY || 0, preview)
+            }
+            PlaceSlider {
+                undoText: qsTr("Picture placed in cell %1").arg(root.pickedCell + 1)
+                title: qsTr("Vertical")
+                from: -1
+                to: 1
+                defaultValue: 0
+                live: (root.view.slackY || 0) > 0.5
+                current: root.view.panY || 0
+                formatter: function (v) { return Math.round(v * 100) + "%" }
+                onEdited: (value, preview) => root.placeCell(root.view.zoom || 1, root.view.panX || 0, value, preview)
             }
         }
 
@@ -326,6 +468,24 @@ Item {
                 unit: "s"
                 value: root.info.durationSeconds || 0
                 onEdited: value => EditorState.setSplitScreenDuration(root.trackIndex, root.clipIndex, value)
+            }
+        }
+
+        // ----- Advanced edit ---------------------------------------------------------------------
+        // Filmora's Advanced button: the cells as a timeline of their own. The split screen stays one
+        // clip on the main timeline; "Back to main timeline" over the timeline returns.
+        Item {
+            width: parent.width
+            height: advancedButton.height
+
+            ThemedButton {
+                id: advancedButton
+                anchors.right: parent.right
+                variant: "secondary"
+                glyph: Theme.icons.layers
+                text: qsTr("Advanced edit")
+                tooltip: qsTr("Opens the cells as a timeline of their own, one row per cell, to trim them or add effects. The split screen stays one clip; \"Back to main timeline\" above the timeline returns.")
+                onClicked: EditorState.openCompositeClip(root.trackIndex, root.clipIndex)
             }
         }
     }

@@ -13,6 +13,12 @@
 // one undo step. A filled cell keeps its clip's id, so the mask and any effects pinned to the cell
 // stay with it, and media the user moved inside its cell stays where it was put unless the cell
 // itself changes shape (a new layout, new media).
+//
+// As in Filmora, the media of a cell is placed from the preview: a click picks the cell, a drag slides
+// the media inside it, the cell bar's slider zooms it (setSplitScreenCellView; the Split Screen tab has
+// the same as sliders). The media always covers the cell, and the cell's mask is worked out again for
+// where the media now is, so the cut stays where the cell is. The split screen stays one clip on its
+// timeline: dragging its edge longer carries the cells on (syncSplitScreenLengths).
 
 #include "app/editor/appcontroller/AppControllerInternal.h"
 #include "app/bin/MediaBinController.h"
@@ -21,12 +27,14 @@
 #include "core/shapes/ShapeStyle.h"
 
 #include <QColor>
+#include <QHash>
 #include <QPolygonF>
 #include <QSet>
 #include <QUuid>
 
 #include <algorithm>
 #include <cmath>
+#include <utility>
 
 using namespace drift::appdetail;
 using drift::mcpdetail::findClipById;
@@ -298,19 +306,95 @@ void syncSplitCells(drift::Project &cells, const drift::SplitLayoutDef &layout, 
     }
 }
 
-// The clip a cell shows, or null.
-const drift::Clip *cellContent(const drift::Project &project, const drift::Clip &split, int cell)
+// The track of a cell, or null.
+const drift::Track *cellTrack(const drift::Project &project, const drift::Clip &split, int cell)
 {
     const QString trackId = split.splitScreen.cellTrackIds.value(cell);
     if (trackId.isEmpty())
         return nullptr;
     for (const drift::Track &track : project.sequenceTracks(split.sequenceId)) {
-        if (track.id != trackId)
-            continue;
-        const int c = contentClipIndex(track);
-        return c >= 0 ? &track.clips.at(c) : nullptr;
+        if (track.id == trackId)
+            return &track;
     }
     return nullptr;
+}
+
+// The clip a cell shows, or null.
+const drift::Clip *cellContent(const drift::Project &project, const drift::Clip &split, int cell)
+{
+    const drift::Track *track = cellTrack(project, split, cell);
+    if (!track)
+        return nullptr;
+    const int c = contentClipIndex(*track);
+    return c >= 0 ? &track->clips.at(c) : nullptr;
+}
+
+// ---------------------------------------------------------------------------
+// Where the media sits in its cell (Filmora's cell bar: zoom, and a drag to move it)
+
+constexpr double kMaxCellZoom = 5.0;
+
+// The box a cell's media has to cover, in canvas px (the cell's own box, no border inset).
+QRectF cellBoxPx(const drift::SplitLayoutDef &layout, int cell, double canvasW, double canvasH)
+{
+    return polygonBox(drift::splitCellPolygonPx(layout.cells.at(cell), drift::splitLayoutBounds(layout), canvasW,
+                                                canvasH, 0.0));
+}
+
+// The shape the cover fit is measured on: the media's own, else the rect it is drawn in now.
+QSizeF placementMedia(const QSizeF &media, const QRectF &rect)
+{
+    if (media.width() > 0.0 && media.height() > 0.0)
+        return media;
+    return QSizeF(std::max(1.0, rect.width()), std::max(1.0, rect.height()));
+}
+
+struct CellPlacement
+{
+    double zoom = 1.0;   // 1 = the media just covers the cell
+    double panX = 0.0;   // -1 … 1 of the room there is to move; 0 = centred
+    double panY = 0.0;
+    double slackX = 0.0; // canvas px the media reaches past the cell's box
+    double slackY = 0.0;
+};
+
+QSizeF coverSize(const QRectF &box, const QSizeF &media, double zoom)
+{
+    const double cover = std::max(box.width() / media.width(), box.height() / media.height());
+    return QSizeF(media.width() * cover * zoom, media.height() * cover * zoom);
+}
+
+CellPlacement readPlacement(const QRectF &box, const QSizeF &media, const QRectF &rect)
+{
+    CellPlacement out;
+    const QSizeF base = coverSize(box, media, 1.0);
+    out.zoom = std::clamp(std::max(rect.width() / base.width(), rect.height() / base.height()), 1.0, kMaxCellZoom);
+    const QSizeF size = coverSize(box, media, out.zoom);
+    out.slackX = std::max(0.0, size.width() - box.width());
+    out.slackY = std::max(0.0, size.height() - box.height());
+    if (out.slackX > 0.5)
+        out.panX = std::clamp((rect.center().x() - box.center().x()) / (out.slackX / 2.0), -1.0, 1.0);
+    if (out.slackY > 0.5)
+        out.panY = std::clamp((rect.center().y() - box.center().y()) / (out.slackY / 2.0), -1.0, 1.0);
+    return out;
+}
+
+// Where the media goes for a zoom and pan: always covering the box.
+QRectF placedRect(const QRectF &box, const QSizeF &media, double zoom, double panX, double panY)
+{
+    const QSizeF size = coverSize(box, media, std::clamp(zoom, 1.0, kMaxCellZoom));
+    const double slackX = std::max(0.0, size.width() - box.width());
+    const double slackY = std::max(0.0, size.height() - box.height());
+    const double cx = box.center().x() + std::clamp(panX, -1.0, 1.0) * slackX / 2.0;
+    const double cy = box.center().y() + std::clamp(panY, -1.0, 1.0) * slackY / 2.0;
+    return QRectF(cx - size.width() / 2.0, cy - size.height() / 2.0, size.width(), size.height());
+}
+
+bool sameRect(const QRectF &a, const QRectF &b)
+{
+    constexpr double eps = 0.01;
+    return std::abs(a.x() - b.x()) < eps && std::abs(a.y() - b.y()) < eps && std::abs(a.width() - b.width()) < eps
+           && std::abs(a.height() - b.height()) < eps;
 }
 
 bool cellIsEmpty(const drift::Project &project, const drift::Clip &split, int cell)
@@ -919,9 +1003,11 @@ QVariantMap AppController::splitScreenInfo(int trackIndex, int clipIndex) const
         const bool hasMedia = content && !isPlaceholder(*content);
         if (hasMedia)
             ++filled;
+        const drift::Track *track = cellTrack(m_project, split, i);
         cells.append(QVariantMap{
             {QStringLiteral("number"), i + 1},
             {QStringLiteral("filled"), hasMedia},
+            {QStringLiteral("muted"), track && track->muted},
             {QStringLiteral("name"), hasMedia ? content->name : QString()},
             {QStringLiteral("kind"), hasMedia ? drift::clipTypeToString(content->type) : QString()},
             {QStringLiteral("thumbnail"), hasMedia ? content->thumbnailPath : QString()}});
@@ -984,13 +1070,20 @@ QVariantMap AppController::splitScreenOverlay() const
         QVector<QPointF> points;
         for (const QPointF &p : layout->cells.at(i).points)
             points.append(QPointF((rect.x() + p.x() * rect.width()) / canvasW, (rect.y() + p.y() * rect.height()) / canvasH));
+        const drift::Clip *content = cellContent(m_project, split, i);
+        const bool filled = content && !isPlaceholder(*content);
+        const drift::Track *track = cellTrack(m_project, split, i);
         cells.append(QVariantMap{{QStringLiteral("number"), i + 1},
-                                 {QStringLiteral("filled"), !cellIsEmpty(m_project, split, i)},
+                                 {QStringLiteral("filled"), filled},
+                                 {QStringLiteral("kind"), filled ? drift::clipTypeToString(content->type) : QString()},
+                                 {QStringLiteral("muted"), track && track->muted},
                                  {QStringLiteral("points"), pointsToVariant(points)}});
     }
+    const bool selected = t == m_selectedTrack && c == m_selectedClip;
     return {{QStringLiteral("track"), t},
             {QStringLiteral("clip"), c},
-            {QStringLiteral("selected"), t == m_selectedTrack && c == m_selectedClip},
+            {QStringLiteral("selected"), selected},
+            {QStringLiteral("selectedCell"), selected ? splitScreenCell() : -1},
             {QStringLiteral("cells"), cells}};
 }
 
@@ -1021,4 +1114,224 @@ QVariantMap AppController::splitScreenCellAtCanvasPoint(double canvasX, double c
                 {QStringLiteral("rotation"), 0.0}};
     }
     return {};
+}
+
+// ---------------------------------------------------------------------------
+// Placing the media inside a cell (the preview's cell bar and drag, the Split Screen tab's sliders)
+
+int AppController::splitScreenCell() const
+{
+    if (m_splitScreenCell < 0 || !isValidClipIndex(m_selectedTrack, m_selectedClip))
+        return -1;
+    const drift::Clip &clip = m_project.tracks().at(m_selectedTrack).clips.at(m_selectedClip);
+    if (clip.splitScreen.isEmpty() || clip.id != m_splitScreenCellClipId)
+        return -1;
+    const drift::SplitLayoutDef *layout = drift::splitScreenLayout(clip.splitScreen.layout);
+    return layout && m_splitScreenCell < layout->cells.size() ? m_splitScreenCell : -1;
+}
+
+void AppController::setSplitScreenCell(int cell)
+{
+    QString clipId;
+    if (cell >= 0 && isValidClipIndex(m_selectedTrack, m_selectedClip)) {
+        const drift::Clip &clip = m_project.tracks().at(m_selectedTrack).clips.at(m_selectedClip);
+        if (!clip.splitScreen.isEmpty())
+            clipId = clip.id;
+    }
+    const int next = clipId.isEmpty() ? -1 : cell;
+    if (next == m_splitScreenCell && clipId == m_splitScreenCellClipId)
+        return;
+    m_splitScreenCell = next;
+    m_splitScreenCellClipId = clipId;
+    emit splitScreenCellChanged();
+}
+
+QVariantMap AppController::splitScreenCellView(int trackIndex, int clipIndex, int cell) const
+{
+    if (!isValidClipIndex(trackIndex, clipIndex))
+        return {};
+    const drift::Clip &split = m_project.tracks().at(trackIndex).clips.at(clipIndex);
+    const drift::SplitLayoutDef *layout = drift::splitScreenLayout(split.splitScreen.layout);
+    if (!layout || cell < 0 || cell >= layout->cells.size())
+        return {};
+    QVariantMap out{{QStringLiteral("cell"), cell}, {QStringLiteral("filled"), false}};
+    const drift::Clip *content = cellContent(m_project, split, cell);
+    if (!content || isPlaceholder(*content))
+        return out;
+
+    const double canvasW = qMax(1, m_project.width());
+    const double canvasH = qMax(1, m_project.height());
+    const QRectF box = cellBoxPx(*layout, cell, canvasW, canvasH);
+    const QRectF rect = clipRectPx(*content, canvasW, canvasH);
+    const CellPlacement placement = readPlacement(box, placementMedia(splitMediaSize(*content), rect), rect);
+    const drift::Track *track = cellTrack(m_project, split, cell);
+    out.insert(QStringLiteral("filled"), true);
+    out.insert(QStringLiteral("kind"), drift::clipTypeToString(content->type));
+    out.insert(QStringLiteral("name"), content->name);
+    out.insert(QStringLiteral("muted"), track && track->muted);
+    out.insert(QStringLiteral("zoom"), placement.zoom);
+    out.insert(QStringLiteral("maxZoom"), kMaxCellZoom);
+    out.insert(QStringLiteral("panX"), placement.panX);
+    out.insert(QStringLiteral("panY"), placement.panY);
+    out.insert(QStringLiteral("slackX"), placement.slackX);
+    out.insert(QStringLiteral("slackY"), placement.slackY);
+    return out;
+}
+
+bool AppController::setSplitScreenCellView(int trackIndex, int clipIndex, int cell, double zoom, double panX,
+                                           double panY, bool preview)
+{
+    if (!std::isfinite(zoom) || !std::isfinite(panX) || !std::isfinite(panY))
+        return false;
+    const QString text = tr("Picture placed in cell %1").arg(cell + 1);
+    // First, so a gesture still pending from before is settled before anything below is looked up.
+    if (preview)
+        beginImplicitPreviewDrag(text);
+    if (!isValidClipIndex(trackIndex, clipIndex))
+        return false;
+    const drift::Clip &split = m_project.tracks().at(trackIndex).clips.at(clipIndex);
+    const drift::SplitLayoutDef *layout = drift::splitScreenLayout(split.splitScreen.layout);
+    if (!layout || cell < 0 || cell >= layout->cells.size() || split.sequenceId.isEmpty()
+        || !m_project.hasSequence(split.sequenceId) || split.sequenceId == m_project.activeSequenceId())
+        return false;
+    const drift::Clip *content = cellContent(m_project, split, cell);
+    if (!content || isPlaceholder(*content))
+        return false;
+
+    const double canvasW = qMax(1, m_project.width());
+    const double canvasH = qMax(1, m_project.height());
+    const drift::TimeUs length = splitLengthUs(m_project, split);
+    const QRectF box = cellBoxPx(*layout, cell, canvasW, canvasH);
+    const QSizeF media = placementMedia(splitMediaSize(*content), clipRectPx(*content, canvasW, canvasH));
+    const QRectF rect = placedRect(box, media, zoom, panX, panY);
+
+    const auto place = [&](drift::Project &cells, drift::Clip &splitClip) {
+        drift::SplitScreenInfo info = splitClip.splitScreen;
+        const int t = cells.trackIndexById(info.cellTrackIds.value(cell));
+        if (t < 0)
+            return false;
+        drift::Track &track = cells.tracks()[t];
+        const int c = contentClipIndex(track);
+        if (c < 0 || isPlaceholder(track.clips.at(c)))
+            return false;
+        drift::Clip &clip = track.clips[c];
+        if (sameRect(clipRectPx(clip, canvasW, canvasH), rect) && clip.rotation.isEmpty())
+            return false;
+        setClipLayoutPixels(clip, rect.x(), rect.y(), rect.width(), rect.height());
+        clip.rotation = {};
+        // Works the cell's mask out again for where the media is now, so the cut stays on the cell.
+        syncSplitCells(cells, *layout, info, length, canvasW, canvasH, MediaSize(), {});
+        splitClip.splitScreen = info;
+        return true;
+    };
+
+    if (!preview)
+        return editSplitScreen(trackIndex, clipIndex, text, place);
+
+    // A drag or a slider held down: written straight in, made one undo step by commitPreviewDrag.
+    drift::Clip &splitClip = m_project.tracks()[trackIndex].clips[clipIndex];
+    drift::Project cells;
+    cells.setResolution(m_project.width(), m_project.height());
+    cells.setFps(m_project.fps());
+    cells.tracks() = m_project.sequenceTracks(splitClip.sequenceId);
+    if (!place(cells, splitClip))
+        return false;
+    syncLinkedAdjustments(cells);
+    m_project.replaceSequenceTracks(splitClip.sequenceId, cells.tracks());
+    emitPreviewEdit(trackIndex, clipIndex, {});
+    return true;
+}
+
+void AppController::setSplitScreenCellMuted(int trackIndex, int clipIndex, int cell, bool muted)
+{
+    if (!isValidClipIndex(trackIndex, clipIndex))
+        return;
+    const drift::Clip &split = m_project.tracks().at(trackIndex).clips.at(clipIndex);
+    const drift::SplitLayoutDef *layout = drift::splitScreenLayout(split.splitScreen.layout);
+    if (!layout || cell < 0 || cell >= layout->cells.size())
+        return;
+    editSplitScreen(trackIndex, clipIndex, muted ? tr("Cell %1 muted").arg(cell + 1) : tr("Cell %1 sound on").arg(cell + 1),
+                    [&](drift::Project &cells, drift::Clip &splitClip) {
+        const int t = cells.trackIndexById(splitClip.splitScreen.cellTrackIds.value(cell));
+        if (t < 0 || cells.tracks().at(t).muted == muted)
+            return false;
+        cells.tracks()[t].muted = muted;
+        return true;
+    });
+}
+
+// ---------------------------------------------------------------------------
+// The length on the timeline
+
+void AppController::syncSplitScreenLengths()
+{
+    // How long each split screen's nested timeline has to be: the furthest any clip playing it reaches.
+    struct Wanted
+    {
+        drift::TimeUs length = 0;
+        drift::SplitScreenInfo info;
+    };
+    QHash<QString, Wanted> wanted;
+    std::as_const(m_project).forEachTrackList([&wanted](const QList<drift::Track> &tracks) {
+        for (const drift::Track &track : tracks) {
+            for (const drift::Clip &clip : track.clips) {
+                if (clip.splitScreen.isEmpty() || clip.sequenceId.isEmpty())
+                    continue;
+                Wanted &w = wanted[clip.sequenceId];
+                if (clip.srcOut > w.length) {
+                    w.length = clip.srcOut;
+                    w.info = clip.splitScreen;
+                }
+            }
+        }
+    });
+
+    const drift::TimeUs frameUs = drift::minClipDurationUs(m_project.fps());
+    for (auto it = wanted.cbegin(); it != wanted.cend(); ++it) {
+        const QString &sequenceId = it.key();
+        // Inside Advanced edit the cells are the user's to trim.
+        if (sequenceId.isEmpty() || sequenceId == m_project.activeSequenceId() || !m_project.hasSequence(sequenceId))
+            continue;
+        const drift::TimeUs nested = m_project.sequenceDurationUs(sequenceId);
+        if (it->length <= nested)
+            continue;
+
+        drift::Project cells;
+        cells.setResolution(m_project.width(), m_project.height());
+        cells.setFps(m_project.fps());
+        cells.tracks() = m_project.sequenceTracks(sequenceId);
+        bool changed = false;
+        for (const QString &trackId : it->info.cellTrackIds + QStringList{it->info.borderTrackId}) {
+            const int t = trackId.isEmpty() ? -1 : cells.trackIndexById(trackId);
+            if (t < 0)
+                continue;
+            drift::Track &track = cells.tracks()[t];
+            const int c = contentClipIndex(track);
+            if (c < 0)
+                continue;
+            drift::Clip &clip = track.clips[c];
+            // Only what played to the end of the split screen goes on with it.
+            if (clip.timelineEnd() + frameUs < nested)
+                continue;
+            drift::TimeUs end = it->length;
+            if (clip.type == drift::ClipType::Video) {
+                // A retimed video is left as it is; a plain one plays as far as its media goes.
+                if (clip.reverse || clip.hasSpeedCurve() || std::abs(clip.speed - 1.0) > 1e-9)
+                    continue;
+                if (const drift::MediaAsset *asset = m_project.asset(clip.assetId)) {
+                    if (asset->durationUs > clip.srcIn)
+                        end = qMin(end, clip.timelineStart + asset->durationUs - clip.srcIn);
+                }
+            }
+            if (end <= clip.timelineEnd())
+                continue;
+            clip.timelineDuration = end - clip.timelineStart;
+            clip.srcOut = clip.srcIn + clip.timelineDuration;
+            changed = true;
+        }
+        if (!changed)
+            continue;
+        syncLinkedAdjustments(cells);
+        m_project.replaceSequenceTracks(sequenceId, cells.tracks());
+    }
 }

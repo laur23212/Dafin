@@ -181,6 +181,7 @@ private slots:
     void splitScreenFillsCellsWithCoveredMaskedClips();
     void splitScreenLayoutsCoverTheCanvasAndUnfold();
     void splitScreenClipTakesMediaInItsCells();
+    void splitScreenCellsArePlacedAndStretch();
     // Dafin: Filmora-style speed and the Video tab (AppControllerSpeed.cpp, AppControllerDafin.cpp).
     void speedRampPresetRetimesTheClipInPlace();
     void freezeFrameHoldsThePlayheadFrameInsideTheClip();
@@ -18120,6 +18121,161 @@ void EditorStateTest::splitScreenClipTakesMediaInItsCells()
     QVERIFY(!cellMask(0).pathKeys.isEmpty());
     state.undo();
     QCOMPARE(state.splitScreenInfo(t, c).value(QStringLiteral("filledCount")).toInt(), 0);
+}
+
+// Dafin: the media of a cell is zoomed and moved inside it (the preview's cell bar and drag, the
+// Split Screen tab's sliders), always covering the cell, with the cell's cut staying on the cell; and
+// the split screen stays one clip whose edge, dragged longer, carries the cells on.
+void EditorStateTest::splitScreenCellsArePlacedAndStretch()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    QImage picture(160, 90, QImage::Format_ARGB32);
+    picture.fill(Qt::red);
+    const QString picturePath = dir.filePath(QStringLiteral("place.png"));
+    QVERIFY(picture.save(picturePath, "PNG"));
+
+    AssetLibrary library;
+    AppController state(&library);
+    drift::Project &project = *state.project();
+    drift::MediaAsset asset;
+    asset.name = QStringLiteral("Place picture");
+    asset.path = picturePath;
+    asset.kind = drift::MediaKind::Image;
+    asset.width = picture.width();
+    asset.height = picture.height();
+    QVERIFY(!library.addGeneratedAsset(asset).isEmpty());
+    int pictureIndex = -1;
+    for (int i = 0; i < library.rowCount(); ++i) {
+        if (library.assetAt(i).value(QStringLiteral("name")).toString() == QLatin1String("Place picture"))
+            pictureIndex = i;
+    }
+    QVERIFY(pictureIndex >= 0);
+
+    const QString id = state.insertSplitScreen(QStringLiteral("split22"), -1, 0.0);
+    QVERIFY(!id.isEmpty());
+    int t = -1;
+    int c = -1;
+    QVERIFY(drift::mcpdetail::findClipById(project, id, &t, &c));
+    QVERIFY(state.fillSplitScreenCell(t, c, 0, pictureIndex));
+    QVERIFY(drift::mcpdetail::findClipById(project, id, &t, &c));
+    const drift::SplitLayoutDef *layout = drift::splitScreenLayout(QStringLiteral("split22"));
+    QVERIFY(layout);
+    const double canvasW = project.width();
+    const double canvasH = project.height();
+
+    const auto split = [&]() -> const drift::Clip & { return project.tracks().at(t).clips.at(c); };
+    const auto cellClip = [&](int cell) -> drift::Clip {
+        const drift::Project view = project.sequenceView(split().sequenceId);
+        const int track = view.trackIndexById(split().splitScreen.cellTrackIds.value(cell));
+        return track >= 0 && !view.tracks().at(track).clips.isEmpty() ? view.tracks().at(track).clips.at(0)
+                                                                         : drift::Clip{};
+    };
+    const auto rectOf = [](const drift::Clip &clip) {
+        return QRectF(clip.transformX.evaluateAt(0), clip.transformY.evaluateAt(0), clip.transformW.evaluateAt(0),
+                      clip.transformH.evaluateAt(0));
+    };
+    // The cut of cell 0, back in canvas px: it has to stay on the cell wherever the picture goes.
+    const auto maskOnCanvas = [&]() {
+        const drift::Project view = project.sequenceView(split().sequenceId);
+        const int track = view.trackIndexById(split().splitScreen.cellTrackIds.value(0));
+        const QList<drift::ClipRef> masks = drift::linkedMaskAdjustments(view, track, 0);
+        QVector<QPointF> out;
+        if (masks.isEmpty())
+            return out;
+        const drift::Mask mask = view.tracks().at(masks.first().trackIndex).clips.at(masks.first().clipIndex).mask;
+        const QRectF rect = rectOf(view.tracks().at(track).clips.at(0));
+        for (const QPointF &p : mask.points)
+            out.append(QPointF(rect.x() + p.x() * rect.width(), rect.y() + p.y() * rect.height()));
+        return out;
+    };
+    const auto about = [](double a, double b) { return std::abs(a - b) < 0.01; };
+    const QVector<QPointF> cellPx =
+        drift::splitCellPolygonPx(layout->cells.at(0), drift::splitLayoutBounds(*layout), canvasW, canvasH,
+                                  split().splitScreen.borderPx);
+    const QRectF box = QPolygonF(drift::splitCellPolygonPx(layout->cells.at(0), drift::splitLayoutBounds(*layout),
+                                                           canvasW, canvasH, 0.0))
+                           .boundingRect();
+    const auto maskIsOnCell = [&]() {
+        const QVector<QPointF> mask = maskOnCanvas();
+        if (mask.size() != cellPx.size())
+            return false;
+        for (int i = 0; i < mask.size(); ++i) {
+            if (std::abs(mask.at(i).x() - cellPx.at(i).x()) > 0.05 || std::abs(mask.at(i).y() - cellPx.at(i).y()) > 0.05)
+                return false;
+        }
+        return true;
+    };
+
+    // Dropped in: just covers the cell, centred.
+    QVariantMap view = state.splitScreenCellView(t, c, 0);
+    QVERIFY(view.value(QStringLiteral("filled")).toBool());
+    QVERIFY(about(view.value(QStringLiteral("zoom")).toDouble(), 1.0));
+    QVERIFY(about(view.value(QStringLiteral("panX")).toDouble(), 0.0));
+    QVERIFY(about(view.value(QStringLiteral("panY")).toDouble(), 0.0));
+    QVERIFY(maskIsOnCell());
+    QVERIFY(!state.splitScreenCellView(t, c, 1).value(QStringLiteral("filled")).toBool());
+    QVERIFY(!state.setSplitScreenCellView(t, c, 1, 2.0, 0.0, 0.0));
+
+    // Twice the size, moved to show its left and bottom edges: one undo step, the cut stays put.
+    QVERIFY(state.setSplitScreenCellView(t, c, 0, 2.0, 1.0, -1.0));
+    view = state.splitScreenCellView(t, c, 0);
+    QVERIFY(about(view.value(QStringLiteral("zoom")).toDouble(), 2.0));
+    QVERIFY(about(view.value(QStringLiteral("panX")).toDouble(), 1.0));
+    QVERIFY(about(view.value(QStringLiteral("panY")).toDouble(), -1.0));
+    QRectF rect = rectOf(cellClip(0));
+    QVERIFY(about(rect.left(), box.left()));
+    QVERIFY(about(rect.bottom(), box.bottom()));
+    QVERIFY(rect.contains(box.adjusted(0.01, 0.01, -0.01, -0.01)));
+    QVERIFY(maskIsOnCell());
+
+    // Never smaller than the cell, never moved off it.
+    QVERIFY(state.setSplitScreenCellView(t, c, 0, 0.2, 7.0, -7.0));
+    view = state.splitScreenCellView(t, c, 0);
+    QVERIFY(about(view.value(QStringLiteral("zoom")).toDouble(), 1.0));
+    rect = rectOf(cellClip(0));
+    QVERIFY(rect.contains(box.adjusted(0.01, 0.01, -0.01, -0.01)));
+    QVERIFY(maskIsOnCell());
+    state.undo();
+    QVERIFY(about(state.splitScreenCellView(t, c, 0).value(QStringLiteral("zoom")).toDouble(), 2.0));
+
+    // A drag in the preview: many writes, one undo step.
+    state.beginPreviewDrag(QStringLiteral("drag"));
+    QVERIFY(state.setSplitScreenCellView(t, c, 0, 2.0, 0.5, 0.0, true));
+    QVERIFY(state.setSplitScreenCellView(t, c, 0, 2.0, 0.0, 0.0, true));
+    state.commitPreviewDrag();
+    QVERIFY(drift::mcpdetail::findClipById(project, id, &t, &c));
+    QVERIFY(about(state.splitScreenCellView(t, c, 0).value(QStringLiteral("panX")).toDouble(), 0.0));
+    QVERIFY(maskIsOnCell());
+    state.undo();
+    QVERIFY(about(state.splitScreenCellView(t, c, 0).value(QStringLiteral("panX")).toDouble(), 1.0));
+
+    // Mute is the cell's own.
+    state.setSplitScreenCellMuted(t, c, 0, true);
+    QVERIFY(state.splitScreenCellView(t, c, 0).value(QStringLiteral("muted")).toBool());
+    QVERIFY(state.splitScreenInfo(t, c).value(QStringLiteral("cells")).toList().at(0).toMap()
+                .value(QStringLiteral("muted")).toBool());
+
+    // The picked cell belongs to the selected split screen only.
+    QVERIFY(drift::mcpdetail::findClipById(project, id, &t, &c));
+    state.selectClip(t, c);
+    state.setSplitScreenCell(1);
+    QCOMPARE(state.splitScreenCell(), 1);
+    state.clearSelection();
+    QCOMPARE(state.splitScreenCell(), -1);
+    state.setSplitScreenCell(0);
+    QCOMPARE(state.splitScreenCell(), -1);
+
+    // One clip on its timeline: its edge dragged 6 s longer, the cells go on with it.
+    QVERIFY(drift::mcpdetail::findClipById(project, id, &t, &c));
+    const drift::TimeUs before = split().timelineDuration;
+    state.trimClipRight(t, c, drift::usToSeconds(split().timelineEnd()) + 6.0);
+    QVERIFY(drift::mcpdetail::findClipById(project, id, &t, &c));
+    QVERIFY(std::abs(split().timelineDuration - (before + drift::secondsToUs(6.0))) < drift::secondsToUs(0.05));
+    QCOMPARE(project.sequenceDurationUs(split().sequenceId), split().srcOut);
+    QCOMPARE(cellClip(0).timelineEnd(), split().srcOut);
+    QCOMPARE(cellClip(1).timelineEnd(), split().srcOut);
+    QVERIFY(maskIsOnCell());
 }
 
 // Dafin: a queued render's timeline is a workspace of its own, with its own undo list.

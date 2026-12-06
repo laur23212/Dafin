@@ -531,6 +531,8 @@ void AppController::commitPreviewDrag()
     // dropped as its offset from the point, in this same undo step.
     if (m_tracking)
         m_tracking->syncAutoFollow(m_previewDragBefore);
+    // Dafin: a split screen whose edge was dragged longer carries its cells on, in this same step.
+    syncSplitScreenLengths();
     if (!m_mcpController->undoSuspended()) {
         const QScopedValueRollback quietPush(m_quietUndoPush, true);
         auto *command = new drift::ProjectSnapshotCommand(&m_project, m_previewDragBefore, m_project, text);
