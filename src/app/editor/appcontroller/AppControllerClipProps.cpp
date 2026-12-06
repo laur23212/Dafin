@@ -622,9 +622,10 @@ void AppController::setClipDuration(int trackIndex, int clipIndex, double durati
     const drift::TimeUs maxSourceSpan =
         syntheticVisual ? syntheticClipMaxDurationUs()
                         : (clip.reverse ? clip.srcOut : (maxSource > clip.srcIn ? maxSource - clip.srcIn : 0));
+    // Dafin: a GIF repeats past its last frame, so its length is not capped by the file's.
     const drift::TimeUs maxDuration =
-        syntheticVisual
-            ? maxSourceSpan
+        (syntheticVisual || clip.loopsSource())
+            ? (syntheticVisual ? maxSourceSpan : syntheticClipMaxDurationUs())
             : (clip.effectiveSpeed() > 0.0
                    ? static_cast<drift::TimeUs>(
                          llround(static_cast<double>(maxSourceSpan) / clip.effectiveSpeed()))

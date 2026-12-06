@@ -365,6 +365,8 @@ QJsonObject clipToJson(const Clip &clip)
             trackers.append(toJson(tracker));
         json.insert(QStringLiteral("motionTrackers"), trackers);
     }
+    if (clip.loopPhaseUs != 0)
+        json.insert(QStringLiteral("loopPhaseUs"), qint64(clip.loopPhaseUs));
     if (clip.layer3d)
         json.insert(QStringLiteral("layer3d"), true);
     if (clip.depthOcclude)
@@ -488,6 +490,7 @@ Clip clipFromJsonV2(const QJsonObject &object, int canvasW = 1920, int canvasH =
     clip.speed = object.value(QStringLiteral("speed")).toDouble(1.0);
     clip.speedCurve = SpeedCurve::fromJson(object.value(QStringLiteral("speedCurve")).toArray());
     clip.reverse = object.value(QStringLiteral("reverse")).toBool(false);
+    clip.loopPhaseUs = qMax<TimeUs>(0, TimeUs(object.value(QStringLiteral("loopPhaseUs")).toInteger(0)));
     clip.interpolation =
         frameInterpModeFromString(object.value(QStringLiteral("interpolation")).toString());
     clip.flipH = object.value(QStringLiteral("flipH")).toBool(false);

@@ -50,6 +50,8 @@ QList<int> changedRoles(const TimelineClipsModel::Row &a, const TimelineClipsMod
     diff(a.speedKind != b.speedKind, TimelineClipsModel::SpeedKindRole);
     diff(a.speedLabel != b.speedLabel, TimelineClipsModel::SpeedLabelRole);
     diff(a.speedControl != b.speedControl, TimelineClipsModel::SpeedControlRole);
+    diff(a.loopSpeed != b.loopSpeed, TimelineClipsModel::LoopSpeedRole);
+    diff(a.loopPhase != b.loopPhase, TimelineClipsModel::LoopPhaseRole);
     return roles;
 }
 
@@ -221,6 +223,8 @@ QVariant TimelineClipsModel::data(const QModelIndex &index, int role) const
     case SpeedKindRole: return row.speedKind;
     case SpeedLabelRole: return row.speedLabel;
     case SpeedControlRole: return row.speedControl;
+    case LoopSpeedRole: return row.loopSpeed;
+    case LoopPhaseRole: return row.loopPhase;
     default: return {};
     }
 }
@@ -258,6 +262,8 @@ QHash<int, QByteArray> TimelineClipsModel::roleNames() const
         {SpeedKindRole, "speedKind"},
         {SpeedLabelRole, "speedLabel"},
         {SpeedControlRole, "speedControl"},
+        {LoopSpeedRole, "loopSpeed"},
+        {LoopPhaseRole, "loopPhase"},
     };
 }
 

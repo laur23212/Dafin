@@ -1403,7 +1403,14 @@ bool splitClipAtOffsetMin(Clip &head, Clip &tail, TimeUs offset, TimeUs minEdgeU
     const TimeUs sourceOffset =
         head.hasSpeedCurve() ? head.speedCurve.sourceOffsetForTimelineOffset(offset, sourceSpan)
                              : head.sourceDeltaForTimelineDelta(offset);
-    if (sourceOffset <= 0 || sourceOffset >= sourceSpan)
+    // Dafin: a looping GIF that has been dragged out past one pass, cut after its first pass, or
+    // already out of step keeps its whole range on both halves; the tail only starts further into
+    // the loop, so the picture carries on across the cut. A cut inside the one pass of a clip that
+    // was never extended trims the range like any other clip.
+    const bool wraps = head.loopsSource() && sourceSpan > 0
+                       && (head.loopPhaseUs != 0 || sourceOffset >= sourceSpan
+                           || head.sourceSpanUs() > sourceSpan + 2);
+    if (!wraps && (sourceOffset <= 0 || sourceOffset >= sourceSpan))
         return false;
 
     tail = head;
@@ -1420,7 +1427,9 @@ bool splitClipAtOffsetMin(Clip &head, Clip &tail, TimeUs offset, TimeUs minEdgeU
         tail.speedCurve = parent.subRange(cut, 1.0);
     }
 
-    if (head.reverse) {
+    if (wraps) {
+        tail.loopPhaseUs = (head.loopPhaseUs + sourceOffset) % sourceSpan;
+    } else if (head.reverse) {
         const TimeUs sourceAtSplit = head.srcOut - sourceOffset;
         tail.srcIn = head.srcIn;
         tail.srcOut = sourceAtSplit;

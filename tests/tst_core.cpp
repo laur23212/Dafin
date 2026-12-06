@@ -232,6 +232,8 @@ private slots:
     void subtitleClipsMergeWithGaps();
     void subtitlesFollowRetimedClip();
     void splitCarriesTheAnimationOntoBothHalves();
+    void gifClipsLoopTheirSource();
+    void splittingALoopedGifCarriesTheLoopOn();
     void clipLinkFieldsSerialization();
     void maskAndTransitionSerialization();
     void matteMaskSerialization();
@@ -3992,6 +3994,110 @@ void CoreTest::clipReverseAndFlipSerialization()
     QCOMPARE(out.flipH, true);
     QCOMPARE(out.flipV, true);
     QCOMPARE(out.speed, 1.5);
+}
+
+// Dafin: an animated GIF is a short video clip that plays again past its last frame, so it can be
+// dragged out to any length. Other video does not: it holds its last frame as it always did.
+void CoreTest::gifClipsLoopTheirSource()
+{
+    drift::Clip gif;
+    gif.type = drift::ClipType::Video;
+    gif.path = QStringLiteral("/nonexistent/Loop.GIF");
+    gif.timelineStart = drift::secondsToUs(10.0);
+    gif.timelineDuration = drift::secondsToUs(7.0);
+    gif.srcIn = 0;
+    gif.srcOut = drift::secondsToUs(2.0);
+    QVERIFY(gif.loopsSource());
+
+    const auto at = [&](double seconds) {
+        return drift::usToSeconds(gif.timelineToSourceUs(gif.timelineStart + drift::secondsToUs(seconds)));
+    };
+    QCOMPARE(at(0.0), 0.0);
+    QCOMPARE(at(1.5), 1.5);
+    QCOMPARE(at(2.0), 0.0); // second pass starts
+    QCOMPARE(at(3.25), 1.25);
+    QCOMPARE(at(6.5), 0.5);
+    // The very end is a range query: it reports the end of the last pass, not the start of a new one.
+    QCOMPARE(gif.timelineToSourceUs(gif.timelineEnd()), drift::secondsToUs(1.0));
+
+    // A clip that fits in one pass still reports its source end at its own end.
+    gif.timelineDuration = drift::secondsToUs(2.0);
+    QCOMPARE(gif.timelineToSourceUs(gif.timelineEnd()), gif.srcOut);
+
+    // Speed and a trimmed start both wrap inside the trimmed range.
+    gif.timelineDuration = drift::secondsToUs(5.0);
+    gif.srcIn = drift::secondsToUs(1.0);
+    gif.srcOut = drift::secondsToUs(3.0);
+    gif.speed = 2.0;
+    QCOMPARE(at(0.5), 2.0);
+    QCOMPARE(at(1.25), 1.5); // 2.5 s into the loop of 2 s
+    gif.loopPhaseUs = drift::secondsToUs(1.5);
+    QCOMPARE(at(0.0), 2.5);
+
+    // The phase survives a save and load, and only a clip that has one writes it.
+    const auto roundTrip = [](const drift::Clip &clip) {
+        drift::Project project;
+        project.tracks()[0].clips.append(clip);
+        QString error;
+        const drift::Project loaded = drift::Project::fromJson(project.toJson(), &error);
+        return error.isEmpty() ? loaded.tracks()[0].clips[0] : drift::Clip{};
+    };
+    gif.id = QStringLiteral("gif");
+    QCOMPARE(roundTrip(gif).loopPhaseUs, drift::secondsToUs(1.5));
+    gif.loopPhaseUs = 0;
+    QCOMPARE(roundTrip(gif).loopPhaseUs, drift::TimeUs(0));
+
+    // Everything else keeps the old mapping.
+    drift::Clip video = gif;
+    video.path = QStringLiteral("/nonexistent/clip.mp4");
+    QVERIFY(!video.loopsSource());
+    video.speed = 1.0;
+    video.srcIn = 0;
+    video.srcOut = drift::secondsToUs(2.0);
+    video.timelineDuration = drift::secondsToUs(2.0);
+    QCOMPARE(video.timelineToSourceUs(video.timelineStart + drift::secondsToUs(1.5)), drift::secondsToUs(1.5));
+}
+
+void CoreTest::splittingALoopedGifCarriesTheLoopOn()
+{
+    const auto makeGif = [] {
+        drift::Clip gif;
+        gif.type = drift::ClipType::Video;
+        gif.path = QStringLiteral("/nonexistent/loop.gif");
+        gif.timelineStart = 0;
+        gif.timelineDuration = drift::secondsToUs(8.0);
+        gif.srcIn = 0;
+        gif.srcOut = drift::secondsToUs(2.0);
+        return gif;
+    };
+
+    // Cut in the third pass of a clip dragged out to 8 s: both halves keep the whole 2 s range and
+    // the tail starts 1 s into it, so the picture carries on across the cut.
+    drift::Clip head = makeGif();
+    drift::Clip tail;
+    QVERIFY(drift::splitClipAtOffset(head, tail, drift::secondsToUs(5.0)));
+    QCOMPARE(head.srcOut, drift::secondsToUs(2.0));
+    QCOMPARE(tail.srcIn, drift::TimeUs(0));
+    QCOMPARE(tail.srcOut, drift::secondsToUs(2.0));
+    QCOMPARE(tail.loopPhaseUs, drift::secondsToUs(1.0));
+    QCOMPARE(tail.timelineToSourceUs(tail.timelineStart), drift::secondsToUs(1.0));
+    QCOMPARE(head.timelineToSourceUs(head.timelineStart + drift::secondsToUs(4.5)), drift::secondsToUs(0.5));
+
+    // A cut inside the first pass of a clip that was dragged out still keeps the whole loop.
+    drift::Clip early = makeGif();
+    drift::Clip earlyTail;
+    QVERIFY(drift::splitClipAtOffset(early, earlyTail, drift::secondsToUs(0.5)));
+    QCOMPARE(early.srcOut, drift::secondsToUs(2.0));
+    QCOMPARE(earlyTail.loopPhaseUs, drift::secondsToUs(0.5));
+
+    // A GIF that was never dragged out is trimmed by the cut, like any other clip.
+    drift::Clip once = makeGif();
+    once.timelineDuration = drift::secondsToUs(2.0);
+    drift::Clip onceTail;
+    QVERIFY(drift::splitClipAtOffset(once, onceTail, drift::secondsToUs(0.5)));
+    QCOMPARE(once.srcOut, drift::secondsToUs(0.5));
+    QCOMPARE(onceTail.srcIn, drift::secondsToUs(0.5));
+    QCOMPARE(onceTail.loopPhaseUs, drift::TimeUs(0));
 }
 
 // A cut should be invisible: play the two halves and you should see exactly what the whole clip

@@ -2219,6 +2219,25 @@ AppController::TrimComputation AppController::computeTrimLeft(int trackIndex, in
             out.outcome = TrimBlocked;
             return out;
         }
+        // Dafin: a GIF dragged out past one pass (or already out of step) keeps its whole range
+        // when its start is cut; the picture just starts further into the loop.
+        const drift::TimeUs loopRange = clip.srcOut - clip.srcIn;
+        if (clip.loopsSource() && loopRange > 0
+            && (clip.loopPhaseUs != 0 || clip.sourceSpanUs() > loopRange + 2)) {
+            clip.timelineStart += delta;
+            clip.timelineDuration -= delta;
+            clip.loopPhaseUs = (clip.loopPhaseUs + sourceDelta) % loopRange;
+            if (!m_rippleEnabled && trackHasCompleteOverlap(track, clip, &track.clips.at(clipIndex))) {
+                out.outcome = TrimBlocked;
+                return out;
+            }
+            finishRipple(clip);
+            out.clip = clip;
+            out.changed = true;
+            out.edgeDeltaUs = delta;
+            out.outcome = movedOutcome;
+            return out;
+        }
         if (clip.reverse) {
             if (clip.srcOut <= clip.srcIn + sourceDelta + drift::minClipDurationUs(m_project.fps())) {
                 out.outcome = TrimBlocked;
@@ -2238,6 +2257,26 @@ AppController::TrimComputation AppController::computeTrimLeft(int trackIndex, in
     } else {
         const drift::TimeUs extendBy = -delta;
         const drift::TimeUs sourceExtend = trimSourceDelta(clip, extendBy, true, clip.reverse);
+        // Dafin: a GIF's start can be dragged earlier than its first frame: the clip starts
+        // partway into the loop, so what it shows before the old start is the end of the last pass.
+        const drift::TimeUs loopRange = clip.srcOut - clip.srcIn;
+        if (clip.loopsSource() && !clip.reverse && loopRange > 0
+            && (clip.loopPhaseUs != 0 || sourceExtend > clip.srcIn)) {
+            const drift::TimeUs back = sourceExtend % loopRange;
+            clip.timelineStart = snappedStart;
+            clip.timelineDuration += extendBy;
+            clip.loopPhaseUs = ((clip.loopPhaseUs - back) % loopRange + loopRange) % loopRange;
+            if (!m_rippleEnabled && trackHasCompleteOverlap(track, clip, &track.clips.at(clipIndex))) {
+                out.outcome = TrimBlocked;
+                return out;
+            }
+            finishRipple(clip);
+            out.clip = clip;
+            out.changed = true;
+            out.edgeDeltaUs = delta;
+            out.outcome = movedOutcome;
+            return out;
+        }
         if (clip.reverse) {
             const drift::TimeUs maxSource = sourceDurationForClip(clip);
             if (clip.srcOut + sourceExtend > maxSource) {
@@ -2305,8 +2344,12 @@ AppController::TrimComputation AppController::computeTrimRight(int trackIndex, i
         clip.effectiveSpeed() > 0.0
             ? static_cast<drift::TimeUs>(llround(static_cast<double>(maxSourceSpan) / clip.effectiveSpeed()))
             : maxSourceSpan;
+    // Dafin: a GIF has no end to run out of: past its last frame it plays again, so the edge can be
+    // dragged as far as any other still. Until the source range is spent the drag still reveals
+    // more of the file (srcOut below), and from there the range repeats.
+    const bool loops = clip.loopsSource();
     const drift::TimeUs maxDuration =
-        syntheticVisual ? syntheticClipMaxDurationUs() : mediaMaxDuration;
+        (syntheticVisual || loops) ? syntheticClipMaxDurationUs() : mediaMaxDuration;
     newDuration = qBound(drift::minClipDurationUs(m_project.fps()), newDuration, maxDuration);
 
     // An edge parked against a snap target or against maxDuration has nowhere to go.

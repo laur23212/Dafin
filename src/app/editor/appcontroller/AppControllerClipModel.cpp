@@ -1075,6 +1075,10 @@ TimelineClipsModel::Row AppController::clipRow(const drift::Clip &clip,
     row.inPoint = drift::usToSeconds(clip.srcIn);
     row.outPoint = drift::usToSeconds(clip.srcOut);
     row.sourceDuration = sourceAsset ? drift::usToSeconds(sourceAsset->durationUs) : 0.0;
+    if (clip.loopsSource()) {
+        row.loopSpeed = clip.effectiveSpeed();
+        row.loopPhase = drift::usToSeconds(clip.loopPhaseUs);
+    }
     row.audioStreamIndex = clip.audioStreamIndex;
     // For the waveform bar: not once the audio has been separated, nor when the source has no
     // audio stream. An unprobed source gets the benefit of the doubt; its waveform stays empty.

@@ -65,6 +65,10 @@ public:
         SpeedLabelRole,
         // Dafin: Show Speed Control is on — the clip's ends retime it instead of trimming it.
         SpeedControlRole,
+        // Dafin: a looping GIF's speed (0 when the clip does not loop) and where in its source range
+        // it starts, in source seconds, so the thumbnail strip can repeat once per pass.
+        LoopSpeedRole,
+        LoopPhaseRole,
     };
     Q_ENUM(Role)
 
@@ -100,6 +104,8 @@ public:
         QString speedKind;
         QString speedLabel;
         bool speedControl = false;
+        double loopSpeed = 0.0;
+        double loopPhase = 0.0;
 
         // Not roles: typed copies for the scene-graph renderer, derived from the fields above so
         // any change to them already arrives as a changed row.

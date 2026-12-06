@@ -151,6 +151,10 @@ struct Clip
     // moment. The source range stays fixed and the timeline duration is what the ramp derives.
     SpeedCurve speedCurve;
     bool reverse = false; // play source range backward; speed still applies as magnitude
+    // Dafin: where in its source range a looping clip (loopsSource) is when it starts, in source
+    // µs. 0 until the clip is split or trimmed inside a repeat, so the second half carries on from
+    // where the first stopped.
+    TimeUs loopPhaseUs = 0;
     // What to show between two frames the media holds, which is what a slowed clip spends its
     // length doing. Sampling — hold the frame at or before the time — is the default and was
     // the only behaviour before this existed, so an older project opens unchanged.
@@ -297,12 +301,30 @@ struct Clip
 
     bool hasSpeedCurve() const { return !speedCurve.isEmpty(); }
 
+    // Dafin: an animated GIF is a short video clip that repeats, like it does in a browser. Past
+    // the end of its source range the clip plays the range again instead of stopping, so it can be
+    // dragged out to any length. A ramped clip keeps its own mapping and does not loop.
+    bool loopsSource() const
+    {
+        return type == ClipType::Video && !hasSpeedCurve()
+               && path.endsWith(QLatin1String(".gif"), Qt::CaseInsensitive);
+    }
+
     TimeUs timelineToSourceUs(TimeUs timelineUs) const
     {
         const TimeUs rel = qBound(TimeUs{0}, timelineUs - timelineStart, timelineDuration);
-        const TimeUs offset =
+        TimeUs offset =
             hasSpeedCurve() ? speedCurve.sourceOffsetForTimelineOffset(rel, srcOut - srcIn)
                             : sourceDeltaForTimelineDelta(rel);
+        if (loopsSource() && srcOut > srcIn) {
+            const TimeUs range = srcOut - srcIn;
+            const TimeUs total = offset + loopPhaseUs;
+            offset = total % range;
+            // The clip's very end (a range query, not a frame) reports the last source time
+            // rather than the first one of the next pass.
+            if (offset == 0 && total > 0 && rel >= timelineDuration)
+                offset = range;
+        }
         if (!reverse)
             return srcIn + offset;
 

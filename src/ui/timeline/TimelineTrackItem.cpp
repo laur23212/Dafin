@@ -1298,49 +1298,75 @@ void TimelineTrackItem::buildFilmstrip(int index, const QRectF &body, const QRec
     const qreal dpr = window() ? window()->effectiveDevicePixelRatio() : 1.0;
     const int decodeHeight = int(std::ceil(68.0 * dpr));
 
-    const timelinelayout::TileGrid grid =
-        timelinelayout::tileGrid(body.left(), body.width(), inPoint, outPoint, row.sourceDuration,
-                                 m_window, kFilmstripTileWidth);
-    if (grid.lastTile < grid.firstTile)
-        return;
+    // One pass of the strip over `gridBody`, which is where the source range [inPoint, outPoint]
+    // is laid out; tiles are still cut off at `body`, the part of it the clip actually shows.
+    const auto drawPass = [&](const QRectF &gridBody) {
+        // A tile that straddles two passes is cut at the boundary so the next pass does not paint
+        // over it raggedly.
+        const QRectF bounds = body.intersected(gridBody);
+        if (bounds.width() <= 0.0)
+            return;
+        const timelinelayout::TileGrid grid =
+            timelinelayout::tileGrid(gridBody.left(), gridBody.width(), inPoint, outPoint,
+                                     row.sourceDuration, m_window, kFilmstripTileWidth);
+        if (grid.lastTile < grid.firstTile)
+            return;
 
-    const QImage strip = ClipThumbnailStore::instance().image(row.filmstripPath, decodeHeight);
-    const bool tilesEnabled = !sourcePath.isEmpty() && grid.sourceMapped && grid.pxPerSourceSec > 0.0;
-    const int level = tilesEnabled ? timelinelayout::tileLevel(grid) : 0;
-    const double interval = std::pow(2.0, level);
+        const QImage strip = ClipThumbnailStore::instance().image(row.filmstripPath, decodeHeight);
+        const bool tilesEnabled = !sourcePath.isEmpty() && grid.sourceMapped && grid.pxPerSourceSec > 0.0;
+        const int level = tilesEnabled ? timelinelayout::tileLevel(grid) : 0;
+        const double interval = std::pow(2.0, level);
 
-    for (int t = grid.firstTile; t <= grid.lastTile; ++t) {
-        const QRectF target(body.left() + grid.stripOriginX + t * grid.tileWidth, body.top(),
-                            grid.tileWidth, body.height());
+        for (int t = grid.firstTile; t <= grid.lastTile; ++t) {
+            const QRectF target(gridBody.left() + grid.stripOriginX + t * grid.tileWidth, body.top(),
+                                grid.tileWidth, body.height());
 
-        // The tile's own frame, decoded on demand, replaces the coarse strip frame once it lands.
-        if (tilesEnabled && m_editor) {
-            const double srcSec = timelinelayout::tileSourceSeconds(grid, t);
-            if (srcSec >= 0.0 && srcSec < row.sourceDuration) {
-                const QString file = m_editor->filmstripTilePath(
-                    sourcePath, level, qint64(std::floor(srcSec / interval)), row.rotationCorrection);
-                if (!file.isEmpty()) {
-                    const QImage image = ClipThumbnailStore::instance().image(file, decodeHeight);
-                    if (!image.isNull()) {
-                        QRectF tgt = target;
-                        QRectF src = aspectCrop(QRectF(QPointF(0, 0), image.size()), tgt.size());
-                        if (clipTile(tgt, src, body))
-                            appendTile(file, image, tgt, src, clipRect, clipRadius);
-                        continue;
+            // The tile's own frame, decoded on demand, replaces the coarse strip frame once it lands.
+            if (tilesEnabled && m_editor) {
+                const double srcSec = timelinelayout::tileSourceSeconds(grid, t);
+                if (srcSec >= 0.0 && srcSec < row.sourceDuration) {
+                    const QString file = m_editor->filmstripTilePath(
+                        sourcePath, level, qint64(std::floor(srcSec / interval)), row.rotationCorrection);
+                    if (!file.isEmpty()) {
+                        const QImage image = ClipThumbnailStore::instance().image(file, decodeHeight);
+                        if (!image.isNull()) {
+                            QRectF tgt = target;
+                            QRectF src = aspectCrop(QRectF(QPointF(0, 0), image.size()), tgt.size());
+                            if (clipTile(tgt, src, bounds))
+                                appendTile(file, image, tgt, src, clipRect, clipRadius);
+                            continue;
+                        }
                     }
                 }
             }
-        }
 
-        if (strip.isNull() || strip.width() < frameCount)
-            continue;
-        const int frame = timelinelayout::frameForTile(grid, t, row.sourceDuration, frameCount);
-        const double frameW = double(strip.width()) / frameCount;
-        QRectF src = aspectCrop(QRectF(frame * frameW, 0, frameW, strip.height()), target.size());
-        QRectF tgt = target;
-        if (clipTile(tgt, src, body))
-            appendTile(row.filmstripPath, strip, tgt, src, clipRect, clipRadius);
+            if (strip.isNull() || strip.width() < frameCount)
+                continue;
+            const int frame = timelinelayout::frameForTile(grid, t, row.sourceDuration, frameCount);
+            const double frameW = double(strip.width()) / frameCount;
+            QRectF src = aspectCrop(QRectF(frame * frameW, 0, frameW, strip.height()), target.size());
+            QRectF tgt = target;
+            if (clipTile(tgt, src, bounds))
+                appendTile(row.filmstripPath, strip, tgt, src, clipRect, clipRadius);
+        }
+    };
+
+    // Dafin: a GIF dragged out past one pass, or cut partway into one, shows its strip once per
+    // pass of the loop instead of stretching a single pass over the whole clip.
+    const double pps = m_viewState->pxPerSecond();
+    const double passW = row.loopSpeed > 0.0 && outPoint > inPoint
+                             ? (outPoint - inPoint) / row.loopSpeed * pps
+                             : 0.0;
+    const double leadW = row.loopSpeed > 0.0 ? row.loopPhase / row.loopSpeed * pps : 0.0;
+    if (passW >= 8.0 && (body.width() > passW + 1.0 || leadW > 0.5)) {
+        const double origin = body.left() - leadW;
+        const int firstPass = std::max(0, int(std::floor((std::max(m_window.left, body.left()) - origin) / passW)));
+        const int lastPass = int(std::floor((std::min(m_window.right, body.right()) - origin) / passW));
+        for (int k = firstPass; k <= lastPass; ++k)
+            drawPass(QRectF(origin + k * passW, body.top(), passW, body.height()));
+        return;
     }
+    drawPass(body);
 }
 
 void TimelineTrackItem::appendTile(const QString &key, const QImage &image, const QRectF &target,

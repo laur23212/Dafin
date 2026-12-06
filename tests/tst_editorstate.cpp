@@ -355,6 +355,7 @@ private slots:
     void snapTargetsStillIncludeOtherClips();
     void trimClickWithoutMovementLeavesNoUndoStep();
     void trimClipRightRejectsANoOpMove();
+    void gifClipsCanBeDraggedOutAndLoop();
     void tracksCacheIsInvalidatedByEveryMutation();
     void sceneCutsInsideKeepsGapsFromEdges();
     void splitAtScenesIsOneUndoStep();
@@ -9506,6 +9507,71 @@ void EditorStateTest::trimClipRightRejectsANoOpMove()
 
     QCOMPARE(spy.count(), 0);
     QCOMPARE(drift::usToSeconds(state.project()->tracks()[0].clips[0].timelineDuration), 10.0);
+}
+
+// Dafin: dragging the end of an animated GIF past its last frame repeats it; any other video stops
+// at its own end. The start can be dragged earlier than the first frame too, and the picture then
+// begins partway into the loop.
+void EditorStateTest::gifClipsCanBeDraggedOutAndLoop()
+{
+    AssetLibrary library;
+    AppController state(&library);
+    state.setSnapEnabled(false);
+    state.project()->tracks().clear();
+    state.project()->tracks().append(drift::Track{.type = drift::TrackType::Video});
+    state.project()->tracks().append(drift::Track{.type = drift::TrackType::Video});
+
+    const auto addAsset = [&](const QString &name) {
+        drift::MediaAsset asset;
+        asset.name = name;
+        asset.kind = drift::MediaKind::Video;
+        asset.path = QStringLiteral("/nonexistent/") + name;
+        asset.durationUs = drift::secondsToUs(2.0);
+        state.project()->addAsset(asset);
+    };
+    addAsset(QStringLiteral("loop.gif"));
+    addAsset(QStringLiteral("clip.mp4"));
+    library.syncToProject();
+    state.addClipFromAssetAt(0, 0, 10.0);
+    state.addClipFromAssetAt(1, 1, 10.0);
+    const auto clipOn = [&](int track) -> const drift::Clip & {
+        return state.project()->tracks().at(track).clips.at(0);
+    };
+    // Which asset landed on which track depends on the library order, so look at the clips.
+    const int gifTrack = clipOn(0).path.endsWith(QLatin1String(".gif")) ? 0 : 1;
+    const int mp4Track = 1 - gifTrack;
+    QVERIFY(clipOn(gifTrack).loopsSource());
+    QVERIFY(!clipOn(mp4Track).loopsSource());
+    QCOMPARE(drift::usToSeconds(clipOn(gifTrack).timelineDuration), 2.0);
+
+    // Right edge 12 -> 19: the GIF is now 9 s, the same 2 s range repeated.
+    state.beginTrimGesture(gifTrack, 0, 1);
+    state.trimClipRight(gifTrack, 0, 19.0);
+    state.endTrimGesture();
+    QCOMPARE(drift::usToSeconds(clipOn(gifTrack).timelineDuration), 9.0);
+    QCOMPARE(clipOn(gifTrack).srcIn, drift::TimeUs(0));
+    QCOMPARE(clipOn(gifTrack).srcOut, drift::secondsToUs(2.0));
+    QCOMPARE(drift::usToSeconds(clipOn(gifTrack).timelineToSourceUs(clipOn(gifTrack).timelineStart
+                                                                      + drift::secondsToUs(5.0))),
+             1.0);
+
+    // The same drag on a plain video stops at its end.
+    state.beginTrimGesture(mp4Track, 0, 1);
+    state.trimClipRight(mp4Track, 0, 19.0);
+    state.endTrimGesture();
+    QCOMPARE(drift::usToSeconds(clipOn(mp4Track).timelineDuration), 2.0);
+
+    // Left edge 10 -> 7: three seconds earlier, so the clip starts 1 s before the end of a pass.
+    state.beginTrimGesture(gifTrack, 0, -1);
+    state.trimClipLeft(gifTrack, 0, 7.0);
+    state.endTrimGesture();
+    QCOMPARE(drift::usToSeconds(clipOn(gifTrack).timelineStart), 7.0);
+    QCOMPARE(drift::usToSeconds(clipOn(gifTrack).timelineDuration), 12.0);
+    QCOMPARE(clipOn(gifTrack).srcIn, drift::TimeUs(0));
+    QCOMPARE(clipOn(gifTrack).srcOut, drift::secondsToUs(2.0));
+    QCOMPARE(clipOn(gifTrack).loopPhaseUs, drift::secondsToUs(1.0));
+    // 5 s after the old start, which is where the picture used to be at 5 s, still shows the same frame.
+    QCOMPARE(clipOn(gifTrack).timelineToSourceUs(drift::secondsToUs(15.0)), drift::secondsToUs(1.0));
 }
 
 void EditorStateTest::tracksCacheIsInvalidatedByEveryMutation()
