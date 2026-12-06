@@ -19,6 +19,11 @@ Rectangle {
     readonly property bool areaPressed: trimMouse.pressed
     readonly property bool areaHovered: trimHover.hovered
     readonly property bool hot: areaContainsMouse || areaHovered || areaPressed
+    // Dafin: on a pointer the strip shows as soon as the edge is hovered (or held), selected or
+    // not, like Filmora's; the clip no longer has to be clicked first. A finger still needs the
+    // clip selected, since it has no hover.
+    readonly property bool barShown: owner.showTrimHandles
+                                     || (!owner.touchMode && !owner.pinnedToClip && hot)
 
     // The pointer gets a hairline to trim to; a finger covers the bar anyway, so on touch it
     // stays full width and keeps its grip.
@@ -26,8 +31,8 @@ Rectangle {
            ? Math.max(2, owner.trimHandleWidth * 0.35)
            : owner.trimHandleWidth
     radius: owner.touchMode ? Theme.c.timelineTrimHandle.radius : 0
-    color: owner.showTrimHandles ? Theme.c.timelineTrimHandle.background : "transparent"
-    opacity: !owner.showTrimHandles ? 0 : (hot ? 1.0 : 0.85)
+    color: barShown ? Theme.c.timelineTrimHandle.background : "transparent"
+    opacity: !barShown ? 0 : (hot ? 1.0 : 0.85)
     z: 30
 
     TimelineTrimGrip {
@@ -35,11 +40,11 @@ Rectangle {
     }
 
     Behavior on opacity {
-        enabled: owner.showTrimHandles
+        enabled: !owner.touchMode || owner.showTrimHandles
         NumberAnimation { duration: Theme.durationFast; easing.type: Theme.easing }
     }
     Behavior on width {
-        enabled: owner.showTrimHandles
+        enabled: !owner.touchMode || owner.showTrimHandles
         NumberAnimation { duration: Theme.durationFast; easing.type: Theme.easing }
     }
 
@@ -51,7 +56,7 @@ Rectangle {
                 text: owner.speedMode ? qsTr("Drag to speed the clip up or slow it down")
                       : handle.edge < 0 ? qsTr("Drag to trim the start")
                                         : qsTr("Drag to trim the end")
-                visible: owner.showTrimHandles
+                visible: handle.barShown
                          && (handle.areaContainsMouse || handle.areaHovered)
                          && !handle.areaPressed
                          && !owner.hoverStale

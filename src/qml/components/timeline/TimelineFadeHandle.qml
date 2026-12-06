@@ -20,8 +20,10 @@ Rectangle {
     radius: owner.fadeHandleSize / 2
     y: 2
     z: 40
+    // Dafin: the dot only shows once the clip is wide enough on screen (zoomed in), so a zoomed-out
+    // clip's top corners stay free for grabbing and dragging its edges. A dot being dragged stays.
     visible: owner.timelineFadeHandles && owner.selected
-             && owner.width >= Theme.clipControlsMinWidth
+             && (owner.width >= owner.fadeHandleMinWidth || fadeMouse.pressed)
     color: Theme.c.timelineFadeHandle.background
     border.color: Theme.c.timelineFadeHandle.border
     border.width: Theme.c.timelineFadeHandle.borderWidth

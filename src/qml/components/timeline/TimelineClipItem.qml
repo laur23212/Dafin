@@ -376,6 +376,10 @@ Item {
     // strips leave room for them.
     readonly property real fadeHandleSize: 13
     readonly property real fadeHandleInset: 0
+    // Dafin: narrowest on-screen clip width that still shows the fade dots. Below it the dots would
+    // sit over the trim strips and get in the way of extending or shortening the clip, so they
+    // appear only when the clip is zoomed in far enough to grab them easily.
+    readonly property real fadeHandleMinWidth: 160
 
     // Floored so short clips stay visible and
     // trimmable even at low zoom.
