@@ -76,7 +76,8 @@ ThemedDialog {
         root.tab = "customize"
         root.wasPlaying = EditorState.playing
         EditorState.playing = false
-        root.undoStart = EditorState.undoIndex
+        // Dafin: a position, which keeps counting once the history is full (undoIndex stops there).
+        root.undoStart = EditorState.undoPosition
         root.playheadBefore = EditorState.playheadSeconds
         root.revision++
         // Show the title, not the empty frame before its entrance: a moment in, or the middle of
@@ -99,7 +100,7 @@ ThemedDialog {
         EditorState.playing = false
         // Everything done in here, and nothing before it.
         let guard = 0
-        while (EditorState.undoIndex > root.undoStart && guard++ < 1000)
+        while (EditorState.undoPosition > root.undoStart && EditorState.undoAvailable && guard++ < 1000)
             EditorState.undo()
         EditorState.playheadSeconds = root.playheadBefore
     }

@@ -18,9 +18,10 @@ Item {
 
     Connections {
         target: EditorState
-        function onSelectionChanged() { root.clipDataRevision++ }
+        // Dafin: selectedClipDataChanged alone. AppController sends it with every tracksChanged
+        // and selectionChanged, so bumping on all three re-read the clip and rebuilt this
+        // inspector (its effect rows included) three or four times per edit.
         function onSelectedClipDataChanged() { root.clipDataRevision++ }
-        function onTracksChanged() { root.clipDataRevision++ }
     }
 
     Column {

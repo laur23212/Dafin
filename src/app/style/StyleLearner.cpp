@@ -161,7 +161,9 @@ void StyleLearner::beginSession()
     m_lastAction.clear();
     m_actions = {};
     m_markers = {};
-    m_lastIndex = m_app->undoIndex();
+    // Dafin: a position, not a stack index: once the history is full, an edit leaves the index
+    // where it was (the oldest step makes room) and would not have been counted.
+    m_lastIndex = m_app->undoPosition();
     m_startedAt = QDateTime::currentDateTimeUtc();
     m_clock.start();
     disconnect(m_historyConnection);
@@ -225,11 +227,13 @@ void StyleLearner::onHistoryChanged()
 {
     if (!m_learning)
         return;
-    const int index = m_app->undoIndex();
-    const int delta = index - m_lastIndex;
-    m_lastIndex = index;
+    const int position = m_app->undoPosition();
+    const int delta = position - m_lastIndex;
+    m_lastIndex = position;
     if (delta == 0)
         return;
+    // The stack index, for reading the step's label.
+    const int index = m_app->undoIndex();
     if (delta < 0) {
         // An undo stack cleared by the editor (Collect media, a workspace switch) is not an undo.
         if (index == 0 && m_app->undoHistory().isEmpty())

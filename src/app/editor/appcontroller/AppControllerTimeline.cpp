@@ -781,10 +781,25 @@ void AppController::pushProjectEdit(const drift::Project &before, const QString 
     }
     {
         const QScopedValueRollback quietPush(m_quietUndoPush, true);
-        m_undoStack.push(new drift::ProjectSnapshotCommand(&m_project, before, m_project,
-                                                           text.isEmpty() ? tr("Edit") : text));
+        auto *command = new drift::ProjectSnapshotCommand(&m_project, before, m_project,
+                                                          text.isEmpty() ? tr("Edit") : text);
+        // Dafin: the project is already in the state the step leads to: it was copied from it a
+        // line above. The redo() that push runs used to restore it anyway, copying the whole
+        // project twice more (every clip of every track) on each edit, for no change.
+        command->adoptApplied();
+        m_undoStack.push(command);
     }
     // Normally finishEdit settles it straight after; this catches an edit that never calls it.
+    if (m_undoRefreshOwed)
+        QTimer::singleShot(0, this, &AppController::settleUndoRefresh);
+}
+
+void AppController::endEditMacro()
+{
+    {
+        const QScopedValueRollback quietPush(m_quietUndoPush, true);
+        m_undoStack.endMacro();
+    }
     if (m_undoRefreshOwed)
         QTimer::singleShot(0, this, &AppController::settleUndoRefresh);
 }
@@ -840,11 +855,16 @@ void AppController::finishEdit(const QString &message)
         clearBeatAnalysis();
     m_undoRefreshOwed = false;
     notifyTracksChanged();
-    if (!m_quietSelection)
+    if (!m_quietSelection) {
+        // Dafin: tracksChanged has just relayed selectedClipDataChanged, with the selection
+        // already settled above; inside a batch it has not, and the relay goes with this one.
+        const QScopedValueRollback relayed(m_clipDataRelayed, m_tracksBatchDepth == 0);
         notifySelectionChanged();
+    }
     // tracksChanged already carries selectedClipDataChanged (see the constructor); only a batch
-    // holding tracksChanged back leaves it unsent.
-    if (m_tracksBatchDepth > 0)
+    // holding tracksChanged back leaves it unsent, and then selectionChanged carries it unless the
+    // selection is quiet.
+    if (m_tracksBatchDepth > 0 && m_quietSelection)
         emit selectedClipDataChanged();
     // Routine edits used to announce themselves here ("Clip moved", "Split
     // clip", ...), which surfaced as a toast for every drag and cut. The
@@ -1495,7 +1515,7 @@ void AppController::deleteSelectedClip()
     pushProjectEdit(before, tr("Clip deleted"));
     clearSelection();
     finishEdit(tr("Clip deleted"));
-    emit clipsDeleted(int(pairs.size()), m_undoStack.index());
+    emit clipsDeleted(int(pairs.size()), undoPosition());
 }
 
 // Overlaps the edit just applied created: physically overlapping pairs with no transition yet,
@@ -1620,7 +1640,7 @@ void AppController::moveClip(int trackIndex, int clipIndex, double newStart)
     m_undoStack.beginMacro(tr("Clip moved"));
     pushProjectEdit(before, tr("Clip moved"));
     autoCrossfadeNewOverlaps(before);
-    m_undoStack.endMacro();
+    endEditMacro();
     finishEdit(tr("Clip moved"));
 }
 
@@ -3105,6 +3125,6 @@ void AppController::moveClipToTrack(int trackIndex, int clipIndex, int newTrackI
     m_undoStack.beginMacro(tr("Clips moved"));
     pushProjectEdit(before, tr("Clips moved"));
     autoCrossfadeNewOverlaps(before);
-    m_undoStack.endMacro();
+    endEditMacro();
     finishEdit(tr("Clips moved"));
 }

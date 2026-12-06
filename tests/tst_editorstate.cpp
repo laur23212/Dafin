@@ -237,6 +237,9 @@ private slots:
     void editsAnnounceProjectFieldsOnlyWhenTheyChange();
     void editsDoNotResetTheMediaBin();
     void recoveryHistoryKeepsTheStepsAroundThePosition();
+    void undoHistoryIsCappedAndPositionsKeepCounting();
+    void openingAProjectReadsOnlyTheKeptHistory();
+    void anEditAnnouncesTheSelectedClipAndHistoryOnce();
     void bookmarkColorUndoAndSave();
     void undoHistorySurvivesSaveAndLoad();
     void undoHistoryNamesAreReadableAndJumpable();
@@ -2480,6 +2483,121 @@ void EditorStateTest::recoveryHistoryKeepsTheStepsAroundThePosition()
     trimmed = drift::recentHistory(capture, 100);
     QCOMPARE(trimmed.steps.size(), 40);
     QCOMPARE(trimmed.index, 40);
+}
+
+// Dafin: the undo history keeps AppController::kUndoLimit steps. Each step holds two copies of every
+// clip, so an unlimited history made memory and saves grow for as long as Dafin was used.
+// undoPosition keeps counting past the limit, so the delete toast's undo and the edit counts that
+// remember a place in the history still work once it is full.
+void EditorStateTest::undoHistoryIsCappedAndPositionsKeepCounting()
+{
+    AssetLibrary library;
+    AppController state(&library);
+    const int limit = AppController::kUndoLimit;
+    const int edits = limit + 5;
+    for (int i = 0; i < edits; ++i)
+        state.addTextClip(QStringLiteral("T%1").arg(i), 2.0 * i);
+
+    QCOMPARE(state.undoIndex(), limit);
+    QCOMPARE(state.undoHistory().size(), limit);
+    QCOMPARE(state.undoPosition(), edits);
+
+    // The toast's undo: only while that edit is still the latest.
+    const int position = state.undoPosition();
+    state.addTextClip(QStringLiteral("Late"), 1000.0);
+    QCOMPARE(state.undoIndex(), limit);
+    QCOMPARE(state.undoPosition(), position + 1);
+    QVERIFY(!state.undoIfAtIndex(position));
+    QVERIFY(state.undoIfAtIndex(position + 1));
+    QCOMPARE(state.undoPosition(), position);
+
+    // Undo reaches the oldest kept step and stops there.
+    while (state.undoAvailable())
+        state.undo();
+    QCOMPARE(state.undoIndex(), 0);
+    QCOMPARE(state.undoPosition(), edits + 1 - limit);
+
+    // An edit from there replaces the redo side; nothing is dropped, so the count does not jump.
+    state.addTextClip(QStringLiteral("Fresh"), 3.0);
+    QCOMPARE(state.undoIndex(), 1);
+    QCOMPARE(state.undoHistory().size(), 1);
+    QCOMPARE(state.undoPosition(), edits + 2 - limit);
+}
+
+// Dafin: a project saved with a long history (before the limit) opens with the newest steps only,
+// parsing only the states those steps use.
+void EditorStateTest::openingAProjectReadsOnlyTheKeptHistory()
+{
+    QList<drift::HistoryStatePtr> states;
+    for (int i = 0; i <= 30; ++i) {
+        drift::Project project;
+        project.setName(QStringLiteral("p%1").arg(i));
+        states.append(std::make_shared<const drift::HistoryState>(std::move(project)));
+    }
+    drift::HistoryCapture capture;
+    for (int i = 0; i < 30; ++i)
+        capture.steps.append({states.at(i), states.at(i + 1), QStringLiteral("step %1").arg(i)});
+    capture.index = 30;
+    const QJsonObject json = drift::historyToJson(capture).json;
+
+    std::optional<drift::StoredHistory> read = drift::historyFromJson(json, 10);
+    QVERIFY(read);
+    QCOMPARE(read->steps.size(), 10);
+    QCOMPARE(read->index, 10);
+    QCOMPARE(read->states.size(), 11);
+    QCOMPARE(read->steps.first().text, QStringLiteral("step 20"));
+    QCOMPARE(read->states.at(read->steps.first().before).name(), QStringLiteral("p20"));
+    QCOMPARE(read->states.at(read->steps.last().after).name(), QStringLiteral("p30"));
+
+    // Undone far back: the window starts where the user stands.
+    QJsonObject undone = json;
+    undone.insert(QStringLiteral("index"), 5);
+    read = drift::historyFromJson(undone, 10);
+    QVERIFY(read);
+    QCOMPARE(read->index, 0);
+    QCOMPARE(read->steps.first().text, QStringLiteral("step 5"));
+
+    // No limit: everything, as before.
+    read = drift::historyFromJson(json);
+    QVERIFY(read);
+    QCOMPARE(read->steps.size(), 30);
+    QCOMPARE(read->index, 30);
+}
+
+// Dafin: an edit used to relay selectedClipDataChanged twice (with tracksChanged, then again with
+// selectionChanged) and announce the undo history three times; every inspector binding and the
+// History panel rebuilt for each.
+void EditorStateTest::anEditAnnouncesTheSelectedClipAndHistoryOnce()
+{
+    AssetLibrary library;
+    AppController state(&library);
+    state.setSnapEnabled(false);
+    state.addTextClip(QStringLiteral("Title"), 2.0);
+    int trackIndex = -1;
+    for (int t = 0; t < state.project()->tracks().size() && trackIndex < 0; ++t) {
+        if (!state.project()->tracks().at(t).clips.isEmpty())
+            trackIndex = t;
+    }
+    QVERIFY(trackIndex >= 0);
+    state.selectClip(trackIndex, 0);
+
+    QSignalSpy clipData(&state, &AppController::selectedClipDataChanged);
+    QSignalSpy selection(&state, &AppController::selectionChanged);
+    QSignalSpy history(&state, &AppController::undoHistoryChanged);
+    const int before = state.undoIndex();
+    state.moveClip(trackIndex, 0, 8.0);
+    QCOMPARE(state.undoIndex(), before + 1);
+    QVERIFY(selection.count() >= 1);
+    QCOMPARE(clipData.count(), 1);
+    QCOMPARE(history.count(), 1);
+
+    // Undo and redo still refresh the selected clip.
+    clipData.clear();
+    state.undo();
+    QVERIFY(clipData.count() >= 1);
+    QCOMPARE(state.project()->tracks().at(trackIndex).clips.at(0).timelineStart, drift::secondsToUs(2.0));
+    state.redo();
+    QCOMPARE(state.project()->tracks().at(trackIndex).clips.at(0).timelineStart, drift::secondsToUs(8.0));
 }
 
 // Dafin: the History panel lists undoHistory() and jumps with setUndoIndex().

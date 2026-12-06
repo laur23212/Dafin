@@ -531,7 +531,10 @@ void AppController::commitPreviewDrag()
         m_tracking->syncAutoFollow(m_previewDragBefore);
     if (!m_mcpController->undoSuspended()) {
         const QScopedValueRollback quietPush(m_quietUndoPush, true);
-        m_undoStack.push(new drift::ProjectSnapshotCommand(&m_project, m_previewDragBefore, m_project, text));
+        auto *command = new drift::ProjectSnapshotCommand(&m_project, m_previewDragBefore, m_project, text);
+        // Dafin: as in pushProjectEdit, the project already holds the step's result.
+        command->adoptApplied();
+        m_undoStack.push(command);
     }
     finishEdit(text);
 }

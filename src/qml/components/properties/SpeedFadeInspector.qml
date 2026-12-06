@@ -106,8 +106,8 @@ Item {
             if (root.rampable && !!EditorState.selectedClipData.hasSpeedCurve)
                 root.page = "ramping"
         }
+        // Dafin: not on tracksChanged as well: selectedClipDataChanged comes with every one.
         function onSelectedClipDataChanged() { root.clipDataRevision++ }
-        function onTracksChanged() { root.clipDataRevision++ }
     }
     Connections {
         target: ShellBridge

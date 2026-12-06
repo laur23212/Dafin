@@ -1389,7 +1389,9 @@ bool AppController::removeFaceProp(const QString &propId)
 
 bool AppController::addFaceProp(int trackIndex, int clipIndex, const QString &propId)
 {
-    const int steps = m_undoStack.count();
+    // Dafin: a position, not the step count: with the history full the macro below drops the
+    // oldest step, so the count would not grow and a failed add would stay as an empty entry.
+    const int steps = undoPosition();
     m_undoStack.beginMacro(tr("Add face prop"));
     addEffect(trackIndex, clipIndex, QStringLiteral("face_props"));
     bool ok = false;
@@ -1400,9 +1402,10 @@ bool AppController::addFaceProp(int trackIndex, int clipIndex, const QString &pr
             ok = applyFaceProp(m_selectedTrack, m_selectedClip,
                                int(clips.at(m_selectedClip).effects.size()) - 1, propId);
     }
-    m_undoStack.endMacro();
+    // addEffect has already refreshed through its own finishEdit.
+    endEditMacro();
     // An empty macro still lands on the stack; a failed add must not leave a no-op undo entry.
-    if (!ok && m_undoStack.count() > steps)
+    if (!ok && undoPosition() > steps)
         m_undoStack.undo();
     return ok;
 }

@@ -117,6 +117,10 @@ HistoryCapture captureHistory(const QUndoStack &stack);
 // an unbounded history cost more with every edit of the session.
 HistoryCapture recentHistory(const HistoryCapture &capture, int maxSteps);
 
+// Dafin: where the window recentHistory keeps starts, for `count` steps at position `index`
+// (0 when everything fits or maxSteps <= 0).
+int historyWindowStart(int count, int index, int maxSteps);
+
 struct HistoryDocument
 {
     QJsonObject json; // empty when there is no history
@@ -125,6 +129,8 @@ struct HistoryDocument
 
 // Identical states are stored once, as plain JSON. Any thread.
 HistoryDocument historyToJson(const HistoryCapture &capture);
-std::optional<StoredHistory> historyFromJson(const QJsonObject &object);
+// Dafin: with maxSteps > 0, only the steps recentHistory would keep are read back (and only the
+// states they use are parsed); the index moves with the window.
+std::optional<StoredHistory> historyFromJson(const QJsonObject &object, int maxSteps = 0);
 
 } // namespace drift

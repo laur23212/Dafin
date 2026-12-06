@@ -98,15 +98,23 @@ HistoryCapture captureHistory(const QUndoStack &stack)
     return capture;
 }
 
+int historyWindowStart(int count, int index, int maxSteps)
+{
+    if (maxSteps <= 0 || count <= maxSteps)
+        return 0;
+    int start = count - maxSteps;
+    // Undone past the window's start: keep the redo side instead, from where the user stands.
+    if (index < start)
+        start = qMax(0, index);
+    return start;
+}
+
 HistoryCapture recentHistory(const HistoryCapture &capture, int maxSteps)
 {
     const int count = static_cast<int>(capture.steps.size());
     if (maxSteps <= 0 || count <= maxSteps)
         return capture;
-    int start = count - maxSteps;
-    // Undone past the window's start: keep the redo side instead, from where the user stands.
-    if (capture.index < start)
-        start = qMax(0, capture.index);
+    const int start = historyWindowStart(count, capture.index, maxSteps);
     HistoryCapture out;
     out.steps = capture.steps.mid(start, maxSteps);
     out.index = qBound(0, capture.index - start, static_cast<int>(out.steps.size()));
@@ -149,36 +157,55 @@ HistoryDocument historyToJson(const HistoryCapture &capture)
     return document;
 }
 
-std::optional<StoredHistory> historyFromJson(const QJsonObject &object)
+std::optional<StoredHistory> historyFromJson(const QJsonObject &object, int maxSteps)
 {
     const QJsonArray stored = object.value(QStringLiteral("states")).toArray();
     const QJsonArray steps = object.value(QStringLiteral("steps")).toArray();
     if (steps.isEmpty())
         return std::nullopt;
 
+    // Dafin: the steps are read first and only the states the kept window refers to are parsed.
+    // A project saved before the undo limit can hold thousands of states, each a whole project:
+    // parsing them all made opening it slow and held every one in memory for the session.
+    const int stepCount = static_cast<int>(steps.size());
+    const int storedIndex = qBound(0, object.value(QStringLiteral("index")).toInt(stepCount), stepCount);
+    const int start = historyWindowStart(stepCount, storedIndex, maxSteps);
+    const int end = maxSteps > 0 ? qMin(stepCount, start + maxSteps) : stepCount;
+
     StoredHistory history;
-    history.states.reserve(stored.size());
-    for (const QJsonValue &value : stored) {
+    QHash<int, int> remap; // index in `stored` -> index in history.states
+    const auto stateAt = [&](int storedState) -> int {
+        const auto it = remap.constFind(storedState);
+        if (it != remap.constEnd())
+            return it.value();
+        const QJsonValue value = stored.at(storedState);
         if (!value.isObject())
-            return std::nullopt;
+            return -1;
         QString error;
         Project project = Project::fromJson(value.toObject(), &error);
         if (!error.isEmpty())
-            return std::nullopt;
+            return -1;
+        const int index = static_cast<int>(history.states.size());
         history.states.append(std::move(project));
-    }
+        remap.insert(storedState, index);
+        return index;
+    };
 
-    for (const QJsonValue &value : steps) {
-        const QJsonObject step = value.toObject();
+    for (int i = 0; i < stepCount; ++i) {
+        const QJsonObject step = steps.at(i).toObject();
         const int before = step.value(QStringLiteral("before")).toInt(-1);
         const int after = step.value(QStringLiteral("after")).toInt(-1);
-        if (before < 0 || before >= history.states.size() || after < 0
-            || after >= history.states.size())
+        if (before < 0 || before >= stored.size() || after < 0 || after >= stored.size())
             return std::nullopt;
-        history.steps.append({before, after, step.value(QStringLiteral("text")).toString()});
+        if (i < start || i >= end)
+            continue;
+        const int keptBefore = stateAt(before);
+        const int keptAfter = stateAt(after);
+        if (keptBefore < 0 || keptAfter < 0)
+            return std::nullopt;
+        history.steps.append({keptBefore, keptAfter, step.value(QStringLiteral("text")).toString()});
     }
-    history.index = qBound(0, object.value(QStringLiteral("index")).toInt(history.steps.size()),
-                           static_cast<int>(history.steps.size()));
+    history.index = qBound(0, storedIndex - start, static_cast<int>(history.steps.size()));
     return history;
 }
 

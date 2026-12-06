@@ -2110,10 +2110,39 @@ void AppController::undo()
 
 QStringList AppController::undoHistory() const
 {
+    if (m_undoHistoryCacheValid)
+        return m_undoHistoryCache;
     QStringList texts;
+    texts.reserve(m_undoStack.count());
     for (int i = 0; i < m_undoStack.count(); ++i)
         texts.append(m_undoStack.text(i));
+    m_undoHistoryCache = texts;
+    m_undoHistoryCacheValid = true;
     return texts;
+}
+
+void AppController::trackUndoTrim()
+{
+    m_undoHistoryCacheValid = false;
+    const int index = m_undoStack.index();
+    if (m_undoStack.count() == 0) {
+        m_undoTrimmed = 0;
+        m_undoLastIndex = 0;
+        return;
+    }
+    // QUndoStack drops the oldest step only on a push made with the history full and nothing to
+    // redo, and that is the one change that leaves the index where it was (at the limit): a push
+    // below the limit, an undo and a redo all move it, and a clear empties the stack.
+    if (m_undoStack.undoLimit() > 0 && index == m_undoLastIndex && index == m_undoStack.undoLimit())
+        ++m_undoTrimmed;
+    m_undoLastIndex = index;
+}
+
+void AppController::resetUndoTrim()
+{
+    m_undoHistoryCacheValid = false;
+    m_undoTrimmed = 0;
+    m_undoLastIndex = m_undoStack.index();
 }
 
 void AppController::setUndoIndex(int index)

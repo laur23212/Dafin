@@ -607,6 +607,8 @@ AppController::AppController(AssetLibrary *assetLibrary, QObject *parent)
     : QObject(parent)
     , m_assetLibrary(assetLibrary)
 {
+    // Dafin: before anything can push (a limit can only be set on an empty stack).
+    m_undoStack.setUndoLimit(kUndoLimit);
     m_jobs = new JobRegistry(this);
     m_cloud = new CloudProviders(this);
     // The trim pointer is an application-wide override cursor. Switching to another window must
@@ -671,7 +673,18 @@ AppController::AppController(AssetLibrary *assetLibrary, QObject *parent)
     // refresh on both selection changes and any edit to the timeline (e.g. a
     // WYSIWYG preview drag emits only tracksChanged). This keeps the Clip
     // Properties panel in sync with the preview in both directions.
-    connect(this, &AppController::selectionChanged, this, &AppController::selectedClipDataChanged);
+    // Dafin: finishEdit sends tracksChanged and then selectionChanged for the same edit, with the
+    // same selection; m_clipDataRelayed lets the second skip its relay. Every reader of
+    // selectedClipData (about seventy bindings, and each open inspector) rebuilt the whole clip
+    // map twice per edit.
+    connect(this, &AppController::selectionChanged, this, [this] {
+        // Skips one relay only: a selection changed again from inside a handler is relayed.
+        if (m_clipDataRelayed) {
+            m_clipDataRelayed = false;
+            return;
+        }
+        emit selectedClipDataChanged();
+    });
     connect(this, &AppController::selectedClipDataChanged, this,
             &AppController::selectedClipRotationAtPlayheadChanged);
     connect(this, &AppController::inspectorPlayheadChanged, this,
@@ -719,10 +732,14 @@ AppController::AppController(AssetLibrary *assetLibrary, QObject *parent)
     }
 
     m_mcpController = new McpController(this, this);
+    // Dafin: first, so undoPosition() and undoHistory() are current for everything below.
+    connect(&m_undoStack, &QUndoStack::indexChanged, this, &AppController::trackUndoTrim);
+    connect(this, &AppController::undoHistoryChanged, this, [this] { m_undoHistoryCacheValid = false; });
     connect(&m_undoStack, &QUndoStack::indexChanged, this, &AppController::undoStackChanged);
+    // Dafin: indexChanged only. QUndoStack sends undoTextChanged and redoTextChanged together
+    // with it on every push, undo, redo and clear, so the two text connections that were here
+    // made every edit announce the history three times (the History panel listed it each time).
     connect(&m_undoStack, &QUndoStack::indexChanged, this, &AppController::undoHistoryChanged);
-    connect(&m_undoStack, &QUndoStack::undoTextChanged, this, &AppController::undoHistoryChanged);
-    connect(&m_undoStack, &QUndoStack::redoTextChanged, this, &AppController::undoHistoryChanged);
     // Dafin: m_announced follows every announcement of these four, from wherever it is sent, so
     // the hook below can tell "QML already shows this" from "an undo just swapped it".
     connect(this, &AppController::bookmarksChanged, this,

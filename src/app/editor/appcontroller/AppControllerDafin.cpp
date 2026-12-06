@@ -743,7 +743,8 @@ void AppController::resetVideoBasics(int trackIndex, int clipIndex)
     m_undoStack.beginMacro(tr("Reset video"));
     resetClipTransform(trackIndex, clipIndex);
     resetChromaKey(trackIndex, clipIndex);
-    m_undoStack.endMacro();
+    // Both resets have already refreshed through their own finishEdit.
+    endEditMacro();
     setLastMessage(tr("Video settings reset"));
 }
 
@@ -959,7 +960,9 @@ void AppController::moveClipToNewTrack(int trackIndex, int clipIndex, int insert
 // Dafin: "Clip deleted. Undo" toast. A click after another edit must not undo that edit instead.
 bool AppController::undoIfAtIndex(int undoIndex)
 {
-    if (undoIndex <= 0 || m_undoStack.index() != undoIndex)
+    // A position, not a stack index: once the history is full the index stays put while each
+    // new edit drops the oldest step, so an index match no longer meant "nothing since".
+    if (m_undoStack.index() <= 0 || undoPosition() != undoIndex)
         return false;
     undo();
     return true;

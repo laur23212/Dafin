@@ -308,6 +308,11 @@ class AppController : public QObject
     Q_PROPERTY(bool redoAvailable READ redoAvailable NOTIFY undoStackChanged)
     Q_PROPERTY(QStringList undoHistory READ undoHistory NOTIFY undoHistoryChanged)
     Q_PROPERTY(int undoIndex READ undoIndex NOTIFY undoHistoryChanged)
+    // Dafin: where the user stands in the whole session's history, counting steps the undo limit
+    // has since dropped from the bottom. undoIndex stays put once the history is full (each new
+    // step drops the oldest), so anything that remembers a position to come back to, or counts
+    // edits, uses this instead.
+    Q_PROPERTY(int undoPosition READ undoPosition NOTIFY undoHistoryChanged)
     Q_PROPERTY(bool exportInProgress READ exportInProgress NOTIFY exportInProgressChanged)
     // Dafin: a long export that did not finish (crash, power cut, failure) and can be resumed from
     // its last finished segment: {dir, name, path, segmentsDone, segmentsTotal, percent, updated}.
@@ -527,6 +532,11 @@ public:
     bool redoAvailable() const { return m_undoStack.canRedo(); }
     QStringList undoHistory() const;
     int undoIndex() const { return m_undoStack.index(); }
+    int undoPosition() const { return m_undoTrimmed + m_undoStack.index(); }
+    // Dafin: undo steps kept. Each step holds two whole copies of the timeline's clips, so an
+    // unlimited history made memory, saves and recovery snapshots grow with every edit of the
+    // session: the longer Dafin was used, the slower it got.
+    static constexpr int kUndoLimit = 200;
     bool exportInProgress() const { return m_exportInProgress; }
     QVariantMap unfinishedExport() const { return m_unfinishedExport; }
     bool exportByAgent() const { return m_exportByAgent; }
@@ -926,6 +936,7 @@ public:
     Q_INVOKABLE double sourceTimeAtPlayheadForClip(int trackIndex, int clipIndex) const;
     Q_INVOKABLE void deleteSelectedClip();
     // Dafin: the "Clip deleted. Undo" toast. Undoes only while that delete is still the latest edit.
+    // Takes an undoPosition (clipsDeleted sends one), not an undoIndex.
     Q_INVOKABLE bool undoIfAtIndex(int undoIndex);
     Q_INVOKABLE void duplicateSelectedClip();
     Q_INVOKABLE void moveClip(int trackIndex, int clipIndex, double newStart);
@@ -2261,6 +2272,11 @@ protected:
     // edit that does not call it calls settleUndoRefresh() instead.
     void pushProjectEdit(const drift::Project &before, const QString &text);
     void settleUndoRefresh();
+    // Dafin: closes an undo macro opened by an edit as pushProjectEdit pushes: quietly, leaving the
+    // timeline and selection refresh to the finishEdit that follows (or to the next turn). Closing
+    // it plainly refreshed both from the undo hook, and finishEdit then did it all again: every
+    // clip move rebuilt the timeline twice.
+    void endEditMacro();
 
     // Lifts one effect, one audio effect, or the whole stack off a clip. Every copy and
     // save-as-preset entry point funnels through this, so all of them produce one payload shape.
@@ -2564,6 +2580,20 @@ protected:
     // The audio error already on screen, so a device that fails repeatedly toasts once.
     QString m_lastAudioError;
     QUndoStack m_undoStack;
+    // Dafin: steps the undo limit has dropped from the bottom of the current history (see
+    // undoPosition), and the stack index as last seen, to notice the next drop. trackUndoTrim()
+    // runs on every index change; a rebuild with signals blocked calls resetUndoTrim() itself.
+    int m_undoTrimmed = 0;
+    int m_undoLastIndex = 0;
+    void trackUndoTrim();
+    void resetUndoTrim();
+    // Dafin: undoHistory() as last built, until the history changes. The History panel reads it
+    // three times per change, and each read listed every step.
+    mutable QStringList m_undoHistoryCache;
+    mutable bool m_undoHistoryCacheValid = false;
+    // Dafin: set while finishEdit has already relayed selectedClipDataChanged for this edit with
+    // tracksChanged, so the selectionChanged that follows does not relay it a second time.
+    bool m_clipDataRelayed = false;
     // tracks() serialises every clip in the project into nested QVariantMaps, and used to do it
     // once per binding that read it. Cached between edits; notifyTracksChanged() drops it.
     mutable QVariantList m_tracksCache;

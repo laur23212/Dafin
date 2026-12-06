@@ -201,7 +201,10 @@ bool WorkspaceController::switchTo(const QString &id)
     {
         const QSignalBlocker blocker(&m_app->m_undoStack);
         m_app->m_undoStack.clear();
-        const drift::HistoryCapture history = m_histories.take(id);
+        // Dafin: within the undo limit, or the pushes below would drop steps and the index
+        // set after them would point at the wrong one.
+        const drift::HistoryCapture history =
+            drift::recentHistory(m_histories.take(id), AppController::kUndoLimit);
         if (!history.steps.isEmpty()) {
             for (const drift::HistoryCapture::Step &step : history.steps) {
                 auto *command =
@@ -218,6 +221,7 @@ bool WorkspaceController::switchTo(const QString &id)
         }
     }
     m_swapping = false;
+    m_app->resetUndoTrim();
     emit m_app->undoHistoryChanged();
     emit m_app->undoStackChanged();
 

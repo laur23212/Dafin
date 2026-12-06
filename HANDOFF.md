@@ -1,3 +1,52 @@
+# HANDOFF: Smoother editing over a long session, branch `claude/edit-smoothness-2`
+
+Base: `origin/dafin-edition` (1ac8c51). One commit, NOT pushed (the user asked for files for a push
+chat). Follows `claude/timeline-smoothness` (502b3f7). The user reported Dafin freezing and
+hiccuping more the more they add and edit. Causes found by reading the edit path; nothing was
+profiled on a real project.
+
+## Done
+- **Undo limit** (`AppController.h/.cpp`): `kUndoLimit` = 200, set in the constructor (Qt only
+  takes it on an empty stack). Each step holds two deep copies of every clip (`TrackList` detaches
+  on copy), so the unlimited history grew memory and save size with every edit.
+- **undoPosition** = `m_undoTrimmed + index`. `trackUndoTrim()` is the first `indexChanged` slot:
+  Qt drops the oldest step only on a push at the limit with nothing to redo, the one change that
+  leaves the index unchanged at the limit, so that is what it counts. Blocked rebuilds (load,
+  workspace switch) call `resetUndoTrim()`. Users moved to positions: `clipsDeleted` /
+  `undoIfAtIndex` (delete toast), `AdvancedTextEditDialog` Cancel, `StyleLearner`, `addFaceProp`.
+  `undoIndex` keeps its meaning (History panel, MCP, `setUndoIndex`).
+- **Loading** (`ProjectCommands`): `historyFromJson(object, maxSteps)` parses only the states the
+  kept window uses; `historyWindowStart` is shared with `recentHistory`. Load passes `kUndoLimit`;
+  `WorkspaceController::switchTo` runs `recentHistory` before rebuilding.
+- **No restore on push**: `pushProjectEdit` and `commitPreviewDrag` call `adoptApplied()` before
+  `push`, so `redo()` no longer copies the whole project back over itself (two deep copies/edit).
+- **endEditMacro()**: `moveClip`, `moveClipToTrack`, `resetVideoBasics`, `addFaceProp` close their
+  macro under `m_quietUndoPush`; before, `endMacro` ran `settleUndoRefresh` (full tracks +
+  selection refresh) and `finishEdit` repeated it. A refresh still owed runs next turn.
+- **Signals**: `undoHistoryChanged` from `indexChanged` only (the undo/redo text connections made
+  three per edit), `undoHistory()` cached. `selectionChanged` relays `selectedClipDataChanged`
+  through a lambda that skips once when `finishEdit` has just relayed it with `tracksChanged`
+  (`m_clipDataRelayed`); in a tracks batch the selection relay carries it, and the explicit emit
+  is only for a quiet selection.
+- **Inspectors** (13 QML files): the `onSelectionChanged`/`onTracksChanged` revision bumps were
+  removed where `onSelectedClipDataChanged` bumps too (it comes with both).
+- Tests in `tst_editorstate`: `undoHistoryIsCappedAndPositionsKeepCounting`,
+  `openingAProjectReadsOnlyTheKeptHistory`, `anEditAnnouncesTheSelectedClipAndHistoryOnce`.
+
+## NOT run (IMPLEMENTED_UNTESTED)
+- Nothing compiled or run: no Qt in this sandbox. First compile and test run = CI.
+- QML not run. Not profiled before or after.
+
+## Things to know / next
+- To measure: `DRIFT_PERF_LOG=1` (`edit.push`, `edit.finish`, `edit.tracks`, `snapshot.copy`).
+- Still one deep copy per edit for the preview (`CompositorService::snapshot`, `detachedCopy`) and
+  two stored per step. Consecutive steps could share a state (step N's after = step N+1's before)
+  if a cheap equality existed; `HistoryState::hash()` could do it at idle on a worker.
+- Inspector `clipData` bindings still evaluate twice per announcement (the notify, then the
+  revision bump). Dropping the bump needs each `void clipDataRevision` dependant checked.
+
+---
+
 # HANDOFF: Weather effects, branch `claude/weather-effects`
 
 Base: `origin/dafin-edition` (9763fb9). One commit. Not pushed: the push chat merges it (CLAUDE.md rules 2–3).
