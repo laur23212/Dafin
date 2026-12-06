@@ -1879,8 +1879,14 @@
       "foregroundMuted": "$semantic.mutedForeground"
     },
     "effectsFaceSection": {
+      "foreground": "$semantic.panel.foreground",
       "foregroundMuted": "$semantic.mutedForeground",
-      "warning": "$semantic.warning"
+      "warning": "$semantic.warning",
+      "rowBackgroundActive": "$semantic.panel.accent",
+      "rowBackgroundHover": "$semantic.popoverHover",
+      "swatchForeground": "$semantic.primaryForeground",
+      "borderWidth": "$metrics.borderWidth",
+      "radius": "$metrics.radius.sm"
     },
     "effectsFileParam": {
       "destructive": "$semantic.destructive",
@@ -2696,6 +2702,13 @@
     },
     "depthEffectOverlay": {
       "light": "$semantic.onMedia"
+    },
+    "faceSelectOverlay": {
+      "borderWidth": "$metrics.borderWidth",
+      "tagBackground": "$semantic.surface.panel",
+      "tagForeground": "$semantic.foreground",
+      "tagForegroundActive": "$semantic.primaryForeground",
+      "tagHeight": 22
     },
     "depthLight3dAimRing": {
       "border": "$semantic.onMedia",

@@ -11,6 +11,9 @@
 #include <QFile>
 #include <QMetaObject>
 #include <QtConcurrent>
+#include <QtMath>
+
+#include <algorithm>
 
 FaceTrackingController::FaceTrackingController(AppController *app, QObject *parent)
     : QObject(parent)
@@ -235,6 +238,142 @@ void FaceTrackingController::detect(int trackIndex, int clipIndex)
                    : tr("Face detection complete"),
                trackPath);
     });
+}
+
+int FaceTrackingController::activeFaceForClipId(const QString &clipId) const
+{
+    return m_activeFace.value(clipId, 0);
+}
+
+int FaceTrackingController::activeFace(int trackIndex, int clipIndex) const
+{
+    const drift::ClipRef source = m_app->sourceClipRef(trackIndex, clipIndex);
+    if (!m_app->isValidClipIndex(source.trackIndex, source.clipIndex))
+        return 0;
+    return activeFaceForClipId(
+        m_app->m_project.tracks().at(source.trackIndex).clips.at(source.clipIndex).id);
+}
+
+void FaceTrackingController::setActiveFace(int trackIndex, int clipIndex, int faceIndex)
+{
+    const drift::ClipRef source = m_app->sourceClipRef(trackIndex, clipIndex);
+    if (!m_app->isValidClipIndex(source.trackIndex, source.clipIndex))
+        return;
+    const QString id = m_app->m_project.tracks().at(source.trackIndex).clips.at(source.clipIndex).id;
+    if (id.isEmpty())
+        return;
+    faceIndex = std::clamp(faceIndex, 0, drift::FaceLandmarker::maxFaces() - 1);
+    if (activeFaceForClipId(id) == faceIndex)
+        return;
+    if (faceIndex == 0)
+        m_activeFace.remove(id);
+    else
+        m_activeFace.insert(id, faceIndex);
+    ++m_activeFaceRevision;
+    emit activeFaceChanged();
+}
+
+QVariantMap FaceTrackingController::facesAtPlayhead(int trackIndex, int clipIndex) const
+{
+    QVariantMap out{{QStringLiteral("hasFrame"), false}};
+    const drift::ClipRef source = m_app->sourceClipRef(trackIndex, clipIndex);
+    if (!m_app->isValidClipIndex(source.trackIndex, source.clipIndex))
+        return out;
+    const drift::Clip &media = m_app->m_project.tracks().at(source.trackIndex).clips.at(source.clipIndex);
+    const drift::TimeUs playheadUs = m_app->m_playheadUs;
+    if (media.type == drift::ClipType::Adjustment || media.faceTrackPath.isEmpty()
+        || !media.containsTime(playheadUs)) {
+        return out;
+    }
+    const auto track = drift::loadFaceTrackCached(media.faceTrackPath);
+    if (!track || track->isEmpty())
+        return out;
+
+    qsizetype slots = 0;
+    for (const drift::FaceTrackFrame &frame : track->frames)
+        slots = std::max(slots, frame.faces.size());
+
+    // Sampled exactly as the compositor samples (faceSlotsForClip), so a box sits where the
+    // effect lands.
+    const QList<drift::FaceAnchors> anchors =
+        track->sampleAll(media.timelineToSourceUs(playheadUs) - media.faceTrackSrcOffsetUs);
+
+    // Landmarks are in the uncropped, unflipped source frame; the frame the preview overlay
+    // hangs boxes on is the clip's box on the canvas, which shows the crop, flipped. A rotated
+    // crop is placed by its axis-aligned rect, which is close enough to pick a face by.
+    const QRectF crop = media.sourceFrame.isValid() && media.sourceFrame.width() > 0.0
+                                && media.sourceFrame.height() > 0.0
+                            ? media.sourceFrame
+                            : QRectF(0, 0, 1, 1);
+    QVariantList faces;
+    for (int i = 0; i < anchors.size(); ++i) {
+        const drift::FaceAnchors &a = anchors.at(i);
+        if (!a.valid)
+            continue;
+        double x = (a.faceCenter.x() - crop.x()) / crop.width();
+        double y = (a.faceCenter.y() - crop.y()) / crop.height();
+        if (x < 0.0 || x > 1.0 || y < 0.0 || y > 1.0)
+            continue; // cropped away: nothing on screen to click
+        double angle = qRadiansToDegrees(a.angle);
+        if (media.flipH) {
+            x = 1.0 - x;
+            angle = -angle;
+        }
+        if (media.flipV) {
+            y = 1.0 - y;
+            angle = -angle;
+        }
+        faces.append(QVariantMap{{QStringLiteral("index"), i},
+                                 {QStringLiteral("x"), x},
+                                 {QStringLiteral("y"), y},
+                                 // Lengths are in source-frame widths; the clip frame is crop.width
+                                 // of those wide.
+                                 {QStringLiteral("rx"), a.faceRx / crop.width()},
+                                 {QStringLiteral("ry"), a.faceRy / crop.width()},
+                                 {QStringLiteral("angle"), angle}});
+    }
+
+    // The stack lives on the adjustment pinned to the clip when there is one.
+    const drift::Clip *host = m_app->effectHostClip(source.trackIndex, source.clipIndex,
+                                                    drift::AdjustmentKind::VideoEffects);
+    const drift::Clip &stack = host ? *host : media;
+    const drift::TimeUs relative = playheadUs - stack.timelineStart;
+    QVariantList effects;
+    for (int i = 0; i < stack.effects.size(); ++i) {
+        const drift::Effect &effect = stack.effects.at(i);
+        if (!effect.catalogId.startsWith(QLatin1String("face_")))
+            continue;
+        const EffectPresetEntry *def = effectDefForId(effect.catalogId);
+        if (!def)
+            continue;
+        bool hasFaceParam = false;
+        for (const drift::EffectParamSpec &p : def->meta.parameters) {
+            if (p.key == QLatin1String("faceIndex")) {
+                hasFaceParam = true;
+                break;
+            }
+        }
+        if (!hasFaceParam)
+            continue;
+        // Read the way applyFaceUniforms reads it (toInt), so the list names the face the
+        // engine actually draws on, keyframed or not.
+        const int face = effect.resolvedAt(relative)
+                             .parameters.value(QStringLiteral("faceIndex"), 0.0)
+                             .toInt();
+        effects.append(QVariantMap{{QStringLiteral("index"), i},
+                                   {QStringLiteral("label"), def->meta.displayName},
+                                   {QStringLiteral("face"), face},
+                                   {QStringLiteral("enabled"), effect.enabled}});
+    }
+
+    out.insert(QStringLiteral("hasFrame"), true);
+    out.insert(QStringLiteral("track"), source.trackIndex);
+    out.insert(QStringLiteral("clip"), source.clipIndex);
+    out.insert(QStringLiteral("faceCount"), int(slots));
+    out.insert(QStringLiteral("active"), activeFaceForClipId(media.id));
+    out.insert(QStringLiteral("faces"), faces);
+    out.insert(QStringLiteral("effects"), effects);
+    return out;
 }
 
 void FaceTrackingController::ingestSwapSource(const QString &photoPath)

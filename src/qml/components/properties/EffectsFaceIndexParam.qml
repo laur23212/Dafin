@@ -33,7 +33,10 @@ Column {
             delegate: ThemedChip {
                 required property int index
                 text: String(index + 1)
-                variant: "outline"
+                // Tinted with the face's colour, as its outline and tag on the preview and its
+                // row in the Face tracking section, so "2" here is visibly the same person.
+                variant: "primary"
+                accentColor: Theme.categoryColor(index)
                 selected: faceChoice.current === index
                 tooltip: qsTr("Face %1").arg(index + 1)
                 onClicked: EditorState.setEffectParam(

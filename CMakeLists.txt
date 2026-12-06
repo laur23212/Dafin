@@ -2341,6 +2341,7 @@ qt_add_qml_module(drift
         src/qml/components/preview/AiFillTargetOverlay.qml
         src/qml/components/preview/MotionPickOverlay.qml
         src/qml/components/preview/DepthEffectOverlay.qml
+        src/qml/components/preview/FaceSelectOverlay.qml
         src/qml/components/preview/DepthLight3dOverlay.qml
         src/qml/components/preview/Checkerboard.qml
         src/qml/components/android/AndroidTransformOverlay.qml

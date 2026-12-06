@@ -8,6 +8,7 @@
 #include "app/jobs/ai/AiToolsController.h"
 #include "app/jobs/vision/DepthController.h"
 #include "app/jobs/vision/FaceTrackingController.h"
+#include "engine/face/tracking/FaceTrack.h"
 #include "app/mcp/McpController.h"
 #include "app/jobs/vision/RestoreController.h"
 #include "app/jobs/vision/SceneDetectController.h"
@@ -28,6 +29,7 @@
 #include "app/editor/ProjectFileController.h"
 #include "app/online/library/SessionFiles.h"
 #include <QtTest>
+#include <QtMath>
 
 #include <QAccessible>
 #include <QDir>
@@ -474,6 +476,7 @@ private slots:
     void assetMaskRoleRoundTripsThroughUndo();
     void addingAnEffectSelectsTheAdjustmentCarryingIt();
     void effectAdjustmentReportsItsSourceClipsFaceState();
+    void pickedFaceGetsTheNextFaceEffect();
     void standaloneMaskAdjustmentGetsAnEditorFrame();
     void maskingTargetFollowsSelection();
     void maskingStackListsPinnedMasks();
@@ -13576,6 +13579,124 @@ void EditorStateTest::effectAdjustmentReportsItsSourceClipsFaceState()
     // A standalone adjustment layer has no one clip to scan, so it must not offer to.
     state.addAdjustmentClipWithEffect(QStringLiteral("adjust.contrast"), -1, 0.0);
     QCOMPARE(state.selectedClipData().value(QStringLiteral("canFaceTrack")).toBool(), false);
+}
+
+// Dafin: several people in one clip. The face picked on the preview (or in the Face tracking
+// section) is the one the next face effect follows, each effect keeps its own face, and the
+// preview's picker gets every face at the playhead placed as the clip shows it, with the effects
+// on each.
+void EditorStateTest::pickedFaceGetsTheNextFaceEffect()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    AssetLibrary library;
+    AppController state(&library);
+    appendTwoVideoClips(*state.project());
+
+    // Two people for the whole clip: face 1 on the left, face 2 on the right and tilted.
+    drift::FaceTrack faces;
+    faces.fps = 30;
+    for (int f = 0; f < 60; ++f) {
+        drift::FaceTrackFrame frame;
+        for (int i = 0; i < 2; ++i) {
+            drift::FaceAnchors a;
+            a.valid = true;
+            a.faceCenter = QPointF(i == 0 ? 0.25 : 0.75, 0.4);
+            a.leftEye = a.faceCenter + QPointF(-0.03, -0.02);
+            a.rightEye = a.faceCenter + QPointF(0.03, -0.02);
+            a.mouthCenter = a.faceCenter + QPointF(0.0, 0.05);
+            a.faceRx = 0.08;
+            a.faceRy = 0.11;
+            a.angle = i == 0 ? 0.0 : 0.2;
+            a.eyeRadius = 0.01;
+            frame.faces.append(a);
+        }
+        faces.frames.append(frame);
+    }
+    const QString trackPath = dir.filePath(QStringLiteral("two-people.facetrack"));
+    QString error;
+    QVERIFY2(drift::writeFaceTrack(trackPath, faces, &error), qPrintable(error));
+    {
+        drift::Clip &clip = state.project()->tracks()[0].clips[0];
+        clip.path = QStringLiteral("/tmp/two-people.mp4");
+        clip.faceTrackPath = trackPath;
+        clip.flipH = true;
+    }
+    state.setPlayheadSeconds(1.0);
+
+    const auto mediaRef = [&state]() {
+        int t = -1;
+        int c = -1;
+        drift::mcpdetail::findClipById(*state.project(), QStringLiteral("clip-0"), &t, &c);
+        return qMakePair(t, c);
+    };
+    // Adding an effect inserts a lane track, so the media clip is found by id each time.
+    const auto stack = [&state, &mediaRef]() {
+        const auto ref = mediaRef();
+        return videoEffectsOf(*state.project(),
+                              state.project()->tracks().at(ref.first).clips.at(ref.second));
+    };
+
+    // Nothing picked yet: face 1, as before.
+    QCOMPARE(state.faces()->activeFace(0, 0), 0);
+    state.addEffect(0, 0, QStringLiteral("face_big_mouth"));
+    QCOMPARE(stack().size(), 1);
+    QCOMPARE(stack().at(0).parameters.value(QStringLiteral("faceIndex")).toInt(), 0);
+
+    // Picked through the adjustment the inspector shows; it belongs to the media clip.
+    const int hostTrack = state.selectedTrack();
+    const int hostClip = state.selectedClip();
+    QSignalSpy picked(state.faces(), &FaceTrackingController::activeFaceChanged);
+    state.faces()->setActiveFace(hostTrack, hostClip, 1);
+    QCOMPARE(picked.count(), 1);
+    const auto media = mediaRef();
+    QVERIFY(media.first >= 0);
+    QCOMPARE(state.faces()->activeFace(media.first, media.second), 1);
+    QCOMPARE(state.faces()->activeFace(hostTrack, hostClip), 1);
+    // Picking the same face again is not a change.
+    state.faces()->setActiveFace(media.first, media.second, 1);
+    QCOMPARE(picked.count(), 1);
+
+    // The next face effect follows face 2; the first keeps face 1.
+    state.addEffect(media.first, media.second, QStringLiteral("face_heart_eyes"));
+    QCOMPARE(stack().size(), 2);
+    QCOMPARE(stack().at(0).parameters.value(QStringLiteral("faceIndex")).toInt(), 0);
+    QCOMPARE(stack().at(1).parameters.value(QStringLiteral("faceIndex")).toInt(), 1);
+    // Not a face effect: nothing to point.
+    state.addEffect(media.first, media.second, QStringLiteral("adjust.contrast"));
+    QVERIFY(!stack().at(2).parameters.contains(QStringLiteral("faceIndex")));
+
+    // The picker: both faces, mirrored with the clip, tilt as shown, and who has what.
+    const QVariantMap info = state.faces()->facesAtPlayhead(state.selectedTrack(), state.selectedClip());
+    QVERIFY(info.value(QStringLiteral("hasFrame")).toBool());
+    QCOMPARE(info.value(QStringLiteral("faceCount")).toInt(), 2);
+    QCOMPARE(info.value(QStringLiteral("active")).toInt(), 1);
+    const QVariantList shown = info.value(QStringLiteral("faces")).toList();
+    QCOMPARE(shown.size(), 2);
+    const QVariantMap left = shown.at(0).toMap();
+    const QVariantMap right = shown.at(1).toMap();
+    QCOMPARE(left.value(QStringLiteral("index")).toInt(), 0);
+    QVERIFY(qAbs(left.value(QStringLiteral("x")).toDouble() - 0.75) < 1e-4);
+    QVERIFY(qAbs(right.value(QStringLiteral("x")).toDouble() - 0.25) < 1e-4);
+    QVERIFY(qAbs(right.value(QStringLiteral("y")).toDouble() - 0.4) < 1e-4);
+    QVERIFY(qAbs(right.value(QStringLiteral("rx")).toDouble() - 0.08) < 1e-4);
+    QVERIFY(qAbs(right.value(QStringLiteral("angle")).toDouble() + qRadiansToDegrees(0.2)) < 1e-2);
+    const QVariantList effects = info.value(QStringLiteral("effects")).toList();
+    QCOMPARE(effects.size(), 2);
+    QCOMPARE(effects.at(0).toMap().value(QStringLiteral("face")).toInt(), 0);
+    QCOMPARE(effects.at(1).toMap().value(QStringLiteral("face")).toInt(), 1);
+    QCOMPARE(effects.at(1).toMap().value(QStringLiteral("label")).toString(), QStringLiteral("Heart Eyes"));
+
+    // Off the playhead there is nothing to pick on.
+    state.setPlayheadSeconds(3.0);
+    QVERIFY(!state.faces()->facesAtPlayhead(media.first, media.second)
+                 .value(QStringLiteral("hasFrame")).toBool());
+
+    // Out of range picks are kept within the slots a track can hold.
+    state.faces()->setActiveFace(media.first, media.second, 9);
+    QCOMPARE(state.faces()->activeFace(media.first, media.second), drift::FaceLandmarker::maxFaces() - 1);
+    // The other clip was never picked on.
+    QCOMPARE(state.faces()->activeFace(media.first, media.second + 1), 0);
 }
 
 void EditorStateTest::droppingAMaskOnAClipStacksAndSelectsIt()

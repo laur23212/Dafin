@@ -74,6 +74,45 @@ Column {
     }
     readonly property bool usesFaceEffect: faceUse.any
 
+    // People in the clip's track: the most faces any frame holds. Slots are positional, so a
+    // face is the same person for the whole clip.
+    readonly property int faceCount: {
+        void clipDataRevision
+        const data = EditorState.selectedClipData
+        return data ? (data.faceTrackFaceCount || 0) : 0
+    }
+    // The person the next face effect follows (picked here or by a tag on the preview).
+    readonly property int activeFace: {
+        void EditorState.faces.activeFaceRevision
+        void clipDataRevision
+        return EditorState.faces.activeFace(EditorState.selectedTrack, EditorState.selectedClip)
+    }
+    // Slot -> names of the enabled face effects following it, read from each effect's own Face
+    // parameter, rounded as its Face buttons round it.
+    readonly property var effectsByFace: {
+        void clipDataRevision
+        const effects = EditorState.selectedClipEffects || []
+        const out = ({})
+        for (let i = 0; i < effects.length; i++) {
+            const effect = effects[i]
+            if ((effect.catalogId || "").indexOf("face_") !== 0 || effect.enabled === false)
+                continue
+            const params = effect.params || []
+            for (let j = 0; j < params.length; j++) {
+                if (params[j].key !== "faceIndex")
+                    continue
+                const slot = Math.round(Number(params[j].value) || 0)
+                if (!out[slot])
+                    out[slot] = []
+                out[slot].push(effect.label)
+                break
+            }
+        }
+        return out
+    }
+    readonly property bool showPeople: canTrack && faceReady && hasTrack && faceCount > 1
+                                       && !EditorState.faces.detecting
+
     Connections {
         target: Addons
         function onKindChanged(kind) {
@@ -151,6 +190,117 @@ Column {
         color: Theme.c.effectsFaceSection.warning
         font.family: Theme.fontFamily
         font.pixelSize: Theme.fontSizeXs
+    }
+
+    // Dafin: one row per person, with the face effects on them. A row picks that person, as
+    // their tag on the preview does; the face effects added next follow them.
+    Text {
+        width: parent.width
+        wrapMode: Text.WordWrap
+        visible: faceSection.showPeople
+        text: qsTr("%1 people found. Pick one here or by their number on the preview: face effects you add next follow them. Each effect's Face buttons move it to someone else.")
+              .arg(faceSection.faceCount)
+        color: Theme.c.effectsFaceSection.foregroundMuted
+        font.family: Theme.fontFamily
+        font.pixelSize: Theme.fontSizeXs
+    }
+
+    Column {
+        visible: faceSection.showPeople
+        width: parent.width
+        spacing: Theme.spacingXs
+
+        Repeater {
+            model: faceSection.showPeople ? faceSection.faceCount : 0
+
+            delegate: Rectangle {
+                id: personRow
+                required property int index
+                readonly property bool isActive: faceSection.activeFace === index
+                readonly property color tint: Theme.categoryColor(index)
+                readonly property var labels: faceSection.effectsByFace[index] || []
+
+                width: parent.width
+                height: Math.max(Theme.controlHeightSm, rowContent.implicitHeight + Theme.spacingSm * 2)
+                radius: Theme.c.effectsFaceSection.radius
+                color: isActive ? Theme.c.effectsFaceSection.rowBackgroundActive
+                                : rowArea.containsMouse ? Theme.c.effectsFaceSection.rowBackgroundHover
+                                                        : "transparent"
+                border.width: isActive ? Theme.c.effectsFaceSection.borderWidth : 0
+                border.color: tint
+
+                Accessible.role: Accessible.RadioButton
+                Accessible.name: qsTr("Face %1").arg(index + 1)
+                Accessible.checked: isActive
+                Accessible.onPressAction: EditorState.faces.setActiveFace(
+                                              EditorState.selectedTrack, EditorState.selectedClip,
+                                              personRow.index)
+
+                Row {
+                    id: rowContent
+                    anchors.verticalCenter: parent.verticalCenter
+                    x: Theme.spacingSm
+                    width: parent.width - Theme.spacingSm * 2
+                    spacing: Theme.spacingSm
+
+                    // The face's colour, as its outline and tag on the preview.
+                    Rectangle {
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: 18
+                        height: 18
+                        radius: width / 2
+                        color: personRow.tint
+
+                        Text {
+                            anchors.centerIn: parent
+                            text: String(personRow.index + 1)
+                            color: Theme.c.effectsFaceSection.swatchForeground
+                            font.family: Theme.fontFamily
+                            font.pixelSize: Theme.fontSizeXs
+                            font.weight: Font.DemiBold
+                        }
+                    }
+
+                    Column {
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: parent.width - 18 - Theme.spacingSm
+
+                        Text {
+                            width: parent.width
+                            text: personRow.isActive ? qsTr("Face %1 · picked").arg(personRow.index + 1)
+                                                     : qsTr("Face %1").arg(personRow.index + 1)
+                            color: Theme.c.effectsFaceSection.foreground
+                            font.family: Theme.fontFamily
+                            font.pixelSize: Theme.fontSizeXs
+                            font.weight: personRow.isActive ? Font.Medium : Font.Normal
+                            elide: Text.ElideRight
+                        }
+
+                        Text {
+                            width: parent.width
+                            text: personRow.labels.length > 0 ? personRow.labels.join(", ")
+                                                              : qsTr("No face effects yet")
+                            color: Theme.c.effectsFaceSection.foregroundMuted
+                            font.family: Theme.fontFamily
+                            font.pixelSize: Theme.fontSizeXs
+                            wrapMode: Text.WordWrap
+                            maximumLineCount: 2
+                            elide: Text.ElideRight
+                        }
+                    }
+                }
+
+                MouseArea {
+                    id: rowArea
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: EditorState.faces.setActiveFace(
+                                   EditorState.selectedTrack, EditorState.selectedClip,
+                                   personRow.index)
+                }
+            }
+        }
     }
 
     ThemedButton {

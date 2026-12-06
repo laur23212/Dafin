@@ -356,6 +356,16 @@ PanelFrame {
                 visible: EditorState.preview.handlesVisible
             }
 
+            // Dafin: the selected clip's tracked faces, numbered, when it holds several people;
+            // a face's tag picks who the next face effect follows. Only the tags take the pointer.
+            FaceSelectOverlay {
+                x: panelViewport.canvas.x
+                y: panelViewport.canvas.y
+                width: panelViewport.canvas.width
+                height: panelViewport.canvas.height
+                visible: EditorState.preview.handlesVisible
+            }
+
             // Dafin: the cells of a split screen, outlined and numbered while it is selected or
             // while media is dragged, so it is clear where a drop goes. Draws only.
             SplitScreenPreviewOverlay {

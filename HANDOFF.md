@@ -46,6 +46,42 @@ profiled on a real project.
   revision bump). Dropping the bump needs each `void clipDataRevision` dependant checked.
 
 ---
+# HANDOFF: Face effects on several people, branch `claude/multi-face-effects`
+
+Base: `origin/dafin-edition` (1ac8c51). One commit. Not pushed: the push chat merges it (CLAUDE.md rules 2–3).
+
+## Done
+- Preview face picker (`FaceSelectOverlay.qml`, in the desktop transform companion beside DepthEffectOverlay).
+  - Shown when the selected clip's face track holds 2+ people, the playhead is on the clip and playback is stopped.
+  - Each face at the playhead: outline in its colour (`Theme.categoryColor(slot)`), tag "N · effects on it".
+  - Clicking a tag picks that face. Only tags take the pointer; outlines only hover.
+  - Placed through the clip's crop (`sourceFrame`), flipH/flipV, rotation, 3D pose and transform layer.
+- Picked face → next face effect. `addEffect` sets `faceIndex` to the clip's picked face (clamped to the param's max).
+  - Covers every caller of `addEffect`: browser, timeline drop, context menu, face props, MCP, colour panel.
+  - Templates, presets and paste keep their own `faceIndex` (not changed).
+- `FaceTrackingController`: `activeFace`, `setActiveFace`, `activeFaceForClipId`, `facesAtPlayhead`, `activeFaceRevision` / `activeFaceChanged`.
+  - The pick is per media clip id, session only: not in the project, not an undo step. A split half starts back at face 1.
+- Effects tab › Face tracking: one row per person (colour, number, their effects); a row picks too.
+- Per-effect Face buttons tinted with the face colour (`primary` variant + `accentColor`).
+- Theme tokens: new group `faceSelectOverlay`; `effectsFaceSection` gains foreground, row and swatch tokens (dark + light).
+  - `docs/theming-tokens.md` regenerated with `scripts/gen-theme-tokens.py`. That also adds the `startScreenProjectCard` / `startScreenTabs` rows another chat left out.
+- Test (`tst_editorstate`): `pickedFaceGetsTheNextFaceEffect`.
+- DAFIN.md row "Face effects on several people", `docs/gpu-effects.md` (faceIndex paragraph).
+
+## NOT run (IMPLEMENTED_UNTESTED)
+- No Qt here: nothing was compiled or run. First compile and first test run = CI.
+  - C++: `FaceTrackingController.cpp/.h`, `AppControllerEffects.cpp`, `tst_editorstate.cpp`.
+  - QML: `FaceSelectOverlay.qml`, `EffectsFaceSection.qml`, `EffectsFaceIndexParam.qml`, `PreviewPanel.qml`.
+- Checked here only: theme tokens used exist in dark/light, JSON valid, brackets balanced.
+- Not seen in the app on a real clip with two people. Things to look at:
+  - Box size and tilt on real faces (oval half-axes × 2.3).
+  - Tag readability on each face colour (`tagForegroundActive` = `primaryForeground`).
+  - That a tag click does not also start a clip drag in the transform gizmo below.
+- `i18n/*.ts`: not regenerated (CI's Tests job runs `update_translations`).
+
+## Things to know
+- Android preview has no face picker (desktop companion only); the Face tracking rows work everywhere the Effects tab does.
+- A rotated crop (`sourceFrameAngle`) places boxes by the crop's axis-aligned rect.
 
 # HANDOFF: Weather effects, branch `claude/weather-effects`
 

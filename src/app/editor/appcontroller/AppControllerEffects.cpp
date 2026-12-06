@@ -23,6 +23,8 @@
 #include <QTemporaryFile>
 #include <QByteArray>
 
+#include <cmath>
+
 using namespace drift::appdetail;
 using drift::mcpdetail::findClipById;
 using drift::mcpdetail::runBeatAnalysis;
@@ -119,6 +121,19 @@ bool isFaceEffectId(const QString &catalogId)
     return catalogId.startsWith(QLatin1String("face_"));
 }
 
+// Points a just-made face effect at face slot `face`, within what its own "faceIndex" parameter
+// allows. A face effect without that parameter follows face 0 and is left alone.
+void setNewEffectFace(drift::Effect *effect, const EffectPresetEntry &def, int face)
+{
+    for (const drift::EffectParamSpec &p : def.meta.parameters) {
+        if (p.key != QLatin1String("faceIndex"))
+            continue;
+        const int most = qMax(0, int(std::lround(p.max)));
+        effect->parameters.insert(p.key, double(qBound(0, face, most)));
+        return;
+    }
+}
+
 } // namespace
 
 bool AppController::effectFitsTrack(int trackIndex, const QString &effectId, QString *why) const
@@ -191,6 +206,12 @@ void AppController::addEffect(int trackIndex, int clipIndex, const QString &effe
                 m_project.tracks().at(source.trackIndex).clips.at(source.clipIndex);
             if (sourceClip.faceTrackPath.isEmpty())
                 faceSourceId = sourceClip.id;
+            // With several people in the clip, the new effect goes to the face picked on the
+            // preview (or in the Face tracking section) rather than always to face 1, so each
+            // person can get their own effects.
+            const int picked = m_faces->activeFaceForClipId(sourceClip.id);
+            if (picked > 0)
+                setNewEffectFace(&effect, *def, picked);
         }
     }
 

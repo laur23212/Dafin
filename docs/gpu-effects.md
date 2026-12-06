@@ -74,7 +74,11 @@ switches on in the same undo step (Face Retouch's Lip colour turns on Custom lip
 invalid swatch, or `enables` naming anything but a bool parameter, is a parse error.
 
 A float parameter named `faceIndex` on a face effect is shown as numbered face buttons rather than
-a slider, one per face slot the clip's track uses.
+a slider, one per face slot the clip's track uses, each tinted with that face's colour
+(`Theme.categoryColor(slot)`, the same colour as its outline on the preview). When the user has
+picked a face for the clip (the numbered tags on the preview, or the people rows in the Face
+tracking section), `addEffect` sets a new face effect's `faceIndex` to that slot, clamped to the
+parameter's `maxValue`; a package without `faceIndex` follows face 0 as before.
 
 Any parameter may set `group` to fold into a named inspector section. Only the first group starts
 open; `"groupCollapsed": true` on a group's parameters keeps it folded even when it comes first
