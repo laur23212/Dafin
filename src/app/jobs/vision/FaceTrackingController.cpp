@@ -289,9 +289,9 @@ QVariantMap FaceTrackingController::facesAtPlayhead(int trackIndex, int clipInde
     if (!track || track->isEmpty())
         return out;
 
-    qsizetype slots = 0;
+    qsizetype faceSlots = 0;
     for (const drift::FaceTrackFrame &frame : track->frames)
-        slots = std::max(slots, frame.faces.size());
+        faceSlots = std::max(faceSlots, frame.faces.size());
 
     // Sampled exactly as the compositor samples (faceSlotsForClip), so a box sits where the
     // effect lands.
@@ -369,7 +369,7 @@ QVariantMap FaceTrackingController::facesAtPlayhead(int trackIndex, int clipInde
     out.insert(QStringLiteral("hasFrame"), true);
     out.insert(QStringLiteral("track"), source.trackIndex);
     out.insert(QStringLiteral("clip"), source.clipIndex);
-    out.insert(QStringLiteral("faceCount"), int(slots));
+    out.insert(QStringLiteral("faceCount"), int(faceSlots));
     out.insert(QStringLiteral("active"), activeFaceForClipId(media.id));
     out.insert(QStringLiteral("faces"), faces);
     out.insert(QStringLiteral("effects"), effects);
