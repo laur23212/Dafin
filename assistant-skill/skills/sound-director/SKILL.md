@@ -37,3 +37,6 @@ Use actual listening alongside signal measurements when evaluating reference sou
 
 ## 0.9.3: source-derived sound and acquisition
 For meaningful sound transitions consider a dry source, reverb tail and reversed tail as separate candidates (REF022). Test audible onset, intelligibility, transients, silence, and ending; reverse-tail recipe remains unverified. For specific music/SFX links use acquisition-director. Inspect actual timeline mix; true peak and LUFS are technical metrics, not style or artistic-quality proof. Preserve separately editable sound stems and avoid forcing a universal -14 LUFS target. All 22 reference sound analyses remain perceptually incomplete.
+
+## Accents: level, density, sources
+For pops, whooshes, impacts and reaction sounds, load `sound-accents.md` (set against the leveled voice, measured, never ripped from the web).

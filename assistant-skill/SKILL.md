@@ -20,11 +20,11 @@ Built into Dafin. Dafin's tools are the authority for what can be done; this tex
 | Task | Owner | Read also if needed |
 |---|---|---|
 | Not sure / mixed request | creative-router | skills/creative-router/SKILL.md first |
-| Cuts, pacing, structure, tutorial trimming | editorial-director | its references/direct-to-task-tutorials.md for tutorials |
+| Cuts, pacing, structure, tutorial trimming | editorial-director | its references/direct-to-task-tutorials.md for tutorials; references/take-selection.md for a recording with retakes; references/broll-discipline.md before adding B-roll or covers |
 | Story arc, hook, YouTube storytelling | youtube-story-strategist, story-structure | |
 | Retention / viewer experience | youtube-retention, viewer-experience-director | |
 | Captions, titles, text motion | typography-director | motion-director |
-| Hum, silence, music, sound design | sound-director | |
+| Hum, silence, music, sound design | sound-director | its references/sound-accents.md for pops, whooshes and impacts |
 | Look, thumbnails, optional AI assets | art-director | |
 | Review a finished edit | taste-critic | its references/evidence-protocol.md |
 | Reference lookup | reference-director | |
@@ -32,6 +32,8 @@ Built into Dafin. Dafin's tools are the authority for what can be done; this tex
 | Find specific footage, music or SFX | acquisition-director | art-director for visual intent |
 | Remotion-style or frame-precise motion (springs, stagger, stepped motion, word-by-word captions, highlights, audio visualisers), or a map / data batch Dafin cannot draw | remotion-motion | motion-director |
 | Motion graphics recipe: UI morph, animated chart, kinetic type, image reveal, particle logo, explainer, loop, vertical Reel | motion-graphics-recipes | remotion-motion for exact timing |
+
+An agent that also has a shell (Claude Code, Codex, Cursor) reads `MCP_COMPANION.md` before it uses any tool outside Dafin. The built-in AI Assist panel has no shell and skips it.
 
 Styles (only when the user names one or the task clearly fits): `styles/tutorial.json`, `shorts.json`, `podcast.json`, `documentary.json`, `cinematic.json`, `commercial.json`, `gaming.json`, `youtube_dynamic.json`, `youtube_explainer.json`, `youtube_storytelling.json`. The routing graph is `graph/skill_graph.json` (large; read only if the table above is not enough).
 

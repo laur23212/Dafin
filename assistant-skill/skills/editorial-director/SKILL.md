@@ -44,3 +44,6 @@ Treat `dafin_audit_cinema_grammar` outputs as hypotheses from a declared **prima
 
 ## 0.9.3: continuity and motivated perspective
 Use adjacent actual frames to assess eye-trace, shared geometry, scale, movement and narrative relationship (REF007–014). Match when it helps, break deliberately when surprise is useful. For human-led stories use detail/action/reaction/return and motivated perspective changes (REF017/021). No arbitrary cuts just to raise activity.
+
+## Retakes and B-roll (added with MCP companion)
+For a recording with several takes of the same sentence, load `take-selection.md`. Before adding inserts or covering a look-away, load `broll-discipline.md`. Both come through `dafin_get_skill_reference` and only when the task needs them.
