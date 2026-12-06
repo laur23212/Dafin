@@ -42,6 +42,9 @@ Item {
     property string changeText: ""      // what "Change it" asked for, kept if it fails
     property string note: ""            // one-line explanation shown at the top of the card
     property var versionsInfo: ({ ok: false })
+    // Which version's canvas target the preview shows ("clipId:current:count"), so it is put back
+    // only when the version showing changes, not on every edit while the user adjusts it.
+    property string targetVersionKey: ""
 
     // ---- Drawing ---------------------------------------------------------------------------
     property bool drawing: false
@@ -90,7 +93,26 @@ Item {
         submitted = false
         note = ""
         versionsInfo = { ok: false }
+        clearTarget()
         Assistant.dismissFill()
+    }
+    // The canvas target marked on the preview ("Mark area in preview").
+    function clearTarget() {
+        targetVersionKey = ""
+        ShellBridge.aiFillMarkMode = ""
+        ShellBridge.setAiFillTarget(null, null)
+    }
+    // Shows the target the version on screen was made for, once each time that version changes.
+    function showVersionTarget() {
+        if (!versionsInfo.ok)
+            return
+        const key = clipId + ":" + versionsInfo.current + ":" + versionsInfo.versions.length
+        if (key === targetVersionKey)
+            return
+        targetVersionKey = key
+        const v = versionsInfo.versions[versionsInfo.current] || {}
+        ShellBridge.aiFillMarkMode = ""
+        ShellBridge.setAiFillTarget(v.area, v.point)
     }
     // Back to an empty tool, keeping the description so a redrawn space can use it.
     function redraw() {
@@ -128,6 +150,7 @@ Item {
             regionTrack = versionsInfo.track
             regionBottomTrack = versionsInfo.track
         }
+        showVersionTarget()
     }
 
     // Shows an AI Fill clip's card: its versions, Change it, Try again.
@@ -145,6 +168,7 @@ Item {
         regionEnd = info.end
         regionTrack = info.track
         regionBottomTrack = info.track
+        showVersionTarget()
         return true
     }
     function aiClipAt(x, y) {
@@ -174,13 +198,20 @@ Item {
             promptText = prompt
         note = ""
         submitted = true
+        ShellBridge.aiFillMarkMode = ""
+        // The target on the preview goes with the request. Both keys are always sent (an empty
+        // object when there is none; a null might not survive the trip to C++ as a key), so a new
+        // version never quietly reuses a target the user took away.
+        const target = ShellBridge.aiFillTarget
         Assistant.generateFill({
             prompt: prompt,
             start: regionStart,
             end: regionEnd,
             track: regionTrack,
             clipId: (mode === "change" || retry) ? clipId : "",
-            retry: !!retry
+            retry: !!retry,
+            area: target && target.area ? target.area : ({}),
+            point: target && target.point ? target.point : ({})
         })
         syncFromAssistant()
     }
@@ -250,6 +281,19 @@ Item {
         target: Assistant
         function onFillChanged() { fill.syncFromAssistant() }
     }
+    // The preview shows (and lets the user mark) the canvas target only while the card is up.
+    Binding {
+        target: ShellBridge
+        property: "aiFillCardOpen"
+        value: fill.regionShown && !fill.drawing && fill.phase !== ""
+    }
+    Connections {
+        target: ShellBridge
+        function onAiFillCardOpenChanged() {
+            if (!ShellBridge.aiFillCardOpen)
+                ShellBridge.aiFillMarkMode = ""
+        }
+    }
     Connections {
         target: EditorState
         function onTracksChanged() {
@@ -269,6 +313,10 @@ Item {
         preventStealing: true
 
         onPressed: (mouse) => {
+            // A target that came with an AI Fill clip's version belongs to that clip, not to the
+            // new space; one the user marked for this space stays.
+            if (fill.clipId !== "")
+                fill.clearTarget()
             fill.pressX = mouse.x
             fill.anchorY = mouse.y
             fill.anchorSeconds = fill.snapped(mouse.x)

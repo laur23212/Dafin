@@ -52,6 +52,26 @@ project, up to 20, and the card's **◀ Version N of M ▶** switches between th
 Everything else the AI does is ordinary edits (Ctrl+Z). 40 tool calls per request, as in the chat.
 Token use is shown and logged as for the chat.
 
+**Empty space.** A space can be drawn anywhere: on an empty row, below the last row, or in a
+project with no tracks. The animation still lands exactly on it, on a graphic track made for it
+when no free one is there. When nothing that draws is under the space (audio and adjustment layers
+do not count), the model is told there is no footage to show through: an overlay keeps a
+transparent background, and a request for a full-frame design (a title card, an intro, a
+background) fills the whole canvas. With footage under it, the background stays transparent.
+
+**Mark area in preview.** Under the description, **Mark area in preview** turns the preview into
+a drag-a-box mode: drag where the animation should go. **Point here** waits for one click on the
+spot an arrow or callout should point at. Esc (or a right click on the preview) leaves either mode
+and keeps what was marked; **Clear** removes both. The box and point are in canvas pixels, shown on
+the preview while the card is open, and can be adjusted afterwards (drag the box to move it, its
+corners to resize it, the point to move it). They go with the request as `area {x, y, w, h}` and
+`point {x, y}`: the request says "Target area on the canvas: x 100..500, y 200..400 (400x200 px)"
+and "Point on the canvas: x 960, y 540", and the instructions ask for the main element inside the
+area and an arrow or callout aimed at the point. Each version keeps the target it was made with
+(saved with the project; projects from before have none), so switching versions shows that
+version's target, and **Change it** / **Try again** start from it. Adjust or clear it before
+pressing them to aim somewhere else.
+
 ## Token use
 
 Shown under the message box after each request, as the provider reports it (input, output,
@@ -72,4 +92,8 @@ a workspace; a running render or transcription started by the model keeps runnin
 `LlmTransport.*` (network, swappable for tests), `AssistantController.*` (conversation, tool
 loop, settings, keys, usage). Tools run through `drift::mcp::runTool` (`McpServer.cpp`), shared
 with the MCP server. UI: `src/qml/components/panels/AiAssistPanel.qml`, opened from
-`EditorHeader.qml`. Tests: `tst_mcp` `assistant*`.
+`EditorHeader.qml`. AI Fill: `TimelineAiFillOverlay.qml` and `TimelineAiFillCard.qml` (timeline),
+`AiFillTargetOverlay.qml` (the area and point on the preview, state in `ShellBridge.aiFillTarget` /
+`aiFillMarkMode`), `AppController::commitAiFill` / `aiFillVersions`, `GeneratedVersion` (`area`,
+`point`) in `VectorSource.*`. Tests: `tst_mcp` `assistant*` and `aiFill*`, `tst_core`
+`aiFillHistoryKeepsVersions`.

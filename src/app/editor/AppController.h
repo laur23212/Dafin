@@ -1349,15 +1349,17 @@ public:
     Q_INVOKABLE QString setVectorOptions(int trackIndex, int clipIndex, const QVariantMap &opts);
     // Dafin AI Fill (the timeline's AI Fill tool). `region`: start, end (seconds), track (the top
     // row the user drew over, -1 = any), clipId (an AI Fill clip to give a new version; empty =
-    // a new clip), prompt, title (clip name), requestId. A document path is read in, so each
-    // version keeps its own copy. A new
+    // a new clip), prompt, title (clip name), requestId, and optionally the canvas target marked
+    // on the preview: area {x, y, w, h} and point {x, y} in canvas pixels, kept with the version.
+    // A document path is read in, so each version keeps its own copy. A new
     // clip lands exactly on the region: on the drawn track when it is a free graphic lane, else on
     // a new graphic track right above it. Either way the version is kept in the clip's history and
     // the whole change is one undo step. Reply: {ok, error?} plus id, track, index, version,
     // versions and the inspect summary.
     Q_INVOKABLE QVariantMap commitAiFill(const QVariantMap &region, const QString &source,
                                          const QString &kind = {});
-    // {ok, id, track, index, start, end, current, versions:[{prompt, created}]}; ok is false when
+    // {ok, id, track, index, start, end, current, versions:[{prompt, created, area?, point?}]};
+    // area/point are the version's canvas target, when it had one. ok is false when
     // the clip is gone or was not made by AI Fill.
     Q_INVOKABLE QVariantMap aiFillVersions(const QString &clipId) const;
     // Puts version `index` back on the clip, as an undoable edit. Error string, empty on success.

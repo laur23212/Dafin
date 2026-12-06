@@ -128,7 +128,9 @@ public:
 
     // Dafin AI Fill. `request`: prompt, start, end (seconds), track (top row drawn over, -1 any),
     // clipId (an AI Fill clip to give a new version, "Change it" / "Try again"), retry (bool: a
-    // different take on the same prompt). Runs in a conversation of its own, so the chat is left
+    // different take on the same prompt), area {x, y, w, h} / point {x, y} (the canvas target
+    // marked on the preview, canvas pixels; for a clipId request without these keys the current
+    // version's target is reused). Runs in a conversation of its own, so the chat is left
     // as it was, with every tool the chat has (the request may reach beyond the space) plus
     // fill_region / check_fill; protected ranges and the irreversible-action dialog apply as
     // always, and an ask_user question shows on the AI Fill card. False when it could not start
@@ -221,6 +223,9 @@ private:
         QString clipId;     // the clip this request placed or changed, once fill_region worked
         QString lastText;   // the model's latest words, shown when it ends without an animation
         QString lastError;  // the latest failure, for the card
+        // Nothing that draws is under the space (no footage to show through), so a full-frame
+        // design is fine when the request asks for one. Worked out once, before anything is placed.
+        bool nothingUnder = false;
     };
     FillJob m_fill;
     QVariantMap m_fillState;

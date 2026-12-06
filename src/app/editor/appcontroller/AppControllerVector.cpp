@@ -790,6 +790,10 @@ QVariantMap AppController::commitAiFill(const QVariantMap &region, const QString
     version.source = vector.source;
     version.createdUtc = QDateTime::currentDateTimeUtc().toString(Qt::ISODate);
     version.requestId = region.value(QStringLiteral("requestId")).toString();
+    // The canvas target the request was made with (Mark area in preview), kept with the version so
+    // switching to it shows it again and Change it / Try again start from it.
+    version.area = drift::fillAreaFromVariant(region.value(QStringLiteral("area")));
+    version.hasPoint = drift::fillPointFromVariant(region.value(QStringLiteral("point")), &version.point);
     const QString title = region.value(QStringLiteral("title")).toString().trimmed().left(60);
 
     const drift::TimeUs start = drift::secondsToUs(startSeconds);
@@ -905,8 +909,15 @@ QVariantMap AppController::aiFillVersions(const QString &clipId) const
     if (clip.type != drift::ClipType::Vector || clip.vector.generated.isEmpty())
         return {{QStringLiteral("ok"), false}};
     QVariantList versions;
-    for (const drift::GeneratedVersion &v : clip.vector.generated.versions)
-        versions.append(QVariantMap{{QStringLiteral("prompt"), v.prompt}, {QStringLiteral("created"), v.createdUtc}});
+    for (const drift::GeneratedVersion &v : clip.vector.generated.versions) {
+        QVariantMap entry{{QStringLiteral("prompt"), v.prompt}, {QStringLiteral("created"), v.createdUtc}};
+        // The canvas target that version was made for, only when it had one.
+        if (v.hasArea())
+            entry.insert(QStringLiteral("area"), drift::fillAreaToVariant(v.area));
+        if (v.hasPoint)
+            entry.insert(QStringLiteral("point"), drift::fillPointToVariant(v.point));
+        versions.append(entry);
+    }
     return {{QStringLiteral("ok"), true},
             {QStringLiteral("id"), clip.id},
             {QStringLiteral("track"), t},

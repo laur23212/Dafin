@@ -295,6 +295,10 @@ private slots:
     void vectorEditsFollowTheClipWhenARowIsInserted();
     void aiFillAssistantHasEveryTool();
     void aiFillNeedsSetupAndAKnownClip();
+    void aiFillLandsOnEmptyTimelineSpace();
+    void aiFillPromptKnowsWhenNothingIsUnder();
+    void aiFillVersionsKeepTheCanvasTarget();
+    void aiFillRequestCarriesTheCanvasTarget();
     void getWaveformImageReportsWords();
     void setEffectStringParamSetsFileParam();
     void addShapeReturnsMintedId();
@@ -10089,6 +10093,273 @@ void McpTest::aiFillNeedsSetupAndAKnownClip()
                                                {QStringLiteral("end"), 2.0}, {QStringLiteral("clipId"), QStringLiteral("gone")}}));
     QVERIFY(ready.net->requests.isEmpty());
     QVERIFY(!ready.assistant.fill().value(QStringLiteral("setup")).toBool());
+}
+
+// AI Fill drawn where there is no clip: on an empty row, below the last row, or in a project with
+// no tracks at all. Each time the animation gets a graphic track and lands exactly on the space.
+void McpTest::aiFillLandsOnEmptyTimelineSpace()
+{
+    AssetLibrary library;
+    AppController state(&library);
+    if (!state.vectorSupportAvailable())
+        QSKIP("built without Skia");
+    const QString doc = lottieFixture();
+    QVERIFY(!doc.isEmpty());
+    auto region = [](int track, const QString &request) {
+        return QVariantMap{{QStringLiteral("start"), 1.0}, {QStringLiteral("end"), 3.0},
+                           {QStringLiteral("track"), track}, {QStringLiteral("prompt"), QStringLiteral("a title")},
+                           {QStringLiteral("requestId"), request}};
+    };
+    auto placedOnGraphicTrack = [&](const QVariantMap &out) {
+        if (!out.value(QStringLiteral("ok")).toBool())
+            return -1;
+        const QVariantList loc = state.locateClip(out.value(QStringLiteral("id")).toString());
+        if (loc.size() != 2)
+            return -1;
+        const drift::Track &track = state.project()->tracks().at(loc.at(0).toInt());
+        const drift::Clip &clip = track.clips.at(loc.at(1).toInt());
+        if (track.type != drift::TrackType::Shape || clip.type != drift::ClipType::Vector
+            || clip.timelineStart != drift::secondsToUs(1.0) || clip.timelineDuration != drift::secondsToUs(2.0))
+            return -1;
+        return loc.at(0).toInt();
+    };
+
+    // 1. A project with no tracks: a graphic track is made for it.
+    state.project()->tracks().clear();
+    QVariantMap out = state.commitAiFill(region(-1, QStringLiteral("e1")), doc);
+    QVERIFY2(out.value(QStringLiteral("ok")).toBool(), qPrintable(out.value(QStringLiteral("error")).toString()));
+    QVERIFY(placedOnGraphicTrack(out) >= 0);
+
+    // 2. Drawn on an empty video row: a new graphic track right above that row.
+    state.project()->tracks().clear();
+    state.project()->tracks().append(drift::Track{.type = drift::TrackType::Video});
+    state.project()->tracks().append(drift::Track{.type = drift::TrackType::Audio});
+    out = state.commitAiFill(region(0, QStringLiteral("e2")), doc);
+    QVERIFY2(out.value(QStringLiteral("ok")).toBool(), qPrintable(out.value(QStringLiteral("error")).toString()));
+    QCOMPARE(placedOnGraphicTrack(out), 0);
+    QCOMPARE(state.project()->tracks().at(1).type, drift::TrackType::Video);
+
+    // 3. Drawn below the last row (no row under the pointer, or a row index past the end). Here the
+    // graphic track from step 2 is busy at that time, so the clip gets a graphic lane of its own.
+    const int rows = state.project()->tracks().size();
+    out = state.commitAiFill(region(-1, QStringLiteral("e3")), doc);
+    QVERIFY2(out.value(QStringLiteral("ok")).toBool(), qPrintable(out.value(QStringLiteral("error")).toString()));
+    QVERIFY(placedOnGraphicTrack(out) >= 0);
+    QCOMPARE(state.project()->tracks().size(), rows + 1);
+    state.project()->tracks().clear();
+    state.project()->tracks().append(drift::Track{.type = drift::TrackType::Video});
+    out = state.commitAiFill(region(7, QStringLiteral("e4")), doc);
+    QVERIFY2(out.value(QStringLiteral("ok")).toBool(), qPrintable(out.value(QStringLiteral("error")).toString()));
+    QVERIFY(placedOnGraphicTrack(out) >= 0);
+
+    // 4. Drawn on a free graphic row: that row, no new track.
+    state.project()->tracks().clear();
+    state.project()->tracks().append(drift::Track{.type = drift::TrackType::Shape});
+    state.project()->tracks().append(drift::Track{.type = drift::TrackType::Video});
+    out = state.commitAiFill(region(0, QStringLiteral("e5")), doc);
+    QCOMPARE(placedOnGraphicTrack(out), 0);
+    QCOMPARE(state.project()->tracks().size(), 2);
+}
+
+// With nothing that draws under the space, the AI is not told the footage shows through, and may
+// fill the frame when asked to; with a picture under it, it is.
+void McpTest::aiFillPromptKnowsWhenNothingIsUnder()
+{
+    AssistantRig rig;
+    if (!rig.state.vectorSupportAvailable())
+        QSKIP("built without Skia");
+    rig.net->replies = {anthropicText(QStringLiteral("Nothing to add."))};
+    QVERIFY(rig.assistant.generateFill({{QStringLiteral("prompt"), QStringLiteral("an intro card")},
+                                        {QStringLiteral("start"), 1.0},
+                                        {QStringLiteral("end"), 3.0},
+                                        {QStringLiteral("track"), -1}}));
+    const QByteArray empty = rig.net->requests.at(0).body;
+    QVERIFY(empty.contains("Nothing is under the marked space"));
+    QVERIFY(empty.contains("fill the whole canvas"));
+    QVERIFY(!empty.contains("so the footage shows through"));
+    QVERIFY(empty.contains("drawn on empty timeline space"));
+    QVERIFY(empty.contains("Under the space: nothing."));
+
+    const QJsonObject svg = drift::mcp::McpDispatcher(&rig.state).applyOne(
+        QStringLiteral("add_svg"),
+        {{QStringLiteral("svg"), QStringLiteral("<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"160\" height=\"90\">"
+                                                "<rect width=\"160\" height=\"90\" fill=\"#3366cc\"/></svg>")},
+         {QStringLiteral("at"), 0.0}});
+    QVERIFY(svg.value(QStringLiteral("ok")).toBool());
+    rig.net->replies = {anthropicText(QStringLiteral("Nothing to add."))};
+    const int sent = rig.net->requests.size();
+    QVERIFY(rig.assistant.generateFill({{QStringLiteral("prompt"), QStringLiteral("a lower third")},
+                                        {QStringLiteral("start"), 0.5},
+                                        {QStringLiteral("end"), 2.0},
+                                        {QStringLiteral("track"), 0}}));
+    const QByteArray over = rig.net->requests.at(sent).body;
+    QVERIFY(over.contains("so the footage shows through"));
+    QVERIFY(!over.contains("Nothing is under the marked space"));
+    QVERIFY(over.contains("drawn over track row 0"));
+}
+
+// Each version keeps the canvas target it was made for; switching versions, undo and a save and
+// reopen keep them; a version without one has none; a project from before targets loads.
+void McpTest::aiFillVersionsKeepTheCanvasTarget()
+{
+    AssetLibrary library;
+    AppController state(&library);
+    if (!state.vectorSupportAvailable())
+        QSKIP("built without Skia");
+    const QString doc = lottieFixture();
+    QVERIFY(!doc.isEmpty());
+    const QVariantMap area{{QStringLiteral("x"), 100}, {QStringLiteral("y"), 200}, {QStringLiteral("w"), 400}, {QStringLiteral("h"), 200}};
+    const QVariantMap point{{QStringLiteral("x"), 960.4}, {QStringLiteral("y"), 540}};
+    QVariantMap region{{QStringLiteral("start"), 0.0}, {QStringLiteral("end"), 2.0}, {QStringLiteral("track"), -1},
+                       {QStringLiteral("prompt"), QStringLiteral("an arrow")}, {QStringLiteral("requestId"), QStringLiteral("t1")},
+                       {QStringLiteral("area"), area}, {QStringLiteral("point"), point}};
+    const QVariantMap first = state.commitAiFill(region, doc);
+    QVERIFY2(first.value(QStringLiteral("ok")).toBool(), qPrintable(first.value(QStringLiteral("error")).toString()));
+    const QString id = first.value(QStringLiteral("id")).toString();
+
+    // Version 2 with no target at all, version 3 with a box only (a broken point is dropped).
+    region.insert(QStringLiteral("clipId"), id);
+    region.insert(QStringLiteral("requestId"), QStringLiteral("t2"));
+    region.remove(QStringLiteral("area"));
+    region.remove(QStringLiteral("point"));
+    QVERIFY(state.commitAiFill(region, doc).value(QStringLiteral("ok")).toBool());
+    region.insert(QStringLiteral("requestId"), QStringLiteral("t3"));
+    region.insert(QStringLiteral("area"), QVariantMap{{QStringLiteral("x"), 0}, {QStringLiteral("y"), 0},
+                                                     {QStringLiteral("w"), 640}, {QStringLiteral("h"), 360}});
+    region.insert(QStringLiteral("point"), QVariantMap{{QStringLiteral("x"), QStringLiteral("left")}});
+    QVERIFY(state.commitAiFill(region, doc).value(QStringLiteral("ok")).toBool());
+
+    auto check = [](const QVariantMap &info) {
+        QVERIFY(info.value(QStringLiteral("ok")).toBool());
+        const QVariantList versions = info.value(QStringLiteral("versions")).toList();
+        QCOMPARE(versions.size(), 3);
+        const QVariantMap v1 = versions.at(0).toMap();
+        QCOMPARE(v1.value(QStringLiteral("area")).toMap().value(QStringLiteral("x")).toDouble(), 100.0);
+        QCOMPARE(v1.value(QStringLiteral("area")).toMap().value(QStringLiteral("w")).toDouble(), 400.0);
+        QCOMPARE(v1.value(QStringLiteral("area")).toMap().value(QStringLiteral("h")).toDouble(), 200.0);
+        QCOMPARE(v1.value(QStringLiteral("point")).toMap().value(QStringLiteral("x")).toDouble(), 960.0);
+        QCOMPARE(v1.value(QStringLiteral("point")).toMap().value(QStringLiteral("y")).toDouble(), 540.0);
+        const QVariantMap v2 = versions.at(1).toMap();
+        QVERIFY(!v2.contains(QStringLiteral("area")));
+        QVERIFY(!v2.contains(QStringLiteral("point")));
+        const QVariantMap v3 = versions.at(2).toMap();
+        QCOMPARE(v3.value(QStringLiteral("area")).toMap().value(QStringLiteral("w")).toDouble(), 640.0);
+        QVERIFY(!v3.contains(QStringLiteral("point")));
+    };
+    check(state.aiFillVersions(id));
+    if (QTest::currentTestFailed())
+        return;
+
+    // Switching to version 1 and back changes which is showing, not what each one holds.
+    QCOMPARE(state.switchAiFillVersion(id, 0), QString());
+    check(state.aiFillVersions(id));
+    state.undo();
+    check(state.aiFillVersions(id));
+    if (QTest::currentTestFailed())
+        return;
+
+    // Saved with the project, and back on reopening.
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString jsonPath = dir.filePath(QStringLiteral("target.json"));
+    state.projectFile()->saveProjectJson(QUrl::fromLocalFile(jsonPath));
+    QVERIFY(QFileInfo::exists(jsonPath));
+    AssetLibrary reopenedLibrary;
+    AppController reopened(&reopenedLibrary);
+    reopened.projectFile()->loadProjectJson(QUrl::fromLocalFile(jsonPath));
+    QTRY_VERIFY(!reopened.projectFile()->projectLoadPending());
+    check(reopened.aiFillVersions(id));
+    if (QTest::currentTestFailed())
+        return;
+
+    // A project saved before targets existed (no area/point keys) still loads, with none.
+    QFile file(jsonPath);
+    QVERIFY(file.open(QIODevice::ReadOnly));
+    QByteArray text = file.readAll();
+    file.close();
+    QVERIFY(text.contains("\"area\""));
+    text.replace("\"area\"", "\"areaOld\"").replace("\"point\"", "\"pointOld\"");
+    const QString oldPath = dir.filePath(QStringLiteral("old.json"));
+    QFile old(oldPath);
+    QVERIFY(old.open(QIODevice::WriteOnly));
+    old.write(text);
+    old.close();
+    AssetLibrary oldLibrary;
+    AppController oldState(&oldLibrary);
+    oldState.projectFile()->loadProjectJson(QUrl::fromLocalFile(oldPath));
+    QTRY_VERIFY(!oldState.projectFile()->projectLoadPending());
+    const QVariantMap oldInfo = oldState.aiFillVersions(id);
+    QVERIFY(oldInfo.value(QStringLiteral("ok")).toBool());
+    QCOMPARE(oldInfo.value(QStringLiteral("versions")).toList().size(), 3);
+    for (const QVariant &v : oldInfo.value(QStringLiteral("versions")).toList()) {
+        QVERIFY(!v.toMap().contains(QStringLiteral("area")));
+        QVERIFY(!v.toMap().contains(QStringLiteral("point")));
+    }
+}
+
+// The area and point marked on the preview go to the AI with the request, are kept with the
+// version fill_region makes, and Change it / Try again reuse them unless the card sends others.
+void McpTest::aiFillRequestCarriesTheCanvasTarget()
+{
+    AssistantRig rig;
+    if (!rig.state.vectorSupportAvailable())
+        QSKIP("built without Skia");
+    const QString doc = lottieFixture();
+    const QVariantMap area{{QStringLiteral("x"), 100}, {QStringLiteral("y"), 200}, {QStringLiteral("w"), 400}, {QStringLiteral("h"), 200}};
+    const QVariantMap point{{QStringLiteral("x"), 960}, {QStringLiteral("y"), 540}};
+    rig.net->replies = {anthropicToolUse({{QStringLiteral("fill_region"), QJsonObject{{"json", doc}, {"title", "Arrow"}}}}),
+                        anthropicText(QStringLiteral("Added an arrow."))};
+    QVERIFY(rig.assistant.generateFill({{QStringLiteral("prompt"), QStringLiteral("an arrow pointing at the logo")},
+                                        {QStringLiteral("start"), 1.0},
+                                        {QStringLiteral("end"), 3.0},
+                                        {QStringLiteral("track"), -1},
+                                        {QStringLiteral("area"), area},
+                                        {QStringLiteral("point"), point}}));
+    const QByteArray first = rig.net->requests.at(0).body;
+    QVERIFY(first.contains("Target area on the canvas: x 100..500, y 200..400 (400x200 px)"));
+    QVERIFY(first.contains("Point on the canvas: x 960, y 540"));
+    QVERIFY(first.contains("keep the main element inside it"));
+    QVERIFY(first.contains("an arrow or callout points at it"));
+    const QString id = rig.assistant.fill().value(QStringLiteral("clipId")).toString();
+    QVERIFY(!id.isEmpty());
+    QVariantList versions = rig.state.aiFillVersions(id).value(QStringLiteral("versions")).toList();
+    QCOMPARE(versions.size(), 1);
+    QCOMPARE(versions.at(0).toMap().value(QStringLiteral("area")).toMap().value(QStringLiteral("x")).toDouble(), 100.0);
+    QCOMPARE(versions.at(0).toMap().value(QStringLiteral("point")).toMap().value(QStringLiteral("y")).toDouble(), 540.0);
+
+    // Try again without saying: the version's target is reused, and kept with the new version.
+    rig.net->replies = {anthropicToolUse({{QStringLiteral("fill_region"), QJsonObject{{"json", doc}}}}),
+                        anthropicText(QStringLiteral("Another take."))};
+    int sent = rig.net->requests.size();
+    QVERIFY(rig.assistant.generateFill({{QStringLiteral("prompt"), QStringLiteral("an arrow pointing at the logo")},
+                                        {QStringLiteral("start"), 1.0},
+                                        {QStringLiteral("end"), 3.0},
+                                        {QStringLiteral("clipId"), id},
+                                        {QStringLiteral("retry"), true}}));
+    QVERIFY(rig.net->requests.at(sent).body.contains("Target area on the canvas: x 100..500, y 200..400 (400x200 px)"));
+    versions = rig.state.aiFillVersions(id).value(QStringLiteral("versions")).toList();
+    QCOMPARE(versions.size(), 2);
+    QCOMPARE(versions.at(1).toMap().value(QStringLiteral("area")).toMap().value(QStringLiteral("w")).toDouble(), 400.0);
+    QVERIFY(versions.at(1).toMap().contains(QStringLiteral("point")));
+
+    // Change it with the target cleared on the card (the keys sent, empty, as the card sends them;
+    // a null value counts the same): no target this time.
+    rig.net->replies = {anthropicToolUse({{QStringLiteral("fill_region"), QJsonObject{{"json", doc}}}}),
+                        anthropicText(QStringLiteral("Changed."))};
+    sent = rig.net->requests.size();
+    QVERIFY(rig.assistant.generateFill({{QStringLiteral("prompt"), QStringLiteral("slower")},
+                                        {QStringLiteral("start"), 1.0},
+                                        {QStringLiteral("end"), 3.0},
+                                        {QStringLiteral("clipId"), id},
+                                        {QStringLiteral("area"), QVariantMap()},
+                                        {QStringLiteral("point"), QVariant()}}));
+    const QByteArray cleared = rig.net->requests.at(sent).body;
+    QVERIFY(!cleared.contains("Target area on the canvas"));
+    QVERIFY(!cleared.contains("keep the main element inside it"));
+    versions = rig.state.aiFillVersions(id).value(QStringLiteral("versions")).toList();
+    QCOMPARE(versions.size(), 3);
+    QVERIFY(!versions.at(2).toMap().contains(QStringLiteral("area")));
+    QVERIFY(!versions.at(2).toMap().contains(QStringLiteral("point")));
 }
 
 void McpTest::chatGptParsesTunnelAddress()

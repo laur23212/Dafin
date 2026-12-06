@@ -9,7 +9,10 @@
 #include <QList>
 #include <QMap>
 #include <QPointF>
+#include <QRectF>
 #include <QString>
+#include <QVariant>
+#include <QVariantMap>
 
 namespace drift {
 
@@ -70,11 +73,26 @@ struct GeneratedVersion
     // One per AI request: a second hand-over within the same request (the AI fixing its own
     // first try) replaces that request's version instead of adding another.
     QString requestId;
+    // Where on the canvas the user pointed for this version ("Mark area in preview"), in canvas
+    // pixels: a box the main element stays inside, and/or a point an arrow or callout aims at.
+    // Both optional; versions saved before this have neither.
+    QRectF area;            // none when it has no size (hasArea)
+    bool hasPoint = false;
+    QPointF point;
+
+    bool hasArea() const { return area.width() > 0.0 && area.height() > 0.0; }
 
     QJsonObject toJson() const;
     static GeneratedVersion fromJson(const QJsonObject &o);
     bool operator==(const GeneratedVersion &other) const;
 };
+
+// AI Fill's canvas target as requests and replies carry it: area {x, y, w, h}, point {x, y}, in
+// canvas pixels. Anything else (missing, null, not numbers, a box with no size) reads as none.
+QRectF fillAreaFromVariant(const QVariant &value);
+bool fillPointFromVariant(const QVariant &value, QPointF *point);
+QVariantMap fillAreaToVariant(const QRectF &area);
+QVariantMap fillPointToVariant(const QPointF &point);
 
 struct GenerationHistory
 {

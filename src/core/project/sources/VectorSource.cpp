@@ -5,6 +5,7 @@
 #include <QCoreApplication>
 #include <QCryptographicHash>
 #include <QJsonArray>
+#include <QtNumeric>
 
 namespace drift {
 
@@ -274,15 +275,75 @@ VectorSource VectorSource::fromJson(const QJsonObject &o)
     return v;
 }
 
+namespace {
+
+// One coordinate of an AI Fill target: a finite number, rounded to a whole canvas pixel and kept
+// to a sane range. False for anything else.
+bool fillCoordinate(const QVariantMap &map, const QString &key, double *out)
+{
+    const QVariant value = map.value(key);
+    if (!value.isValid() || value.isNull())
+        return false;
+    bool ok = false;
+    const double d = value.toDouble(&ok);
+    if (!ok || !qIsFinite(d))
+        return false;
+    *out = qBound(-100000.0, double(qRound(d)), 100000.0);
+    return true;
+}
+
+} // namespace
+
+QRectF fillAreaFromVariant(const QVariant &value)
+{
+    const QVariantMap map = value.toMap();
+    double x = 0, y = 0, w = 0, h = 0;
+    if (!fillCoordinate(map, QStringLiteral("x"), &x) || !fillCoordinate(map, QStringLiteral("y"), &y)
+        || !fillCoordinate(map, QStringLiteral("w"), &w) || !fillCoordinate(map, QStringLiteral("h"), &h)
+        || w <= 0.0 || h <= 0.0)
+        return {};
+    return QRectF(x, y, w, h);
+}
+
+bool fillPointFromVariant(const QVariant &value, QPointF *point)
+{
+    const QVariantMap map = value.toMap();
+    double x = 0, y = 0;
+    if (!fillCoordinate(map, QStringLiteral("x"), &x) || !fillCoordinate(map, QStringLiteral("y"), &y))
+        return false;
+    if (point)
+        *point = QPointF(x, y);
+    return true;
+}
+
+QVariantMap fillAreaToVariant(const QRectF &area)
+{
+    return {{QStringLiteral("x"), area.x()},
+            {QStringLiteral("y"), area.y()},
+            {QStringLiteral("w"), area.width()},
+            {QStringLiteral("h"), area.height()}};
+}
+
+QVariantMap fillPointToVariant(const QPointF &point)
+{
+    return {{QStringLiteral("x"), point.x()}, {QStringLiteral("y"), point.y()}};
+}
+
 QJsonObject GeneratedVersion::toJson() const
 {
-    return QJsonObject{
+    QJsonObject o{
         {QStringLiteral("prompt"), prompt},
         {QStringLiteral("kind"), vectorKindToString(kind)},
         {QStringLiteral("source"), source},
         {QStringLiteral("created"), createdUtc},
         {QStringLiteral("request"), requestId},
     };
+    // Only when set, so a version without a target writes exactly what it did before.
+    if (hasArea())
+        o.insert(QStringLiteral("area"), QJsonObject::fromVariantMap(fillAreaToVariant(area)));
+    if (hasPoint)
+        o.insert(QStringLiteral("point"), QJsonObject::fromVariantMap(fillPointToVariant(point)));
+    return o;
 }
 
 GeneratedVersion GeneratedVersion::fromJson(const QJsonObject &o)
@@ -293,13 +354,18 @@ GeneratedVersion GeneratedVersion::fromJson(const QJsonObject &o)
     v.source = o.value(QStringLiteral("source")).toString();
     v.createdUtc = o.value(QStringLiteral("created")).toString();
     v.requestId = o.value(QStringLiteral("request")).toString();
+    // Absent in projects saved before targets existed: none, as before.
+    v.area = fillAreaFromVariant(o.value(QStringLiteral("area")).toVariant());
+    v.hasPoint = fillPointFromVariant(o.value(QStringLiteral("point")).toVariant(), &v.point);
     return v;
 }
 
 bool GeneratedVersion::operator==(const GeneratedVersion &other) const
 {
     return prompt == other.prompt && kind == other.kind && source == other.source
-           && createdUtc == other.createdUtc && requestId == other.requestId;
+           && createdUtc == other.createdUtc && requestId == other.requestId
+           && hasArea() == other.hasArea() && (!hasArea() || area == other.area)
+           && hasPoint == other.hasPoint && (!hasPoint || point == other.point);
 }
 
 void GenerationHistory::record(const GeneratedVersion &v)

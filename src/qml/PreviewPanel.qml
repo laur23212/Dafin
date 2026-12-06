@@ -164,6 +164,14 @@ PanelFrame {
                 z: 200
                 canvas: panelViewport.canvas
             }
+
+            // Dafin AI Fill: the area and point marked for the open AI Fill card, drawn on the
+            // picture and editable; while the card arms a mode, the next drag or click marks them.
+            AiFillTargetOverlay {
+                anchors.fill: parent
+                z: 190
+                canvas: panelViewport.canvas
+            }
         }
 
         PreviewOsd {

@@ -42,6 +42,17 @@ QtObject {
     signal motionTrackingRequested()
     // Dafin AI Fill needs AI Assist set up; the header opens its settings.
     signal aiAssistSetupRequested()
+    // Dafin AI Fill "Mark area in preview", shared by the timeline card and the preview overlay
+    // (AiFillTargetOverlay). aiFillTarget: { area: {x, y, w, h} | null, point: {x, y} | null } in
+    // canvas pixels, or null; always replaced by a fresh object so bindings see the change.
+    // aiFillMarkMode: "" | "area" (the next drag on the preview draws the box) | "point" (the
+    // next click places the point). aiFillCardOpen: the card is up, so the target is shown.
+    property var aiFillTarget: null
+    property string aiFillMarkMode: ""
+    property bool aiFillCardOpen: false
+    function setAiFillTarget(area, point) {
+        aiFillTarget = (area || point) ? { area: area || null, point: point || null } : null
+    }
     // Where trackers live for the selection. An adjustment layer has none of its own, so it uses
     // the topmost video clip under the playhead and carries the layer's name as viaAdjustment.
     function trackerTarget() {

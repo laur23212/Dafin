@@ -2510,6 +2510,28 @@ void CoreTest::aiFillHistoryKeepsVersions()
     const drift::VectorSource repaired = drift::VectorSource::fromJson(broken);
     QCOMPARE(repaired.generated.versions.size(), 2);
     QCOMPARE(repaired.generated.current, 1);
+
+    // The canvas target marked on the preview rides with its version, and only when set.
+    drift::GeneratedVersion aimed = version(QStringLiteral("arrow"), QStringLiteral("r9"));
+    QVERIFY(!aimed.toJson().contains(QStringLiteral("area")));
+    QVERIFY(!aimed.toJson().contains(QStringLiteral("point")));
+    aimed.area = QRectF(100, 200, 400, 200);
+    aimed.hasPoint = true;
+    aimed.point = QPointF(960, 540);
+    const drift::GeneratedVersion back = drift::GeneratedVersion::fromJson(aimed.toJson());
+    QVERIFY(back == aimed);
+    QCOMPARE(back.area, QRectF(100, 200, 400, 200));
+    QVERIFY(back.hasPoint);
+    QCOMPARE(back.point, QPointF(960, 540));
+    QVERIFY(!(back == version(QStringLiteral("arrow"), QStringLiteral("r9"))));
+    // A box with no size, or a point that is not two numbers, reads as none.
+    QJsonObject odd = aimed.toJson();
+    odd.insert(QStringLiteral("area"), QJsonObject{{QStringLiteral("x"), 1}, {QStringLiteral("y"), 1},
+                                                   {QStringLiteral("w"), 0}, {QStringLiteral("h"), 5}});
+    odd.insert(QStringLiteral("point"), QJsonObject{{QStringLiteral("x"), QStringLiteral("left")}});
+    const drift::GeneratedVersion none = drift::GeneratedVersion::fromJson(odd);
+    QVERIFY(!none.hasArea());
+    QVERIFY(!none.hasPoint);
 }
 
 void CoreTest::vectorSourceSerialization()

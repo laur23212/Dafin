@@ -2338,6 +2338,7 @@ qt_add_qml_module(drift
         src/qml/components/preview/masking/MaskBrushOverlay.qml
         src/qml/components/preview/masking/MaskAiOverlay.qml
         src/qml/components/preview/masking/TrackerOverlay.qml
+        src/qml/components/preview/AiFillTargetOverlay.qml
         src/qml/components/preview/MotionPickOverlay.qml
         src/qml/components/preview/DepthEffectOverlay.qml
         src/qml/components/preview/DepthLight3dOverlay.qml

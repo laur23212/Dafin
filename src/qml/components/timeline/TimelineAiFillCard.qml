@@ -78,6 +78,62 @@ Popup {
         promptBox.cursorPosition = promptBox.text.length
     }
 
+    // "Mark area in preview": where on the picture the animation goes (a box) and what it points
+    // at (a point), drawn on the preview by AiFillTargetOverlay. Sent with the request and kept
+    // with the version it makes. Reads everything from ShellBridge (inline components do not see
+    // this file's ids).
+    component TargetRow: Flow {
+        id: row
+        readonly property string mode: ShellBridge.aiFillMarkMode
+        readonly property var target: ShellBridge.aiFillTarget
+        function summary() {
+            const parts = []
+            if (target && target.area)
+                parts.push(qsTr("Area %1×%2 px").arg(Math.round(target.area.w)).arg(Math.round(target.area.h)))
+            if (target && target.point)
+                parts.push(qsTr("Point %1, %2").arg(Math.round(target.point.x)).arg(Math.round(target.point.y)))
+            return parts.join("  ·  ")
+        }
+        Layout.fillWidth: true
+        spacing: Theme.spacingXs
+        ThemedButton {
+            variant: row.mode === "area" ? "primary" : "ghost"
+            glyph: Theme.icons.square
+            text: qsTr("Mark area in preview")
+            tooltip: row.mode === "area"
+                     ? qsTr("Drag a box on the preview. Esc cancels")
+                     : qsTr("Drag a box on the preview where the animation should go. You can move and resize it after")
+            onClicked: ShellBridge.aiFillMarkMode = row.mode === "area" ? "" : "area"
+        }
+        ThemedButton {
+            variant: row.mode === "point" ? "primary" : "ghost"
+            glyph: Theme.icons.crosshair
+            text: qsTr("Point here")
+            tooltip: qsTr("Click the spot on the preview that an arrow or callout should point at. Esc cancels")
+            onClicked: ShellBridge.aiFillMarkMode = row.mode === "point" ? "" : "point"
+        }
+        ThemedLabel {
+            visible: text.length > 0
+            // Lines up with the buttons' text (ThemedButton's top padding).
+            topPadding: Theme.spacingMd + 1
+            wrapMode: Text.NoWrap
+            text: row.mode === "area" ? qsTr("Drag on the preview…")
+                  : row.mode === "point" ? qsTr("Click on the preview…")
+                  : row.summary()
+        }
+        ThemedButton {
+            visible: !!row.target
+            variant: "ghost"
+            glyph: Theme.icons.x
+            text: qsTr("Clear")
+            tooltip: qsTr("Remove the area and point")
+            onClicked: {
+                ShellBridge.aiFillMarkMode = ""
+                ShellBridge.setAiFillTarget(null, null)
+            }
+        }
+    }
+
     readonly property var newExamples: [
         { label: qsTr("Lower third"), text: qsTr("A lower third sliding in from the left with a name and a role: \"Name — Role\"") },
         { label: qsTr("Title"), text: qsTr("A bold title that pops in word by word: \"Your title here\"") },
@@ -114,6 +170,11 @@ Popup {
         spacing: Theme.spacingSm
         Keys.onEscapePressed: (event) => {
             event.accepted = true
+            // Esc first leaves marking on the preview, keeping what was marked before.
+            if (ShellBridge.aiFillMarkMode !== "") {
+                ShellBridge.aiFillMarkMode = ""
+                return
+            }
             if (card.phase === "working")
                 return
             if (card.phase === "prompt" && card.changing) {
@@ -219,6 +280,8 @@ Popup {
                     }
                 }
             }
+
+            TargetRow { }
 
             ThemedLabel {
                 visible: !Assistant.ready
@@ -374,6 +437,11 @@ Popup {
                 elide: Text.ElideRight
                 wrapMode: Text.WordWrap
                 text: card.fillState.text || ""
+            }
+            // The version's target, shown on the preview; adjusting it changes what Change it and
+            // Try again aim at.
+            TargetRow {
+                visible: card.host.versionsInfo.ok
             }
             RowLayout {
                 Layout.fillWidth: true

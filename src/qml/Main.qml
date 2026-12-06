@@ -1798,6 +1798,12 @@ ApplicationWindow {
             ShellBridge.motionPick = null
             return
         }
+        // Dafin AI Fill: Escape first stops marking an area or point on the preview, keeping the
+        // AI Fill card and what was marked before.
+        if (id === "clearSelection" && ShellBridge.aiFillMarkMode !== "") {
+            ShellBridge.aiFillMarkMode = ""
+            return
+        }
         if (ShellBridge.keyframesActionHandler && ShellBridge.keyframesActionHandler.handleAction(id))
             return
         if (ShellBridge.maskingActionHandler && ShellBridge.maskingActionHandler.handleAction(id))

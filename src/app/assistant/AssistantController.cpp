@@ -9,6 +9,7 @@
 #include "app/mcp/tools/McpSkill.h"
 #include "app/mcp/transport/McpServer.h"
 #include "app/online/library/SecretStore.h"
+#include "core/project/sources/VectorSource.h"
 
 #include <QDateTime>
 #include <QDir>
@@ -809,6 +810,11 @@ QString seconds2(double v)
     return QString::number(v, 'f', 2);
 }
 
+QString pixels(double v)
+{
+    return QString::number(qRound(v));
+}
+
 } // namespace
 
 QList<ToolSpec> AssistantController::fillToolSpecs() const
@@ -851,9 +857,30 @@ QString AssistantController::fillSystemPrompt() const
         "\"ascent\":75}]}; Dafin draws them with the system fonts.\n"
         "- No expressions (Skottie renders them static). Every layer has ind, ip, op, st and ks (o, r, p, a, s).\n"
         "- Animate with eased keyframes (i/o tangents). Unless asked otherwise: an entrance in the first "
-        "0.3-0.6 s, a hold, and an exit in the last 0.3-0.5 s.\n"
-        "- Keep the background transparent so the footage shows through, stay inside 5% safe margins, and keep "
-        "text at least 4% of the canvas height and readable against busy footage (a shadow, outline or plate).\n"
+        "0.3-0.6 s, a hold, and an exit in the last 0.3-0.5 s.\n");
+    // Footage under the space: draw over it and let it show through. Nothing under it: there is
+    // nothing to show through, so a full-frame design is right when the request asks for one.
+    if (m_fill.nothingUnder) {
+        s += QStringLiteral(
+            "- Nothing is under the marked space, so no footage shows through. For an overlay (a lower third, an "
+            "arrow, a counter) keep the background transparent; when the request asks for a full-frame design (a "
+            "title card, an intro, a background, a slide), fill the whole canvas edge to edge. Keep text inside 5% "
+            "safe margins and at least 4% of the canvas height.\n");
+    } else {
+        s += QStringLiteral(
+            "- Keep the background transparent so the footage shows through, stay inside 5% safe margins, and keep "
+            "text at least 4% of the canvas height and readable against busy footage (a shadow, outline or plate).\n");
+    }
+    // The canvas target marked on the preview (Mark area in preview), when there is one.
+    if (m_fill.request.contains(QStringLiteral("area")))
+        s += QStringLiteral(
+            "- The user marked a target area on the canvas (in the request, canvas pixels, 0,0 = top left): keep the "
+            "main element inside it; small accents may reach past its edges.\n");
+    if (m_fill.request.contains(QStringLiteral("point")))
+        s += QStringLiteral(
+            "- The user marked a point on the canvas (in the request): an arrow or callout points at it, its tip on "
+            "the point; anything else that marks a spot (a circle, a highlight) centres on it.\n");
+    s += QStringLiteral(
         "check_fill parses a document without placing it. After fill_region, if unsupported or expressions is not "
         "empty, fix the document and call fill_region again (that replaces this request's version). The user sees "
         "your last reply on a small card: finish with one or two short sentences saying what you did and where, "
@@ -872,10 +899,24 @@ QString AssistantController::fillUserMessage(const QVariantMap &request) const
     QString m;
     QTextStream out(&m);
     out << "AI Fill request.\n";
+    const int track = request.value(QStringLiteral("track"), -1).toInt();
     out << "Marked space: " << seconds2(start) << " s to " << seconds2(end) << " s (" << seconds2(end - start)
-        << " s long, " << frames << " frames at " << fps << " fps), drawn over track row "
-        << request.value(QStringLiteral("track"), -1).toInt() << " (0 = top).\n";
+        << " s long, " << frames << " frames at " << fps << " fps), ";
+    if (track >= 0)
+        out << "drawn over track row " << track << " (0 = top).\n";
+    else
+        out << "drawn on empty timeline space (not over a track row).\n";
     out << "Canvas: " << project->width() << "x" << project->height() << ".\n";
+    // The target marked on the preview (canvas pixels).
+    const QRectF area = drift::fillAreaFromVariant(request.value(QStringLiteral("area")));
+    if (area.width() > 0.0 && area.height() > 0.0)
+        out << "Target area on the canvas: x " << pixels(area.left()) << ".." << pixels(area.right()) << ", y "
+            << pixels(area.top()) << ".." << pixels(area.bottom()) << " (" << pixels(area.width()) << "x"
+            << pixels(area.height()) << " px). Keep the main element inside it.\n";
+    QPointF point;
+    if (drift::fillPointFromVariant(request.value(QStringLiteral("point")), &point))
+        out << "Point on the canvas: x " << pixels(point.x()) << ", y " << pixels(point.y())
+            << ". An arrow or callout points here.\n";
 
     const QVariantList under = app->clipsInRange(start, end);
     if (under.isEmpty()) {
@@ -954,9 +995,45 @@ bool AssistantController::generateFill(const QVariantMap &request)
 
     QVariantMap job = request;
     job.insert(QStringLiteral("prompt"), prompt);
+    // The canvas target, cleaned up. A new version of a clip that does not say (no area/point key)
+    // starts from the target of the version showing, so Change it / Try again keep pointing there.
+    QRectF area = drift::fillAreaFromVariant(request.value(QStringLiteral("area")));
+    QPointF point;
+    bool hasPoint = drift::fillPointFromVariant(request.value(QStringLiteral("point")), &point);
+    if (!clipId.isEmpty()
+        && (!request.contains(QStringLiteral("area")) || !request.contains(QStringLiteral("point")))) {
+        const QVariantMap info = m_app->aiFillVersions(clipId);
+        const QVariantMap shown = info.value(QStringLiteral("versions")).toList()
+                                      .value(info.value(QStringLiteral("current")).toInt()).toMap();
+        if (!request.contains(QStringLiteral("area")))
+            area = drift::fillAreaFromVariant(shown.value(QStringLiteral("area")));
+        if (!request.contains(QStringLiteral("point")))
+            hasPoint = drift::fillPointFromVariant(shown.value(QStringLiteral("point")), &point);
+    }
+    job.remove(QStringLiteral("area"));
+    job.remove(QStringLiteral("point"));
+    if (area.width() > 0.0 && area.height() > 0.0)
+        job.insert(QStringLiteral("area"), drift::fillAreaToVariant(area));
+    if (hasPoint)
+        job.insert(QStringLiteral("point"), drift::fillPointToVariant(point));
+
+    // Is anything that draws under the space (audio and adjustment layers do not, nor the AI Fill
+    // clip being changed)? Decided now, before fill_region puts the animation there.
+    bool nothingUnder = true;
+    for (const QVariant &v : m_app->clipsInRange(start, end)) {
+        const QVariantMap c = v.toMap();
+        const QString kind = c.value(QStringLiteral("kind")).toString();
+        if ((!clipId.isEmpty() && c.value(QStringLiteral("id")).toString() == clipId)
+            || kind == QLatin1String("audio") || kind == QLatin1String("adjustment"))
+            continue;
+        nothingUnder = false;
+        break;
+    }
+
     m_fill = {};
     m_fill.active = true;
     m_fill.request = job;
+    m_fill.nothingUnder = nothingUnder;
     m_fill.requestId = QUuid::createUuid().toString(QUuid::WithoutBraces);
     // The chat waits aside; this request is a short conversation of its own.
     m_chatAside = m_history;
