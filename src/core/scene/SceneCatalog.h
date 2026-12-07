@@ -30,11 +30,14 @@ public:
     QList<SceneEntry> entries() const;
     std::optional<SceneEntry> find(const QString &id) const;
     void reload();
+    // Dafin: changes on every reload(), so callers can keep what they built from entries() until then.
+    quint64 generation() const;
 
 private:
     void ensureLoaded() const;
     mutable QMutex m_mutex;
     mutable bool m_loaded = false;
+    quint64 m_generation = 0;
     mutable QList<SceneEntry> m_entries;
 };
 

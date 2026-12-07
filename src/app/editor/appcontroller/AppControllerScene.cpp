@@ -2,6 +2,7 @@
 // installing a scene file with a report, placing one on the timeline as a single clip, and its
 // params as inspector fields, each change one undo step.
 
+#include <QCoreApplication>
 #include "app/editor/appcontroller/AppControllerInternal.h"
 #include "core/edit/TimelineOps.h"
 #include "core/scene/SceneCatalog.h"
@@ -52,6 +53,11 @@ QJsonValue paramJson(const drift::scene::Scene &scene, const QString &id, const 
 
 QVariantList AppController::sceneTitles() const
 {
+    // The probe below parses each scene for its duration: keep the list until the catalog reloads.
+    const QString key = QString::number(drift::scene::SceneCatalog::instance().generation()) + QLatin1Char('|')
+                        + QCoreApplication::translate("AppController", "Built-in");
+    if (key == m_sceneTitlesCacheKey)
+        return m_sceneTitlesCache;
     QVariantList out;
     for (const drift::scene::SceneEntry &e : drift::scene::SceneCatalog::instance().entries()) {
         const drift::scene::Scene probe = *drift::scene::loadScene(e.document);
@@ -69,6 +75,8 @@ QVariantList AppController::sceneTitles() const
                            {QStringLiteral("status"), e.document.value(QStringLiteral("source")).toObject()
                                                           .value(QStringLiteral("status")).toString()}};
     }
+    m_sceneTitlesCache = out;
+    m_sceneTitlesCacheKey = key;
     return out;
 }
 

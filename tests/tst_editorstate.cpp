@@ -25,6 +25,7 @@
 #include "ui/preview/PreviewController.h"
 #include "ui/preview/Outliner3dModel.h"
 #include "app/editor/ProjectFileController.h"
+#include "core/text/TextTemplate.h"
 #include "core/interchange/ImportPipeline.h"
 #include "app/editor/ProjectFileController.h"
 #include "app/online/library/SessionFiles.h"
@@ -217,6 +218,7 @@ private slots:
     void stickerLandsOnRequestedTrack();
     void videoStickerWithoutThumbnailAsksForNoPicture();
     void previewViewChangesKeepTheProjectSnapshot();
+    void titleListsAreKeptUntilTheCatalogReloads();
     void dropEffectOnGapAddsAdjustmentLayer();
     void dropTitleStyleOnTitleRestylesIt();
     void presetHoverPreviewChangesNothing();
@@ -18975,6 +18977,56 @@ void EditorStateTest::redoHistoryReferenceKeepsADownload()
     const drift::refs::KeepDecision decided = drift::refs::decideKeep({download}, live);
     QVERIFY(decided.complete);
     QVERIFY(decided.keep.contains(download));
+}
+
+// Dafin: the Titles panel's lists are built once and kept: building them mapped every template and
+// parsed every Scene Title, a few hundred ms each time the tab opened. A reload still shows new files.
+void EditorStateTest::titleListsAreKeptUntilTheCatalogReloads()
+{
+    AssetLibrary library;
+    AppController state(&library);
+    drift::TitleTemplateCatalog &catalog = drift::TitleTemplateCatalog::instance();
+    const QVariantList first = state.textTemplates();
+    QVERIFY(!first.isEmpty());
+    const quint64 generation = catalog.generation();
+    QCOMPARE(state.textTemplates(), first);
+    QCOMPARE(catalog.generation(), generation); // asking again reloads nothing
+    QCOMPARE(state.sceneTitles(), state.sceneTitles());
+
+    // A template that appears on disk is listed once the catalog reloads.
+    const QStringList bundled = QDir(QStringLiteral(":/text-styles")).entryList({QStringLiteral("*.json")}, QDir::Files);
+    QVERIFY(!bundled.isEmpty());
+    QFile source(QStringLiteral(":/text-styles/") + bundled.first());
+    QVERIFY(source.open(QIODevice::ReadOnly));
+    QJsonObject doc = QJsonDocument::fromJson(source.readAll()).object();
+    doc.insert(QStringLiteral("id"), QStringLiteral("test.kept-until-reload"));
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    {
+        QFile out(QDir(dir.path()).filePath(QStringLiteral("kept.json")));
+        QVERIFY(out.open(QIODevice::WriteOnly));
+        out.write(QJsonDocument(doc).toJson());
+    }
+    const QByteArray oldDirs = qgetenv("DAFIN_TEXT_STYLES");
+    qputenv("DAFIN_TEXT_STYLES", dir.path().toLocal8Bit());
+    const auto hasTestTemplate = [](const QVariantList &rows) {
+        for (const QVariant &row : rows)
+            if (row.toMap().value(QStringLiteral("id")).toString() == QLatin1String("test.kept-until-reload"))
+                return true;
+        return false;
+    };
+    QVERIFY(!hasTestTemplate(state.textTemplates())); // not reloaded yet: the kept list
+    catalog.reload();
+    QVERIFY(catalog.generation() != generation);
+    const QVariantList reloaded = state.textTemplates();
+    if (oldDirs.isNull())
+        qunsetenv("DAFIN_TEXT_STYLES");
+    else
+        qputenv("DAFIN_TEXT_STYLES", oldDirs);
+    catalog.reload();
+    QVERIFY(hasTestTemplate(reloaded));
+    QCOMPARE(reloaded.size(), first.size() + 1);
+    QVERIFY(!hasTestTemplate(state.textTemplates()));
 }
 
 QTEST_MAIN(EditorStateTest)

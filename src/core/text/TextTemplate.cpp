@@ -1648,9 +1648,16 @@ QStringList TitleTemplateCatalog::loadErrors() const
     return m_errors;
 }
 
+quint64 TitleTemplateCatalog::generation() const
+{
+    QMutexLocker lock(&m_mutex);
+    return m_generation;
+}
+
 void TitleTemplateCatalog::reload()
 {
     QMutexLocker lock(&m_mutex);
+    ++m_generation;
     m_loaded = false;
     ensureLoaded();
 }

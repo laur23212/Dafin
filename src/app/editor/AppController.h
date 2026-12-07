@@ -2621,6 +2621,13 @@ protected:
     bool m_clipDataRelayed = false;
     // tracks() serialises every clip in the project into nested QVariantMaps, and used to do it
     // once per binding that read it. Cached between edits; notifyTracksChanged() drops it.
+    // Dafin: the Titles panel's lists. Building them maps every template (with a readability fit) and
+    // loads every Scene Title file, a few hundred ms, and the panel asked again each time it opened.
+    // Kept until the catalog reloads or the language changes (the key holds a translated label).
+    mutable QVariantList m_textTemplatesCache;
+    mutable QString m_textTemplatesCacheKey;
+    mutable QVariantList m_sceneTitlesCache;
+    mutable QString m_sceneTitlesCacheKey;
     mutable QVariantList m_tracksCache;
     mutable bool m_tracksCacheValid = false;
     // durationUs() is an uncached full scan behind the durationSeconds property, which notifies

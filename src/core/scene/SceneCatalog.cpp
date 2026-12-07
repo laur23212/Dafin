@@ -80,9 +80,16 @@ std::optional<SceneEntry> SceneCatalog::find(const QString &id) const
     return std::nullopt;
 }
 
+quint64 SceneCatalog::generation() const
+{
+    QMutexLocker lock(&m_mutex);
+    return m_generation;
+}
+
 void SceneCatalog::reload()
 {
     QMutexLocker lock(&m_mutex);
+    ++m_generation;
     m_loaded = false;
 }
 

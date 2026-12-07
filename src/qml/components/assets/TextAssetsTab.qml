@@ -444,7 +444,10 @@ Item {
         cellHeight: Math.round(cardSize * 0.5625) + Theme.spacingSm
                     + Math.ceil(labelMetrics.height) + Theme.assetCardGap
         visible: (root.showsDafin || root.section === "linked") && !root.searching
-        model: root.section === "linked" ? root.linkedPresets : root.dafinShown
+        // Dafin: no model while hidden. A hidden GridView with a size and a model still builds the
+        // cards of its viewport, so opening Titles built every section's grid (Scene Titles cards
+        // render a Skia preview each) to show one of them.
+        model: !visible ? [] : root.section === "linked" ? root.linkedPresets : root.dafinShown
 
         // Dafin: All and the categories mix text styles and Scene Titles.
         delegate: Item {
@@ -499,7 +502,7 @@ Item {
         cellHeight: Math.round(cardSize * 0.55) + Theme.spacingSm
                     + Math.ceil(labelMetrics.height) + Theme.assetCardGap
         visible: root.section === "mine" && !root.searching && root.userPresets.length > 0
-        model: root.userPresets
+        model: visible ? root.userPresets : [] // Dafin: none while hidden (see packGrid)
 
         delegate: TextStyleUserCard {
             cardSize: userGrid.cardSize
@@ -532,7 +535,7 @@ Item {
         cellHeight: Math.round(cardSize * 0.55) + Theme.spacingSm
                     + Math.ceil(labelMetrics.height) + Theme.assetCardGap
         visible: root.section === "installed" && !root.searching
-        model: root.installedPresets
+        model: visible ? root.installedPresets : [] // Dafin: none while hidden (see packGrid)
 
         delegate: TextStyleUserCard {
             cardSize: installedGrid.cardSize
@@ -561,7 +564,8 @@ Item {
         cellHeight: Math.round(cardSize * 0.5625) + Theme.spacingSm
                     + Math.ceil(labelMetrics.height) + Theme.assetCardGap
         visible: (root.section === "scenes" || root.section === "shortcuts") && !root.searching
-        model: root.section === "shortcuts" ? root.shortcutScenes : root.otherScenes
+        // Dafin: none while hidden (see packGrid)
+        model: !visible ? [] : root.section === "shortcuts" ? root.shortcutScenes : root.otherScenes
 
         delegate: SceneTitleCard {
             cardSize: sceneGrid.cardSize
@@ -589,7 +593,7 @@ Item {
         cellHeight: Math.round(cardSize * 0.5625) + Theme.spacingSm
                     + Math.ceil(labelMetrics.height) + Theme.assetCardGap
         visible: (root.showsMyList || root.searching) && root.shownTitles.length > 0
-        model: root.shownTitles
+        model: visible ? root.shownTitles : [] // Dafin: none while hidden (see packGrid)
 
         delegate: Item {
             id: myCell

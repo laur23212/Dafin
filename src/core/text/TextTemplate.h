@@ -147,6 +147,8 @@ public:
     QStringList loadErrors() const;
 
     void reload();
+    // Dafin: changes on every reload(), so callers can keep what they built from templates() until then.
+    quint64 generation() const;
     // AppData/text-styles: where installed templates live.
     static QString installedDir();
 
@@ -156,6 +158,7 @@ private:
     void loadDir(const QString &dir, const QString &origin) const;
 
     mutable QMutex m_mutex;
+    quint64 m_generation = 0;
     mutable bool m_loaded = false;
     mutable QList<TextPreset> m_templates;
     mutable QStringList m_errors;

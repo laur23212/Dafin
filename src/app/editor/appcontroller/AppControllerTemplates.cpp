@@ -234,9 +234,15 @@ QVariantMap templateToMap(const drift::TextPreset &preset)
 
 QVariantList AppController::textTemplates() const
 {
+    const QString key = QString::number(drift::TitleTemplateCatalog::instance().generation()) + QLatin1Char('|')
+                        + originLabel(QString());
+    if (key == m_textTemplatesCacheKey)
+        return m_textTemplatesCache;
     QVariantList out;
     for (const drift::TextPreset &preset : drift::allTextTemplates())
         out.append(templateToMap(preset));
+    m_textTemplatesCache = out;
+    m_textTemplatesCacheKey = key;
     return out;
 }
 
