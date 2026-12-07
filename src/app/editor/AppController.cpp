@@ -1069,15 +1069,21 @@ void AppController::notifyTracksChanged()
     if (m_previewDragActive)
         m_previewDragDirty = true;
     m_tracksCacheValid = false;
-    // Dropped now rather than left to the next rebuild: this is a QVariant graph over every clip
-    // in the project, and holding a stale one until the next read doubles the peak.
-    m_tracksCache.clear();
+    // Dafin: the stale list is kept until tracks() rebuilds: it is what the rebuild matches each
+    // track against to keep its revision (trackRevisions), so the timeline converts only the
+    // tracks an edit touched. Clearing it here gave every track a new revision on every edit. It
+    // is the layout-only list (a handful of fields per clip), so keeping it costs little.
     m_durationCacheValid = false;
     ++m_tracksRevision;
     // After the cache drop, before the signal. A row insert or removal rebuilds the Repeater's
     // delegates synchronously from inside this call, and those delegates read track-level fields
     // back through tracks() — which must already be answering from the new project.
     syncClipModels();
+    if (QByteArray key = trackLayoutKey(); key != m_trackLayoutKey) {
+        m_trackLayoutKey = std::move(key);
+        ++m_trackLayoutRevision;
+        m_trackLayoutPending = true;
+    }
     // Inside a batch the invalidation above has already happened, so a reader still gets the
     // truth; only the announcement is held back, and the batch sends exactly one.
     if (m_tracksBatchDepth > 0) {
@@ -1085,6 +1091,21 @@ void AppController::notifyTracksChanged()
         return;
     }
     emit tracksChanged();
+    if (std::exchange(m_trackLayoutPending, false))
+        emit trackLayoutChanged();
+}
+
+QByteArray AppController::trackLayoutKey() const
+{
+    QByteArray key = QByteArray::number(m_timelineSize, 'g', 6);
+    for (const drift::Track &track : m_project.tracks()) {
+        key += '|';
+        key += track.id.toUtf8();
+        key += ':' + QByteArray::number(int(track.type)) + ':' + QByteArray::number(int(track.adjustmentScope));
+        key += ':' + track.parentTrackId.toUtf8() + ':' + track.spanEndTrackId.toUtf8();
+        key += ':' + QByteArray::number(track.heightScale, 'g', 6);
+    }
+    return key;
 }
 
 void AppController::endTracksBatch()
@@ -1096,6 +1117,8 @@ void AppController::endTracksBatch()
         return;
     m_tracksBatchPending = false;
     emit tracksChanged();
+    if (std::exchange(m_trackLayoutPending, false))
+        emit trackLayoutChanged();
 }
 
 // Layout only: the track flags a row is drawn from, and the four clip fields the timeline

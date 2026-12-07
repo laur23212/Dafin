@@ -6,17 +6,19 @@ Item {
     id: trackLabelRow
     // Dafin: guarded. The rows model drops a row just after the track list shrinks, so for a moment
     // a row can outlive its track; it reads an empty one instead of throwing.
-    readonly property var trackInfo: column.tracks[index] || ({})
+    // Dafin: through `rev`, which the column bumps only when this row's track changes.
+    readonly property var trackInfo: (rev, column._rows.list[index] || ({}))
 
     property var column
     property var renameDialog
     property var deleteDialog
     required property int index
+    required property int rev
 
     Accessible.role: Accessible.Row
     Accessible.name: trackLabelRow.trackDisplayName
-    // Read through column.tracks (not the EditorState
-    // getters) so the toggles rebind on tracksChanged.
+    // Read through trackInfo (not the EditorState
+    // getters) so the toggles rebind when this track changes.
     readonly property bool trackMuted: trackLabelRow.trackInfo.muted === true
     readonly property bool trackHidden: trackLabelRow.trackInfo.hidden === true
     readonly property int clipDisplay: trackLabelRow.trackInfo.clipDisplay !== undefined
@@ -49,7 +51,7 @@ Item {
                                           && index > column.spanPreviewLayer
                                           && index <= column.spanPreviewEnd
     readonly property real rowTop: column.trackRowTop(index)
-    readonly property real centerOffset: index < column.tracks.length - 1 ? -Theme.trackGap / 2 : 0
+    readonly property real centerOffset: index < column.rowCount() - 1 ? -Theme.trackGap / 2 : 0
     readonly property string hideLabel: isTransformLayer
         ? (trackHidden ? qsTr("Turn transform on") : qsTr("Turn transform off"))
         : trackLabelRow.trackInfo.type === "adjustment"
@@ -61,7 +63,7 @@ Item {
     // A lane draws inside its parent's row, so it gets no header of its own.
     visible: column.trackOccupiesARow(index)
     height: column.trackHeight(index)
-            + (index < column.tracks.length - 1 ? Theme.trackGap : 0)
+            + (index < column.rowCount() - 1 ? Theme.trackGap : 0)
     // Split deliberately: trackRowTop() walks every track ahead of this one, so binding
     // it straight into `y` re-ran that walk for every header on every scroll frame. The
     // walk now depends only on the track model; the per-frame part is one subtraction.
@@ -79,6 +81,8 @@ Item {
     readonly property bool wantMic: trackType === "audio"
                                     && trackLabelRow.trackInfo.isAdjustmentLane !== true
     readonly property int laneChannels: {
+        // Kept on the whole list: the count lands once a waveform block has decoded, which
+        // announces tracksChanged without changing this track's entry. A cheap call.
         const dep = column.tracks.length
         return EditorState.trackMaxChannelCount(index)
     }

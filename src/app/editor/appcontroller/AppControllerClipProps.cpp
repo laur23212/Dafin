@@ -205,8 +205,7 @@ void AppController::emitPreviewEdit(int trackIndex, int clipIndex, const QString
     // Only the lazily rebuilt caches are dropped; the timeline models, selectedClipData and
     // every inspector catch up once in commitPreviewDrag. Per-move fan-out of tracksChanged was
     // what made these drags lag.
-    m_tracksCacheValid = false;
-    m_tracksCache.clear();
+    m_tracksCacheValid = false; // kept for revision matching, see notifyTracksChanged()
     m_durationCacheValid = false;
     m_playback.notifyProjectEdited();
     emit clipPropertiesPreviewed(trackIndex, clipIndex, keys);

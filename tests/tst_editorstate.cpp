@@ -577,6 +577,7 @@ private slots:
     void provisionalKindReadsTheExtensionAlone();
     void importFileNameStaysStorable();
     void splatInputsAreModelPaths();
+    void trackRevisionsFollowOnlyTheEditedTrack();
 };
 
 // A file dragged in from the file manager has no bin row yet, so the timeline's drop preview
@@ -19391,6 +19392,56 @@ void EditorStateTest::recoverySidecarIsWrittenAndTrusted()
     }
     QVERIFY(!QFile::exists(path));
     QVERIFY(!QFile::exists(sidecarPath));
+}
+
+// Dafin: an edit to one track keeps every other track's revision (so the timeline converts and
+// re-runs only that row), and the layout revision moves only when heights or order can change.
+void EditorStateTest::trackRevisionsFollowOnlyTheEditedTrack()
+{
+    AssetLibrary library;
+    AppController state(&library);
+    state.setSnapEnabled(false);
+    drift::MediaAsset asset;
+    asset.name = QStringLiteral("clip.mp4");
+    asset.kind = drift::MediaKind::Video;
+    asset.path = QStringLiteral("/nonexistent/clip.mp4");
+    asset.durationUs = drift::secondsToUs(5.0);
+    state.project()->addAsset(asset);
+    library.syncToProject();
+    for (int t = 0; t < 3; ++t)
+        state.addClipFromAssetOnNewTrack(0, 0);
+    for (int t = 0; t < state.project()->tracks().size(); ++t)
+        if (state.trackAcceptsAsset(t, 0))
+            state.addClipFromAssetAt(0, t, 6.0);
+    const QVariantList before = state.trackRevisions();
+    QVERIFY(before.size() >= 3);
+    const int layoutBefore = state.trackLayoutRevision();
+    QSignalSpy layoutSpy(&state, &AppController::trackLayoutChanged);
+
+    state.setClipKeyframe(1, 0, QStringLiteral("opacity"), 1.0, 0.5);
+    const QVariantList after = state.trackRevisions();
+    QCOMPARE(after.size(), before.size());
+    int moved = 0;
+    for (int i = 0; i < before.size(); ++i)
+        moved += before.at(i) != after.at(i) ? 1 : 0;
+    QVERIFY2(moved <= 1, "only the edited track gets a new revision");
+    for (int i = 0; i < before.size(); ++i) {
+        if (i != 1)
+            QCOMPARE(after.at(i), before.at(i));
+    }
+    // An unchanged track's entry is the very same one, not a copy.
+    QCOMPARE(state.trackAt(0), state.tracks().at(0).toMap());
+    QCOMPARE(state.trackLayoutRevision(), layoutBefore);
+    QCOMPARE(layoutSpy.count(), 0);
+
+    // A height change or a new track is a layout change.
+    state.setTrackHeightScale(0, 2.0);
+    QCOMPARE(layoutSpy.count(), 1);
+    QVERIFY(state.trackLayoutRevision() != layoutBefore);
+    const int layoutMid = state.trackLayoutRevision();
+    state.addTrack(QStringLiteral("audio"));
+    QCOMPARE(layoutSpy.count(), 2);
+    QVERIFY(state.trackLayoutRevision() != layoutMid);
 }
 
 QTEST_MAIN(EditorStateTest)

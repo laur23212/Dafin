@@ -13,17 +13,41 @@ Item {
     // Dafin: the track rows' model. A plain count (model: tracks.length) made the Repeater destroy
     // and rebuild every row, with all its clips, whenever a track was added or removed: 6-13 s on a
     // 900-clip project. Rows are only added or dropped at the end; each row reads its track by index.
+    // Dafin: each row also carries `rev`, bumped only when its track's object changes (the desktop
+    // panel reuses the objects of tracks an edit did not touch), and reads its track through it, so
+    // an edit to one track re-runs one header instead of all of them. What depends on the other
+    // tracks too (numbering, heights, stacking) depends on EditorState.trackLayoutRevision, which
+    // only moves when those do. `_rows.list` is the list those read, kept without a notifier.
+    readonly property var _rows: ({ "list": [], "shown": [] })
     ListModel {
         id: headerRowsModel
-        property int target: root.tracks.length
-        onTargetChanged: sync()
         Component.onCompleted: sync()
         function sync() {
-            while (count < target)
-                append({ "row": count })
-            if (count > target)
-                remove(target, count - target)
+            const list = root.tracks || []
+            const shown = root._rows.shown
+            root._rows.list = list
+            while (count < list.length)
+                append({ "row": count, "rev": 0 })
+            if (count > list.length)
+                remove(list.length, count - list.length)
+            for (let i = 0; i < count; ++i) {
+                if (shown[i] !== list[i]) {
+                    shown[i] = list[i]
+                    setProperty(i, "rev", get(i).rev + 1)
+                }
+            }
+            shown.length = count
         }
+    }
+    onTracksChanged: headerRowsModel.sync()
+    // The track list as the layout knows it: a binding that reads this re-runs when the layout
+    // changes, not on every edit.
+    function layoutTracks() {
+        const dep = EditorState.trackLayoutRevision
+        return root._rows.list
+    }
+    function rowCount() {
+        return layoutTracks().length
     }
     property real contentY: 0
     // Desktop passes EditorState.preferences.trackLabelsWidth; Android a narrower fixed value.
@@ -94,9 +118,9 @@ Item {
     // used to be duplicated in all three, which had to agree or the headers slid out of line
     // with their rows; the nested-lane rule made keeping three copies in step untenable.
     function trackHeight(index) {
-        // Reading `tracks` is what gives callers' bindings a dependency to re-evaluate on —
+        // The layout revision is what gives callers' bindings a dependency to re-evaluate on —
         // EditorState.trackRowHeight is a plain call and carries none of its own.
-        const dep = tracks.length
+        const dep = EditorState.trackLayoutRevision
         return EditorState.trackRowHeight(index, {
             "video": Theme.trackHeightVideo,
             "audio": Theme.trackHeightAudio,
@@ -129,7 +153,8 @@ Item {
     // A nested lane has no header of its own: it belongs to the row above it, whose header
     // already names it.
     function trackOccupiesARow(index) {
-        return index >= 0 && index < tracks.length && !tracks[index].isAdjustmentLane
+        const list = layoutTracks()
+        return index >= 0 && index < list.length && !list[index].isAdjustmentLane
     }
 
     // Video-track clip display modes, matching Track::ClipDisplay.
@@ -184,6 +209,7 @@ Item {
     // A project with Video 1 followed by its first extracted audio lane should read
     // Audio 1, not Audio 2. Reordering mixed track types keeps each sequence natural.
     function trackTypeOrdinal(index) {
+        const tracks = layoutTracks()
         if (index < 0 || index >= tracks.length)
             return 1
         // Transform layers are adjustment tracks by type but count on their own, so an
@@ -199,6 +225,7 @@ Item {
     }
 
     function trackRowTop(index) {
+        const tracks = layoutTracks()
         var cursor = 0
         for (var i = 0; i < index && i < tracks.length; i++) {
             if (!trackOccupiesARow(i))
@@ -294,11 +321,14 @@ Item {
         model: headerRowsModel
         delegate: TransformSpanBracket {
             required property int index
+            required property int rev
             width: root.width
             height: root.height
             z: 20
-            tracks: root.tracks
-            layerIndex: root.tracks[index].isTransformLayer ? index : -1
+            // Dafin: only a transform layer's bracket follows the whole list; the others have
+            // nothing to draw and stay put on edits.
+            layerIndex: (rev, (root._rows.list[index] || {}).isTransformLayer === true) ? index : -1
+            tracks: layerIndex >= 0 ? root.tracks : []
             contentY: root.contentY
             indentStep: root.bracketIndent
             touchMode: root.touchMode

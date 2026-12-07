@@ -156,7 +156,7 @@ PanelFrame {
     // was most of an edit's cost on a big project). A track whose revision did not move reuses the
     // object it had; only the tracks an edit touched are fetched (trackAt). The cache is mutated in
     // place, never reassigned, so filling it does not re-trigger this binding.
-    readonly property var _trackObjects: ({ "byRevision": ({}) })
+    readonly property var _trackObjects: ({ "byRevision": ({}), "list": [], "shown": [] })
     readonly property var tracks: {
         const revisions = EditorState.trackRevisions
         const previous = root._trackObjects.byRevision
@@ -169,23 +169,35 @@ PanelFrame {
             next[key] = track
         }
         root._trackObjects.byRevision = next
+        root._trackObjects.list = out
         return out
     }
     // Dafin: the track rows' model. A plain count (model: tracks.length) made the Repeater destroy
     // and rebuild every row, with all its clips, whenever a track was added or removed: 6-13 s on a
     // 900-clip project. Rows are only added or dropped at the end; each row reads its track by index.
+    // Each row also carries `rev`, bumped only when its track's object changes: a row reads its
+    // track through trackRow.trackData, which depends on that alone, so an edit to one track no
+    // longer re-runs every row's bindings (reading root.tracks made each depend on all of them).
     ListModel {
         id: trackRowsModel
-        property int target: root.tracks.length
-        onTargetChanged: sync()
         Component.onCompleted: sync()
         function sync() {
-            while (count < target)
-                append({ "row": count })
-            if (count > target)
-                remove(target, count - target)
+            const list = root._trackObjects.list
+            const shown = root._trackObjects.shown
+            while (count < list.length)
+                append({ "row": count, "rev": 0 })
+            if (count > list.length)
+                remove(list.length, count - list.length)
+            for (let i = 0; i < count; ++i) {
+                if (shown[i] !== list[i]) {
+                    shown[i] = list[i]
+                    setProperty(i, "rev", get(i).rev + 1)
+                }
+            }
+            shown.length = count
         }
     }
+    onTracksChanged: trackRowsModel.sync()
     readonly property real playheadSeconds: EditorState.playheadSeconds
     // What the scene-graph clip renderer reads from this panel, bound once here instead of once
     // per clip.
@@ -656,10 +668,11 @@ PanelFrame {
     // apart — they used to hold three copies of it that had to agree or the headers slid out of
     // line with the rows.
     function trackHeight(index) {
-        // Reading `tracks` is deliberate: EditorState.trackRowHeight is a plain call with no
-        // binding dependency of its own, so without this a caller's binding would never
-        // re-evaluate when a lane is added or a track's scale changes.
-        const dep = tracks.length
+        // The dependency is deliberate: EditorState.trackRowHeight is a plain call with no
+        // binding dependency of its own, so without it a caller's binding would never
+        // re-evaluate when a lane is added or a track's scale changes. Dafin: the layout revision
+        // rather than `tracks`, which changes with every edit.
+        const dep = EditorState.trackLayoutRevision
         return EditorState.trackRowHeight(index, {
             "video": Theme.trackHeightVideo,
             "audio": Theme.trackHeightAudio,
@@ -2227,10 +2240,12 @@ PanelFrame {
                                 // Above the rows below it while one of its clips is dragged, so the clip draws over them.
                                 z: trackClipsRenderer.dragging ? 20 : 0
                                 property int trackIndex: index
+                                // Dafin: this row's track, re-read only when its own `rev` moves.
+                                readonly property var trackData: (model.rev, root._trackObjects.list[index] || ({}))
                                 // Drawn inside its parent's row instead of getting one here.
                                 // Column skips invisible children entirely, so this costs no
                                 // spacing either.
-                                visible: !(root.tracks[trackIndex] || {}).isAdjustmentLane
+                                visible: !trackRow.trackData.isAdjustmentLane
                                 width: flick.contentWidth
                                 height: root.trackHeight(trackIndex)
                                 // Faint row tint on hover, and an empty track now
@@ -2253,6 +2268,7 @@ PanelFrame {
                                 TimelineTrackTransformWash {
                                     panel: root
                                     trackIndex: trackRow.trackIndex
+                                    trackData: trackRow.trackData
                                 }
 
                                 DropArea {
@@ -2523,6 +2539,7 @@ PanelFrame {
                                         panel: root
                                         timelineColumn: trackColumn
                                         trackIndex: trackClipArea.trackIndex
+                                        trackData: trackRow.trackData
                                         viewState: timelineViewState
                                     }
 

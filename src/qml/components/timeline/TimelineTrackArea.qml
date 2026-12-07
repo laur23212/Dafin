@@ -17,9 +17,11 @@ Item {
     property bool touchMode: false
     readonly property bool dragging: renderer.dragging
 
-    readonly property var trackData: panel && panel.tracks && trackIndex >= 0
-                                     && trackIndex < panel.tracks.length
-                                     ? panel.tracks[trackIndex] : ({})
+    // Dafin: the desktop panel hands each row its own track (TimelinePanel trackRow.trackData), so
+    // an edit elsewhere does not re-run this; other panels keep the lookup.
+    property var trackData: panel && panel.tracks && trackIndex >= 0
+                            && trackIndex < panel.tracks.length
+                            ? panel.tracks[trackIndex] : ({})
 
     property real lastPreviewDesired: -1
     property int lastPreviewTrack: -1

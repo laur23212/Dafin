@@ -233,6 +233,10 @@ class AppController : public QObject
     // Dafin: one number per track (same order as `tracks`) that changes only when that track's
     // entry does. With trackAt(), lets QML convert just the tracks an edit touched.
     Q_PROPERTY(QVariantList trackRevisions READ trackRevisions NOTIFY tracksChanged)
+    // Dafin: changes only when something a row's height or place depends on does (the tracks and
+    // their order, types, lanes, height scales, the timeline size), not on every edit. Row heights
+    // and stacking bind to this instead of `tracks`, so a clip edit does not re-run them all.
+    Q_PROPERTY(int trackLayoutRevision READ trackLayoutRevision NOTIFY trackLayoutChanged)
     // A change token for the bindings that read `tracks` only to re-evaluate on an edit. Reading
     // the list for that rebuilt every clip in the project into QVariantMaps, once per binding,
     // per emission — with two dozen such bindings across the desktop and touch shells.
@@ -1110,6 +1114,7 @@ public:
     // Dafin title templates (AppControllerTemplates.cpp; format in core/text/TextTemplate.h).
     // Every template the browser lists: bundled JSON, the built-in packs, installed files.
     QVariantList trackRevisions() const;
+    int trackLayoutRevision() const { return m_trackLayoutRevision; }
     // One entry of `tracks`, for QML that converts tracks one at a time (see trackRevisions).
     Q_INVOKABLE QVariantMap trackAt(int index) const;
     Q_INVOKABLE QVariantList textTemplates() const;
@@ -2114,6 +2119,7 @@ signals:
     void inlineEditGeometryChanged();
     void externalProjectOpenRequested(const QUrl &url);
     void tracksChanged();
+    void trackLayoutChanged();
     // A drag wrote these properties in place without announcing tracksChanged; the full refresh
     // follows on commit. Keys are the propertyValueAt names ("x", "fx.2.light1_x"); one ending
     // in ".*" covers every key under that prefix.
@@ -2647,6 +2653,11 @@ protected:
     mutable QVariantList m_tracksCache;
     mutable QVariantList m_trackRevisions; // see trackRevisions()
     mutable quint64 m_trackRevisionCounter = 0;
+    // See trackLayoutRevision. The key is rebuilt on every tracks change (a few fields per track).
+    QByteArray m_trackLayoutKey;
+    int m_trackLayoutRevision = 0;
+    bool m_trackLayoutPending = false;
+    QByteArray trackLayoutKey() const;
     mutable bool m_tracksCacheValid = false;
     // durationUs() is an uncached full scan behind the durationSeconds property, which notifies
     // on the same signal and is read just as widely (the overview strip sizes itself from it).
