@@ -65,6 +65,7 @@ PanelFrame {
     }
 
     Component.onCompleted: {
+        root._shownTabId = root.currentTabId // the first tab joins the working set when it is left
         AssetLibrary.ensureAllMedia()
         root.applyPanelRequest()
         MediaImport.showTitles = root.showTitleSection
@@ -796,17 +797,6 @@ PanelFrame {
         return []
     }
 
-    function assetVisible(kind) {
-        const tabId = tabsModel.get(activeTab).tabId
-        if (tabId === "stock" || tabId === "models3d" || tabId === "text" || tabId === "subtitles" || tabId === "speech" || tabId === "stickers" || tabId === "shapes"
-                || tabId === "effects" || tabId === "templates" || tabId === "adjustment"
-                || tabId === "sounds" || tabId === "transitions" || tabId === "masks"
-                || tabId === "scenes" || tabId === "ai")
-            return false
-        const kinds = kindsForTab(tabId)
-        return kinds.length === 0 || kinds.indexOf(kind) >= 0
-    }
-
     // ListElement only accepts literal values; qsTr() calls are not
     // evaluated. Labels are translated via tabLabels below.
     property var tabLabels: ({
@@ -884,6 +874,25 @@ PanelFrame {
                                         "masks", "scenes"]
     property int activeTab: locked ? tabIndexOf(lockedTab) : tabIndexOf(LayoutMemory.layoutString("assets/tab", "media"))
     readonly property string currentTabId: tabsModel.get(activeTab).tabId
+
+    // Dafin: the working set of tabs. The open tab and the last `keptTabCount` left stay built and
+    // hidden, so going back to one is instant instead of a rebuild (Titles took ~0.5 s every time);
+    // older ones are unloaded, so what the panel holds stays bounded.
+    readonly property int keptTabCount: 3
+    property var recentTabs: []
+    property string _shownTabId: ""
+    onCurrentTabIdChanged: {
+        const left = root._shownTabId
+        if (left.length > 0 && left !== root.currentTabId)
+            root.recentTabs = [left].concat(root.recentTabs.filter(t => t !== left && t !== root.currentTabId))
+                                    .slice(0, root.keptTabCount)
+        else
+            root.recentTabs = root.recentTabs.filter(t => t !== root.currentTabId)
+        root._shownTabId = root.currentTabId
+    }
+    function tabKept(tabId) {
+        return root.currentTabId === tabId || root.recentTabs.indexOf(tabId) >= 0
+    }
 
     // Per-tab view state that outlives the tab being unloaded, keyed by tabId. Plain
     // storage: tabs read it once on creation and write each change back.
@@ -1178,12 +1187,12 @@ PanelFrame {
                 onAdded: root.addCompleted()
             }
 
-            // Only the open tab is instantiated; what should outlive a switch is kept in
-            // tabState below. Scroll position is not kept.
+            // Only the open tab and the last few left are instantiated (recentTabs); what should
+            // outlive an unload is kept in tabState below.
             Loader {
                 id: titlesLoader
-                active: root.currentTabId === "text"
-                visible: active
+                active: root.tabKept("text")
+                visible: root.currentTabId === "text"
                 width: parent.width
                 height: parent.height - assetsHeader.height
                 clip: true
@@ -1217,8 +1226,8 @@ PanelFrame {
             }
 
             Loader {
-                active: root.currentTabId === "subtitles"
-                visible: active
+                active: root.tabKept("subtitles")
+                visible: root.currentTabId === "subtitles"
                 width: parent.width
                 height: parent.height - assetsHeader.height
                 clip: true
@@ -1232,8 +1241,8 @@ PanelFrame {
 
             // Dafin: the AI category. The open tool is remembered across tab switches.
             Loader {
-                active: root.currentTabId === "ai"
-                visible: active
+                active: root.tabKept("ai")
+                visible: root.currentTabId === "ai"
                 width: parent.width
                 height: parent.height - assetsHeader.height
                 clip: true
@@ -1247,8 +1256,8 @@ PanelFrame {
             }
 
             Loader {
-                active: root.currentTabId === "speech"
-                visible: active
+                active: root.tabKept("speech")
+                visible: root.currentTabId === "speech"
                 width: parent.width
                 height: parent.height - assetsHeader.height
                 clip: true
@@ -1259,8 +1268,8 @@ PanelFrame {
             }
 
             Loader {
-                active: root.currentTabId === "stock"
-                visible: active
+                active: root.tabKept("stock")
+                visible: root.currentTabId === "stock"
                 width: parent.width
                 height: parent.height - assetsHeader.height
                 clip: true
@@ -1276,8 +1285,8 @@ PanelFrame {
             // Dafin: free 3D models. A downloaded .glb lands in Media and drags onto the timeline as
             // a 3D Model clip (move, turn and light it in the preview's 3D view).
             Loader {
-                active: root.currentTabId === "models3d"
-                visible: active
+                active: root.tabKept("models3d")
+                visible: root.currentTabId === "models3d"
                 width: parent.width
                 height: parent.height - assetsHeader.height
                 clip: true
@@ -1292,8 +1301,8 @@ PanelFrame {
 
             Loader {
                 id: soundsLoader
-                active: root.currentTabId === "sounds"
-                visible: active
+                active: root.tabKept("sounds")
+                visible: root.currentTabId === "sounds"
                 width: parent.width
                 height: parent.height - assetsHeader.height
                 clip: true
@@ -1318,8 +1327,8 @@ PanelFrame {
 
             Loader {
                 id: stickersLoader
-                active: root.currentTabId === "stickers"
-                visible: active
+                active: root.tabKept("stickers")
+                visible: root.currentTabId === "stickers"
                 width: parent.width
                 height: parent.height - assetsHeader.height
                 clip: true
@@ -1382,8 +1391,8 @@ PanelFrame {
             }
 
             Loader {
-                active: root.currentTabId === "shapes"
-                visible: active
+                active: root.tabKept("shapes")
+                visible: root.currentTabId === "shapes"
                 width: parent.width
                 height: parent.height - assetsHeader.height
                 clip: true
@@ -1399,8 +1408,8 @@ PanelFrame {
             }
 
             Loader {
-                active: root.currentTabId === "scenes"
-                visible: active
+                active: root.tabKept("scenes")
+                visible: root.currentTabId === "scenes"
                 width: parent.width
                 height: parent.height - assetsHeader.height
                 clip: true
@@ -1421,8 +1430,8 @@ PanelFrame {
             }
 
             Loader {
-                active: root.currentTabId === "masks"
-                visible: active
+                active: root.tabKept("masks")
+                visible: root.currentTabId === "masks"
                 width: parent.width
                 height: parent.height - assetsHeader.height
                 clip: true
@@ -1435,8 +1444,8 @@ PanelFrame {
             }
 
             Loader {
-                active: root.currentTabId === "effects"
-                visible: active
+                active: root.tabKept("effects")
+                visible: root.currentTabId === "effects"
                 width: parent.width
                 height: parent.height - assetsHeader.height
                 clip: true
@@ -1451,8 +1460,8 @@ PanelFrame {
             }
 
             Loader {
-                active: root.currentTabId === "templates"
-                visible: active
+                active: root.tabKept("templates")
+                visible: root.currentTabId === "templates"
                 width: parent.width
                 height: parent.height - assetsHeader.height
                 clip: true
@@ -1467,8 +1476,8 @@ PanelFrame {
             }
 
             Loader {
-                active: root.currentTabId === "transitions"
-                visible: active
+                active: root.tabKept("transitions")
+                visible: root.currentTabId === "transitions"
                 width: parent.width
                 height: parent.height - assetsHeader.height
                 clip: true
@@ -1485,8 +1494,8 @@ PanelFrame {
             // Shared media browser used by the Media tab.
             Loader {
                 id: mediaBrowser
-                active: root.kindsForTab(root.currentTabId).length > 0
-                visible: active
+                active: root.kindsForTab(root.currentTabId).length > 0 || root.recentTabs.indexOf("media") >= 0
+                visible: root.kindsForTab(root.currentTabId).length > 0
                 width: parent.width
                 height: parent.height - assetsHeader.height
                 clip: true
@@ -1494,7 +1503,9 @@ PanelFrame {
                 sourceComponent: Component {
                     MediaAssetsTab {
                         importing: root.importing
-                        assetVisibleFn: function(kind) { return root.assetVisible(kind) }
+                        // Dafin: the Media tab's own kinds, not the open tab's: kept loaded behind another tab, a
+                        // filter that follows the open tab would empty the list and rebuild it on return.
+                        assetVisibleFn: function(kind) { return root.kindsForTab("media").indexOf(kind) >= 0 }
                         onPreviewRequested: (assetIndex) => {
                             if (ShellBridge.main && ShellBridge.main.openMediaPreview)
                                 ShellBridge.main.openMediaPreview(assetIndex)
