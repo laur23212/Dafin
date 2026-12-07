@@ -10,6 +10,21 @@ Item {
     // Track model (EditorState.tracks) and the timeline's live vertical scroll,
     // so headers stay aligned with their rows.
     property var tracks: []
+    // Dafin: the track rows' model. A plain count (model: tracks.length) made the Repeater destroy
+    // and rebuild every row, with all its clips, whenever a track was added or removed: 6-13 s on a
+    // 900-clip project. Rows are only added or dropped at the end; each row reads its track by index.
+    ListModel {
+        id: headerRowsModel
+        property int target: root.tracks.length
+        onTargetChanged: sync()
+        Component.onCompleted: sync()
+        function sync() {
+            while (count < target)
+                append({ "row": count })
+            if (count > target)
+                remove(target, count - target)
+        }
+    }
     property real contentY: 0
     // Desktop passes EditorState.preferences.trackLabelsWidth; Android a narrower fixed value.
     property real labelsWidth: Theme.trackLabelsWidth
@@ -131,7 +146,7 @@ Item {
     }
 
     function isHeightPreset(index, scale) {
-        return Math.abs((tracks[index].heightScale || 1) - scale) < 0.01
+        return Math.abs(((tracks[index] || {}).heightScale || 1) - scale) < 0.01
     }
 
     // Header button order: Video -> Video + waveform -> Waveform -> Video.
@@ -266,7 +281,7 @@ Item {
     }
 
     Repeater {
-        model: root.tracks.length
+        model: headerRowsModel
         delegate: TrackHeaderRow {
             column: root
             renameDialog: renameTrackDialog
@@ -276,7 +291,7 @@ Item {
 
     // One bracket per transform layer, over the rows and in the gutter they leave.
     Repeater {
-        model: root.tracks.length
+        model: headerRowsModel
         delegate: TransformSpanBracket {
             required property int index
             width: root.width

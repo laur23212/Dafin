@@ -141,7 +141,7 @@ Item {
             if (mouse.button === Qt.RightButton) {
                 root.menuIndex = hit
                 root.menuTime = root.keyTimes[hit]
-                keyMenu.popup()
+                keyMenuLoader.popupMenu()
                 return
             }
             index = hit
@@ -197,29 +197,42 @@ Item {
         }
     }
 
-    ThemedContextMenu {
-        id: keyMenu
-        onClosed: root.menuIndex = -1
+    // Dafin: made on the first right-click, not with every clip that has keyframes (a profile of a
+    // 900-clip project counted ~6,000 menu items built ahead, most never opened).
+    Loader {
+        id: keyMenuLoader
+        active: false
+        function popupMenu() {
+            active = true
+            if (item)
+                item.popup()
+        }
+        sourceComponent: Component {
+            ThemedContextMenu {
+                id: keyMenu
+                onClosed: root.menuIndex = -1
 
-        ThemedMenuItem {
-            text: qsTr("Go to keyframe")
-            icon.name: Theme.icons.locateFixed
-            onTriggered: {
-                EditorState.selectClip(owner.trackIndex, owner.clipIndex)
-                EditorState.playheadSeconds = root.clipStart + root.menuTime
+                ThemedMenuItem {
+                    text: qsTr("Go to keyframe")
+                    icon.name: Theme.icons.locateFixed
+                    onTriggered: {
+                        EditorState.selectClip(owner.trackIndex, owner.clipIndex)
+                        EditorState.playheadSeconds = root.clipStart + root.menuTime
+                    }
+                }
+                ThemedMenuSeparator { }
+                ThemedMenuItem {
+                    text: qsTr("Delete keyframe")
+                    icon.name: Theme.icons.diamondMinus
+                    onTriggered: EditorState.removeClipKeyframesAt(owner.trackIndex, owner.clipIndex,
+                                                                   root.clipStart + root.menuTime)
+                }
+                ThemedMenuItem {
+                    text: qsTr("Clear all keyframes")
+                    icon.name: Theme.icons.trash
+                    onTriggered: EditorState.clearClipKeyframes(owner.trackIndex, owner.clipIndex)
+                }
             }
-        }
-        ThemedMenuSeparator { }
-        ThemedMenuItem {
-            text: qsTr("Delete keyframe")
-            icon.name: Theme.icons.diamondMinus
-            onTriggered: EditorState.removeClipKeyframesAt(owner.trackIndex, owner.clipIndex,
-                                                           root.clipStart + root.menuTime)
-        }
-        ThemedMenuItem {
-            text: qsTr("Clear all keyframes")
-            icon.name: Theme.icons.trash
-            onTriggered: EditorState.clearClipKeyframes(owner.trackIndex, owner.clipIndex)
         }
     }
 }

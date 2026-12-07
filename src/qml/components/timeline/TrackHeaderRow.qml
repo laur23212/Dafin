@@ -4,6 +4,9 @@ import Drift
 // One track header: reorder drag, chrome, toggles, name, and the context menu.
 Item {
     id: trackLabelRow
+    // Dafin: guarded. The rows model drops a row just after the track list shrinks, so for a moment
+    // a row can outlive its track; it reads an empty one instead of throwing.
+    readonly property var trackInfo: column.tracks[index] || ({})
 
     property var column
     property var renameDialog
@@ -14,33 +17,33 @@ Item {
     Accessible.name: trackLabelRow.trackDisplayName
     // Read through column.tracks (not the EditorState
     // getters) so the toggles rebind on tracksChanged.
-    readonly property bool trackMuted: column.tracks[index].muted === true
-    readonly property bool trackHidden: column.tracks[index].hidden === true
-    readonly property int clipDisplay: column.tracks[index].clipDisplay !== undefined
-                                       ? column.tracks[index].clipDisplay : 1
+    readonly property bool trackMuted: trackLabelRow.trackInfo.muted === true
+    readonly property bool trackHidden: trackLabelRow.trackInfo.hidden === true
+    readonly property int clipDisplay: trackLabelRow.trackInfo.clipDisplay !== undefined
+                                       ? trackLabelRow.trackInfo.clipDisplay : 1
     readonly property bool trackWaveform: clipDisplay === 2
     // Falls back to the type+position label until a custom name is set.
     readonly property string trackDisplayName:
-        column.tracks[index].name && column.tracks[index].name.length > 0
-        ? column.tracks[index].name
-        : column.tracks[index].isCameraLayer === true
-          ? column.trackTypeLabel(column.tracks[index].type, false, true)
-          : column.trackTypeLabel(column.tracks[index].type, column.tracks[index].isTransformLayer)
+        trackLabelRow.trackInfo.name && trackLabelRow.trackInfo.name.length > 0
+        ? trackLabelRow.trackInfo.name
+        : trackLabelRow.trackInfo.isCameraLayer === true
+          ? column.trackTypeLabel(trackLabelRow.trackInfo.type, false, true)
+          : column.trackTypeLabel(trackLabelRow.trackInfo.type, trackLabelRow.trackInfo.isTransformLayer)
             + " " + column.trackTypeOrdinal(index)
     // Same, but falling back to the short "V1"/"A2" form the compact header uses when
     // there's no custom name to show instead.
     readonly property string trackCompactLabel:
-        column.tracks[index].name && column.tracks[index].name.length > 0
-        ? column.tracks[index].name
-        : column.tracks[index].isCameraLayer === true
-          ? column.trackTypeShortLabel(column.tracks[index].type, false, true)
-          : column.trackTypeShortLabel(column.tracks[index].type, column.tracks[index].isTransformLayer)
+        trackLabelRow.trackInfo.name && trackLabelRow.trackInfo.name.length > 0
+        ? trackLabelRow.trackInfo.name
+        : trackLabelRow.trackInfo.isCameraLayer === true
+          ? column.trackTypeShortLabel(trackLabelRow.trackInfo.type, false, true)
+          : column.trackTypeShortLabel(trackLabelRow.trackInfo.type, trackLabelRow.trackInfo.isTransformLayer)
             + column.trackTypeOrdinal(index)
-    readonly property bool isTransformLayer: column.tracks[index].isTransformLayer === true
-    readonly property bool isCameraLayer: column.tracks[index].isCameraLayer === true
+    readonly property bool isTransformLayer: trackLabelRow.trackInfo.isTransformLayer === true
+    readonly property bool isCameraLayer: trackLabelRow.trackInfo.isCameraLayer === true
     readonly property bool transformable: ["video", "text", "subtitle", "shape"]
-                                          .indexOf(column.tracks[index].type) !== -1
-    readonly property bool insideBracket: (column.tracks[index].transformCoveredBy || []).length > 0
+                                          .indexOf(trackLabelRow.trackInfo.type) !== -1
+    readonly property bool insideBracket: (trackLabelRow.trackInfo.transformCoveredBy || []).length > 0
     // Tinted while a bracket foot is dragged over it: this is what the span would cover.
     readonly property bool spanPreviewed: column.spanPreviewLayer >= 0
                                           && index > column.spanPreviewLayer
@@ -49,7 +52,7 @@ Item {
     readonly property real centerOffset: index < column.tracks.length - 1 ? -Theme.trackGap / 2 : 0
     readonly property string hideLabel: isTransformLayer
         ? (trackHidden ? qsTr("Turn transform on") : qsTr("Turn transform off"))
-        : column.tracks[index].type === "adjustment"
+        : trackLabelRow.trackInfo.type === "adjustment"
           ? (trackHidden ? qsTr("Turn adjustment on") : qsTr("Turn adjustment off"))
           : (trackHidden ? qsTr("Show track") : qsTr("Hide track"))
 
@@ -68,20 +71,20 @@ Item {
     opacity: column.draggingTrackFrom === index ? 0.45 : 1.0
     clip: true
 
-    readonly property string trackType: column.tracks[index].type
+    readonly property string trackType: trackLabelRow.trackInfo.type
     readonly property bool wantMute: trackType === "video" || trackType === "audio"
     readonly property bool wantHide: trackType === "video" || trackType === "adjustment"
                                      || trackType === "text" || trackType === "subtitle"
                                      || trackType === "shape" || isTransformLayer
     readonly property bool wantMic: trackType === "audio"
-                                    && column.tracks[index].isAdjustmentLane !== true
+                                    && trackLabelRow.trackInfo.isAdjustmentLane !== true
     readonly property int laneChannels: {
         const dep = column.tracks.length
         return EditorState.trackMaxChannelCount(index)
     }
     readonly property bool wantLanes: (trackType === "audio" || (trackType === "video" && trackWaveform))
                                       && laneChannels > 1
-    readonly property bool lanesOn: column.tracks[index].showChannelWaveforms === true
+    readonly property bool lanesOn: trackLabelRow.trackInfo.showChannelWaveforms === true
     readonly property bool isRecordingHere:
         EditorState.isRecordingAudio && EditorState.recordingTrackIndex === index
     readonly property bool wantClip: !column.compact && trackType === "video"
@@ -324,7 +327,7 @@ Item {
         trackIndex: index
         clipDisplay: trackLabelRow.clipDisplay
         corner: true
-        shown: column.compact && column.tracks[index].type === "video"
+        shown: column.compact && trackLabelRow.trackInfo.type === "video"
     }
 
     // Track name. Nothing in the header used to say which

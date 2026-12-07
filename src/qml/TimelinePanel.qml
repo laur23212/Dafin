@@ -152,6 +152,21 @@ PanelFrame {
         return out
     }
     readonly property var tracks: EditorState.tracks
+    // Dafin: the track rows' model. A plain count (model: tracks.length) made the Repeater destroy
+    // and rebuild every row, with all its clips, whenever a track was added or removed: 6-13 s on a
+    // 900-clip project. Rows are only added or dropped at the end; each row reads its track by index.
+    ListModel {
+        id: trackRowsModel
+        property int target: root.tracks.length
+        onTargetChanged: sync()
+        Component.onCompleted: sync()
+        function sync() {
+            while (count < target)
+                append({ "row": count })
+            if (count > target)
+                remove(target, count - target)
+        }
+    }
     readonly property real playheadSeconds: EditorState.playheadSeconds
     // What the scene-graph clip renderer reads from this panel, bound once here instead of once
     // per clip.
@@ -2187,7 +2202,7 @@ PanelFrame {
                         z: 1
 
                         Repeater {
-                            model: root.tracks.length
+                            model: trackRowsModel
                             delegate: Rectangle {
                                 id: trackRow
                                 // Above the rows below it while one of its clips is dragged, so the clip draws over them.
@@ -2196,7 +2211,7 @@ PanelFrame {
                                 // Drawn inside its parent's row instead of getting one here.
                                 // Column skips invisible children entirely, so this costs no
                                 // spacing either.
-                                visible: !root.tracks[trackIndex].isAdjustmentLane
+                                visible: !(root.tracks[trackIndex] || {}).isAdjustmentLane
                                 width: flick.contentWidth
                                 height: root.trackHeight(trackIndex)
                                 // Faint row tint on hover, and an empty track now
@@ -2502,11 +2517,18 @@ PanelFrame {
                                 // Right-click a gap to ripple everything after it (and any
                                 // linked partner clips on other tracks) left to close it. The
                                 // menu is one per panel; gaps only carry a hover tint.
+                                // Dafin: the count is the model, not the list. Every edit hands back a
+                                // new gaps array, and an array model made the Repeater destroy and
+                                // rebuild every gap of every track each time (~17,000 items over a
+                                // profiled 1,300-edit session); now items stay and read their gap.
                                 Repeater {
-                                    model: EditorState.clipsModel(trackRow.trackIndex).gaps
+                                    id: gapRepeater
+                                    readonly property var gaps: EditorState.clipsModel(trackRow.trackIndex).gaps || []
+                                    model: gaps.length
                                     delegate: Item {
                                         id: gapItem
-                                        required property var modelData
+                                        required property int index
+                                        readonly property var modelData: gapRepeater.gaps[index] || ({ "start": 0, "end": 0 })
                                         x: modelData.start * root.pxPerSecond
                                         width: (modelData.end - modelData.start) * root.pxPerSecond
                                         height: trackRow.height
