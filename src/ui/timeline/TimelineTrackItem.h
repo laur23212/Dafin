@@ -238,6 +238,23 @@ private:
     void onViewChanged();
     void onMoveFollowChanged();
     void onTrimFollowChanged();
+    // Dafin: the stretch of the timeline (seconds) whose decorated clips get an overlay, and the
+    // narrowest clip worth decorating there. See updateActiveSet().
+    struct OverlayRange
+    {
+        bool known = false;
+        double left = 0.0;
+        double right = 0.0;
+        double minSeconds = 0.0;
+        bool shows(double start, double duration) const
+        {
+            return !known || (duration >= minSeconds && start < right && start + duration > left);
+        }
+        bool operator==(const OverlayRange &) const = default;
+    };
+    static constexpr double kMinDecoratedWidthPx = 12.0;
+    OverlayRange overlayRange() const;
+    OverlayRange m_overlayRange;
     void updateActiveSet();
     void build();
     void appendClip(int index, const QRectF &rect, bool selected, bool lit, bool lifted);

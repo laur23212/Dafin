@@ -656,11 +656,33 @@ void TimelineTrackItem::onTrimFollowChanged()
         scheduleRebuild();
 }
 
+TimelineTrackItem::OverlayRange TimelineTrackItem::overlayRange() const
+{
+    OverlayRange range;
+    if (!m_viewState || m_viewState->pxPerSecond() <= 0.0 || m_viewState->viewW() <= 0.0)
+        return range; // nothing known about the view yet: every decorated clip qualifies
+    const timelinelayout::Window window =
+        timelinelayout::contentWindow(m_viewState->viewX(), m_viewState->viewW());
+    const double pps = m_viewState->pxPerSecond();
+    range.known = true;
+    range.left = (window.left - m_viewState->viewW()) / pps;
+    range.right = (window.right + m_viewState->viewW()) / pps;
+    range.minSeconds = kMinDecoratedWidthPx / pps;
+    return range;
+}
+
 void TimelineTrackItem::onViewChanged()
 {
     if (!m_viewState)
         return;
     setAcceptHoverEvents(!m_viewState->touchMode());
+    // Dafin: the overlays follow the view (updateActiveSet); the set only changes when the
+    // window chunk or the zoom does, so scrolling inside a chunk creates nothing.
+    const OverlayRange range = overlayRange();
+    if (range != m_overlayRange) {
+        m_overlayRange = range;
+        updateActiveSet();
+    }
     const timelinelayout::Window window =
         timelinelayout::contentWindow(m_viewState->viewX(), m_viewState->viewW());
     // Scrolling inside the built chunk moves nothing: the nodes ride along with the Flickable.
@@ -765,14 +787,27 @@ void TimelineTrackItem::updateActiveSet()
     QSet<QString> ids;
     if (m_clips && m_editor) {
         const QList<TimelineClipsModel::Row> &rows = m_clips->rows();
+        // Dafin: decorations only where they can be seen. Every clip with keyframes, a speed
+        // change or a shaped volume line used to keep a full TimelineClipItem (handles, diamonds,
+        // envelope, speed strip) wherever it was: ~250 of them on a 900-clip project, all rebuilt
+        // whenever the track's model reset (a track added or removed above it), which was most of
+        // the cost of such an edit and ~0.5 GB of short-lived QML objects. Now only clips within
+        // a view's width of the screen and wide enough to show them get one; scrolling and zooming
+        // update the set (onViewChanged). Selected, hovered and live-preview clips always do.
+        const OverlayRange range = overlayRange();
         for (int i = 0; i < rows.size(); ++i) {
+            const TimelineClipsModel::Row &row = rows.at(i);
+            if (isSelected(i)) {
+                ids.insert(row.id);
+                continue;
+            }
             // A clip whose volume line has been shaped keeps its overlay, so the line and its
             // dots stay visible like in an audio editor, not only while hovered or selected.
             // Dafin: so does a clip with keyframes, whose diamonds are drawn by that overlay, and one
             // showing its speed strip ("Fast 3.00×").
-            if (isSelected(i) || rows.at(i).volumeKeys.size() >= 2 || !rows.at(i).keyTimes.isEmpty()
-                || !rows.at(i).speedKind.isEmpty())
-                ids.insert(rows.at(i).id);
+            const bool decorated = row.volumeKeys.size() >= 2 || !row.keyTimes.isEmpty() || !row.speedKind.isEmpty();
+            if (decorated && range.shows(row.start, row.duration))
+                ids.insert(row.id);
         }
     }
     if (!m_hoverId.isEmpty())

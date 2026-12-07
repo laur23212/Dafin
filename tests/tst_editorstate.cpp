@@ -578,6 +578,7 @@ private slots:
     void importFileNameStaysStorable();
     void splatInputsAreModelPaths();
     void trackRevisionsFollowOnlyTheEditedTrack();
+    void trackItemDecoratesOnlyClipsNearTheView();
 };
 
 // A file dragged in from the file manager has no bin row yet, so the timeline's drop preview
@@ -19442,6 +19443,66 @@ void EditorStateTest::trackRevisionsFollowOnlyTheEditedTrack()
     state.addTrack(QStringLiteral("audio"));
     QCOMPARE(layoutSpy.count(), 2);
     QVERIFY(state.trackLayoutRevision() != layoutMid);
+}
+
+// Dafin: decorated clips (keyframes, speed, shaped volume) get a QML overlay only near the view
+// and only when wide enough to show it; the selected clip always has one.
+void EditorStateTest::trackItemDecoratesOnlyClipsNearTheView()
+{
+    AssetLibrary library;
+    TestController state(&library);
+    state.project()->tracks().clear();
+    state.project()->tracks().append(drift::Track{.type = drift::TrackType::Video});
+    for (int i = 0; i < 40; ++i) {
+        drift::Clip clip;
+        clip.id = QStringLiteral("clip-%1").arg(i);
+        clip.type = drift::ClipType::Video;
+        clip.timelineStart = drift::secondsToUs(i * 10.0);
+        clip.timelineDuration = drift::secondsToUs(10.0);
+        clip.srcIn = 0;
+        clip.srcOut = clip.timelineDuration;
+        clip.speed = 2.0; // a speed strip: decorated
+        state.project()->tracks()[0].clips.append(clip);
+    }
+    state.notifyTracksChanged();
+
+    TimelineViewState view;
+    view.setPxPerSecond(10.0); // 100 px per clip
+    view.setViewX(0.0);
+    view.setViewW(500.0);
+    TimelineTrackItem item;
+    item.setViewState(&view);
+    item.setEditor(&state);
+    item.setClipsModel(state.clipsModel(0));
+    item.setTrackIndex(0);
+    QAbstractItemModel *active = item.activeClips();
+    QVERIFY(state.clipsModel(0) && !static_cast<TimelineClipsModel *>(state.clipsModel(0))->rows().at(0).speedKind.isEmpty());
+    // The view shows 5 clips; with the margin a little more than that, never all 40.
+    QVERIFY(active->rowCount() >= 5);
+    QVERIFY2(active->rowCount() < 25, qPrintable(QString::number(active->rowCount())));
+    const auto activeIds = [active] {
+        QSet<QString> ids;
+        for (int r = 0; r < active->rowCount(); ++r)
+            ids.insert(active->index(r, 0).data(TimelineClipsModel::IdRole).toString());
+        return ids;
+    };
+    QVERIFY(activeIds().contains(QStringLiteral("clip-0")));
+    QVERIFY(!activeIds().contains(QStringLiteral("clip-39")));
+
+    // Scrolling to the end brings the far clips in and lets the first ones go.
+    view.setViewX(3500.0);
+    QVERIFY(activeIds().contains(QStringLiteral("clip-39")));
+    QVERIFY(!activeIds().contains(QStringLiteral("clip-0")));
+    // A selected clip keeps its overlay wherever it is.
+    state.selectClip(0, 0);
+    QVERIFY(activeIds().contains(QStringLiteral("clip-0")));
+    state.selectClip(0, 39);
+
+    // Zoomed out until a clip is narrower than a decoration needs: only the selected one.
+    view.setViewX(0.0);
+    view.setPxPerSecond(0.5); // 5 px per clip, everything on screen
+    view.setViewW(400.0);
+    QCOMPARE(activeIds(), QSet<QString>{QStringLiteral("clip-39")});
 }
 
 QTEST_MAIN(EditorStateTest)
