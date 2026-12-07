@@ -267,10 +267,8 @@ QString recoverySidecarPath(const QString &recoveryPath)
     return recoveryPath + QStringLiteral(".meta");
 }
 
-QJsonObject recoverySidecarFor(const QJsonObject &root, qint64 packedSize)
+QJsonObject recoverySidecarFor(const QJsonObject &root, qint64 packedSize, const QSet<QString> &strings)
 {
-    QSet<QString> strings;
-    collectJsonStrings(root, &strings);
     QJsonArray list;
     for (const QString &string : std::as_const(strings))
         list.append(string);
@@ -2653,6 +2651,13 @@ namespace {
 
 // Serializes and writes a recovery file to a temp sibling of `path`. Returns the temp path, or an
 // empty string on failure. Runs on any thread: everything it reads is its own copy.
+//
+// Dafin: streamed. The snapshot is the project plus every kept undo state, each a whole project
+// (~350 MB of JSON at 900 clips), and it used to be built as one QJsonObject, one text and one
+// compressed copy: well over a gigabyte at once, every autosave, on a worker whose freed memory
+// the allocator kept. Now the project part is serialised alone, then each undo state is
+// serialised, compressed and dropped in turn (AppController::writeHistoryJson), so the peak is one
+// state. The file holds the same JSON as before, in one zstd frame without a stated size.
 QString writeRecoveryTemp(const drift::Project &project, QJsonObject session,
                           const drift::HistoryCapture &history, const QJsonObject &meta,
                           const QString &path)
@@ -2660,27 +2665,53 @@ QString writeRecoveryTemp(const drift::Project &project, QJsonObject session,
     QJsonObject root = project.toJson();
     for (auto it = session.constBegin(); it != session.constEnd(); ++it)
         root.insert(it.key(), it.value());
-    if (const QJsonObject json = AppController::historyJson(history); !json.isEmpty())
-        root.insert(QStringLiteral("undoHistory"), json);
     dafin::project::stampVersion(root);
     root.insert(QStringLiteral("__recovery"), meta);
 
-    // A low level: this runs every few seconds, and the long-range window is what shrinks a
-    // history of near-identical states, not the level.
-    const QByteArray packed =
-        drift::bundle::compressText(QJsonDocument(root).toJson(QJsonDocument::Compact), 3);
-    if (packed.isEmpty())
+    // The sidecar lists every string in the snapshot; the undo states' strings are gathered as
+    // each state goes by.
+    QSet<QString> strings;
+    collectJsonStrings(root, &strings);
+    QByteArray head = QJsonDocument(root).toJson(QJsonDocument::Compact);
+    if (head.size() < 2 || !head.endsWith('}'))
         return {};
 
     // Write to a temp sibling and rename so a crash mid-write can't corrupt the recovery file
     // itself. Dafin: the temp file is itself written atomically (flushed to disk before it exists
     // under its name), so a power cut can't leave a short one to be renamed into place.
     const QString tmpPath = path + QStringLiteral(".tmp");
-    if (!dafin::project::atomicWrite(tmpPath, packed))
+    QSaveFile file(tmpPath);
+    if (!file.open(QIODevice::WriteOnly))
+        return {};
+    // A low level: this runs every minute or so, and the long-range window is what shrinks a
+    // history of near-identical states, not the level. The window spans about two states.
+    drift::bundle::TextCompressStream stream(&file, 3, drift::bundle::TextCompressStream::windowLogFor(head.size()));
+    bool ok = true;
+    if (history.steps.isEmpty()) {
+        ok = stream.write(head);
+    } else {
+        head.chop(1); // the root's closing brace: "undoHistory" goes in before it
+        ok = stream.write(head) && stream.write(",\"undoHistory\":")
+             && AppController::writeHistoryJson(
+                 history, [&stream](QByteArrayView text) { return stream.write(text); },
+                 [&strings](const QJsonObject &state) { collectJsonStrings(state, &strings); }, &strings)
+             && stream.write("}");
+        if (ok) {
+            for (const drift::HistoryCapture::Step &step : history.steps)
+                strings.insert(step.text);
+        }
+    }
+    head.clear();
+    if (!ok || !stream.finish() || !file.flush()) {
+        file.cancelWriting();
+        return {};
+    }
+    if (!file.commit())
         return {};
     // The sidecar goes beside it and is promoted with it; a failed write only costs the fast path.
     dafin::project::atomicWrite(recoverySidecarPath(path) + QStringLiteral(".tmp"),
-                                QJsonDocument(recoverySidecarFor(root, packed.size())).toJson(QJsonDocument::Compact));
+                                QJsonDocument(recoverySidecarFor(root, QFileInfo(tmpPath).size(), strings))
+                                    .toJson(QJsonDocument::Compact));
     return tmpPath;
 }
 

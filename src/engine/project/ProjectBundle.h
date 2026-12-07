@@ -1,6 +1,8 @@
 #pragma once
 
+#include <QByteArrayView>
 #include <QDateTime>
+#include <QIODevice>
 #include <QHash>
 #include <QJsonObject>
 #include <QList>
@@ -120,8 +122,39 @@ inline constexpr quint64 kMaxDecompressedSize = 1024ull * 1024 * 1024;
 // range redundancy (the manifest, the recovery snapshot). Empty on failure.
 QByteArray compressText(const QByteArray &raw, int level = 10);
 bool isCompressedText(const QByteArray &data);
-// Needs the frame to state its content size, as compressText's frames do.
+// A frame that states its content size (compressText) is decoded in one call; one that does not
+// (TextCompressStream) is decoded as a stream, within the same ceiling.
 bool decompressText(const QByteArray &stored, QByteArray *out, QString *error);
+
+// Dafin: compressText's format written piece by piece, for text too large to hold whole. The
+// recovery snapshot is the project plus every kept undo state, each a whole project: at 900 clips
+// that is ~350 MB of JSON, and building it as one QJsonObject and one QByteArray peaked well over
+// a gigabyte every autosave. Pieces go straight to `out`; the frame does not state its content
+// size (decompressText reads it as a stream). `windowLog` bounds the matching window (and the
+// compressor's memory): a little more than one undo state is enough to find the previous one.
+class TextCompressStream
+{
+public:
+    TextCompressStream(QIODevice *out, int level, int windowLog);
+    ~TextCompressStream();
+    TextCompressStream(const TextCompressStream &) = delete;
+    TextCompressStream &operator=(const TextCompressStream &) = delete;
+
+    bool write(QByteArrayView text);
+    bool finish(); // flushes the frame's end; false if anything failed
+    qint64 rawBytes() const { return m_raw; }
+    // A window that holds `pieceBytes` (one state) about twice, within zstd's 2^20..2^27.
+    static int windowLogFor(qint64 pieceBytes);
+
+private:
+    bool pump(QByteArrayView text, bool end);
+
+    QIODevice *m_out = nullptr;
+    void *m_ctx = nullptr; // ZSTD_CCtx
+    QByteArray m_buffer;
+    qint64 m_raw = 0;
+    bool m_failed = false;
+};
 
 // One file to embed, as write() lays them out.
 struct PlannedBlob

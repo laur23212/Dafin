@@ -2,6 +2,7 @@
 
 #include "core/project/Project.h"
 
+#include <QByteArrayView>
 #include <QHash>
 #include <QJsonObject>
 #include <QList>
@@ -139,6 +140,14 @@ struct HistoryDocument
 
 // Identical states are stored once, as plain JSON. Any thread.
 HistoryDocument historyToJson(const HistoryCapture &capture);
+// Dafin: the same object as historyToJson() plus a "media" list (every path `mediaOf` names for
+// a state), handed to `write` as compact JSON text a piece at a time, so only one state is ever
+// serialised at once. `eachObject` sees every state's JSON before it is written (and dropped).
+// Returns false as soon as `write` does. Any thread.
+bool writeHistoryJson(const HistoryCapture &capture,
+                      const std::function<QStringList(const HistoryState &)> &mediaOf,
+                      const std::function<bool(QByteArrayView)> &write,
+                      const std::function<void(const QJsonObject &)> &eachObject = {});
 // Dafin: with maxSteps > 0, only the steps recentHistory would keep are read back (and only the
 // states they use are parsed); the index moves with the window.
 std::optional<StoredHistory> historyFromJson(const QJsonObject &object, int maxSteps = 0);

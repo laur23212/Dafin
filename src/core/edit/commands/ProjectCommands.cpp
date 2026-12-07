@@ -1,6 +1,8 @@
 #include "core/edit/commands/ProjectCommands.h"
 
 #include <QJsonArray>
+#include <QJsonDocument>
+#include <QSet>
 
 namespace drift {
 
@@ -158,6 +160,61 @@ HistoryDocument historyToJson(const HistoryCapture &capture)
         {QStringLiteral("steps"), steps},
     };
     return document;
+}
+
+bool writeHistoryJson(const HistoryCapture &capture,
+                      const std::function<QStringList(const HistoryState &)> &mediaOf,
+                      const std::function<bool(QByteArrayView)> &write,
+                      const std::function<void(const QJsonObject &)> &eachObject)
+{
+    // Indexes first, from the states' cached hashes, exactly as historyToJson assigns them.
+    QList<HistoryStatePtr> states;
+    QHash<QString, int> stateIndex;
+    const auto stateFor = [&](const HistoryStatePtr &state) {
+        const QString hash = state->hash();
+        const auto it = stateIndex.constFind(hash);
+        if (it != stateIndex.constEnd())
+            return it.value();
+        const int index = states.size();
+        states.append(state);
+        stateIndex.insert(hash, index);
+        return index;
+    };
+    QJsonArray steps;
+    for (const HistoryCapture::Step &step : capture.steps) {
+        steps.append(QJsonObject{
+            {QStringLiteral("before"), stateFor(step.before)},
+            {QStringLiteral("after"), stateFor(step.after)},
+            {QStringLiteral("text"), step.text},
+        });
+    }
+
+    if (!write("{\"index\":" + QByteArray::number(capture.index) + ",\"states\":["))
+        return false;
+    QSet<QString> media;
+    for (int i = 0; i < states.size(); ++i) {
+        const HistoryState &state = *states.at(i);
+        QByteArray text;
+        {
+            const QJsonObject json = state.project().toJson(false);
+            if (eachObject)
+                eachObject(json);
+            text = QJsonDocument(json).toJson(QJsonDocument::Compact);
+        }
+        if (i > 0)
+            text.prepend(',');
+        if (!write(text))
+            return false;
+        if (mediaOf) {
+            for (const QString &path : mediaOf(state))
+                media.insert(path);
+        }
+    }
+    QByteArray tail = "],\"steps\":" + QJsonDocument(steps).toJson(QJsonDocument::Compact);
+    if (mediaOf)
+        tail += ",\"media\":" + QJsonDocument(QJsonArray::fromStringList(media.values())).toJson(QJsonDocument::Compact);
+    tail += '}';
+    return write(tail);
 }
 
 std::optional<StoredHistory> historyFromJson(const QJsonObject &object, int maxSteps)

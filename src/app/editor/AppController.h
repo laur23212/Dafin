@@ -2608,6 +2608,12 @@ protected:
     // media the history still needs.
     QSet<QString> historyMediaPaths() const;
 public:
+    // Dafin: historyJson()'s object as compact JSON text, one state at a time (see
+    // drift::writeHistoryJson); for the recovery snapshot, which must not hold every state at once.
+    static bool writeHistoryJson(const drift::HistoryCapture &capture,
+                                 const std::function<bool(QByteArrayView)> &write,
+                                 const std::function<void(const QJsonObject &)> &eachObject = {},
+                                 QSet<QString> *media = nullptr);
     // The "undoHistory" member of a saved document: states as plain JSON, deduplicated, plus the
     // media they reference. Reads only the capture, so a worker can run it. `states` receives one
     // entry per distinct state.

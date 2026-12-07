@@ -200,6 +200,42 @@ bool decompressBytes(const QByteArray &stored, quint64 rawSize, QByteArray *out,
     return true;
 }
 
+// A frame written by TextCompressStream: no content size in its header, so the output grows as
+// it is decoded, within kMaxDecompressedSize.
+bool decompressStream(const QByteArray &stored, QByteArray *out, QString *error)
+{
+    ZSTD_DCtx *ctx = ZSTD_createDCtx();
+    if (!ctx)
+        return fail(error, QCoreApplication::translate("ProjectBundle", "compressed block is corrupt"));
+    QByteArray raw;
+    raw.resize(qsizetype(qMax<qint64>(1 << 20, qint64(stored.size()) * 8)));
+    ZSTD_inBuffer in{stored.constData(), size_t(stored.size()), 0};
+    size_t produced = 0;
+    size_t last = 1;
+    while (in.pos < in.size || last != 0) {
+        if (produced == size_t(raw.size())) {
+            if (quint64(raw.size()) >= kMaxDecompressedSize) {
+                ZSTD_freeDCtx(ctx);
+                return fail(error, QCoreApplication::translate("ProjectBundle", "compressed block is too large"));
+            }
+            raw.resize(qsizetype(qMin<quint64>(kMaxDecompressedSize, quint64(raw.size()) * 2)));
+        }
+        ZSTD_outBuffer outBuf{raw.data() + produced, size_t(raw.size()) - produced, 0};
+        last = ZSTD_decompressStream(ctx, &outBuf, &in);
+        produced += outBuf.pos;
+        if (ZSTD_isError(last) || (outBuf.pos == 0 && in.pos == in.size && last != 0
+                                   && produced < size_t(raw.size()))) {
+            ZSTD_freeDCtx(ctx);
+            return fail(error, QCoreApplication::translate("ProjectBundle", "compressed block is corrupt"));
+        }
+    }
+    ZSTD_freeDCtx(ctx);
+    raw.resize(qsizetype(produced));
+    raw.squeeze();
+    *out = raw;
+    return true;
+}
+
 // Reads the header and manifest, verifies the manifest digest, and parses both the info and the
 // blob table. `blobRegion` is where blob offsets are measured from.
 bool readAll(const QString &path, QFile *file, BundleInfo *info, QList<BlobRecord> *blobs,
@@ -377,10 +413,74 @@ bool decompressText(const QByteArray &stored, QByteArray *out, QString *error)
     if (quint64(stored.size()) > kMaxStoredSize)
         return fail(error, QCoreApplication::translate("ProjectBundle", "compressed block is too large"));
     const unsigned long long rawSize = ZSTD_getFrameContentSize(stored.constData(), size_t(stored.size()));
-    if (rawSize == ZSTD_CONTENTSIZE_UNKNOWN || rawSize == ZSTD_CONTENTSIZE_ERROR
-        || rawSize > kMaxDecompressedSize)
+    if (rawSize == ZSTD_CONTENTSIZE_UNKNOWN)
+        return decompressStream(stored, out, error);
+    if (rawSize == ZSTD_CONTENTSIZE_ERROR || rawSize > kMaxDecompressedSize)
         return fail(error, QCoreApplication::translate("ProjectBundle", "compressed block is corrupt"));
     return decompressBytes(stored, rawSize, out, error);
+}
+
+TextCompressStream::TextCompressStream(QIODevice *out, int level, int windowLog)
+    : m_out(out)
+{
+    ZSTD_CCtx *ctx = ZSTD_createCCtx();
+    m_ctx = ctx;
+    if (!ctx || !out) {
+        m_failed = true;
+        return;
+    }
+    ZSTD_CCtx_setParameter(ctx, ZSTD_c_compressionLevel, level);
+    ZSTD_CCtx_setParameter(ctx, ZSTD_c_windowLog, qBound(10, windowLog, 27));
+    ZSTD_CCtx_setParameter(ctx, ZSTD_c_enableLongDistanceMatching, 1);
+    m_buffer.resize(qsizetype(ZSTD_CStreamOutSize()));
+}
+
+TextCompressStream::~TextCompressStream()
+{
+    ZSTD_freeCCtx(static_cast<ZSTD_CCtx *>(m_ctx));
+}
+
+int TextCompressStream::windowLogFor(qint64 pieceBytes)
+{
+    int log = 20;
+    while (log < 27 && (qint64(1) << log) < pieceBytes * 2)
+        ++log;
+    return log;
+}
+
+bool TextCompressStream::pump(QByteArrayView text, bool end)
+{
+    if (m_failed)
+        return false;
+    auto *ctx = static_cast<ZSTD_CCtx *>(m_ctx);
+    ZSTD_inBuffer in{text.data(), size_t(text.size()), 0};
+    for (;;) {
+        ZSTD_outBuffer outBuf{m_buffer.data(), size_t(m_buffer.size()), 0};
+        const size_t left = ZSTD_compressStream2(ctx, &outBuf, &in, end ? ZSTD_e_end : ZSTD_e_continue);
+        if (ZSTD_isError(left)) {
+            m_failed = true;
+            return false;
+        }
+        if (outBuf.pos > 0 && m_out->write(m_buffer.constData(), qint64(outBuf.pos)) != qint64(outBuf.pos)) {
+            m_failed = true;
+            return false;
+        }
+        if (end ? left == 0 : in.pos == in.size)
+            return true;
+    }
+}
+
+bool TextCompressStream::write(QByteArrayView text)
+{
+    m_raw += text.size();
+    if (quint64(m_raw) > kMaxDecompressedSize)
+        m_failed = true; // the reader would refuse it
+    return pump(text, false);
+}
+
+bool TextCompressStream::finish()
+{
+    return pump({}, true);
 }
 
 QList<PlannedBlob> planLayout(QList<MediaEntry> &media)

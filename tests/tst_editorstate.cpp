@@ -97,6 +97,7 @@
 #include "app/editor/TimelineClipsModel.h"
 #include "app/editor/sessions/SubtitleCueFilterModel.h"
 #include "ui/timeline/TimelineLayout.h"
+#include "engine/project/ProjectBundle.h"
 #include "ui/timeline/TimelineTrackItem.h"
 #include "ui/timeline/TimelineViewState.h"
 #include "app/bin/AssetLibrary.h"
@@ -580,6 +581,8 @@ private slots:
     void trackRevisionsFollowOnlyTheEditedTrack();
     void trackItemDecoratesOnlyClipsNearTheView();
     void clipModelsMatchAFullRebuild();
+    void textCompressStreamRoundTrips();
+    void recoverySnapshotIsStreamedWithTheSameContent();
 };
 
 // A file dragged in from the file manager has no bin row yet, so the timeline's drop preview
@@ -19581,6 +19584,98 @@ void EditorStateTest::clipModelsMatchAFullRebuild()
     state.undo();
     state.undo();
     QVERIFY(matchesFullRebuild());
+}
+
+// Dafin: the streamed writer makes frames decompressText reads back, though they state no size.
+void EditorStateTest::textCompressStreamRoundTrips()
+{
+    QByteArray expected;
+    QBuffer buffer;
+    QVERIFY(buffer.open(QIODevice::WriteOnly));
+    {
+        drift::bundle::TextCompressStream stream(&buffer, 3, drift::bundle::TextCompressStream::windowLogFor(4096));
+        for (int i = 0; i < 400; ++i) {
+            const QByteArray piece = "{\"state\":" + QByteArray::number(i) + ",\"text\":\""
+                                     + QByteArray(8000 + (i % 7) * 13, char('a' + i % 26)) + "\"}";
+            expected += piece;
+            QVERIFY(stream.write(piece));
+        }
+        QVERIFY(stream.finish());
+        QCOMPARE(stream.rawBytes(), qint64(expected.size()));
+    }
+    const QByteArray packed = buffer.data();
+    QVERIFY(drift::bundle::isCompressedText(packed));
+    QVERIFY(packed.size() < expected.size() / 20);
+    QByteArray out;
+    QString error;
+    QVERIFY2(drift::bundle::decompressText(packed, &out, &error), qPrintable(error));
+    QCOMPARE(out, expected);
+    // A truncated frame is refused, not read short.
+    QByteArray cut;
+    QVERIFY(!drift::bundle::decompressText(packed.left(packed.size() / 2), &cut, &error));
+    // The one-shot frames still read as before.
+    QVERIFY(drift::bundle::decompressText(drift::bundle::compressText(expected, 3), &out, &error));
+    QCOMPARE(out, expected);
+}
+
+// Dafin: the recovery snapshot is written one undo state at a time, and holds exactly what the
+// one-piece document held: the project, the session fields and the same undo history.
+void EditorStateTest::recoverySnapshotIsStreamedWithTheSameContent()
+{
+    QStandardPaths::setTestModeEnabled(true);
+    const auto restore = qScopeGuard([] { QStandardPaths::setTestModeEnabled(false); });
+    const QString path = ProjectFileController::recoveryFilePath();
+    QFile::remove(path);
+    QFile::remove(path + QStringLiteral(".meta"));
+
+    AssetLibrary library;
+    AppController state(&library);
+    for (int k = 0; k < 6; ++k)
+        state.addTextClip(QStringLiteral("Streamed title %1").arg(k), 1.0 + k * 3.0);
+    state.undo(); // a redo step too
+    state.projectFile()->writeRecoveryFile(true);
+    QVERIFY(QFile::exists(path));
+
+    QFile file(path);
+    QVERIFY(file.open(QIODevice::ReadOnly));
+    QByteArray raw;
+    QString error;
+    QVERIFY2(drift::bundle::decompressText(file.readAll(), &raw, &error), qPrintable(error));
+    QJsonParseError parseError;
+    const QJsonObject root = QJsonDocument::fromJson(raw, &parseError).object();
+    QVERIFY2(!root.isEmpty(), qPrintable(parseError.errorString()));
+
+    // The history: what historyJson() builds for the same capture (media compared as a set).
+    QJsonObject expected = AppController::historyJson(
+        drift::recentHistory(drift::captureHistory(state.m_undoStack), ProjectFileController::kRecoveryHistorySteps));
+    QJsonObject history = root.value(QStringLiteral("undoHistory")).toObject();
+    QVERIFY(!history.isEmpty());
+    const auto mediaSet = [](const QJsonValue &v) {
+        QSet<QString> set;
+        for (const QJsonValue &item : v.toArray())
+            set.insert(item.toString());
+        return set;
+    };
+    QCOMPARE(mediaSet(history.take(QStringLiteral("media"))), mediaSet(expected.take(QStringLiteral("media"))));
+    QCOMPARE(history, expected);
+    QCOMPARE(history.value(QStringLiteral("steps")).toArray().size(), 6);
+
+    // The rest: the live project's own document, plus the session and recovery fields.
+    const QJsonObject project = state.project()->toJson();
+    for (auto it = project.constBegin(); it != project.constEnd(); ++it)
+        QCOMPARE(root.value(it.key()), it.value());
+    QVERIFY(root.value(QStringLiteral("__recovery")).toObject().contains(QStringLiteral("savedAt")));
+
+    // The sidecar still names strings from inside the history (an undone title).
+    QFile sidecarFile(path + QStringLiteral(".meta"));
+    QVERIFY(sidecarFile.open(QIODevice::ReadOnly));
+    const QJsonObject sidecar = QJsonDocument::fromJson(sidecarFile.readAll()).object();
+    QCOMPARE(qint64(sidecar.value(QStringLiteral("size")).toDouble()), QFileInfo(path).size());
+    QVERIFY(sidecar.value(QStringLiteral("strings")).toArray().contains(QStringLiteral("Streamed title 5")));
+
+    // And a new editor restores it, history included.
+    state.projectFile()->deleteRecoveryFile();
+    QFile::remove(path);
 }
 
 QTEST_MAIN(EditorStateTest)

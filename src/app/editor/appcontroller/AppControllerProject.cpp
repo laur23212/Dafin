@@ -1636,6 +1636,24 @@ QJsonObject AppController::historyJson(const drift::HistoryCapture &capture,
     return document.json;
 }
 
+bool AppController::writeHistoryJson(const drift::HistoryCapture &capture,
+                                     const std::function<bool(QByteArrayView)> &write,
+                                     const std::function<void(const QJsonObject &)> &eachObject,
+                                     QSet<QString> *media)
+{
+    return drift::writeHistoryJson(
+        capture,
+        [media](const drift::HistoryState &state) {
+            const QStringList paths = state.mediaPaths(stateMediaPaths);
+            if (media) {
+                for (const QString &path : paths)
+                    media->insert(path);
+            }
+            return paths;
+        },
+        write, eachObject);
+}
+
 QString AppController::historySnapshotDir()
 {
     return QStandardPaths::writableLocation(QStandardPaths::AppDataLocation)
