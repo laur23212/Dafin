@@ -1345,11 +1345,11 @@ ApplicationWindow {
             return
         }
         if (Updates.checking) {
-            Toasts.info(qsTr("Already checking for updates…"))
+            Toasts.hint(qsTr("Already checking for updates…"))
             return
         }
         window.manualUpdateCheck = true
-        Toasts.info(qsTr("Checking for updates…"))
+        Toasts.hint(qsTr("Checking for updates…"))
         Updates.checkNow()
     }
 

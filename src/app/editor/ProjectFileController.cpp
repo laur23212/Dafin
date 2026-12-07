@@ -997,8 +997,9 @@ void ProjectFileController::runBundleSave(const QUrl &url, const std::optional<P
                     }
                     emit projectMetadataChanged();
                 }
+                // Dafin: shown briefly (a save is the one routine action users want confirmed).
                 m_app->setLastMessage(adopt ? tr("Saved a copy") : tr("Project saved"),
-                                      QStringLiteral("success"));
+                                      QStringLiteral("hint"));
                 ++m_savesSettled;
                 emit projectSaved(true);
                 emit saveSettled(m_savesSettled, sameDocument && !m_dirty);
