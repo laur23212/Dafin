@@ -10,6 +10,8 @@
 #include <QJsonObject>
 #include <QMutex>
 #include <QMutexLocker>
+#include <QSet>
+#include <QHash>
 
 #include <algorithm>
 
@@ -20,6 +22,41 @@ constexpr char kLegacyQrcPrefix[] = ":/qt/qml/Drift/resources/stickers/";
 QMutex g_mutex;
 QList<StickerPack> g_packs;
 bool g_initialized = false;
+
+// Dafin: whether a file exists, answered from one listing per folder rather than a disk query per
+// file. A pack converted from a linked Filmora folder can hold thousands of stickers (every loose
+// picture and video in it), each checked twice (file and thumbnail), all on the GUI thread the first
+// time the Stickers tab asks; on Windows that was seconds of a frozen window.
+class ExistsCache
+{
+public:
+    bool exists(const QString &path)
+    {
+        const QFileInfo info(path);
+        const QString dir = info.absolutePath();
+        auto it = m_dirs.find(dir);
+        if (it == m_dirs.end()) {
+            QSet<QString> names;
+            for (const QString &name : QDir(dir).entryList(QDir::Files | QDir::Hidden | QDir::System))
+                names.insert(key(name));
+            it = m_dirs.insert(dir, names);
+        }
+        return it->contains(key(info.fileName()));
+    }
+
+private:
+    // As the file system compares names: QFileInfo::exists found "Star.PNG" for star.png on Windows.
+    static QString key(const QString &name)
+    {
+#if defined(Q_OS_WIN) || defined(Q_OS_MACOS)
+        return name.toCaseFolded();
+#else
+        return name;
+#endif
+    }
+
+    QHash<QString, QSet<QString>> m_dirs;
+};
 
 bool loadPackage(const QString &dir, StickerPack *out)
 {
@@ -46,6 +83,7 @@ bool loadPackage(const QString &dir, StickerPack *out)
             pack.categories.append(category);
     }
 
+    ExistsCache files;
     for (const QJsonValue &value : root.value(QStringLiteral("stickers")).toArray()) {
         const QJsonObject object = value.toObject();
         const QString file = object.value(QStringLiteral("file")).toString();
@@ -54,7 +92,7 @@ bool loadPackage(const QString &dir, StickerPack *out)
             continue;
 
         const QString path = QDir(dir).filePath(file);
-        if (!QFileInfo::exists(path))
+        if (!files.exists(path))
             continue;
 
         StickerEntry entry;
@@ -63,7 +101,7 @@ bool loadPackage(const QString &dir, StickerPack *out)
         entry.category = object.value(QStringLiteral("category")).toString();
         entry.path = path;
         const QString thumbnail = object.value(QStringLiteral("thumbnail")).toString();
-        if (!thumbnail.isEmpty() && QFileInfo::exists(QDir(dir).filePath(thumbnail)))
+        if (!thumbnail.isEmpty() && files.exists(QDir(dir).filePath(thumbnail)))
             entry.thumbnail = QDir(dir).filePath(thumbnail);
         pack.stickers.append(entry);
     }
