@@ -756,7 +756,8 @@ set(DAFIN_ASSET_LIBRARY_SOURCES
     ../src/app/online/library/providers/ArchiveProviders.cpp
     ../src/app/online/library/providers/StickerProviders.cpp
     ../src/app/online/library/providers/ModelProviders.cpp)
-qt_add_executable(tst_onlineassets tst_onlineassets.cpp ${DAFIN_ASSET_LIBRARY_SOURCES})
+qt_add_executable(tst_onlineassets tst_onlineassets.cpp ${DAFIN_ASSET_LIBRARY_SOURCES}
+    ../src/core/base/ResourceBudget.cpp) # Dafin: ThumbnailCache reads the resource budget
 target_include_directories(tst_onlineassets PRIVATE ../src)
 target_compile_definitions(tst_onlineassets PRIVATE DAFIN_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
 target_link_libraries(tst_onlineassets PRIVATE Qt6::Test Qt6::Core Qt6::Network Qt6::Gui Qt6::Quick Qt6::Concurrent)
