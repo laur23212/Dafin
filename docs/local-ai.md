@@ -62,6 +62,13 @@ checks every file against its published SHA-256.
 - **AI Assist** (the Agent button): the service called *On this computer*.
 - **Text-based editing**: the **Ask AI** box, for example "cut the part about lunch".
 
+## The Taste Engine with local models
+
+Inside Dafin, Qwen uses the same built-in editing knowledge (the Taste Engine) as Claude or
+ChatGPT. Small models (0.8B, 2B), and any model on a PC with less than 7 GB of RAM, get a short form
+of it, so their limited room is left for your request. They can still open the full files when a
+task needs them. The Qwen Chat page in the browser doesn't use the Taste Engine.
+
 ## Qwen Chat (outside Dafin)
 
 You can chat with Qwen separately from Dafin on a ChatGPT-style page in your browser. **You can't

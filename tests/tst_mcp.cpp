@@ -298,6 +298,7 @@ private slots:
     void localAiFindsOllamaAndLmStudioModels();
     void localAiModelListIsCheckedAndExtends();
     void localAiUpdatesStayInTheSizeClass();
+    void localAiSmallModelsGetTheShortKnowledge();
     void modelCatalogKeepsCurrent();
     void assistantModelListNeedsConsent();
     void aiFillPlacesExactlyAndKeepsVersions();
@@ -10654,6 +10655,21 @@ void McpTest::localAiUpdatesStayInTheSizeClass()
                             QVariantMap{{"id", "x"}, {"tier", 3}, {"generation", 400}, {"fit", "tooBig"}},
                             QVariantMap{{"id", "y"}, {"tier", 3}, {"generation", 401}, {"fit", "good"}, {"installed", true}}};
     QVERIFY(LocalLlm::findUpgrade(current, none, {}).isEmpty());
+}
+
+void McpTest::localAiSmallModelsGetTheShortKnowledge()
+{
+    using dafin::assistant::LocalLlm;
+    QCOMPARE(LocalLlm::contextFor(4.0, false), 8192);
+    QCOMPARE(LocalLlm::contextFor(8.0, false), 16384);
+    QCOMPARE(LocalLlm::contextFor(16.0, false), 32768);
+    QCOMPARE(LocalLlm::contextFor(8.0, true), 32768);
+    // The short form ships with Dafin and points at the full knowledge.
+    QFile lite(QStringLiteral(":/localai/taste-engine-lite.md"));
+    QVERIFY(lite.open(QIODevice::ReadOnly));
+    const QString text = QString::fromUtf8(lite.readAll());
+    QVERIFY(text.contains(QStringLiteral("SKILL.md")));
+    QVERIFY(text.size() < 4000); // a few hundred tokens, not thousands
 }
 
 void McpTest::modelCatalogParsesAndFilters()

@@ -431,6 +431,18 @@ QString AssistantController::systemPrompt() const
              : QStringLiteral("You cannot see frames from the footage; say what the user should check by eye.\n");
     const QString root = skillRoot();
     const bool builtIn = root == kBuiltInSkillRoot;
+    // Dafin local AI: a small model gets the short form of the built-in knowledge (it leaves room
+    // in its window for the work); the full files stay readable with read_skill_file.
+    if (builtIn && isLocal() && m_local && m_local->wantsLightKnowledge()) {
+        QFile lite(QStringLiteral(":/localai/taste-engine-lite.md"));
+        if (lite.open(QIODevice::ReadOnly)) {
+            s += QStringLiteral("\nEditing knowledge built into Dafin, short form (follow it where it applies, Dafin's "
+                                "tool results win over it; the full knowledge is SKILL.md, open it and the files it "
+                                "names with read_skill_file only when needed):\n");
+            s += QString::fromUtf8(lite.readAll());
+            return s;
+        }
+    }
     QFile f(QDir(root).filePath(QStringLiteral("SKILL.md")));
     if (f.open(QIODevice::ReadOnly)) {
         QString knowledge = QString::fromUtf8(f.read(kKnowledgeMaxChars * 4)).left(kKnowledgeMaxChars);

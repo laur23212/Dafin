@@ -484,8 +484,7 @@ QString LocalLlm::modelPath(const QString &id) const
 
 QStringList LocalLlm::serverArguments(const QString &model, int port) const
 {
-    // More room for the conversation when there is memory to spare.
-    const int context = m_ramGb >= 15.0 || m_onGpu ? 16384 : 8192;
+    const int context = contextSize();
     return {QStringLiteral("-m"), model,
             QStringLiteral("--host"), QStringLiteral("127.0.0.1"),
             QStringLiteral("--port"), QString::number(port),
@@ -493,6 +492,27 @@ QStringList LocalLlm::serverArguments(const QString &model, int port) const
             QStringLiteral("-np"), QStringLiteral("1"),
             QStringLiteral("--jinja"),
             QStringLiteral("--alias"), QString::fromLatin1(kServedName)};
+}
+
+int LocalLlm::contextFor(double ramGb, bool onGpu)
+{
+    if (ramGb >= 16.0 || onGpu)
+        return 32768;
+    if (ramGb >= 7.0)
+        return 16384;
+    return 8192;
+}
+
+int LocalLlm::contextSize() const
+{
+    return contextFor(m_ramGb, m_onGpu);
+}
+
+bool LocalLlm::wantsLightKnowledge() const
+{
+    const auto *a = modelAddon(activeModel());
+    const int tier = a ? a->catalogEntry.value(QStringLiteral("localAi")).toObject().value(QStringLiteral("tier")).toInt() : 1;
+    return tier <= 2 || contextFor(m_ramGb, false) <= 8192;
 }
 
 QString LocalLlm::baseUrl() const

@@ -930,6 +930,7 @@ qt_add_resources(driftcore "dafin_localai_models"
     PREFIX "/localai"
     BASE "${CMAKE_SOURCE_DIR}/resources/localai"
     FILES "${CMAKE_SOURCE_DIR}/resources/localai/models.json"
+          "${CMAKE_SOURCE_DIR}/resources/localai/taste-engine-lite.md"
 )
 
 qt_add_resources(driftcore "dafin_title_index"

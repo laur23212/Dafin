@@ -95,6 +95,15 @@ public:
     // For AssistantController: the OpenAI-compatible address while the server runs.
     QString baseUrl() const;
     QString servedModelName() const { return QString::fromLatin1(kServedName); }
+    // The conversation window the server is started with (tokens): 8192 under 7 GB of RAM,
+    // 16384 up to 16 GB, 32768 from 16 GB or on a graphics card. Qwen3.5 and newer keep most
+    // layers free of a growing cache, so a bigger window costs little memory.
+    int contextSize() const;
+    // A small model (0.8B, 2B) or a small window: AI Assist gives it the short form of the
+    // editing knowledge (resources/localai/taste-engine-lite.md) instead of the full SKILL.md,
+    // which it can still open with read_skill_file.
+    bool wantsLightKnowledge() const;
+    static int contextFor(double ramGb, bool onGpu);
     // Starts the server when needed and calls `done` once it answers (or failed). Restarts the
     // idle timer. Several callers can wait at once.
     void ensureRunning(const std::function<void(bool ok, const QString &error)> &done);
