@@ -236,6 +236,25 @@ bool decompressStream(const QByteArray &stored, QByteArray *out, QString *error)
     return true;
 }
 
+// Dafin: the placeholder a streamed write puts where the undo history goes, and how it reads in
+// the serialised manifest (a control character keeps it from ever being real content).
+QString historyPlaceholder()
+{
+    return QStringLiteral("\u0001dafin-undo-history\u0001");
+}
+
+QByteArray historyPlaceholderJson()
+{
+    QByteArray text = QJsonDocument(QJsonArray{historyPlaceholder()}).toJson(QJsonDocument::Compact);
+    return text.mid(1, text.size() - 2); // without the array's brackets
+}
+
+QJsonObject withHistoryPlaceholder(QJsonObject document)
+{
+    document.insert(QStringLiteral("undoHistory"), historyPlaceholder());
+    return document;
+}
+
 // Reads the header and manifest, verifies the manifest digest, and parses both the info and the
 // blob table. `blobRegion` is where blob offsets are measured from.
 bool readAll(const QString &path, QFile *file, BundleInfo *info, QList<BlobRecord> *blobs,
@@ -568,6 +587,17 @@ bool isSequenceMedia(const MediaEntry &entry)
     return isSequenceEntry(entry);
 }
 
+QJsonObject documentWithHistory(const WriteRequest &request)
+{
+    QJsonObject document = request.document;
+    if (request.historyObject) {
+        const QJsonObject history = request.historyObject();
+        if (!history.isEmpty())
+            document.insert(QStringLiteral("undoHistory"), history);
+    }
+    return document;
+}
+
 bool write(const QString &path, const WriteRequest &request, const ProgressFn &progress,
            QString *error)
 {
@@ -655,36 +685,77 @@ bool write(const QString &path, const WriteRequest &request, const ProgressFn &p
         {QStringLiteral("addons"), addonArray},
         {QStringLiteral("blobs"), blobArray},
         {QStringLiteral("media"), mediaArray},
-        {QStringLiteral("document"), request.document},
+        {QStringLiteral("document"), request.writeHistory ? withHistoryPlaceholder(request.document)
+                                                          : request.document},
     };
 
     const QByteArray manifestJson = QJsonDocument(manifest).toJson(QJsonDocument::Compact);
-    if (quint64(manifestJson.size()) > kMaxDecompressedSize)
-        return fail(error, QCoreApplication::translate("ProjectBundle", "project is too large to save"));
-    const QByteArray manifestStored = compressText(manifestJson, 10);
-    if (manifestStored.isEmpty())
-        return fail(error, QCoreApplication::translate("ProjectBundle", "cannot compress the project manifest"));
-    if (quint64(manifestStored.size()) > kMaxStoredSize)
-        return fail(error, QCoreApplication::translate("ProjectBundle", "project is too large to save"));
 
     QSaveFile out(path);
     // Over the documents portal the sibling temp file QSaveFile normally writes may be refused, and
     // the saved project must land at the path the portal handed us — never beside it. Writing the
     // target directly is the correct outcome there; elsewhere the atomic temp-and-rename still runs.
     out.setDirectWriteFallback(true);
-    if (!out.open(QIODevice::WriteOnly))
-        return fail(error, QCoreApplication::translate("ProjectBundle", "cannot write %1").arg(QFileInfo(path).fileName()));
 
-    QByteArray header(kHeaderSize, Qt::Uninitialized);
-    memcpy(header.data(), kMagic, sizeof(kMagic));
-    writeU32(header.data() + 8, kContainerVersion);
-    writeU32(header.data() + 12, quint32(manifestStored.size()));
-    writeU32(header.data() + 16, quint32(manifestJson.size()));
-    memcpy(header.data() + 20, QCryptographicHash::hash(manifestJson, QCryptographicHash::Sha256)
-                                   .constData(),
-           kDigestSize);
-    if (out.write(header) != kHeaderSize || out.write(manifestStored) != manifestStored.size())
-        return fail(error, QCoreApplication::translate("ProjectBundle", "cannot write the project manifest"));
+    const auto writeHeader = [&out](quint64 storedSize, quint64 rawSize, const QByteArray &digest) {
+        QByteArray header(kHeaderSize, Qt::Uninitialized);
+        memcpy(header.data(), kMagic, sizeof(kMagic));
+        writeU32(header.data() + 8, kContainerVersion);
+        writeU32(header.data() + 12, quint32(storedSize));
+        writeU32(header.data() + 16, quint32(rawSize));
+        memcpy(header.data() + 20, digest.constData(), kDigestSize);
+        return out.write(header) == kHeaderSize;
+    };
+
+    if (!request.writeHistory) {
+        if (quint64(manifestJson.size()) > kMaxDecompressedSize)
+            return fail(error, QCoreApplication::translate("ProjectBundle", "project is too large to save"));
+        const QByteArray manifestStored = compressText(manifestJson, 10);
+        if (manifestStored.isEmpty())
+            return fail(error, QCoreApplication::translate("ProjectBundle", "cannot compress the project manifest"));
+        if (quint64(manifestStored.size()) > kMaxStoredSize)
+            return fail(error, QCoreApplication::translate("ProjectBundle", "project is too large to save"));
+        if (!out.open(QIODevice::WriteOnly))
+            return fail(error, QCoreApplication::translate("ProjectBundle", "cannot write %1").arg(QFileInfo(path).fileName()));
+        if (!writeHeader(quint64(manifestStored.size()), quint64(manifestJson.size()),
+                         QCryptographicHash::hash(manifestJson, QCryptographicHash::Sha256))
+            || out.write(manifestStored) != manifestStored.size())
+            return fail(error, QCoreApplication::translate("ProjectBundle", "cannot write the project manifest"));
+    } else {
+        // Dafin: the manifest streamed. The history goes where the placeholder sits in the
+        // serialised manifest, one undo state at a time, hashed and compressed as it goes; the
+        // header (sizes and digest) is written last. The frame states no content size, which the
+        // reader does not need: the header carries it.
+        const QByteArray marker = historyPlaceholderJson();
+        const qsizetype at = manifestJson.indexOf(marker);
+        if (at < 0 || manifestJson.indexOf(marker, at + 1) >= 0)
+            return fail(error, QCoreApplication::translate("ProjectBundle", "cannot compress the project manifest"));
+        if (!out.open(QIODevice::WriteOnly))
+            return fail(error, QCoreApplication::translate("ProjectBundle", "cannot write %1").arg(QFileInfo(path).fileName()));
+        if (out.write(QByteArray(kHeaderSize, '\0')) != kHeaderSize)
+            return fail(error, QCoreApplication::translate("ProjectBundle", "cannot write the project manifest"));
+        QCryptographicHash digest(QCryptographicHash::Sha256);
+        bool ok = true;
+        qint64 rawSize = 0;
+        {
+            TextCompressStream stream(&out, 3, TextCompressStream::windowLogFor(manifestJson.size()));
+            const auto put = [&](QByteArrayView piece) {
+                digest.addData(piece);
+                return stream.write(piece);
+            };
+            ok = put(QByteArrayView(manifestJson).first(at)) && request.writeHistory(put)
+                 && put(QByteArrayView(manifestJson).sliced(at + marker.size())) && stream.finish();
+            rawSize = stream.rawBytes();
+        }
+        const qint64 storedSize = out.pos() - kHeaderSize;
+        if (!ok || quint64(rawSize) > kMaxDecompressedSize || quint64(storedSize) > kMaxStoredSize) {
+            out.cancelWriting();
+            return fail(error, QCoreApplication::translate("ProjectBundle", "project is too large to save"));
+        }
+        if (!out.seek(0) || !writeHeader(quint64(storedSize), quint64(rawSize), digest.result())
+            || !out.seek(kHeaderSize + storedSize))
+            return fail(error, QCoreApplication::translate("ProjectBundle", "cannot write the project manifest"));
+    }
 
     QByteArray hashes;
     hashes.reserve(blobs.size() * kDigestSize);

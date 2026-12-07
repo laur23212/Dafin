@@ -98,6 +98,7 @@
 #include "app/editor/sessions/SubtitleCueFilterModel.h"
 #include "ui/timeline/TimelineLayout.h"
 #include "engine/project/ProjectBundle.h"
+#include "engine/project/ZipProject.h"
 #include "ui/timeline/TimelineTrackItem.h"
 #include "ui/timeline/TimelineViewState.h"
 #include "app/bin/AssetLibrary.h"
@@ -583,6 +584,7 @@ private slots:
     void clipModelsMatchAFullRebuild();
     void textCompressStreamRoundTrips();
     void recoverySnapshotIsStreamedWithTheSameContent();
+    void projectSaveStreamsTheHistory();
     void freedMemoryIsReleasedAtMostEvery20Seconds();
 };
 
@@ -19104,6 +19106,22 @@ qint64 residentMb()
     const int at = text.indexOf("VmRSS:");
     return at < 0 ? -1 : text.mid(at + 6, text.indexOf('\n', at) - at - 6).trimmed().split(' ').first().toLongLong() / 1024;
 }
+// Dafin: the peak resident size since the last resetPeakMb() (Linux; -1 elsewhere).
+qint64 peakMb()
+{
+    QFile status(QStringLiteral("/proc/self/status"));
+    if (!status.open(QIODevice::ReadOnly))
+        return -1;
+    const QByteArray text = status.readAll();
+    const int at = text.indexOf("VmHWM:");
+    return at < 0 ? -1 : text.mid(at + 6, text.indexOf('\n', at) - at - 6).trimmed().split(' ').first().toLongLong() / 1024;
+}
+void resetPeakMb()
+{
+    QFile clear(QStringLiteral("/proc/self/clear_refs"));
+    if (clear.open(QIODevice::WriteOnly))
+        clear.write("5");
+}
 struct EditTimes
 {
     QList<double> ms;
@@ -19236,13 +19254,58 @@ void EditorStateTest::worstCaseProjectBenchmark()
         syncAll.time([&] { state.m_clipModelsStale = true; state.syncClipModels(); });
     for (int i = 0; i < 10; ++i)
         syncNone.time([&] { state.syncClipModels(); });
-    const int keyTrack = videoTracks().value(0);
+    int keyTrack = videoTracks().value(0);
+    for (int tr : videoTracks()) {
+        if (state.project()->tracks().at(tr).clips.size() > 2) {
+            keyTrack = tr;
+            break;
+        }
+    }
     const double keyStart = drift::usToSeconds(state.project()->tracks().at(keyTrack).clips.at(1).timelineStart);
     for (int i = 0; i < 20; ++i)
         lateKeys.time([&] { state.setClipKeyframe(keyTrack, 1, QStringLiteral("opacity"), keyStart + 1.0 + i * 0.1, 0.5); });
     row(QStringLiteral("clip models, all rebuilt"), syncAll.summary());
     row(QStringLiteral("clip models, none changed"), syncNone.summary());
     row(QStringLiteral("keyframe (full project)"), lateKeys.summary());
+
+    // Dafin: the recovery snapshot as one document (how it was written before), then streamed, and
+    // a full save; each with the peak resident size it took above where it started.
+    {
+        const drift::HistoryCapture history = drift::recentHistory(
+            drift::captureHistory(state.m_undoStack), ProjectFileController::kRecoveryHistorySteps);
+        const auto peakRow = [&](const QString &label, const std::function<qint64()> &run) {
+            malloc_trim(0);
+            resetPeakMb();
+            const qint64 base = residentMb();
+            QElapsedTimer t;
+            t.start();
+            const qint64 bytes = run();
+            row(label, QStringLiteral("%1 ms, peak +%2 MB, %3 KB written").arg(t.elapsed()).arg(peakMb() - base)
+                           .arg(bytes / 1024));
+        };
+        peakRow(QStringLiteral("recovery, one document"), [&] {
+            QJsonObject root = state.project()->toJson();
+            root.insert(QStringLiteral("undoHistory"), AppController::historyJson(history));
+            const QByteArray packed = drift::bundle::compressText(QJsonDocument(root).toJson(QJsonDocument::Compact), 3);
+            return qint64(packed.size());
+        });
+        QStandardPaths::setTestModeEnabled(true);
+        peakRow(QStringLiteral("recovery, streamed"), [&] {
+            state.projectFile()->writeRecoveryFile(true);
+            return QFileInfo(ProjectFileController::recoveryFilePath()).size();
+        });
+        state.projectFile()->deleteRecoveryFile();
+        QStandardPaths::setTestModeEnabled(false);
+        QTemporaryDir dir;
+        peakRow(QStringLiteral("save .drift"), [&] {
+            const drift::bundle::WriteRequest request =
+                ProjectFileController::completeRequest(state.projectFile()->captureSave(false));
+            QString error;
+            const QString path = dir.filePath(QStringLiteral("bench.drift"));
+            drift::bundle::write(path, request, {}, &error);
+            return QFileInfo(path).size();
+        });
+    }
 
     state.m_undoStack.clear();
 #ifdef Q_OS_LINUX
@@ -19677,6 +19740,54 @@ void EditorStateTest::recoverySnapshotIsStreamedWithTheSameContent()
     // And a new editor restores it, history included.
     state.projectFile()->deleteRecoveryFile();
     QFile::remove(path);
+}
+
+// Dafin: a .drift save streams the undo history into the manifest one state at a time; the file
+// reads back with exactly the history historyJson() gives, and a ZIP save still carries it whole.
+void EditorStateTest::projectSaveStreamsTheHistory()
+{
+    AssetLibrary library;
+    AppController state(&library);
+    for (int k = 0; k < 5; ++k)
+        state.addTextClip(QStringLiteral("Saved title %1").arg(k), 1.0 + k * 3.0);
+    state.undo();
+
+    const ProjectFileController::SaveCapture capture = state.projectFile()->captureSave(false);
+    const drift::bundle::WriteRequest request = ProjectFileController::completeRequest(capture);
+    QVERIFY(request.writeHistory);
+    QVERIFY(!request.document.contains(QStringLiteral("undoHistory")));
+
+    QJsonObject expected = AppController::historyJson(capture.history);
+    const auto mediaSet = [](const QJsonValue &v) {
+        QSet<QString> set;
+        for (const QJsonValue &item : v.toArray())
+            set.insert(item.toString());
+        return set;
+    };
+    const QSet<QString> expectedMedia = mediaSet(expected.take(QStringLiteral("media")));
+
+    QTemporaryDir dir;
+    QString error;
+    const QString drift = dir.filePath(QStringLiteral("streamed.drift"));
+    QVERIFY2(drift::bundle::write(drift, request, {}, &error), qPrintable(error));
+    const std::optional<drift::bundle::BundleInfo> info = drift::bundle::readManifest(drift, &error);
+    QVERIFY2(info.has_value(), qPrintable(error));
+    QJsonObject history = info->document.value(QStringLiteral("undoHistory")).toObject();
+    QCOMPARE(mediaSet(history.take(QStringLiteral("media"))), expectedMedia);
+    QCOMPARE(history, expected);
+    QCOMPARE(history.value(QStringLiteral("steps")).toArray().size(), 5);
+    QJsonObject rest = info->document;
+    rest.remove(QStringLiteral("undoHistory"));
+    QCOMPARE(rest, request.document);
+
+    // ZIP builds the object whole and keeps it.
+    const QString zip = dir.filePath(QStringLiteral("whole.zip"));
+    QVERIFY2(drift::zipproject::write(zip, request, {}, &error), qPrintable(error));
+    const std::optional<drift::bundle::BundleInfo> zipped = drift::zipproject::readManifest(zip, &error);
+    QVERIFY2(zipped.has_value(), qPrintable(error));
+    QJsonObject zipHistory = zipped->document.value(QStringLiteral("undoHistory")).toObject();
+    zipHistory.remove(QStringLiteral("media"));
+    QCOMPARE(zipHistory, expected);
 }
 
 // Dafin: handing freed memory back is rate-limited (callers can come close together) unless forced.

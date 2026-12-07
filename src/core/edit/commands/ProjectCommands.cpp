@@ -162,6 +162,23 @@ HistoryDocument historyToJson(const HistoryCapture &capture)
     return document;
 }
 
+QList<HistoryStatePtr> historyStates(const HistoryCapture &capture)
+{
+    QList<HistoryStatePtr> states;
+    QSet<QString> seen;
+    const auto add = [&](const HistoryStatePtr &state) {
+        if (!seen.contains(state->hash())) {
+            seen.insert(state->hash());
+            states.append(state);
+        }
+    };
+    for (const HistoryCapture::Step &step : capture.steps) {
+        add(step.before);
+        add(step.after);
+    }
+    return states;
+}
+
 bool writeHistoryJson(const HistoryCapture &capture,
                       const std::function<QStringList(const HistoryState &)> &mediaOf,
                       const std::function<bool(QByteArrayView)> &write,

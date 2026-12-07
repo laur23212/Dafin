@@ -140,6 +140,8 @@ struct HistoryDocument
 
 // Identical states are stored once, as plain JSON. Any thread.
 HistoryDocument historyToJson(const HistoryCapture &capture);
+// Dafin: the distinct states a capture refers to, in the order historyToJson() stores them.
+QList<HistoryStatePtr> historyStates(const HistoryCapture &capture);
 // Dafin: the same object as historyToJson() plus a "media" list (every path `mediaOf` names for
 // a state), handed to `write` as compact JSON text a piece at a time, so only one state is ever
 // serialised at once. `eachObject` sees every state's JSON before it is written (and dropped).

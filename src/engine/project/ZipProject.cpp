@@ -524,6 +524,8 @@ bool write(const QString &path, const bundle::WriteRequest &request, const bundl
     }
 
     // The manifest, produced after the media so it can state their checksums.
+    // Dafin: the history in full (bundle::WriteRequest::writeHistory streams it only into .drift).
+    const QJsonObject fullDocument = bundle::documentWithHistory(request);
     const auto manifest = [&]() -> std::optional<std::string> {
         QJsonArray mediaArray;
         for (const bundle::MediaEntry &entry : std::as_const(media)) {
@@ -575,7 +577,7 @@ bool write(const QString &path, const bundle::WriteRequest &request, const bundl
                          {QStringLiteral("modifiedAt"), request.modifiedAt.toString(Qt::ISODate)}}},
             {QStringLiteral("addons"), addonArray},
             {QStringLiteral("media"), mediaArray},
-            {QStringLiteral("document"), request.document},
+            {QStringLiteral("document"), fullDocument},
         };
         const QByteArray json = QJsonDocument(root).toJson(QJsonDocument::Compact);
         if (quint64(json.size()) > kMaxManifestSize)

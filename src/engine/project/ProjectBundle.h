@@ -97,6 +97,13 @@ struct BundleInfo
 struct WriteRequest
 {
     QJsonObject document;
+    // Dafin: the document's "undoHistory" member, kept out of `document` because it holds every
+    // kept undo state as a whole project (~700 MB of JSON at 900 clips and 200 steps, and a save
+    // peaked 4.6 GB building it). write() streams it into the manifest one state at a time through
+    // `writeHistory`; writers that need the whole object (ZIP) call documentWithHistory(), which
+    // uses `historyObject`. Both unset: no history.
+    std::function<bool(const std::function<bool(QByteArrayView)> &write)> writeHistory;
+    std::function<QJsonObject()> historyObject;
 
     QString projectId;
     QString title;
@@ -112,6 +119,9 @@ struct WriteRequest
 
 // Return false to abort. Aborting a write leaves any previous file at `path` untouched.
 using ProgressFn = std::function<bool(qint64 done, qint64 total)>;
+
+// `document` with "undoHistory" built in full from `historyObject`, for writers that need it whole.
+QJsonObject documentWithHistory(const WriteRequest &request);
 
 // Stored (compressed) size ceiling and a larger decompressed ceiling for the manifest and for any
 // text compressed with compressText; both are enforced when reading.

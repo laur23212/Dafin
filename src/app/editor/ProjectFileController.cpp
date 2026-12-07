@@ -704,10 +704,17 @@ drift::bundle::WriteRequest ProjectFileController::completeRequest(const SaveCap
     for (auto it = capture.session.constBegin(); it != capture.session.constEnd(); ++it)
         root.insert(it.key(), it.value());
 
-    QList<drift::HistoryStatePtr> states;
-    const QJsonObject history = AppController::historyJson(capture.history, &states);
-    if (!history.isEmpty())
-        root.insert(QStringLiteral("undoHistory"), history);
+    // Dafin: the history is not put in the document: bundle::write streams it into the file one
+    // undo state at a time (writeHistory), so a save no longer holds every state as JSON at once
+    // (4.6 GB at 900 clips and 200 steps). The ZIP writer builds it whole (historyObject).
+    const QList<drift::HistoryStatePtr> states = drift::historyStates(capture.history);
+    if (!capture.history.steps.isEmpty()) {
+        const drift::HistoryCapture history = capture.history;
+        request.writeHistory = [history](const std::function<bool(QByteArrayView)> &write) {
+            return AppController::writeHistoryJson(history, write);
+        };
+        request.historyObject = [history] { return AppController::historyJson(history); };
+    }
     dafin::project::stampVersion(root);
     request.document = root;
 
