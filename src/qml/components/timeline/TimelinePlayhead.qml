@@ -203,9 +203,22 @@ Item {
             }
         }
 
-        ThemedToolTip {
-            text: qsTr("Cut at the bar — the selected clip, or every clip under it when nothing is selected. Drag up or down to move this button along the bar.")
-            visible: scissorsDrag.containsMouse && !scissorsDrag.pressed
+        // Dafin: made on the first hover or focus, not with the control. Hundreds were built with every
+        // panel and most never show. visible is bound after creation so the reveal delay still applies.
+        Loader {
+            id: tipLoader
+            visible: false
+            readonly property bool want: scissorsDrag.containsMouse && !scissorsDrag.pressed
+            property bool made: false
+            onWantChanged: if (want) made = true
+            active: made || want
+            sourceComponent: Component {
+                ThemedToolTip {
+                    parent: tipLoader.parent
+                    text: qsTr("Cut at the bar — the selected clip, or every clip under it when nothing is selected. Drag up or down to move this button along the bar.")
+                    Component.onCompleted: visible = Qt.binding(() => tipLoader.want)
+                }
+            }
         }
     }
 }

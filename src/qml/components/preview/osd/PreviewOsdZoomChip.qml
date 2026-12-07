@@ -43,11 +43,24 @@ Item {
             onClicked: if (chip.viewport) chip.viewport.resetView()
         }
 
-        ThemedToolTip {
-            text: Theme.platformShortcutText(
-                      qsTr("Preview zoom — Ctrl+scroll over the preview to zoom, "
-                         + "middle-drag to pan. Click to reset to 100%."))
-            visible: zoomMouse.containsMouse
+        // Dafin: made on the first hover or focus, not with the control. Hundreds were built with every
+        // panel and most never show. visible is bound after creation so the reveal delay still applies.
+        Loader {
+            id: tipLoader
+            visible: false
+            readonly property bool want: zoomMouse.containsMouse
+            property bool made: false
+            onWantChanged: if (want) made = true
+            active: made || want
+            sourceComponent: Component {
+                ThemedToolTip {
+                    parent: tipLoader.parent
+                    text: Theme.platformShortcutText(
+                              qsTr("Preview zoom — Ctrl+scroll over the preview to zoom, "
+                                 + "middle-drag to pan. Click to reset to 100%."))
+                    Component.onCompleted: visible = Qt.binding(() => tipLoader.want)
+                }
+            }
         }
     }
 

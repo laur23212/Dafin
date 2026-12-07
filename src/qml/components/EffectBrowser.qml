@@ -268,9 +268,22 @@ Column {
                                 iconColor: Theme.c.timelineClipItem.foreground
                             }
 
-                            ThemedToolTip {
-                                text: qsTr("Adjustment layer — drag it onto the timeline above your clips, or click to add it at the playhead. Effects and colour put on it change everything below it.")
-                                visible: cardDrag.hovered && !cardDrag.active
+                            // Dafin: made on the first hover or focus, not with the control. Hundreds were built with every
+                            // panel and most never show. visible is bound after creation so the reveal delay still applies.
+                            Loader {
+                                id: tipLoader
+                                visible: false
+                                readonly property bool want: cardDrag.hovered && !cardDrag.active
+                                property bool made: false
+                                onWantChanged: if (want) made = true
+                                active: made || want
+                                sourceComponent: Component {
+                                    ThemedToolTip {
+                                        parent: tipLoader.parent
+                                        text: qsTr("Adjustment layer — drag it onto the timeline above your clips, or click to add it at the playhead. Effects and colour put on it change everything below it.")
+                                        Component.onCompleted: visible = Qt.binding(() => tipLoader.want)
+                                    }
+                                }
                             }
 
                             // Click adds at the playhead; a drag places it on a track (between

@@ -378,16 +378,29 @@ Item {
                     : qsTr("Can't render")
             }
             HoverHandler { id: statusHover }
-            ThemedToolTip {
-                visible: statusHover.hovered
-                text: {
-                    const st = root.mogrtStatus
-                    const warnings = st.warnings || []
-                    if (st.state === "warnings")
-                        return qsTr("MOGRT Converter draws this template, but not all of it:") + "\n• " + warnings.join("\n• ")
-                    if (st.state === "checking")
-                        return qsTr("MOGRT Converter is drawing a test frame to see how much of this template it supports.")
-                    return st.message || ""
+            // Dafin: made on the first hover or focus, not with the control. Hundreds were built with every
+            // panel and most never show. visible is bound after creation so the reveal delay still applies.
+            Loader {
+                id: tipLoader
+                visible: false
+                readonly property bool want: statusHover.hovered
+                property bool made: false
+                onWantChanged: if (want) made = true
+                active: made || want
+                sourceComponent: Component {
+                    ThemedToolTip {
+                        parent: tipLoader.parent
+                        text: {
+                            const st = root.mogrtStatus
+                            const warnings = st.warnings || []
+                            if (st.state === "warnings")
+                                return qsTr("MOGRT Converter draws this template, but not all of it:") + "\n• " + warnings.join("\n• ")
+                            if (st.state === "checking")
+                                return qsTr("MOGRT Converter is drawing a test frame to see how much of this template it supports.")
+                            return st.message || ""
+                        }
+                        Component.onCompleted: visible = Qt.binding(() => tipLoader.want)
+                    }
                 }
             }
         }
@@ -472,18 +485,31 @@ Item {
                         root.startDownload()
                 }
             }
-            ThemedToolTip {
-                visible: dlHover.hovered
-                text: root.isMogrt ? (root.mogrtAnimates ? qsTr("Add at the playhead, or drag onto the timeline. Its text and other controls stay editable in Properties › Template.")
-                                                        : qsTr("This template can't be animated here. Click for the options."))
-                    : !root.item.downloadable ? (root.item.downloadBlockedReason || qsTr("Download not allowed"))
-                    : root.dlState === "done" ? (root.userItem ? qsTr("Added. Drag it onto the timeline, or click to add it to Media again.")
-                                                               : qsTr("Ready. Drag it onto the timeline, or click to add it to Media again."))
-                    : root.dlState === "downloading" ? qsTr("Downloading %1%. Click to cancel.").arg(Math.round(root.dlProgress * 100))
-                    : root.dlState === "queued" ? qsTr("Waiting… Click to cancel.")
-                    : root.dlState === "failed" ? (root.dlMessage || qsTr("Download failed. Click to retry."))
-                    : root.userItem ? qsTr("Add to Media")
-                    : qsTr("Download and add to Media")
+            // Dafin: made on the first hover or focus, not with the control. Hundreds were built with every
+            // panel and most never show. visible is bound after creation so the reveal delay still applies.
+            Loader {
+                id: tipLoader2
+                visible: false
+                readonly property bool want: dlHover.hovered
+                property bool made: false
+                onWantChanged: if (want) made = true
+                active: made || want
+                sourceComponent: Component {
+                    ThemedToolTip {
+                        parent: tipLoader2.parent
+                        text: root.isMogrt ? (root.mogrtAnimates ? qsTr("Add at the playhead, or drag onto the timeline. Its text and other controls stay editable in Properties › Template.")
+                                                                : qsTr("This template can't be animated here. Click for the options."))
+                            : !root.item.downloadable ? (root.item.downloadBlockedReason || qsTr("Download not allowed"))
+                            : root.dlState === "done" ? (root.userItem ? qsTr("Added. Drag it onto the timeline, or click to add it to Media again.")
+                                                                       : qsTr("Ready. Drag it onto the timeline, or click to add it to Media again."))
+                            : root.dlState === "downloading" ? qsTr("Downloading %1%. Click to cancel.").arg(Math.round(root.dlProgress * 100))
+                            : root.dlState === "queued" ? qsTr("Waiting… Click to cancel.")
+                            : root.dlState === "failed" ? (root.dlMessage || qsTr("Download failed. Click to retry."))
+                            : root.userItem ? qsTr("Add to Media")
+                            : qsTr("Download and add to Media")
+                        Component.onCompleted: visible = Qt.binding(() => tipLoader2.want)
+                    }
+                }
             }
         }
 
@@ -506,9 +532,22 @@ Item {
                 font.pixelSize: Theme.fontSizeXs
             }
             HoverHandler { id: unsavedHover }
-            ThemedToolTip {
-                visible: unsavedHover.hovered
-                text: qsTr("Only kept until Dafin closes. Click Save to keep it.")
+            // Dafin: made on the first hover or focus, not with the control. Hundreds were built with every
+            // panel and most never show. visible is bound after creation so the reveal delay still applies.
+            Loader {
+                id: tipLoader3
+                visible: false
+                readonly property bool want: unsavedHover.hovered
+                property bool made: false
+                onWantChanged: if (want) made = true
+                active: made || want
+                sourceComponent: Component {
+                    ThemedToolTip {
+                        parent: tipLoader3.parent
+                        text: qsTr("Only kept until Dafin closes. Click Save to keep it.")
+                        Component.onCompleted: visible = Qt.binding(() => tipLoader3.want)
+                    }
+                }
             }
         }
         Row {
@@ -544,9 +583,22 @@ Item {
                 }
                 HoverHandler { id: saveHover; cursorShape: Qt.PointingHandCursor }
                 TapHandler { onTapped: OnlineAssets.saveUserItem(root.item) }
-                ThemedToolTip {
-                    visible: saveHover.hovered
-                    text: qsTr("Keep it in Dafin until you delete it")
+                // Dafin: made on the first hover or focus, not with the control. Hundreds were built with every
+                // panel and most never show. visible is bound after creation so the reveal delay still applies.
+                Loader {
+                    id: tipLoader4
+                    visible: false
+                    readonly property bool want: saveHover.hovered
+                    property bool made: false
+                    onWantChanged: if (want) made = true
+                    active: made || want
+                    sourceComponent: Component {
+                        ThemedToolTip {
+                            parent: tipLoader4.parent
+                            text: qsTr("Keep it in Dafin until you delete it")
+                            Component.onCompleted: visible = Qt.binding(() => tipLoader4.want)
+                        }
+                    }
                 }
                 Accessible.role: Accessible.Button
                 Accessible.name: qsTr("Save")
@@ -565,9 +617,22 @@ Item {
                 }
                 HoverHandler { id: deleteHover; cursorShape: Qt.PointingHandCursor }
                 TapHandler { onTapped: root.deleteItem() }
-                ThemedToolTip {
-                    visible: deleteHover.hovered
-                    text: root.saved ? qsTr("Delete from Dafin") : qsTr("Remove")
+                // Dafin: made on the first hover or focus, not with the control. Hundreds were built with every
+                // panel and most never show. visible is bound after creation so the reveal delay still applies.
+                Loader {
+                    id: tipLoader5
+                    visible: false
+                    readonly property bool want: deleteHover.hovered
+                    property bool made: false
+                    onWantChanged: if (want) made = true
+                    active: made || want
+                    sourceComponent: Component {
+                        ThemedToolTip {
+                            parent: tipLoader5.parent
+                            text: root.saved ? qsTr("Delete from Dafin") : qsTr("Remove")
+                            Component.onCompleted: visible = Qt.binding(() => tipLoader5.want)
+                        }
+                    }
                 }
                 Accessible.role: Accessible.Button
                 Accessible.name: qsTr("Delete")
@@ -626,10 +691,23 @@ Item {
     HoverHandler { id: hover }
     TapHandler { onDoubleTapped: root.startDownload() }
 
-    ThemedToolTip {
-        visible: hover.hovered && !dlHover.hovered && (root.item.attribution || "").length > 0
-        delay: 900
-        text: root.item.attribution + (root.item.license ? "\n" + root.item.license : "")
+    // Dafin: made on the first hover or focus, not with the control. Hundreds were built with every
+    // panel and most never show. visible is bound after creation so the reveal delay still applies.
+    Loader {
+        id: tipLoader6
+        visible: false
+        readonly property bool want: hover.hovered && !dlHover.hovered && (root.item.attribution || "").length > 0
+        property bool made: false
+        onWantChanged: if (want) made = true
+        active: made || want
+        sourceComponent: Component {
+            ThemedToolTip {
+                parent: tipLoader6.parent
+                delay: 900
+                text: root.item.attribution + (root.item.license ? "\n" + root.item.license : "")
+                Component.onCompleted: visible = Qt.binding(() => tipLoader6.want)
+            }
+        }
     }
 
     // Lazy work: only cards the grid actually creates fetch previews / details.

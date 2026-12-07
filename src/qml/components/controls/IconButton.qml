@@ -164,14 +164,27 @@ AbstractButton {
         }
     }
 
-    ThemedToolTip {
-        text: root.tooltip
+    // Dafin: made on the first hover or focus, not with the control. Hundreds were built with every
+    // panel and most never show. visible is bound after creation so the reveal delay still applies.
+    Loader {
+        id: tipLoader
+        visible: false
         // Shown on hover, and on keyboard focus so Tab users get the same labels.
         // Skip when the tooltip is just the visible label again.
-        visible: root.tooltip.length > 0 && root.tooltip !== root.text
+        readonly property bool want: root.tooltip.length > 0 && root.tooltip !== root.text
                  && !root.tooltipSuppressed
                  && (root.hovered || root.visualFocus
                      || (touchPress.pressed && root.pressAndHeld))
+        property bool made: false
+        onWantChanged: if (want) made = true
+        active: made || want
+        sourceComponent: Component {
+            ThemedToolTip {
+                parent: tipLoader.parent
+                text: root.tooltip
+                Component.onCompleted: visible = Qt.binding(() => tipLoader.want)
+            }
+        }
     }
 
     // AbstractButton's pressAndHold carries no device; this passive handler tells a

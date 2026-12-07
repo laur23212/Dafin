@@ -108,14 +108,27 @@ Column {
             cursorShape: Qt.PointingHandCursor
         }
 
-        ThemedToolTip {
-            text: qsTr("%1 — drag onto where two clips meet, or on touch hold then drag").arg(root.modelData.label)
-            visible: transitionHover.hovered
+        // Dafin: made on the first hover or focus, not with the control. Hundreds were built with every
+        // panel and most never show. visible is bound after creation so the reveal delay still applies.
+        Loader {
+            id: tipLoader
+            visible: false
+            readonly property bool want: transitionHover.hovered
+            property bool made: false
+            onWantChanged: if (want) made = true
+            active: made || want
+            sourceComponent: Component {
+                ThemedToolTip {
+                    parent: tipLoader.parent
+                    text: qsTr("%1 — drag onto where two clips meet, or on touch hold then drag").arg(root.modelData.label)
+                    Component.onCompleted: visible = Qt.binding(() => tipLoader.want)
+                }
+            }
         }
 
         TapHandler {
             acceptedButtons: Qt.RightButton
-            onTapped: cardMenu.popup()
+            onTapped: cardMenuLoader.popupMenu()
         }
 
         DragHandler {
@@ -144,29 +157,43 @@ Column {
             payload: root.modelData.kind
             label: root.modelData.label
             glyph: Theme.icons.chevronsRight
-            onLiftTapped: cardMenu.popup()
+            onLiftTapped: cardMenuLoader.popupMenu()
         }
 
-        ThemedContextMenu {
-            id: cardMenu
-
-            property bool favorited: false
-
-            onAboutToShow: favorited = EditorState.isAssetFavorite("transitions", root.modelData.kind)
-
-            ThemedMenuItem {
-                text: cardMenu.favorited ? qsTr("Remove from favorites") : qsTr("Add to favorites")
-                icon.name: Theme.icons.star
-                onTriggered: EditorState.toggleAssetFavorite("transitions", root.modelData.kind)
+        // Dafin: made on the first right-click, not with the card. The menu, its items and the group
+        // submenu are a few dozen objects; every card of a grid built one, and so did each card a
+        // scroll or a tab switch brought in.
+        Loader {
+            id: cardMenuLoader
+            active: false
+            function popupMenu() {
+                active = true
+                if (item)
+                    item.popup()
             }
-            AssetGroupSubmenu {
-                tabId: "transitions"
-                itemId: root.modelData.kind
-                anchorItem: root
-            }
-            AssetGroupRemoveItem {
-                tabId: "transitions"
-                itemId: root.modelData.kind
+            sourceComponent: Component {
+                ThemedContextMenu {
+                    id: cardMenu
+
+                    property bool favorited: false
+
+                    onAboutToShow: favorited = EditorState.isAssetFavorite("transitions", root.modelData.kind)
+
+                    ThemedMenuItem {
+                        text: cardMenu.favorited ? qsTr("Remove from favorites") : qsTr("Add to favorites")
+                        icon.name: Theme.icons.star
+                        onTriggered: EditorState.toggleAssetFavorite("transitions", root.modelData.kind)
+                    }
+                    AssetGroupSubmenu {
+                        tabId: "transitions"
+                        itemId: root.modelData.kind
+                        anchorItem: root
+                    }
+                    AssetGroupRemoveItem {
+                        tabId: "transitions"
+                        itemId: root.modelData.kind
+                    }
+                }
             }
         }
 

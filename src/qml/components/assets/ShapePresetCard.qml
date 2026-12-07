@@ -52,15 +52,28 @@ Column {
             }
         }
 
-        ThemedToolTip {
-            text: qsTr("%1 — click to add, or drag to the timeline or preview").arg(root.modelData.label)
-            visible: shapeDrag.hovered && !shapeDrag.active
+        // Dafin: made on the first hover or focus, not with the control. Hundreds were built with every
+        // panel and most never show. visible is bound after creation so the reveal delay still applies.
+        Loader {
+            id: tipLoader
+            visible: false
+            readonly property bool want: shapeDrag.hovered && !shapeDrag.active
+            property bool made: false
+            onWantChanged: if (want) made = true
+            active: made || want
+            sourceComponent: Component {
+                ThemedToolTip {
+                    parent: tipLoader.parent
+                    text: qsTr("%1 — click to add, or drag to the timeline or preview").arg(root.modelData.label)
+                    Component.onCompleted: visible = Qt.binding(() => tipLoader.want)
+                }
+            }
         }
 
         AssetDragSource {
             id: shapeDrag
             hasContextMenu: true
-            onContextMenuRequested: cardMenu.popup()
+            onContextMenuRequested: cardMenuLoader.popupMenu()
             anchors.fill: parent
             kind: "shape"
             payload: root.modelData.id
@@ -84,31 +97,45 @@ Column {
             onClicked: shapeDrag.tapped()
         }
 
-        ThemedContextMenu {
-            id: cardMenu
-
-            property bool favorited: false
-
-            onAboutToShow: favorited = EditorState.isAssetFavorite("shapes", root.modelData.id)
-
-            ThemedMenuItem {
-                text: qsTr("Add at playhead")
-                icon.name: Theme.icons.plus
-                onTriggered: shapeDrag.tapped()
+        // Dafin: made on the first right-click, not with the card. The menu, its items and the group
+        // submenu are a few dozen objects; every card of a grid built one, and so did each card a
+        // scroll or a tab switch brought in.
+        Loader {
+            id: cardMenuLoader
+            active: false
+            function popupMenu() {
+                active = true
+                if (item)
+                    item.popup()
             }
-            ThemedMenuItem {
-                text: cardMenu.favorited ? qsTr("Remove from favorites") : qsTr("Add to favorites")
-                icon.name: Theme.icons.star
-                onTriggered: EditorState.toggleAssetFavorite("shapes", root.modelData.id)
-            }
-            AssetGroupSubmenu {
-                tabId: "shapes"
-                itemId: root.modelData.id
-                anchorItem: root
-            }
-            AssetGroupRemoveItem {
-                tabId: "shapes"
-                itemId: root.modelData.id
+            sourceComponent: Component {
+                ThemedContextMenu {
+                    id: cardMenu
+
+                    property bool favorited: false
+
+                    onAboutToShow: favorited = EditorState.isAssetFavorite("shapes", root.modelData.id)
+
+                    ThemedMenuItem {
+                        text: qsTr("Add at playhead")
+                        icon.name: Theme.icons.plus
+                        onTriggered: shapeDrag.tapped()
+                    }
+                    ThemedMenuItem {
+                        text: cardMenu.favorited ? qsTr("Remove from favorites") : qsTr("Add to favorites")
+                        icon.name: Theme.icons.star
+                        onTriggered: EditorState.toggleAssetFavorite("shapes", root.modelData.id)
+                    }
+                    AssetGroupSubmenu {
+                        tabId: "shapes"
+                        itemId: root.modelData.id
+                        anchorItem: root
+                    }
+                    AssetGroupRemoveItem {
+                        tabId: "shapes"
+                        itemId: root.modelData.id
+                    }
+                }
             }
         }
 

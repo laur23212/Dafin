@@ -76,11 +76,24 @@ Rectangle {
         }
     }
 
-    ThemedToolTip {
-        visible: projectsArea.containsMouse && !projectsButton.open
-        text: projectsButton.saved
-              ? qsTr("Projects — click to switch or start new")
-              : qsTr("Unsaved changes — click to switch or start new")
+    // Dafin: made on the first hover or focus, not with the control. Hundreds were built with every
+    // panel and most never show. visible is bound after creation so the reveal delay still applies.
+    Loader {
+        id: tipLoader
+        visible: false
+        readonly property bool want: projectsArea.containsMouse && !projectsButton.open
+        property bool made: false
+        onWantChanged: if (want) made = true
+        active: made || want
+        sourceComponent: Component {
+            ThemedToolTip {
+                parent: tipLoader.parent
+                text: projectsButton.saved
+                      ? qsTr("Projects — click to switch or start new")
+                      : qsTr("Unsaved changes — click to switch or start new")
+                Component.onCompleted: visible = Qt.binding(() => tipLoader.want)
+            }
+        }
     }
 
     MouseArea {

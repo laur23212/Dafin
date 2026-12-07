@@ -64,9 +64,22 @@ Rectangle {
         }
 
         HoverHandler { id: scoreHover }
-        ThemedToolTip {
-            visible: scoreHover.hovered && root.modelData.why.length > 0
-            text: qsTr("Score %1 of 100: %2").arg(root.modelData.score).arg(root.modelData.why)
+        // Dafin: made on the first hover or focus, not with the control. Hundreds were built with every
+        // panel and most never show. visible is bound after creation so the reveal delay still applies.
+        Loader {
+            id: tipLoader
+            visible: false
+            readonly property bool want: scoreHover.hovered && root.modelData.why.length > 0
+            property bool made: false
+            onWantChanged: if (want) made = true
+            active: made || want
+            sourceComponent: Component {
+                ThemedToolTip {
+                    parent: tipLoader.parent
+                    text: qsTr("Score %1 of 100: %2").arg(root.modelData.score).arg(root.modelData.why)
+                    Component.onCompleted: visible = Qt.binding(() => tipLoader.want)
+                }
+            }
         }
     }
 

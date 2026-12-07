@@ -416,10 +416,23 @@ PanelFrame {
                 TapHandler {
                     onTapped: root.jumpToFirstError()
                 }
-                ThemedToolTip {
-                    visible: errorHover.hovered
-                    text: root.parseResult.errors.slice(0, 5)
-                              .map(e => qsTr("Line %1: %2").arg(e.line).arg(e.message)).join("\n")
+                // Dafin: made on the first hover or focus, not with the control. Hundreds were built with every
+                // panel and most never show. visible is bound after creation so the reveal delay still applies.
+                Loader {
+                    id: tipLoader
+                    visible: false
+                    readonly property bool want: errorHover.hovered
+                    property bool made: false
+                    onWantChanged: if (want) made = true
+                    active: made || want
+                    sourceComponent: Component {
+                        ThemedToolTip {
+                            parent: tipLoader.parent
+                            text: root.parseResult.errors.slice(0, 5)
+                                      .map(e => qsTr("Line %1: %2").arg(e.line).arg(e.message)).join("\n")
+                            Component.onCompleted: visible = Qt.binding(() => tipLoader.want)
+                        }
+                    }
                 }
             }
         }

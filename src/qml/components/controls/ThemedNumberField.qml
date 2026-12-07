@@ -161,10 +161,23 @@ ThemedTextField {
 
     // Static range hint on hover/focus, so the bound is discoverable *before*
     // the user hits it.
-    ThemedToolTip {
-        text: root.rangeHint
-        visible: root.rangeHint.length > 0 && root._flashMessage.length === 0
+    // Dafin: made on the first hover or focus, not with the control. Hundreds were built with every
+    // panel and most never show. visible is bound after creation so the reveal delay still applies.
+    Loader {
+        id: tipLoader
+        visible: false
+        readonly property bool want: root.rangeHint.length > 0 && root._flashMessage.length === 0
                  && (root.hovered || root.activeFocus)
+        property bool made: false
+        onWantChanged: if (want) made = true
+        active: made || want
+        sourceComponent: Component {
+            ThemedToolTip {
+                parent: tipLoader.parent
+                text: root.rangeHint
+                Component.onCompleted: visible = Qt.binding(() => tipLoader.want)
+            }
+        }
     }
 
     Keys.onUpPressed: function(event) {

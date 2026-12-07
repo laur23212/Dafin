@@ -228,9 +228,22 @@ Item {
             border.width: selected ? 2 : 1
             border.color: selected ? graph.lineColor : "#1e1e1e"
 
-            ThemedToolTip {
-                visible: knobMouse.containsMouse || knobMouse.pressed
-                text: knob.point.speed.toFixed(2) + "×"
+            // Dafin: made on the first hover or focus, not with the control. Hundreds were built with every
+            // panel and most never show. visible is bound after creation so the reveal delay still applies.
+            Loader {
+                id: tipLoader
+                visible: false
+                readonly property bool want: knobMouse.containsMouse || knobMouse.pressed
+                property bool made: false
+                onWantChanged: if (want) made = true
+                active: made || want
+                sourceComponent: Component {
+                    ThemedToolTip {
+                        parent: tipLoader.parent
+                        text: knob.point.speed.toFixed(2) + "×"
+                        Component.onCompleted: visible = Qt.binding(() => tipLoader.want)
+                    }
+                }
             }
 
             MouseArea {

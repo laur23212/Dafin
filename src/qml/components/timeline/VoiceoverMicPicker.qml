@@ -67,8 +67,21 @@ Item {
         }
     }
 
-    ThemedToolTip {
-        visible: micPickerMouse.containsMouse && !micMenu.opened
-        text: qsTr("Input microphone: %1 (click to switch)").arg(EditorState.currentMicrophoneName)
+    // Dafin: made on the first hover or focus, not with the control. Hundreds were built with every
+    // panel and most never show. visible is bound after creation so the reveal delay still applies.
+    Loader {
+        id: tipLoader
+        visible: false
+        readonly property bool want: micPickerMouse.containsMouse && !micMenu.opened
+        property bool made: false
+        onWantChanged: if (want) made = true
+        active: made || want
+        sourceComponent: Component {
+            ThemedToolTip {
+                parent: tipLoader.parent
+                text: qsTr("Input microphone: %1 (click to switch)").arg(EditorState.currentMicrophoneName)
+                Component.onCompleted: visible = Qt.binding(() => tipLoader.want)
+            }
+        }
     }
 }

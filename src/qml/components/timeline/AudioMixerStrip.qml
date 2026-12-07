@@ -459,9 +459,22 @@ Rectangle {
                                 }
                             }
 
-                            ThemedToolTip {
-                                visible: voMicMouse.containsMouse && !voMicMenu.opened
-                                text: qsTr("Microphone: %1 (click to switch)").arg(EditorState.currentMicrophoneName)
+                            // Dafin: made on the first hover or focus, not with the control. Hundreds were built with every
+                            // panel and most never show. visible is bound after creation so the reveal delay still applies.
+                            Loader {
+                                id: tipLoader
+                                visible: false
+                                readonly property bool want: voMicMouse.containsMouse && !voMicMenu.opened
+                                property bool made: false
+                                onWantChanged: if (want) made = true
+                                active: made || want
+                                sourceComponent: Component {
+                                    ThemedToolTip {
+                                        parent: tipLoader.parent
+                                        text: qsTr("Microphone: %1 (click to switch)").arg(EditorState.currentMicrophoneName)
+                                        Component.onCompleted: visible = Qt.binding(() => tipLoader.want)
+                                    }
+                                }
                             }
                         }
                     }
@@ -705,9 +718,22 @@ Rectangle {
                     }
                 }
 
-                ThemedToolTip {
-                    visible: resizeHandle.containsMouse && !resizeHandle.pressed
-                    text: qsTr("Drag to resize — double-click to fit")
+                // Dafin: made on the first hover or focus, not with the control. Hundreds were built with every
+                // panel and most never show. visible is bound after creation so the reveal delay still applies.
+                Loader {
+                    id: tipLoader2
+                    visible: false
+                    readonly property bool want: resizeHandle.containsMouse && !resizeHandle.pressed
+                    property bool made: false
+                    onWantChanged: if (want) made = true
+                    active: made || want
+                    sourceComponent: Component {
+                        ThemedToolTip {
+                            parent: tipLoader2.parent
+                            text: qsTr("Drag to resize — double-click to fit")
+                            Component.onCompleted: visible = Qt.binding(() => tipLoader2.want)
+                        }
+                    }
                 }
             }
         }

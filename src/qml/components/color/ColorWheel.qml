@@ -109,9 +109,22 @@ Item {
             }
         }
 
-        ThemedToolTip {
-            visible: discHover.hovered && !pad.pressed
-            text: qsTr("Drag to tint. Shift for fine control. Double-click to reset the color.")
+        // Dafin: made on the first hover or focus, not with the control. Hundreds were built with every
+        // panel and most never show. visible is bound after creation so the reveal delay still applies.
+        Loader {
+            id: tipLoader
+            visible: false
+            readonly property bool want: discHover.hovered && !pad.pressed
+            property bool made: false
+            onWantChanged: if (want) made = true
+            active: made || want
+            sourceComponent: Component {
+                ThemedToolTip {
+                    parent: tipLoader.parent
+                    text: qsTr("Drag to tint. Shift for fine control. Double-click to reset the color.")
+                    Component.onCompleted: visible = Qt.binding(() => tipLoader.want)
+                }
+            }
         }
     }
 

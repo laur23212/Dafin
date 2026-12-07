@@ -93,13 +93,26 @@ Column {
 
         HoverHandler { id: cardHover }
 
-        ThemedToolTip {
-            text: root.lowSpecOff
-                  ? qsTr("%1 — off in compatibility mode: it runs a local AI model or 3D, which is too slow on this computer").arg(root.modelData.label)
-                  : EditorState.selectedClip >= 0
-                  ? qsTr("%1 — click to apply to the selection, or drag onto a clip").arg(root.modelData.label)
-                  : qsTr("%1 — click to add as an adjustment layer, or drag onto a clip").arg(root.modelData.label)
-            visible: cardHover.hovered && !presetDrag.active
+        // Dafin: made on the first hover or focus, not with the control. Hundreds were built with every
+        // panel and most never show. visible is bound after creation so the reveal delay still applies.
+        Loader {
+            id: tipLoader
+            visible: false
+            readonly property bool want: cardHover.hovered && !presetDrag.active
+            property bool made: false
+            onWantChanged: if (want) made = true
+            active: made || want
+            sourceComponent: Component {
+                ThemedToolTip {
+                    parent: tipLoader.parent
+                    text: root.lowSpecOff
+                          ? qsTr("%1 — off in compatibility mode: it runs a local AI model or 3D, which is too slow on this computer").arg(root.modelData.label)
+                          : EditorState.selectedClip >= 0
+                          ? qsTr("%1 — click to apply to the selection, or drag onto a clip").arg(root.modelData.label)
+                          : qsTr("%1 — click to add as an adjustment layer, or drag onto a clip").arg(root.modelData.label)
+                    Component.onCompleted: visible = Qt.binding(() => tipLoader.want)
+                }
+            }
         }
 
         Image {
@@ -140,7 +153,7 @@ Column {
 
         TapHandler {
             acceptedButtons: Qt.RightButton
-            onTapped: cardMenu.popup()
+            onTapped: cardMenuLoader.popupMenu()
         }
 
         DragHandler {
@@ -162,42 +175,56 @@ Column {
             label: root.modelData.label
             thumbnail: root.thumb
             glyph: Theme.icons.wand
-            onLiftTapped: cardMenu.popup()
+            onLiftTapped: cardMenuLoader.popupMenu()
         }
 
-        ThemedContextMenu {
-            id: cardMenu
+        // Dafin: made on the first right-click, not with the card. The menu, its items and the group
+        // submenu are a few dozen objects; every card of a grid built one, and so did each card a
+        // scroll or a tab switch brought in.
+        Loader {
+            id: cardMenuLoader
+            active: false
+            function popupMenu() {
+                active = true
+                if (item)
+                    item.popup()
+            }
+            sourceComponent: Component {
+                ThemedContextMenu {
+                    id: cardMenu
 
-            property bool favorited: false
+                    property bool favorited: false
 
-            onAboutToShow: favorited = EditorState.isAssetFavorite("effects", root.modelData.id)
+                    onAboutToShow: favorited = EditorState.isAssetFavorite("effects", root.modelData.id)
 
-            ThemedMenuItem {
-                text: qsTr("Apply to selected clip")
-                icon.name: Theme.icons.plus
-                enabled: EditorState.selectedClip >= 0
-                onTriggered: applyRequested(root.modelData.id)
-            }
-            ThemedMenuItem {
-                text: cardMenu.favorited ? qsTr("Remove from favorites") : qsTr("Add to favorites")
-                icon.name: Theme.icons.star
-                onTriggered: EditorState.toggleAssetFavorite("effects", root.modelData.id)
-            }
-            AssetGroupSubmenu {
-                tabId: "effects"
-                itemId: root.modelData.id
-                anchorItem: root
-            }
-            AssetGroupRemoveItem {
-                tabId: "effects"
-                itemId: root.modelData.id
-            }
-            ThemedMenuSeparator { visible: root.modelData.user === true }
-            ThemedMenuItem {
-                visible: root.modelData.user === true
-                text: qsTr("Delete from My Effects")
-                icon.name: Theme.icons.trash
-                onTriggered: deleteRequested(root.modelData)
+                    ThemedMenuItem {
+                        text: qsTr("Apply to selected clip")
+                        icon.name: Theme.icons.plus
+                        enabled: EditorState.selectedClip >= 0
+                        onTriggered: applyRequested(root.modelData.id)
+                    }
+                    ThemedMenuItem {
+                        text: cardMenu.favorited ? qsTr("Remove from favorites") : qsTr("Add to favorites")
+                        icon.name: Theme.icons.star
+                        onTriggered: EditorState.toggleAssetFavorite("effects", root.modelData.id)
+                    }
+                    AssetGroupSubmenu {
+                        tabId: "effects"
+                        itemId: root.modelData.id
+                        anchorItem: root
+                    }
+                    AssetGroupRemoveItem {
+                        tabId: "effects"
+                        itemId: root.modelData.id
+                    }
+                    ThemedMenuSeparator { visible: root.modelData.user === true }
+                    ThemedMenuItem {
+                        visible: root.modelData.user === true
+                        text: qsTr("Delete from My Effects")
+                        icon.name: Theme.icons.trash
+                        onTriggered: deleteRequested(root.modelData)
+                    }
+                }
             }
         }
 

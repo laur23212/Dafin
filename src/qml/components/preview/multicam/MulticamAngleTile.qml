@@ -68,9 +68,22 @@ Rectangle {
         onClicked: EditorState.switchMulticamAngle(tile.index)
     }
 
-    ThemedToolTip {
-        visible: tileMouse.containsMouse
-        text: qsTr("Switch the program to %1 (key %2)")
-              .arg(tile.modelData.label).arg(tile.index + 1)
+    // Dafin: made on the first hover or focus, not with the control. Hundreds were built with every
+    // panel and most never show. visible is bound after creation so the reveal delay still applies.
+    Loader {
+        id: tipLoader
+        visible: false
+        readonly property bool want: tileMouse.containsMouse
+        property bool made: false
+        onWantChanged: if (want) made = true
+        active: made || want
+        sourceComponent: Component {
+            ThemedToolTip {
+                parent: tipLoader.parent
+                text: qsTr("Switch the program to %1 (key %2)")
+                      .arg(tile.modelData.label).arg(tile.index + 1)
+                Component.onCompleted: visible = Qt.binding(() => tipLoader.want)
+            }
+        }
     }
 }

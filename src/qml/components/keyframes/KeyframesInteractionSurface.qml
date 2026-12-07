@@ -198,13 +198,25 @@ Item {
         onTriggered: root.autoScroll()
     }
 
-    ThemedToolTip {
-        parent: root
-        delay: 600
-        x: root.lastX + Theme.spacingXl
-        y: root.lastY + Theme.spacingXl
-        text: root.hoverTip
-        visible: root.hoverTip !== "" && !area.pressed
+    // Dafin: made on the first hover or focus, not with the control. Hundreds were built with every
+    // panel and most never show. visible is bound after creation so the reveal delay still applies.
+    Loader {
+        id: tipLoader
+        visible: false
+        readonly property bool want: root.hoverTip !== "" && !area.pressed
+        property bool made: false
+        onWantChanged: if (want) made = true
+        active: made || want
+        sourceComponent: Component {
+            ThemedToolTip {
+                parent: root
+                delay: 600
+                x: root.lastX + Theme.spacingXl
+                y: root.lastY + Theme.spacingXl
+                text: root.hoverTip
+                Component.onCompleted: visible = Qt.binding(() => tipLoader.want)
+            }
+        }
     }
 
     Connections {

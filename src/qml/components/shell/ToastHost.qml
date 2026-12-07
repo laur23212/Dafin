@@ -228,9 +228,22 @@ Item {
                     }
 
                     // Hovering surfaces the full text, which may be elided.
-                    ThemedToolTip {
-                        text: toast.message
-                        visible: toastHover.hovered && messageText.truncated
+                    // Dafin: made on the first hover or focus, not with the control. Hundreds were built with every
+                    // panel and most never show. visible is bound after creation so the reveal delay still applies.
+                    Loader {
+                        id: tipLoader
+                        visible: false
+                        readonly property bool want: toastHover.hovered && messageText.truncated
+                        property bool made: false
+                        onWantChanged: if (want) made = true
+                        active: made || want
+                        sourceComponent: Component {
+                            ThemedToolTip {
+                                parent: tipLoader.parent
+                                text: toast.message
+                                Component.onCompleted: visible = Qt.binding(() => tipLoader.want)
+                            }
+                        }
                     }
 
                     HoverHandler { id: toastHover }

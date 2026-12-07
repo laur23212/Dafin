@@ -216,13 +216,26 @@ Item {
                         onClicked: root.pick(face.slot)
                     }
 
-                    ThemedToolTip {
-                        visible: tagArea.containsMouse
-                        text: face.isActive
-                              ? qsTr("Face %1 is picked: face effects you add now follow this person")
-                                .arg(face.slot + 1)
-                              : qsTr("Pick face %1: face effects you add next follow this person")
-                                .arg(face.slot + 1)
+                    // Dafin: made on the first hover or focus, not with the control. Hundreds were built with every
+                    // panel and most never show. visible is bound after creation so the reveal delay still applies.
+                    Loader {
+                        id: tipLoader
+                        visible: false
+                        readonly property bool want: tagArea.containsMouse
+                        property bool made: false
+                        onWantChanged: if (want) made = true
+                        active: made || want
+                        sourceComponent: Component {
+                            ThemedToolTip {
+                                parent: tipLoader.parent
+                                text: face.isActive
+                                      ? qsTr("Face %1 is picked: face effects you add now follow this person")
+                                        .arg(face.slot + 1)
+                                      : qsTr("Pick face %1: face effects you add next follow this person")
+                                        .arg(face.slot + 1)
+                                Component.onCompleted: visible = Qt.binding(() => tipLoader.want)
+                            }
+                        }
                     }
                 }
             }

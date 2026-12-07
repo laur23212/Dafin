@@ -89,9 +89,22 @@ Column {
             iconColor: Theme.c.stickerPresetCard.icon
         }
 
-        ThemedToolTip {
-            text: qsTr("%1 — click to add, or drag to the timeline or preview").arg(modelData.label)
-            visible: stickerDrag.hovered && !stickerDrag.active
+        // Dafin: made on the first hover or focus, not with the control. Hundreds were built with every
+        // panel and most never show. visible is bound after creation so the reveal delay still applies.
+        Loader {
+            id: tipLoader
+            visible: false
+            readonly property bool want: stickerDrag.hovered && !stickerDrag.active
+            property bool made: false
+            onWantChanged: if (want) made = true
+            active: made || want
+            sourceComponent: Component {
+                ThemedToolTip {
+                    parent: tipLoader.parent
+                    text: qsTr("%1 — click to add, or drag to the timeline or preview").arg(modelData.label)
+                    Component.onCompleted: visible = Qt.binding(() => tipLoader.want)
+                }
+            }
         }
 
         AssetDragSource {

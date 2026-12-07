@@ -118,11 +118,24 @@ Rectangle {
         }
     }
 
-    ThemedToolTip {
-        text: projectRow.exists
-              ? projectRow.modelData.path
-              : qsTr("This file has been moved or deleted:\n%1").arg(projectRow.modelData.path)
-        visible: projectRow.hovered && !revealArea.containsMouse && !removeArea.containsMouse
+    // Dafin: made on the first hover or focus, not with the control. Hundreds were built with every
+    // panel and most never show. visible is bound after creation so the reveal delay still applies.
+    Loader {
+        id: tipLoader
+        visible: false
+        readonly property bool want: projectRow.hovered && !revealArea.containsMouse && !removeArea.containsMouse
+        property bool made: false
+        onWantChanged: if (want) made = true
+        active: made || want
+        sourceComponent: Component {
+            ThemedToolTip {
+                parent: tipLoader.parent
+                text: projectRow.exists
+                      ? projectRow.modelData.path
+                      : qsTr("This file has been moved or deleted:\n%1").arg(projectRow.modelData.path)
+                Component.onCompleted: visible = Qt.binding(() => tipLoader.want)
+            }
+        }
     }
 
     // Below the buttons so a click on one of them never also opens the project.
@@ -165,9 +178,22 @@ Rectangle {
                                                     : Theme.c.startScreenProjectRow.icon
             }
 
-            ThemedToolTip {
-                text: qsTr("Locate the file…")
-                visible: locateArea.containsMouse
+            // Dafin: made on the first hover or focus, not with the control. Hundreds were built with every
+            // panel and most never show. visible is bound after creation so the reveal delay still applies.
+            Loader {
+                id: tipLoader2
+                visible: false
+                readonly property bool want: locateArea.containsMouse
+                property bool made: false
+                onWantChanged: if (want) made = true
+                active: made || want
+                sourceComponent: Component {
+                    ThemedToolTip {
+                        parent: tipLoader2.parent
+                        text: qsTr("Locate the file…")
+                        Component.onCompleted: visible = Qt.binding(() => tipLoader2.want)
+                    }
+                }
             }
 
             MouseArea {
@@ -192,9 +218,22 @@ Rectangle {
                                                     : Theme.c.startScreenProjectRow.icon
             }
 
-            ThemedToolTip {
-                text: qsTr("Show in folder")
-                visible: revealArea.containsMouse
+            // Dafin: made on the first hover or focus, not with the control. Hundreds were built with every
+            // panel and most never show. visible is bound after creation so the reveal delay still applies.
+            Loader {
+                id: tipLoader3
+                visible: false
+                readonly property bool want: revealArea.containsMouse
+                property bool made: false
+                onWantChanged: if (want) made = true
+                active: made || want
+                sourceComponent: Component {
+                    ThemedToolTip {
+                        parent: tipLoader3.parent
+                        text: qsTr("Show in folder")
+                        Component.onCompleted: visible = Qt.binding(() => tipLoader3.want)
+                    }
+                }
             }
 
             MouseArea {
@@ -218,9 +257,22 @@ Rectangle {
                                                     : Theme.c.startScreenProjectRow.icon
             }
 
-            ThemedToolTip {
-                text: projectRow.removeLabel
-                visible: removeArea.containsMouse
+            // Dafin: made on the first hover or focus, not with the control. Hundreds were built with every
+            // panel and most never show. visible is bound after creation so the reveal delay still applies.
+            Loader {
+                id: tipLoader4
+                visible: false
+                readonly property bool want: removeArea.containsMouse
+                property bool made: false
+                onWantChanged: if (want) made = true
+                active: made || want
+                sourceComponent: Component {
+                    ThemedToolTip {
+                        parent: tipLoader4.parent
+                        text: projectRow.removeLabel
+                        Component.onCompleted: visible = Qt.binding(() => tipLoader4.want)
+                    }
+                }
             }
 
             MouseArea {
@@ -244,9 +296,22 @@ Rectangle {
                                                                               : Theme.c.startScreenProjectRow.icon
             }
 
-            ThemedToolTip {
-                text: qsTr("Delete project…")
-                visible: deleteArea.containsMouse
+            // Dafin: made on the first hover or focus, not with the control. Hundreds were built with every
+            // panel and most never show. visible is bound after creation so the reveal delay still applies.
+            Loader {
+                id: tipLoader5
+                visible: false
+                readonly property bool want: deleteArea.containsMouse
+                property bool made: false
+                onWantChanged: if (want) made = true
+                active: made || want
+                sourceComponent: Component {
+                    ThemedToolTip {
+                        parent: tipLoader5.parent
+                        text: qsTr("Delete project…")
+                        Component.onCompleted: visible = Qt.binding(() => tipLoader5.want)
+                    }
+                }
             }
 
             MouseArea {

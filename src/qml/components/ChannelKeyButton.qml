@@ -39,10 +39,23 @@ Item {
         opacity: root.animated && !root.keyHere ? 0.6 : 1
     }
 
-    ThemedToolTip {
-        visible: hover.hovered
-        text: root.keyHere ? qsTr("Remove %1 keyframe at the playhead").arg(root.label)
-                           : qsTr("Add %1 keyframe at the playhead").arg(root.label)
+    // Dafin: made on the first hover or focus, not with the control. Hundreds were built with every
+    // panel and most never show. visible is bound after creation so the reveal delay still applies.
+    Loader {
+        id: tipLoader
+        visible: false
+        readonly property bool want: hover.hovered
+        property bool made: false
+        onWantChanged: if (want) made = true
+        active: made || want
+        sourceComponent: Component {
+            ThemedToolTip {
+                parent: tipLoader.parent
+                text: root.keyHere ? qsTr("Remove %1 keyframe at the playhead").arg(root.label)
+                                   : qsTr("Add %1 keyframe at the playhead").arg(root.label)
+                Component.onCompleted: visible = Qt.binding(() => tipLoader.want)
+            }
+        }
     }
 
     HoverHandler {

@@ -91,9 +91,22 @@ Column {
                     label: chip.modelData.label
                     onTapped: root.applyToSelected(chip.modelData.kind)
                 }
-                ThemedToolTip {
-                    text: qsTr("%1 — drag onto a clip, or click to apply to the selected clip").arg(chip.modelData.label)
-                    visible: chipDrag.hovered
+                // Dafin: made on the first hover or focus, not with the control. Hundreds were built with every
+                // panel and most never show. visible is bound after creation so the reveal delay still applies.
+                Loader {
+                    id: tipLoader
+                    visible: false
+                    readonly property bool want: chipDrag.hovered
+                    property bool made: false
+                    onWantChanged: if (want) made = true
+                    active: made || want
+                    sourceComponent: Component {
+                        ThemedToolTip {
+                            parent: tipLoader.parent
+                            text: qsTr("%1 — drag onto a clip, or click to apply to the selected clip").arg(chip.modelData.label)
+                            Component.onCompleted: visible = Qt.binding(() => tipLoader.want)
+                        }
+                    }
                 }
             }
         }

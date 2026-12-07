@@ -330,10 +330,23 @@ Item {
                                     root.saveFillers(rows)
                                 }
                             }
-                            ThemedToolTip {
-                                visible: chipHover.hovered
-                                text: chip.modelData.enabled ? qsTr("Looked for. Click to skip it.")
-                                                             : qsTr("Skipped. Click to look for it.")
+                            // Dafin: made on the first hover or focus, not with the control. Hundreds were built with every
+                            // panel and most never show. visible is bound after creation so the reveal delay still applies.
+                            Loader {
+                                id: tipLoader
+                                visible: false
+                                readonly property bool want: chipHover.hovered
+                                property bool made: false
+                                onWantChanged: if (want) made = true
+                                active: made || want
+                                sourceComponent: Component {
+                                    ThemedToolTip {
+                                        parent: tipLoader.parent
+                                        text: chip.modelData.enabled ? qsTr("Looked for. Click to skip it.")
+                                                                     : qsTr("Skipped. Click to look for it.")
+                                        Component.onCompleted: visible = Qt.binding(() => tipLoader.want)
+                                    }
+                                }
                             }
                             HoverHandler {
                                 id: chipHover

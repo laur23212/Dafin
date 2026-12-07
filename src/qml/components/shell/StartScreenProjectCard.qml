@@ -333,18 +333,44 @@ Item {
                 onClicked: menu.popup(menuButton, 0, menuButton.height)
             }
 
-            ThemedToolTip {
-                text: qsTr("More")
-                visible: menuArea.containsMouse && !menu.opened
+            // Dafin: made on the first hover or focus, not with the control. Hundreds were built with every
+            // panel and most never show. visible is bound after creation so the reveal delay still applies.
+            Loader {
+                id: tipLoader
+                visible: false
+                readonly property bool want: menuArea.containsMouse && !menu.opened
+                property bool made: false
+                onWantChanged: if (want) made = true
+                active: made || want
+                sourceComponent: Component {
+                    ThemedToolTip {
+                        parent: tipLoader.parent
+                        text: qsTr("More")
+                        Component.onCompleted: visible = Qt.binding(() => tipLoader.want)
+                    }
+                }
             }
         }
     }
 
-    ThemedToolTip {
-        text: card.exists ? card.modelData.path
-                          : qsTr("This file has been moved or deleted:\n%1").arg(card.modelData.path)
-        visible: cardHover.hovered && !menuArea.containsMouse && !menu.opened
-        delay: 700
+    // Dafin: made on the first hover or focus, not with the control. Hundreds were built with every
+    // panel and most never show. visible is bound after creation so the reveal delay still applies.
+    Loader {
+        id: tipLoader2
+        visible: false
+        readonly property bool want: cardHover.hovered && !menuArea.containsMouse && !menu.opened
+        property bool made: false
+        onWantChanged: if (want) made = true
+        active: made || want
+        sourceComponent: Component {
+            ThemedToolTip {
+                parent: tipLoader2.parent
+                text: card.exists ? card.modelData.path
+                                  : qsTr("This file has been moved or deleted:\n%1").arg(card.modelData.path)
+                delay: 700
+                Component.onCompleted: visible = Qt.binding(() => tipLoader2.want)
+            }
+        }
     }
 
     ThemedContextMenu {

@@ -60,9 +60,22 @@ ThemedContextMenu {
                     border.width: current || swatchMouse.containsMouse ? 2 : 0
                     border.color: Theme.c.timelineBookmarkMarker.border
 
-                    ThemedToolTip {
-                        visible: swatchMouse.containsMouse
-                        text: swatch.modelData === "" ? qsTr("Default colour") : qsTr("Marker colour")
+                    // Dafin: made on the first hover or focus, not with the control. Hundreds were built with every
+                    // panel and most never show. visible is bound after creation so the reveal delay still applies.
+                    Loader {
+                        id: tipLoader
+                        visible: false
+                        readonly property bool want: swatchMouse.containsMouse
+                        property bool made: false
+                        onWantChanged: if (want) made = true
+                        active: made || want
+                        sourceComponent: Component {
+                            ThemedToolTip {
+                                parent: tipLoader.parent
+                                text: swatch.modelData === "" ? qsTr("Default colour") : qsTr("Marker colour")
+                                Component.onCompleted: visible = Qt.binding(() => tipLoader.want)
+                            }
+                        }
                     }
                     MouseArea {
                         id: swatchMouse

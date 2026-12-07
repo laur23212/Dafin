@@ -445,9 +445,22 @@ Column {
             Text {
                 text: qsTr("Darken")
                 HoverHandler { id: darkenHover }
-                ThemedToolTip {
-                    text: qsTr("How much the extruded side fades toward black")
-                    visible: darkenHover.hovered
+                // Dafin: made on the first hover or focus, not with the control. Hundreds were built with every
+                // panel and most never show. visible is bound after creation so the reveal delay still applies.
+                Loader {
+                    id: tipLoader
+                    visible: false
+                    readonly property bool want: darkenHover.hovered
+                    property bool made: false
+                    onWantChanged: if (want) made = true
+                    active: made || want
+                    sourceComponent: Component {
+                        ThemedToolTip {
+                            parent: tipLoader.parent
+                            text: qsTr("How much the extruded side fades toward black")
+                            Component.onCompleted: visible = Qt.binding(() => tipLoader.want)
+                        }
+                    }
                 }
                 color: Theme.c.shadingLayerRow.foregroundMuted
                 font.pixelSize: Theme.fontSizeXs

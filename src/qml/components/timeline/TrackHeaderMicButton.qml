@@ -21,11 +21,24 @@ IconGlyph {
     Accessible.role: Accessible.Button
     Accessible.name: isRecordingHere ? qsTr("Stop recording") : qsTr("Record voiceover")
 
-    ThemedToolTip {
-        visible: micMouse.containsMouse
-        text: micIcon.isRecordingHere
-              ? (EditorState.isAudioRecordingPaused ? qsTr("Paused — click to finish recording") : qsTr("Recording — click to finish recording"))
-              : qsTr("Record voiceover (mic)")
+    // Dafin: made on the first hover or focus, not with the control. Hundreds were built with every
+    // panel and most never show. visible is bound after creation so the reveal delay still applies.
+    Loader {
+        id: tipLoader
+        visible: false
+        readonly property bool want: micMouse.containsMouse
+        property bool made: false
+        onWantChanged: if (want) made = true
+        active: made || want
+        sourceComponent: Component {
+            ThemedToolTip {
+                parent: tipLoader.parent
+                text: micIcon.isRecordingHere
+                      ? (EditorState.isAudioRecordingPaused ? qsTr("Paused — click to finish recording") : qsTr("Recording — click to finish recording"))
+                      : qsTr("Record voiceover (mic)")
+                Component.onCompleted: visible = Qt.binding(() => tipLoader.want)
+            }
+        }
     }
 
     MouseArea {

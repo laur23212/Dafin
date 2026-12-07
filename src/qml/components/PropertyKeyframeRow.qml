@@ -460,9 +460,22 @@ Column {
                     onWheel: (wheel) => { wheel.accepted = false }
                 }
 
-                ThemedToolTip {
-                    text: qsTr("Easing: %1 — click to change").arg(root.easingLabel)
-                    visible: easingArea.containsMouse
+                // Dafin: made on the first hover or focus, not with the control. Hundreds were built with every
+                // panel and most never show. visible is bound after creation so the reveal delay still applies.
+                Loader {
+                    id: tipLoader
+                    visible: false
+                    readonly property bool want: easingArea.containsMouse
+                    property bool made: false
+                    onWantChanged: if (want) made = true
+                    active: made || want
+                    sourceComponent: Component {
+                        ThemedToolTip {
+                            parent: tipLoader.parent
+                            text: qsTr("Easing: %1 — click to change").arg(root.easingLabel)
+                            Component.onCompleted: visible = Qt.binding(() => tipLoader.want)
+                        }
+                    }
                 }
 
                 Loader {
@@ -760,9 +773,22 @@ Column {
                     onWheelStepped: steps => root.nudge(editField, steps)
                 }
 
-                ThemedToolTip {
-                    text: qsTr("Drag to adjust, click to type an exact %1").arg(root.propDef.label.toLowerCase())
-                    visible: readoutArea.containsMouse && !readoutBox.typing && !readoutArea.scrubbing
+                // Dafin: made on the first hover or focus, not with the control. Hundreds were built with every
+                // panel and most never show. visible is bound after creation so the reveal delay still applies.
+                Loader {
+                    id: tipLoader2
+                    visible: false
+                    readonly property bool want: readoutArea.containsMouse && !readoutBox.typing && !readoutArea.scrubbing
+                    property bool made: false
+                    onWantChanged: if (want) made = true
+                    active: made || want
+                    sourceComponent: Component {
+                        ThemedToolTip {
+                            parent: tipLoader2.parent
+                            text: qsTr("Drag to adjust, click to type an exact %1").arg(root.propDef.label.toLowerCase())
+                            Component.onCompleted: visible = Qt.binding(() => tipLoader2.want)
+                        }
+                    }
                 }
             }
         }

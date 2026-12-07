@@ -108,9 +108,22 @@ Item {
         onWheel: (wheel) => fader.channel.nudgeDb(wheel.angleDelta.y > 0 ? 0.5 : -0.5)
     }
 
-    ThemedToolTip {
-        visible: faderMouse.containsMouse || faderMouse.pressed
-        text: (fader.channel.armed ? qsTr("Mic gain %1 dB") : qsTr("Volume %1 dB")).arg(fader.channel.mixer.formatDb(fader.channel.curDb))
-              + (faderMouse.pressed ? "" : qsTr(" — Shift-drag for fine, double-click for 0 dB"))
+    // Dafin: made on the first hover or focus, not with the control. Hundreds were built with every
+    // panel and most never show. visible is bound after creation so the reveal delay still applies.
+    Loader {
+        id: tipLoader
+        visible: false
+        readonly property bool want: faderMouse.containsMouse || faderMouse.pressed
+        property bool made: false
+        onWantChanged: if (want) made = true
+        active: made || want
+        sourceComponent: Component {
+            ThemedToolTip {
+                parent: tipLoader.parent
+                text: (fader.channel.armed ? qsTr("Mic gain %1 dB") : qsTr("Volume %1 dB")).arg(fader.channel.mixer.formatDb(fader.channel.curDb))
+                      + (faderMouse.pressed ? "" : qsTr(" — Shift-drag for fine, double-click for 0 dB"))
+                Component.onCompleted: visible = Qt.binding(() => tipLoader.want)
+            }
+        }
     }
 }

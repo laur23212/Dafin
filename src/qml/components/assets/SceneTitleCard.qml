@@ -66,9 +66,22 @@ Column {
             }
         }
 
-        ThemedToolTip {
-            text: qsTr("%1 — click to add at the playhead, or drag it onto the timeline. It lands as one clip.").arg(root.modelData.label)
-            visible: sceneDrag.hovered && !sceneDrag.active
+        // Dafin: made on the first hover or focus, not with the control. Hundreds were built with every
+        // panel and most never show. visible is bound after creation so the reveal delay still applies.
+        Loader {
+            id: tipLoader
+            visible: false
+            readonly property bool want: sceneDrag.hovered && !sceneDrag.active
+            property bool made: false
+            onWantChanged: if (want) made = true
+            active: made || want
+            sourceComponent: Component {
+                ThemedToolTip {
+                    parent: tipLoader.parent
+                    text: qsTr("%1 — click to add at the playhead, or drag it onto the timeline. It lands as one clip.").arg(root.modelData.label)
+                    Component.onCompleted: visible = Qt.binding(() => tipLoader.want)
+                }
+            }
         }
 
         AssetQuickAddButton {

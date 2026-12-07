@@ -720,9 +720,22 @@ PanelFrame {
                                 font.pixelSize: Theme.fontSizeXs
 
                                 HoverHandler { id: stopIfHover }
-                                ThemedToolTip {
-                                    visible: stopIfHover.hovered
-                                    text: qsTr("Tracking stops when the match gets worse than this")
+                                // Dafin: made on the first hover or focus, not with the control. Hundreds were built with every
+                                // panel and most never show. visible is bound after creation so the reveal delay still applies.
+                                Loader {
+                                    id: tipLoader
+                                    visible: false
+                                    readonly property bool want: stopIfHover.hovered
+                                    property bool made: false
+                                    onWantChanged: if (want) made = true
+                                    active: made || want
+                                    sourceComponent: Component {
+                                        ThemedToolTip {
+                                            parent: tipLoader.parent
+                                            text: qsTr("Tracking stops when the match gets worse than this")
+                                            Component.onCompleted: visible = Qt.binding(() => tipLoader.want)
+                                        }
+                                    }
                                 }
                             }
 
@@ -761,9 +774,22 @@ PanelFrame {
                                 font.pixelSize: Theme.fontSizeXs
 
                                 HoverHandler { id: boxSizeHover }
-                                ThemedToolTip {
-                                    visible: boxSizeHover.hovered
-                                    text: qsTr("Size of the area being followed. Bigger is steadier, smaller is more precise.")
+                                // Dafin: made on the first hover or focus, not with the control. Hundreds were built with every
+                                // panel and most never show. visible is bound after creation so the reveal delay still applies.
+                                Loader {
+                                    id: tipLoader2
+                                    visible: false
+                                    readonly property bool want: boxSizeHover.hovered
+                                    property bool made: false
+                                    onWantChanged: if (want) made = true
+                                    active: made || want
+                                    sourceComponent: Component {
+                                        ThemedToolTip {
+                                            parent: tipLoader2.parent
+                                            text: qsTr("Size of the area being followed. Bigger is steadier, smaller is more precise.")
+                                            Component.onCompleted: visible = Qt.binding(() => tipLoader2.want)
+                                        }
+                                    }
                                 }
                             }
 

@@ -18,9 +18,22 @@ Item {
         iconSize: 14
         iconColor: laneEye.laneHidden ? Theme.c.trackHeaderLaneEye.destructive : Theme.c.trackHeaderLaneEye.foregroundMuted
 
-        ThemedToolTip {
-            visible: laneEyeMouse.containsMouse
-            text: laneEye.laneHidden ? qsTr("Turn adjustment on") : qsTr("Turn adjustment off")
+        // Dafin: made on the first hover or focus, not with the control. Hundreds were built with every
+        // panel and most never show. visible is bound after creation so the reveal delay still applies.
+        Loader {
+            id: tipLoader
+            visible: false
+            readonly property bool want: laneEyeMouse.containsMouse
+            property bool made: false
+            onWantChanged: if (want) made = true
+            active: made || want
+            sourceComponent: Component {
+                ThemedToolTip {
+                    parent: tipLoader.parent
+                    text: laneEye.laneHidden ? qsTr("Turn adjustment on") : qsTr("Turn adjustment off")
+                    Component.onCompleted: visible = Qt.binding(() => tipLoader.want)
+                }
+            }
         }
 
         Accessible.role: Accessible.CheckBox

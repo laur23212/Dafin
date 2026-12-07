@@ -347,9 +347,22 @@ Item {
                                 root.activeCategory = entry.modelData.id
                         }
                     }
-                    ThemedToolTip {
-                        visible: rowHover.hovered && entry.modelData.locked
-                        text: qsTr("Connect %1 in Settings to browse it here.").arg(entry.modelData.name)
+                    // Dafin: made on the first hover or focus, not with the control. Hundreds were built with every
+                    // panel and most never show. visible is bound after creation so the reveal delay still applies.
+                    Loader {
+                        id: tipLoader
+                        visible: false
+                        readonly property bool want: rowHover.hovered && entry.modelData.locked
+                        property bool made: false
+                        onWantChanged: if (want) made = true
+                        active: made || want
+                        sourceComponent: Component {
+                            ThemedToolTip {
+                                parent: tipLoader.parent
+                                text: qsTr("Connect %1 in Settings to browse it here.").arg(entry.modelData.name)
+                                Component.onCompleted: visible = Qt.binding(() => tipLoader.want)
+                            }
+                        }
                     }
                 }
             }
@@ -485,9 +498,22 @@ Item {
                         }
                         HoverHandler { id: chipHover; cursorShape: Qt.PointingHandCursor }
                         TapHandler { onTapped: root.activeSub = parent.modelData.id }
-                        ThemedToolTip {
-                            visible: chipHover.hovered && (parent.modelData.count || 0) > 0
-                            text: qsTr("%n sound(s)", "", parent.modelData.count || 0)
+                        // Dafin: made on the first hover or focus, not with the control. Hundreds were built with every
+                        // panel and most never show. visible is bound after creation so the reveal delay still applies.
+                        Loader {
+                            id: tipLoader2
+                            visible: false
+                            readonly property bool want: chipHover.hovered && (parent.modelData.count || 0) > 0
+                            property bool made: false
+                            onWantChanged: if (want) made = true
+                            active: made || want
+                            sourceComponent: Component {
+                                ThemedToolTip {
+                                    parent: tipLoader2.parent
+                                    text: qsTr("%n sound(s)", "", parent.modelData.count || 0)
+                                    Component.onCompleted: visible = Qt.binding(() => tipLoader2.want)
+                                }
+                            }
                         }
                         Accessible.role: Accessible.RadioButton
                         Accessible.name: modelData.name

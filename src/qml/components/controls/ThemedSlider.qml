@@ -221,12 +221,24 @@ Slider {
 
     handle: ThemedSliderHandle { slider: root }
 
-    ThemedToolTip {
-        parent: root.handle
-        visible: root.showValueTooltip && (root.pressed || root.hovered)
-        // No reveal delay while dragging — the readout must track the handle.
-        delay: root.pressed ? 0 : Theme.tooltipDelay
-        text: root.valueFormatter(root.value)
+    // Dafin: made on the first hover or focus, not with the control. Hundreds were built with every
+    // panel and most never show. visible is bound after creation so the reveal delay still applies.
+    Loader {
+        id: tipLoader
+        visible: false
+        readonly property bool want: root.showValueTooltip && (root.pressed || root.hovered)
+        property bool made: false
+        onWantChanged: if (want) made = true
+        active: made || want
+        sourceComponent: Component {
+            ThemedToolTip {
+                parent: root.handle
+                // No reveal delay while dragging — the readout must track the handle.
+                delay: root.pressed ? 0 : Theme.tooltipDelay
+                text: root.valueFormatter(root.value)
+                Component.onCompleted: visible = Qt.binding(() => tipLoader.want)
+            }
+        }
     }
 
     onMoved: {

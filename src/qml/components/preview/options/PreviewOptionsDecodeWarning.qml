@@ -12,8 +12,21 @@ IconGlyph {
     visible: glyph.mode !== undefined && glyph.mode.warn === true
 
     HoverHandler { id: decodeWarnHover }
-    ThemedToolTip {
-        text: glyph.mode ? glyph.mode.note : ""
-        visible: glyph.visible && decodeWarnHover.hovered
+    // Dafin: made on the first hover or focus, not with the control. Hundreds were built with every
+    // panel and most never show. visible is bound after creation so the reveal delay still applies.
+    Loader {
+        id: tipLoader
+        visible: false
+        readonly property bool want: glyph.visible && decodeWarnHover.hovered
+        property bool made: false
+        onWantChanged: if (want) made = true
+        active: made || want
+        sourceComponent: Component {
+            ThemedToolTip {
+                parent: tipLoader.parent
+                text: glyph.mode ? glyph.mode.note : ""
+                Component.onCompleted: visible = Qt.binding(() => tipLoader.want)
+            }
+        }
     }
 }

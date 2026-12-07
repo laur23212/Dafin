@@ -31,9 +31,22 @@ Item {
         }
     }
 
-    ThemedToolTip {
-        text: cell.modelData.name
-        visible: cellDrag.hovered && !cellDrag.active
+    // Dafin: made on the first hover or focus, not with the control. Hundreds were built with every
+    // panel and most never show. visible is bound after creation so the reveal delay still applies.
+    Loader {
+        id: tipLoader
+        visible: false
+        readonly property bool want: cellDrag.hovered && !cellDrag.active
+        property bool made: false
+        onWantChanged: if (want) made = true
+        active: made || want
+        sourceComponent: Component {
+            ThemedToolTip {
+                parent: tipLoader.parent
+                text: cell.modelData.name
+                Component.onCompleted: visible = Qt.binding(() => tipLoader.want)
+            }
+        }
     }
 
     // Draggable on the desktop; on the phone this grid is a modal popup, which a

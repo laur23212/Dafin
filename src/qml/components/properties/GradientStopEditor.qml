@@ -201,9 +201,22 @@ Column {
             Text {
                 text: qsTr("Map to")
                 HoverHandler { id: mapHover }
-                ThemedToolTip {
-                    text: qsTr("What one run of the gradient spans: the whole block, each line, word or glyph")
-                    visible: mapHover.hovered
+                // Dafin: made on the first hover or focus, not with the control. Hundreds were built with every
+                // panel and most never show. visible is bound after creation so the reveal delay still applies.
+                Loader {
+                    id: tipLoader
+                    visible: false
+                    readonly property bool want: mapHover.hovered
+                    property bool made: false
+                    onWantChanged: if (want) made = true
+                    active: made || want
+                    sourceComponent: Component {
+                        ThemedToolTip {
+                            parent: tipLoader.parent
+                            text: qsTr("What one run of the gradient spans: the whole block, each line, word or glyph")
+                            Component.onCompleted: visible = Qt.binding(() => tipLoader.want)
+                        }
+                    }
                 }
                 color: Theme.c.gradientStopEditor.foregroundMuted
                 font.pixelSize: Theme.fontSizeXs
@@ -238,9 +251,22 @@ Column {
             Text {
                 text: qsTr("Speed")
                 HoverHandler { id: speedHover }
-                ThemedToolTip {
-                    text: qsTr("Slides the gradient along its axis, in cycles per second")
-                    visible: speedHover.hovered
+                // Dafin: made on the first hover or focus, not with the control. Hundreds were built with every
+                // panel and most never show. visible is bound after creation so the reveal delay still applies.
+                Loader {
+                    id: tipLoader2
+                    visible: false
+                    readonly property bool want: speedHover.hovered
+                    property bool made: false
+                    onWantChanged: if (want) made = true
+                    active: made || want
+                    sourceComponent: Component {
+                        ThemedToolTip {
+                            parent: tipLoader2.parent
+                            text: qsTr("Slides the gradient along its axis, in cycles per second")
+                            Component.onCompleted: visible = Qt.binding(() => tipLoader2.want)
+                        }
+                    }
                 }
                 color: Theme.c.gradientStopEditor.foregroundMuted
                 font.pixelSize: Theme.fontSizeXs

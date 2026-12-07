@@ -157,9 +157,22 @@ Item {
                 }
                 HoverHandler { id: densityHover; cursorShape: Qt.PointingHandCursor }
                 TapHandler { onTapped: root.setColumns(parent.modelData) }
-                ThemedToolTip {
-                    text: qsTr("%n per row", "", parent.modelData)
-                    visible: densityHover.hovered
+                // Dafin: made on the first hover or focus, not with the control. Hundreds were built with every
+                // panel and most never show. visible is bound after creation so the reveal delay still applies.
+                Loader {
+                    id: tipLoader
+                    visible: false
+                    readonly property bool want: densityHover.hovered
+                    property bool made: false
+                    onWantChanged: if (want) made = true
+                    active: made || want
+                    sourceComponent: Component {
+                        ThemedToolTip {
+                            parent: tipLoader.parent
+                            text: qsTr("%n per row", "", parent.modelData)
+                            Component.onCompleted: visible = Qt.binding(() => tipLoader.want)
+                        }
+                    }
                 }
                 Accessible.role: Accessible.RadioButton
                 Accessible.name: qsTr("%n per row", "", modelData)

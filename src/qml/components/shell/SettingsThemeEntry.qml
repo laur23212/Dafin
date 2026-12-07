@@ -114,9 +114,22 @@ Item {
         onClicked: root.activate()
     }
 
-    ThemedToolTip {
-        visible: area.containsMouse
-        text: root.detailText.length > 0 ? root.themeName + "\n" + root.detailText : root.themeName
+    // Dafin: made on the first hover or focus, not with the control. Hundreds were built with every
+    // panel and most never show. visible is bound after creation so the reveal delay still applies.
+    Loader {
+        id: tipLoader
+        visible: false
+        readonly property bool want: area.containsMouse
+        property bool made: false
+        onWantChanged: if (want) made = true
+        active: made || want
+        sourceComponent: Component {
+            ThemedToolTip {
+                parent: tipLoader.parent
+                text: root.detailText.length > 0 ? root.themeName + "\n" + root.detailText : root.themeName
+                Component.onCompleted: visible = Qt.binding(() => tipLoader.want)
+            }
+        }
     }
 
     Component {

@@ -76,9 +76,22 @@ Item {
             anchors.verticalCenter: parent.verticalCenter
 
             HoverHandler { id: titleHover }
-            ThemedToolTip {
-                text: root.tooltip
-                visible: root.tooltip.length > 0 && titleHover.hovered
+            // Dafin: made on the first hover or focus, not with the control. Hundreds were built with every
+            // panel and most never show. visible is bound after creation so the reveal delay still applies.
+            Loader {
+                id: tipLoader
+                visible: false
+                readonly property bool want: root.tooltip.length > 0 && titleHover.hovered
+                property bool made: false
+                onWantChanged: if (want) made = true
+                active: made || want
+                sourceComponent: Component {
+                    ThemedToolTip {
+                        parent: tipLoader.parent
+                        text: root.tooltip
+                        Component.onCompleted: visible = Qt.binding(() => tipLoader.want)
+                    }
+                }
             }
         }
     }

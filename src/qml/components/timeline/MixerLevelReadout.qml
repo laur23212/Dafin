@@ -32,11 +32,24 @@ Rectangle {
         onWheel: (wheel) => readout.channel.nudgeDb(wheel.angleDelta.y > 0 ? 0.5 : -0.5)
     }
 
-    ThemedToolTip {
-        visible: readoutMouse.containsMouse
-        text: readout.channel.armed
-              ? qsTr("Mic gain %1 dB (%2%) — scroll to adjust, double-click for 0 dB")
-                    .arg(readout.channel.mixer.formatDb(readout.channel.curDb)).arg(Math.round(readout.channel.volume * 100))
-              : qsTr("%1 dB — scroll to adjust, double-click for 0 dB").arg(readout.channel.mixer.formatDb(readout.channel.curDb))
+    // Dafin: made on the first hover or focus, not with the control. Hundreds were built with every
+    // panel and most never show. visible is bound after creation so the reveal delay still applies.
+    Loader {
+        id: tipLoader
+        visible: false
+        readonly property bool want: readoutMouse.containsMouse
+        property bool made: false
+        onWantChanged: if (want) made = true
+        active: made || want
+        sourceComponent: Component {
+            ThemedToolTip {
+                parent: tipLoader.parent
+                text: readout.channel.armed
+                      ? qsTr("Mic gain %1 dB (%2%) — scroll to adjust, double-click for 0 dB")
+                            .arg(readout.channel.mixer.formatDb(readout.channel.curDb)).arg(Math.round(readout.channel.volume * 100))
+                      : qsTr("%1 dB — scroll to adjust, double-click for 0 dB").arg(readout.channel.mixer.formatDb(readout.channel.curDb))
+                Component.onCompleted: visible = Qt.binding(() => tipLoader.want)
+            }
+        }
     }
 }

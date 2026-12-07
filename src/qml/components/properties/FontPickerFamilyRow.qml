@@ -57,7 +57,7 @@ Rectangle {
         cursorShape: Qt.PointingHandCursor
         onClicked: (mouse) => {
             if (mouse.button === Qt.RightButton)
-                rowMenu.popup()
+                rowMenuLoader.popupMenu()
             else
                 row.familyChosen(row.name)
         }
@@ -112,22 +112,36 @@ Rectangle {
         onClicked: row.removeRequested(row.name)
     }
 
-    ThemedContextMenu {
-        id: rowMenu
-        ThemedMenuItem {
-            text: AssetGroups.tick >= 0 && EditorState.isAssetFavorite("fonts", row.name)
-                  ? qsTr("Remove from favorites") : qsTr("Add to favorites")
-            icon.name: Theme.icons.star
-            onTriggered: EditorState.toggleAssetFavorite("fonts", row.name)
+    // Dafin: made on the first right-click, not with the card. The menu, its items and the group
+    // submenu are a few dozen objects; every card of a grid built one, and so did each card a
+    // scroll or a tab switch brought in.
+    Loader {
+        id: rowMenuLoader
+        active: false
+        function popupMenu() {
+            active = true
+            if (item)
+                item.popup()
         }
-        AssetGroupSubmenu {
-            tabId: "fonts"
-            itemId: row.name
-            anchorItem: row
-        }
-        AssetGroupRemoveItem {
-            tabId: "fonts"
-            itemId: row.name
+        sourceComponent: Component {
+            ThemedContextMenu {
+                id: rowMenu
+                ThemedMenuItem {
+                    text: AssetGroups.tick >= 0 && EditorState.isAssetFavorite("fonts", row.name)
+                          ? qsTr("Remove from favorites") : qsTr("Add to favorites")
+                    icon.name: Theme.icons.star
+                    onTriggered: EditorState.toggleAssetFavorite("fonts", row.name)
+                }
+                AssetGroupSubmenu {
+                    tabId: "fonts"
+                    itemId: row.name
+                    anchorItem: row
+                }
+                AssetGroupRemoveItem {
+                    tabId: "fonts"
+                    itemId: row.name
+                }
+            }
         }
     }
 }

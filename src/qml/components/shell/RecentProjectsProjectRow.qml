@@ -116,9 +116,22 @@ Rectangle {
                                                    : Theme.c.recentProjectsProjectRow.icon
             }
 
-            ThemedToolTip {
-                text: qsTr("Remove from recents")
-                visible: removeArea.containsMouse
+            // Dafin: made on the first hover or focus, not with the control. Hundreds were built with every
+            // panel and most never show. visible is bound after creation so the reveal delay still applies.
+            Loader {
+                id: tipLoader
+                visible: false
+                readonly property bool want: removeArea.containsMouse
+                property bool made: false
+                onWantChanged: if (want) made = true
+                active: made || want
+                sourceComponent: Component {
+                    ThemedToolTip {
+                        parent: tipLoader.parent
+                        text: qsTr("Remove from recents")
+                        Component.onCompleted: visible = Qt.binding(() => tipLoader.want)
+                    }
+                }
             }
 
             MouseArea {
@@ -135,9 +148,22 @@ Rectangle {
         }
     }
 
-    ThemedToolTip {
-        text: projectRow.tip
-        visible: projectRow.tip.length > 0 && rowHover.hovered && !removeArea.containsMouse
+    // Dafin: made on the first hover or focus, not with the control. Hundreds were built with every
+    // panel and most never show. visible is bound after creation so the reveal delay still applies.
+    Loader {
+        id: tipLoader2
+        visible: false
+        readonly property bool want: projectRow.tip.length > 0 && rowHover.hovered && !removeArea.containsMouse
+        property bool made: false
+        onWantChanged: if (want) made = true
+        active: made || want
+        sourceComponent: Component {
+            ThemedToolTip {
+                parent: tipLoader2.parent
+                text: projectRow.tip
+                Component.onCompleted: visible = Qt.binding(() => tipLoader2.want)
+            }
+        }
     }
 
     MouseArea {

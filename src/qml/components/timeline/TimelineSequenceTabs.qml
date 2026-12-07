@@ -106,9 +106,22 @@ ListView {
                 // After this click has been drawn, so the button answers at once.
                 onClicked: Qt.callLater(() => EditorState.workspaces.addEmpty())
             }
-            ThemedToolTip {
-                visible: addMouse.containsMouse
-                text: qsTr("New empty workspace")
+            // Dafin: made on the first hover or focus, not with the control. Hundreds were built with every
+            // panel and most never show. visible is bound after creation so the reveal delay still applies.
+            Loader {
+                id: tipLoader
+                visible: false
+                readonly property bool want: addMouse.containsMouse
+                property bool made: false
+                onWantChanged: if (want) made = true
+                active: made || want
+                sourceComponent: Component {
+                    ThemedToolTip {
+                        parent: tipLoader.parent
+                        text: qsTr("New empty workspace")
+                        Component.onCompleted: visible = Qt.binding(() => tipLoader.want)
+                    }
+                }
             }
         }
     }
@@ -209,11 +222,24 @@ ListView {
             color: Theme.warning
         }
 
-        ThemedToolTip {
-            visible: tabMouse.containsMouse && !closeMouse.containsMouse
-            text: tab.isWorkspace
-                  ? qsTr("Workspace “%1” (Ctrl+PgUp / Ctrl+PgDown to switch)").arg(tab.modelData.name)
-                  : tab.modelData.name
+        // Dafin: made on the first hover or focus, not with the control. Hundreds were built with every
+        // panel and most never show. visible is bound after creation so the reveal delay still applies.
+        Loader {
+            id: tipLoader2
+            visible: false
+            readonly property bool want: tabMouse.containsMouse && !closeMouse.containsMouse
+            property bool made: false
+            onWantChanged: if (want) made = true
+            active: made || want
+            sourceComponent: Component {
+                ThemedToolTip {
+                    parent: tipLoader2.parent
+                    text: tab.isWorkspace
+                          ? qsTr("Workspace “%1” (Ctrl+PgUp / Ctrl+PgDown to switch)").arg(tab.modelData.name)
+                          : tab.modelData.name
+                    Component.onCompleted: visible = Qt.binding(() => tipLoader2.want)
+                }
+            }
         }
     }
 }

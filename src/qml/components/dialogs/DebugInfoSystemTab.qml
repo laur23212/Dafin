@@ -142,17 +142,30 @@ Column {
                                     text: codecRow.row.name || ""
 
                                     HoverHandler { id: codecHover }
-                                    ThemedToolTip {
-                                        visible: codecHover.hovered && text.length > 0
-                                        text: {
-                                            const parts = []
-                                            const sw = codecRow.row[tableBlock.modelData.softwareKey]
-                                            const hw = codecRow.row[tableBlock.modelData.hardwareKey]
-                                            if (sw)
-                                                parts.push(qsTr("Software: %1").arg(sw))
-                                            if (hw)
-                                                parts.push(qsTr("Hardware: %1").arg(hw))
-                                            return parts.join("\n")
+                                    // Dafin: made on the first hover or focus, not with the control. Hundreds were built with every
+                                    // panel and most never show. visible is bound after creation so the reveal delay still applies.
+                                    Loader {
+                                        id: tipLoader
+                                        visible: false
+                                        readonly property bool want: codecHover.hovered && text.length > 0
+                                        property bool made: false
+                                        onWantChanged: if (want) made = true
+                                        active: made || want
+                                        sourceComponent: Component {
+                                            ThemedToolTip {
+                                                parent: tipLoader.parent
+                                                text: {
+                                                    const parts = []
+                                                    const sw = codecRow.row[tableBlock.modelData.softwareKey]
+                                                    const hw = codecRow.row[tableBlock.modelData.hardwareKey]
+                                                    if (sw)
+                                                        parts.push(qsTr("Software: %1").arg(sw))
+                                                    if (hw)
+                                                        parts.push(qsTr("Hardware: %1").arg(hw))
+                                                    return parts.join("\n")
+                                                }
+                                                Component.onCompleted: visible = Qt.binding(() => tipLoader.want)
+                                            }
                                         }
                                     }
                                 }

@@ -42,9 +42,22 @@ Item {
                : (meter.level > 0.6 ? Theme.c.voiceoverLevelMeter.levelWarm : Theme.c.voiceoverLevelMeter.level)
     }
 
-    ThemedToolTip {
-        text: qsTr("Live voice level: %1%").arg(Math.round(EditorState.audioRecordLevel * 100))
-        visible: vuMouse.containsMouse
+    // Dafin: made on the first hover or focus, not with the control. Hundreds were built with every
+    // panel and most never show. visible is bound after creation so the reveal delay still applies.
+    Loader {
+        id: tipLoader
+        visible: false
+        readonly property bool want: vuMouse.containsMouse
+        property bool made: false
+        onWantChanged: if (want) made = true
+        active: made || want
+        sourceComponent: Component {
+            ThemedToolTip {
+                parent: tipLoader.parent
+                text: qsTr("Live voice level: %1%").arg(Math.round(EditorState.audioRecordLevel * 100))
+                Component.onCompleted: visible = Qt.binding(() => tipLoader.want)
+            }
+        }
     }
 
     MouseArea {

@@ -100,9 +100,22 @@ Item {
             onWheel: (wheel) => panArea.channel.nudgePan(wheel.angleDelta.y > 0 ? 0.05 : -0.05)
         }
 
-        ThemedToolTip {
-            visible: panMouse.containsMouse && !panMouse.pressed
-            text: qsTr("Pan %1 — drag to adjust, double-click to center").arg(panArea.channel.mixer.formatPan(panArea.channel.pan))
+        // Dafin: made on the first hover or focus, not with the control. Hundreds were built with every
+        // panel and most never show. visible is bound after creation so the reveal delay still applies.
+        Loader {
+            id: tipLoader
+            visible: false
+            readonly property bool want: panMouse.containsMouse && !panMouse.pressed
+            property bool made: false
+            onWantChanged: if (want) made = true
+            active: made || want
+            sourceComponent: Component {
+                ThemedToolTip {
+                    parent: tipLoader.parent
+                    text: qsTr("Pan %1 — drag to adjust, double-click to center").arg(panArea.channel.mixer.formatPan(panArea.channel.pan))
+                    Component.onCompleted: visible = Qt.binding(() => tipLoader.want)
+                }
+            }
         }
     }
 

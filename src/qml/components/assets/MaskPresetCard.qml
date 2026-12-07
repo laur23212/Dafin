@@ -70,11 +70,24 @@ Column {
             }
         }
 
-        ThemedToolTip {
-            text: hasVisualSelection
-                  ? qsTr("%1 — click to apply, or drag onto a clip").arg(root.modelData.label)
-                  : qsTr("%1 — drag onto a clip").arg(root.modelData.label)
-            visible: maskDrag.hovered && !maskDrag.active
+        // Dafin: made on the first hover or focus, not with the control. Hundreds were built with every
+        // panel and most never show. visible is bound after creation so the reveal delay still applies.
+        Loader {
+            id: tipLoader
+            visible: false
+            readonly property bool want: maskDrag.hovered && !maskDrag.active
+            property bool made: false
+            onWantChanged: if (want) made = true
+            active: made || want
+            sourceComponent: Component {
+                ThemedToolTip {
+                    parent: tipLoader.parent
+                    text: hasVisualSelection
+                          ? qsTr("%1 — click to apply, or drag onto a clip").arg(root.modelData.label)
+                          : qsTr("%1 — drag onto a clip").arg(root.modelData.label)
+                    Component.onCompleted: visible = Qt.binding(() => tipLoader.want)
+                }
+            }
         }
 
         AssetDragSource {

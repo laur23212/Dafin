@@ -363,10 +363,23 @@ Item {
                             onTapped: EditorState.setSplitScreenLayout(root.trackIndex, root.clipIndex,
                                                                        layoutChip.modelData.id)
                         }
-                        ThemedToolTip {
-                            text: layoutChip.current ? layoutChip.modelData.label
-                                                     : qsTr("%1 — each cell keeps its media").arg(layoutChip.modelData.label)
-                            visible: chipHover.hovered
+                        // Dafin: made on the first hover or focus, not with the control. Hundreds were built with every
+                        // panel and most never show. visible is bound after creation so the reveal delay still applies.
+                        Loader {
+                            id: tipLoader
+                            visible: false
+                            readonly property bool want: chipHover.hovered
+                            property bool made: false
+                            onWantChanged: if (want) made = true
+                            active: made || want
+                            sourceComponent: Component {
+                                ThemedToolTip {
+                                    parent: tipLoader.parent
+                                    text: layoutChip.current ? layoutChip.modelData.label
+                                                             : qsTr("%1 — each cell keeps its media").arg(layoutChip.modelData.label)
+                                    Component.onCompleted: visible = Qt.binding(() => tipLoader.want)
+                                }
+                            }
                         }
                     }
                 }

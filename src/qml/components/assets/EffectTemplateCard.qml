@@ -37,11 +37,24 @@ Column {
 
         HoverHandler { id: cardHover }
 
-        ThemedToolTip {
-            text: EditorState.selectedClip >= 0
-                  ? qsTr("%1 — click to apply music-synced effects to the selection").arg(root.modelData.label)
-                  : qsTr("%1 — select a clip, then click to apply").arg(root.modelData.label)
-            visible: cardHover.hovered && !templateDrag.active
+        // Dafin: made on the first hover or focus, not with the control. Hundreds were built with every
+        // panel and most never show. visible is bound after creation so the reveal delay still applies.
+        Loader {
+            id: tipLoader
+            visible: false
+            readonly property bool want: cardHover.hovered && !templateDrag.active
+            property bool made: false
+            onWantChanged: if (want) made = true
+            active: made || want
+            sourceComponent: Component {
+                ThemedToolTip {
+                    parent: tipLoader.parent
+                    text: EditorState.selectedClip >= 0
+                          ? qsTr("%1 — click to apply music-synced effects to the selection").arg(root.modelData.label)
+                          : qsTr("%1 — select a clip, then click to apply").arg(root.modelData.label)
+                    Component.onCompleted: visible = Qt.binding(() => tipLoader.want)
+                }
+            }
         }
 
         Grid {
@@ -155,7 +168,7 @@ Column {
         AssetDragSource {
             id: templateDrag
             hasContextMenu: true
-            onContextMenuRequested: cardMenu.popup()
+            onContextMenuRequested: cardMenuLoader.popupMenu()
             anchors.fill: parent
             kind: "template"
             payload: root.modelData.id
@@ -166,32 +179,46 @@ Column {
             onTapped: applyRequested(root.modelData.id)
         }
 
-        ThemedContextMenu {
-            id: cardMenu
-
-            property bool favorited: false
-
-            onAboutToShow: favorited = EditorState.isAssetFavorite("templates", root.modelData.id)
-
-            ThemedMenuItem {
-                text: qsTr("Apply to selected clip")
-                icon.name: Theme.icons.plus
-                enabled: EditorState.selectedClip >= 0
-                onTriggered: templateDrag.tapped()
+        // Dafin: made on the first right-click, not with the card. The menu, its items and the group
+        // submenu are a few dozen objects; every card of a grid built one, and so did each card a
+        // scroll or a tab switch brought in.
+        Loader {
+            id: cardMenuLoader
+            active: false
+            function popupMenu() {
+                active = true
+                if (item)
+                    item.popup()
             }
-            ThemedMenuItem {
-                text: cardMenu.favorited ? qsTr("Remove from favorites") : qsTr("Add to favorites")
-                icon.name: Theme.icons.star
-                onTriggered: EditorState.toggleAssetFavorite("templates", root.modelData.id)
-            }
-            AssetGroupSubmenu {
-                tabId: "templates"
-                itemId: root.modelData.id
-                anchorItem: root
-            }
-            AssetGroupRemoveItem {
-                tabId: "templates"
-                itemId: root.modelData.id
+            sourceComponent: Component {
+                ThemedContextMenu {
+                    id: cardMenu
+
+                    property bool favorited: false
+
+                    onAboutToShow: favorited = EditorState.isAssetFavorite("templates", root.modelData.id)
+
+                    ThemedMenuItem {
+                        text: qsTr("Apply to selected clip")
+                        icon.name: Theme.icons.plus
+                        enabled: EditorState.selectedClip >= 0
+                        onTriggered: templateDrag.tapped()
+                    }
+                    ThemedMenuItem {
+                        text: cardMenu.favorited ? qsTr("Remove from favorites") : qsTr("Add to favorites")
+                        icon.name: Theme.icons.star
+                        onTriggered: EditorState.toggleAssetFavorite("templates", root.modelData.id)
+                    }
+                    AssetGroupSubmenu {
+                        tabId: "templates"
+                        itemId: root.modelData.id
+                        anchorItem: root
+                    }
+                    AssetGroupRemoveItem {
+                        tabId: "templates"
+                        itemId: root.modelData.id
+                    }
+                }
             }
         }
 

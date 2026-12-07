@@ -49,29 +49,42 @@ Column {
             label: root.modelData.label
             glyph: Theme.icons.type
             hasContextMenu: true
-            onContextMenuRequested: cardMenu.popup()
+            onContextMenuRequested: cardMenuLoader.popupMenu()
             onTapped: {
                 EditorState.addTextClip("", -1, root.modelData.id)
                 added()
             }
         }
 
-        ThemedToolTip {
-            text: qsTr("%1 — click to add at the playhead, or drag it onto the timeline or the preview. It lands with its own words: click it on the preview to change them.").arg(root.modelData.label)
-            visible: userDrag.hovered && !userDrag.active
+        // Dafin: made on the first hover or focus, not with the control. Hundreds were built with every
+        // panel and most never show. visible is bound after creation so the reveal delay still applies.
+        Loader {
+            id: tipLoader
+            visible: false
+            readonly property bool want: userDrag.hovered && !userDrag.active
+            property bool made: false
+            onWantChanged: if (want) made = true
+            active: made || want
+            sourceComponent: Component {
+                ThemedToolTip {
+                    parent: tipLoader.parent
+                    text: qsTr("%1 — click to add at the playhead, or drag it onto the timeline or the preview. It lands with its own words: click it on the preview to change them.").arg(root.modelData.label)
+                    Component.onCompleted: visible = Qt.binding(() => tipLoader.want)
+                }
+            }
         }
 
         IconButton {
             anchors.top: parent.top
             anchors.right: parent.right
             anchors.margins: 2
-            visible: userDrag.hovered || cardMenu.visible
+            visible: userDrag.hovered || (cardMenuLoader.item ? cardMenuLoader.item.visible : false)
             glyph: Theme.icons.ellipsis
             variant: "ghost"
             buttonSize: 20
             iconSize: 12
             tooltip: qsTr("Template options")
-            onClicked: cardMenu.popup()
+            onClicked: cardMenuLoader.popupMenu()
         }
 
         AssetQuickAddButton {
@@ -84,61 +97,75 @@ Column {
             onClicked: userDrag.tapped()
         }
 
-        ThemedContextMenu {
-            id: cardMenu
+        // Dafin: made on the first right-click, not with the card. The menu, its items and the group
+        // submenu are a few dozen objects; every card of a grid built one, and so did each card a
+        // scroll or a tab switch brought in.
+        Loader {
+            id: cardMenuLoader
+            active: false
+            function popupMenu() {
+                active = true
+                if (item)
+                    item.popup()
+            }
+            sourceComponent: Component {
+                ThemedContextMenu {
+                    id: cardMenu
 
-            ThemedMenuItem {
-                visible: !root.installed
-                height: visible ? implicitHeight : 0
-                text: qsTr("Details and category…")
-                icon.name: Theme.icons.pencil
-                onTriggered: detailsRequested(root.modelData)
-            }
-            ThemedMenuItem {
-                visible: !root.installed
-                height: visible ? implicitHeight : 0
-                text: qsTr("Rename…")
-                icon.name: Theme.icons.pencil
-                onTriggered: renameRequested(root.modelData)
-            }
-            ThemedMenuItem {
-                visible: !root.installed
-                height: visible ? implicitHeight : 0
-                text: qsTr("Duplicate")
-                icon.name: Theme.icons.copy
-                onTriggered: duplicateRequested(root.modelData)
-            }
-            ThemedMenuItem {
-                visible: !root.installed
-                height: visible ? implicitHeight : 0
-                text: qsTr("Export…")
-                icon.name: Theme.icons.folderOutput
-                onTriggered: exportRequested(root.modelData)
-            }
-            ThemedMenuSeparator {
-                visible: !root.installed
-                height: visible ? implicitHeight : 0
-            }
-            ThemedMenuItem {
-                text: root.installed ? qsTr("Remove") : qsTr("Delete")
-                icon.name: Theme.icons.trash
-                onTriggered: deleteRequested(root.modelData)
-            }
-            ThemedMenuSeparator { }
-            ThemedMenuItem {
-                text: AssetGroups.tick >= 0 && EditorState.isAssetFavorite("titles", root.modelData.id)
-                      ? qsTr("Remove from favorites") : qsTr("Add to favorites")
-                icon.name: Theme.icons.star
-                onTriggered: EditorState.toggleAssetFavorite("titles", root.modelData.id)
-            }
-            AssetGroupSubmenu {
-                tabId: "titles"
-                itemId: root.modelData.id
-                anchorItem: root
-            }
-            AssetGroupRemoveItem {
-                tabId: "titles"
-                itemId: root.modelData.id
+                    ThemedMenuItem {
+                        visible: !root.installed
+                        height: visible ? implicitHeight : 0
+                        text: qsTr("Details and category…")
+                        icon.name: Theme.icons.pencil
+                        onTriggered: detailsRequested(root.modelData)
+                    }
+                    ThemedMenuItem {
+                        visible: !root.installed
+                        height: visible ? implicitHeight : 0
+                        text: qsTr("Rename…")
+                        icon.name: Theme.icons.pencil
+                        onTriggered: renameRequested(root.modelData)
+                    }
+                    ThemedMenuItem {
+                        visible: !root.installed
+                        height: visible ? implicitHeight : 0
+                        text: qsTr("Duplicate")
+                        icon.name: Theme.icons.copy
+                        onTriggered: duplicateRequested(root.modelData)
+                    }
+                    ThemedMenuItem {
+                        visible: !root.installed
+                        height: visible ? implicitHeight : 0
+                        text: qsTr("Export…")
+                        icon.name: Theme.icons.folderOutput
+                        onTriggered: exportRequested(root.modelData)
+                    }
+                    ThemedMenuSeparator {
+                        visible: !root.installed
+                        height: visible ? implicitHeight : 0
+                    }
+                    ThemedMenuItem {
+                        text: root.installed ? qsTr("Remove") : qsTr("Delete")
+                        icon.name: Theme.icons.trash
+                        onTriggered: deleteRequested(root.modelData)
+                    }
+                    ThemedMenuSeparator { }
+                    ThemedMenuItem {
+                        text: AssetGroups.tick >= 0 && EditorState.isAssetFavorite("titles", root.modelData.id)
+                              ? qsTr("Remove from favorites") : qsTr("Add to favorites")
+                        icon.name: Theme.icons.star
+                        onTriggered: EditorState.toggleAssetFavorite("titles", root.modelData.id)
+                    }
+                    AssetGroupSubmenu {
+                        tabId: "titles"
+                        itemId: root.modelData.id
+                        anchorItem: root
+                    }
+                    AssetGroupRemoveItem {
+                        tabId: "titles"
+                        itemId: root.modelData.id
+                    }
+                }
             }
         }
 
