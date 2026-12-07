@@ -45,7 +45,9 @@
 #include <QSignalSpy>
 #include <QStandardPaths>
 #include <QTemporaryDir>
-#include <malloc.h>
+#ifdef Q_OS_LINUX
+#include <malloc.h> // malloc_trim
+#endif
 #include <QTemporaryFile>
 #include <QUrl>
 #include <QByteArray>
@@ -19221,7 +19223,9 @@ void EditorStateTest::worstCaseProjectBenchmark()
     row(QStringLiteral("tracks() rebuilt for QML"), tracksList.summary());
 
     state.m_undoStack.clear();
+#ifdef Q_OS_LINUX
     malloc_trim(0);
+#endif
     mem(QStringLiteral("undo history cleared"));
 }
 
