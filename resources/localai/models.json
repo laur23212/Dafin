@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "revision": "2026-12-07",
+  "about": "Dafin local AI models. Dafin reads this file from GitHub (dafin-edition) to offer new models without a new release. Only Hugging Face repositories; the file and its SHA-256 are looked up on Hugging Face at download time. tier = size class (updates stay inside it); generation = newer is higher. Add a line when a new model has been tried in Dafin.",
+  "engine": {"tag": "v1.1.1", "version": "1.1.1"},
+  "models": [
+    {"id": "dafin.llm.qwen35-0.8b", "name": "Qwen3.5 0.8B", "params": "0.8B", "repo": "unsloth/Qwen3.5-0.8B-GGUF", "quant": "Q8_0",
+     "approxGb": 0.81, "minRamGb": 4, "comfortRamGb": 6, "tier": 1, "generation": 350, "released": "2026-03-03",
+     "use": "Simple commands", "tagline": "Tiny and quick: simple commands, any computer"},
+    {"id": "dafin.llm.qwen35-2b", "name": "Qwen3.5 2B", "params": "2B", "repo": "unsloth/Qwen3.5-2B-GGUF", "quant": "Q4_K_M",
+     "approxGb": 1.3, "minRamGb": 6, "comfortRamGb": 8, "tier": 2, "generation": 350, "released": "2026-03-03",
+     "use": "Basic editing assistant", "tagline": "Small: a basic editing assistant"},
+    {"id": "dafin.llm.qwen35-4b", "name": "Qwen3.5 4B", "params": "4B", "repo": "unsloth/Qwen3.5-4B-GGUF", "quant": "Q4_K_M",
+     "approxGb": 2.7, "minRamGb": 8, "comfortRamGb": 12, "tier": 3, "generation": 350, "released": "2026-03-03",
+     "use": "Editing assistant and planning", "tagline": "Recommended: editing assistant and planning"},
+    {"id": "dafin.llm.qwen35-9b", "name": "Qwen3.5 9B", "params": "9B", "repo": "unsloth/Qwen3.5-9B-GGUF", "quant": "Q4_K_M",
+     "approxGb": 5.7, "minRamGb": 12, "comfortRamGb": 16, "tier": 4, "generation": 350, "released": "2026-03-03",
+     "use": "More complex editing decisions", "tagline": "Smarter: more complex editing decisions"},
+    {"id": "dafin.llm.qwen38-27b", "name": "Qwen3.8 27B", "params": "27B", "repo": "unsloth/Qwen3.8-27B-GGUF", "quant": "Q4_K_M",
+     "approxGb": 17.8, "minRamGb": 24, "comfortRamGb": 32, "tier": 5, "generation": 380, "released": "2026-08-10",
+     "use": "Advanced reasoning and planning", "tagline": "Large: advanced reasoning, needs a strong PC"},
+    {"id": "dafin.llm.qwen4-35b-a3b", "name": "Qwen4 35B-A3B", "params": "35B-A3B", "repo": "ggml-org/Qwen4-35B-A3B-GGUF", "quant": "Q4_K_M",
+     "approxGb": 22.0, "minRamGb": 32, "comfortRamGb": 48, "tier": 6, "generation": 400, "released": "2026-12-03",
+     "use": "High-end workstations", "tagline": "Largest and newest: for high-end workstations"}
+  ]
+}

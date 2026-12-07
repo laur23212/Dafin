@@ -78,21 +78,82 @@ Item {
         onUpdateRequested: root.updateRequested()
     }
 
-    ThemedLabel {
+    // Dafin local AI: a newer AI model for this PC, kept here until it is installed or skipped.
+    Rectangle {
+        id: aiUpdateRow
+        readonly property var update: LocalAi.pendingUpdate
+        readonly property bool shown: !!aiUpdateRow.update.id
+        anchors.left: parent.left
+        anchors.right: parent.right
         anchors.top: updateRow.bottom
+        height: shown ? aiColumn.implicitHeight + Theme.spacingMd * 2 : 0
+        visible: shown
+        color: "transparent"
+        Column {
+            id: aiColumn
+            x: root.horizontalPadding
+            y: Theme.spacingMd
+            width: parent.width - root.horizontalPadding * 2
+            spacing: Theme.spacingXs
+            Text {
+                width: parent.width
+                wrapMode: Text.WordWrap
+                text: qsTr("AI model update: %1").arg(aiUpdateRow.update.name || "")
+                color: Theme.c.notificationList.foreground
+                font.family: Theme.fontFamily
+                font.pixelSize: Theme.fontSizeSm
+                font.weight: Font.Medium
+            }
+            Text {
+                width: parent.width
+                wrapMode: Text.WordWrap
+                text: qsTr("Newer than %1, same size class · %2 GB · %3")
+                      .arg(aiUpdateRow.update.fromName || "")
+                      .arg(((aiUpdateRow.update.sizeBytes || 0) / 1073741824).toFixed(1))
+                      .arg(aiUpdateRow.update.fitText || "")
+                color: Theme.mutedForeground
+                font.family: Theme.fontFamily
+                font.pixelSize: Theme.fontSizeXs
+            }
+            Row {
+                spacing: Theme.spacingSm
+                ThemedButton {
+                    variant: "primary"
+                    text: qsTr("Update…")
+                    onClicked: {
+                        LocalAi.applyUpdate()
+                        root.actionTaken()
+                    }
+                }
+                ThemedButton {
+                    variant: "ghost"
+                    text: qsTr("Not now")
+                    onClicked: LocalAi.dismissUpdate()
+                }
+                ThemedButton {
+                    variant: "ghost"
+                    text: qsTr("Skip this version")
+                    onClicked: LocalAi.skipUpdate()
+                }
+            }
+        }
+    }
+
+    ThemedLabel {
+        anchors.top: aiUpdateRow.bottom
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.bottom: parent.bottom
         horizontalAlignment: Text.AlignHCenter
         verticalAlignment: Text.AlignVCenter
         wrapMode: Text.WordWrap
-        visible: Toasts.history.count === 0
+        visible: Toasts.history.count === 0 && !aiUpdateRow.shown
         text: qsTr("No notifications yet.")
     }
 
     ListView {
         id: list
-        anchors.top: updateRow.bottom
+        anchors.top: aiUpdateRow.bottom
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.bottom: parent.bottom

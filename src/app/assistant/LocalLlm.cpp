@@ -14,6 +14,7 @@
 #include <QFileInfo>
 #include <QIcon>
 #include <QJsonArray>
+#include <QLocale>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QNetworkAccessManager>
@@ -179,6 +180,11 @@ LocalLlm::LocalLlm(AddonManager *addons, QObject *parent)
         connect(m_addons, &AddonManager::catalogChanged, this, &LocalLlm::modelsChanged);
         connect(m_addons, &AddonManager::transferSucceeded, this, [this](const QString &id) {
             if (modelAddon(id)) {
+                if (id == m_updatingTo) {
+                    finishUpdate(id);
+                    emit modelsChanged();
+                    return;
+                }
                 if (activeModel().isEmpty() || !QFileInfo::exists(modelPath(activeModel())))
                     setActiveModel(id);
                 if (addChatShortcut())
@@ -191,6 +197,14 @@ LocalLlm::LocalLlm(AddonManager *addons, QObject *parent)
             }
             emit modelsChanged();
         });
+        connect(m_addons, &AddonManager::transferFailed, this, [this](const QString &id, const QString &reason) {
+            if (id == m_updatingTo && reason != QLatin1String("Cancelled")) {
+                m_updatingTo.clear();
+                emit updateMessage(QStringLiteral("error"), tr("The AI model update failed: %1").arg(reason));
+            }
+        });
+        // The editor checks for model updates a little after it starts (never in the AI Chat window).
+        QTimer::singleShot(20000, this, &LocalLlm::maybeCheckAtStart);
     }
     probeHardware();
 }
@@ -297,7 +311,8 @@ QVariantList LocalLlm::models() const
         QVariantMap row = info.toVariantMap();
         const QVariantMap f = fitFor(a.id);
         row.insert(QStringLiteral("id"), a.id);
-        row.insert(QStringLiteral("name"), QStringLiteral("Qwen3.5 %1").arg(info.value(QStringLiteral("params")).toString()));
+        if (!row.contains(QStringLiteral("name")))
+            row.insert(QStringLiteral("name"), a.name);
         row.insert(QStringLiteral("sizeBytes"), double(a.downloadSize()));
         row.insert(QStringLiteral("installed"), drift::addon::installedAddon(a.id) != nullptr);
         row.insert(QStringLiteral("fit"), f.value(QStringLiteral("fit")));
@@ -824,6 +839,229 @@ void LocalLlm::detectServers()
             emit externalChanged();
         });
     }
+}
+
+// ---- Model updates ----------------------------------------------------------------------------
+
+namespace {
+// The model list as it is on GitHub (dafin-edition): new models reach users without a release.
+constexpr char kModelListUrl[] =
+    "https://raw.githubusercontent.com/laur23212/Dafin/dafin-edition/resources/localai/models.json";
+}
+
+QString LocalLlm::updateCheck() const
+{
+    const QString mode = QSettings().value(settingKey("updateCheck"), QStringLiteral("start")).toString();
+    return mode == QLatin1String("weekly") || mode == QLatin1String("never") ? mode : QStringLiteral("start");
+}
+
+void LocalLlm::setUpdateCheck(const QString &mode)
+{
+    if (mode == updateCheck())
+        return;
+    QSettings().setValue(settingKey("updateCheck"), mode);
+    emit updatesChanged();
+}
+
+bool LocalLlm::askBeforeDownload() const
+{
+    return QSettings().value(settingKey("askBeforeDownload"), true).toBool();
+}
+
+void LocalLlm::setAskBeforeDownload(bool ask)
+{
+    if (ask == askBeforeDownload())
+        return;
+    QSettings().setValue(settingKey("askBeforeDownload"), ask);
+    emit updatesChanged();
+}
+
+QString LocalLlm::lastCheckText() const
+{
+    const QDateTime last = QSettings().value(settingKey("lastCheck")).toDateTime();
+    if (!last.isValid())
+        return tr("Not checked yet");
+    return tr("Last checked %1").arg(QLocale().toString(last, QLocale::ShortFormat));
+}
+
+void LocalLlm::maybeCheckAtStart()
+{
+    const QString mode = updateCheck();
+    if (mode == QLatin1String("never"))
+        return;
+    const QDateTime last = QSettings().value(settingKey("lastCheck")).toDateTime();
+    const qint64 hours = last.isValid() ? last.secsTo(QDateTime::currentDateTime()) / 3600 : 1000000;
+    if (hours >= (mode == QLatin1String("weekly") ? 7 * 24 : 20))
+        checkForUpdates(false);
+    else
+        computePending(false); // an update found earlier and not yet taken still shows in the bell
+}
+
+QVariantMap LocalLlm::findUpgrade(const QVariantMap &current, const QVariantList &rows, const QStringList &skipped)
+{
+    const int tier = current.value(QStringLiteral("tier")).toInt();
+    const int generation = current.value(QStringLiteral("generation")).toInt();
+    QVariantMap best;
+    for (const QVariant &v : rows) {
+        const QVariantMap row = v.toMap();
+        const QString id = row.value(QStringLiteral("id")).toString();
+        if (row.value(QStringLiteral("tier")).toInt() != tier || row.value(QStringLiteral("installed")).toBool()
+            || skipped.contains(id) || row.value(QStringLiteral("fit")).toString() == QLatin1String("tooBig")
+            || row.value(QStringLiteral("generation")).toInt() <= generation)
+            continue;
+        if (best.isEmpty() || row.value(QStringLiteral("generation")).toInt() > best.value(QStringLiteral("generation")).toInt())
+            best = row;
+    }
+    return best;
+}
+
+void LocalLlm::computePending(bool announce)
+{
+    QVariantMap next;
+    const QString active = activeModel();
+    if (!active.isEmpty() && m_updatingTo.isEmpty()) {
+        const QVariantList rows = models();
+        QVariantMap current;
+        for (const QVariant &v : rows) {
+            if (v.toMap().value(QStringLiteral("id")).toString() == active)
+                current = v.toMap();
+        }
+        const QStringList skipped = QSettings().value(settingKey("skipped")).toStringList();
+        const QVariantMap up = current.isEmpty() ? QVariantMap() : findUpgrade(current, rows, skipped);
+        if (!up.isEmpty()) {
+            next = {{QStringLiteral("id"), up.value(QStringLiteral("id"))},
+                    {QStringLiteral("name"), up.value(QStringLiteral("name"))},
+                    {QStringLiteral("fromId"), active},
+                    {QStringLiteral("fromName"), current.value(QStringLiteral("name"))},
+                    {QStringLiteral("sizeBytes"), up.value(QStringLiteral("sizeBytes"))},
+                    {QStringLiteral("use"), up.value(QStringLiteral("use"))},
+                    {QStringLiteral("fit"), up.value(QStringLiteral("fit"))},
+                    {QStringLiteral("fitText"), up.value(QStringLiteral("fitText"))}};
+        }
+    }
+    const bool isNew = !next.isEmpty() && next.value(QStringLiteral("id")) != m_pending.value(QStringLiteral("id"));
+    m_pending = next;
+    emit updatesChanged();
+    if (!isNew || !announce)
+        return;
+    if (!askBeforeDownload() && next.value(QStringLiteral("fit")).toString() == QLatin1String("good")) {
+        applyUpdate();
+        emit updateMessage(QStringLiteral("success"),
+                           tr("Downloading %1, a newer AI model for this PC.").arg(next.value(QStringLiteral("name")).toString()));
+        return;
+    }
+    emit updateFound(next);
+}
+
+void LocalLlm::checkForUpdates(bool manual)
+{
+    if (m_checking)
+        return;
+    m_checking = true;
+    m_checkManual = manual;
+    emit updatesChanged();
+    QNetworkRequest request{QUrl(QString::fromLatin1(kModelListUrl))};
+    request.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::NoLessSafeRedirectPolicy);
+    request.setRawHeader("User-Agent", QByteArrayLiteral("Dafin/" DRIFT_VERSION));
+    request.setTransferTimeout(20000);
+    QNetworkReply *reply = m_nam->get(request);
+    connect(reply, &QNetworkReply::finished, this, [this, reply] {
+        reply->deleteLater();
+        m_checking = false;
+        const bool manual = m_checkManual;
+        QString error;
+        QJsonObject list;
+        if (reply->error() == QNetworkReply::NoError)
+            list = drift::addon::direct::parseModelList(reply->readAll(), &error);
+        else
+            error = tr("Could not reach GitHub: %1").arg(reply->errorString());
+        if (list.isEmpty()) {
+            emit updatesChanged();
+            if (manual)
+                emit updateMessage(QStringLiteral("error"), tr("Could not check for AI model updates. %1").arg(error));
+            return;
+        }
+        QSettings().setValue(settingKey("lastCheck"), QDateTime::currentDateTime());
+        // Kept for the next start (a newer engine in it is used from then on).
+        QDir().mkpath(QFileInfo(drift::addon::direct::modelListCachePath()).absolutePath());
+        QFile cache(drift::addon::direct::modelListCachePath());
+        if (cache.open(QIODevice::WriteOnly | QIODevice::Truncate))
+            cache.write(QJsonDocument(list).toJson());
+        if (!drift::addon::direct::addModelsFrom(list).isEmpty() && m_addons)
+            m_addons->reloadDirect();
+        m_dismissed = false;
+        computePending(true);
+        if (manual && m_pending.isEmpty())
+            emit updateMessage(QStringLiteral("info"), anyModelInstalled()
+                                                           ? tr("Your AI model is the newest one for this PC.")
+                                                           : tr("The list of AI models is up to date."));
+        emit modelsChanged();
+    });
+}
+
+void LocalLlm::applyUpdate()
+{
+    if (m_pending.isEmpty() || !m_addons)
+        return;
+    m_updatingTo = m_pending.value(QStringLiteral("id")).toString();
+    m_updatingFrom = m_pending.value(QStringLiteral("fromId")).toString();
+    m_pending.clear();
+    emit updatesChanged();
+    // A newer engine (from the list read at start) comes along with the model.
+    QStringList ids;
+    for (const char *engine : {kGpuEngine, kCpuEngine}) {
+        const QVariantMap row = m_addons->entry(QLatin1String(engine));
+        if (row.value(QStringLiteral("state")).toString() == QLatin1String("update-available"))
+            ids.append(QLatin1String(engine));
+    }
+    if (!ids.isEmpty())
+        m_addons->installMany(ids);
+    install(m_updatingTo);
+}
+
+void LocalLlm::finishUpdate(const QString &newId)
+{
+    const QString oldId = m_updatingFrom;
+    m_updatingTo.clear();
+    m_updatingFrom.clear();
+    const auto nameOf = [this](const QString &id) {
+        for (const QVariant &v : models()) {
+            if (v.toMap().value(QStringLiteral("id")).toString() == id)
+                return v.toMap().value(QStringLiteral("name")).toString();
+        }
+        return id;
+    };
+    // The old model stays in use until the new one has started once.
+    setActiveModel(newId);
+    ensureRunning([this, newId, oldId, nameOf](bool ok, const QString &error) {
+        if (ok) {
+            emit updateInstalled(nameOf(newId), oldId, nameOf(oldId));
+            return;
+        }
+        setActiveModel(oldId);
+        emit updateMessage(QStringLiteral("error"),
+                           tr("%1 was downloaded but did not start (%2), so Dafin keeps using %3.")
+                               .arg(nameOf(newId), error, nameOf(oldId)));
+    });
+}
+
+void LocalLlm::skipUpdate()
+{
+    const QString id = m_pending.value(QStringLiteral("id")).toString();
+    if (id.isEmpty())
+        return;
+    QStringList skipped = QSettings().value(settingKey("skipped")).toStringList();
+    if (!skipped.contains(id))
+        skipped.append(id);
+    QSettings().setValue(settingKey("skipped"), skipped);
+    m_pending.clear();
+    emit updatesChanged();
+}
+
+void LocalLlm::dismissUpdate()
+{
+    m_dismissed = true;
+    emit updatesChanged();
 }
 
 bool LocalLlm::introPending() const

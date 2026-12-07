@@ -73,8 +73,19 @@ struct Addon
     bool needsResolve() const { return resolve.source != Resolve::Source::None; }
 };
 
-const QList<Addon> &addons();
+// A copy of the list (models can be added while Dafin runs, see addModelsFrom). A pointer from
+// find() stays valid for the whole run.
+QList<Addon> addons();
 const Addon *find(const QString &id);
+
+// Dafin local AI model list (resources/localai/models.json, kept up to date on GitHub).
+// Where LocalLlm saves the newest copy it fetched; read at startup when it is newer than the one
+// built in.
+QString modelListCachePath();
+// The list, or {} (with `error`) when it is not one this build can read.
+QJsonObject parseModelList(const QByteArray &json, QString *error = nullptr);
+// Adds the list's models this run does not know yet; returns their ids.
+QStringList addModelsFrom(const QJsonObject &list);
 
 // The files to download: the compiled-in list, or what resolveFiles() found for a Resolve add-on
 // (empty until then). Thread-safe; the install step reads it on a worker thread.

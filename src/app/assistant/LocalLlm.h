@@ -53,6 +53,15 @@ class LocalLlm : public QObject
     // models: [ids]}]. Empty until detected.
     Q_PROPERTY(QVariantList externalServers READ externalServers NOTIFY externalChanged)
     Q_PROPERTY(bool detecting READ detecting NOTIFY externalChanged)
+    // Model updates: "start" (when Dafin starts, at most once a day; default), "weekly" or "never".
+    Q_PROPERTY(QString updateCheck READ updateCheck WRITE setUpdateCheck NOTIFY updatesChanged)
+    // Ask before downloading an update (default on); off: an update that runs well starts at once.
+    Q_PROPERTY(bool askBeforeDownload READ askBeforeDownload WRITE setAskBeforeDownload NOTIFY updatesChanged)
+    Q_PROPERTY(bool checking READ checking NOTIFY updatesChanged)
+    // The update on offer, or {}: {id, name, fromId, fromName, sizeBytes, use, fitText}. Stays until
+    // it is installed or skipped (the bell keeps a row for it); "Not now" hides it until next start.
+    Q_PROPERTY(QVariantMap pendingUpdate READ pendingUpdate NOTIFY updatesChanged)
+    Q_PROPERTY(QString lastCheckText READ lastCheckText NOTIFY updatesChanged)
 
 public:
     static constexpr int kIdleStopMs = 10 * 60 * 1000;
@@ -112,7 +121,26 @@ public:
     Q_INVOKABLE bool introPending() const;
     Q_INVOKABLE void markIntroShown();
 
+    QString updateCheck() const;
+    void setUpdateCheck(const QString &mode);
+    bool askBeforeDownload() const;
+    void setAskBeforeDownload(bool ask);
+    bool checking() const { return m_checking; }
+    QVariantMap pendingUpdate() const { return m_dismissed ? QVariantMap() : m_pending; }
+    QString lastCheckText() const;
+    // Fetches the model list from GitHub, adds new models, and works out whether a newer model in
+    // the size class of the one in use runs on this PC. `manual`: say so when there is nothing new.
+    Q_INVOKABLE void checkForUpdates(bool manual = true);
+    // Installs the offered model (and a newer engine if there is one), switches to it once it has
+    // started once, then offers to remove the old one.
+    Q_INVOKABLE void applyUpdate();
+    Q_INVOKABLE void skipUpdate();
+    Q_INVOKABLE void dismissUpdate();
+
     // Pure helpers, public for tests.
+    // The newest model in `current`'s size class (tier) that is newer (generation), not installed,
+    // not skipped and not too big for this PC; {} when there is none.
+    static QVariantMap findUpgrade(const QVariantMap &current, const QVariantList &rows, const QStringList &skipped);
     struct Hardware
     {
         double ramGb = 0;
@@ -134,6 +162,13 @@ signals:
     // Any chat model finished installing (AssistantController switches to "On this computer" when
     // nothing else is set up).
     void modelInstalled(const QString &id);
+    void updatesChanged();
+    // A check found an update (shown once as a pop-up with Update…; the bell keeps its row).
+    void updateFound(const QVariantMap &update);
+    // Something to tell about updates: "info" (manual check, nothing new), "success", "error".
+    void updateMessage(const QString &severity, const QString &text);
+    // The new model started fine and is now in use; the old one can be removed.
+    void updateInstalled(const QString &name, const QString &oldId, const QString &oldName);
 
 private:
     QString enginePath() const;
@@ -148,6 +183,9 @@ private:
     void probeHardware();
     QString shortcutPath() const;
     QString appMenuShortcutPath() const;
+    void maybeCheckAtStart();
+    void computePending(bool announce);
+    void finishUpdate(const QString &newId);
 
     QPointer<AddonManager> m_addons;
     QProcess *m_process = nullptr;
@@ -168,6 +206,12 @@ private:
     QVariantList m_external;
     int m_detecting = 0;
     bool m_hadModel = false;
+    bool m_checking = false;
+    bool m_checkManual = false;
+    bool m_dismissed = false;
+    QVariantMap m_pending;
+    QString m_updatingTo;   // the model applyUpdate() is installing
+    QString m_updatingFrom; // the one it replaces
 };
 
 // `Dafin --ai-chat`: a small window that starts the local model and opens the AI Chat page in the

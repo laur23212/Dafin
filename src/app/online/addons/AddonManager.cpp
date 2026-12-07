@@ -939,6 +939,13 @@ void AddonManager::addDirectCatalogEntries()
         m_catalog.addFallbackEntry(addon.catalogEntry);
 }
 
+void AddonManager::reloadDirect()
+{
+    addDirectCatalogEntries();
+    appendDirectRows();
+    emit catalogChanged();
+}
+
 void AddonManager::install(const QString &id)
 {
     installMany({id});

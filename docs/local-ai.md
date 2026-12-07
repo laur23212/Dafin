@@ -18,8 +18,8 @@ graphics card can hold the model, Dafin installs the faster graphics-card engine
 | Qwen3.5 2B | ~1.3 GB | 8 GB RAM | A basic editing assistant |
 | **Qwen3.5 4B** | ~2.7 GB | 12 GB RAM, or a 4 GB graphics card | Editing assistant and planning (the usual pick) |
 | Qwen3.5 9B | ~5.7 GB | 16 GB RAM, or an 8 GB graphics card | More complex editing decisions |
-| Qwen3.5 27B | ~16.5 GB | 32 GB RAM | Advanced reasoning and planning |
-| Qwen3.5 35B-A3B | ~21 GB | 48 GB RAM | High-end workstations |
+| Qwen3.8 27B | ~17.8 GB | 32 GB RAM, or a 24 GB graphics card | Advanced reasoning and planning |
+| Qwen4 35B-A3B | ~22 GB | 48 GB RAM | High-end workstations (newest, December 2026) |
 
 Each card shows a verdict for **this** PC: **Runs well**, **Will be slow** (answers can take a
 minute) or **Too big for this PC**. Dafin works it out from your RAM and your graphics card's own
@@ -34,6 +34,26 @@ memory. It asks before you install a model that is too big.
 - **It can't make real video footage.** Asking AI Fill for "a video segment here" gives you an animated design, such as a title, a slide or a motion graphic.
 - Local AI is off in compatibility (low-spec) mode.
 - The models are made by the Qwen team (Apache-2.0) and the engine by llama.cpp (MIT). Every download is checked against the SHA-256 that Hugging Face or GitHub publishes for it, and a file without one is not installed.
+
+## Model updates
+
+New models come out often. Dafin keeps a short list of models that have been tried in Dafin
+(`resources/localai/models.json`, read from GitHub, so a new model reaches you without a new Dafin
+release). When the list has a newer model in the **same size class** as yours that runs on your
+PC, Dafin offers it:
+
+- a pop-up with **Update…**, and a row in the bell that stays until you update or press **Skip this version** (**Not now** hides it until the next start);
+- the old model stays in use until the new one has started once; then Dafin offers to **remove the old one** to free the space;
+- if the new model fails to start, Dafin keeps using the old one and says so.
+
+In the Local AI panel, **Check for updates** can be set to *When Dafin starts* (at most once a day;
+the default), *Once a week* or *Never*, and **Check now** checks right away. **Ask before downloading
+an update** is on by default. If you turn it off, Dafin downloads an update that runs well on your
+PC by itself. A newer engine listed with it is installed together with the model. A low-spec PC is
+never offered a model that is too big for it.
+
+The list can only name Hugging Face repositories. Dafin builds the download address itself and
+checks every file against its published SHA-256.
 
 ## Where you can use it
 

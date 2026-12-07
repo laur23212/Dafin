@@ -925,6 +925,13 @@ qt_add_resources(driftcore "drift_text_styles"
 
 # Dafin: the Titles panel's categories and hidden search tags (TitleIndex.h), built by
 # tools/titles/build_title_index.py.
+# Dafin local AI: the chat models offered (docs/local-ai.md); a newer copy comes from GitHub.
+qt_add_resources(driftcore "dafin_localai_models"
+    PREFIX "/localai"
+    BASE "${CMAKE_SOURCE_DIR}/resources/localai"
+    FILES "${CMAKE_SOURCE_DIR}/resources/localai/models.json"
+)
+
 qt_add_resources(driftcore "dafin_title_index"
     PREFIX "/title-index"
     BASE "${CMAKE_SOURCE_DIR}/presets"

@@ -142,6 +142,9 @@ public:
     // Reload the catalogs behind these addon kinds and emit kindChanged for each, which is what
     // refreshes the browsers. Also used by MCP after it writes a package straight to disk.
     void reloadForKinds(const QStringList &kinds);
+    // Dafin local AI: models added to DirectAddons while Dafin runs (a newer model list) become
+    // rows and catalog entries.
+    void reloadDirect();
 
     // --- Acceleration ------------------------------------------------------------------
     // Whether an ONNX Runtime is installed at all. Every AI feature needs one, so this gates

@@ -296,6 +296,8 @@ private slots:
     void localAiFitSaysWhatThisPcCanRun();
     void localAiProviderNeedsNoKeyAndAsksNoThinking();
     void localAiFindsOllamaAndLmStudioModels();
+    void localAiModelListIsCheckedAndExtends();
+    void localAiUpdatesStayInTheSizeClass();
     void modelCatalogKeepsCurrent();
     void assistantModelListNeedsConsent();
     void aiFillPlacesExactlyAndKeepsVersions();
@@ -10596,6 +10598,62 @@ void McpTest::localAiFindsOllamaAndLmStudioModels()
     QCOMPARE(ollama, (QVariantList{QStringLiteral("qwen3.5:4b"), QStringLiteral("deepseek-r1:8b")}));
     const QVariantList lm = LocalLlm::parseOpenAiModels(R"({"data":[{"id":"mistral-7b"},{"id":"text-embedding-x"}]})");
     QCOMPARE(lm, (QVariantList{QStringLiteral("mistral-7b")}));
+}
+
+void McpTest::localAiModelListIsCheckedAndExtends()
+{
+    namespace direct = drift::addon::direct;
+    QFile bundled(QStringLiteral(":/localai/models.json"));
+    QVERIFY(bundled.open(QIODevice::ReadOnly));
+    QVERIFY(!direct::parseModelList(bundled.readAll()).isEmpty());
+    QString error;
+    QVERIFY(direct::parseModelList(R"({"schema":2,"revision":"x","models":[{}]})", &error).isEmpty());
+    QVERIFY(!error.isEmpty());
+    if (!direct::find(QStringLiteral("dafin.llm.qwen35-4b")))
+        QSKIP("No llama.cpp build for this platform, so no local AI models");
+    // A model the list adds later joins this run; one that points outside Hugging Face's
+    // owner/name form, or has a foreign id, is ignored.
+    const QJsonObject list{
+        {QStringLiteral("schema"), 1},
+        {QStringLiteral("revision"), QStringLiteral("2099-01-01")},
+        {QStringLiteral("models"),
+         QJsonArray{QJsonObject{{QStringLiteral("id"), QStringLiteral("dafin.llm.test-9b")},
+                                {QStringLiteral("repo"), QStringLiteral("Qwen/Test-9B-GGUF")},
+                                {QStringLiteral("approxGb"), 5.5}, {QStringLiteral("tier"), 4},
+                                {QStringLiteral("generation"), 999}},
+                    QJsonObject{{QStringLiteral("id"), QStringLiteral("dafin.llm.evil")},
+                                {QStringLiteral("repo"), QStringLiteral("https://evil.example/x")},
+                                {QStringLiteral("approxGb"), 1.0}, {QStringLiteral("tier"), 1}},
+                    QJsonObject{{QStringLiteral("id"), QStringLiteral("other.thing")},
+                                {QStringLiteral("repo"), QStringLiteral("a/b")},
+                                {QStringLiteral("approxGb"), 1.0}, {QStringLiteral("tier"), 1}}}}};
+    QCOMPARE(direct::addModelsFrom(list), QStringList{QStringLiteral("dafin.llm.test-9b")});
+    QVERIFY(direct::addModelsFrom(list).isEmpty()); // already known
+    const direct::Addon *added = direct::find(QStringLiteral("dafin.llm.test-9b"));
+    QVERIFY(added);
+    QVERIFY(direct::resolveUrl(*added).toString().startsWith(QStringLiteral("https://huggingface.co/api/models/Qwen/Test-9B-GGUF/")));
+    QVERIFY(!direct::find(QStringLiteral("dafin.llm.evil")));
+}
+
+void McpTest::localAiUpdatesStayInTheSizeClass()
+{
+    using dafin::assistant::LocalLlm;
+    const QVariantMap current{{"id", "a4"}, {"tier", 3}, {"generation", 350}};
+    const QVariantList rows{
+        current,
+        QVariantMap{{"id", "b4"}, {"tier", 3}, {"generation", 380}, {"fit", "good"}, {"installed", false}},
+        QVariantMap{{"id", "c4"}, {"tier", 3}, {"generation", 400}, {"fit", "slow"}, {"installed", false}},
+        QVariantMap{{"id", "big"}, {"tier", 5}, {"generation", 500}, {"fit", "good"}, {"installed", false}},
+        QVariantMap{{"id", "old"}, {"tier", 3}, {"generation", 300}, {"fit", "good"}, {"installed", false}}};
+    // The newest in the same size class that runs here; a bigger class is never offered.
+    QCOMPARE(LocalLlm::findUpgrade(current, rows, {}).value("id").toString(), QStringLiteral("c4"));
+    // Skipped versions are not offered again; the next newest is.
+    QCOMPARE(LocalLlm::findUpgrade(current, rows, {QStringLiteral("c4")}).value("id").toString(), QStringLiteral("b4"));
+    // Too big for this PC, or already installed: nothing to offer.
+    const QVariantList none{current,
+                            QVariantMap{{"id", "x"}, {"tier", 3}, {"generation", 400}, {"fit", "tooBig"}},
+                            QVariantMap{{"id", "y"}, {"tier", 3}, {"generation", 401}, {"fit", "good"}, {"installed", true}}};
+    QVERIFY(LocalLlm::findUpgrade(current, none, {}).isEmpty());
 }
 
 void McpTest::modelCatalogParsesAndFilters()

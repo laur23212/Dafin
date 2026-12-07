@@ -806,6 +806,21 @@ ApplicationWindow {
     }
     Connections {
         target: LocalAi
+        // Model updates: found (pop-up with Update…, also kept in the bell), installed (with a way
+        // to free the old model's space), and errors. A check that finds nothing stays quiet unless
+        // the user pressed Check now.
+        function onUpdateFound(update) {
+            Toasts.post("info", qsTr("A newer AI model for this PC: %1 (%2 GB). It replaces %3.")
+                                .arg(update.name).arg((update.sizeBytes / 1073741824).toFixed(1)).arg(update.fromName),
+                        15000, qsTr("Update…"), function () { LocalAi.applyUpdate() })
+        }
+        function onUpdateInstalled(name, oldId, oldName) {
+            Toasts.post("success", qsTr("%1 is ready and now in use.").arg(name), 15000,
+                        qsTr("Remove %1").arg(oldName), function () { LocalAi.uninstall(oldId) })
+        }
+        function onUpdateMessage(severity, text) {
+            Toasts.post(severity, text, undefined, "", null, severity === "success")
+        }
         function onFirstModelReady() {
             if (!LocalAi.introPending())
                 return

@@ -10,8 +10,10 @@ import QtQuick
 // visual host lives once in Main.qml.
 //
 // Only the newest toast is on screen (#289: a stack of them sat on the timeline).
-// Everything posted is also kept in `history`, which the header bell lists, so a
-// short timeout never loses a message.
+// Dafin: only what matters is also kept in `history`, which the header bell lists: errors,
+// warnings, anything with a button (an update, an offer) and posts marked important. Routine
+// confirmations ("Imported 1 file", "New project") show as the brief pop-up only, since the
+// user just did that themselves.
 QtObject {
     id: toasts
 
@@ -47,10 +49,11 @@ QtObject {
     property var _actions: ({})
 
     // actionText/action are optional: a button on the toast that runs action() and dismisses.
-    function post(severity, message, timeout, actionText, action) {
+    function post(severity, message, timeout, actionText, action, important) {
         if (!message || message.length === 0)
             return -1
         const hasAction = !!actionText && typeof action === "function"
+        const forBell = severity === "error" || severity === "warning" || hasAction || important === true
 
         // Collapse an identical consecutive message into a repeat count instead
         // of stacking duplicates (transform-blocked fires repeatedly on drag).
@@ -90,16 +93,18 @@ QtObject {
         if (hasAction)
             _actions[id] = action
 
-        history.insert(0, {
-            toastId: id,
-            severity: severity,
-            message: message,
-            repeats: 1,
-            actionText: hasAction ? actionText : "",
-            time: new Date().toLocaleTimeString(Qt.locale(), Locale.ShortFormat),
-            unread: true
-        })
-        unreadCount++
+        if (forBell) {
+            history.insert(0, {
+                toastId: id,
+                severity: severity,
+                message: message,
+                repeats: 1,
+                actionText: hasAction ? actionText : "",
+                time: new Date().toLocaleTimeString(Qt.locale(), Locale.ShortFormat),
+                unread: true
+            })
+            unreadCount++
+        }
         while (history.count > maxHistory) {
             const old = history.get(history.count - 1)
             if (old.unread)

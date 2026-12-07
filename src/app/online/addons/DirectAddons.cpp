@@ -20,6 +20,10 @@
 
 #include "core/base/ZipArchive.h"
 
+#include <memory>
+#include <optional>
+#include <vector>
+
 namespace drift::addon::direct {
 
 namespace {
@@ -137,11 +141,16 @@ QJsonObject engineRequirement()
                        {QStringLiteral("reason"), QStringLiteral("Runs on the local AI engine")}};
 }
 
-Addon engineAddon(bool vulkan)
+Addon engineAddon(bool vulkan, const QJsonObject &list)
 {
+    const QJsonObject engine = list.value(QStringLiteral("engine")).toObject();
+    static const QRegularExpression tagRe(QStringLiteral("^[A-Za-z0-9._\\-]{1,32}$"));
+    const QString tag = tagRe.match(engine.value(QStringLiteral("tag")).toString()).hasMatch()
+                            ? engine.value(QStringLiteral("tag")).toString() : QLatin1String(kLlamaCppTag);
+    const QString version = engine.value(QStringLiteral("version")).toString(QStringLiteral("1.1.1")).left(16);
     Addon a;
     a.id = vulkan ? QStringLiteral("dafin.llama-server.vulkan") : QStringLiteral("dafin.llama-server.cpu");
-    a.version = QStringLiteral("1.1.1");
+    a.version = version;
     a.name = vulkan ? QStringLiteral("Local AI engine — graphics card (Vulkan)")
                     : QStringLiteral("Local AI engine — processor (CPU)");
     a.description = vulkan
@@ -156,13 +165,13 @@ Addon engineAddon(bool vulkan)
     a.licenseText = QString::fromLatin1(kLlamaCppLicense);
     a.source = QStringLiteral("Official llama.cpp release build from https://github.com/ggml-org/llama.cpp/releases "
                               "(tag %1 or newer), checked against the SHA-256 GitHub publishes for it.")
-                   .arg(QLatin1String(kLlamaCppTag));
+                   .arg(tag);
     a.kind = QStringLiteral("llama-server");
     a.root = vulkan ? QStringLiteral("llama/vulkan") : QStringLiteral("llama/cpu");
     a.extract = true;
     a.resolve.source = Resolve::Source::GitHubRelease;
     a.resolve.repo = QStringLiteral("ggml-org/llama.cpp");
-    a.resolve.tag = QLatin1String(kLlamaCppTag);
+    a.resolve.tag = tag;
     a.resolve.patterns = llamaAssetPatterns(vulkan);
     a.resolve.targetDir = QStringLiteral("download");
     a.resolve.approxSize = vulkan ? 60ll * 1024 * 1024 : 35ll * 1024 * 1024;
@@ -183,62 +192,70 @@ Addon engineAddon(bool vulkan)
     return a;
 }
 
-struct ModelSpec
+// The model list Dafin was built with, or the newer copy LocalLlm saved from GitHub.
+QJsonObject modelList()
 {
-    const char *id;
-    const char *size;     // "4B"
-    const char *repo;     // Hugging Face repository
-    const char *quant;    // preferred quantisation, first pattern
-    double approxGb;      // download size before the real one is known
-    int minRamGb;         // below this the model is refused as too big
-    int comfortRamGb;     // from here it runs well
-    int tier;             // 1 = smallest
-    const char *use;      // the table's "potential use"
-    const char *tagline;
-};
+    QJsonObject bundled;
+    {
+        QFile file(QStringLiteral(":/localai/models.json"));
+        if (file.open(QIODevice::ReadOnly))
+            bundled = QJsonDocument::fromJson(file.readAll()).object();
+    }
+    QString error;
+    QFile cached(modelListCachePath());
+    if (cached.open(QIODevice::ReadOnly)) {
+        const QJsonObject fetched = parseModelList(cached.readAll(), &error);
+        if (!fetched.isEmpty()
+            && fetched.value(QStringLiteral("revision")).toString() >= bundled.value(QStringLiteral("revision")).toString())
+            return fetched;
+    }
+    return bundled;
+}
 
-const ModelSpec kModels[] = {
-    {"dafin.llm.qwen35-0.8b", "0.8B", "unsloth/Qwen3.5-0.8B-GGUF", "Q8_0", 0.81, 4, 6, 1,
-     "Simple commands", "Tiny and quick: simple commands, any computer"},
-    {"dafin.llm.qwen35-2b", "2B", "unsloth/Qwen3.5-2B-GGUF", "Q4_K_M", 1.3, 6, 8, 2,
-     "Basic editing assistant", "Small: a basic editing assistant"},
-    {"dafin.llm.qwen35-4b", "4B", "unsloth/Qwen3.5-4B-GGUF", "Q4_K_M", 2.7, 8, 12, 3,
-     "Editing assistant and planning", "Recommended: editing assistant and planning"},
-    {"dafin.llm.qwen35-9b", "9B", "unsloth/Qwen3.5-9B-GGUF", "Q4_K_M", 5.7, 12, 16, 4,
-     "More complex editing decisions", "Smarter: more complex editing decisions"},
-    {"dafin.llm.qwen35-27b", "27B", "unsloth/Qwen3.5-27B-GGUF", "Q4_K_M", 16.5, 24, 32, 5,
-     "Advanced reasoning and planning", "Large: advanced reasoning, needs a strong PC"},
-    {"dafin.llm.qwen35-35b-a3b", "35B-A3B", "unsloth/Qwen3.5-35B-A3B-GGUF", "Q4_K_M", 21.0, 32, 48, 6,
-     "High-end workstations", "Largest: for high-end workstations"},
-};
-
-Addon modelAddon(const ModelSpec &spec)
+// One chat model from the model list (resources/localai/models.json, or the newer copy fetched
+// from GitHub). Only Hugging Face repositories: the download URL is built here, never taken
+// from the list, so the list cannot point a download anywhere else.
+std::optional<Addon> modelFromJson(const QJsonObject &m)
 {
+    static const QRegularExpression idRe(QStringLiteral("^dafin\\.llm\\.[a-z0-9.\\-]{1,48}$"));
+    static const QRegularExpression repoRe(QStringLiteral("^[A-Za-z0-9_.\\-]{1,64}/[A-Za-z0-9_.\\-]{1,96}$"));
+    static const QRegularExpression quantRe(QStringLiteral("^[A-Za-z0-9_]{2,16}$"));
+    const QString id = m.value(QStringLiteral("id")).toString();
+    const QString repo = m.value(QStringLiteral("repo")).toString();
+    const QString quantName = m.value(QStringLiteral("quant")).toString(QStringLiteral("Q4_K_M"));
+    const double approxGb = m.value(QStringLiteral("approxGb")).toDouble();
+    const int tier = m.value(QStringLiteral("tier")).toInt();
+    if (!idRe.match(id).hasMatch() || !repoRe.match(repo).hasMatch() || !quantRe.match(quantName).hasMatch()
+        || approxGb <= 0.0 || approxGb > 512.0 || tier < 1 || tier > 20)
+        return std::nullopt;
+    const QString name = m.value(QStringLiteral("name")).toString(id).left(60);
+    const QString params = m.value(QStringLiteral("params")).toString().left(20);
+    const QString tagline = m.value(QStringLiteral("tagline")).toString().left(120);
+    const QString use = m.value(QStringLiteral("use")).toString().left(120);
+    const int minRamGb = std::max(1, m.value(QStringLiteral("minRamGb")).toInt(8));
+    const int comfortRamGb = std::max(minRamGb, m.value(QStringLiteral("comfortRamGb")).toInt(minRamGb));
+
     Addon a;
-    a.id = QLatin1String(spec.id);
+    a.id = id;
     a.version = QStringLiteral("1.0.0");
-    a.name = QStringLiteral("Qwen3.5 %1 (local AI chat)").arg(QLatin1String(spec.size));
-    a.description = QStringLiteral("%1. Runs on this computer: nothing is uploaded and no account is needed.")
-                        .arg(QLatin1String(spec.tagline));
+    a.name = QStringLiteral("%1 (local AI chat)").arg(name);
+    a.description = QStringLiteral("%1. Runs on this computer: nothing is uploaded and no account is needed.").arg(tagline);
     a.details = QStringLiteral(
-        "Qwen3.5 %1 by the Qwen team (Alibaba Cloud), 4-bit GGUF (%2). Lets you chat with Dafin from the "
-        "search bar and powers AI Fill and AI Assist without an API key. Needs about %3 GB of free memory "
-        "while it works; from %4 GB of RAM it runs comfortably. The smarter the model, the stronger the "
-        "computer it needs, and while it answers the computer can feel slower.")
-                    .arg(QLatin1String(spec.size), QLatin1String(spec.quant))
-                    .arg(spec.minRamGb > 6 ? spec.minRamGb - 4 : 2)
-                    .arg(spec.comfortRamGb);
-    a.author = QStringLiteral("Qwen team, Alibaba Cloud · GGUF by Unsloth");
+        "%1 by the Qwen team (Alibaba Cloud), 4-bit GGUF (%2). Lets you chat with Dafin from the search bar and "
+        "powers AI Fill and AI Assist without an API key. From %3 GB of RAM it runs comfortably. The smarter the "
+        "model, the stronger the computer it needs, and while it answers the computer can feel slower.")
+                    .arg(name, quantName)
+                    .arg(comfortRamGb);
+    a.author = QStringLiteral("Qwen team, Alibaba Cloud · GGUF from %1").arg(repo.section(QLatin1Char('/'), 0, 0));
     a.license = QStringLiteral("Apache-2.0");
     a.licenseText = QString::fromLatin1(kApacheNotice);
-    a.source = QStringLiteral("https://huggingface.co/%1 (the repository's current commit, checked "
-                              "against the SHA-256 Hugging Face lists for the file).")
-                   .arg(QLatin1String(spec.repo));
+    a.source = QStringLiteral("https://huggingface.co/%1 (the repository's current commit, checked against the "
+                              "SHA-256 Hugging Face lists for the file).").arg(repo);
     a.kind = QStringLiteral("llm-model");
     a.root = QStringLiteral("models/llm");
     a.resolve.source = Resolve::Source::HuggingFace;
-    a.resolve.repo = QLatin1String(spec.repo);
-    const QString quant = QRegularExpression::escape(QLatin1String(spec.quant));
+    a.resolve.repo = repo;
+    const QString quant = QRegularExpression::escape(quantName);
     a.resolve.patterns = {
         QStringLiteral("(^|/)[^/]*-%1(-\\d{5}-of-\\d{5})?\\.gguf$").arg(quant),
         QStringLiteral("(^|/)[^/]*-Q4_K_M(-\\d{5}-of-\\d{5})?\\.gguf$"),
@@ -246,10 +263,10 @@ Addon modelAddon(const ModelSpec &spec)
         QStringLiteral("(^|/)[^/]*-Q4_K_S(-\\d{5}-of-\\d{5})?\\.gguf$"),
     };
     a.resolve.targetDir = QStringLiteral("models/llm");
-    a.resolve.approxSize = qint64(spec.approxGb * 1024.0 * 1024.0 * 1024.0);
+    a.resolve.approxSize = qint64(approxGb * 1024.0 * 1024.0 * 1024.0);
     a.catalogEntry = QJsonObject{
         {QStringLiteral("id"), a.id},
-        {QStringLiteral("tagline"), QLatin1String(spec.tagline)},
+        {QStringLiteral("tagline"), tagline},
         {QStringLiteral("summary"), a.description},
         {QStringLiteral("categories"), QJsonArray{QStringLiteral("ai-assistant")}},
         {QStringLiteral("keywords"), QJsonArray{QStringLiteral("llm"), QStringLiteral("chat"), QStringLiteral("assistant"),
@@ -266,16 +283,19 @@ Addon modelAddon(const ModelSpec &spec)
          QJsonArray{QJsonObject{{QStringLiteral("label"), QStringLiteral("Local AI chat")},
                                 {QStringLiteral("location"), QStringLiteral("Search bar, AI Fill and AI Assist")}}}},
         {QStringLiteral("requires"), QJsonArray{engineRequirement()}},
-        {QStringLiteral("order"), spec.tier},
-        // Read by LocalLlm for the model picker; the store catalog ignores it.
+        {QStringLiteral("order"), tier},
+        // Read by LocalLlm for the model picker and updates; the store catalog ignores it.
         {QStringLiteral("localAi"),
-         QJsonObject{{QStringLiteral("params"), QLatin1String(spec.size)},
-                     {QStringLiteral("quant"), QLatin1String(spec.quant)},
-                     {QStringLiteral("approxGb"), spec.approxGb},
-                     {QStringLiteral("minRamGb"), spec.minRamGb},
-                     {QStringLiteral("comfortRamGb"), spec.comfortRamGb},
-                     {QStringLiteral("tier"), spec.tier},
-                     {QStringLiteral("use"), QLatin1String(spec.use)}}},
+         QJsonObject{{QStringLiteral("name"), name},
+                     {QStringLiteral("params"), params},
+                     {QStringLiteral("quant"), quantName},
+                     {QStringLiteral("approxGb"), approxGb},
+                     {QStringLiteral("minRamGb"), minRamGb},
+                     {QStringLiteral("comfortRamGb"), comfortRamGb},
+                     {QStringLiteral("tier"), tier},
+                     {QStringLiteral("generation"), m.value(QStringLiteral("generation")).toInt()},
+                     {QStringLiteral("released"), m.value(QStringLiteral("released")).toString().left(10)},
+                     {QStringLiteral("use"), use}}},
     };
     return a;
 }
@@ -285,11 +305,14 @@ void appendLocalAi(QList<Addon> &out)
     // No llama.cpp build for this computer (macOS, Android): no engine, so no models either.
     if (llamaAssetPatterns(false).isEmpty())
         return;
-    out.append(engineAddon(false));
+    const QJsonObject list = modelList();
+    out.append(engineAddon(false, list));
     if (!llamaAssetPatterns(true).isEmpty())
-        out.append(engineAddon(true));
-    for (const ModelSpec &spec : kModels)
-        out.append(modelAddon(spec));
+        out.append(engineAddon(true, list));
+    for (const QJsonValue &v : list.value(QStringLiteral("models")).toArray()) {
+        if (const std::optional<Addon> model = modelFromJson(v.toObject()))
+            out.append(*model);
+    }
 }
 
 QMutex &resolvedMutex()
@@ -584,19 +607,99 @@ QList<File> resolveFiles(const Addon &addon, const QByteArray &json, QString *er
     return fail(QStringLiteral("No download for this computer was found."));
 }
 
-const QList<Addon> &addons()
+namespace {
+
+struct Store
 {
-    static const QList<Addon> list = buildAddons();
-    return list;
+    QMutex mutex;
+    // Never removed from, so a pointer from find() stays valid while a download runs.
+    std::vector<std::unique_ptr<Addon>> list;
+    bool built = false;
+};
+
+Store &store()
+{
+    static Store s;
+    QMutexLocker lock(&s.mutex);
+    if (!s.built) {
+        s.built = true;
+        for (const Addon &addon : buildAddons())
+            s.list.push_back(std::make_unique<Addon>(addon));
+    }
+    return s;
+}
+
+} // namespace
+
+QList<Addon> addons()
+{
+    Store &s = store();
+    QMutexLocker lock(&s.mutex);
+    QList<Addon> out;
+    out.reserve(int(s.list.size()));
+    for (const auto &addon : s.list)
+        out.append(*addon);
+    return out;
 }
 
 const Addon *find(const QString &id)
 {
-    for (const Addon &addon : addons()) {
-        if (addon.id == id)
-            return &addon;
+    Store &s = store();
+    QMutexLocker lock(&s.mutex);
+    for (const auto &addon : s.list) {
+        if (addon->id == id)
+            return addon.get();
     }
     return nullptr;
+}
+
+QString modelListCachePath()
+{
+    return QDir(addonsDir()).filePath(QStringLiteral("localai-models.json"));
+}
+
+QJsonObject parseModelList(const QByteArray &json, QString *error)
+{
+    const QJsonObject root = QJsonDocument::fromJson(json).object();
+    const QJsonArray models = root.value(QStringLiteral("models")).toArray();
+    if (root.value(QStringLiteral("schema")).toInt() != 1 || models.isEmpty()
+        || root.value(QStringLiteral("revision")).toString().isEmpty()) {
+        if (error)
+            *error = QStringLiteral("The model list is not one this version of Dafin can read.");
+        return {};
+    }
+    int usable = 0;
+    for (const QJsonValue &v : models)
+        usable += modelFromJson(v.toObject()).has_value() ? 1 : 0;
+    if (usable == 0) {
+        if (error)
+            *error = QStringLiteral("The model list has no model this version of Dafin can use.");
+        return {};
+    }
+    return root;
+}
+
+QStringList addModelsFrom(const QJsonObject &list)
+{
+    // Engines are not swapped while Dafin runs (a download may be using one); a newer engine
+    // from the list is picked up at the next start.
+    if (llamaAssetPatterns(false).isEmpty())
+        return {};
+    QStringList added;
+    Store &s = store();
+    QMutexLocker lock(&s.mutex);
+    for (const QJsonValue &v : list.value(QStringLiteral("models")).toArray()) {
+        std::optional<Addon> model = modelFromJson(v.toObject());
+        if (!model)
+            continue;
+        const bool known = std::any_of(s.list.cbegin(), s.list.cend(),
+                                       [&](const auto &a) { return a->id == model->id; });
+        if (known)
+            continue;
+        added.append(model->id);
+        s.list.push_back(std::make_unique<Addon>(*model));
+    }
+    return added;
 }
 
 QJsonObject indexRow(const Addon &addon)

@@ -234,6 +234,92 @@ Flickable {
             text: LocalAi.statusText
         }
 
+        // ---- Updates ----
+        Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: Theme.panelBorder }
+        ThemedLabel {
+            text: qsTr("Model updates")
+            tone: "default"
+            size: "sm"
+            font.weight: Font.DemiBold
+        }
+        ThemedLabel {
+            Layout.fillWidth: true
+            wrapMode: Text.WordWrap
+            text: qsTr("New models come out often. Dafin keeps a short list of the ones tried in Dafin and offers a newer one when it runs on this PC, in the same size class as yours. The old model stays until the new one works.")
+        }
+        // The update on offer, if any.
+        Rectangle {
+            visible: !!LocalAi.pendingUpdate.id
+            Layout.fillWidth: true
+            implicitHeight: visible ? offerColumn.implicitHeight + Theme.spacingMd * 2 : 0
+            radius: Theme.radiusMd
+            color: Theme.panelSecondaryBg
+            border.width: 1
+            border.color: Theme.primary
+            ColumnLayout {
+                id: offerColumn
+                x: Theme.spacingMd
+                y: Theme.spacingMd
+                width: parent.width - Theme.spacingMd * 2
+                spacing: Theme.spacingXs
+                ThemedLabel {
+                    Layout.fillWidth: true
+                    wrapMode: Text.WordWrap
+                    tone: "default"
+                    text: qsTr("Newer model available: %1 (%2 GB), replaces %3. %4")
+                          .arg(LocalAi.pendingUpdate.name || "")
+                          .arg(root.gb(LocalAi.pendingUpdate.sizeBytes || 0))
+                          .arg(LocalAi.pendingUpdate.fromName || "")
+                          .arg(LocalAi.pendingUpdate.fitText || "")
+                }
+                RowLayout {
+                    spacing: Theme.spacingSm
+                    ThemedButton {
+                        variant: "primary"
+                        glyph: Theme.icons.download
+                        text: qsTr("Update")
+                        onClicked: LocalAi.applyUpdate()
+                    }
+                    ThemedButton {
+                        variant: "ghost"
+                        text: qsTr("Skip this version")
+                        onClicked: LocalAi.skipUpdate()
+                    }
+                }
+            }
+        }
+        RowLayout {
+            Layout.fillWidth: true
+            spacing: Theme.spacingSm
+            ThemedLabel { text: qsTr("Check for updates") }
+            ThemedComboBox {
+                Layout.fillWidth: true
+                readonly property var values: ["start", "weekly", "never"]
+                model: [qsTr("When Dafin starts (once a day at most)"), qsTr("Once a week"), qsTr("Never")]
+                currentIndex: Math.max(0, values.indexOf(LocalAi.updateCheck))
+                onActivated: index => LocalAi.updateCheck = values[index]
+            }
+        }
+        ThemedCheckBox {
+            text: qsTr("Ask before downloading an update")
+            checked: LocalAi.askBeforeDownload
+            onToggled: LocalAi.askBeforeDownload = checked
+        }
+        RowLayout {
+            Layout.fillWidth: true
+            spacing: Theme.spacingSm
+            ThemedButton {
+                text: LocalAi.checking ? qsTr("Checking…") : qsTr("Check now")
+                enabled: !LocalAi.checking
+                onClicked: LocalAi.checkForUpdates(true)
+            }
+            ThemedLabel {
+                Layout.fillWidth: true
+                elide: Text.ElideRight
+                text: LocalAi.lastCheckText
+            }
+        }
+
         // ---- Good to know ----
         Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: Theme.panelBorder }
         ThemedLabel {
