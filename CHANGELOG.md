@@ -8,6 +8,10 @@ Tracks work done on `main` **since the last public release**. Use this to see wh
 
 ## ✅ Fixed
 
+- Big projects: undo history no longer keeps a full copy of the project for every step, only what each edit changed. On a 900-clip project that is about 0.5 GB instead of 1.3 GB, and a heavy session no longer runs the computer out of memory.
+- Timeline: adding or removing a track on a big project takes 1-2 s instead of up to 13 s, and edits no longer rebuild every gap of every track.
+- Dafin sizes its caches, undo depth and what stays loaded to the computer: small on a 4 GB PC, much larger on a big workstation. Settings › Performance › Memory use (Automatic, Conservative, Maximum) shows what was detected. When memory runs low, Dafin empties its caches on its own.
+- Laptops: on battery Dafin prepares fewer frames ahead during playback; plugged in it goes back to full. On Windows, Automatic graphics now asks for the fast graphics card when started plugged in.
 - Assets panel: switching between tabs no longer rebuilds them. The open tab and the last three you left stay ready, so going back to one is instant (Titles took over half a second each time; Stickers, Transitions and Shapes stalled for a third of a second after opening).
 - Titles: the tab opens about twice as fast; its lists are built once instead of on every visit, and hidden grids no longer build cards.
 - Every button, chip, slider, switch and check box across Dafin no longer builds its tooltip until you hover it, and asset cards no longer build their right-click menu until you right-click. Panels and dialogs open with far less work.

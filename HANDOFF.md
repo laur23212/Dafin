@@ -1,4 +1,20 @@
-# HANDOFF: working memory and panel speed, branch `claude/working-memory`
+# HANDOFF: working memory, hardware budget, big timelines, branch `claude/working-memory`
+
+## Second round (this checkpoint)
+- Undo history shares unchanged clips (`Project::shareUnchangedClipsWith`, defaulted `operator==` on
+  Clip and ~40 nested types). Core benchmark: 1349 -> 532 MB at 928 clips / 200 steps.
+- Timeline: track rows ListModel (no full rebuild on add/remove: 6-13 s -> 1-2 s), gaps by count,
+  lazy keyframe menu. Header rows guarded (`trackInfo`).
+- `drift::resources`: hardware-sized budget, memory-pressure trims, battery read-ahead, Windows
+  Auto GPU -> discrete on mains. Settings › Performance › Memory use. Simulate with
+  DAFIN_SIMULATE_RAM_GB / DAFIN_SIMULATE_FREE_MB / DAFIN_SIMULATE_BATTERY.
+- NOT verified on Windows (no compiler here): `ResourceBudget.cpp` (GlobalMemoryStatusEx,
+  GetSystemPowerStatus, NOMINMAX) and the Optimus change in `main.cpp`. Build on Windows first.
+- Still open: an edit on a 900-clip timeline costs 200-400 ms in the timeline UI (the edit itself
+  1-10 ms): `EditorState.tracks` is rebuilt and converted to JS for every change and every track
+  row re-reads it. Memory in the app still grows over a long heavy session (2.4 -> 3.3 GB) beyond
+  the undo history; not yet attributed.
+
 
 Base: `origin/dafin-edition` (c8d5520, unchanged when this was packaged). Stacked on the three
 `claude/emoji-and-smoothness` commits (not merged yet), then four code commits and this note. NOT
