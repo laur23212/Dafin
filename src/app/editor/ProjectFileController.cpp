@@ -1,5 +1,6 @@
 #include "app/editor/ProjectFileController.h"
 #include "app/editor/ProjectSafety.h"
+#include "core/base/ResourceBudget.h"
 #include <optional>
 #include <QLocale>
 #include "app/editor/ProjectScanner.h"
@@ -2787,7 +2788,10 @@ void ProjectFileController::writeRecoveryFile(bool synchronous)
         drift::recentHistory(drift::captureHistory(m_app->m_undoStack), kRecoveryHistorySteps);
     const quint64 generation = m_recoveryGeneration;
     m_recoveryWrite = QtConcurrent::run([snapshot, session, history, meta, path] {
-        return writeRecoveryTemp(*snapshot, session, history, meta, path);
+        QString tmp = writeRecoveryTemp(*snapshot, session, history, meta, path);
+        // Dafin: the serialised states were freed on this worker; give the memory back.
+        drift::resources::releaseFreedMemory();
+        return tmp;
     });
     m_recoveryWrite.then(this, [this, generation, revision, path](const QString &tmpPath) {
         // The file was deleted (a save, a new project) while this was being written.

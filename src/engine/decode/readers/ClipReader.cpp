@@ -884,7 +884,20 @@ int ClipReader::previewCacheCapacity() const
 
 void ClipReader::trimPreviewCache()
 {
-    const int capacity = previewCacheCapacity();
+    trimPreviewCacheTo(previewCacheCapacity());
+}
+
+void ClipReader::releaseIdleFrames()
+{
+    trimPreviewCacheTo(kMinCachedFrames);
+    while (m_videoCache.size() > kMinCachedFrames)
+        m_videoCache.removeLast(); // most recent first
+    m_videoCache.squeeze();
+    m_previewCache.squeeze();
+}
+
+void ClipReader::trimPreviewCacheTo(int capacity)
+{
     while (m_previewCache.size() > capacity) {
         int worst = 0;
         drift::TimeUs worstRank = std::numeric_limits<drift::TimeUs>::min();

@@ -215,3 +215,10 @@ void ClipReaderWorker::resetVideoDecoders()
 }
 
 #include "moc_ClipReaderWorker.cpp"
+
+void ClipReaderWorker::releaseIdleFrames()
+{
+    QMutexLocker lock(&m_mutex);
+    for (auto &entry : m_readers)
+        entry.second.reader->releaseIdleFrames();
+}

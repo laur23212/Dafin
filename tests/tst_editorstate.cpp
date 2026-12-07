@@ -583,6 +583,7 @@ private slots:
     void clipModelsMatchAFullRebuild();
     void textCompressStreamRoundTrips();
     void recoverySnapshotIsStreamedWithTheSameContent();
+    void freedMemoryIsReleasedAtMostEvery20Seconds();
 };
 
 // A file dragged in from the file manager has no bin row yet, so the timeline's drop preview
@@ -19676,6 +19677,18 @@ void EditorStateTest::recoverySnapshotIsStreamedWithTheSameContent()
     // And a new editor restores it, history included.
     state.projectFile()->deleteRecoveryFile();
     QFile::remove(path);
+}
+
+// Dafin: handing freed memory back is rate-limited (callers can come close together) unless forced.
+void EditorStateTest::freedMemoryIsReleasedAtMostEvery20Seconds()
+{
+#if defined(__GLIBC__) || defined(Q_OS_WIN) || defined(Q_OS_MACOS)
+    QVERIFY(drift::resources::releaseFreedMemory(true));
+    QVERIFY(!drift::resources::releaseFreedMemory());
+    QVERIFY(drift::resources::releaseFreedMemory(true));
+#else
+    QSKIP("no allocator release on this platform");
+#endif
 }
 
 QTEST_MAIN(EditorStateTest)

@@ -67,6 +67,9 @@ public slots:
     void prefetchNextPreviewVideo(quint64 streamId, int maxWidth, int maxHeight,
                                   drift::TimeUs readAheadUs);
     void resetVideoDecoders();
+    // Dafin: ClipReader::releaseIdleFrames on every reader here (the pool calls it once a worker
+    // it keeps for the frame on screen has been idle for the decoder idle time).
+    void releaseIdleFrames();
 
 private:
     // A reader nobody has asked for in this long belongs to a clip that is no longer playing. It

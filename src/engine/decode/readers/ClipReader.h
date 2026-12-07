@@ -152,6 +152,11 @@ public:
     // Times a reader gave up on hardware mid-decode and went sticky-software. Silent
     // otherwise: the preview just gets slower and nothing says why.
     static quint64 hardwareFallbackCount();
+    // Dafin: a reader that has decoded nothing for a while (its clip sits under a paused playhead)
+    // keeps only the few frames around the last position it was asked for. The frames decoded
+    // ahead for playback held tens of megabytes per reader for as long as the clip stayed on
+    // screen; playing again decodes them anew. The decoder itself stays open.
+    void releaseIdleFrames();
     // How many video streams the current composite reads at once. Software decoders opened
     // after this split the machine's cores between them instead of each taking all of them.
     static void setActiveVideoStreams(int count);
@@ -292,6 +297,7 @@ private:
     int previewCacheCapacity() const;
     drift::TimeUs nextPrefetchTargetUs() const;
     void trimPreviewCache();
+    void trimPreviewCacheTo(int capacity);
     bool wantsMorePreviewReadAhead() const;
 
     // Stores and logs why hardware decode is being abandoned; see lastHardwareFailure().

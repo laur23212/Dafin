@@ -89,7 +89,12 @@ int readAheadMsForPower(int currentMs, int defaultMs, bool onBattery);
 // Memory pressure. Caches register a trim (called on the GUI thread; it must lock what it
 // touches); the monitor calls trimAll() when underPressure() says free memory is low.
 void addTrimHandler(std::function<void()> handler);
-int trimAll(); // returns how many handlers ran
+int trimAll(); // returns how many handlers ran, then releases freed memory
+// Dafin: hands memory the allocator holds but no longer uses back to the system (glibc keeps
+// freed blocks in per-thread arenas; Windows' heap keeps committed free blocks). Called when
+// something large was just let go (an autosave written, idle decoders released, a memory
+// pressure trim). Any thread; at most every 20 s unless `force`. False if nothing ran.
+bool releaseFreedMemory(bool force = false);
 bool underPressure(qint64 availableBytes, qint64 totalBytes);
 
 } // namespace drift::resources

@@ -146,6 +146,8 @@ private:
         quintptr session = 0;
         // Taken out of the maps by releasePath() while still in flight; parked in m_retired.
         bool retired = false;
+        // Dafin: idle frames already released since the last use (see sweepIdleWorkersOnce).
+        bool framesReleased = false;
     };
     using VideoKey = std::pair<QString, quint64>;
 

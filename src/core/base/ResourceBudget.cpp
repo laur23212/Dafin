@@ -15,12 +15,20 @@
 #define NOMINMAX // windows.h's min/max macros would break std::min and std::clamp below
 #endif
 #include <windows.h>
+#include <malloc.h> // _heapmin
 #elif defined(Q_OS_MACOS)
+#include <malloc/malloc.h>
 #include <sys/sysctl.h>
 #include <sys/types.h>
 #elif defined(Q_OS_UNIX)
 #include <unistd.h>
+#if defined(__GLIBC__)
+#include <malloc.h> // malloc_trim
 #endif
+#endif
+
+#include <atomic>
+#include <chrono>
 
 namespace drift::resources {
 
@@ -251,7 +259,39 @@ int trimAll()
     }
     for (const auto &handler : handlers)
         handler();
+    releaseFreedMemory(true);
     return int(handlers.size());
+}
+
+bool releaseFreedMemory(bool force)
+{
+    // At most every 20 s unless forced: a trim walks the allocator's free lists, and the callers
+    // (an autosave finishing, a decoder sweep) can come close together.
+    static std::atomic<qint64> last{0};
+    const qint64 now = std::chrono::duration_cast<std::chrono::milliseconds>(
+                           std::chrono::steady_clock::now().time_since_epoch())
+                           .count();
+    qint64 previous = last.load(std::memory_order_relaxed);
+    if (!force && previous != 0 && now - previous < 20'000)
+        return false;
+    if (!last.compare_exchange_strong(previous, now))
+        return false; // another thread is releasing right now
+#if defined(Q_OS_WIN)
+    // The CRT heap is the process heap: coalesce its free blocks and decommit the large ones.
+    HeapCompact(GetProcessHeap(), 0);
+    _heapmin();
+    return true;
+#elif defined(Q_OS_MACOS)
+    malloc_zone_pressure_relief(nullptr, 0);
+    return true;
+#elif defined(__GLIBC__)
+    // glibc keeps freed blocks in per-thread arenas and returns only the top of the main one by
+    // itself; decoder threads and autosave workers leave hundreds of megabytes there.
+    malloc_trim(0);
+    return true;
+#else
+    return false;
+#endif
 }
 
 bool onBattery()

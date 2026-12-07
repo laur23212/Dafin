@@ -70,6 +70,7 @@ void ClipReaderPool::sweepIdleWorkersOnce()
     // Dafin: 10 s on a 16 GB machine, sooner on small ones, later on big ones (drift::resources).
     const qint64 idleMs = drift::resources::current().decoderIdleReleaseMs;
     std::vector<std::unique_ptr<WorkerEntry>> evicted;
+    bool released = false;
     {
         QMutexLocker lock(&m_mutex);
         evicted = detachIdleLocked(
@@ -82,9 +83,27 @@ void ClipReaderPool::sweepIdleWorkersOnce()
             idleMs);
         evicted.insert(evicted.end(), std::make_move_iterator(audio.begin()),
                        std::make_move_iterator(audio.end()));
+        // Dafin: the workers kept because their clip is the frame on screen stay open, but once
+        // idle as long they drop the frames decoded ahead for playback (ClipReader::
+        // releaseIdleFrames). At 10 clips under a paused playhead that was ~300 MB held until the
+        // playhead moved. Queued, so a worker busy decoding is not waited for.
+        for (auto &entry : m_videoWorkers) {
+            WorkerEntry &worker = *entry.second;
+            if (worker.framesReleased || worker.inFlight > 0 || !worker.worker
+                || !worker.lastUse.isValid() || worker.lastUse.elapsed() < idleMs)
+                continue;
+            worker.framesReleased = true;
+            released = true;
+            QMetaObject::invokeMethod(worker.worker, "releaseIdleFrames", Qt::QueuedConnection);
+        }
     }
     for (const std::unique_ptr<WorkerEntry> &entry : evicted)
         stopWorkerEntry(*entry);
+    // Closed decoders and dropped frames were freed on their own threads, whose allocator arenas
+    // keep the memory; this sweep thread hands it back (the queued releases above run first
+    // most of the time; the next sweep catches the rest).
+    if (released || !evicted.empty())
+        drift::resources::releaseFreedMemory();
 }
 
 void ClipReaderPool::stopWorkerEntry(WorkerEntry &entry)
@@ -154,6 +173,7 @@ ClipReaderPool::WorkerEntry &ClipReaderPool::ensureVideoWorker(const QString &pa
         it = m_videoWorkers.emplace(key, startWorker(path, QThread::InheritPriority)).first;
 
     it->second->lastUse.start();
+    it->second->framesReleased = false;
     if (session != 0)
         it->second->session = session;
     return *it->second;
@@ -168,6 +188,7 @@ ClipReaderPool::WorkerEntry &ClipReaderPool::ensureAudioWorker(const QString &pa
         it = m_audioWorkers.emplace(path, startWorker(path, QThread::HighPriority)).first;
 
     it->second->lastUse.start();
+    it->second->framesReleased = false;
     return *it->second;
 }
 
