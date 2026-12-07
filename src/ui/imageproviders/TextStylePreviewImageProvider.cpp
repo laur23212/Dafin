@@ -35,9 +35,20 @@ constexpr double kTileReferenceHeight = 150.0;
 constexpr int kTilePixelSize = 58;
 
 QMutex g_cardMutex;
-QCache<QString, QImage> g_cardCache(96);
+// Dafin: both caches are bounded in bytes (cost = KiB), not entries. 96 cards and 160 frames were
+// counted as one each whatever their size; at a high-DPI card size that was 100+ MB held for
+// previews nobody may look at again. The budgets still keep a full grid of cards and a hovered
+// card's whole loop.
+constexpr int kCardCacheKiB = 24 * 1024;
+constexpr int kFrameCacheKiB = 32 * 1024;
+QCache<QString, QImage> g_cardCache(kCardCacheKiB);
 // Dafin: frames of a hovered card's animation, kept so the loop after the first is free.
-QCache<QString, QImage> g_frameCache(160);
+QCache<QString, QImage> g_frameCache(kFrameCacheKiB);
+
+int imageCostKiB(const QImage &image)
+{
+    return int(qMax<qsizetype>(1, image.sizeInBytes() / 1024));
+}
 
 // How long the card's title is shown for: long enough for an entrance, a readable hold and an
 // exit (entrance + exit never take more than half a clip).
@@ -54,7 +65,7 @@ void storeCard(const QString &key, const QImage &image)
 {
     QMutexLocker lock(&g_cardMutex);
     // Counted per card: a byte cost against a max of 96 held at most one card.
-    g_cardCache.insert(key, new QImage(image));
+    g_cardCache.insert(key, new QImage(image), imageCostKiB(image));
 }
 
 drift::Clip tileClip(const QString &fontFamily, int weight, bool italic, drift::TimeUs durationUs)
@@ -202,7 +213,7 @@ QImage TextStylePreviewImageProvider::requestImage(const QString &rawId, QSize *
     const QImage card = renderPresetCard(*preset, animatedAt, QSize(width, height));
     if (!frameKey.isEmpty()) {
         QMutexLocker lock(&g_cardMutex);
-        g_frameCache.insert(frameKey, new QImage(card));
+        g_frameCache.insert(frameKey, new QImage(card), imageCostKiB(card));
     }
     if (size)
         *size = card.size();
