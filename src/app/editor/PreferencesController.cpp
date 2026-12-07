@@ -1,4 +1,5 @@
 #include "app/editor/PreferencesController.h"
+#include "core/base/ResourceBudget.h"
 
 #include "core/base/LowSpec.h"
 #include "core/base/SafeMode.h"
@@ -1382,6 +1383,31 @@ void PreferencesController::setLowSpecSetting(const QString &value)
         return;
     QSettings().setValue(QLatin1String(drift::lowspec::kSettingKey), normalized);
     emit lowSpecSettingChanged();
+}
+
+QString PreferencesController::memoryUse() const
+{
+    return drift::resources::preferenceName(drift::resources::preference());
+}
+
+void PreferencesController::setMemoryUse(const QString &value)
+{
+    const drift::resources::Preference wanted = drift::resources::parsePreference(value);
+    if (wanted == drift::resources::preference())
+        return;
+    QSettings().setValue(QLatin1String(drift::resources::kSettingKey), drift::resources::preferenceName(wanted));
+    drift::resources::configure(drift::resources::hardware(), wanted);
+    emit memoryUseChanged();
+}
+
+QString PreferencesController::hardwareSummary() const
+{
+    return drift::resources::describe();
+}
+
+int PreferencesController::keptAssetTabs() const
+{
+    return drift::resources::current().keptAssetTabs;
 }
 
 void PreferencesController::restartNormally()

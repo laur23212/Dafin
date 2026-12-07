@@ -204,7 +204,7 @@ bool WorkspaceController::switchTo(const QString &id)
         // Dafin: within the undo limit, or the pushes below would drop steps and the index
         // set after them would point at the wrong one.
         const drift::HistoryCapture history =
-            drift::recentHistory(m_histories.take(id), AppController::kUndoLimit);
+            drift::recentHistory(m_histories.take(id), AppController::undoLimit());
         if (!history.steps.isEmpty()) {
             for (const drift::HistoryCapture::Step &step : history.steps) {
                 auto *command =

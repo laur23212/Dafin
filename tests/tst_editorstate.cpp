@@ -25,6 +25,7 @@
 #include "ui/preview/PreviewController.h"
 #include "ui/preview/Outliner3dModel.h"
 #include "app/editor/ProjectFileController.h"
+#include "core/base/ResourceBudget.h"
 #include "core/text/TextTemplate.h"
 #include "core/interchange/ImportPipeline.h"
 #include "app/editor/ProjectFileController.h"
@@ -222,6 +223,7 @@ private slots:
     void titleListsAreKeptUntilTheCatalogReloads();
     void worstCaseProjectBenchmark();
     void undoHistorySharesUnchangedClips();
+    void resourceBudgetFollowsTheHardware();
     void dropEffectOnGapAddsAdjustmentLayer();
     void dropTitleStyleOnTitleRestylesIt();
     void presetHoverPreviewChangesNothing();
@@ -2499,7 +2501,7 @@ void EditorStateTest::recoveryHistoryKeepsTheStepsAroundThePosition()
     QCOMPARE(trimmed.index, 40);
 }
 
-// Dafin: the undo history keeps AppController::kUndoLimit steps. Each step holds two copies of every
+// Dafin: the undo history keeps AppController::undoLimit() steps. Each step holds two copies of every
 // clip, so an unlimited history made memory and saves grow for as long as Dafin was used.
 // undoPosition keeps counting past the limit, so the delete toast's undo and the edit counts that
 // remember a place in the history still work once it is full.
@@ -2507,7 +2509,7 @@ void EditorStateTest::undoHistoryIsCappedAndPositionsKeepCounting()
 {
     AssetLibrary library;
     AppController state(&library);
-    const int limit = AppController::kUndoLimit;
+    const int limit = AppController::undoLimit();
     const int edits = limit + 5;
     for (int i = 0; i < edits; ++i)
         state.addTextClip(QStringLiteral("T%1").arg(i), 2.0 * i);
@@ -19268,6 +19270,68 @@ void EditorStateTest::undoHistorySharesUnchangedClips()
     QCOMPARE(std::as_const(*state.project()).tracks().at(0).clips, before.at(0).clips);
     state.redo();
     QCOMPARE(std::as_const(*state.project()).tracks().at(0).clips, after.at(0).clips);
+}
+
+// Dafin: cache sizes, undo depth and kept tabs follow the machine (core/base/ResourceBudget.h).
+void EditorStateTest::resourceBudgetFollowsTheHardware()
+{
+    using namespace drift::resources;
+    const qint64 gib = 1ll << 30;
+    const auto machine = [&](double ramGb, qint64 gpuBytes = 0, bool lowSpec = false) {
+        Hardware hw;
+        hw.totalRamBytes = qint64(ramGb * double(gib));
+        hw.gpuMemoryBytes = gpuBytes;
+        hw.lowSpec = lowSpec;
+        return hw;
+    };
+    // The 16 GB laptop the old fixed sizes were tuned on keeps them exactly.
+    const Budget reference = budgetFor(machine(16), Preference::Auto);
+    QCOMPARE(reference.scale, 1.0);
+    QCOMPARE(reference.cardFrameCacheBytes, 128ll << 20);
+    QCOMPARE(reference.timelineTextureBytes, 64ll << 20);
+    QCOMPARE(reference.stillImageEntries, 32);
+    QCOMPARE(reference.undoLimit, 200);
+    QCOMPARE(reference.keptAssetTabs, 3);
+    QCOMPARE(reference.decoderIdleReleaseMs, 10'000);
+
+    // A 4 GB office PC gets about a quarter, with floors.
+    const Budget office = budgetFor(machine(4), Preference::Auto);
+    QCOMPARE(office.scale, 0.25);
+    QCOMPARE(office.cardFrameCacheBytes, 32ll << 20);
+    QCOMPARE(office.timelineTextureBytes, 24ll << 20);
+    QCOMPARE(office.undoLimit, 100);
+    QCOMPARE(office.keptAssetTabs, 2);
+    QCOMPARE(office.decoderIdleReleaseMs, 5'000);
+    QCOMPARE(budgetFor(machine(4, 0, true), Preference::Auto).keptAssetTabs, 1);
+    QCOMPARE(budgetFor(machine(64, 0, true), Preference::Auto).scale, 0.25); // low-spec caps it
+
+    // A 128 GB workstation gets eight times as much; textures stay within the card's memory.
+    const Budget workstation = budgetFor(machine(128, 8 * gib), Preference::Auto);
+    QCOMPARE(workstation.scale, 8.0);
+    QCOMPARE(workstation.cardFrameCacheBytes, 1024ll << 20);
+    QCOMPARE(workstation.timelineTextureBytes, 512ll << 20);
+    // ... but never more than an eighth of the graphics card's memory.
+    QCOMPARE(budgetFor(machine(128, 2 * gib), Preference::Auto).timelineTextureBytes, 256ll << 20);
+    QCOMPARE(workstation.undoLimit, 1000);
+    QCOMPARE(workstation.keptAssetTabs, 5);
+    QCOMPARE(workstation.decoderIdleReleaseMs, 30'000);
+    QCOMPARE(workstation.tier, 3);
+
+    // The Settings choice moves it either way.
+    QVERIFY(budgetFor(machine(16), Preference::Conservative).scale < 1.0);
+    QVERIFY(budgetFor(machine(16), Preference::Maximum).scale > 2.0);
+    // Unknown RAM keeps the reference sizes.
+    QCOMPARE(budgetFor(Hardware{}, Preference::Auto).scale, 1.0);
+
+    // On battery, half the default read-ahead; a value the user chose stays.
+    QCOMPARE(readAheadMsForPower(2000, 2000, true), 1000);
+    QCOMPARE(readAheadMsForPower(1000, 2000, false), 2000);
+    QCOMPARE(readAheadMsForPower(3500, 2000, true), 3500);
+    QCOMPARE(readAheadMsForPower(2000, 2000, false), 2000);
+
+    QVERIFY(underPressure(200ll << 20, 16 * gib));
+    QVERIFY(!underPressure(4 * gib, 16 * gib));
+    QVERIFY(!underPressure(-1, 16 * gib));
 }
 
 QTEST_MAIN(EditorStateTest)

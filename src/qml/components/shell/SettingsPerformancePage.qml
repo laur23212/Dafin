@@ -114,6 +114,35 @@ SettingsPage {
         }
     }
 
+    // Dafin: how much of this computer Dafin may use (core/base/ResourceBudget.h).
+    SettingsRow {
+        title: qsTr("Memory use")
+        searchId: "performance-memory-use"
+        description: qsTr("How much of this computer's memory Dafin keeps for previews, thumbnails, decoded video and undo. Automatic sizes it to the RAM and graphics card found at start; Conservative leaves more for other programs; Maximum uses more for smoother scrubbing on big machines. When memory runs low, Dafin empties its caches on its own.")
+              + " " + qsTr("Detected: %1.").arg(EditorState.preferences.hardwareSummary)
+        keywords: "memory ram cache budget hardware gpu vram undo performance workstation"
+        query: page.query
+
+        ThemedComboBox {
+            width: Theme.c.settingsRow.controlWidth
+            textRole: "label"
+            valueRole: "id"
+            model: [
+                { id: "auto", label: qsTr("Automatic") },
+                { id: "conservative", label: qsTr("Conservative") },
+                { id: "maximum", label: qsTr("Maximum") }
+            ]
+            currentIndex: {
+                for (var i = 0; i < model.length; ++i) {
+                    if (model[i].id === EditorState.preferences.memoryUse)
+                        return i
+                }
+                return 0
+            }
+            onActivated: EditorState.preferences.memoryUse = model[currentIndex].id
+        }
+    }
+
     SettingsGroupHeader {
         text: qsTr("Interface")
         query: page.query

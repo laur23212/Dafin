@@ -1,4 +1,5 @@
 #include "app/online/library/ThumbnailCache.h"
+#include "core/base/ResourceBudget.h"
 
 #include "app/online/library/ProviderRegistry.h"
 
@@ -29,7 +30,7 @@ ThumbnailCache::ThumbnailCache(QNetworkAccessManager *network, ProviderRegistry 
     , m_network(network)
     , m_registry(registry)
     , m_dir(std::move(directory))
-    , m_memory(48 * 1024) // cost in KiB of decoded images
+    , m_memory(int(drift::resources::current().onlineThumbnailBytes / 1024)) // cost in KiB; Dafin: sized to the machine
 {
     QDir().mkpath(m_dir);
 }

@@ -1,4 +1,5 @@
 #include "engine/decode/readers/ClipReaderPool.h"
+#include "core/base/ResourceBudget.h"
 
 #include "engine/decode/readers/ClipReaderWorker.h"
 
@@ -66,7 +67,8 @@ void ClipReaderPool::idleSweepLoop()
 
 void ClipReaderPool::sweepIdleWorkersOnce()
 {
-    const qint64 idleMs = kIdleReleaseMs;
+    // Dafin: 10 s on a 16 GB machine, sooner on small ones, later on big ones (drift::resources).
+    const qint64 idleMs = drift::resources::current().decoderIdleReleaseMs;
     std::vector<std::unique_ptr<WorkerEntry>> evicted;
     {
         QMutexLocker lock(&m_mutex);

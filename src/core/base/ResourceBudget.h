@@ -1,0 +1,95 @@
+#pragma once
+
+// Dafin: one memory budget for the whole app, sized from the hardware it runs on.
+//
+// Cache sizes, undo depth and how much stays loaded used to be fixed numbers, the same on a
+// 4 GB office PC (where they could run the machine out of memory) and on a 128 GB workstation
+// (where most of the memory sat unused). They are now derived here from total RAM, the
+// graphics card's memory and the user's "Memory use" choice in Settings › Performance. A scale
+// of 1.0 gives the sizes Dafin always had, tuned on a 16 GB laptop; 4 GB gets about a quarter,
+// 128 GB about eight times as much. Low-spec mode caps the scale at the smallest step.
+//
+// Separately, a monitor in the app watches free system memory and asks every registered cache
+// to trim itself when it runs low (another app, a huge project), before the system swaps or
+// kills Dafin.
+
+#include <QString>
+#include <QStringList>
+#include <QtGlobal>
+
+#include <functional>
+
+namespace drift::resources {
+
+inline constexpr const char *kSettingKey = "performance/memoryUse"; // auto | conservative | maximum
+// Tests and support: pretend the machine has this many GB of RAM ("4", "128").
+inline constexpr const char *kSimulateRamEnv = "DAFIN_SIMULATE_RAM_GB";
+
+enum class Preference { Auto, Conservative, Maximum };
+Preference parsePreference(const QString &value);
+QString preferenceName(Preference preference);
+
+struct Hardware
+{
+    qint64 totalRamBytes = 0;   // 0 = unknown
+    int logicalCores = 1;
+    QString gpuName;            // the card that draws, as the driver names it
+    qint64 gpuMemoryBytes = 0;  // its dedicated memory, 0 = unknown
+    bool lowSpec = false;       // low-spec (compatibility) mode is on for this run
+    bool ramSimulated = false;
+};
+
+struct Budget
+{
+    double scale = 1.0;   // 1 = the sizes Dafin always had
+    int tier = 1;         // 0 small, 1 standard, 2 large, 3 workstation (for the Settings readout)
+    qint64 poolBytes = 0; // the share of RAM the caches below add up to, roughly
+
+    qint64 cardFrameCacheBytes = 128ll << 20;    // animated asset card previews
+    qint64 lottieFrameCacheBytes = 48ll << 20;   // Lottie card frames
+    qint64 titleCardCacheBytes = 24ll << 20;     // title style cards
+    qint64 titleFrameCacheBytes = 32ll << 20;    // a hovered title's animation frames
+    qint64 timelineTextureBytes = 64ll << 20;    // timeline filmstrip textures
+    qint64 clipThumbnailBytes = 48ll << 20;      // timeline clip thumbnails
+    qint64 onlineThumbnailBytes = 48ll << 20;    // online library thumbnails
+    int stillImageEntries = 32;                  // decoded stills kept by the compositor
+    int undoLimit = 200;
+    int keptAssetTabs = 3;                       // assets panel tabs kept built while hidden
+    int decoderIdleReleaseMs = 10'000;           // idle decoders are closed after this
+};
+
+// Pure: the budget for a machine and a choice. Tested on its own.
+Budget budgetFor(const Hardware &hardware, Preference preference);
+
+qint64 totalRamBytes();
+qint64 availableRamBytes(); // -1 where the platform does not say
+
+// The budget in force. Before configure() runs it is the scale-1 budget.
+const Budget &current();
+const Hardware &hardware();
+Preference preference();
+// Probes RAM and cores, keeps `gpuName`/`gpuMemoryBytes`/`lowSpec` as given, and computes the
+// budget. Called once at startup and again when the Settings choice changes.
+void configure(Hardware hardware, Preference preference);
+// Recorded by the startup OpenGL probe, read by configure().
+void noteGpu(const QString &name, qint64 memoryBytes);
+QString gpuNameNoted();
+qint64 gpuMemoryNoted();
+// One line for the log and Settings: "16 GB RAM, 16 threads, NVIDIA GeForce RTX 3070 (8 GB) - scale 1.0".
+QString describe();
+
+// Power. A laptop on battery slows its processor and graphics card down (and may move work to the
+// built-in graphics), so playback prepares fewer frames ahead there. False where the platform
+// does not say, or on a desktop. DAFIN_SIMULATE_BATTERY=1 pretends to be on battery.
+bool onBattery();
+// The read-ahead the playback engine should use for the power state, given the one in force and
+// its default; a value the user set themselves is left alone. Pure, for tests.
+int readAheadMsForPower(int currentMs, int defaultMs, bool onBattery);
+
+// Memory pressure. Caches register a trim (called on the GUI thread; it must lock what it
+// touches); the monitor calls trimAll() when underPressure() says free memory is low.
+void addTrimHandler(std::function<void()> handler);
+int trimAll(); // returns how many handlers ran
+bool underPressure(qint64 availableBytes, qint64 totalBytes);
+
+} // namespace drift::resources

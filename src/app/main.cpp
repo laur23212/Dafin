@@ -1,4 +1,8 @@
 #include "engine/encode/export/EncoderProbe.h"
+#include "core/base/ResourceBudget.h"
+#include "engine/compositor/FrameCompositor.h"
+#include "engine/decode/readers/ClipReaderPool.h"
+#include "engine/EngineTuning.h"
 #include "engine/encode/writers/AudioFileWriter.h"
 #include "core/base/CacheRoot.h"
 #include "app/bin/MediaBinController.h"
@@ -18,6 +22,7 @@
 #include "engine/encode/proxies/DafinProxyPolicy.h"
 #include "app/bin/DafinProxyController.h"
 #include "engine/gpu/GlRuntime.h"
+#include "engine/gpu/device/GpuStatus.h"
 #include "engine/render2d/skia/SkiaRuntime.h"
 #if !defined(Q_OS_ANDROID) && !defined(Q_OS_WASM)
 #include "app/HeadlessApp.h"
@@ -375,6 +380,29 @@ bool probeOpenGl(const QSurfaceFormat &format, QSurfaceFormat *obtained = nullpt
                 if (const char *name = reinterpret_cast<const char *>(fn->glGetString(GL_VENDOR)))
                     *vendor = QString::fromUtf8(name);
             }
+            // Dafin: the card's own memory, for the resource budget (drift::resources). Only
+            // NVIDIA (total) and AMD (free at start) say; elsewhere it stays unknown.
+            qint64 videoMemory = 0;
+            while (fn->glGetError() != GL_NO_ERROR) { }
+            if (ctx.hasExtension(QByteArrayLiteral("GL_NVX_gpu_memory_info"))) {
+                GLint kib = 0;
+                fn->glGetIntegerv(0x9047 /* GPU_MEMORY_INFO_DEDICATED_VIDMEM_NVX */, &kib);
+                if (fn->glGetError() == GL_NO_ERROR && kib > 0)
+                    videoMemory = qint64(kib) * 1024;
+            } else if (ctx.hasExtension(QByteArrayLiteral("GL_ATI_meminfo"))) {
+                GLint info[4] = {};
+                fn->glGetIntegerv(0x87FC /* TEXTURE_FREE_MEMORY_ATI */, info);
+                if (fn->glGetError() == GL_NO_ERROR && info[0] > 0)
+                    videoMemory = qint64(info[0]) * 1024;
+            }
+            QString cardName;
+            if (const char *name = reinterpret_cast<const char *>(fn->glGetString(GL_RENDERER)))
+                cardName = QString::fromUtf8(name);
+            // A software rasterizer reports system memory (llvmpipe through GL_ATI_meminfo: "2 TB"),
+            // and no real card has 256 GB: such a number is no card's memory.
+            if (drift::gl::isSoftwareRenderer(cardName) || videoMemory > (256ll << 30))
+                videoMemory = 0;
+            drift::resources::noteGpu(cardName, videoMemory);
         }
         // While a context is current: on EGL this is what names the DRM device Qt draws
         // through, which is finer-grained than the vendor string and the only way to tell two
@@ -772,7 +800,13 @@ int main(int argc, char *argv[])
 #ifdef Q_OS_WIN
     // Before QApplication, while no graphics driver is loaded and the GPU is still unchosen. The
     // registry preference and the exports each cover drivers that ignore the other.
-    if (drift::gpu::applyStoredPreference() == drift::gpu::Preference::HighPerformance) {
+    // Dafin: Automatic asks for the discrete card when Dafin starts on mains power. Left to
+    // Windows, a hybrid laptop usually runs an app it does not know on the built-in graphics; a
+    // video editor wants the fast one when power is not the concern. On battery the choice stays
+    // Windows'; a single-GPU machine ignores the request.
+    const drift::gpu::Preference gpuPreference = drift::gpu::applyStoredPreference();
+    if (gpuPreference == drift::gpu::Preference::HighPerformance
+        || (gpuPreference == drift::gpu::Preference::Auto && !drift::resources::onBattery())) {
         NvOptimusEnablement = 1;
         AmdPowerXpressRequestHighPerformance = 1;
     }
@@ -890,6 +924,49 @@ int main(int argc, char *argv[])
     }
     warnIfNoOpenGl(startupGl);
 #endif
+
+    // Dafin: cache sizes, undo depth and what stays loaded are sized to this machine
+    // (core/base/ResourceBudget.h), before anything that reads them is built.
+    {
+        drift::resources::Hardware hardware;
+        hardware.lowSpec = drift::lowspec::active();
+        drift::resources::configure(hardware, drift::resources::parsePreference(
+                                                  QSettings().value(QLatin1String(drift::resources::kSettingKey)).toString()));
+        qWarning().noquote() << "Resources:" << drift::resources::describe();
+        drift::resources::addTrimHandler([] { FrameCompositor::clearStillImageCache(); });
+        drift::resources::addTrimHandler([] { ClipReaderPool::instance().releaseAll(); });
+        // Free system memory is checked every few seconds; when it runs low, every cache that
+        // registered a trim empties itself (at most every 30 s), before the system swaps or
+        // ends the process.
+        static QTimer memoryWatch;
+        memoryWatch.setInterval(4000);
+        QObject::connect(&memoryWatch, &QTimer::timeout, [] {
+            // Plugged in or on battery, checked live: on battery playback prepares half as far
+            // ahead (a throttled CPU cannot fill a long read-ahead anyway, and it saves power).
+            // A read-ahead the user set in Settings is left as it is.
+            static int lastPower = -1;
+            const bool battery = drift::resources::onBattery();
+            if (int(battery) != lastPower) {
+                lastPower = int(battery);
+                const int now = drift::tuning::readAheadMs.load(std::memory_order_relaxed);
+                const int wanted = drift::resources::readAheadMsForPower(now, drift::tuning::Defaults::readAheadMs, battery);
+                if (wanted != now)
+                    drift::tuning::readAheadMs.store(wanted, std::memory_order_relaxed);
+                qWarning("Power: %s, read-ahead %d ms", battery ? "on battery" : "plugged in", wanted);
+            }
+            static QElapsedTimer sinceTrim;
+            const qint64 available = drift::resources::availableRamBytes();
+            const qint64 total = drift::resources::totalRamBytes();
+            if (!drift::resources::underPressure(available, total))
+                return;
+            if (sinceTrim.isValid() && sinceTrim.elapsed() < 30'000)
+                return;
+            sinceTrim.start();
+            const int trimmed = drift::resources::trimAll();
+            qWarning("Memory is low (%lld MB free): %d caches emptied", available >> 20, trimmed);
+        });
+        memoryWatch.start();
+    }
 
     // Registering the bundled fonts needs a QGuiApplication, and must happen before the compositor
     // thread starts touching QFontDatabase.

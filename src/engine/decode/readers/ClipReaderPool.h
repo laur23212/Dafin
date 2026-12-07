@@ -179,7 +179,6 @@ private:
 
     // Desktop too: a 4K decoder holds a few hundred MB of frames or GPU surfaces, and a timeline
     // cut from a dozen files kept every one of them open for as long as it looped.
-    static constexpr qint64 kIdleReleaseMs = 10'000;
 
     QMutex m_mutex;
     std::atomic<drift::TimeUs> m_readAheadUs{0};

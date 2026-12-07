@@ -207,9 +207,9 @@ std::optional<AppController::ParsedProject> AppController::parseProjectJson(cons
     ParsedProject parsed{std::move(project), root, std::nullopt};
     // A history that fails to decode is dropped; the project itself still opens.
     if (root.contains(QStringLiteral("undoHistory")))
-        // Dafin: the newest kUndoLimit steps only; more would not fit the stack anyway.
+        // Dafin: the newest undoLimit() steps only; more would not fit the stack anyway.
         parsed.history = drift::historyFromJson(root.value(QStringLiteral("undoHistory")).toObject(),
-                                                kUndoLimit);
+                                                undoLimit());
     return parsed;
 }
 

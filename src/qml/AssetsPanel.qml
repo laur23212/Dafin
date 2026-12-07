@@ -877,9 +877,9 @@ PanelFrame {
 
     // Dafin: the working set of tabs. The open tab and the last `keptTabCount` left stay built and
     // hidden, so going back to one is instant instead of a rebuild (Titles took ~0.5 s every time);
-    // older ones are unloaded, so what the panel holds stays bounded. In low-spec mode (old PCs with
-    // 4 GB of RAM and integrated graphics) only the last one is kept: memory matters more there.
-    readonly property int keptTabCount: EditorState.preferences && EditorState.preferences.lowSpecMode ? 1 : 3
+    // older ones are unloaded, so what the panel holds stays bounded. How many is sized to the
+    // machine (drift::resources): 1 in low-spec mode, 2 on small PCs, 3 normally, 5 on big ones.
+    readonly property int keptTabCount: EditorState.preferences ? EditorState.preferences.keptAssetTabs : 3
     property var recentTabs: []
     property string _shownTabId: ""
     onCurrentTabIdChanged: {

@@ -166,6 +166,14 @@ class PreferencesController : public QObject
     Q_PROPERTY(bool onSoftwareGl READ onSoftwareGl CONSTANT)
     // Settings › Performance › Low-spec mode: "auto", "on" or "off". Takes effect after a restart.
     Q_PROPERTY(QString lowSpecSetting READ lowSpecSetting WRITE setLowSpecSetting NOTIFY lowSpecSettingChanged)
+    // Dafin: Settings › Performance › Memory use ("auto", "conservative", "maximum"): how much of the
+    // machine's RAM Dafin's caches may take (drift::resources). Applies at once to the caches; the
+    // undo depth follows on the next start.
+    Q_PROPERTY(QString memoryUse READ memoryUse WRITE setMemoryUse NOTIFY memoryUseChanged)
+    // What was detected and what it gave, one line for Settings.
+    Q_PROPERTY(QString hardwareSummary READ hardwareSummary NOTIFY memoryUseChanged)
+    // How many assets panel tabs stay built while hidden (1 in low-spec mode, up to 5).
+    Q_PROPERTY(int keptAssetTabs READ keptAssetTabs NOTIFY memoryUseChanged)
 
 public:
     explicit PreferencesController(QObject *parent = nullptr);
@@ -326,6 +334,10 @@ public:
     QString lowSpecReason() const;
     bool onSoftwareGl() const;
     QString lowSpecSetting() const;
+    QString memoryUse() const;
+    void setMemoryUse(const QString &value);
+    QString hardwareSummary() const;
+    int keptAssetTabs() const;
     void setLowSpecSetting(const QString &value);
     // Leaves safe mode: clears the failed-start count and starts again without --safe-mode.
     Q_INVOKABLE void restartNormally();
@@ -339,6 +351,7 @@ public:
 
 signals:
     void lowSpecSettingChanged();
+    void memoryUseChanged();
     void darkModePreferenceChanged();
     void workspaceLayoutPreferenceChanged();
     void timelineOverviewVisibleChanged();

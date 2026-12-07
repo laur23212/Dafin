@@ -837,6 +837,7 @@ add_library(driftcore STATIC
     src/core/scene/SceneTextSlots.cpp
     src/core/base/ConfinedPath.h
     src/core/base/ConfinedPath.cpp
+    src/core/base/ResourceBudget.cpp
     src/core/base/ZipArchive.h
     src/core/base/ZipArchive.cpp
     src/core/base/zip/ZipStore.h

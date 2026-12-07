@@ -1,4 +1,5 @@
 #include "engine/compositor/FrameCompositor.h"
+#include "core/base/ResourceBudget.h"
 
 #include "engine/audio/analysis/AudioFrameAnalysis.h"
 #include "engine/decode/probe/StillImage.h"
@@ -822,7 +823,7 @@ std::unordered_map<StillKey, QImage, StillKeyHash> g_stillCache;
 // 1080p export scale. The count cap alone never noticed that.
 QList<StillKey> g_stillLru;
 qint64 g_stillBytes = 0;
-constexpr size_t kMaxStillEntries = 32;
+// Dafin: how many stills are kept comes from drift::resources (32 on a 16 GB machine).
 #ifdef Q_OS_ANDROID
 // Phones only. A desktop canvas at 4K makes one entry ~33 MB, so any fixed byte cap worth having
 // there would cut the cache to a handful of entries and put per-frame still decoding back — the
@@ -866,7 +867,7 @@ QImage decodedStillImage(const QString &path, int maxWidth, int maxHeight)
         g_stillCache.erase(key);
     }
     while (!g_stillLru.isEmpty()
-           && (g_stillCache.size() >= kMaxStillEntries
+           && (g_stillCache.size() >= size_t(drift::resources::current().stillImageEntries)
 #ifdef Q_OS_ANDROID
                || g_stillBytes + imageBytes > kMaxStillBytes
 #endif

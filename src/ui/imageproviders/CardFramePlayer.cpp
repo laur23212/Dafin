@@ -1,4 +1,5 @@
 #include "ui/imageproviders/CardFramePlayer.h"
+#include "core/base/ResourceBudget.h"
 
 #include "ui/imageproviders/LottieFramePreviewImageProvider.h"
 #include "ui/imageproviders/SceneTitlePreviewImageProvider.h"
@@ -66,9 +67,22 @@ QImage cachedFrame(const QString &key)
     return hit ? *hit : QImage();
 }
 
+// Dafin: emptied when the system runs low on memory (drift::resources).
+const bool g_trimRegistered = [] {
+    drift::resources::addTrimHandler([] {
+        const QMutexLocker lock(&g_cacheMutex);
+        g_frameCache.clear();
+    });
+    return true;
+}();
+
 void storeFrame(const QString &key, const QImage &image)
 {
     const QMutexLocker lock(&g_cacheMutex);
+    // Dafin: sized to the machine (128 MB on a 16 GB one).
+    const int budgetKiB = int(drift::resources::current().cardFrameCacheBytes / 1024);
+    if (g_frameCache.maxCost() != budgetKiB)
+        g_frameCache.setMaxCost(budgetKiB);
     g_frameCache.insert(key, new QImage(image), int(qMax<qsizetype>(1, image.sizeInBytes() / 1024)));
 }
 

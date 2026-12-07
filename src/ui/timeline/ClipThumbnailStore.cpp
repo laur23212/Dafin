@@ -1,4 +1,5 @@
 #include "ui/timeline/ClipThumbnailStore.h"
+#include "core/base/ResourceBudget.h"
 
 #include <QImageReader>
 #include <QPointer>
@@ -8,8 +9,6 @@ namespace {
 
 #ifdef Q_OS_ANDROID
 constexpr qint64 kBudgetBytes = 16ll * 1024 * 1024;
-#else
-constexpr qint64 kBudgetBytes = 48ll * 1024 * 1024;
 #endif
 
 QImage decode(const QString &path, int maxHeight)
@@ -31,7 +30,11 @@ QImage decode(const QString &path, int maxHeight)
 
 ClipThumbnailStore::ClipThumbnailStore(QObject *parent)
     : QObject(parent)
+#ifdef Q_OS_ANDROID
     , m_budget(kBudgetBytes)
+#else
+    , m_budget(drift::resources::current().clipThumbnailBytes) // Dafin: sized to the machine
+#endif
 {
     // Thumbnails are the least urgent work in the process; a scroll that outruns them just
     // shows the placeholder a little longer.

@@ -1,4 +1,5 @@
 #include "playback/stats/PerfLog.h"
+#include "core/base/ResourceBudget.h"
 #include "app/platform/DiagnosticsLog.h"
 #include "engine/platform/AndroidUri.h"
 #include "core/base/CacheRoot.h"
@@ -608,7 +609,7 @@ AppController::AppController(AssetLibrary *assetLibrary, QObject *parent)
     , m_assetLibrary(assetLibrary)
 {
     // Dafin: before anything can push (a limit can only be set on an empty stack).
-    m_undoStack.setUndoLimit(kUndoLimit);
+    m_undoStack.setUndoLimit(undoLimit());
     m_jobs = new JobRegistry(this);
     m_cloud = new CloudProviders(this);
     // The trim pointer is an application-wide override cursor. Switching to another window must
@@ -1194,3 +1195,8 @@ QVariantList AppController::tracks() const
 }
 
 
+
+int AppController::undoLimit()
+{
+    return drift::resources::current().undoLimit;
+}

@@ -1,4 +1,5 @@
 #include "ui/imageproviders/TextStylePreviewImageProvider.h"
+#include "core/base/ResourceBudget.h"
 
 #include "core/project/clip/Clip.h"
 #include "core/text/animation/TextAnimationPreset.h"
@@ -45,8 +46,29 @@ QCache<QString, QImage> g_cardCache(kCardCacheKiB);
 // Dafin: frames of a hovered card's animation, kept so the loop after the first is free.
 QCache<QString, QImage> g_frameCache(kFrameCacheKiB);
 
+// Budgets sized to the machine (drift::resources; the constants above are a 16 GB machine's), and
+// both caches emptied when the system runs low on memory.
+void syncCacheBudgets()
+{
+    const drift::resources::Budget &b = drift::resources::current();
+    if (g_cardCache.maxCost() != int(b.titleCardCacheBytes / 1024))
+        g_cardCache.setMaxCost(int(b.titleCardCacheBytes / 1024));
+    if (g_frameCache.maxCost() != int(b.titleFrameCacheBytes / 1024))
+        g_frameCache.setMaxCost(int(b.titleFrameCacheBytes / 1024));
+}
+
+const bool g_trimRegistered = [] {
+    drift::resources::addTrimHandler([] {
+        QMutexLocker lock(&g_cardMutex);
+        g_cardCache.clear();
+        g_frameCache.clear();
+    });
+    return true;
+}();
+
 int imageCostKiB(const QImage &image)
 {
+    syncCacheBudgets(); // called with g_cardMutex held, right before each insert
     return int(qMax<qsizetype>(1, image.sizeInBytes() / 1024));
 }
 

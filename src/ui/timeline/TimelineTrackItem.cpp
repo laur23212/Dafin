@@ -1,4 +1,5 @@
 #include "ui/timeline/TimelineTrackItem.h"
+#include "core/base/ResourceBudget.h"
 
 #include "ui/timeline/ClipThumbnailStore.h"
 #include "ui/timeline/TimelineViewState.h"
@@ -43,7 +44,8 @@ constexpr double kWaveformWindowMax = 4096.0;
 constexpr double kFilmstripTileWidth = 120.0;
 constexpr int kFilmstripFrameCount = 8;
 constexpr int kMaxCachedTextures = 160;
-constexpr qsizetype kMaxCachedTextureBytes = 64ll * 1024 * 1024;
+// Dafin: the texture budget comes from drift::resources (64 MB on a 16 GB machine, at most an
+// eighth of the graphics card's memory).
 
 Vertex vertex(double x, double y, const QColor &c, double alphaScale = 1.0)
 {
@@ -1474,7 +1476,7 @@ QSGNode *TimelineTrackItem::updatePaintNode(QSGNode *oldNode, UpdatePaintNodeDat
         delete clip;
     }
     if (root->textures.size() > kMaxCachedTextures
-        || root->cachedTextureBytes > kMaxCachedTextureBytes) {
+        || root->cachedTextureBytes > qsizetype(drift::resources::current().timelineTextureBytes)) {
         for (auto it = root->textures.begin(); it != root->textures.end();) {
             if (root->textureStamps.value(it.key()) != m_frameCounter) {
                 root->textureStamps.remove(it.key());

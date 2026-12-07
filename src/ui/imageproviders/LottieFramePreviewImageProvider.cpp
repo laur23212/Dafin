@@ -1,4 +1,5 @@
 #include "ui/imageproviders/LottieFramePreviewImageProvider.h"
+#include "core/base/ResourceBudget.h"
 
 #include "core/project/sources/VectorSource.h"
 #include "engine/render2d/vector/VectorClipRenderer.h"
@@ -108,6 +109,9 @@ QImage LottieFramePreviewImageProvider::requestImage(const QString &id, QSize *s
         *size = image.size();
     {
         QMutexLocker lock(&m_mutex);
+        // Dafin: sized to the machine (48 MB on a 16 GB one; cost is bytes here).
+        if (m_frames.maxCost() != qsizetype(drift::resources::current().lottieFrameCacheBytes))
+            m_frames.setMaxCost(qsizetype(drift::resources::current().lottieFrameCacheBytes));
         m_frames.insert(frameKey, new QImage(image), int(image.sizeInBytes()));
     }
     return image;

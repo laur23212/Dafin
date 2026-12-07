@@ -539,7 +539,8 @@ public:
     // Dafin: undo steps kept. Each step holds two whole copies of the timeline's clips, so an
     // unlimited history made memory, saves and recovery snapshots grow with every edit of the
     // session: the longer Dafin was used, the slower it got.
-    static constexpr int kUndoLimit = 200;
+    // Dafin: sized to the machine (drift::resources: 200 on a 16 GB machine, 100 to 1000).
+    static int undoLimit();
     bool exportInProgress() const { return m_exportInProgress; }
     QVariantMap unfinishedExport() const { return m_unfinishedExport; }
     bool exportByAgent() const { return m_exportByAgent; }
