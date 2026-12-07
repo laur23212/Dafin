@@ -37,6 +37,8 @@ struct Transition
     // in or out instead of running at a constant rate. Linear is the historical behaviour.
     FadeCurve easingCurve = FadeCurve::Linear;
     FadeShape easingShape; // only consulted when easingCurve is Custom
+
+    bool operator==(const Transition &) const = default;
 };
 
 // How a clip's audio behaves at an edge a transition covers when the clips only touch (no

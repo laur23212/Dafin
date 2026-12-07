@@ -108,7 +108,24 @@ static QStringList diamondProps(const QStringList &animated, bool keyframedHere)
 // Dafin motion tracking writes the position of an element that follows a tracked point (and its
 // rotation and size for a rotate or scale solve). Those keys come from the track, so they are not
 // drawn as the user's diamonds and a diamond never drags them.
-static QStringList withoutTrackedProps(const drift::Project &project, const QString &clipId, QStringList props)
+// Dafin: the props a following tracker writes, taken out of `props`.
+static QStringList withoutTrackerDriven(QStringList props, const drift::MotionTracker &tracker)
+{
+    const bool planar = tracker.kind == drift::MotionTracker::Kind::Planar;
+    props.removeAll(QStringLiteral("x"));
+    props.removeAll(QStringLiteral("y"));
+    if (planar || tracker.solve != drift::MotionTracker::Solve::Translate)
+        props.removeAll(QStringLiteral("rotation"));
+    if (planar || tracker.solve == drift::MotionTracker::Solve::TranslateRotateScale
+        || tracker.solve == drift::MotionTracker::Solve::Perspective) {
+        props.removeAll(QStringLiteral("width"));
+        props.removeAll(QStringLiteral("height"));
+    }
+    return props;
+}
+
+// The first auto-follow tracker (in project order) aiming at `clipId`, or null.
+static const drift::MotionTracker *firstFollowTracker(const drift::Project &project, const QString &clipId)
 {
     for (const drift::Track &track : project.tracks()) {
         for (const drift::Clip &host : track.clips) {
@@ -116,36 +133,61 @@ static QStringList withoutTrackedProps(const drift::Project &project, const QStr
                 if (!tracker.autoFollow)
                     continue;
                 for (const drift::TrackerTarget &target : tracker.targets) {
-                    if (target.mode != drift::TrackerTarget::Mode::FollowClip || target.clipId != clipId)
-                        continue;
-                    const bool planar = tracker.kind == drift::MotionTracker::Kind::Planar;
-                    props.removeAll(QStringLiteral("x"));
-                    props.removeAll(QStringLiteral("y"));
-                    if (planar || tracker.solve != drift::MotionTracker::Solve::Translate)
-                        props.removeAll(QStringLiteral("rotation"));
-                    if (planar || tracker.solve == drift::MotionTracker::Solve::TranslateRotateScale
-                        || tracker.solve == drift::MotionTracker::Solve::Perspective) {
-                        props.removeAll(QStringLiteral("width"));
-                        props.removeAll(QStringLiteral("height"));
-                    }
-                    return props;
+                    if (target.mode == drift::TrackerTarget::Mode::FollowClip && target.clipId == clipId)
+                        return &tracker;
                 }
             }
         }
     }
+    return nullptr;
+}
+
+static QStringList withoutTrackedProps(const drift::Project &project, const QString &clipId, QStringList props)
+{
+    if (const drift::MotionTracker *tracker = firstFollowTracker(project, clipId))
+        return withoutTrackerDriven(std::move(props), *tracker);
     return props;
 }
 
+// Dafin: every followed clip's first tracker, in one pass. syncClipModels used to look each
+// clip's up with a scan of the whole project: quadratic in the clip count, on every edit.
+AppController::FollowTrackers AppController::followTrackers() const
+{
+    FollowTrackers out;
+    for (const drift::Track &track : m_project.tracks()) {
+        for (const drift::Clip &host : track.clips) {
+            for (const drift::MotionTracker &tracker : host.motionTrackers) {
+                if (!tracker.autoFollow)
+                    continue;
+                for (const drift::TrackerTarget &target : tracker.targets) {
+                    if (target.mode == drift::TrackerTarget::Mode::FollowClip && !out.contains(target.clipId))
+                        out.insert(target.clipId, &tracker);
+                }
+            }
+        }
+    }
+    return out;
+}
+
 QVariantList AppController::clipKeyframeTimes(int trackIndex, int clipIndex) const
+{
+    return clipKeyframeTimes(trackIndex, clipIndex, nullptr);
+}
+
+QVariantList AppController::clipKeyframeTimes(int trackIndex, int clipIndex, const FollowTrackers *followers) const
 {
     QVariantList out;
     if (!isValidClipIndex(trackIndex, clipIndex))
         return out;
     const drift::Clip &clip = m_project.tracks().at(trackIndex).clips.at(clipIndex);
     QList<drift::TimeUs> times;
-    const QStringList props = withoutTrackedProps(m_project, clip.id,
-                                                  diamondProps(clipAnimatedProperties(trackIndex, clipIndex),
-                                                               m_keyframedClipIds.contains(clip.id)));
+    QStringList props = diamondProps(clipAnimatedProperties(trackIndex, clipIndex), m_keyframedClipIds.contains(clip.id));
+    if (followers) {
+        if (const drift::MotionTracker *tracker = followers->value(clip.id, nullptr))
+            props = withoutTrackerDriven(std::move(props), *tracker);
+    } else {
+        props = withoutTrackedProps(m_project, clip.id, std::move(props));
+    }
     for (const QString &prop : props) {
         int hostTrack = trackIndex;
         int hostClip = clipIndex;

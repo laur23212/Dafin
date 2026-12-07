@@ -80,6 +80,7 @@ struct MediaEditSpec;
 struct EffectStackPreset;
 struct TextAnimationPreset;
 struct TransformParent;
+struct MotionTracker;
 }
 
 #include "playback/PlaybackEngine.h"
@@ -2284,6 +2285,19 @@ protected:
     // Refills the per-track clip models from the project. Called by notifyTracksChanged() before
     // the signal goes out, so a binding that wakes on tracksChanged already sees the new rows.
     void syncClipModels();
+    // Dafin: syncClipModels() rebuilds only the tracks whose rows can have changed. What a track's
+    // rows were last built from: the track itself (its clip list detached, so it never shares a
+    // buffer with the live project) and its lanes' indexes. Anything rows read from outside their
+    // track and lanes (asset facts, keyframed and speed-control ids, motion trackers following a
+    // clip, the language) is compared as a whole, and a change there rebuilds every track.
+    using FollowTrackers = QHash<QString, const drift::MotionTracker *>;
+    FollowTrackers followTrackers() const; // first auto-follow tracker per followed clip id
+    QVariantList clipKeyframeTimes(int trackIndex, int clipIndex, const FollowTrackers *followers) const;
+    size_t clipModelGlobalsHash(const FollowTrackers &followers) const;
+    QList<drift::Track> m_clipModelSources;
+    QList<QList<int>> m_clipModelLanes;
+    size_t m_clipModelGlobals = 0;
+    bool m_clipModelsStale = true;
     TimelineClipsModel::Decorations trackDecorations(const drift::Track &track,
                                                      const QList<int> &laneIndexes) const;
     TimelineClipsModel::Row clipRow(const drift::Clip &clip, const drift::Clip *videoEffectHost,

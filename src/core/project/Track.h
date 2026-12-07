@@ -86,6 +86,9 @@ struct Track
     {
         return type == TrackType::Adjustment && adjustmentScope == AdjustmentScope::Camera;
     }
+
+    // Dafin: QList compares element by element only when the two lists are not one shared buffer.
+    bool operator==(const Track &) const = default;
 };
 
 } // namespace drift

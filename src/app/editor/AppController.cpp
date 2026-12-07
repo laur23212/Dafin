@@ -657,6 +657,11 @@ AppController::AppController(AssetLibrary *assetLibrary, QObject *parent)
     m_tts->setVoices(m_voices);
     m_preview = new PreviewController(*this, this);
     m_preferences = new PreferencesController(this);
+    // Dafin: the timeline rows carry translated labels; a new language rebuilds them all.
+    connect(m_preferences, &PreferencesController::uiLanguageChanged, this, [this] {
+        m_clipModelsStale = true;
+        syncClipModels();
+    });
     connect(m_preferences, &PreferencesController::restartNoticeRequested, this,
             [this](const QString &text) {
                 setLastMessage(text, QStringLiteral("info"));

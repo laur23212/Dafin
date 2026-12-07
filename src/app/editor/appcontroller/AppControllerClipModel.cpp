@@ -1138,20 +1138,55 @@ TimelineClipsModel::Row AppController::clipRow(const drift::Clip &clip,
     return row;
 }
 
+size_t AppController::clipModelGlobalsHash(const FollowTrackers &followers) const
+{
+    // Order-independent: the asset table and the id sets are hashes and sets.
+    size_t h = qHash(m_keyframedClipIds) ^ (qHash(m_speedControlIds) * 31u);
+    size_t assets = 0;
+    for (auto it = m_project.assets().constBegin(); it != m_project.assets().constEnd(); ++it) {
+        const drift::MediaAsset &asset = it.value();
+        assets += qHashMulti(0, it.key(), asset.durationUs, asset.hasAudioKnown, asset.hasAudio);
+    }
+    size_t follow = 0;
+    for (auto it = followers.constBegin(); it != followers.constEnd(); ++it)
+        follow += qHashMulti(0, it.key(), int(it.value()->kind), int(it.value()->solve));
+    return qHashMulti(h, assets, follow, m_project.assets().size(), followers.size());
+}
+
 void AppController::syncClipModels()
 {
     const QList<drift::Track> &tracks = m_project.tracks();
     while (m_clipModels.size() < tracks.size())
         m_clipModels.append(new TimelineClipsModel(this));
 
+    // Dafin: only the tracks whose rows can have changed are rebuilt. Building a row (maps for
+    // every effect badge and volume key, labels, keyframe times) for every clip of every track on
+    // each edit was a whole-project cost per edit; comparing a track with the copy its rows came
+    // from allocates nothing, and is one pointer test when the two still share their clips.
+    const FollowTrackers followers = followTrackers();
+    const size_t globals = clipModelGlobalsHash(followers);
+    const bool all = std::exchange(m_clipModelsStale, false) || globals != m_clipModelGlobals;
+    m_clipModelGlobals = globals;
+    QList<bool> same(tracks.size(), false);
+    for (int ti = 0; ti < tracks.size() && !all && ti < m_clipModelSources.size(); ++ti)
+        same[ti] = m_clipModelSources.at(ti) == tracks.at(ti);
+    m_clipModelSources.resize(tracks.size());
+    m_clipModelLanes.resize(tracks.size());
+
     for (int ti = 0; ti < tracks.size(); ++ti) {
         const drift::Track &track = tracks.at(ti);
+        const QList<int> laneIndexes = drift::adjustmentLaneIndexes(m_project, ti);
+        bool unchanged = same.at(ti) && laneIndexes == m_clipModelLanes.at(ti);
+        for (int k = 0; unchanged && k < laneIndexes.size(); ++k)
+            unchanged = laneIndexes.at(k) >= 0 && laneIndexes.at(k) < same.size() && same.at(laneIndexes.at(k));
+        if (unchanged)
+            continue;
+        m_clipModelLanes[ti] = laneIndexes;
 
         // Each clip's effect stack lives on the adjustment linked to it in one of this track's
         // lanes. Gathered once per track rather than resolved per clip, which would be quadratic.
         QHash<QString, const drift::Clip *> videoHosts;
         QHash<QString, const drift::Clip *> audioHosts;
-        const QList<int> laneIndexes = drift::adjustmentLaneIndexes(m_project, ti);
         if (!track.isAdjustment()) {
             for (const int laneIndex : laneIndexes) {
                 for (const drift::Clip &adjustment : tracks.at(laneIndex).clips) {
@@ -1172,12 +1207,21 @@ void AppController::syncClipModels()
             rows.append(clipRow(clip, videoHosts.value(clip.id, nullptr),
                                 audioHosts.value(clip.id, nullptr)));
             // Dafin: the keyframe diamonds drawn on the clip.
-            rows.last().keyTimes = clipKeyframeTimes(ti, ci);
+            rows.last().keyTimes = clipKeyframeTimes(ti, ci, &followers);
             // Dafin: the speed strip ("Fast 3.00×"), AppControllerSpeed.cpp.
             fillSpeedStrip(rows.last(), clip);
         }
         m_clipModels[ti]->setRows(std::move(rows));
         m_clipModels[ti]->setDecorations(trackDecorations(track, laneIndexes));
+    }
+    // The copies are taken after the loop: a track's lanes are judged by what they were before.
+    for (int ti = 0; ti < tracks.size(); ++ti) {
+        if (same.at(ti))
+            continue;
+        drift::Track copy = tracks.at(ti);
+        copy.clips.detach();
+        copy.transitions.detach();
+        m_clipModelSources[ti] = std::move(copy);
     }
 
     // Slots past the end belong to tracks that are gone. Emptied rather than deleted — see the

@@ -579,6 +579,7 @@ private slots:
     void splatInputsAreModelPaths();
     void trackRevisionsFollowOnlyTheEditedTrack();
     void trackItemDecoratesOnlyClipsNearTheView();
+    void clipModelsMatchAFullRebuild();
 };
 
 // A file dragged in from the file manager has no bin row yet, so the timeline's drop preview
@@ -19224,6 +19225,21 @@ void EditorStateTest::worstCaseProjectBenchmark()
         tracksList.time([&] { state.m_tracksCacheValid = false; (void)state.tracks(); });
     row(QStringLiteral("tracks() rebuilt for QML"), tracksList.summary());
 
+    // Dafin: the timeline's clip models, every track rebuilt (what each edit used to cost) against
+    // the per-track check that finds nothing changed, and an edit on the full project.
+    EditTimes syncAll, syncNone, lateKeys;
+    for (int i = 0; i < 10; ++i)
+        syncAll.time([&] { state.m_clipModelsStale = true; state.syncClipModels(); });
+    for (int i = 0; i < 10; ++i)
+        syncNone.time([&] { state.syncClipModels(); });
+    const int keyTrack = videoTracks().value(0);
+    const double keyStart = drift::usToSeconds(state.project()->tracks().at(keyTrack).clips.at(1).timelineStart);
+    for (int i = 0; i < 20; ++i)
+        lateKeys.time([&] { state.setClipKeyframe(keyTrack, 1, QStringLiteral("opacity"), keyStart + 1.0 + i * 0.1, 0.5); });
+    row(QStringLiteral("clip models, all rebuilt"), syncAll.summary());
+    row(QStringLiteral("clip models, none changed"), syncNone.summary());
+    row(QStringLiteral("keyframe (full project)"), lateKeys.summary());
+
     state.m_undoStack.clear();
 #ifdef Q_OS_LINUX
     malloc_trim(0);
@@ -19503,6 +19519,68 @@ void EditorStateTest::trackItemDecoratesOnlyClipsNearTheView()
     view.setPxPerSecond(0.5); // 5 px per clip, everything on screen
     view.setViewW(400.0);
     QCOMPARE(activeIds(), QSet<QString>{QStringLiteral("clip-39")});
+}
+
+// Dafin: syncClipModels rebuilds only tracks that changed (or whose lanes did); after edits that
+// reach a row from outside its own clip list (an effect kept on a lane adjustment, an asset fact,
+// a speed strip, keyframes), every model still holds what a full rebuild gives.
+void EditorStateTest::clipModelsMatchAFullRebuild()
+{
+    AssetLibrary library;
+    AppController state(&library);
+    state.setSnapEnabled(false);
+    drift::MediaAsset asset;
+    asset.name = QStringLiteral("clip.mp4");
+    asset.kind = drift::MediaKind::Video;
+    asset.path = QStringLiteral("/nonexistent/clip.mp4");
+    asset.durationUs = drift::secondsToUs(5.0);
+    state.project()->addAsset(asset);
+    library.syncToProject();
+    for (int t = 0; t < 3; ++t)
+        state.addClipFromAssetOnNewTrack(0, 0);
+    for (int t = 0; t < state.project()->tracks().size(); ++t)
+        if (state.trackAcceptsAsset(t, 0))
+            state.addClipFromAssetAt(0, t, 6.0);
+
+    const auto snapshot = [&] {
+        QList<QList<QVariantMap>> out;
+        for (int t = 0; t < state.project()->tracks().size(); ++t) {
+            auto *model = qobject_cast<QAbstractItemModel *>(state.clipsModel(t));
+            QList<QVariantMap> rows;
+            for (int r = 0; r < model->rowCount(); ++r) {
+                QVariantMap row;
+                const QHash<int, QByteArray> roles = model->roleNames();
+                for (auto it = roles.constBegin(); it != roles.constEnd(); ++it)
+                    row.insert(QString::fromUtf8(it.value()), model->index(r, 0).data(it.key()));
+                rows.append(row);
+            }
+            out.append(rows);
+        }
+        return out;
+    };
+    const auto matchesFullRebuild = [&] {
+        const auto incremental = snapshot();
+        state.m_clipModelsStale = true;
+        state.syncClipModels();
+        return incremental == snapshot();
+    };
+
+    state.addEffect(1, 0, QStringLiteral("builtin.effects.gaussian_blur")); // lands on a lane
+    QVERIFY(matchesFullRebuild());
+    state.setClipKeyframe(2, 1, QStringLiteral("opacity"), 7.0, 0.5);
+    QVERIFY(matchesFullRebuild());
+    state.setClipSpeed(0, 1, 2.0);
+    QVERIFY(matchesFullRebuild());
+    // An asset fact rows read (no audio after all) changes rows on every track using it.
+    drift::MediaAsset probed = state.project()->assets().constBegin().value();
+    probed.hasAudioKnown = true;
+    probed.hasAudio = false;
+    state.project()->addAsset(probed);
+    state.notifyTracksChanged();
+    QVERIFY(matchesFullRebuild());
+    state.undo();
+    state.undo();
+    QVERIFY(matchesFullRebuild());
 }
 
 QTEST_MAIN(EditorStateTest)
