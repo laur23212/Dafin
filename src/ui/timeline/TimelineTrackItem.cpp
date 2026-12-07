@@ -1424,18 +1424,24 @@ QSGNode *TimelineTrackItem::updatePaintNode(QSGNode *oldNode, UpdatePaintNodeDat
             continue;
         root->textureStamps.insert(tile.key, m_frameCounter);
         QSGImageNode *node = nullptr;
-        if (i < root->images.size()) {
+        const bool fresh = i >= root->images.size();
+        if (!fresh) {
             node = root->images.at(i);
         } else {
             node = win->createImageNode();
             node->setOwnsTexture(false);
             node->setFiltering(QSGTexture::Linear);
-            root->tiles->appendChildNode(node);
-            root->images.append(node);
         }
         node->setTexture(texture);
         node->setRect(tile.target);
         node->setSourceRect(tile.source);
+        // Dafin: added only once it has its texture. Qt's software renderer (the fallback when no
+        // GPU API starts) reads a node as soon as it joins the tree, and a textureless image node
+        // crashed it (null texture in QSGSoftwareRenderableNode::update).
+        if (fresh) {
+            root->tiles->appendChildNode(node);
+            root->images.append(node);
+        }
 
         QSGNode *wanted = root->tiles;
         if (!tile.clip.isEmpty()) {
