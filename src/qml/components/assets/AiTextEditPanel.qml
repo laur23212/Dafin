@@ -282,6 +282,67 @@ Item {
                 onClicked: root.clearSelection()
             }
         }
+
+        // --- Dafin: ask the AI to edit by meaning ------------------------------------------------
+        // "Remove the part where I talk about lunch", "Keep only the best 30 seconds": the AI reads
+        // this transcript and cuts words with the same rule as the Delete key (one undo step per cut).
+        Row {
+            width: controls.width
+            spacing: Theme.spacingSm
+            visible: root.hasTranscript && lineModel.count > 0
+
+            ThemedTextField {
+                id: askField
+                width: controls.width - askButton.width - Theme.spacingSm
+                placeholderText: Assistant.ready
+                                 ? qsTr("Ask AI: e.g. \"cut the part about lunch\" or \"keep the best 30 seconds\"")
+                                 : qsTr("Ask AI to edit by meaning (needs a local AI model)")
+                enabled: !Assistant.busy
+                Accessible.name: qsTr("Ask AI to edit this transcript")
+                onAccepted: askButton.clicked()
+            }
+            ThemedButton {
+                id: askButton
+                variant: "primary"
+                glyph: Theme.icons.sparkles
+                text: Assistant.busy ? qsTr("Working…") : (Assistant.ready ? qsTr("Ask AI") : qsTr("Set up…"))
+                enabled: !Assistant.busy && (!Assistant.ready || askField.text.trim().length > 0)
+                onClicked: {
+                    if (!Assistant.ready) {
+                        ShellBridge.dialogRequested("localAi", ({}))
+                        return
+                    }
+                    Assistant.send(qsTr("Text-based editing on clip %1 (\"%2\"). Read its transcript with get_transcript, then do this with cut_words (the words to cut, one call per stretch), and tell me in one or two sentences what you cut: %3")
+                                   .arg(root.info.clipId).arg(root.info.clipName || "").arg(askField.text.trim()))
+                    askField.text = ""
+                }
+            }
+        }
+        Text {
+            width: controls.width
+            visible: root.hasTranscript && askReply.text.length > 0
+            wrapMode: Text.WordWrap
+            maximumLineCount: 4
+            elide: Text.ElideRight
+            color: Theme.c.subtitlesTab.foreground
+            font.family: Theme.fontFamily
+            font.pixelSize: Theme.fontSizeXs
+            text: askReply.text
+            QtObject {
+                id: askReply
+                // The AI's latest words, shown under the box (the whole chat is in the search bar).
+                readonly property string text: {
+                    const list = Assistant.messages
+                    for (let i = list.length - 1; i >= 0; --i) {
+                        if (list[i].kind === "assistant" || list[i].kind === "error")
+                            return list[i].text
+                        if (list[i].kind === "user")
+                            break
+                    }
+                    return Assistant.busy ? qsTr("The AI is reading the transcript…") : ""
+                }
+            }
+        }
     }
 
     ListView {

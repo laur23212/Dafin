@@ -22,6 +22,44 @@ Rectangle {
         searchPopup.close()
         searchInput.focus = false
     }
+
+    // Dafin: the box is also the AI chat. A sentence or a question goes to the AI; a few words
+    // search Dafin. Once a chat has started, clicking the box brings the conversation back until
+    // the user picks Search (or starts a new chat).
+    property bool chatActive: false
+    readonly property bool aiOffered: Assistant.ready || LocalAi.available
+    property bool showChatHint: false
+    function looksLikeChat(text) {
+        const t = text.trim()
+        if (t.length === 0)
+            return false
+        if (/\?$/.test(t) || /^(ai|chat)[:,]?\s/i.test(t))
+            return true
+        return t.split(/\s+/).length >= 4
+    }
+    function route(text) {
+        if (searchBox.chatActive || searchBox.looksLikeChat(text)) {
+            searchBox.chatActive = true
+            searchPopup.showChat()
+        } else {
+            searchPopup.search(text)
+        }
+    }
+    function sendChat() {
+        const text = searchInput.text.trim().replace(/^(ai|chat)[:,]?\s+/i, "")
+        if (text.length === 0 || !Assistant.ready || Assistant.busy)
+            return
+        Assistant.send(text)
+        searchInput.text = ""
+    }
+    // The placeholder takes turns saying Search and Chat, so people find out the box talks back.
+    Timer {
+        interval: 3500
+        repeat: true
+        running: searchBox.aiOffered && !searchInput.activeFocus && searchInput.text.length === 0
+        onTriggered: searchBox.showChatHint = !searchBox.showChatHint
+        onRunningChanged: if (!running) searchBox.showChatHint = false
+    }
     implicitHeight: Theme.controlHeight
     radius: Theme.c.editorHeaderSearchField.radius
     color: Theme.c.editorHeaderSearchField.background
@@ -156,7 +194,8 @@ Rectangle {
         anchors.left: segmentDivider.right
         anchors.leftMargin: Theme.spacingLg
         anchors.verticalCenter: parent.verticalCenter
-        glyph: Theme.icons.search
+        glyph: searchPopup.opened && searchPopup.mode === "chat" || searchBox.showChatHint
+               ? Theme.icons.messageCircle : Theme.icons.search
         iconSize: Theme.iconSizeMd
         iconColor: Theme.c.editorHeaderSearchField.icon
     }
@@ -173,6 +212,10 @@ Rectangle {
         rightPadding: 0
         color: Theme.c.editorHeaderSearchField.foreground
         placeholderText: {
+            if (searchBox.chatActive && Assistant.ready)
+                return qsTr("Message the AI…")
+            if (searchBox.showChatHint)
+                return qsTr("Chat with AI: type a question")
             const keys = EditorState.shortcutFor("search")
             return keys.length > 0 ? qsTr("Search  %1").arg(Theme.shortcutDisplay(keys))
                                    : qsTr("Search")
@@ -184,14 +227,22 @@ Rectangle {
         selectedTextColor: Theme.c.editorHeaderSearchField.selectionForeground
         selectionColor: Theme.c.editorHeaderSearchField.selection
 
-        onTextEdited: searchPopup.search(text)
-        onActiveFocusChanged: if (activeFocus) searchPopup.search(text)
+        onTextEdited: searchBox.route(text)
+        onActiveFocusChanged: if (activeFocus) searchBox.route(text)
 
         // The popup never takes focus, so the field drives it.
-        Keys.onUpPressed: (event) => { searchPopup.moveHighlight(-1); event.accepted = true }
-        Keys.onDownPressed: (event) => { searchPopup.moveHighlight(1); event.accepted = true }
-        Keys.onReturnPressed: (event) => { searchPopup.activate(searchPopup.highlightIndex); event.accepted = true }
-        Keys.onEnterPressed: (event) => { searchPopup.activate(searchPopup.highlightIndex); event.accepted = true }
+        Keys.onUpPressed: (event) => { if (searchPopup.mode === "search") searchPopup.moveHighlight(-1); event.accepted = true }
+        Keys.onDownPressed: (event) => { if (searchPopup.mode === "search") searchPopup.moveHighlight(1); event.accepted = true }
+        Keys.onReturnPressed: (event) => {
+            if (searchPopup.mode === "chat") searchBox.sendChat()
+            else searchPopup.activate(searchPopup.highlightIndex)
+            event.accepted = true
+        }
+        Keys.onEnterPressed: (event) => {
+            if (searchPopup.mode === "chat") searchBox.sendChat()
+            else searchPopup.activate(searchPopup.highlightIndex)
+            event.accepted = true
+        }
         Keys.onEscapePressed: (event) => { searchBox.searchFinished(); event.accepted = true }
     }
 
@@ -201,6 +252,19 @@ Rectangle {
         x: (searchBox.width - width) / 2
         width: Math.max(searchBox.width, 480)
         onFinished: searchBox.searchFinished()
+        onSearchModeRequested: {
+            searchBox.chatActive = false
+            searchPopup.search(searchInput.text)
+            searchInput.forceActiveFocus()
+        }
+    }
+    Connections {
+        target: Assistant
+        // A new chat leaves the box a search box again until the next sentence.
+        function onMessagesChanged() {
+            if (Assistant.messages.length === 0 && !searchPopup.opened)
+                searchBox.chatActive = false
+        }
     }
 
     Connections {

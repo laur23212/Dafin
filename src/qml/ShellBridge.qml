@@ -48,7 +48,10 @@ QtObject {
     // aiFillMarkMode: "" | "area" (the next drag on the preview draws the box) | "point" (the
     // next click places the point). aiFillCardOpen: the card is up, so the target is shown.
     property var aiFillTarget: null
+    // "pick" mode (Pick in video) places the point too, as the SUBJECT of the request (a face to
+    // blur, a person to cut out) rather than where an arrow points: aiFillPointRole "subject".
     property string aiFillMarkMode: ""
+    property string aiFillPointRole: "arrow"
     property bool aiFillCardOpen: false
     function setAiFillTarget(area, point) {
         aiFillTarget = (area || point) ? { area: area || null, point: point || null } : null

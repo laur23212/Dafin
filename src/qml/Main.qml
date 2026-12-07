@@ -786,6 +786,46 @@ ApplicationWindow {
         id: tourOverlay
     }
 
+    // Dafin local AI: the model picker (ShellBridge "localAi"), and, once the first model is in,
+    // a short tour of where it works: the search bar and AI Fill.
+    Loader {
+        id: localAiDialogLoader
+        active: false
+        sourceComponent: Component { LocalAiDialog { } }
+        function show() {
+            active = true
+            item.open()
+        }
+    }
+    Connections {
+        target: ShellBridge
+        function onDialogRequested(name, params) {
+            if (name === "localAi")
+                localAiDialogLoader.show()
+        }
+    }
+    Connections {
+        target: LocalAi
+        function onFirstModelReady() {
+            if (!LocalAi.introPending())
+                return
+            LocalAi.markIntroShown()
+            if (localAiDialogLoader.item)
+                localAiDialogLoader.item.close()
+            // After the install toast has had a moment.
+            Qt.callLater(() => tourOverlay.startTour({
+                id: "localAi",
+                title: qsTr("Your local AI is ready"),
+                tour: [
+                    { target: "header.search",
+                      text: qsTr("Type a sentence here to chat with the AI. The box says Search or Chat: a few words search Dafin, a whole sentence or a question goes to the AI, which can also edit your project (\"cut the silences\", \"add a title at the start\").") },
+                    { target: "bar.aiFill",
+                      text: qsTr("AI Fill: drag over the timeline to mark a space, then ask for something there, like a lower third, an intro card, or \"blur this face\" after picking it in the preview.") }
+                ]
+            }))
+        }
+    }
+
     // The welcome shows once, on the first time the editor itself is up (not over the start
     // screen, not while another dialog or the what's-new pop-up is open). Seen is remembered the
     // moment it appears, whichever button is pressed.

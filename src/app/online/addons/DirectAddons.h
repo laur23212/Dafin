@@ -3,6 +3,8 @@
 #include <QJsonObject>
 #include <QList>
 #include <QString>
+#include <QStringList>
+#include <QUrl>
 
 #include <functional>
 
@@ -28,6 +30,24 @@ struct File
     QByteArray sha256; // lower-case hex
 };
 
+// Dafin local AI: where an add-on's file is looked up when it is downloaded, for files whose exact
+// name and checksum are not compiled in (a model repository that gets new quantisations, a llama.cpp
+// release). The lookup is one HTTPS request to the host the file comes from: Hugging Face's model
+// API (each LFS file's SHA-256 and size, at the repository's current commit, which the download URL
+// is then pinned to) or GitHub's release API (each asset's "digest": "sha256:…"). The file is
+// checked against that hash exactly like a compiled-in one, so a truncated or swapped download is
+// still refused. Nothing is installed when the lookup finds no file with a checksum.
+struct Resolve
+{
+    enum class Source { None, HuggingFace, GitHubRelease };
+    Source source = Source::None;
+    QString repo;          // "unsloth/Qwen3.5-4B-GGUF", "ggml-org/llama.cpp"
+    QString tag;           // GitHub: the release tried first; the latest release when it has no match
+    QStringList patterns;  // regular expressions on the file / asset name, best first
+    QString targetDir;     // where the file goes inside the add-on, e.g. "models/llm"
+    qint64 approxSize = 0; // shown until the real size is known
+};
+
 struct Addon
 {
     QString id;
@@ -42,14 +62,32 @@ struct Addon
     QString kind;      // what it provides, e.g. "separation-model"
     QString root;      // the provided folder, inside the add-on
     QList<File> files;
+    // Dafin local AI: files found at download time (see Resolve), and whether the one downloaded
+    // file is an archive (.zip or .tar.gz) to unpack into `root` instead of a file to keep.
+    Resolve resolve;
+    bool extract = false;
     // Store-catalog fields (tagline, requires, …) for AddonCatalog, which plans the AI engine in.
     QJsonObject catalogEntry;
 
     qint64 downloadSize() const;
+    bool needsResolve() const { return resolve.source != Resolve::Source::None; }
 };
 
 const QList<Addon> &addons();
 const Addon *find(const QString &id);
+
+// The files to download: the compiled-in list, or what resolveFiles() found for a Resolve add-on
+// (empty until then). Thread-safe; the install step reads it on a worker thread.
+QList<File> filesOf(const Addon &addon);
+void setResolvedFiles(const QString &id, const QList<File> &files);
+
+// The API request that finds a Resolve add-on's files. `latest`: GitHub's latest release instead of
+// the pinned tag (used when the tag has no matching asset).
+QUrl resolveUrl(const Addon &addon, bool latest = false);
+// Picks the add-on's files from that request's answer: the first pattern with a match wins, mmproj
+// (vision) files are skipped, and a model split into parts (-00001-of-00003.gguf) brings all of
+// its parts. Empty, with `error`, when nothing matches or a match has no checksum.
+QList<File> resolveFiles(const Addon &addon, const QByteArray &json, QString *error);
 
 // The row AddonManager adds to its index: the same fields the store's index rows have, plus
 // "direct": true and "source". No "url": downloads go through the file list instead.

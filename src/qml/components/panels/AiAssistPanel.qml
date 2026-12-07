@@ -119,16 +119,33 @@ Popup {
                     visible: root.setupNeeded
                     tone: "default"
                     size: "sm"
-                    text: qsTr("Set up AI Assist to edit this project by typing what you want. You need your own API key, or a local AI server.")
+                    text: qsTr("Set up AI Assist to edit this project by typing what you want. The easiest way: an AI model that runs on this computer (free, no account). Or use your own API key, or a local AI server.")
                 }
 
                 ThemedLabel { text: qsTr("AI service") }
                 ThemedComboBox {
                     Layout.fillWidth: true
-                    model: [qsTr("Anthropic (Claude)"), qsTr("OpenAI-compatible (OpenAI, Ollama, LM Studio…)")]
-                    currentIndex: Assistant.provider === "openai" ? 1 : 0
+                    model: [qsTr("On this computer (Dafin's local AI, no key)"), qsTr("Anthropic (Claude)"),
+                            qsTr("OpenAI-compatible (OpenAI, Ollama, LM Studio…)")]
+                    currentIndex: Assistant.provider === "local" ? 0 : Assistant.provider === "openai" ? 2 : 1
                     Accessible.name: qsTr("AI service")
-                    onActivated: index => Assistant.provider = index === 1 ? "openai" : "anthropic"
+                    onActivated: index => Assistant.provider = index === 0 ? "local" : index === 2 ? "openai" : "anthropic"
+                }
+
+                // Dafin local AI: the model is picked in the local AI window, not typed.
+                RowLayout {
+                    visible: Assistant.provider === "local"
+                    Layout.fillWidth: true
+                    ThemedLabel {
+                        Layout.fillWidth: true
+                        wrapMode: Text.WordWrap
+                        text: LocalAi.available ? Assistant.model : qsTr("No local AI model installed yet.")
+                    }
+                    ThemedButton {
+                        variant: LocalAi.available ? "secondary" : "primary"
+                        text: LocalAi.available ? qsTr("Change model…") : qsTr("Choose a model…")
+                        onClicked: ShellBridge.dialogRequested("localAi", ({}))
+                    }
                 }
 
                 ThemedLabel {
@@ -138,10 +155,11 @@ Popup {
                     text: qsTr("This uses an OpenAI API key, which is billed apart from a ChatGPT subscription. To use your ChatGPT subscription instead, press Connect ChatGPT in Agent access.")
                 }
 
-                ThemedLabel { text: Assistant.modelsLoading ? qsTr("Model (loading the list…)") : qsTr("Model") }
+                ThemedLabel { visible: Assistant.provider !== "local"; text: Assistant.modelsLoading ? qsTr("Model (loading the list…)") : qsTr("Model") }
                 // Dafin: a dropdown, filled from the service once the key is set and consent
                 // given (Assistant.refreshModels); a short built-in list before that.
                 ModelPicker {
+                    visible: Assistant.provider !== "local"
                     Layout.fillWidth: true
                     options: Assistant.modelOptions
                     current: Assistant.model
@@ -170,16 +188,16 @@ Popup {
                     }
                 }
 
-                ThemedLabel { text: qsTr("API key") }
+                ThemedLabel { visible: Assistant.provider !== "local"; text: qsTr("API key") }
                 ThemedLabel {
-                    visible: Assistant.keyFromEnvironment
+                    visible: Assistant.provider !== "local" && Assistant.keyFromEnvironment
                     Layout.fillWidth: true
                     wrapMode: Text.WordWrap
                     text: qsTr("Using the key from the %1 environment variable.")
                           .arg(Assistant.provider === "openai" ? "OPENAI_API_KEY" : "ANTHROPIC_API_KEY")
                 }
                 RowLayout {
-                    visible: !Assistant.keyFromEnvironment && Assistant.hasKey
+                    visible: Assistant.provider !== "local" && !Assistant.keyFromEnvironment && Assistant.hasKey
                     Layout.fillWidth: true
                     ThemedLabel { Layout.fillWidth: true; text: qsTr("Key saved on this computer.") }
                     ThemedButton {
@@ -188,7 +206,7 @@ Popup {
                     }
                 }
                 RowLayout {
-                    visible: !Assistant.keyFromEnvironment && !Assistant.hasKey
+                    visible: Assistant.provider !== "local" && !Assistant.keyFromEnvironment && !Assistant.hasKey
                     Layout.fillWidth: true
                     ThemedTextField {
                         id: keyField
@@ -217,7 +235,7 @@ Popup {
                     text: qsTr("Couldn't save the key.")
                 }
                 ThemedLabel {
-                    visible: !Assistant.keyFromEnvironment && !Assistant.keyStorageEncrypted
+                    visible: Assistant.provider !== "local" && !Assistant.keyFromEnvironment && !Assistant.keyStorageEncrypted
                     Layout.fillWidth: true
                     wrapMode: Text.WordWrap
                     text: qsTr("On this system the key is kept in a file only your account can read; it is not encrypted.")
@@ -249,6 +267,7 @@ Popup {
                     text: Assistant.consentText
                 }
                 ThemedCheckBox {
+                    visible: Assistant.provider !== "local"
                     text: qsTr("I understand and agree")
                     checked: Assistant.consent
                     onToggled: {

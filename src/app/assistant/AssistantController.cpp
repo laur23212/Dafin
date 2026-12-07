@@ -1,6 +1,7 @@
 #include "app/assistant/AssistantController.h"
 
 #include "app/assistant/LlmTransport.h"
+#include "app/assistant/LocalLlm.h"
 #include "app/assistant/ModelCatalog.h"
 #include "app/editor/AppController.h"
 #include "app/mcp/McpController.h"
@@ -124,12 +125,46 @@ QString AssistantController::settingKey(const QString &name) const
 
 QString AssistantController::provider() const
 {
-    return providerId(providerFromId(settings()->value(settingKey(QStringLiteral("provider"))).toString()));
+    const QString saved = settings()->value(settingKey(QStringLiteral("provider"))).toString();
+    if (saved == QLatin1String("local"))
+        return saved; // Dafin's own local model (LocalLlm)
+    return providerId(providerFromId(saved));
+}
+
+bool AssistantController::isLocal() const
+{
+    return provider() == QLatin1String("local");
+}
+
+void AssistantController::setLocalLlm(LocalLlm *local)
+{
+    m_local = local;
+    if (local) {
+        connect(local, &LocalLlm::modelsChanged, this, &AssistantController::settingsChanged);
+        // The first model installed while nothing else is set up becomes AI Assist's service.
+        connect(local, &LocalLlm::modelInstalled, this, [this] {
+            if (!ready() || isLocal()) {
+                setProvider(QStringLiteral("local"));
+                emit settingsChanged();
+            }
+        });
+    }
+    emit settingsChanged();
+}
+
+void AssistantController::useLocalServer(const QString &baseUrl, const QString &model)
+{
+    // Ollama / LM Studio on this computer: nothing leaves it, so picking one is the consent.
+    setProvider(QStringLiteral("openai"));
+    setBaseUrl(baseUrl);
+    setModel(model);
+    setConsent(true);
+    refreshModels(true);
 }
 
 void AssistantController::setProvider(const QString &id)
 {
-    const QString next = providerId(providerFromId(id));
+    const QString next = id == QLatin1String("local") ? id : providerId(providerFromId(id));
     if (next == provider())
         return;
     settings()->setValue(settingKey(QStringLiteral("provider")), next);
@@ -138,6 +173,16 @@ void AssistantController::setProvider(const QString &id)
 
 QString AssistantController::model() const
 {
+    if (isLocal()) {
+        // What the header shows; the request names the server's alias.
+        const QVariantList rows = m_local ? m_local->models() : QVariantList();
+        for (const QVariant &v : rows) {
+            const QVariantMap row = v.toMap();
+            if (row.value(QStringLiteral("active")).toBool())
+                return tr("%1 (on this computer)").arg(row.value(QStringLiteral("name")).toString());
+        }
+        return tr("On this computer");
+    }
     const QString fallback = provider() == QLatin1String("anthropic") ? QString::fromLatin1(kDefaultAnthropicModel) : QString();
     return settings()->value(settingKey(QStringLiteral("model/") + provider()), fallback).toString();
 }
@@ -267,6 +312,12 @@ void AssistantController::clearApiKey()
 
 QString AssistantController::notReadyReason() const
 {
+    if (isLocal()) {
+        // Nothing leaves this computer, so there is nothing to agree to.
+        if (!m_local || !m_local->available())
+            return tr("Install a local AI model: AI tab › Local AI chat.");
+        return {};
+    }
     const bool local = provider() == QLatin1String("openai") && !baseUrl().isEmpty();
     if (model().isEmpty())
         return tr("Enter the model name to use.");
@@ -279,6 +330,9 @@ QString AssistantController::notReadyReason() const
 
 QString AssistantController::consentText() const
 {
+    if (isLocal())
+        return tr("The model runs on this computer: your requests, your project and its frames never leave it, "
+                  "and no account or key is needed. While it answers, the computer can feel slower.");
     const QString where = provider() == QLatin1String("anthropic")
                               ? tr("Anthropic (api.anthropic.com)")
                               : (baseUrl().isEmpty() ? tr("OpenAI (api.openai.com)")
@@ -311,6 +365,27 @@ QList<ToolSpec> AssistantController::toolSpecs() const
             continue; // not offered at all, and refused if asked for anyway
         out.append({name, t.value(QStringLiteral("description")).toString(),
                     t.value(QStringLiteral("inputSchema")).toObject()});
+    }
+    // Dafin: the ops asked for most, offered as tools of their own so a request needs one call
+    // instead of catalog → toolbox → apply (a small local model gets lost in those steps). Same
+    // ops, same checks: they run through the dispatcher exactly as inside apply.
+    static const QList<QPair<const char *, const char *>> kQuickOps{
+        {"get_transcript", "Read what was said in a clip, with times; view \"words\" gives the word indexes cut_words takes."},
+        {"cut_words", "Cut words out of a clip by their transcript indexes (from get_transcript view words); the "
+                      "pauses around them go too, captions follow, one undo step."},
+        {"split_clip", "Cut a clip in two at a time."},
+        {"delete_clip", "Remove a clip."},
+        {"add_text", "Put a title or caption on the timeline."},
+        {"add_effect", "Put a video effect on a clip (effect id, e.g. builtin.effects.privacy_blur, "
+                       "builtin.effects.gaussian_blur); returns its index for set_effect_param."},
+        {"set_effect_param", "Set one parameter of a clip's video effect (key from list_effects)."},
+        {"segment_clip", "Cut a subject out of a clip from points on it (x, y as 0..1 of the frame); follows it "
+                         "through the clip."},
+    };
+    for (const auto &[name, description] : kQuickOps) {
+        const QString op = QLatin1String(name);
+        if (drift::mcp::isKnownOp(op))
+            out.append({op, QLatin1String(description), drift::mcp::opInputSchema(op)});
     }
     out.append({QStringLiteral("ask_user"),
                 QStringLiteral("Ask the user ONE multiple-choice question when a real choice changes the "
@@ -348,6 +423,9 @@ QString AssistantController::systemPrompt() const
         "fails with protected_range, move the cut. Some ops make the editor ask the user first; if one fails "
         "with not_confirmed, do not retry it, tell the user. Use ask_user only for a choice that changes the "
         "result. Reply briefly, in the user's language, and end with what changed and how to undo it.\n");
+    if (isLocal())
+        s += QStringLiteral("You run as a small model on the user's own computer: keep to a few tool calls, prefer "
+                            "search({q}) to find the one op you need, and answer in a few short sentences.\n");
     s += allowFrames()
              ? QStringLiteral("You can check visual results with capture or frames; keep them small.\n")
              : QStringLiteral("You cannot see frames from the footage; say what the user should check by eye.\n");
@@ -494,11 +572,45 @@ void AssistantController::beginTurn()
 
 void AssistantController::requestNext()
 {
+    if (isLocal()) {
+        // Dafin's own model: started on first use (it takes a moment to load), then the request.
+        if (!m_local) {
+            addMessage(QStringLiteral("error"), tr("Local AI is not available in this build."));
+            finishTurn(QStringLiteral("error"));
+            return;
+        }
+        const quint64 generation = m_generation;
+        if (m_local->state() != QLatin1String("ready")) {
+            if (m_fill.active)
+                updateFill({{QStringLiteral("status"), tr("Starting the local AI…")}});
+            else
+                addMessage(QStringLiteral("info"), tr("Starting the local AI on this computer…"));
+        }
+        m_local->ensureRunning([this, generation](bool ok, const QString &error) {
+            if (generation != m_generation || !m_busy)
+                return;
+            if (!ok) {
+                addMessage(QStringLiteral("error"), tr("The local AI could not start: %1").arg(error));
+                finishTurn(QStringLiteral("error"));
+                return;
+            }
+            sendRequest();
+        });
+        return;
+    }
+    sendRequest();
+}
+
+void AssistantController::sendRequest()
+{
     RequestOptions options;
     options.provider = providerFromId(provider());
-    options.model = model();
-    options.baseUrl = baseUrl();
-    options.apiKey = apiKey();
+    options.model = isLocal() && m_local ? m_local->servedModelName() : model();
+    options.baseUrl = isLocal() && m_local ? m_local->baseUrl() : baseUrl();
+    options.apiKey = isLocal() ? QString() : apiKey();
+    options.localServer = isLocal();
+    if (isLocal() && m_local)
+        m_local->touch();
     options.system = m_fill.active ? fillSystemPrompt() : systemPrompt();
     const LlmRequest request = buildRequest(options, m_fill.active ? fillToolSpecs() : toolSpecs(), m_history);
     ++m_turnRounds;
@@ -564,6 +676,12 @@ void AssistantController::processQueue()
         const ToolCall call = m_queue.takeFirst();
         if (m_turnToolCalls >= kMaxToolCallsPerTurn) {
             addToolResult(call, QStringLiteral("Tool call limit for one request reached."), true);
+            continue;
+        }
+        if (m_fill.active && call.name == QLatin1String("censor_area")) {
+            runCensorTool(call);
+            if (generation != m_generation)
+                return;
             continue;
         }
         if (m_fill.active
@@ -827,6 +945,24 @@ QList<ToolSpec> AssistantController::fillToolSpecs() const
                                "skips (durationSec, width, height, fps, layers, expressions, unsupported, "
                                "hints) without placing it. Give json or svg."),
                 fillDocumentSchema(false)});
+    out.append({QStringLiteral("censor_area"),
+                QStringLiteral("Hide what is in the user's marked target on the footage: a blur, a mosaic or a solid "
+                               "bar over the marked area (or a box around the picked point) on every video and image "
+                               "clip under the marked time (or only `clip`). Use it for: blur / censor / hide / "
+                               "pixelate a face, a person, a licence plate, a logo, a screen. The box stays where it "
+                               "is; when the subject moves a lot, say so and offer to follow it with segment_clip."),
+                QJsonObject{{QStringLiteral("type"), QStringLiteral("object")},
+                            {QStringLiteral("properties"),
+                             QJsonObject{{QStringLiteral("mode"),
+                                          QJsonObject{{QStringLiteral("type"), QStringLiteral("string")},
+                                                      {QStringLiteral("enum"), QJsonArray{QStringLiteral("blur"), QStringLiteral("mosaic"), QStringLiteral("bar")}}}},
+                                         {QStringLiteral("clip"),
+                                          QJsonObject{{QStringLiteral("type"), QStringLiteral("string")},
+                                                      {QStringLiteral("description"), QStringLiteral("Only this clip id (from the request); default: every picture under the space")}}},
+                                         {QStringLiteral("size"),
+                                          QJsonObject{{QStringLiteral("type"), QStringLiteral("number")},
+                                                      {QStringLiteral("description"), QStringLiteral("When only a point was picked: the box's side as a share of the canvas height (default 0.2)")}}}}},
+                            {QStringLiteral("required"), QJsonArray{QStringLiteral("mode")}}}});
     out.append({QStringLiteral("fill_region"),
                 QStringLiteral("Hand over the animation for the marked space. Dafin places it exactly there "
                                "(or, for a change, replaces the animation that is there) and keeps every "
@@ -849,6 +985,12 @@ QString AssistantController::fillSystemPrompt() const
         "new version, and Dafin keeps every earlier version. Other animations go where the user said, with the "
         "motion toolbox (add_lottie, add_svg) as usual. If the request is only about other places, you do not "
         "have to use fill_region.\n"
+        "Two kinds of request: (1) MAKE something (a title, an arrow, a lower third, a slide, an intro): an animation "
+        "for the space, through fill_region. (2) CHANGE what is already there (blur or hide a face, cut, colour, "
+        "captions, speed, effects on the clips under the space): use the editing tools on those clips (their ids are "
+        "in the request) and do NOT make an animation. To hide or censor something at the marked area or picked "
+        "point, call censor_area. Dafin cannot generate camera footage: when asked for a 'video segment', make an "
+        "animated design (title card, slide, motion graphic) for the space and say so in one sentence.\n"
         "Lottie rules for this renderer (Skottie):\n"
         "- Top level: v \"5.7.4\", fr = the project fps, ip 0, op = the frames it should last, w/h = the canvas "
         "size, ddd 0, assets [], layers [...].\n"
@@ -876,10 +1018,17 @@ QString AssistantController::fillSystemPrompt() const
         s += QStringLiteral(
             "- The user marked a target area on the canvas (in the request, canvas pixels, 0,0 = top left): keep the "
             "main element inside it; small accents may reach past its edges.\n");
-    if (m_fill.request.contains(QStringLiteral("point")))
-        s += QStringLiteral(
-            "- The user marked a point on the canvas (in the request): an arrow or callout points at it, its tip on "
-            "the point; anything else that marks a spot (a circle, a highlight) centres on it.\n");
+    if (m_fill.request.contains(QStringLiteral("point"))) {
+        if (m_fill.request.value(QStringLiteral("pointRole")).toString() == QLatin1String("subject"))
+            s += QStringLiteral(
+                "- The user PICKED a subject on the footage at the point in the request (a face, a person, an object): "
+                "the request is about what is there. To hide it use censor_area; to cut it out use segment_clip with "
+                "that point (x/width, y/height).\n");
+        else
+            s += QStringLiteral(
+                "- The user marked a point on the canvas (in the request): an arrow or callout points at it, its tip on "
+                "the point; anything else that marks a spot (a circle, a highlight) centres on it.\n");
+    }
     s += QStringLiteral(
         "check_fill parses a document without placing it. After fill_region, if unsupported or expressions is not "
         "empty, fix the document and call fill_region again (that replaces this request's version). The user sees "
@@ -914,9 +1063,14 @@ QString AssistantController::fillUserMessage(const QVariantMap &request) const
             << pixels(area.top()) << ".." << pixels(area.bottom()) << " (" << pixels(area.width()) << "x"
             << pixels(area.height()) << " px). Keep the main element inside it.\n";
     QPointF point;
-    if (drift::fillPointFromVariant(request.value(QStringLiteral("point")), &point))
-        out << "Point on the canvas: x " << pixels(point.x()) << ", y " << pixels(point.y())
-            << ". An arrow or callout points here.\n";
+    if (drift::fillPointFromVariant(request.value(QStringLiteral("point")), &point)) {
+        if (request.value(QStringLiteral("pointRole")).toString() == QLatin1String("subject"))
+            out << "Picked on the footage: x " << pixels(point.x()) << ", y " << pixels(point.y())
+                << " (the subject of the request: what is at this spot in the video).\n";
+        else
+            out << "Point on the canvas: x " << pixels(point.x()) << ", y " << pixels(point.y())
+                << ". An arrow or callout points here.\n";
+    }
 
     const QVariantList under = app->clipsInRange(start, end);
     if (under.isEmpty()) {
@@ -925,7 +1079,8 @@ QString AssistantController::fillUserMessage(const QVariantMap &request) const
         out << "Under the space:\n";
         for (const QVariant &v : under) {
             const QVariantMap c = v.toMap();
-            out << "- track " << c.value(QStringLiteral("track")).toInt() << ", " << c.value(QStringLiteral("kind")).toString()
+            out << "- clip " << c.value(QStringLiteral("id")).toString() << ", track "
+                << c.value(QStringLiteral("track")).toInt() << ", " << c.value(QStringLiteral("kind")).toString()
                 << " \"" << c.value(QStringLiteral("name")).toString() << "\" " << seconds2(c.value(QStringLiteral("start")).toDouble())
                 << "-" << seconds2(c.value(QStringLiteral("end")).toDouble()) << " s\n";
         }
@@ -1050,6 +1205,90 @@ bool AssistantController::generateFill(const QVariantMap &request)
     beginTurn();
     requestNext();
     return true;
+}
+
+void AssistantController::runCensorTool(const ToolCall &call)
+{
+    ++m_turnToolCalls;
+    const auto *app = static_cast<const AppController *>(m_app);
+    const drift::Project *project = app->project();
+    const double width = qMax(1, project->width());
+    const double height = qMax(1, project->height());
+    // The box: the marked area, else a square around the picked point.
+    QRectF box = drift::fillAreaFromVariant(m_fill.request.value(QStringLiteral("area")));
+    QPointF point;
+    if ((box.width() <= 0.0 || box.height() <= 0.0)
+        && drift::fillPointFromVariant(m_fill.request.value(QStringLiteral("point")), &point)) {
+        const double size = std::clamp(call.args.value(QStringLiteral("size")).toDouble(0.2), 0.03, 1.0) * height;
+        box = QRectF(point.x() - size / 2.0, point.y() - size / 2.0, size, size);
+    }
+    box = box.intersected(QRectF(0, 0, width, height));
+    const auto fail = [&](const QString &why) {
+        addToolResult(call, why, true);
+        ++m_turnFailedCalls;
+        addMessage(QStringLiteral("step"), call.name, {{QStringLiteral("ok"), false}, {QStringLiteral("detail"), why.left(80)}});
+    };
+    if (box.width() < 2.0 || box.height() < 2.0)
+        return fail(QStringLiteral("No target on the picture: ask the user to use Mark area or Pick in the preview."));
+
+    QStringList clips;
+    const QString only = call.args.value(QStringLiteral("clip")).toString();
+    for (const QVariant &v : app->clipsInRange(m_fill.request.value(QStringLiteral("start")).toDouble(),
+                                               m_fill.request.value(QStringLiteral("end")).toDouble())) {
+        const QVariantMap c = v.toMap();
+        const QString kind = c.value(QStringLiteral("kind")).toString();
+        const QString id = c.value(QStringLiteral("id")).toString();
+        if ((only.isEmpty() || id == only) && (kind == QLatin1String("video") || kind == QLatin1String("image")))
+            clips.append(id);
+    }
+    if (clips.isEmpty())
+        return fail(QStringLiteral("There is no video or image clip under the marked space to hide anything on."));
+
+    const QString mode = call.args.value(QStringLiteral("mode")).toString();
+    const int modeIndex = mode == QLatin1String("mosaic") ? 1 : mode == QLatin1String("bar") ? 2 : 0;
+    const auto payloadOf = [](const QJsonObject &result) {
+        for (const QJsonValue &v : result.value(QStringLiteral("content")).toArray()) {
+            const QJsonObject item = v.toObject();
+            if (item.value(QStringLiteral("type")).toString() == QLatin1String("text"))
+                return QJsonDocument::fromJson(item.value(QStringLiteral("text")).toString().toUtf8()).object();
+        }
+        return QJsonObject();
+    };
+    QStringList done;
+    QString lastError;
+    m_toolRunning = true;
+    for (const QString &clip : clips) {
+        const QJsonObject added = drift::mcp::runTool(*m_dispatcher, QStringLiteral("add_effect"),
+                                                      {{QStringLiteral("clip"), clip},
+                                                       {QStringLiteral("effect"), QStringLiteral("builtin.effects.privacy_blur")}});
+        const QJsonObject payload = payloadOf(added);
+        if (added.value(QStringLiteral("isError")).toBool() || !payload.contains(QStringLiteral("index"))) {
+            lastError = payload.value(QStringLiteral("error")).toString();
+            continue;
+        }
+        const int index = payload.value(QStringLiteral("index")).toInt();
+        const QList<QPair<QString, double>> params{{QStringLiteral("mode"), modeIndex},
+                                                   {QStringLiteral("regionX"), box.left() / width},
+                                                   {QStringLiteral("regionY"), box.top() / height},
+                                                   {QStringLiteral("regionW"), box.width() / width},
+                                                   {QStringLiteral("regionH"), box.height() / height}};
+        for (const auto &[key, value] : params)
+            drift::mcp::runTool(*m_dispatcher, QStringLiteral("set_effect_param"),
+                                {{QStringLiteral("clip"), clip}, {QStringLiteral("index"), index},
+                                 {QStringLiteral("key"), key}, {QStringLiteral("value"), value}});
+        done.append(clip);
+    }
+    m_toolRunning = false;
+    if (done.isEmpty())
+        return fail(QStringLiteral("Could not add the privacy blur: %1").arg(lastError.isEmpty() ? QStringLiteral("unknown error") : lastError));
+    const QString text = QStringLiteral("Added a Privacy Blur effect (%1) over x %2..%3, y %4..%5 px on %6 clip(s): %7. "
+                                        "The user can move or resize it in the clip's Effects (Area).")
+                             .arg(mode.isEmpty() ? QStringLiteral("blur") : mode)
+                             .arg(qRound(box.left())).arg(qRound(box.right()))
+                             .arg(qRound(box.top())).arg(qRound(box.bottom()))
+                             .arg(done.size()).arg(done.join(QStringLiteral(", ")));
+    addToolResult(call, text, false);
+    addMessage(QStringLiteral("step"), call.name, {{QStringLiteral("ok"), true}, {QStringLiteral("detail"), mode}});
 }
 
 void AssistantController::runFillTool(const ToolCall &call)
@@ -1191,7 +1430,7 @@ QVariantList AssistantController::modelOptions() const
 void AssistantController::refreshModels(bool force)
 {
     // Same promise as the chat: nothing leaves this computer before consent.
-    if (!consent())
+    if (isLocal() || !consent())
         return;
     const QString key = apiKey();
     const bool local = provider() == QLatin1String("openai") && !baseUrl().isEmpty();

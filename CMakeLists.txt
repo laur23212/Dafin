@@ -1676,6 +1676,8 @@ target_sources(driftapp PRIVATE
     src/app/assistant/ModelCatalog.cpp
     src/app/assistant/AssistantController.h
     src/app/assistant/AssistantController.cpp
+    src/app/assistant/LocalLlm.h
+    src/app/assistant/LocalLlm.cpp
     src/app/assistant/LlmProtocol.h
     src/app/assistant/LlmProtocol.cpp
     src/app/assistant/LlmTransport.h
@@ -1686,6 +1688,7 @@ target_sources(driftapp PRIVATE
     src/app/StartupGuard.cpp
     src/app/LowSpecStartup.h
     src/app/LowSpecStartup.cpp
+    src/app/assistant/LocalLlmLauncher.cpp
     src/app/GraphicsApiChoice.h
     src/app/GraphicsApiChoice.cpp
     src/app/editor/ProjectFileController.h
@@ -2491,6 +2494,7 @@ qt_add_qml_module(drift
         src/qml/components/assets/ScenesTab.qml
         src/qml/components/assets/SubtitlesTab.qml
         src/qml/components/assets/AiToolsTab.qml
+        src/qml/components/assets/LocalAiModelsPanel.qml
         src/qml/components/assets/AiToolCard.qml
         src/qml/components/assets/AnimationChips.qml
         src/qml/components/assets/AiCaptionsPanel.qml
@@ -3151,6 +3155,8 @@ qt_add_qml_module(drift
         src/qml/components/shell/StartScreen.qml
         src/qml/components/NewTrackMenu.qml
         src/qml/components/shell/GlobalSearchPopup.qml
+        src/qml/components/shell/SearchChatPanel.qml
+        src/qml/components/shell/LocalAiDialog.qml
         src/qml/components/shell/ToastHost.qml
         src/qml/components/shell/NotificationList.qml
         src/qml/components/shell/NotificationsPopup.qml

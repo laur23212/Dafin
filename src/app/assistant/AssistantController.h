@@ -27,6 +27,7 @@ class McpDispatcher;
 namespace dafin::assistant {
 
 class LlmTransport;
+class LocalLlm;
 
 // Dafin AI Assist: the chat panel's brain. The user types a request; a model (Anthropic, or any
 // OpenAI-compatible endpoint, including a local server) answers and edits the open project
@@ -80,6 +81,12 @@ public:
     // Where API keys are kept (main.cpp passes SecretStore::createBest). Without one, only keys
     // from the environment (ANTHROPIC_API_KEY / OPENAI_API_KEY) are available.
     void setSecretStore(std::unique_ptr<dafin::assets::SecretStore> store);
+    // Dafin local AI: the model on this computer, offered as the "local" provider.
+    void setLocalLlm(LocalLlm *local);
+    bool isLocal() const;
+    // Ollama / LM Studio found on this computer: the OpenAI-compatible service at `baseUrl` with
+    // `model`, consent given (nothing leaves the computer).
+    Q_INVOKABLE void useLocalServer(const QString &baseUrl, const QString &model);
     // Tests replace the network with a fake.
     void setTransport(std::unique_ptr<LlmTransport> transport);
     void setUsageLogPath(const QString &path) { m_usageLogPath = path; }
@@ -163,6 +170,7 @@ private:
     void addMessage(const QString &kind, const QString &text, const QVariantMap &extra = {});
     void setBusy(bool busy);
     void requestNext();
+    void sendRequest();
     void onReply(quint64 generation, int status, const QByteArray &body, const QString &netError);
     void processQueue();
     void runToolCall(const ToolCall &call);
@@ -181,11 +189,14 @@ private:
     QList<ToolSpec> fillToolSpecs() const;
     QString fillUserMessage(const QVariantMap &request) const;
     void runFillTool(const ToolCall &call);
+    // AI Fill's censor_area: a Privacy Blur over the marked area / picked point on the clips below.
+    void runCensorTool(const ToolCall &call);
     void updateFill(const QVariantMap &changes);
     void finishFill(const QString &outcome);
     void beginTurn();
 
     AppController *m_app = nullptr;
+    QPointer<LocalLlm> m_local;
     QString m_settingsFile;
     std::unique_ptr<drift::mcp::McpDispatcher> m_dispatcher;
     std::unique_ptr<LlmTransport> m_transport;

@@ -84,6 +84,7 @@ struct RequestOptions
     QString apiKey;  // may be empty for a local OpenAI-compatible server
     QString system;
     int maxTokens = 4096;
+    bool localServer = false; // Dafin's own llama-server: asks the model not to think first
 };
 
 LlmRequest buildRequest(const RequestOptions &options, const QList<ToolSpec> &tools,

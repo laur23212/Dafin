@@ -67,7 +67,8 @@ Popup {
 
     function submit() {
         if (!Assistant.ready) {
-            ShellBridge.aiAssistSetupRequested()
+            // Dafin: the one-click local model first; other services are one more click away.
+            ShellBridge.dialogRequested("localAi", ({}))
             return
         }
         host.generate(promptBox.text, false)
@@ -91,7 +92,8 @@ Popup {
             if (target && target.area)
                 parts.push(qsTr("Area %1×%2 px").arg(Math.round(target.area.w)).arg(Math.round(target.area.h)))
             if (target && target.point)
-                parts.push(qsTr("Point %1, %2").arg(Math.round(target.point.x)).arg(Math.round(target.point.y)))
+                parts.push((ShellBridge.aiFillPointRole === "subject" ? qsTr("Picked %1, %2") : qsTr("Point %1, %2"))
+                           .arg(Math.round(target.point.x)).arg(Math.round(target.point.y)))
             return parts.join("  ·  ")
         }
         Layout.fillWidth: true
@@ -112,13 +114,22 @@ Popup {
             tooltip: qsTr("Click the spot on the preview that an arrow or callout should point at. Esc cancels")
             onClicked: ShellBridge.aiFillMarkMode = row.mode === "point" ? "" : "point"
         }
+        // Dafin: point at something IN the footage (a face in a crowd, a car, a logo) so the
+        // request acts on it: "blur this face", "cut this person out".
+        ThemedButton {
+            variant: row.mode === "pick" ? "primary" : "ghost"
+            glyph: Theme.icons.scanFace ?? Theme.icons.crosshair
+            text: qsTr("Pick in video")
+            tooltip: qsTr("Click a face, person or object in the preview that the request is about, e.g. to blur or hide it. Esc cancels")
+            onClicked: ShellBridge.aiFillMarkMode = row.mode === "pick" ? "" : "pick"
+        }
         ThemedLabel {
             visible: text.length > 0
             // Lines up with the buttons' text (ThemedButton's top padding).
             topPadding: Theme.spacingMd + 1
             wrapMode: Text.NoWrap
             text: row.mode === "area" ? qsTr("Drag on the preview…")
-                  : row.mode === "point" ? qsTr("Click on the preview…")
+                  : row.mode === "point" || row.mode === "pick" ? qsTr("Click on the preview…")
                   : row.summary()
         }
         ThemedButton {
@@ -140,7 +151,10 @@ Popup {
         { label: qsTr("Arrow"), text: qsTr("An arrow that draws itself in and points at the middle of the screen") },
         { label: qsTr("Counter"), text: qsTr("A number counting up from 0 to 100, with a short label under it") },
         { label: qsTr("Subscribe"), text: qsTr("A subscribe button that pops in, gets clicked by a cursor, then turns grey") },
-        { label: qsTr("Progress bar"), text: qsTr("A thin progress bar along the bottom edge that fills across the whole space") }
+        { label: qsTr("Progress bar"), text: qsTr("A thin progress bar along the bottom edge that fills across the whole space") },
+        { label: qsTr("Blur a face"), text: qsTr("Blur the face I picked in the video, for the whole marked time") },
+        { label: qsTr("Censor"), text: qsTr("Cover the area I marked with a mosaic so it can't be read") },
+        { label: qsTr("Intro card"), text: qsTr("A full-screen intro card with the video's title, for the whole marked time") }
     ]
     readonly property var changeExamples: [
         { label: qsTr("Slower"), text: qsTr("Make it slower and calmer") },
@@ -250,7 +264,7 @@ Popup {
                     wrapMode: TextEdit.Wrap
                     placeholderText: card.changing
                         ? qsTr("What should change? e.g. slower, bigger text, blue instead of teal")
-                        : qsTr("Describe what goes here, e.g. a lower third that says \"Ana Pop — Designer\". You can ask for more too, like arrows on the next clip")
+                        : qsTr("Describe what goes here, e.g. a lower third that says \"Ana Pop — Designer\", or what to change, e.g. \"blur the face I picked\"")
                     Accessible.name: qsTr("Describe the animation")
                     Keys.onReturnPressed: (event) => {
                         if (event.modifiers & Qt.ShiftModifier) {
@@ -309,7 +323,7 @@ Popup {
                 ThemedButton {
                     variant: "primary"
                     glyph: Theme.icons.sparkles
-                    text: !Assistant.ready ? qsTr("Set up AI Assist…")
+                    text: !Assistant.ready ? qsTr("Set up an AI…")
                           : card.changing ? qsTr("Make new version") : qsTr("Generate")
                     enabled: !Assistant.ready || (promptBox.text.trim().length > 0 && !Assistant.busy)
                     onClicked: card.submit()
@@ -514,7 +528,12 @@ Popup {
                 ThemedButton {
                     visible: !!card.fillState.setup
                     variant: "primary"
-                    text: qsTr("Set up AI Assist…")
+                    text: qsTr("Use AI on this computer…")
+                    onClicked: ShellBridge.dialogRequested("localAi", ({}))
+                }
+                ThemedButton {
+                    visible: !!card.fillState.setup
+                    text: qsTr("Other AI services…")
                     onClicked: ShellBridge.aiAssistSetupRequested()
                 }
                 ThemedButton {

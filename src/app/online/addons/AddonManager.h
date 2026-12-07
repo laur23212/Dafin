@@ -208,6 +208,8 @@ private:
     void appendDirectRows();
     void addDirectCatalogEntries();
     void startDirectFile(const std::shared_ptr<Transfer> &transfer);
+    // Dafin local AI: looks up a Resolve add-on's file and checksum, then downloads it.
+    void resolveDirect(const std::shared_ptr<Transfer> &transfer, bool latest);
     void finishDirectFile(const QString &id);
     void beginExtract(const QString &id, const QString &packagePath);
     void failTransfer(const QString &id, const QString &message);

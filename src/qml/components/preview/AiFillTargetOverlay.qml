@@ -90,7 +90,8 @@ Item {
         onReleased: (mouse) => {
             if (mouse.button !== Qt.LeftButton)
                 return
-            if (root.mode === "point") {
+            if (root.mode === "point" || root.mode === "pick") {
+                ShellBridge.aiFillPointRole = root.mode === "pick" ? "subject" : "arrow"
                 root.setPoint(root.canvasX(mouse.x), root.canvasY(mouse.y))
                 ShellBridge.aiFillMarkMode = ""
                 return
@@ -311,7 +312,9 @@ Item {
             width: Math.min(implicitWidth, parent.width - Theme.spacingLg * 2)
             horizontalAlignment: Text.AlignHCenter
             wrapMode: Text.WordWrap
-            text: root.mode === "point"
+            text: root.mode === "pick"
+                  ? qsTr("AI Fill: click the face, person or object the request is about · Esc cancels")
+                  : root.mode === "point"
                   ? qsTr("AI Fill: click the spot an arrow or callout should point at · Esc cancels")
                   : qsTr("AI Fill: drag a box where the animation should go · Esc cancels")
             color: Theme.c.maskDrawOverlay.hintForeground

@@ -9,7 +9,16 @@
 #include <QFileInfo>
 #include <QJsonArray>
 #include <QJsonDocument>
+#include <QHash>
+#include <QMutex>
+#include <QMutexLocker>
+#if QT_CONFIG(process)
+#include <QProcess>
+#endif
+#include <QRegularExpression>
 #include <QSaveFile>
+
+#include "core/base/ZipArchive.h"
 
 namespace drift::addon::direct {
 
@@ -54,6 +63,344 @@ const char kDemucsLicense[] =
     "LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,\n"
     "OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE\n"
     "SOFTWARE.\n";
+
+
+// ---- Dafin local AI: chat models and the llama.cpp engine that runs them -----------------------
+
+// llama.cpp's licence (github.com/ggml-org/llama.cpp/blob/master/LICENSE).
+const char kLlamaCppLicense[] =
+    "MIT License\n"
+    "\n"
+    "Copyright (c) 2023-2026 The ggml authors\n"
+    "\n"
+    "Permission is hereby granted, free of charge, to any person obtaining a copy\n"
+    "of this software and associated documentation files (the \"Software\"), to deal\n"
+    "in the Software without restriction, including without limitation the rights\n"
+    "to use, copy, modify, merge, publish, distribute, sublicense, and/or sell\n"
+    "copies of the Software, and to permit persons to whom the Software is\n"
+    "furnished to do so, subject to the following conditions:\n"
+    "\n"
+    "The above copyright notice and this permission notice shall be included in all\n"
+    "copies or substantial portions of the Software.\n"
+    "\n"
+    "THE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR\n"
+    "IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,\n"
+    "FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE\n"
+    "AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER\n"
+    "LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,\n"
+    "OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE\n"
+    "SOFTWARE.\n";
+
+// The Qwen3.5 weights are Apache-2.0; the full text is long, so the installed copy points to it.
+const char kApacheNotice[] =
+    "Qwen3.5 model weights by the Qwen team, Alibaba Cloud.\n"
+    "Licensed under the Apache License, Version 2.0 (the \"License\"); you may not use these files\n"
+    "except in compliance with the License. You may obtain a copy of the License at\n"
+    "\n"
+    "    https://www.apache.org/licenses/LICENSE-2.0\n"
+    "\n"
+    "Unless required by applicable law or agreed to in writing, software distributed under the\n"
+    "License is distributed on an \"AS IS\" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND,\n"
+    "either express or implied. See the License for the specific language governing permissions\n"
+    "and limitations under the License.\n";
+
+// The llama.cpp release Dafin was written against. Its server's flags (-m, --host, --port, -c,
+// --jinja, --api-key, --reasoning, --no-webui) are what LocalLlm passes; when the tag has no build
+// for this computer, the latest release is used.
+constexpr char kLlamaCppTag[] = "v1.1.1";
+
+// The release archive for this computer, best first. Empty: no build for this platform.
+QStringList llamaAssetPatterns(bool vulkan)
+{
+    const QString platform = currentPlatform();
+    if (platform == QLatin1String("win-x64"))
+        return {vulkan ? QStringLiteral("^llama-.+-bin-win-vulkan-x64\\.zip$")
+                       : QStringLiteral("^llama-.+-bin-win-cpu-x64\\.zip$")};
+    if (platform == QLatin1String("win-arm64"))
+        return {vulkan ? QStringLiteral("^llama-.+-bin-win-vulkan-arm64\\.zip$")
+                       : QStringLiteral("^llama-.+-bin-win-cpu-arm64\\.zip$")};
+    if (platform == QLatin1String("linux-x64"))
+        return {vulkan ? QStringLiteral("^llama-.+-bin-ubuntu-vulkan-x64\\.(tar\\.gz|zip)$")
+                       : QStringLiteral("^llama-.+-bin-ubuntu-x64\\.(tar\\.gz|zip)$")};
+    if (platform == QLatin1String("linux-arm64") && !vulkan)
+        return {QStringLiteral("^llama-.+-bin-ubuntu-arm64\\.(tar\\.gz|zip)$")};
+    return {};
+}
+
+// What every model needs: an engine, the CPU one unless a graphics-card one is installed already.
+QJsonObject engineRequirement()
+{
+    return QJsonObject{{QStringLiteral("kind"), QStringLiteral("llama-server")},
+                       {QStringLiteral("prefer"),
+                        QJsonObject{{currentPlatform(), QStringLiteral("dafin.llama-server.cpu")}}},
+                       {QStringLiteral("default"), QStringLiteral("dafin.llama-server.cpu")},
+                       {QStringLiteral("reason"), QStringLiteral("Runs on the local AI engine")}};
+}
+
+Addon engineAddon(bool vulkan)
+{
+    Addon a;
+    a.id = vulkan ? QStringLiteral("dafin.llama-server.vulkan") : QStringLiteral("dafin.llama-server.cpu");
+    a.version = QStringLiteral("1.1.1");
+    a.name = vulkan ? QStringLiteral("Local AI engine — graphics card (Vulkan)")
+                    : QStringLiteral("Local AI engine — processor (CPU)");
+    a.description = vulkan
+        ? QStringLiteral("Runs the local AI chat models on any graphics card (NVIDIA, AMD or Intel). Much faster than the processor.")
+        : QStringLiteral("Runs the local AI chat models on the processor. Works on every computer.");
+    a.details = QStringLiteral(
+        "llama.cpp's server (llama-server), the program that runs a chat model on this computer. Dafin "
+        "starts it only while you use local AI, talks to it on this computer only (127.0.0.1, with a "
+        "random password), and stops it after ten minutes without use so the memory is given back.");
+    a.author = QStringLiteral("The ggml authors (llama.cpp)");
+    a.license = QStringLiteral("MIT");
+    a.licenseText = QString::fromLatin1(kLlamaCppLicense);
+    a.source = QStringLiteral("Official llama.cpp release build from https://github.com/ggml-org/llama.cpp/releases "
+                              "(tag %1 or newer), checked against the SHA-256 GitHub publishes for it.")
+                   .arg(QLatin1String(kLlamaCppTag));
+    a.kind = QStringLiteral("llama-server");
+    a.root = vulkan ? QStringLiteral("llama/vulkan") : QStringLiteral("llama/cpu");
+    a.extract = true;
+    a.resolve.source = Resolve::Source::GitHubRelease;
+    a.resolve.repo = QStringLiteral("ggml-org/llama.cpp");
+    a.resolve.tag = QLatin1String(kLlamaCppTag);
+    a.resolve.patterns = llamaAssetPatterns(vulkan);
+    a.resolve.targetDir = QStringLiteral("download");
+    a.resolve.approxSize = vulkan ? 60ll * 1024 * 1024 : 35ll * 1024 * 1024;
+    a.catalogEntry = QJsonObject{
+        {QStringLiteral("id"), a.id},
+        {QStringLiteral("tagline"), vulkan ? QStringLiteral("Faster local AI on any graphics card")
+                                           : QStringLiteral("The engine that runs local AI chat")},
+        {QStringLiteral("summary"), a.description},
+        {QStringLiteral("categories"), QJsonArray{QStringLiteral("ai-assistant"), QStringLiteral("engines-runtimes")}},
+        {QStringLiteral("keywords"), QJsonArray{QStringLiteral("llama"), QStringLiteral("llm"), QStringLiteral("local ai"),
+                                                QStringLiteral("chat"), vulkan ? QStringLiteral("gpu") : QStringLiteral("cpu")}},
+        {QStringLiteral("icon"), vulkan ? QStringLiteral("gauge") : QStringLiteral("cpu")},
+        {QStringLiteral("unlocks"),
+         QJsonArray{QJsonObject{{QStringLiteral("label"), QStringLiteral("Local AI chat")},
+                                {QStringLiteral("location"), QStringLiteral("Search bar, AI Fill and AI Assist")}}}},
+        {QStringLiteral("order"), vulkan ? 41 : 40},
+    };
+    return a;
+}
+
+struct ModelSpec
+{
+    const char *id;
+    const char *size;     // "4B"
+    const char *repo;     // Hugging Face repository
+    const char *quant;    // preferred quantisation, first pattern
+    double approxGb;      // download size before the real one is known
+    int minRamGb;         // below this the model is refused as too big
+    int comfortRamGb;     // from here it runs well
+    int tier;             // 1 = smallest
+    const char *use;      // the table's "potential use"
+    const char *tagline;
+};
+
+const ModelSpec kModels[] = {
+    {"dafin.llm.qwen35-0.8b", "0.8B", "unsloth/Qwen3.5-0.8B-GGUF", "Q8_0", 0.81, 4, 6, 1,
+     "Simple commands", "Tiny and quick: simple commands, any computer"},
+    {"dafin.llm.qwen35-2b", "2B", "unsloth/Qwen3.5-2B-GGUF", "Q4_K_M", 1.3, 6, 8, 2,
+     "Basic editing assistant", "Small: a basic editing assistant"},
+    {"dafin.llm.qwen35-4b", "4B", "unsloth/Qwen3.5-4B-GGUF", "Q4_K_M", 2.7, 8, 12, 3,
+     "Editing assistant and planning", "Recommended: editing assistant and planning"},
+    {"dafin.llm.qwen35-9b", "9B", "unsloth/Qwen3.5-9B-GGUF", "Q4_K_M", 5.7, 12, 16, 4,
+     "More complex editing decisions", "Smarter: more complex editing decisions"},
+    {"dafin.llm.qwen35-27b", "27B", "unsloth/Qwen3.5-27B-GGUF", "Q4_K_M", 16.5, 24, 32, 5,
+     "Advanced reasoning and planning", "Large: advanced reasoning, needs a strong PC"},
+    {"dafin.llm.qwen35-35b-a3b", "35B-A3B", "unsloth/Qwen3.5-35B-A3B-GGUF", "Q4_K_M", 21.0, 32, 48, 6,
+     "High-end workstations", "Largest: for high-end workstations"},
+};
+
+Addon modelAddon(const ModelSpec &spec)
+{
+    Addon a;
+    a.id = QLatin1String(spec.id);
+    a.version = QStringLiteral("1.0.0");
+    a.name = QStringLiteral("Qwen3.5 %1 (local AI chat)").arg(QLatin1String(spec.size));
+    a.description = QStringLiteral("%1. Runs on this computer: nothing is uploaded and no account is needed.")
+                        .arg(QLatin1String(spec.tagline));
+    a.details = QStringLiteral(
+        "Qwen3.5 %1 by the Qwen team (Alibaba Cloud), 4-bit GGUF (%2). Lets you chat with Dafin from the "
+        "search bar and powers AI Fill and AI Assist without an API key. Needs about %3 GB of free memory "
+        "while it works; from %4 GB of RAM it runs comfortably. The smarter the model, the stronger the "
+        "computer it needs, and while it answers the computer can feel slower.")
+                    .arg(QLatin1String(spec.size), QLatin1String(spec.quant))
+                    .arg(spec.minRamGb > 6 ? spec.minRamGb - 4 : 2)
+                    .arg(spec.comfortRamGb);
+    a.author = QStringLiteral("Qwen team, Alibaba Cloud · GGUF by Unsloth");
+    a.license = QStringLiteral("Apache-2.0");
+    a.licenseText = QString::fromLatin1(kApacheNotice);
+    a.source = QStringLiteral("https://huggingface.co/%1 (the repository's current commit, checked "
+                              "against the SHA-256 Hugging Face lists for the file).")
+                   .arg(QLatin1String(spec.repo));
+    a.kind = QStringLiteral("llm-model");
+    a.root = QStringLiteral("models/llm");
+    a.resolve.source = Resolve::Source::HuggingFace;
+    a.resolve.repo = QLatin1String(spec.repo);
+    const QString quant = QRegularExpression::escape(QLatin1String(spec.quant));
+    a.resolve.patterns = {
+        QStringLiteral("(^|/)[^/]*-%1(-\\d{5}-of-\\d{5})?\\.gguf$").arg(quant),
+        QStringLiteral("(^|/)[^/]*-Q4_K_M(-\\d{5}-of-\\d{5})?\\.gguf$"),
+        QStringLiteral("(^|/)[^/]*-UD-Q4_K_XL(-\\d{5}-of-\\d{5})?\\.gguf$"),
+        QStringLiteral("(^|/)[^/]*-Q4_K_S(-\\d{5}-of-\\d{5})?\\.gguf$"),
+    };
+    a.resolve.targetDir = QStringLiteral("models/llm");
+    a.resolve.approxSize = qint64(spec.approxGb * 1024.0 * 1024.0 * 1024.0);
+    a.catalogEntry = QJsonObject{
+        {QStringLiteral("id"), a.id},
+        {QStringLiteral("tagline"), QLatin1String(spec.tagline)},
+        {QStringLiteral("summary"), a.description},
+        {QStringLiteral("categories"), QJsonArray{QStringLiteral("ai-assistant")}},
+        {QStringLiteral("keywords"), QJsonArray{QStringLiteral("llm"), QStringLiteral("chat"), QStringLiteral("assistant"),
+                                                QStringLiteral("local ai"), QStringLiteral("qwen"), QStringLiteral("ai fill")}},
+        {QStringLiteral("icon"), QStringLiteral("bot")},
+        {QStringLiteral("useCases"),
+         QJsonArray{QStringLiteral("Chat with Dafin from the search bar"),
+                    QStringLiteral("Let AI Fill and AI Assist edit without an API key"),
+                    QStringLiteral("Work offline, nothing leaves this computer")}},
+        {QStringLiteral("howTo"),
+         QJsonArray{QStringLiteral("Install one model (one is enough)"),
+                    QStringLiteral("Type a sentence in the search bar, or use AI Fill on the timeline")}},
+        {QStringLiteral("unlocks"),
+         QJsonArray{QJsonObject{{QStringLiteral("label"), QStringLiteral("Local AI chat")},
+                                {QStringLiteral("location"), QStringLiteral("Search bar, AI Fill and AI Assist")}}}},
+        {QStringLiteral("requires"), QJsonArray{engineRequirement()}},
+        {QStringLiteral("order"), spec.tier},
+        // Read by LocalLlm for the model picker; the store catalog ignores it.
+        {QStringLiteral("localAi"),
+         QJsonObject{{QStringLiteral("params"), QLatin1String(spec.size)},
+                     {QStringLiteral("quant"), QLatin1String(spec.quant)},
+                     {QStringLiteral("approxGb"), spec.approxGb},
+                     {QStringLiteral("minRamGb"), spec.minRamGb},
+                     {QStringLiteral("comfortRamGb"), spec.comfortRamGb},
+                     {QStringLiteral("tier"), spec.tier},
+                     {QStringLiteral("use"), QLatin1String(spec.use)}}},
+    };
+    return a;
+}
+
+void appendLocalAi(QList<Addon> &out)
+{
+    // No llama.cpp build for this computer (macOS, Android): no engine, so no models either.
+    if (llamaAssetPatterns(false).isEmpty())
+        return;
+    out.append(engineAddon(false));
+    if (!llamaAssetPatterns(true).isEmpty())
+        out.append(engineAddon(true));
+    for (const ModelSpec &spec : kModels)
+        out.append(modelAddon(spec));
+}
+
+QMutex &resolvedMutex()
+{
+    static QMutex mutex;
+    return mutex;
+}
+
+QHash<QString, QList<File>> &resolvedFiles()
+{
+    static QHash<QString, QList<File>> files;
+    return files;
+}
+
+// Unpacks a downloaded .zip or .tar.gz into `dir`, dropping a single top folder that holds
+// everything (llama.cpp's archives have one). Blocking; runs on the install worker.
+bool unpackArchive(const QString &archive, const QString &dir, const std::function<bool()> &cancelled,
+                   QString *error)
+{
+    if (!QDir().mkpath(dir)) {
+        *error = QStringLiteral("Cannot create %1").arg(dir);
+        return false;
+    }
+    if (archive.endsWith(QLatin1String(".zip"), Qt::CaseInsensitive)) {
+        QFile file(archive);
+        if (!file.open(QIODevice::ReadOnly)) {
+            *error = QStringLiteral("Could not open the download: %1").arg(file.errorString());
+            return false;
+        }
+        QString readError;
+        const QList<drift::zip::Entry> entries = drift::zip::readEntries(file, &readError);
+        if (entries.isEmpty()) {
+            *error = readError.isEmpty() ? QStringLiteral("The download is an empty archive") : readError;
+            return false;
+        }
+        QString prefix;
+        {
+            const QString first = entries.first().path;
+            const int slash = first.indexOf(QLatin1Char('/'));
+            if (slash > 0) {
+                prefix = first.left(slash + 1);
+                for (const drift::zip::Entry &e : entries) {
+                    if (!e.path.startsWith(prefix)) {
+                        prefix.clear();
+                        break;
+                    }
+                }
+            }
+        }
+        for (const drift::zip::Entry &entry : entries) {
+            if (cancelled()) {
+                *error = QStringLiteral("Cancelled");
+                return false;
+            }
+            const QString relative = entry.path.mid(prefix.size());
+            if (entry.isDir || relative.isEmpty())
+                continue;
+            QByteArray data;
+            if (!drift::zip::extractEntry(file, entry, data, 1024ll * 1024 * 1024)) {
+                *error = QStringLiteral("Could not unpack %1").arg(entry.path);
+                return false;
+            }
+            const QString target = QDir(dir).filePath(relative);
+            QDir().mkpath(QFileInfo(target).absolutePath());
+            QSaveFile out(target);
+            if (!out.open(QIODevice::WriteOnly) || out.write(data) != data.size() || !out.commit()) {
+                *error = QStringLiteral("Could not write %1").arg(relative);
+                return false;
+            }
+        }
+        return true;
+    }
+
+    // .tar.gz: the system's tar (Linux always has one; Windows 10 and newer ship bsdtar).
+#if !QT_CONFIG(process)
+    *error = QStringLiteral("This device cannot unpack .tar.gz downloads");
+    return false;
+#else
+    QProcess tar;
+    tar.start(QStringLiteral("tar"), {QStringLiteral("-xzf"), archive, QStringLiteral("-C"), dir});
+    if (!tar.waitForStarted(10000)) {
+        *error = QStringLiteral("Could not run tar to unpack the download");
+        return false;
+    }
+    while (!tar.waitForFinished(500)) {
+        if (cancelled()) {
+            tar.kill();
+            tar.waitForFinished(2000);
+            *error = QStringLiteral("Cancelled");
+            return false;
+        }
+    }
+    if (tar.exitStatus() != QProcess::NormalExit || tar.exitCode() != 0) {
+        *error = QStringLiteral("Could not unpack the download: %1")
+                     .arg(QString::fromLocal8Bit(tar.readAllStandardError()).trimmed().left(300));
+        return false;
+    }
+    // One top folder holding everything: move its contents up.
+    const QStringList top = QDir(dir).entryList(QDir::AllEntries | QDir::NoDotAndDotDot | QDir::Hidden);
+    if (top.size() == 1 && QFileInfo(QDir(dir).filePath(top.first())).isDir()) {
+        const QString inner = QDir(dir).filePath(top.first());
+        const QString moved = dir + QStringLiteral(".inner");
+        QDir(moved).removeRecursively();
+        if (QDir().rename(inner, moved)) {
+            QDir(dir).removeRecursively();
+            QDir().rename(moved, dir);
+        }
+    }
+    return true;
+#endif
+}
 
 QList<Addon> buildAddons()
 {
@@ -102,6 +449,7 @@ QList<Addon> buildAddons()
         {QStringLiteral("order"), 20},
     };
     out.append(demucs);
+    appendLocalAi(out);
     return out;
 }
 
@@ -109,10 +457,131 @@ QList<Addon> buildAddons()
 
 qint64 Addon::downloadSize() const
 {
+    const QList<File> list = filesOf(*this);
+    if (list.isEmpty())
+        return resolve.approxSize;
     qint64 total = 0;
-    for (const File &file : files)
+    for (const File &file : list)
         total += file.size;
     return total;
+}
+
+QList<File> filesOf(const Addon &addon)
+{
+    if (!addon.needsResolve())
+        return addon.files;
+    QMutexLocker lock(&resolvedMutex());
+    return resolvedFiles().value(addon.id);
+}
+
+void setResolvedFiles(const QString &id, const QList<File> &files)
+{
+    QMutexLocker lock(&resolvedMutex());
+    resolvedFiles().insert(id, files);
+}
+
+QUrl resolveUrl(const Addon &addon, bool latest)
+{
+    switch (addon.resolve.source) {
+    case Resolve::Source::HuggingFace:
+        // ?blobs=true adds each LFS file's size and SHA-256 to the file list.
+        return QUrl(QStringLiteral("https://huggingface.co/api/models/%1/revision/main?blobs=true")
+                        .arg(addon.resolve.repo));
+    case Resolve::Source::GitHubRelease:
+        return latest || addon.resolve.tag.isEmpty()
+                   ? QUrl(QStringLiteral("https://api.github.com/repos/%1/releases/latest").arg(addon.resolve.repo))
+                   : QUrl(QStringLiteral("https://api.github.com/repos/%1/releases/tags/%2")
+                              .arg(addon.resolve.repo, addon.resolve.tag));
+    case Resolve::Source::None:
+        break;
+    }
+    return {};
+}
+
+QList<File> resolveFiles(const Addon &addon, const QByteArray &json, QString *error)
+{
+    const auto fail = [error](const QString &message) {
+        if (error)
+            *error = message;
+        return QList<File>();
+    };
+    const QJsonObject root = QJsonDocument::fromJson(json).object();
+    if (root.isEmpty())
+        return fail(QStringLiteral("The download server gave an answer Dafin could not read. Try again later."));
+
+    struct Candidate
+    {
+        QString name; // repository path or asset name
+        QString url;
+        qint64 size = 0;
+        QByteArray sha256;
+    };
+    QList<Candidate> candidates;
+    if (addon.resolve.source == Resolve::Source::HuggingFace) {
+        const QString commit = root.value(QStringLiteral("sha")).toString();
+        if (commit.isEmpty())
+            return fail(QStringLiteral("Hugging Face did not say which version of the model to download."));
+        for (const QJsonValue &value : root.value(QStringLiteral("siblings")).toArray()) {
+            const QJsonObject sibling = value.toObject();
+            const QJsonObject lfs = sibling.value(QStringLiteral("lfs")).toObject();
+            const QString name = sibling.value(QStringLiteral("rfilename")).toString();
+            if (name.isEmpty() || lfs.isEmpty())
+                continue;
+            candidates.append({name,
+                               QStringLiteral("https://huggingface.co/%1/resolve/%2/%3")
+                                   .arg(addon.resolve.repo, commit, name),
+                               qint64(lfs.value(QStringLiteral("size")).toDouble()),
+                               lfs.value(QStringLiteral("sha256")).toString().toLatin1().toLower()});
+        }
+    } else if (addon.resolve.source == Resolve::Source::GitHubRelease) {
+        for (const QJsonValue &value : root.value(QStringLiteral("assets")).toArray()) {
+            const QJsonObject asset = value.toObject();
+            const QString digest = asset.value(QStringLiteral("digest")).toString();
+            candidates.append({asset.value(QStringLiteral("name")).toString(),
+                               asset.value(QStringLiteral("browser_download_url")).toString(),
+                               qint64(asset.value(QStringLiteral("size")).toDouble()),
+                               digest.startsWith(QLatin1String("sha256:")) ? digest.mid(7).toLatin1().toLower()
+                                                                           : QByteArray()});
+        }
+    }
+
+    static const QRegularExpression split(QStringLiteral("-(\d{5})-of-(\d{5})\.gguf$"));
+    for (const QString &pattern : addon.resolve.patterns) {
+        const QRegularExpression re(pattern, QRegularExpression::CaseInsensitiveOption);
+        for (const Candidate &candidate : candidates) {
+            if (candidate.name.contains(QLatin1String("mmproj"), Qt::CaseInsensitive)
+                || !re.match(candidate.name).hasMatch())
+                continue;
+            // A model in parts: every part, in order.
+            QList<Candidate> picked{candidate};
+            const QRegularExpressionMatch part = split.match(candidate.name);
+            if (part.hasMatch()) {
+                const QString stem = candidate.name.left(part.capturedStart());
+                const int count = part.captured(2).toInt();
+                picked.clear();
+                for (int i = 1; i <= count; ++i) {
+                    const QString wanted = stem + QStringLiteral("-%1-of-%2.gguf")
+                                                      .arg(i, 5, 10, QLatin1Char('0'))
+                                                      .arg(part.captured(2));
+                    const auto it = std::find_if(candidates.cbegin(), candidates.cend(),
+                                                 [&](const Candidate &c) { return c.name == wanted; });
+                    if (it == candidates.cend())
+                        return fail(QStringLiteral("Part %1 of the model is missing on the server.").arg(i));
+                    picked.append(*it);
+                }
+            }
+            QList<File> files;
+            for (const Candidate &c : picked) {
+                if (c.sha256.size() != 64 || c.size <= 0 || !c.url.startsWith(QLatin1String("https://")))
+                    return fail(QStringLiteral("The server lists %1 without a checksum, so Dafin will not install it.")
+                                    .arg(c.name));
+                files.append(File{c.url, addon.resolve.targetDir + QLatin1Char('/') + QFileInfo(c.name).fileName(),
+                                  c.size, c.sha256});
+            }
+            return files;
+        }
+    }
+    return fail(QStringLiteral("No download for this computer was found."));
 }
 
 const QList<Addon> &addons()
@@ -156,11 +625,15 @@ QJsonObject indexRow(const Addon &addon)
 
 QString cachePath(const Addon &addon, int index)
 {
-    const QString name = index >= 0 && index < addon.files.size()
-                             ? QFileInfo(addon.files.at(index).path).fileName()
-                             : QStringLiteral("file");
+    const QList<File> list = filesOf(addon);
+    const QString name = index >= 0 && index < list.size() ? QFileInfo(list.at(index).path).fileName()
+                                                           : QStringLiteral("file");
+    // A looked-up file carries its hash in the name, so a newer upload never resumes an older .part.
+    const QString tag = addon.needsResolve() && index >= 0 && index < list.size()
+                            ? QString::fromLatin1(list.at(index).sha256.left(8)) + QLatin1Char('-')
+                            : QString();
     return QDir(addonDownloadCacheDir())
-        .filePath(QStringLiteral("%1-%2-%3-%4").arg(addon.id, addon.version).arg(index).arg(name));
+        .filePath(QStringLiteral("%1-%2-%3-%4%5").arg(addon.id, addon.version).arg(index).arg(tag, name));
 }
 
 bool installDownloaded(const Addon &addon, const std::function<bool()> &keepGoing, QString *error)
@@ -171,10 +644,13 @@ bool installDownloaded(const Addon &addon, const std::function<bool()> &keepGoin
         return false;
     };
     const auto cancelled = [&] { return keepGoing && !keepGoing(); };
+    const QList<File> addonFiles = filesOf(addon);
+    if (addonFiles.isEmpty())
+        return fail(QStringLiteral("Nothing was downloaded. Try again."));
 
     // Every file first, so a bad one leaves the installed copy (if any) alone.
-    for (int i = 0; i < addon.files.size(); ++i) {
-        const File &file = addon.files.at(i);
+    for (int i = 0; i < addonFiles.size(); ++i) {
+        const File &file = addonFiles.at(i);
         const QString path = cachePath(addon, i);
         QFile in(path);
         if (!in.open(QIODevice::ReadOnly))
@@ -214,8 +690,22 @@ bool installDownloaded(const Addon &addon, const std::function<bool()> &keepGoin
         return fail(QStringLiteral("Cannot create %1").arg(staging));
 
     QJsonArray files;
-    for (int i = 0; i < addon.files.size(); ++i) {
-        const File &file = addon.files.at(i);
+    for (int i = 0; i < addonFiles.size(); ++i) {
+        const File &file = addonFiles.at(i);
+        if (addon.extract) {
+            // An archive: unpacked into the provided folder, then the archive is dropped.
+            QString unpackError;
+            if (!unpackArchive(cachePath(addon, i), QDir(staging).filePath(addon.root), cancelled, &unpackError)) {
+                QDir(staging).removeRecursively();
+                return fail(unpackError);
+            }
+            QFile::remove(cachePath(addon, i));
+            files.append(QJsonObject{{QStringLiteral("archive"), QFileInfo(file.url).fileName()},
+                                     {QStringLiteral("size"), double(file.size)},
+                                     {QStringLiteral("sha256"), QString::fromLatin1(file.sha256)},
+                                     {QStringLiteral("url"), file.url}});
+            continue;
+        }
         const QString target = QDir(staging).filePath(file.path);
         QDir().mkpath(QFileInfo(target).absolutePath());
         // Same volume (addons/cache and addons/<id>), so this is a rename, not a 300 MB copy.

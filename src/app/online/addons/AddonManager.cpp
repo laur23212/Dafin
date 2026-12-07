@@ -452,6 +452,17 @@ QVariantList AddonManager::collections() const
         collection.insert(QStringLiteral("addons"), kept);
         out.append(collection.toVariantMap());
     }
+    // Dafin local AI: the chat models as a shelf of their own, smallest first.
+    QVariantList models;
+    for (const direct::Addon &addon : direct::addons()) {
+        if (addon.kind == QLatin1String("llm-model") && present.contains(addon.id))
+            models.append(addon.id);
+    }
+    if (!models.isEmpty()) {
+        out.prepend(QVariantMap{{QStringLiteral("id"), QStringLiteral("local-ai")},
+                                {QStringLiteral("title"), tr("Local AI chat: pick one model")},
+                                {QStringLiteral("addons"), models}});
+    }
     return out;
 }
 
@@ -1123,7 +1134,7 @@ void AddonManager::startDownload(const QString &id)
 
     if (addon.value(QStringLiteral("direct")).toBool()) {
         const direct::Addon *source = direct::find(id);
-        if (!source || source->files.isEmpty()) {
+        if (!source || (!source->needsResolve() && source->files.isEmpty())) {
             failTransfer(id, QStringLiteral("Unknown add-on"));
             return;
         }
@@ -1134,6 +1145,11 @@ void AddonManager::startDownload(const QString &id)
         transfer->packagePath = direct::cachePath(*source, 0);
         m_transfers.insert(id, transfer);
         emit catalogChanged();
+        // Dafin local AI: which file to fetch, and its checksum, is looked up first.
+        if (source->needsResolve()) {
+            resolveDirect(transfer, false);
+            return;
+        }
         startDirectFile(transfer);
         return;
     }
@@ -1332,6 +1348,63 @@ void AddonManager::beginExtract(const QString &id, const QString &packagePath)
     }));
 }
 
+void AddonManager::resolveDirect(const std::shared_ptr<Transfer> &transfer, bool latest)
+{
+    const QString id = transfer->id;
+    const direct::Addon *source = direct::find(id);
+    if (!source) {
+        failTransfer(id, QStringLiteral("Unknown add-on"));
+        return;
+    }
+    QNetworkRequest request{direct::resolveUrl(*source, latest)};
+    request.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::NoLessSafeRedirectPolicy);
+    request.setRawHeader("User-Agent", QByteArrayLiteral("Dafin/" DRIFT_VERSION));
+    request.setRawHeader("Accept", QByteArrayLiteral("application/json"));
+    request.setTransferTimeout(30000);
+    transfer->reply = m_network->get(request);
+    emit progressChanged(id, 0.0, QStringLiteral("Finding the download"));
+    QNetworkReply *reply = transfer->reply;
+    connect(reply, &QNetworkReply::finished, this, [this, transfer, reply, latest] {
+        reply->deleteLater();
+        const QString id = transfer->id;
+        transfer->reply = nullptr;
+        if (transfer->cancelled) {
+            m_transfers.remove(id);
+            emit transferFailed(id, QStringLiteral("Cancelled"));
+            settle(id, Outcome::Cancelled);
+            return;
+        }
+        const direct::Addon *source = direct::find(id);
+        if (!source) {
+            failTransfer(id, QStringLiteral("Unknown add-on"));
+            return;
+        }
+        const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+        const bool github = source->resolve.source == direct::Resolve::Source::GitHubRelease;
+        QString error;
+        QList<direct::File> files;
+        if (reply->error() == QNetworkReply::NoError && status >= 200 && status < 300)
+            files = direct::resolveFiles(*source, reply->readAll(), &error);
+        else if (status == 403 || status == 429)
+            error = QStringLiteral("The download server is busy (too many requests). Try again in a few minutes.");
+        else
+            error = QStringLiteral("Could not reach the download server: %1").arg(reply->errorString());
+        // The pinned llama.cpp release has no build for this computer (or is gone): the latest one.
+        if (files.isEmpty() && github && !latest && status != 403 && status != 429) {
+            resolveDirect(transfer, true);
+            return;
+        }
+        if (files.isEmpty()) {
+            failTransfer(id, error);
+            return;
+        }
+        direct::setResolvedFiles(id, files);
+        transfer->packagePath = direct::cachePath(*source, 0);
+        emit catalogChanged(); // the real size replaces the estimate
+        startDirectFile(transfer);
+    });
+}
+
 void AddonManager::startDirectFile(const std::shared_ptr<Transfer> &transfer)
 {
     const QString id = transfer->id;
@@ -1343,8 +1416,9 @@ void AddonManager::startDirectFile(const std::shared_ptr<Transfer> &transfer)
 
     // Files already downloaded (an earlier attempt that stopped later on) are not fetched again;
     // the install step checks every one of them anyway.
-    while (transfer->fileIndex < source->files.size()) {
-        const direct::File &file = source->files.at(transfer->fileIndex);
+    const QList<direct::File> sourceFiles = direct::filesOf(*source);
+    while (transfer->fileIndex < sourceFiles.size()) {
+        const direct::File &file = sourceFiles.at(transfer->fileIndex);
         const QString done = direct::cachePath(*source, transfer->fileIndex);
         const QString partial = done + QStringLiteral(".part");
         if (QFileInfo(partial).size() == file.size) {
@@ -1356,13 +1430,13 @@ void AddonManager::startDirectFile(const std::shared_ptr<Transfer> &transfer)
         transfer->doneBefore += file.size;
         ++transfer->fileIndex;
     }
-    if (transfer->fileIndex >= source->files.size()) {
+    if (transfer->fileIndex >= sourceFiles.size()) {
         transfer->reply = nullptr;
         queueExtract(id);
         return;
     }
 
-    const direct::File &file = source->files.at(transfer->fileIndex);
+    const direct::File &file = sourceFiles.at(transfer->fileIndex);
     const QString partial = direct::cachePath(*source, transfer->fileIndex) + QStringLiteral(".part");
     qint64 have = QFileInfo(partial).size();
     if (have > file.size) {
@@ -1444,7 +1518,12 @@ void AddonManager::finishDirectFile(const QString &id)
         return;
     }
 
-    const direct::File &file = source->files.at(transfer->fileIndex);
+    const QList<direct::File> sourceFiles = direct::filesOf(*source);
+    if (transfer->fileIndex >= sourceFiles.size()) {
+        failTransfer(id, QStringLiteral("The download list changed. Try again."));
+        return;
+    }
+    const direct::File &file = sourceFiles.at(transfer->fileIndex);
     const QString done = direct::cachePath(*source, transfer->fileIndex);
     const QString partial = done + QStringLiteral(".part");
     const qint64 size = QFileInfo(partial).size();

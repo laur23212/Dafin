@@ -10,6 +10,8 @@
 #include "app/assistant/AssistantController.h"
 #include "app/assistant/LlmTransport.h"
 #include "app/assistant/ModelCatalog.h"
+#include "app/assistant/LocalLlm.h"
+#include "app/online/addons/DirectAddons.h"
 #include "app/mcp/ChatGptConnector.h"
 #include "app/online/library/SecretStore.h"
 #include "app/online/CloudProviders.h"
@@ -289,6 +291,11 @@ private slots:
     void chatGptChecksumFromRelease();
     void chatGptConnectorStartsIdleAndStopIsSafe();
     void modelCatalogParsesAndFilters();
+    void localAiResolvesAModelFromHuggingFace();
+    void localAiResolvesTheEngineFromGitHub();
+    void localAiFitSaysWhatThisPcCanRun();
+    void localAiProviderNeedsNoKeyAndAsksNoThinking();
+    void localAiFindsOllamaAndLmStudioModels();
     void modelCatalogKeepsCurrent();
     void assistantModelListNeedsConsent();
     void aiFillPlacesExactlyAndKeepsVersions();
@@ -10433,6 +10440,162 @@ void McpTest::chatGptConnectorStartsIdleAndStopIsSafe()
     chat->stop();
     QCOMPARE(chat->state(), QStringLiteral("idle"));
     QVERIFY(!state.mcp()->webAccess());
+}
+
+void McpTest::localAiResolvesAModelFromHuggingFace()
+{
+    namespace direct = drift::addon::direct;
+    const direct::Addon *model = direct::find(QStringLiteral("dafin.llm.qwen35-4b"));
+    if (!model)
+        QSKIP("No llama.cpp build for this platform, so no local AI models");
+    QVERIFY(model->needsResolve());
+    QVERIFY(direct::resolveUrl(*model).toString().contains(QStringLiteral("unsloth/Qwen3.5-4B-GGUF/revision/main?blobs=true")));
+    const QByteArray sha(64, 'a');
+    const QJsonObject answer{
+        {QStringLiteral("sha"), QStringLiteral("abc123")},
+        {QStringLiteral("siblings"),
+         QJsonArray{QJsonObject{{QStringLiteral("rfilename"), QStringLiteral("README.md")}},
+                    QJsonObject{{QStringLiteral("rfilename"), QStringLiteral("mmproj-F16.gguf")},
+                                {QStringLiteral("lfs"), QJsonObject{{QStringLiteral("sha256"), QString::fromLatin1(sha)}, {QStringLiteral("size"), 900}}}},
+                    QJsonObject{{QStringLiteral("rfilename"), QStringLiteral("Qwen3.5-4B-Q8_0.gguf")},
+                                {QStringLiteral("lfs"), QJsonObject{{QStringLiteral("sha256"), QString::fromLatin1(sha)}, {QStringLiteral("size"), 5000}}}},
+                    QJsonObject{{QStringLiteral("rfilename"), QStringLiteral("Qwen3.5-4B-Q4_K_M.gguf")},
+                                {QStringLiteral("lfs"), QJsonObject{{QStringLiteral("sha256"), QString::fromLatin1(sha)}, {QStringLiteral("size"), 2700}}}}}}};
+    QString error;
+    const QList<direct::File> files = direct::resolveFiles(*model, QJsonDocument(answer).toJson(), &error);
+    QCOMPARE(files.size(), 1);
+    QCOMPARE(files.first().url, QStringLiteral("https://huggingface.co/unsloth/Qwen3.5-4B-GGUF/resolve/abc123/Qwen3.5-4B-Q4_K_M.gguf"));
+    QCOMPARE(files.first().path, QStringLiteral("models/llm/Qwen3.5-4B-Q4_K_M.gguf"));
+    QCOMPARE(files.first().size, 2700);
+    QCOMPARE(files.first().sha256, sha);
+
+    // A model in parts brings every part; a part without a checksum is refused.
+    const QJsonObject split{
+        {QStringLiteral("sha"), QStringLiteral("c0")},
+        {QStringLiteral("siblings"),
+         QJsonArray{QJsonObject{{QStringLiteral("rfilename"), QStringLiteral("Q4_K_M/m-Q4_K_M-00002-of-00002.gguf")},
+                                {QStringLiteral("lfs"), QJsonObject{{QStringLiteral("sha256"), QString::fromLatin1(sha)}, {QStringLiteral("size"), 20}}}},
+                    QJsonObject{{QStringLiteral("rfilename"), QStringLiteral("Q4_K_M/m-Q4_K_M-00001-of-00002.gguf")},
+                                {QStringLiteral("lfs"), QJsonObject{{QStringLiteral("sha256"), QString::fromLatin1(sha)}, {QStringLiteral("size"), 10}}}}}}};
+    const QList<direct::File> parts = direct::resolveFiles(*model, QJsonDocument(split).toJson(), &error);
+    QCOMPARE(parts.size(), 2);
+    QVERIFY(parts.at(0).path.endsWith(QStringLiteral("00001-of-00002.gguf")));
+    QVERIFY(parts.at(1).path.endsWith(QStringLiteral("00002-of-00002.gguf")));
+    const QJsonObject noHash{
+        {QStringLiteral("sha"), QStringLiteral("c1")},
+        {QStringLiteral("siblings"),
+         QJsonArray{QJsonObject{{QStringLiteral("rfilename"), QStringLiteral("x-Q4_K_M.gguf")},
+                                {QStringLiteral("lfs"), QJsonObject{{QStringLiteral("size"), 10}}}}}}};
+    QVERIFY(direct::resolveFiles(*model, QJsonDocument(noHash).toJson(), &error).isEmpty());
+    QVERIFY(!error.isEmpty());
+    // Before the lookup the size is the estimate, so the card can show one.
+    QVERIFY(model->downloadSize() > 2ll * 1024 * 1024 * 1024);
+}
+
+void McpTest::localAiResolvesTheEngineFromGitHub()
+{
+    namespace direct = drift::addon::direct;
+    const direct::Addon *engine = direct::find(QStringLiteral("dafin.llama-server.cpu"));
+    if (!engine)
+        QSKIP("No llama.cpp build for this platform");
+    QVERIFY(engine->extract);
+    QVERIFY(direct::resolveUrl(*engine).toString().endsWith(QStringLiteral("/releases/tags/v1.1.1")));
+    QVERIFY(direct::resolveUrl(*engine, true).toString().endsWith(QStringLiteral("/releases/latest")));
+    const QString sha(64, QLatin1Char('b'));
+    QJsonArray assets;
+    for (const QString &name : {QStringLiteral("llama-v1.1.1-bin-win-cpu-x64.zip"),
+                                QStringLiteral("llama-v1.1.1-bin-win-vulkan-x64.zip"),
+                                QStringLiteral("llama-v1.1.1-bin-ubuntu-x64.tar.gz"),
+                                QStringLiteral("llama-v1.1.1-bin-ubuntu-vulkan-x64.tar.gz"),
+                                QStringLiteral("llama-v1.1.1-bin-ubuntu-arm64.tar.gz")}) {
+        assets.append(QJsonObject{{QStringLiteral("name"), name},
+                                  {QStringLiteral("size"), 1234},
+                                  {QStringLiteral("browser_download_url"), QStringLiteral("https://github.com/x/") + name},
+                                  {QStringLiteral("digest"), QStringLiteral("sha256:") + sha}});
+    }
+    QString error;
+    const QList<direct::File> files =
+        direct::resolveFiles(*engine, QJsonDocument(QJsonObject{{QStringLiteral("assets"), assets}}).toJson(), &error);
+    QCOMPARE(files.size(), 1);
+    QVERIFY(!files.first().url.contains(QStringLiteral("vulkan"))); // the CPU engine
+    QCOMPARE(files.first().sha256, sha.toLatin1());
+    // An asset without a published checksum is not installed.
+    QJsonObject bare = assets.at(0).toObject();
+    QJsonArray noDigest;
+    for (const QJsonValue &v : assets) {
+        QJsonObject a = v.toObject();
+        a.remove(QStringLiteral("digest"));
+        noDigest.append(a);
+    }
+    QVERIFY(direct::resolveFiles(*engine, QJsonDocument(QJsonObject{{QStringLiteral("assets"), noDigest}}).toJson(), &error).isEmpty());
+    Q_UNUSED(bare)
+}
+
+void McpTest::localAiFitSaysWhatThisPcCanRun()
+{
+    using dafin::assistant::LocalLlm;
+    // 8 GB laptop, no graphics card: the 4B model works but slowly; 9B is too big; 2B runs well? no, needs 8.
+    const LocalLlm::Hardware weak{8.0, 0.0};
+    QCOMPARE(LocalLlm::fit(2.7, 8, 12, 3, weak, true).value(QStringLiteral("fit")).toString(), QStringLiteral("slow"));
+    QCOMPARE(LocalLlm::fit(5.7, 12, 16, 4, weak, true).value(QStringLiteral("fit")).toString(), QStringLiteral("tooBig"));
+    QCOMPARE(LocalLlm::fit(0.81, 4, 6, 1, weak, true).value(QStringLiteral("fit")).toString(), QStringLiteral("good"));
+    // 16 GB with an 8 GB card: the 9B fits on the card.
+    const LocalLlm::Hardware gamer{16.0, 8.0};
+    const QVariantMap nine = LocalLlm::fit(5.7, 12, 16, 4, gamer, true);
+    QCOMPARE(nine.value(QStringLiteral("fit")).toString(), QStringLiteral("good"));
+    QVERIFY(nine.value(QStringLiteral("onGpu")).toBool());
+    // ...but not without the graphics-card engine.
+    QCOMPARE(LocalLlm::fit(5.7, 12, 16, 4, gamer, false).value(QStringLiteral("fit")).toString(), QStringLiteral("slow"));
+    QCOMPARE(LocalLlm::fit(21.0, 32, 48, 6, gamer, true).value(QStringLiteral("fit")).toString(), QStringLiteral("tooBig"));
+
+    // Recommended: the largest model that runs well (never past 9B), else the smallest that runs.
+    const QVariantList rows{QVariantMap{{"id", "s"}, {"tier", 1}, {"fit", "good"}},
+                            QVariantMap{{"id", "m"}, {"tier", 3}, {"fit", "good"}},
+                            QVariantMap{{"id", "l"}, {"tier", 4}, {"fit", "slow"}}};
+    QCOMPARE(LocalLlm::pickRecommended(rows), QStringLiteral("m"));
+    const QVariantList slowOnly{QVariantMap{{"id", "m"}, {"tier", 3}, {"fit", "slow"}},
+                                QVariantMap{{"id", "s"}, {"tier", 2}, {"fit", "slow"}},
+                                QVariantMap{{"id", "x"}, {"tier", 1}, {"fit", "tooBig"}}};
+    QCOMPARE(LocalLlm::pickRecommended(slowOnly), QStringLiteral("s"));
+}
+
+void McpTest::localAiProviderNeedsNoKeyAndAsksNoThinking()
+{
+    AssistantRig rig(false);
+    rig.assistant.setProvider(QStringLiteral("local"));
+    QCOMPARE(rig.assistant.provider(), QStringLiteral("local"));
+    QVERIFY(rig.assistant.isLocal());
+    // No local model here: not ready, and it says where to get one (not "add an API key").
+    QVERIFY(!rig.assistant.ready());
+    QVERIFY(rig.assistant.notReadyReason().contains(QStringLiteral("local AI model")));
+    QVERIFY(rig.assistant.consentText().contains(QStringLiteral("this computer")));
+
+    // The request to the local server turns thinking off; other servers do not get the field.
+    RequestOptions local;
+    local.provider = Provider::OpenAiCompat;
+    local.model = QStringLiteral("dafin-local");
+    local.baseUrl = QStringLiteral("http://127.0.0.1:5555/v1");
+    local.localServer = true;
+    QVERIFY(buildRequest(local, {}, {}).body.contains("\"enable_thinking\":false"));
+    local.localServer = false;
+    QVERIFY(!buildRequest(local, {}, {}).body.contains("enable_thinking"));
+    QCOMPARE(providerFromId(QStringLiteral("local")), Provider::OpenAiCompat);
+
+    // The ops asked for most are tools of their own.
+    bool transcript = false;
+    for (const ToolSpec &t : rig.assistant.toolSpecs())
+        transcript = transcript || t.name == QLatin1String("get_transcript");
+    QVERIFY(transcript);
+}
+
+void McpTest::localAiFindsOllamaAndLmStudioModels()
+{
+    using dafin::assistant::LocalLlm;
+    const QVariantList ollama = LocalLlm::parseOllamaTags(
+        R"({"models":[{"name":"qwen3.5:4b"},{"name":"nomic-embed-text:latest"},{"name":"deepseek-r1:8b"}]})");
+    QCOMPARE(ollama, (QVariantList{QStringLiteral("qwen3.5:4b"), QStringLiteral("deepseek-r1:8b")}));
+    const QVariantList lm = LocalLlm::parseOpenAiModels(R"({"data":[{"id":"mistral-7b"},{"id":"text-embedding-x"}]})");
+    QCOMPARE(lm, (QVariantList{QStringLiteral("mistral-7b")}));
 }
 
 void McpTest::modelCatalogParsesAndFilters()

@@ -544,6 +544,43 @@ Item {
                             size: "sm"
                             elide: Text.ElideRight
                         }
+                        // Dafin local AI: which chat model fits this PC, before anyone downloads 20 GB.
+                        Rectangle {
+                            visible: !root.searching && (root.section === "discover" || root.section === "ai-assistant")
+                                     && LocalAi.models.length > 0
+                            width: parent.width
+                            height: visible ? localAiRow.implicitHeight + Theme.spacingMd * 2 : 0
+                            radius: Theme.radiusMd
+                            color: Theme.panelSecondaryBg
+                            Row {
+                                id: localAiRow
+                                x: Theme.spacingMd
+                                y: Theme.spacingMd
+                                width: parent.width - Theme.spacingMd * 2
+                                spacing: Theme.spacingMd
+                                IconGlyph {
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    glyph: Theme.icons.bot
+                                    iconSize: 20
+                                    iconColor: Theme.primary
+                                }
+                                ThemedLabel {
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    width: parent.width - 20 - localAiButton.width - Theme.spacingMd * 2
+                                    wrapMode: Text.WordWrap
+                                    size: "sm"
+                                    tone: "default"
+                                    text: qsTr("Local AI chat: chat with Dafin from the search bar and use AI Fill with no account. See which models this PC can run before you download one.")
+                                }
+                                ThemedButton {
+                                    id: localAiButton
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    variant: "primary"
+                                    text: qsTr("Choose a model…")
+                                    onClicked: ShellBridge.dialogRequested("localAi", ({}))
+                                }
+                            }
+                        }
                     }
 
                     ThemedButton {

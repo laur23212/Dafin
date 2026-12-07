@@ -13,6 +13,12 @@ Item {
     property string openTool: ""
 
     readonly property var tools: [
+        // Dafin local AI: first, since the search-bar chat, AI Fill and AI Assist all use it.
+        { id: "localAi", icon: "bot", available: true,
+          title: qsTr("Local AI chat"),
+          description: LocalAi.anyModelInstalled
+                       ? qsTr("Your AI model runs on this computer. Change model, open Qwen Chat.")
+                       : qsTr("Pick an AI model your PC can run: chat from the search bar, AI Fill, AI Assist.") },
         { id: "captions", icon: "captions", available: true,
           title: qsTr("Auto captions"),
           description: qsTr("Speech to text: captions on the timeline and a transcript you can correct.") },
@@ -181,6 +187,7 @@ Item {
             anchors.topMargin: Theme.spacingXs
             sourceComponent: {
                 switch (root.currentTool ? root.currentTool.id : "") {
+                case "localAi": return localAiTool
                 case "captions": return captionsTool
                 case "textEdit": return textEditTool
                 case "silence": return silenceTool
@@ -198,6 +205,10 @@ Item {
         }
     }
 
+    Component {
+        id: localAiTool
+        LocalAiModelsPanel { }
+    }
     Component {
         id: captionsTool
         AiCaptionsPanel { }

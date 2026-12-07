@@ -10,8 +10,11 @@ Popup {
     id: root
 
     property int highlightIndex: 0
+    // Dafin: "search" lists results; "chat" shows the AI conversation (SearchChatPanel).
+    property string mode: "search"
 
     signal finished()
+    signal searchModeRequested()
 
     padding: Theme.spacingMd
     modal: false
@@ -43,7 +46,14 @@ Popup {
         }
     }
 
+    function showChat() {
+        mode = "chat"
+        if (!opened)
+            open()
+    }
+
     function search(query) {
+        mode = "search"
         if (!opened)
             SearchIndex.rebuild()
         SearchIndex.setQuery(query)
@@ -77,11 +87,20 @@ Popup {
     }
 
     contentItem: Item {
-        implicitHeight: SearchIndex.count > 0 ? Math.min(list.contentHeight, 420) : empty.implicitHeight
+        implicitHeight: root.mode === "chat" ? chatPanel.implicitHeight
+                        : SearchIndex.count > 0 ? Math.min(list.contentHeight, 420) : empty.implicitHeight
+
+        SearchChatPanel {
+            id: chatPanel
+            anchors.fill: parent
+            visible: root.mode === "chat"
+            onSearchRequested: root.searchModeRequested()
+            onCloseRequested: root.close()
+        }
 
         Text {
             id: empty
-            visible: SearchIndex.count === 0
+            visible: root.mode === "search" && SearchIndex.count === 0
             width: parent.width
             padding: Theme.spacingLg
             text: qsTr("No matches")
@@ -93,6 +112,7 @@ Popup {
         ListView {
             id: list
             anchors.fill: parent
+            visible: root.mode === "search"
             clip: true
             spacing: 2
             boundsBehavior: Flickable.StopAtBounds

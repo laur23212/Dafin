@@ -232,6 +232,11 @@ LlmRequest openAiRequest(const RequestOptions &o, const QList<ToolSpec> &tools, 
                      {QStringLiteral("max_tokens"), o.maxTokens}};
     if (!toolArray.isEmpty())
         body.insert(QStringLiteral("tools"), toolArray);
+    // Dafin local AI (llama-server): no thinking for editing requests, so a small model answers
+    // in seconds; the chat page outside Dafin keeps the model's own default.
+    if (o.localServer)
+        body.insert(QStringLiteral("chat_template_kwargs"),
+                    QJsonObject{{QStringLiteral("enable_thinking"), false}});
     QString base = o.baseUrl.trimmed().isEmpty() ? QString::fromLatin1(kOpenAiBase) : o.baseUrl.trimmed();
     while (base.endsWith(QLatin1Char('/')))
         base.chop(1);
@@ -279,7 +284,9 @@ LlmReply openAiReply(int status, const QJsonObject &root, const QByteArray &body
 
 Provider providerFromId(const QString &id)
 {
-    return id == QLatin1String("openai") ? Provider::OpenAiCompat : Provider::Anthropic;
+    // "local" (Dafin's own llama-server) speaks the OpenAI-compatible format too.
+    return id == QLatin1String("openai") || id == QLatin1String("local") ? Provider::OpenAiCompat
+                                                                         : Provider::Anthropic;
 }
 
 QString providerId(Provider provider)

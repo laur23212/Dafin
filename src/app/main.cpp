@@ -11,6 +11,7 @@
 #include "app/editor/ProjectFileController.h"
 #include "app/mcp/McpController.h"
 #include "app/assistant/AssistantController.h"
+#include "app/assistant/LocalLlm.h"
 #include "app/style/StyleLearner.h"
 #include "app/online/library/SecretStore.h"
 #include "engine/packages/assets/EmojiCatalog.h"
@@ -689,6 +690,12 @@ int main(int argc, char *argv[])
         if (qstrcmp(argv[i], "--headless") == 0)
             return drift::runHeadless(argc, argv);
     }
+    // Dafin: the "Qwen Chat" desktop shortcut. A small window that runs the local model and
+    // opens its chat page in the browser; the editor is not started.
+    for (int i = 1; i < argc; ++i) {
+        if (qstrcmp(argv[i], "--ai-chat") == 0)
+            return dafin::assistant::runChatLauncher(argc, argv);
+    }
     for (int i = 1; i < argc; ++i) {
         if (qstrcmp(argv[i], "--mcp-stdio") == 0) {
             QCoreApplication app(argc, argv);
@@ -1056,6 +1063,12 @@ int main(int argc, char *argv[])
     static dafin::assistant::AssistantController assistant(&editorState);
     assistant.setSecretStore(dafin::assets::SecretStore::createBest(
         QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) + QStringLiteral("/credentials")));
+    // Dafin local AI: a chat model on this computer (llama.cpp), the "On this computer" service.
+    static dafin::assistant::LocalLlm localLlm(&addonManager);
+    assistant.setLocalLlm(&localLlm);
+    // The model's memory goes back with the editor, before the event loop is gone.
+    QObject::connect(&app, &QCoreApplication::aboutToQuit, &localLlm, &dafin::assistant::LocalLlm::stop);
+    qmlRegisterSingletonInstance("Drift", 1, 0, "LocalAi", &localLlm);
     qmlRegisterSingletonInstance("Drift", 1, 0, "Assistant", &assistant);
     // Dafin: learning mode ("Learn my style"). Records nothing until the user switches it on.
     static dafin::style::StyleLearner styleLearner(&editorState);

@@ -529,6 +529,7 @@ qt_add_executable(tst_mcp
     ../src/app/mcp/ChatGptConnector.cpp
     ../src/app/assistant/ModelCatalog.cpp
     ../src/app/assistant/AssistantController.cpp
+    ../src/app/assistant/LocalLlm.cpp
     ../src/app/assistant/LlmProtocol.cpp
     ../src/app/assistant/LlmTransport.cpp
     ../src/app/mcp/AgentImageLog.cpp

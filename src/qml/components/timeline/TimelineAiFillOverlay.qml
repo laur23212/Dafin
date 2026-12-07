@@ -211,7 +211,8 @@ Item {
             clipId: (mode === "change" || retry) ? clipId : "",
             retry: !!retry,
             area: target && target.area ? target.area : ({}),
-            point: target && target.point ? target.point : ({})
+            point: target && target.point ? target.point : ({}),
+            pointRole: ShellBridge.aiFillPointRole
         })
         syncFromAssistant()
     }
