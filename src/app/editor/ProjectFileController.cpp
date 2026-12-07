@@ -1,5 +1,6 @@
 #include "app/editor/ProjectFileController.h"
 #include "app/editor/ProjectSafety.h"
+#include <optional>
 #include <QLocale>
 #include "app/editor/ProjectScanner.h"
 #include "app/online/library/SessionFiles.h"
@@ -255,6 +256,56 @@ void collectJsonStrings(const QJsonValue &value, QSet<QString> *out)
             collectJsonStrings(it.value(), out);
     }
 }
+
+// Dafin: the recovery snapshot's sidecar (<recovery>.meta): its __recovery block, its id and every
+// string in it, written with it. Start-up needs only these, and used to decompress and parse the
+// whole snapshot for them, twice (detectRecoveryFile, sweepExtractionDirs): with a big project
+// and its undo history that was hundreds of MB and seconds before the window showed. Valid only
+// while its recorded size matches the snapshot's; otherwise callers read the snapshot itself.
+QString recoverySidecarPath(const QString &recoveryPath)
+{
+    return recoveryPath + QStringLiteral(".meta");
+}
+
+QJsonObject recoverySidecarFor(const QJsonObject &root, qint64 packedSize)
+{
+    QSet<QString> strings;
+    collectJsonStrings(root, &strings);
+    QJsonArray list;
+    for (const QString &string : std::as_const(strings))
+        list.append(string);
+    return QJsonObject{{QStringLiteral("size"), double(packedSize)},
+                       {QStringLiteral("meta"), root.value(QStringLiteral("__recovery"))},
+                       {QStringLiteral("id"), root.value(QStringLiteral("id"))},
+                       {QStringLiteral("strings"), list}};
+}
+
+std::optional<QJsonObject> readRecoverySidecar(const QString &recoveryPath)
+{
+    QFile file(recoverySidecarPath(recoveryPath));
+    if (!file.open(QIODevice::ReadOnly))
+        return std::nullopt;
+    const QJsonObject sidecar = QJsonDocument::fromJson(file.readAll()).object();
+    if (sidecar.isEmpty() || qint64(sidecar.value(QStringLiteral("size")).toDouble(-1)) != QFileInfo(recoveryPath).size())
+        return std::nullopt;
+    return sidecar;
+}
+
+// Every string in the recovery snapshot, from the sidecar when it is current.
+void collectRecoveryStrings(const QString &recoveryPath, QSet<QString> *out, QString *id = nullptr)
+{
+    if (const std::optional<QJsonObject> sidecar = readRecoverySidecar(recoveryPath)) {
+        for (const QJsonValue &string : sidecar->value(QStringLiteral("strings")).toArray())
+            out->insert(string.toString());
+        if (id)
+            *id = sidecar->value(QStringLiteral("id")).toString();
+        return;
+    }
+    const QJsonObject recovery = QJsonDocument::fromJson(readRecoveryJson(recoveryPath)).object();
+    collectJsonStrings(recovery, out);
+    if (id)
+        *id = recovery.value(QStringLiteral("id")).toString();
+}
 } // namespace
 
 // Every packaged project ever opened leaves its media unpacked under <AppData>/projects/<id>. Drop
@@ -323,13 +374,13 @@ void ProjectFileController::sweepExtractionDirs()
     // project document like any other: its id names an extraction dir that appears in no manifest
     // — freeze frames are written straight into it — and its paths name derived artifacts nothing
     // else refers to.
-    const QJsonObject recovery = QJsonDocument::fromJson(readRecoveryJson(recoveryFilePath())).object();
-    collectJsonStrings(recovery, &liveFiles);
+    QString recoveryId;
+    collectRecoveryStrings(recoveryFilePath(), &liveFiles, &recoveryId);
     for (const drift::MediaAsset &asset : m_app->m_project.assets())
         liveFiles.insert(asset.path);
     liveFiles.unite(m_app->historyMediaPaths());
 #ifdef Q_OS_ANDROID
-    const QString recoveryId = recovery.value(QStringLiteral("id")).toString();
+    // recoveryId: read with the strings above
     if (!recoveryId.isEmpty())
         live.insert(recoveryId);
     live.insert(m_app->m_project.id());
@@ -421,8 +472,7 @@ void ProjectFileController::sweepBrushMattes()
     }
 
     QSet<QString> recoveryStrings;
-    collectJsonStrings(QJsonDocument::fromJson(readRecoveryJson(recoveryFilePath())).object(),
-                       &recoveryStrings);
+    collectRecoveryStrings(recoveryFilePath(), &recoveryStrings);
     for (const QString &string : std::as_const(recoveryStrings))
         live.insert(QFileInfo(string).absoluteFilePath());
 
@@ -2627,6 +2677,9 @@ QString writeRecoveryTemp(const drift::Project &project, QJsonObject session,
     const QString tmpPath = path + QStringLiteral(".tmp");
     if (!dafin::project::atomicWrite(tmpPath, packed))
         return {};
+    // The sidecar goes beside it and is promoted with it; a failed write only costs the fast path.
+    dafin::project::atomicWrite(recoverySidecarPath(path) + QStringLiteral(".tmp"),
+                                QJsonDocument(recoverySidecarFor(root, packed.size())).toJson(QJsonDocument::Compact));
     return tmpPath;
 }
 
@@ -2634,6 +2687,11 @@ void promoteRecoveryTemp(const QString &tmpPath, const QString &path)
 {
     // One rename over the old file: there is never a moment with no recovery file.
     dafin::project::atomicReplace(tmpPath, path);
+    // Dafin: then its sidecar. Between the two renames the sidecar's size does not match, so
+    // readers fall back to the snapshot itself rather than trust a stale one.
+    const QString sidecarTmp = recoverySidecarPath(path) + QStringLiteral(".tmp");
+    if (!tmpPath.isEmpty() && QFile::exists(sidecarTmp))
+        dafin::project::atomicReplace(sidecarTmp, recoverySidecarPath(path));
 }
 
 // Dafin: copies a recovery file that would not restore to a sibling named after its content, so
@@ -2720,6 +2778,8 @@ void ProjectFileController::deleteRecoveryFile()
     const QString path = recoveryFilePath();
     if (!m_isolatedSession && QFile::exists(path))
         QFile::remove(path);
+    if (!m_isolatedSession)
+        QFile::remove(recoverySidecarPath(path));
     if (m_recoveryAvailable) {
         m_recoveryAvailable = false;
         m_recoveryInfo.clear();
@@ -2735,12 +2795,15 @@ void ProjectFileController::detectRecoveryFile()
     if (!QFile::exists(path))
         return;
 
-    const QJsonObject root = QJsonDocument::fromJson(readRecoveryJson(path)).object();
-    const QJsonObject meta = root.value(QStringLiteral("__recovery")).toObject();
+    const std::optional<QJsonObject> sidecar = readRecoverySidecar(path);
+    const QJsonObject meta = sidecar ? sidecar->value(QStringLiteral("meta")).toObject()
+                                     : QJsonDocument::fromJson(readRecoveryJson(path)).object()
+                                           .value(QStringLiteral("__recovery")).toObject();
     // Dafin: a snapshot older than the project it was taken of (saved after it, then the app died
     // before the snapshot was cleared) holds nothing the saved file doesn't — don't ask about it.
     if (!dafin::project::recoveryIsNewer(path, meta.value(QStringLiteral("originalPath")).toString())) {
         QFile::remove(path);
+        QFile::remove(recoverySidecarPath(path));
         return;
     }
     m_recoveryInfo = QVariantMap{

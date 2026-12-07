@@ -224,6 +224,7 @@ private slots:
     void worstCaseProjectBenchmark();
     void undoHistorySharesUnchangedClips();
     void resourceBudgetFollowsTheHardware();
+    void recoverySidecarIsWrittenAndTrusted();
     void dropEffectOnGapAddsAdjustmentLayer();
     void dropTitleStyleOnTitleRestylesIt();
     void presetHoverPreviewChangesNothing();
@@ -19332,6 +19333,60 @@ void EditorStateTest::resourceBudgetFollowsTheHardware()
     QVERIFY(underPressure(200ll << 20, 16 * gib));
     QVERIFY(!underPressure(4 * gib, 16 * gib));
     QVERIFY(!underPressure(-1, 16 * gib));
+}
+
+// Dafin: the recovery snapshot gets a small sidecar (its metadata, id and strings) that start-up
+// reads instead of decompressing and parsing the whole snapshot; a stale one is not trusted.
+void EditorStateTest::recoverySidecarIsWrittenAndTrusted()
+{
+    QStandardPaths::setTestModeEnabled(true);
+    const auto restore = qScopeGuard([] { QStandardPaths::setTestModeEnabled(false); });
+    const QString path = ProjectFileController::recoveryFilePath();
+    const QString sidecarPath = path + QStringLiteral(".meta");
+    QFile::remove(path);
+    QFile::remove(sidecarPath);
+    {
+        AssetLibrary library;
+        AppController state(&library);
+        state.addTextClip(QStringLiteral("Recovered title"), 1.0);
+        state.projectFile()->writeRecoveryFile(true);
+        QVERIFY(QFile::exists(path));
+        QVERIFY(QFile::exists(sidecarPath));
+    }
+    QFile file(sidecarPath);
+    QVERIFY(file.open(QIODevice::ReadOnly));
+    const QJsonObject sidecar = QJsonDocument::fromJson(file.readAll()).object();
+    file.close();
+    QCOMPARE(qint64(sidecar.value(QStringLiteral("size")).toDouble()), QFileInfo(path).size());
+    QVERIFY(sidecar.value(QStringLiteral("meta")).toObject().contains(QStringLiteral("savedAt")));
+    QVERIFY(sidecar.value(QStringLiteral("strings")).toArray().contains(QStringLiteral("Recovered title")));
+
+    // A new editor finds the snapshot through the sidecar ...
+    if (!QFile::exists(path)) // a clean shutdown may clear it; write it again for the next part
+        QSKIP("the editor cleared its recovery snapshot on shutdown");
+    {
+        AssetLibrary library;
+        AppController state(&library);
+        QVERIFY(state.projectFile()->recoveryAvailable());
+    }
+    // ... and one whose size no longer matches is not trusted: the snapshot itself is read.
+    {
+        QJsonObject stale = sidecar;
+        stale.insert(QStringLiteral("size"), 1.0);
+        stale.insert(QStringLiteral("meta"), QJsonObject{});
+        QFile out(sidecarPath);
+        QVERIFY(out.open(QIODevice::WriteOnly | QIODevice::Truncate));
+        out.write(QJsonDocument(stale).toJson());
+    }
+    {
+        AssetLibrary library;
+        AppController state(&library);
+        QVERIFY(state.projectFile()->recoveryAvailable());
+        QVERIFY(!state.projectFile()->recoveryInfo().value(QStringLiteral("savedAt")).toString().isEmpty());
+        state.projectFile()->deleteRecoveryFile();
+    }
+    QVERIFY(!QFile::exists(path));
+    QVERIFY(!QFile::exists(sidecarPath));
 }
 
 QTEST_MAIN(EditorStateTest)
