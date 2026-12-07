@@ -384,6 +384,23 @@ first like cv2.findContours. Text follows PIL to the pixel: advances on hb-ft's 
 ImageDraw.text does. Run against the reference with FreeType + HarfBuzz text standing in for Skia,
 all 29 scenes have SSIM ≥ 0.988 on frames 10–135 (26 of them 1.000).
 
+**Text box (Dafin, native only).** The scripts shrank a word wider than `maxWidth` until it fit.
+In Dafin, nine of these effects (26A `perspectivePlane`, 27A `spectralInk`, 27C `mirrorUnfold`,
+28A `slantMorph`, 28B `counterRelease`, 28C `inverseTransit`, 29A `depthCast`, 29B `pleatUnfold`,
+29C `particleCoalesce`, the ones that treat the text as one mask) wrap a text with spaces onto more
+lines at its own size instead, like a Filmora text box: greedy breaks at spaces, a word wider than
+the box split between letters, each line centred, one line pitch (ascender to descender) apart, a
+`\n` in the text a line break (`SceneGoldEffects.h`, `fitText`, `breakLines`, `layoutLines`). The
+box is `effect.maxWidth`, or the clip's own `effect.wrapWidth` (design px) when set; the preview's
+side handles write `wrapWidth` and its corner handles the actor's `size` into the clip's copy of
+the scene (`AppController::updateSceneTextBox`). Two things keep the scripts' path, so every
+approved frame stays identical: a text that fits on one line with no line break, and a single word
+(MIRROR, APERTURE and COALESCE are a little wider than their box by design and are still fitted).
+The other effects move their letters one by one along a line and still draw one line. The Python
+reference does not wrap: its frames are compared at the default words only. The editor's caret
+follows the lines: `sceneTextCarets` gives each stop its line's top and height (`tops`, `heights`,
+from `gold::wrapCarets`) and the box width (`wrapWidth`).
+
 ### draft1x (the Stage 54–67 library and the favourite Filmora styles)
 
 The library titles of Stages 54–67 (DESIGN_DRAFT, creator verdict PASS_EXTERNAL_MP4) and the

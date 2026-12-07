@@ -87,6 +87,11 @@ struct SceneTextCaret
 {
     QRectF box;
     QVector<double> bounds;
+    // Dafin: a text wrapped onto several lines (gold1x box text): each caret position's line top and
+    // height, beside `bounds`. Empty for a text drawn on one line (the box's top and height apply).
+    QVector<double> tops, heights;
+    // Dafin: the box the text wraps in, design px (0 when the text does not wrap), centred on `box`.
+    double wrapWidth = 0.0;
 };
 QHash<QString, SceneTextCaret> sceneTextCarets(const SceneRenderer &renderer);
 

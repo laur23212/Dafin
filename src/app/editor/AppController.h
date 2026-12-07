@@ -1159,7 +1159,9 @@ public:
     // Dafin: every editable text of a Scene Title (core/scene/SceneTextSlots): its words, fixed words
     // such as "WINDOWS", each key of a keyboard shortcut. Rows: id, kind (param | literal | key), label,
     // value, paramId, direct, and where it is drawn in the scene's design px (box [x, y, w, h], caret
-    // bounds), with sceneWidth / sceneHeight to map them onto the clip's box.
+    // bounds), with sceneWidth / sceneHeight to map them onto the clip's box. Dafin: a text that wraps
+    // in a box also has wraps = true, wrapWidth and size, and once wrapped onto several lines each
+    // caret position's line (tops, heights, beside bounds).
     Q_INVOKABLE QVariantList sceneTextSlots(int trackIndex, int clipIndex) const;
     // One field written as one undo step (fixed words become a param of the clip's copy of the scene).
     Q_INVOKABLE QVariantMap setSceneTextSlot(int trackIndex, int clipIndex, const QString &slotId, const QString &text);
@@ -1168,6 +1170,11 @@ public:
     // (a key the dictionary does not know) answers ok = false with the reason and changes nothing.
     Q_INVOKABLE bool beginSceneTextEdit(int trackIndex, int clipIndex);
     Q_INVOKABLE QVariantMap updateSceneTextEdit(const QString &slotId, const QString &text);
+    // Dafin: the text box while editing on the preview, as in Filmora: `wrapWidth` (design px, the
+    // side handles) is the width the text wraps at, `size` (px, the corner handles) its font size.
+    // A value <= 0 is left as it is. Only a text that wraps in a box (slot row "wraps") takes them;
+    // part of the same undo step as the typing.
+    Q_INVOKABLE QVariantMap updateSceneTextBox(const QString &slotId, double wrapWidth, double size);
     Q_INVOKABLE void endSceneTextEdit(bool commit);
     // Where the playhead has to be for the scene's texts to stand still (its hold): seconds, and the
     // timeline range of the hold (from, to).

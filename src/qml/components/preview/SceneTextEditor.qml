@@ -13,6 +13,11 @@ import Drift
 // (beginSceneTextEdit / endSceneTextEdit). Caret positions come from the painter's layout of the
 // text (sceneTextSlots: "bounds", design px). Esc cancels, Enter or a click outside keeps it, Tab
 // moves to the next text of the same title.
+//
+// Dafin, a text box like Filmora's: a text that wraps in a box (slot "wraps") shows the box itself,
+// its width, not just the ink. The side handles change the width the words wrap at, the corner
+// handles the font size, and Enter starts a new line (Ctrl+Enter, or a click outside, keeps the
+// edit). The caret and the selection follow the lines (slot "tops" / "heights").
 Item {
     id: root
 
@@ -100,18 +105,36 @@ Item {
     }
 
     // The caret index nearest to an item point (core caretIndexAt: never inside a surrogate pair).
+    // A wrapped text: the nearest line first, then the nearest stop on it.
     function caretAt(p) {
         const fit = fitOf(clipBox(root.editTrack, root.editClip), root.slot)
         const b = root.slot.bounds || []
         const text = proxy.text
         if (!fit || b.length !== text.length + 1)
             return text.length
-        const x = itemToDesign(fit, p).x
-        let best = 0
-        let bestD = Math.abs(b[0] - x)
-        for (let i = 1; i < b.length; ++i) {
+        const dp = itemToDesign(fit, p)
+        const x = dp.x
+        const tops = root.slot.tops || []
+        const heights = root.slot.heights || []
+        const lined = tops.length === b.length && heights.length === b.length
+        let lineTop = 0
+        if (lined) {
+            let bestLine = Infinity
+            for (let i = 0; i < tops.length; ++i) {
+                const d = Math.abs(tops[i] + heights[i] / 2 - dp.y)
+                if (d < bestLine) {
+                    bestLine = d
+                    lineTop = tops[i]
+                }
+            }
+        }
+        let best = -1
+        let bestD = Infinity
+        for (let i = 0; i < b.length; ++i) {
             const c = text.charCodeAt(i)
-            if (i < text.length && c >= 0xDC00 && c <= 0xDFFF)
+            if (i > 0 && i < text.length && c >= 0xDC00 && c <= 0xDFFF)
+                continue
+            if (lined && tops[i] !== lineTop)
                 continue
             const d = Math.abs(b[i] - x)
             if (d < bestD) {
@@ -119,7 +142,7 @@ Item {
                 bestD = d
             }
         }
-        return best
+        return best < 0 ? text.length : best
     }
 
     function wordAt(text, pos) {
@@ -247,7 +270,10 @@ Item {
         if (!root.active)
             return
         const box = root.clipBox(root.editTrack, root.editClip)
-        const own = root.slotRect(root.fitOf(box, root.slot), root.slot, 4)
+        // A text with a box: anywhere in the box is still this text (Filmora).
+        const own = root.wraps && root.frameRect
+                ? Qt.rect(root.frameRect.x - 4, root.frameRect.y - 4, root.frameRect.width + 8, root.frameRect.height + 8)
+                : root.slotRect(root.fitOf(box, root.slot), root.slot, 4)
         if (!root.contains(own, pos)) {
             // Another text of the same title: edit that one (same undo step).
             const rows = EditorState.sceneTextSlots(root.editTrack, root.editClip)
@@ -344,6 +370,12 @@ Item {
                 break
             case Qt.Key_Return:
             case Qt.Key_Enter:
+                // Dafin: a text with a box takes a new line on Enter (the field inserts it);
+                // Ctrl+Enter, or a text without a box, keeps the edit.
+                if (root.wraps && !(event.modifiers & (Qt.ControlModifier | Qt.MetaModifier))) {
+                    event.accepted = false
+                    break
+                }
                 root.commit()
                 event.accepted = true
                 break
@@ -372,23 +404,82 @@ Item {
         void geometryRevision
         return active ? fitOf(clipBox(editTrack, editClip), slot) : null
     }
+    // Dafin: a text with a box (Filmora): the frame is the box, as wide as the words wrap (centred on
+    // the drawn text), as tall as the text. `liveWrap` follows a side handle while it is dragged.
+    readonly property bool wraps: !!slot.wraps
+    property real liveWrap: -1
     readonly property var frameRect: {
         void geometryRevision
-        return fit ? slotRect(fit, slot, 3) : null
+        if (!fit)
+            return null
+        const ink = slotRect(fit, slot, 3)
+        const w = liveWrap > 0 ? liveWrap : (slot.wrapWidth || 0)
+        if (!ink || !wraps || !(w > 0))
+            return ink
+        const cx = slot.box[0] + slot.box[2] / 2
+        const a = designToItem(fit, cx - w / 2, slot.box[1])
+        const b = designToItem(fit, cx + w / 2, slot.box[1] + slot.box[3])
+        return Qt.rect(Math.min(a.x, ink.x), ink.y, Math.max(b.x, ink.x + ink.width) - Math.min(a.x, ink.x), ink.height)
     }
     readonly property var bounds: slot.bounds || []
     readonly property bool hasBounds: fit !== null && bounds.length === proxy.text.length + 1
+    // Dafin: each caret position's line, once the text wraps onto several lines.
+    readonly property var tops: slot.tops || []
+    readonly property var heights: slot.heights || []
+    readonly property bool multiLine: hasBounds && tops.length === bounds.length && heights.length === bounds.length
     function boundX(i) {
         const b = root.bounds
         if (!root.fit || b.length === 0)
             return 0
         return root.designToItem(root.fit, b[Math.max(0, Math.min(b.length - 1, i))], 0).x
     }
-    readonly property real caretTop: frameRect ? frameRect.y + 3 : 0
-    readonly property real caretHeight: frameRect ? Math.max(4, frameRect.height - 6) : 0
+    function clampIndex(i) {
+        return Math.max(0, Math.min(root.bounds.length - 1, i))
+    }
+    function lineTopAt(i) {
+        if (!root.multiLine)
+            return root.frameRect ? root.frameRect.y + 3 : 0
+        return root.designToItem(root.fit, 0, root.tops[clampIndex(i)]).y
+    }
+    function lineHeightAt(i) {
+        if (!root.multiLine)
+            return root.frameRect ? Math.max(4, root.frameRect.height - 6) : 0
+        const k = clampIndex(i)
+        return Math.max(4, root.designToItem(root.fit, 0, root.tops[k] + root.heights[k]).y - lineTopAt(k))
+    }
+    readonly property real caretTop: {
+        void geometryRevision
+        return lineTopAt(proxy.cursorPosition)
+    }
+    readonly property real caretHeight: {
+        void geometryRevision
+        return lineHeightAt(proxy.cursorPosition)
+    }
     readonly property real caretX: {
         void geometryRevision
         return hasBounds ? boundX(proxy.cursorPosition) : (frameRect ? frameRect.x + frameRect.width : 0)
+    }
+    // The selection as one rectangle per line it covers.
+    readonly property var selectionRects: {
+        void geometryRevision
+        const s = Math.min(proxy.selectionStart, proxy.selectionEnd)
+        const e = Math.max(proxy.selectionStart, proxy.selectionEnd)
+        if (!active || !hasBounds || s === e)
+            return []
+        if (!multiLine)
+            return [Qt.rect(boundX(s), caretTop, boundX(e) - boundX(s), caretHeight)]
+        const out = []
+        const seg = (a, b) => Qt.rect(boundX(a), lineTopAt(a), Math.max(2, boundX(b) - boundX(a)), lineHeightAt(a))
+        let from = s
+        for (let i = s + 1; i <= e; ++i) {
+            if (tops[i] !== tops[from]) { // i starts the next line: [from, i - 1] is on this one
+                out.push(seg(from, i - 1))
+                from = i
+            }
+        }
+        if (tops[e] === tops[from] && from < e)
+            out.push(seg(from, e))
+        return out
     }
 
     Shape {
@@ -410,14 +501,17 @@ Item {
         }
     }
 
-    Rectangle {
-        visible: root.active && root.hasBounds && proxy.selectionStart !== proxy.selectionEnd
-        x: Math.min(root.boundX(proxy.selectionStart), root.boundX(proxy.selectionEnd))
-        width: Math.abs(root.boundX(proxy.selectionEnd) - root.boundX(proxy.selectionStart))
-        y: root.caretTop
-        height: root.caretHeight
-        color: Theme.c.transformOverlayBoxBorder.borderSelected
-        opacity: 0.35
+    Repeater {
+        model: root.selectionRects
+        delegate: Rectangle {
+            required property var modelData
+            x: modelData.x
+            y: modelData.y
+            width: modelData.width
+            height: modelData.height
+            color: Theme.c.transformOverlayBoxBorder.borderSelected
+            opacity: 0.35
+        }
     }
 
     Rectangle {
@@ -501,6 +595,110 @@ Item {
             onCentroidChanged: {
                 if (active)
                     proxy.select(anchorPos, root.caretAt(centroid.position))
+            }
+        }
+    }
+
+    // ---- Dafin: the box's handles (Filmora) ------------------------------------------------------
+    // Sides: the width the words wrap at (the box stays centred on the text, so both edges move).
+    // Corners: the font size, by how far the pointer moved from the box's centre. Each drag redraws
+    // as it goes and is part of the edit's one undo step.
+    property real _dragWrap: -1
+    property real _dragSize: -1
+    function queueBox(wrap, size) {
+        root._dragWrap = wrap
+        root._dragSize = size
+        if (!boxPush.running)
+            boxPush.start()
+    }
+    function pushBox() {
+        if (!root.active || (root._dragWrap <= 0 && root._dragSize <= 0))
+            return
+        const r = EditorState.updateSceneTextBox(root.slotId, root._dragWrap, root._dragSize)
+        root.error = r.ok ? "" : (r.error || "")
+        root._dragWrap = -1
+        root._dragSize = -1
+        Qt.callLater(root.refreshSlot)
+    }
+    Timer {
+        id: boxPush
+        interval: 40
+        onTriggered: root.pushBox()
+    }
+
+    Repeater {
+        model: [
+            { "id": "l", "fx": 0, "fy": 0.5, "side": -1, "cursor": Qt.SizeHorCursor },
+            { "id": "r", "fx": 1, "fy": 0.5, "side": 1, "cursor": Qt.SizeHorCursor },
+            { "id": "tl", "fx": 0, "fy": 0, "side": 0, "cursor": Qt.SizeFDiagCursor },
+            { "id": "tr", "fx": 1, "fy": 0, "side": 0, "cursor": Qt.SizeBDiagCursor },
+            { "id": "bl", "fx": 0, "fy": 1, "side": 0, "cursor": Qt.SizeBDiagCursor },
+            { "id": "br", "fx": 1, "fy": 1, "side": 0, "cursor": Qt.SizeFDiagCursor }
+        ]
+        delegate: Item {
+            id: grip
+            required property var modelData
+            readonly property bool isSide: modelData.side !== 0
+            visible: root.active && root.wraps && !!root.frameRect
+            width: 10
+            height: 10
+            x: root.frameRect ? root.frameRect.x + root.frameRect.width * modelData.fx - width / 2 : 0
+            y: root.frameRect ? root.frameRect.y + root.frameRect.height * modelData.fy - height / 2 : 0
+            z: 10
+
+            Rectangle { // squares on the sides, dots on the corners, as the transform box draws them
+                anchors.fill: parent
+                radius: grip.isSide ? 2 : width / 2
+                color: Theme.c.transformOverlayBoxBorder.borderSelected
+                border.width: 1
+                border.color: "white"
+            }
+
+            MouseArea {
+                anchors.fill: parent
+                anchors.margins: -8
+                hoverEnabled: true
+                preventStealing: true
+                cursorShape: grip.modelData.cursor
+                property point press
+                property real startWrap: 0
+                property real startSize: 0
+                property real startDist: 1
+                property point centre
+                property real pxPerDesign: 1
+                onPressed: mouse => {
+                    press = mapToItem(root, mouse.x, mouse.y)
+                    startWrap = root.slot.wrapWidth || 0
+                    startSize = root.slot.size || 0
+                    const f = root.frameRect
+                    centre = Qt.point(f.x + f.width / 2, f.y + f.height / 2)
+                    startDist = Math.max(4, Math.hypot(press.x - centre.x, press.y - centre.y))
+                    pxPerDesign = root.fit ? root.fit.s * root.canvas.width / root.projectW : 1
+                }
+                onPositionChanged: mouse => {
+                    if (!pressed)
+                        return
+                    const p = mapToItem(root, mouse.x, mouse.y)
+                    if (grip.isSide) {
+                        const w = Math.max(40, startWrap + 2 * grip.modelData.side * (p.x - press.x) / Math.max(0.01, pxPerDesign))
+                        root.liveWrap = w
+                        root.queueBox(w, -1)
+                    } else if (startSize > 0) {
+                        const k = Math.hypot(p.x - centre.x, p.y - centre.y) / startDist
+                        root.queueBox(-1, Math.max(8, Math.round(startSize * k)))
+                    }
+                }
+                onReleased: {
+                    boxPush.stop()
+                    root.pushBox()
+                    root.liveWrap = -1
+                    proxy.forceActiveFocus()
+                }
+                onCanceled: {
+                    boxPush.stop()
+                    root.pushBox()
+                    root.liveWrap = -1
+                }
             }
         }
     }

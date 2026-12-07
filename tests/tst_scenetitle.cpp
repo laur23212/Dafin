@@ -640,6 +640,65 @@ private slots:
         }
     }
 
+    // Dafin: a Golden Run text wider than its box wraps onto more lines at its own size (it used to
+    // shrink); the box is the effect's maxWidth or the clip's own wrapWidth; the caret has a line per
+    // stop. The default words still draw on one line (nativeMatchesReference keeps every frame).
+    void goldTextWrapsInItsBox()
+    {
+        const QString sentence = QStringLiteral("It is finicky to write when the text keeps getting smaller");
+        QJsonObject doc = readJson(scenePath("26A"));
+        QJsonArray actors = doc.value(QStringLiteral("actors")).toArray();
+        QJsonObject word = actors.at(0).toObject();
+        word.insert(QStringLiteral("size"), 120);
+        actors.replace(0, word);
+        doc.insert(QStringLiteral("actors"), actors);
+        const QJsonObject params{{QStringLiteral("word"), sentence}};
+
+        const skia::SceneBuild def = skia::sceneRenderer(readJson(scenePath("26A")));
+        const skia::SceneBuild wrapped = skia::sceneRenderer(doc, params);
+        QVERIFY2(def.renderer && wrapped.renderer, qPrintable(def.error + wrapped.error));
+        const QRectF one = skia::sceneRestBoxes(*def.renderer).value(QStringLiteral("word"));
+        const QRectF many = skia::sceneRestBoxes(*wrapped.renderer).value(QStringLiteral("word"));
+        // Three lines of 120 px, not one shrunken line: taller than a line, within the 1540 px box.
+        QVERIFY2(many.height() > 3 * 120, qPrintable(QStringLiteral("height %1").arg(many.height())));
+        QVERIFY2(many.width() <= 1540 + 40 + 2, qPrintable(QStringLiteral("width %1").arg(many.width())));
+        QVERIFY(one.height() < 328 * 1.5); // the default stays one line
+
+        const skia::SceneTextCaret c = skia::sceneTextCarets(*wrapped.renderer).value(QStringLiteral("word"));
+        QCOMPARE(c.bounds.size(), sentence.size() + 1);
+        QCOMPARE(c.tops.size(), c.bounds.size());
+        QCOMPARE(c.heights.size(), c.bounds.size());
+        QCOMPARE(c.wrapWidth, 1540.0);
+        QList<double> lines;
+        for (const double t : c.tops)
+            if (!lines.contains(t))
+                lines << t;
+        QCOMPARE(lines.size(), 3);
+        for (int i = 1; i < c.tops.size(); ++i) {
+            QVERIFY(c.tops.at(i) >= c.tops.at(i - 1)); // lines only go down
+            if (c.tops.at(i) == c.tops.at(i - 1))
+                QVERIFY(c.bounds.at(i) >= c.bounds.at(i - 1)); // and left to right within a line
+            QVERIFY(c.bounds.at(i) >= many.left() && c.bounds.at(i) <= many.right());
+        }
+
+        // A narrower box from the clip: more lines, a narrower ink box.
+        QJsonObject effect = word.value(QStringLiteral("effect")).toObject();
+        effect.insert(QStringLiteral("wrapWidth"), 700);
+        word.insert(QStringLiteral("effect"), effect);
+        actors.replace(0, word);
+        doc.insert(QStringLiteral("actors"), actors);
+        const skia::SceneBuild narrow = skia::sceneRenderer(doc, params);
+        QVERIFY2(narrow.renderer, qPrintable(narrow.error));
+        const QRectF thin = skia::sceneRestBoxes(*narrow.renderer).value(QStringLiteral("word"));
+        QVERIFY(thin.width() <= 700 + 40 + 2);
+        QVERIFY(thin.height() > many.height());
+
+        // An Enter in the text is a line break.
+        const skia::SceneBuild broken = skia::sceneRenderer(doc, {{QStringLiteral("word"), QStringLiteral("One\nTwo")}});
+        QVERIFY2(broken.renderer, qPrintable(broken.error));
+        QVERIFY(skia::sceneRestBoxes(*broken.renderer).value(QStringLiteral("word")).height() > 2 * 120);
+    }
+
     void nativeMatchesReference_data()
     {
         QTest::addColumn<QString>("scene");

@@ -3300,6 +3300,25 @@ QHash<QString, SceneTextCaret> sceneTextCarets(const SceneRenderer &renderer)
             continue;
         SceneTextCaret c;
         c.box = boxes.value(a.id);
+        // Dafin: a Golden Run text that wraps in its box. Its lines are laid as the effect lays them
+        // and fitted onto the ink the effect drew at rest (the box less its 20 px outset).
+        if (renderer.gold.contains(a.id) && scene::gold::wrapsText(a.effect)) {
+            c.wrapWidth = scene::gold::wrapBoxWidth(a.effect);
+            scene::gold::GoldActor ga;
+            ga.font = a.font;
+            ga.size = int(a.size);
+            ga.text = a.text;
+            ga.effect = a.effect;
+            const SkiaGoldText gt(renderer.fontFaces);
+            const scene::gold::WrapCarets w = scene::gold::wrapCarets(gt, ga, c.box.adjusted(20, 20, -20, -20));
+            if (w.x.size() == a.text.size() + 1) {
+                c.bounds = w.x;
+                c.tops = w.top;
+                c.heights = w.height;
+                out.insert(a.id, c);
+                continue;
+            }
+        }
         const sk_sp<SkTypeface> tf = renderer.fontFaces.value(a.font);
         if (!tf || a.size <= 0.0) {
             out.insert(a.id, c);

@@ -358,6 +358,7 @@ private slots:
     void trimmingCarriesTheLinkedAudioPartner();
     void previewTrimMatchesTheCommittedTrim();
     void trimmingOneSelectedClipTrimsTheWholeSelection();
+    void sceneTextBoxIsPartOfTheTextEdit();
     void compositorStreamsTakeTurns();
     void movedClipDoesNotSnapToItsOwnEdges();
     void snapTargetsStillIncludeOtherClips();
@@ -19027,6 +19028,52 @@ void EditorStateTest::titleListsAreKeptUntilTheCatalogReloads()
     QVERIFY(hasTestTemplate(reloaded));
     QCOMPARE(reloaded.size(), first.size() + 1);
     QVERIFY(!hasTestTemplate(state.textTemplates()));
+}
+
+// Dafin: the Filmora-style box of a Scene Title text on the preview: the side handles' wrap width and
+// the corner handles' font size go into the clip's own copy of the scene, inside the edit's one undo
+// step; a text without a box refuses them.
+void EditorStateTest::sceneTextBoxIsPartOfTheTextEdit()
+{
+    AssetLibrary library;
+    AppController state(&library);
+    const QVariantMap added = state.addSceneTitleClip(QStringLiteral("dafin.golden.beyond"), 0.0);
+    if (!added.value(QStringLiteral("ok")).toBool())
+        QSKIP("Beyond is not in this build's scene catalog");
+    const int track = state.selectedTrack();
+    const int clip = state.selectedClip();
+    const auto actor = [&] {
+        const drift::Clip &c = state.project()->tracks().at(track).clips.at(clip);
+        return c.scene.document.value(QStringLiteral("actors")).toArray().at(0).toObject();
+    };
+    QVERIFY(!actor().value(QStringLiteral("effect")).toObject().contains(QStringLiteral("wrapWidth")));
+    const int undoBefore = state.undoIndex();
+
+    QCOMPARE(state.updateSceneTextBox(QStringLiteral("t:word"), 900, 0).value(QStringLiteral("ok")).toBool(), false); // not editing
+    QVERIFY(state.beginSceneTextEdit(track, clip));
+    QVERIFY(state.updateSceneTextEdit(QStringLiteral("t:word"), QStringLiteral("It is finicky to write")).value(QStringLiteral("ok")).toBool());
+    QVERIFY(state.updateSceneTextBox(QStringLiteral("t:word"), 900, -1).value(QStringLiteral("ok")).toBool());
+    QVERIFY(state.updateSceneTextBox(QStringLiteral("t:word"), -1, 140).value(QStringLiteral("ok")).toBool());
+    QCOMPARE(actor().value(QStringLiteral("effect")).toObject().value(QStringLiteral("wrapWidth")).toInt(), 900);
+    QCOMPARE(actor().value(QStringLiteral("size")).toInt(), 140);
+#ifdef DRIFT_WITH_SKIA
+    bool seen = false;
+    for (const QVariant &v : state.sceneTextSlots(track, clip)) {
+        const QVariantMap row = v.toMap();
+        if (row.value(QStringLiteral("id")).toString() != QLatin1String("t:word"))
+            continue;
+        seen = true;
+        QVERIFY(row.value(QStringLiteral("wraps")).toBool());
+        QCOMPARE(row.value(QStringLiteral("wrapWidth")).toDouble(), 900.0);
+        QCOMPARE(row.value(QStringLiteral("size")).toDouble(), 140.0);
+    }
+    QVERIFY(seen);
+#endif
+    state.endSceneTextEdit(true);
+    QCOMPARE(state.undoIndex(), undoBefore + 1); // words, width and size: one step
+    state.undo();
+    QVERIFY(!actor().value(QStringLiteral("effect")).toObject().contains(QStringLiteral("wrapWidth")));
+    QCOMPARE(actor().value(QStringLiteral("size")).toInt(), 328);
 }
 
 QTEST_MAIN(EditorStateTest)

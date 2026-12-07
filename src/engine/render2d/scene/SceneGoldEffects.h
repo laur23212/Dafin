@@ -10,13 +10,18 @@
 #include "SceneGoldOps.h"
 
 #include <QJsonArray>
+#include <QHash>
 #include <QJsonObject>
 #include <QString>
+#include <QRectF>
 #include <QStringList>
+#include <QVector>
 
+#include <algorithm>
 #include <functional>
 #include <memory>
 #include <mutex>
+#include <optional>
 
 namespace drift::scene::gold {
 
@@ -143,6 +148,209 @@ inline M8 maxWidth(const M8 &m, double maxw, bool roundH)
         return m;
     const int nh = roundH ? int(roundEven(m.h * maxw / m.w)) : int(m.h * maxw / m.w);
     return resize8(m, int(maxw), nh, Interp::Area);
+}
+
+// ---- Dafin: a text box like Filmora's -------------------------------------------------------------
+// A text wider than its box used to shrink (maxWidth) until it fit, so a sentence became a thin line.
+// Now it wraps onto more lines at its own size, centred, and an Enter in the text starts a new line.
+// The box is the effect's maxWidth unless the clip set its own width ("wrapWidth", design px, from the
+// preview's side handles). A text that fits on one line, with no line break, takes the scripts' path
+// untouched, so every approved frame stays byte-identical.
+
+// One wrapped line: [start, end) in UTF-16 units of the text; the spaces a wrap falls on and the
+// line breaks themselves are between lines.
+struct WrapLine
+{
+    int start = 0, end = 0;
+};
+
+// The box width the text wraps at, design px.
+inline double wrapWidthOf(const QJsonObject &e)
+{
+    const double own = num(e, "wrapWidth"), mw = num(e, "maxWidth");
+    const double w = own > 0 ? own : (mw > 0 ? mw : FW - 80);
+    return std::clamp(w, 40.0, double(FW - 40));
+}
+
+// Greedy breaks at spaces; a word wider than the box alone breaks between letters (never inside a
+// surrogate pair). `width` is what a line's mask would measure.
+inline QVector<WrapLine> breakLines(const QString &text, double maxw, const std::function<double(const QString &)> &width)
+{
+    QVector<WrapLine> out;
+    const auto fits = [&](int s, int e) { return width(text.mid(s, e - s)) <= maxw; };
+    const auto nextCp = [&](int i) { return i + ((text.at(i).isHighSurrogate() && i + 1 < text.size()) ? 2 : 1); };
+    int p = 0;
+    for (;;) {
+        const int nl = text.indexOf(QLatin1Char('\n'), p);
+        const int pe = nl < 0 ? int(text.size()) : nl;
+        int ls = p;
+        if (ls == pe)
+            out.push_back({ls, pe});
+        while (ls < pe) {
+            int fit = -1;
+            for (int scan = ls;;) {
+                const int sp = text.indexOf(QLatin1Char(' '), scan);
+                const int cand = (sp < 0 || sp >= pe) ? pe : sp;
+                if (cand > ls && fits(ls, cand)) {
+                    fit = cand;
+                    if (cand == pe)
+                        break;
+                    scan = cand + 1;
+                } else if (cand == ls) { // a run of spaces: step over it
+                    scan = cand + 1;
+                    if (scan >= pe)
+                        break;
+                } else {
+                    break;
+                }
+            }
+            if (fit < 0) { // the first word alone is too wide: as many letters as fit, at least one
+                fit = nextCp(ls);
+                while (fit < pe && text.at(fit) != QLatin1Char(' ') && fits(ls, nextCp(fit)))
+                    fit = nextCp(fit);
+            }
+            out.push_back({ls, fit});
+            ls = fit;
+            while (ls < pe && text.at(ls) == QLatin1Char(' '))
+                ++ls;
+        }
+        if (nl < 0)
+            break;
+        p = nl + 1;
+    }
+    return out;
+}
+
+// Where wrapped lines sit before the crop: each line centred on the widest, one line pitch (the
+// font's ascender to descender) apart. Pens are design px from the stack's left; the caret uses them.
+struct WrapLayout
+{
+    QVector<WrapLine> lines;
+    QVector<double> penX;     // each line's pen at its first character
+    QVector<double> baseline; // each line's baseline
+    double ascent = 0, pitch = 0;
+    int w = 0, h = 0;          // the stack before the crop
+};
+
+inline WrapLayout layoutLines(const GoldText &g, const QString &f, int px, const QString &t, const QVector<WrapLine> &lines,
+                              double trk, int pad)
+{
+    WrapLayout L;
+    L.lines = lines;
+    L.ascent = g.ascender(f, px);
+    L.pitch = std::max(1.0, L.ascent - g.descender(f, px));
+    QVector<double> inkW, inkL;
+    double widest = 0;
+    for (const WrapLine &ln : lines) {
+        const QString s = t.mid(ln.start, ln.end - ln.start);
+        double w = 0, l = 0;
+        if (trk != 0) {
+            const QStringList cs = chars(s);
+            for (const QString &c : cs)
+                w += g.length(f, px, c);
+            w += trk * std::max<qsizetype>(0, cs.size() - 1);
+        } else if (!s.trimmed().isEmpty()) {
+            const TextBox b = g.bbox(f, px, s);
+            w = b.right - b.left;
+            l = b.left;
+        }
+        inkW << w;
+        inkL << l;
+        widest = std::max(widest, w);
+    }
+    L.w = int(std::ceil(widest)) + 2 * pad;
+    L.h = int(std::ceil(L.pitch * (lines.size() - 1) + L.pitch)) + 2 * pad;
+    for (int i = 0; i < lines.size(); ++i) {
+        L.penX << pad + (widest - inkW.at(i)) / 2 - inkL.at(i);
+        L.baseline << pad + L.ascent + i * L.pitch;
+    }
+    return L;
+}
+
+// The wrapped text as one mask: every line drawn as the one-line mask draws it, then one ink crop.
+inline void drawLines(M8 &m, const GoldText &g, const QString &f, int px, const QString &t, const WrapLayout &L, double trk)
+{
+    for (int i = 0; i < L.lines.size(); ++i) {
+        const QString s = t.mid(L.lines.at(i).start, L.lines.at(i).end - L.lines.at(i).start);
+        if (s.isEmpty())
+            continue;
+        if (trk != 0) {
+            double p = L.penX.at(i);
+            for (const QString &c : chars(s)) {
+                g.draw(m, f, px, c, roundEven(p), roundEven(L.baseline.at(i)));
+                p += g.length(f, px, c) + trk;
+            }
+        } else {
+            g.draw(m, f, px, s, L.penX.at(i), roundEven(L.baseline.at(i)));
+        }
+    }
+}
+inline M8 maskLines(const GoldText &g, const QString &f, int px, const QString &t, const WrapLayout &L, double trk, int before,
+                    int after)
+{
+    M8 m(std::max(1, L.w), std::max(1, L.h));
+    drawLines(m, g, f, px, t, L, trk);
+    return cropInk(m, before, after);
+}
+
+// What a line's mask would measure (ink plus the crop margins), for the breaks.
+inline std::function<double(const QString &)> lineWidth(const GoldText &g, const QString &f, int px, double trk, int before,
+                                                        int after)
+{
+    return [&g, f, px, trk, before, after](const QString &s) {
+        if (s.isEmpty())
+            return 0.0;
+        if (trk != 0) {
+            double w = 0;
+            const QStringList cs = chars(s);
+            for (const QString &c : cs)
+                w += g.length(f, px, c);
+            return w + trk * (cs.size() - 1) + before + after;
+        }
+        const TextBox b = g.bbox(f, px, s);
+        return double(b.right - b.left + before + after);
+    };
+}
+
+// The breaks a text gets in its box; one line when it fits (or has nothing to break).
+inline QVector<WrapLine> wrapText(const GoldText &g, const QString &f, int px, const QString &t, double box, double trk,
+                                  int before, int after)
+{
+    return breakLines(t, box, lineWidth(g, f, px, trk, before, after));
+}
+
+// The effects' text mask: the scripts' one-line mask when it fits its box, else the wrapped lines.
+// `oneLine` is the scripts' mask (maskPlain / maskTrackedAsc with the same pad and crop margins).
+// `linesOut` gets the breaks used (empty when the one-line mask was kept).
+inline M8 fitText(const GoldText &g, const GoldActor &a, const M8 &oneLine, double trk, int pad, int before, int after,
+                  bool roundH, QVector<WrapLine> *linesOut = nullptr)
+{
+    if (linesOut)
+        linesOut->clear();
+    const double box = wrapWidthOf(a.effect);
+    const bool hardBreak = a.text.contains(QLatin1Char('\n'));
+    if (!hardBreak && oneLine.w <= box)
+        return oneLine;
+    // One word (the titles' own design: MIRROR, APERTURE, COALESCE are a little wider than their
+    // box) is not split between letters: it is fitted as before.
+    if (!hardBreak && !a.text.trimmed().contains(QLatin1Char(' ')))
+        return maxWidth(oneLine, box, roundH);
+    const QVector<WrapLine> lines = wrapText(g, a.font, a.size, a.text, box, trk, before, after);
+    if (lines.size() <= 1)
+        return maxWidth(oneLine, box, roundH); // nothing to break at: the old fit
+    if (linesOut)
+        *linesOut = lines;
+    return maskLines(g, a.font, a.size, a.text, layoutLines(g, a.font, a.size, a.text, lines, trk, pad), trk, before, after);
+}
+inline M8 fitPlain(const GoldText &g, const GoldActor &a, int pad, int before, int after, bool roundH)
+{
+    return fitText(g, a, maskPlain(g, a.font, a.size, a.text, pad, before, after), 0, pad, before, after, roundH);
+}
+inline M8 fitTracked(const GoldText &g, const GoldActor &a, double trk, int pad, int before, int after, bool roundH)
+{
+    if (trk == 0)
+        return fitPlain(g, a, pad, before, after, roundH);
+    return fitText(g, a, maskTrackedAsc(g, a.font, a.size, a.text, trk, pad, before, after), trk, pad, before, after, roundH);
 }
 inline void blendRgbMap(Frame &f, const M8 &m, int x, int y, const std::function<void(int, float *)> &rgbAt, double opacity)
 {
@@ -351,7 +559,7 @@ class PerspectivePlane : public GoldEffect
 public:
     PerspectivePlane(const GoldText &g, const GoldActor &a) : a_(a)
     {
-        m_ = maxWidth(maskPlain(g, a.font, a.size, a.text, 35, 3, 4), num(a.effect, "maxWidth"), true);
+        m_ = fitPlain(g, a, 35, 3, 4, true); // Dafin: wraps instead of shrinking
     }
     void draw(Frame &f, double t) const override
     {
@@ -499,8 +707,7 @@ public:
     {
         const QJsonObject &e = a.effect;
         const double trk = num(e, "tracking");
-        M8 m = trk != 0 ? maskTrackedAsc(g, a.font, a.size, a.text, trk, 24, 2, 3) : maskPlain(g, a.font, a.size, a.text, 24, 2, 3);
-        m_ = maxWidth(m, num(e, "maxWidth"), false);
+        m_ = fitTracked(g, a, trk, 24, 2, 3, false); // Dafin: wraps instead of shrinking
     }
     void draw(Frame &f, double t) const override
     {
@@ -632,8 +839,7 @@ public:
     {
         const QJsonObject &e = a.effect;
         const double trk = num(e, "tracking");
-        m_ = maxWidth(trk != 0 ? maskTrackedAsc(g, a.font, a.size, a.text, trk, 24, 2, 3) : maskPlain(g, a.font, a.size, a.text, 24, 2, 3),
-                      num(e, "maxWidth"), false);
+        m_ = fitTracked(g, a, trk, 24, 2, 3, false); // Dafin: wraps instead of shrinking
         ref_ = flipV(m_);
     }
     void draw(Frame &f, double t) const override
@@ -675,9 +881,13 @@ public:
     SlantMorph(const GoldText &g, const GoldActor &a) : a_(a)
     {
         const QJsonObject &e = a.effect;
-        const double mw = num(e, "maxWidth");
-        const M8 reg = maxWidth(maskPlain(g, a.font, a.size, a.text, 54, 4, 5), mw, true);
-        const M8 ita = maxWidth(maskPlain(g, e.value(QStringLiteral("fontTo")).toString(), a.size, a.text, 54, 4, 5), mw, true);
+        // Dafin: both masters wrap at the upright one's breaks, so the lines morph into each other.
+        const QString fTo = e.value(QStringLiteral("fontTo")).toString();
+        QVector<WrapLine> lines;
+        const M8 reg = fitText(g, a, maskPlain(g, a.font, a.size, a.text, 54, 4, 5), 0, 54, 4, 5, true, &lines);
+        const M8 ita = lines.isEmpty()
+                           ? maxWidth(maskPlain(g, fTo, a.size, a.text, 54, 4, 5), wrapWidthOf(e), true)
+                           : maskLines(g, fTo, a.size, a.text, layoutLines(g, fTo, a.size, a.text, lines, 0, 54), 0, 4, 5);
         const int ah = std::max(reg.h, ita.h) + 48, aw = std::max(reg.w, ita.w) + 60;
         m0_ = centred(reg, aw, ah);
         m1_ = centred(ita, aw, ah);
@@ -723,8 +933,7 @@ public:
     {
         const QJsonObject &e = a.effect;
         const double trk = num(e, "tracking");
-        const M8 bm = maxWidth(trk != 0 ? maskTrackedAsc(g, a.font, a.size, a.text, trk, 54, 4, 5) : maskPlain(g, a.font, a.size, a.text, 54, 4, 5),
-                               num(e, "maxWidth"), true);
+        const M8 bm = fitTracked(g, a, trk, 54, 4, 5, true); // Dafin: wraps instead of shrinking
         const int w = bm.w, h = bm.h;
         Img<int> label(w, h, -1);
         std::vector<int> stack;
@@ -836,8 +1045,7 @@ public:
     {
         const QJsonObject &e = a.effect;
         const double trk = num(e, "tracking");
-        m_ = maxWidth(trk != 0 ? maskTrackedAsc(g, a.font, a.size, a.text, trk, 54, 4, 5) : maskPlain(g, a.font, a.size, a.text, 54, 4, 5),
-                      num(e, "maxWidth"), true);
+        m_ = fitTracked(g, a, trk, 54, 4, 5, true); // Dafin: wraps instead of shrinking
     }
     void draw(Frame &f, double t) const override
     {
@@ -879,8 +1087,7 @@ public:
     {
         const QJsonObject &e = a.effect;
         const double trk = num(e, "tracking");
-        m_ = maxWidth(trk != 0 ? maskTrackedAsc(g, a.font, a.size, a.text, trk, 35, 4, 5) : maskPlain(g, a.font, a.size, a.text, 35, 4, 5),
-                      num(e, "maxWidth"), true);
+        m_ = fitTracked(g, a, trk, 35, 4, 5, true); // Dafin: wraps instead of shrinking
     }
     void draw(Frame &f, double t) const override
     {
@@ -929,8 +1136,7 @@ public:
     {
         const QJsonObject &e = a.effect;
         const double trk = num(e, "tracking");
-        m_ = maxWidth(trk != 0 ? maskTrackedAsc(g, a.font, a.size, a.text, trk, 35, 4, 5) : maskPlain(g, a.font, a.size, a.text, 35, 4, 5),
-                      num(e, "maxWidth"), true);
+        m_ = fitTracked(g, a, trk, 35, 4, 5, true); // Dafin: wraps instead of shrinking
     }
     void draw(Frame &f, double t) const override
     {
@@ -971,8 +1177,7 @@ public:
     {
         const QJsonObject &e = a.effect;
         const double trk = num(e, "tracking");
-        m_ = maxWidth(trk != 0 ? maskTrackedAsc(g, a.font, a.size, a.text, trk, 35, 4, 5) : maskPlain(g, a.font, a.size, a.text, 35, 4, 5),
-                      num(e, "maxWidth"), true);
+        m_ = fitTracked(g, a, trk, 35, 4, 5, true); // Dafin: wraps instead of shrinking
         std::vector<std::pair<int, int>> valid; // np.column_stack(np.where(m > 180)): row-major
         for (int y = 0; y < m_.h; ++y)
             for (int x = 0; x < m_.w; ++x)
@@ -2165,6 +2370,108 @@ inline std::unique_ptr<GoldEffect> makeGoldEffect(const GoldText &g, const GoldA
     if (k == QLatin1String("rippleWave")) return std::make_unique<RippleWave>(g, a);
     if (k == QLatin1String("signalWave")) return std::make_unique<SignalWave>(g, a);
     return nullptr;
+}
+
+// Dafin: the effects whose text wraps in a box (fitPlain / fitTracked / SlantMorph), with the pad and
+// crop margins each gives its text mask; the others still draw one line (their letters move one by
+// one along it).
+struct WrapMargins
+{
+    int pad = 0, before = 0, after = 0;
+};
+inline std::optional<WrapMargins> wrapMargins(const QJsonObject &effect)
+{
+    static const QHash<QString, WrapMargins> kinds{
+        {QStringLiteral("perspectivePlane"), {35, 3, 4}}, {QStringLiteral("spectralInk"), {24, 2, 3}},
+        {QStringLiteral("mirrorUnfold"), {24, 2, 3}},     {QStringLiteral("slantMorph"), {54, 4, 5}},
+        {QStringLiteral("counterRelease"), {54, 4, 5}},   {QStringLiteral("inverseTransit"), {54, 4, 5}},
+        {QStringLiteral("depthCast"), {35, 4, 5}},        {QStringLiteral("pleatUnfold"), {35, 4, 5}},
+        {QStringLiteral("particleCoalesce"), {35, 4, 5}}};
+    const auto it = kinds.constFind(effect.value(QStringLiteral("type")).toString());
+    if (it == kinds.constEnd())
+        return std::nullopt;
+    return *it;
+}
+inline bool wrapsText(const QJsonObject &effect)
+{
+    return wrapMargins(effect).has_value();
+}
+inline double wrapBoxWidth(const QJsonObject &effect)
+{
+    return detail::wrapWidthOf(effect);
+}
+
+// Dafin: where the editor's caret goes in a wrapped text. Every caret position 0…text.size() gets an
+// x and its line's top and height, in the coordinates of `ink`: the box the wrapped lines' ink fills
+// (any position and scale; the caret is laid in it proportionally). Empty when the text is drawn on
+// one line, where the one-line caret applies.
+struct WrapCarets
+{
+    QVector<double> x, top, height;
+};
+inline WrapCarets wrapCarets(const GoldText &g, const GoldActor &a, const QRectF &ink)
+{
+    using namespace detail;
+    WrapCarets out;
+    const std::optional<WrapMargins> mg = wrapMargins(a.effect);
+    if (!mg || a.text.isEmpty() || ink.isEmpty())
+        return out;
+    // The same breaks the effect makes (Beyond and Incline have no tracking; the rest read it).
+    const QString type = a.effect.value(QStringLiteral("type")).toString();
+    const double trk = type == QLatin1String("slantMorph") || type == QLatin1String("perspectivePlane") ? 0.0 : num(a.effect, "tracking");
+    const int pad = mg->pad;
+    const M8 oneLine = trk != 0 ? maskTrackedAsc(g, a.font, a.size, a.text, trk, pad, mg->before, mg->after)
+                                : maskPlain(g, a.font, a.size, a.text, pad, mg->before, mg->after);
+    QVector<WrapLine> lines;
+    fitText(g, a, oneLine, trk, pad, mg->before, mg->after, true, &lines);
+    if (lines.size() < 2)
+        return out;
+    const WrapLayout L = layoutLines(g, a.font, a.size, a.text, lines, trk, pad);
+    // The stack's ink, to lay it onto `ink`.
+    M8 m(std::max(1, L.w), std::max(1, L.h));
+    drawLines(m, g, a.font, a.size, a.text, L, trk);
+    int x0 = m.w, y0 = m.h, x1 = -1, y1 = -1;
+    for (int y = 0; y < m.h; ++y)
+        for (int x = 0; x < m.w; ++x)
+            if (m.at(x, y) > 8) {
+                x0 = std::min(x0, x); x1 = std::max(x1, x);
+                y0 = std::min(y0, y); y1 = std::max(y1, y);
+            }
+    if (x1 < 0)
+        return out;
+    const double s = ink.width() / std::max(1, x1 - x0 + 1);
+    const double sy = ink.height() / std::max(1, y1 - y0 + 1);
+    const auto X = [&](double v) { return ink.left() + (v - x0) * s; };
+    const auto Y = [&](double v) { return ink.top() + (v - y0) * sy; };
+    const int n = int(a.text.size());
+    out.x.resize(n + 1);
+    out.top.resize(n + 1);
+    out.height.resize(n + 1);
+    for (int i = 0; i < lines.size(); ++i) {
+        const WrapLine &ln = lines.at(i);
+        // This line owns its characters and, up to the next line, the spaces or the break after it.
+        const int last = i + 1 < lines.size() ? lines.at(i + 1).start - 1 : n;
+        double pen = L.penX.at(i);
+        const double top = Y(L.baseline.at(i) - L.ascent), h = L.pitch * sy;
+        for (int k = ln.start; k <= last && k <= n; ++k) {
+            out.x[k] = X(pen);
+            out.top[k] = top;
+            out.height[k] = h;
+            if (k < ln.end && k < n) {
+                const bool pair = a.text.at(k).isHighSurrogate() && k + 1 < n;
+                if (pair) { // the low half shares the pair's caret stop
+                    ++k;
+                    out.x[k] = out.x[k - 1];
+                    out.top[k] = top;
+                    out.height[k] = h;
+                }
+                // The pen after this character: the advance of the line so far (kerning included).
+                const QString sofar = a.text.mid(ln.start, k + 1 - ln.start);
+                pen = L.penX.at(i) + g.length(a.font, a.size, sofar) + (trk != 0 ? trk * chars(sofar).size() : 0.0);
+            }
+        }
+    }
+    return out;
 }
 
 } // namespace drift::scene::gold

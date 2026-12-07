@@ -9,6 +9,7 @@
 #include "core/scene/SceneTextSlots.h"
 #include "core/scene/SceneTitle.h"
 #include "core/text/TitleIndex.h"
+#include "engine/render2d/scene/SceneGoldEffects.h" // Dafin: gold::wrapsText (header only, no Skia)
 #ifdef DRIFT_WITH_SKIA
 #include "engine/render2d/scene/ScenePainter.h"
 #endif
@@ -289,14 +290,21 @@ QVariantList AppController::sceneTextSlots(int trackIndex, int clipIndex) const
         return {};
     QHash<QString, QRectF> boxes;
     QHash<QString, QVector<double>> bounds;
+    QHash<QString, QPair<QVector<double>, QVector<double>>> lines; // Dafin: wrapped text, tops and heights
+    QHash<QString, double> wrapWidths;                              // Dafin: texts that wrap in a box
 #ifdef DRIFT_WITH_SKIA
     // Where the painter draws each text at rest, from the same cached build the preview uses.
     const drift::skia::SceneBuild build = drift::skia::sceneRenderer(clip.scene.document, clip.scene.params);
     if (build.renderer) {
         boxes = drift::skia::sceneRestBoxes(*build.renderer);
         const QHash<QString, drift::skia::SceneTextCaret> carets = drift::skia::sceneTextCarets(*build.renderer);
-        for (auto it = carets.begin(); it != carets.end(); ++it)
+        for (auto it = carets.begin(); it != carets.end(); ++it) {
             bounds.insert(it.key(), it.value().bounds);
+            if (!it.value().tops.isEmpty())
+                lines.insert(it.key(), {it.value().tops, it.value().heights});
+            if (it.value().wrapWidth > 0)
+                wrapWidths.insert(it.key(), it.value().wrapWidth);
+        }
     }
 #endif
     QVariantList out;
@@ -327,6 +335,24 @@ QVariantList AppController::sceneTextSlots(int trackIndex, int clipIndex) const
             for (const double x : std::as_const(b))
                 list << x;
             row.insert(QStringLiteral("bounds"), list);
+            // Dafin: the line of each caret position, once the text wraps onto several lines.
+            if (s.direct && lines.contains(s.actorId) && lines.value(s.actorId).first.size() == b.size()) {
+                QVariantList tops, heights;
+                for (const double v : std::as_const(lines[s.actorId].first))
+                    tops << v;
+                for (const double v : std::as_const(lines[s.actorId].second))
+                    heights << v;
+                row.insert(QStringLiteral("tops"), tops);
+                row.insert(QStringLiteral("heights"), heights);
+            }
+        }
+        // Dafin: a text with a box (Filmora-style): its width and the font size the handles change.
+        if (s.direct && wrapWidths.contains(s.actorId)) {
+            const drift::scene::Actor *actor = sc->actor(s.actorId);
+            row.insert(QStringLiteral("wraps"), true);
+            row.insert(QStringLiteral("actorId"), s.actorId);
+            row.insert(QStringLiteral("wrapWidth"), wrapWidths.value(s.actorId));
+            row.insert(QStringLiteral("size"), actor ? actor->size : 0.0);
         }
         out << row;
     }
@@ -390,6 +416,51 @@ QVariantMap AppController::updateSceneTextEdit(const QString &slotId, const QStr
             m_previewDragDirty = true;
         emitPreviewFrame();
     }
+    return {{QStringLiteral("ok"), true}};
+}
+
+QVariantMap AppController::updateSceneTextBox(const QString &slotId, double wrapWidth, double size)
+{
+    const SceneTextEdit &e = m_sceneTextEdit;
+    if (!e.active || !isValidClipIndex(e.track, e.clip)
+        || m_project.tracks().at(e.track).clips.at(e.clip).id != e.clipId)
+        return {{QStringLiteral("ok"), false}, {QStringLiteral("error"), QStringLiteral("not editing")}};
+    drift::Clip &clip = m_project.tracks()[e.track].clips[e.clip];
+    const std::optional<drift::scene::Scene> sc = drift::scene::loadScene(clip.scene.document, clip.scene.params);
+    const std::optional<drift::scene::TextSlot> slot = sc ? drift::scene::findTextSlot(*sc, slotId) : std::nullopt;
+    if (!slot || slot->actorId.isEmpty())
+        return {{QStringLiteral("ok"), false}, {QStringLiteral("error"), QStringLiteral("no such text")}};
+    // The clip's own copy of the scene: the actor's font size and its effect's box width.
+    QJsonObject doc = clip.scene.document;
+    QJsonArray actors = doc.value(QStringLiteral("actors")).toArray();
+    bool found = false;
+    for (int i = 0; i < actors.size(); ++i) {
+        QJsonObject actor = actors.at(i).toObject();
+        if (actor.value(QStringLiteral("id")).toString() != slot->actorId)
+            continue;
+        QJsonObject effect = actor.value(QStringLiteral("effect")).toObject();
+        if (!drift::scene::gold::wrapsText(effect))
+            return {{QStringLiteral("ok"), false}, {QStringLiteral("error"), QStringLiteral("this text has no box")}};
+        if (wrapWidth > 0)
+            effect.insert(QStringLiteral("wrapWidth"), qRound(qBound(40.0, wrapWidth, 1880.0)));
+        if (size > 0)
+            actor.insert(QStringLiteral("size"), qRound(qBound(8.0, size, 1000.0)));
+        actor.insert(QStringLiteral("effect"), effect);
+        actors.replace(i, actor);
+        found = true;
+        break;
+    }
+    if (!found)
+        return {{QStringLiteral("ok"), false}, {QStringLiteral("error"), QStringLiteral("no such text")}};
+    doc.insert(QStringLiteral("actors"), actors);
+    if (doc == clip.scene.document)
+        return {{QStringLiteral("ok"), true}};
+    if (!drift::scene::loadScene(doc, clip.scene.params))
+        return {{QStringLiteral("ok"), false}, {QStringLiteral("error"), QStringLiteral("this size can't be drawn")}};
+    clip.scene.document = doc;
+    if (m_previewDragActive)
+        m_previewDragDirty = true;
+    emitPreviewFrame();
     return {{QStringLiteral("ok"), true}};
 }
 
