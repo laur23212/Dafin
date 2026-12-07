@@ -8,6 +8,10 @@ Tracks work done on `main` **since the last public release**. Use this to see wh
 
 ## ✅ Fixed
 
+- Big projects: memory no longer keeps growing over a long editing session, and it goes back down when Dafin is idle. On a 900-clip project a long session ended at 1.8 GB instead of 4.9 GB. The automatic crash-recovery save and Ctrl+S used to build the whole undo history in memory at once (over 1 GB every minute while editing, 4.6 GB on Save); they now write it a step at a time.
+- Timeline: edits on very big projects are about twice as fast, and adding or removing a track two to five times faster. Only the row of the track you edited is refreshed, and keyframe diamonds and speed labels are only built for clips near the visible part of the timeline.
+- Preview: after playback stops, the frames prepared ahead for playing are let go after a few seconds instead of staying in memory while the clips are on screen.
+- Fixed a crash in the timeline on computers where the graphics card could not be used and Dafin fell back to drawing without it.
 - Start-up after a crash or an unclean exit no longer unpacks the whole autosaved project just to ask whether to restore it: with a big project Dafin starts with about 300 MB instead of 1.4 GB, and sooner.
 - Timeline: edits on big projects are about three times faster; only the tracks an edit touched are refreshed.
 - Big projects: undo history no longer keeps a full copy of the project for every step, only what each edit changed. On a 900-clip project that is about 0.5 GB instead of 1.3 GB, and a heavy session no longer runs the computer out of memory.

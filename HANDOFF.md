@@ -1,3 +1,82 @@
+# HANDOFF: long-session memory and per-edit cost on huge timelines, branch `claude/edit-scaling`
+
+Base: `origin/dafin-edition` (98c74261). Holds the 8 unpushed commits of `claude/working-memory`
+(rebased onto 98c74261; the only conflict was both sides appending tests to the end of
+tst_editorstate.cpp, both kept), then 7 code commits and this note. NOT pushed: the user asked
+for files for a push chat.
+
+## How it was measured (all local, nothing of it committed)
+- Worst-case project built through EditorState (927 clips, 20 tracks, 880 keyframes, speed
+  changes, freezes, 480 stacked titles, 6 audio layers), Linux x64, Xvfb + Mesa llvmpipe (xcb,
+  GL scene graph), 2 cores, `DAFIN_SIMULATE_RAM_GB=16` (the RTX laptop's budget, scale 1).
+  Fixtures: WorstTimeline (timeline panel only) and WorstApp (the whole Main.qml window), both
+  extended with edit-to-next-frame timing, a long repeated session (scrub, edits, undo, play) and
+  an item census. They are in the lab zip's style: local only.
+- `qmlprofiler` on the edit phases; a sampling heap tracer (LD_PRELOAD, live bytes by stack +
+  mallinfo2) for memory; `worstCaseProjectBenchmark` (DAFIN_WORST_BENCH=1) for the core costs.
+
+## Measured: whole editor (WorstApp), before -> after
+| | before (branch base) | after |
+|---|---|---|
+| RSS built / after 15 s idle | 2535 / 3045 MB | 2008 / 2087 MB |
+| RSS after 8 s play | 3619 MB | 2148 MB |
+| RSS after the long session / 20 s later | 4915 / 4915 MB | 1949 / 1807 MB |
+| keyframe edit (building) | 30.5 ms | 14.6-16.2 ms |
+| stacked title add (building) | 69-83 ms | 42-56 ms |
+| full project: add title / undo | 69-110 / 35-36 ms | 40 / 20-22 ms |
+| full project: new track / its undo | 522-557 / 461-569 ms | 235-295 / 93-117 ms |
+| edit (keyframe/trim/select/undo), sync part | 52-63 ms | 21-27 ms |
+| edit to next frame (software GL) | 93-97 ms | 53-62 ms |
+| UI frames during 8 s play | 105 | 176 |
+Core (worstCaseProjectBenchmark, 928 clips): save peak +4655 -> +65 MB; recovery snapshot
++2519 -> +62 MB; clip models for an edit 3.8 -> 0.5 ms when one track changed.
+
+## Task 1: what held the memory (heap tracer), and the fixes
+- Autosave: the recovery snapshot (project + 100 undo states, each a whole project) was one
+  QJsonObject, one 350 MB text and one compressed copy, every minute while dirty and not
+  playing: >1 GB peak on a worker whose glibc arena kept it. That was the growth while idle.
+  Now streamed one state at a time (TextCompressStream, writeHistoryJson). Same JSON.
+- Ctrl+S: the same with 200 states: +4.6 GB. Now streamed into the .drift manifest
+  (WriteRequest::writeHistory; the header is written last). ZIP saves still build it whole.
+- ~250 TimelineClipItem overlays (every decorated clip, anywhere) rebuilt on every track model
+  reset: ~0.5 GB of short-lived QML objects. Now only near the view (see Task 2).
+- Decoders kept for the clips under a paused playhead held their read-ahead (~300 MB). Dropped
+  after the idle time (ClipReader::releaseIdleFrames); the decoder stays open.
+- glibc kept 0.84 GB of freed blocks. `drift::resources::releaseFreedMemory()` after autosaves,
+  decoder sweeps and pressure trims.
+- Still live after a long session (~1.2 GB malloc in use): undo history ~260 MB, decode buffers
+  of the ~10 decoders on screen ~130 MB, Mesa's software GPU 134 MB (VRAM on a real card), the UI.
+
+## Task 2: per-edit cost
+- The per-track revisions never matched (notifyTracksChanged cleared the list tracks() compares
+  against), so every edit converted every track: `tracks` binding ~35 ms/edit at 927 clips.
+- Rows and headers re-ran for every track: now a `rev` role per row and `trackLayoutRevision`
+  for heights/stacking/numbering (moves only on layout changes).
+- Overlays: decorated clips get one only within a view's width of the screen and >= 12 px wide.
+- syncClipModels rebuilt every row of every track; now only tracks (or lanes) that changed,
+  with asset facts / id sets / trackers / language hashed globally. Tracked props in one pass
+  (was quadratic).
+- Profile of the same edits after: QML ~12 ms per edit on the 2-core lab, 8 overlays created in
+  36 edits (was 864 in 34).
+
+## NOT verified / leads
+- Windows: `releaseFreedMemory` (HeapCompact, _heapmin) and the earlier ResourceBudget/Optimus
+  parts were written without a Windows compiler. Build on Windows once.
+- Saving is still slow at 200 states (40 s CPU here, 2 cores; on a worker) and the autosave
+  10-12 s per minute of editing at 900 clips: every state is serialised whole. Next: store
+  states as diffs or with shared tracks (needs a reader change).
+- The `tracks` binding still converts a changed track whole (a 120-clip title track: 3-6 ms).
+- Decoder idle release has no unit test (needs a decodable file; the lab has no H.264 encoder).
+- UX: keyframe diamonds and speed strips are not drawn on clips narrower than 12 px (they were
+  unreadable there); zooming in shows them.
+- Pre-existing, not changed: QML TypeErrors in TrackHeaderContextMenu/TrackHeaderRow/
+  TimelinePanel when a track is removed (rows outlive it for a moment); two of them are gone.
+- Under qmlprofiler only, the app aborted in ~QJSEngine at exit (normal runs exit cleanly).
+- Also found and fixed: a crash in Qt's software scene graph (TimelineTrackItem added an image
+  node before its texture), only reachable when no GPU API starts.
+
+---
+
 # HANDOFF: working memory, hardware budget, big timelines, branch `claude/working-memory`
 
 ## Second round (this checkpoint)
