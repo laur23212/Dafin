@@ -8,6 +8,8 @@ Tracks work done on `main` **since the last public release**. Use this to see wh
 
 ## ✅ Fixed
 
+- Start-up after a crash or an unclean exit no longer unpacks the whole autosaved project just to ask whether to restore it: with a big project Dafin starts with about 300 MB instead of 1.4 GB, and sooner.
+- Timeline: edits on big projects are about three times faster; only the tracks an edit touched are refreshed.
 - Big projects: undo history no longer keeps a full copy of the project for every step, only what each edit changed. On a 900-clip project that is about 0.5 GB instead of 1.3 GB, and a heavy session no longer runs the computer out of memory.
 - Timeline: adding or removing a track on a big project takes 1-2 s instead of up to 13 s, and edits no longer rebuild every gap of every track.
 - Dafin sizes its caches, undo depth and what stays loaded to the computer: small on a 4 GB PC, much larger on a big workstation. Settings › Performance › Memory use (Automatic, Conservative, Maximum) shows what was detected. When memory runs low, Dafin empties its caches on its own.

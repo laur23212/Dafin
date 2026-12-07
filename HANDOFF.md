@@ -10,7 +10,14 @@
   DAFIN_SIMULATE_RAM_GB / DAFIN_SIMULATE_FREE_MB / DAFIN_SIMULATE_BATTERY.
 - NOT verified on Windows (no compiler here): `ResourceBudget.cpp` (GlobalMemoryStatusEx,
   GetSystemPowerStatus, NOMINMAX) and the Optimus change in `main.cpp`. Build on Windows first.
-- Still open: an edit on a 900-clip timeline costs 200-400 ms in the timeline UI (the edit itself
+- Recovery sidecar (`<recovery>.meta`): start-up no longer parses the whole snapshot (1387 -> 308
+  MB at start with a big one). Timeline converts only changed tracks (`trackRevisions`, `trackAt`):
+  edits ~3x faster.
+- Leads: a second GPU. Decoding follows the GL adapter on purpose (zero-copy upload; HwAccel warns
+  when they differ), so a second card only pays for export, or for preview with a copy per frame.
+  Remaining per-edit UI cost on 900 clips: the per-row bindings and C++ renderers still run for
+  every track on each change (`trackData` re-evaluates even when its object is reused).
+- Older note: an edit on a 900-clip timeline costs 200-400 ms in the timeline UI (the edit itself
   1-10 ms): `EditorState.tracks` is rebuilt and converted to JS for every change and every track
   row re-reads it. Memory in the app still grows over a long heavy session (2.4 -> 3.3 GB) beyond
   the undo history; not yet attributed.
