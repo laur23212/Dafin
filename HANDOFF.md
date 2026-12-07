@@ -1,14 +1,17 @@
 # HANDOFF: Emoji tab and preview copies, branch `claude/emoji-and-smoothness`
 
-Base: `origin/dafin-edition` (c8d5520). One commit, NOT pushed (the user asked for files for a push
-chat). `claude/edit-smoothness-2` is already merged there (b42b053).
+Base: `origin/dafin-edition` (c8d5520). Three commits, NOT pushed (the user asked for files for a
+push chat). `claude/edit-smoothness-2` is already merged there (b42b053).
 
 The user reported: pressing **Emoji** in Stickers crashes Dafin; once it opened, everything lagged
-to a slideshow and no emoji could be dragged to the timeline. Not reproduced (no Qt here). The
-emoji pack itself is 168 PNGs at 160 px (Drift-Addons `stickers-harmonyos`), too small to explain it,
-so the crash is NOT traced yet: the user was asked for `%LOCALAPPDATA%\Dafin\crash\crash-*.txt` and
-`dafin-log.txt`. Read that first. Linked Filmora folders feed the same list (FilmoraLibraryImporter
-writes a sticker pack per library), so a large linked library is the likeliest heavy case.
+to a slideshow and no emoji could be dragged to the timeline. **Not reproduced**, on a real build
+(below). Their crash reports (Windows, `%LOCALAPPDATA%\Dafin\crash`) hold no Emoji-tab crash: Nov 10
+(0.9.1, networking), Dec 4 11:50 (inside onnxruntime), Dec 4 22:31 ("pure virtual function call"
+during Qt Quick event delivery: an object receiving an event while being destroyed; NOT traced,
+needs the build's symbols). The last session log ends in the Stickers panel with no report, so the
+Emoji "crash" was most likely a freeze ("Not responding") that the user closed. Their log shows a
+linked Filmora folder: every loose picture/SVG/video in it becomes a sticker in this same list, one
+category per folder (FilmoraLibraryImporter `convertLooseFile`).
 
 ## Done
 - `builtinStickers`: a video sticker with no thumbnail has an empty `thumbnail` (it was the video
@@ -18,17 +21,32 @@ writes a sticker pack per library), so a large linked library is the likeliest h
   them against every plugin; TGA has no signature).
 - `StickerPresetCard`: right-click menu made on first use (`cardMenuLoader`).
 - `AssetDragGhost`: `sourceSize` on its synchronous thumbnail.
+- `StickerCatalog`: file checks from one directory listing per folder (`ExistsCache`, case-folded on
+  Windows/macOS) instead of two `QFileInfo::exists` per sticker on the GUI thread.
 - `PlaybackEngine::redrawFrame()`: view-only changes (resize, pan/zoom, mask view, caret, stream
   enable) no longer invalidate the snapshot (each did a `detachedCopy` of the project).
 - Tests in `tst_editorstate`: `videoStickerWithoutThumbnailAsksForNoPicture`,
   `previewViewChangesKeepTheProjectSnapshot`.
 
-## NOT run (IMPLEMENTED_UNTESTED)
-- Nothing compiled or run here. First compile and test run = CI.
+## Verified (Linux x64, the user's Qt 6.10.3 / FFmpeg 7.1 / Skia m148 SDK, clang 18)
+- Builds with Skia on (and the changed files with Skia off). `tst_editorstate`: 398 passed, 0 failed,
+  13 skipped; the 3 encoder tests were left out (no H.264 encoder in this environment). The six tests
+  of this branch and of edit-smoothness-2 pass.
+- Real app under Xvfb (Mesa llvmpipe), `--preview=StickersTab`: the Emoji tab opens with the
+  HarmonyOS pack and with a fake linked pack of 3,000 stickers in 150 folders (PNGs, 2048 px
+  textures, SVGs, GIFs, videos without thumbnail; tools/make_linked_pack.py in the chat, not
+  committed): ~16 s including app start, ~370 MB, no freeze or crash, old and new code alike. Old
+  code shows error marks on video stickers, new code the film icon.
+- Local stress fixture (not committed): Stickers as AssetsPanel builds it, 150 cycles of Dafin
+  section (Lotties drawn by Skia) → mouse on a card until its CardFramePlayer draws → Emoji → mouse on
+  an emoji → back. No crash; RSS flat at ~630 MB for the whole run (no leak per switch).
+- Not covered here: Windows (file system and Defender cost per file, the Intel UHD OpenGL driver),
+  the user's real Filmora folder, dragging onto the timeline.
 
 ## Leads not taken
-- First `::stickers()` call scans every pack on the GUI thread with two `QFileInfo::exists` per
-  sticker: seconds with a big linked library, on the first press of Emoji.
+- The "pure virtual function call" crash (Dec 4 22:31): needs dafin.pdb for build 13 (9763fb9) to
+  read the addresses (DAFIN.md: Build → Run workflow, platforms = crash-report).
+- `DRIFT_WITH_SKIA=OFF` does not link: `src/app/SceneTool.cpp` calls `drift::skia::*` unguarded.
 - Other asset cards (effects, shapes, transitions…) still build their menus up front.
 - Inline text typing on the preview: each keystroke runs `notifyTracksChanged()` (full timeline and
   inspector refresh) through `emitPreviewFrame`.
