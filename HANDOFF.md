@@ -1,3 +1,40 @@
+# HANDOFF: Emoji tab and preview copies, branch `claude/emoji-and-smoothness`
+
+Base: `origin/dafin-edition` (c8d5520). One commit, NOT pushed (the user asked for files for a push
+chat). `claude/edit-smoothness-2` is already merged there (b42b053).
+
+The user reported: pressing **Emoji** in Stickers crashes Dafin; once it opened, everything lagged
+to a slideshow and no emoji could be dragged to the timeline. Not reproduced (no Qt here). The
+emoji pack itself is 168 PNGs at 160 px (Drift-Addons `stickers-harmonyos`), too small to explain it,
+so the crash is NOT traced yet: the user was asked for `%LOCALAPPDATA%\Dafin\crash\crash-*.txt` and
+`dafin-log.txt`. Read that first. Linked Filmora folders feed the same list (FilmoraLibraryImporter
+writes a sticker pack per library), so a large linked library is the likeliest heavy case.
+
+## Done
+- `builtinStickers`: a video sticker with no thumbnail has an empty `thumbnail` (it was the video
+  path, handed to `image://drift/` for every card). `StickerPresetCard` asks for no picture then and
+  shows the film icon.
+- `DriftImageProvider`: returns nothing at once for video/audio/Lottie suffixes (QImageReader sniffed
+  them against every plugin; TGA has no signature).
+- `StickerPresetCard`: right-click menu made on first use (`cardMenuLoader`).
+- `AssetDragGhost`: `sourceSize` on its synchronous thumbnail.
+- `PlaybackEngine::redrawFrame()`: view-only changes (resize, pan/zoom, mask view, caret, stream
+  enable) no longer invalidate the snapshot (each did a `detachedCopy` of the project).
+- Tests in `tst_editorstate`: `videoStickerWithoutThumbnailAsksForNoPicture`,
+  `previewViewChangesKeepTheProjectSnapshot`.
+
+## NOT run (IMPLEMENTED_UNTESTED)
+- Nothing compiled or run here. First compile and test run = CI.
+
+## Leads not taken
+- First `::stickers()` call scans every pack on the GUI thread with two `QFileInfo::exists` per
+  sticker: seconds with a big linked library, on the first press of Emoji.
+- Other asset cards (effects, shapes, transitions…) still build their menus up front.
+- Inline text typing on the preview: each keystroke runs `notifyTracksChanged()` (full timeline and
+  inspector refresh) through `emitPreviewFrame`.
+
+---
+
 # HANDOFF: Smoother editing over a long session, branch `claude/edit-smoothness-2`
 
 Base: `origin/dafin-edition` (1ac8c51). One commit, NOT pushed (the user asked for files for a push

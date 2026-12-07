@@ -79,6 +79,7 @@
 #include "app/editor/sessions/MaskStackModel.h"
 #include "app/jobs/vision/TrackerListModel.h"
 #include "engine/compositor/FrameCompositor.h"
+#include "engine/packages/assets/StickerCatalog.h"
 #include "engine/packages/effects/EffectCatalog.h"
 #include "engine/packages/transitions/TransitionCatalog.h"
 #include "engine/compositor/GpuCompositor.h"
@@ -214,6 +215,8 @@ private slots:
     void dropShapeOnNewTrackIsOneUndo();
     void dropShapeOnTrackUsesThatTrack();
     void stickerLandsOnRequestedTrack();
+    void videoStickerWithoutThumbnailAsksForNoPicture();
+    void previewViewChangesKeepTheProjectSnapshot();
     void dropEffectOnGapAddsAdjustmentLayer();
     void dropTitleStyleOnTitleRestylesIt();
     void presetHoverPreviewChangesNothing();
@@ -9001,6 +9004,92 @@ void EditorStateTest::stickerLandsOnRequestedTrack()
     state.addStickerClip(stickers.first().toMap().value(QStringLiteral("id")).toString(), 0.0, 1);
     QCOMPARE(state.project()->tracks().at(0).clips.size(), 0);
     QCOMPARE(state.project()->tracks().at(1).clips.size(), 1);
+}
+
+// Dafin: a video sticker (a linked Filmora element) with no thumbnail used to hand its video file to
+// the image reader as its picture, for every card shown; Qt then sniffed it against every image
+// format. It now has no picture, and its card shows the film icon.
+void EditorStateTest::videoStickerWithoutThumbnailAsksForNoPicture()
+{
+    QTemporaryDir root;
+    QVERIFY(root.isValid());
+    QDir dir(root.path());
+    QVERIFY(dir.mkpath(QStringLiteral("pack")));
+    dir.cd(QStringLiteral("pack"));
+    QImage picture(8, 8, QImage::Format_ARGB32);
+    picture.fill(Qt::red);
+    QVERIFY(picture.save(dir.filePath(QStringLiteral("star.png"))));
+    {
+        QFile video(dir.filePath(QStringLiteral("wave.webm")));
+        QVERIFY(video.open(QIODevice::WriteOnly));
+        video.write(QByteArray(64, '\x1a'));
+    }
+    {
+        QFile pack(dir.filePath(QStringLiteral("pack.json")));
+        QVERIFY(pack.open(QIODevice::WriteOnly));
+        pack.write(QJsonDocument(QJsonObject{
+            {QStringLiteral("id"), QStringLiteral("test")},
+            {QStringLiteral("categories"), QJsonArray{QJsonObject{{QStringLiteral("id"), QStringLiteral("c")},
+                                                                  {QStringLiteral("label"), QStringLiteral("C")}}}},
+            {QStringLiteral("stickers"), QJsonArray{
+                QJsonObject{{QStringLiteral("id"), QStringLiteral("star")}, {QStringLiteral("label"), QStringLiteral("Star")},
+                            {QStringLiteral("category"), QStringLiteral("c")}, {QStringLiteral("file"), QStringLiteral("star.png")}},
+                QJsonObject{{QStringLiteral("id"), QStringLiteral("wave")}, {QStringLiteral("label"), QStringLiteral("Wave")},
+                            {QStringLiteral("category"), QStringLiteral("c")}, {QStringLiteral("file"), QStringLiteral("wave.webm")}}}},
+        }).toJson());
+    }
+    reloadStickerCatalog({root.path()});
+
+    AssetLibrary library;
+    AppController state(&library);
+    QVariantMap star;
+    QVariantMap wave;
+    for (const QVariant &value : state.builtinStickers()) {
+        const QVariantMap entry = value.toMap();
+        if (entry.value(QStringLiteral("id")) == QLatin1String("test/star"))
+            star = entry;
+        else if (entry.value(QStringLiteral("id")) == QLatin1String("test/wave"))
+            wave = entry;
+    }
+    reloadStickerCatalog(); // back to the installed packs for the tests after this one
+
+    QVERIFY(!star.isEmpty());
+    QVERIFY(!wave.isEmpty());
+    // A picture sticker is its own picture.
+    QCOMPARE(star.value(QStringLiteral("thumbnail")).toString(), dir.filePath(QStringLiteral("star.png")));
+    QVERIFY(!star.value(QStringLiteral("video")).toBool());
+    // A video sticker without a thumbnail has none; it still places as its video file.
+    QVERIFY(wave.value(QStringLiteral("video")).toBool());
+    QVERIFY(wave.value(QStringLiteral("thumbnail")).toString().isEmpty());
+    QCOMPARE(wave.value(QStringLiteral("path")).toString(), dir.filePath(QStringLiteral("wave.webm")));
+}
+
+// Dafin: changing how the paused preview is viewed (panning or zooming the canvas, the mask view,
+// the text caret, the panel size) used to go through refreshFrame(), which drops the compositor's
+// project snapshot, so the next frame deep-copied the whole project. Only an edit does that now.
+void EditorStateTest::previewViewChangesKeepTheProjectSnapshot()
+{
+    AssetLibrary library;
+    AppController state(&library);
+    state.addTextClip(QStringLiteral("Title"), 1.0);
+    PlaybackEngine *playback = state.playback();
+    const std::shared_ptr<const drift::Project> before = playback->projectSnapshot(state.project());
+    QVERIFY(before);
+
+    FrameCompositor::RenderOptions::EditorView view;
+    view.active = true;
+    view.serial = 7;
+    playback->setStreamEditorView(PreviewStream::Editor, view);
+    view.navigating = true;
+    view.serial = 8;
+    playback->setStreamEditorView(PreviewStream::Editor, view);
+    QCOMPARE(playback->projectSnapshot(state.project()).get(), before.get());
+
+    // An edit still gives the preview a fresh copy.
+    state.addTextClip(QStringLiteral("Second"), 6.0);
+    const std::shared_ptr<const drift::Project> after = playback->projectSnapshot(state.project());
+    QVERIFY(after);
+    QVERIFY(after.get() != before.get());
 }
 
 // Dafin: a title style dropped on a title that is already there restyles it; on empty track it

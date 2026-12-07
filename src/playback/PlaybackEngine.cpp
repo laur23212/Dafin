@@ -758,10 +758,12 @@ void PlaybackEngine::setPreviewRenderSize(int stream, int width, int height)
     // Every quality mode sizes the canvas from the panel, so a resize has to
     // rebuild the frame. Decode size is quantized, which keeps the reader cache
     // from dropping on every pixel of a drag.
+    // Dafin: redrawFrame, not refreshFrame: a resize changes the canvas, not the project, and
+    // refreshFrame's invalidation deep-copied the whole project for every step of a panel drag.
     if (m_playing)
         onCompositeTick();
     else
-        refreshFrame();
+        redrawFrame();
 }
 
 bool PlaybackEngine::hasFrame() const
@@ -922,6 +924,13 @@ void PlaybackEngine::pause()
         std::fprintf(stderr, "%s\n", qPrintable(m_stats.summaryLine()));
 }
 
+void PlaybackEngine::redrawFrame()
+{
+    // The project has not changed (an edit invalidates through notifyProjectEdited() itself), so
+    // the composite reuses the snapshot it already has, as a seek does (setPlayheadUs).
+    requestStreams(m_playheadUs);
+}
+
 void PlaybackEngine::refreshFrame()
 {
     // Edits / seeks take a fresh project snapshot; the play loop reuses one.
@@ -1040,7 +1049,7 @@ void PlaybackEngine::setStreamEnabled(int stream, bool enabled)
     if (m_playing)
         requestStreams(m_playheadUs);
     else
-        refreshFrame();
+        redrawFrame();
 }
 
 void PlaybackEngine::requestStreams(drift::TimeUs timeUs)
@@ -1155,8 +1164,10 @@ void PlaybackEngine::setStreamEditorView(PreviewStream stream,
         && s.editorView.navigating == view.navigating)
         return;
     s.editorView = view;
+    // Dafin: panning or zooming the preview canvas changes the view, not the project; each step
+    // of a pan used to deep-copy the whole project.
     if (!m_playing)
-        refreshFrame();
+        redrawFrame();
 }
 
 void PlaybackEngine::setMaskView(const FrameCompositor::RenderOptions::MaskView &view)
@@ -1165,7 +1176,7 @@ void PlaybackEngine::setMaskView(const FrameCompositor::RenderOptions::MaskView 
         return;
     m_maskView = view;
     if (!m_playing)
-        refreshFrame();
+        redrawFrame();
 }
 
 void PlaybackEngine::setTextEditDecor(const FrameCompositor::RenderOptions::TextEditDecor &decor, bool refresh)
@@ -1173,8 +1184,10 @@ void PlaybackEngine::setTextEditDecor(const FrameCompositor::RenderOptions::Text
     if (m_textEditDecor == decor)
         return;
     m_textEditDecor = decor;
+    // Dafin: the caret and selection are drawn over the text; typing reaches the project as an
+    // edit (notifyProjectEdited), so a caret move only redraws.
     if (refresh && !m_playing)
-        refreshFrame();
+        redrawFrame();
 }
 
 int PlaybackEngine::fillAudio(float *buffer, int sampleCount)

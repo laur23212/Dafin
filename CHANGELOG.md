@@ -8,6 +8,8 @@ Tracks work done on `main` **since the last public release**. Use this to see wh
 
 ## ✅ Fixed
 
+- Stickers › Emoji: opening the tab is lighter. A video sticker without a picture no longer makes Dafin try to read the video as an image for every card, cards no longer build their right-click menu until you right-click, and starting a drag no longer decodes the full-size picture.
+- Preview: resizing the panel, panning or zooming the preview, moving the text caret and switching mask views no longer copy the whole project for each step.
 - Updates: a slow or dropped connection no longer ends the download with "timed out". It keeps what it has and carries on from there, for as long as it takes, until it finishes or you press Cancel. Closing Dafin mid-download keeps the downloaded part too.
 - Dafin no longer slows down the longer you edit. Undo history now keeps the last 200 steps, where it used to keep every step of the session, two full copies of the timeline each, so memory and save times grew with every edit. Each edit also copies the project two fewer times, a clip move refreshes the timeline once instead of twice, and the open Properties tab rebuilds once per edit instead of three or four times. Projects saved with a longer history open with their newest 200 steps.
 - Timeline: a file dragged in from the file manager (a picture, say) and let go above the top track, or between two tracks, now lands on the new track the ghost lane showed there and stays where you dropped it. It used to ignore that spot after the import and land on the first row that took its kind, which put it under the text tracks.

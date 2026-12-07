@@ -92,16 +92,25 @@ bool isVideoStickerPath(const QString &path)
 QVariantList AppController::builtinStickers() const
 {
     QVariantList out;
-    for (const StickerEntry &entry : ::stickers()) {
+    const QList<StickerEntry> entries = ::stickers();
+    out.reserve(entries.size());
+    for (const StickerEntry &entry : entries) {
+        const bool video = isVideoStickerPath(entry.path);
+        // Dafin: a video sticker (linked Filmora element) shows its thumbnail and goes onto
+        // the timeline as the video file itself (StickerPresetCard). One without a thumbnail has
+        // no picture: its card shows the film icon. Handing the video to the image reader as its
+        // picture made Qt sniff it against every image format (TGA has no signature, so a video
+        // can pass for one and be decoded as garbage) for every card shown.
+        const QString thumbnail = !entry.thumbnail.isEmpty() ? entry.thumbnail
+                                  : video                    ? QString()
+                                                             : entry.path;
         out.append(QVariantMap{
             {QStringLiteral("id"), entry.id},
             {QStringLiteral("label"), entry.label},
             {QStringLiteral("category"), entry.category},
             {QStringLiteral("path"), entry.path},
-            // Dafin: a video sticker (linked Filmora element) shows its thumbnail and goes onto
-            // the timeline as the video file itself (StickerPresetCard).
-            {QStringLiteral("thumbnail"), entry.thumbnail.isEmpty() ? entry.path : entry.thumbnail},
-            {QStringLiteral("video"), isVideoStickerPath(entry.path)},
+            {QStringLiteral("thumbnail"), thumbnail},
+            {QStringLiteral("video"), video},
         });
     }
     return out;

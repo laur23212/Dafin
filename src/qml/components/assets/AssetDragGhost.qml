@@ -80,6 +80,10 @@ Item {
                     source: g.thumbnail
                     fillMode: Image.PreserveAspectCrop
                     asynchronous: false
+                    // Dafin: decoded at the ghost's size (twice, for high-DPI screens). Read on
+                    // the GUI thread at the press, so a large thumbnail decoded whole held up
+                    // the start of every drag.
+                    sourceSize: Qt.size(g.ghostWidth * 2, g.ghostHeight * 2)
                 }
                 IconGlyph {
                     anchors.centerIn: parent

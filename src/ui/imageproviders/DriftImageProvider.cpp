@@ -34,6 +34,21 @@ QImage DriftImageProvider::requestImage(const QString &id, QSize *size, const QS
     }
 
     const bool isResource = path.startsWith(QStringLiteral("qrc:")) || path.startsWith(QStringLiteral(":/"));
+    // Dafin: never a picture. QImageReader would sniff such a file against every image format
+    // it has, and TGA carries no signature: a video can pass for one and be "decoded" into a
+    // garbage image as large as the reader allows (a sticker grid asked for one per card).
+    static const QStringList kNotPictures = {
+        QStringLiteral("mp4"),  QStringLiteral("mov"),  QStringLiteral("m4v"),  QStringLiteral("mkv"),
+        QStringLiteral("webm"), QStringLiteral("avi"),  QStringLiteral("mxf"),  QStringLiteral("mts"),
+        QStringLiteral("m2ts"), QStringLiteral("ts"),   QStringLiteral("wmv"),  QStringLiteral("flv"),
+        QStringLiteral("mpg"),  QStringLiteral("mpeg"), QStringLiteral("mp3"),  QStringLiteral("wav"),
+        QStringLiteral("aac"),  QStringLiteral("flac"), QStringLiteral("ogg"),  QStringLiteral("m4a"),
+        QStringLiteral("json"), QStringLiteral("lottie")};
+    if (!isResource && kNotPictures.contains(QFileInfo(path).suffix().toLower())) {
+        if (size)
+            *size = QSize();
+        return {};
+    }
     if (!isResource && !QFileInfo::exists(path)) {
         if (size)
             *size = QSize();

@@ -267,6 +267,10 @@ private:
     void onFrameReady(int stream, const GpuFrameTexture &frame);
     // Asks for `timeUs` on every enabled stream.
     void requestStreams(drift::TimeUs timeUs);
+    // Dafin: draws the paused frame again with the snapshot the compositor already holds, for a
+    // change of view (canvas size, pan/zoom, mask view, text caret) where the project is
+    // unchanged. refreshFrame() also invalidates the snapshot, which costs a deep copy.
+    void redrawFrame();
     void checkEndOfTimeline(drift::TimeUs timeUs);
     void checkHardwareFallback();
     void checkZeroCopyFallback();

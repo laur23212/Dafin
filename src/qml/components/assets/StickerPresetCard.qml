@@ -22,6 +22,7 @@ Column {
     }
 
     Rectangle {
+        id: face
         width: cardSize
         height: cardSize
         radius: Theme.c.stickerPresetCard.radius
@@ -38,12 +39,17 @@ Column {
             visible: stickerImage.status === Image.Loading
         }
 
+        // Dafin: what the card shows. A video sticker (a linked Filmora element) shows its
+        // thumbnail; one without a thumbnail has no picture (builtinStickers sends none), and asks
+        // the image reader for nothing.
+        readonly property string picture: modelData.thumbnail !== undefined ? (modelData.thumbnail || "")
+                                                                            : (modelData.path || "")
+
         Image {
             id: stickerImage
             anchors.fill: parent
             anchors.margins: Theme.pagePadding
-            // Dafin: a video sticker (a linked Filmora element) shows its thumbnail.
-            source: EditorState.imageUrl(modelData.thumbnail || modelData.path)
+            source: face.picture.length > 0 ? EditorState.imageUrl(face.picture) : ""
             fillMode: Image.PreserveAspectFit
             asynchronous: true
             sourceSize: Qt.size(Math.ceil((cardSize - Theme.pagePadding * 2) * Screen.devicePixelRatio),
@@ -57,8 +63,17 @@ Column {
 
         IconGlyph {
             anchors.centerIn: parent
-            visible: stickerImage.status === Image.Error
+            visible: stickerImage.status === Image.Error && !modelData.video
             glyph: Theme.icons.error
+            iconSize: Theme.iconSizeLg
+            iconColor: Theme.c.stickerPresetCard.icon
+        }
+
+        // Dafin: a video sticker with no picture (or one that failed) shows the film icon large.
+        IconGlyph {
+            anchors.centerIn: parent
+            visible: !!modelData.video && stickerImage.status !== Image.Ready && stickerImage.status !== Image.Loading
+            glyph: Theme.icons.film
             iconSize: Theme.iconSizeLg
             iconColor: Theme.c.stickerPresetCard.icon
         }
@@ -82,7 +97,11 @@ Column {
         AssetDragSource {
             id: stickerDrag
             hasContextMenu: true
-            onContextMenuRequested: cardMenu.popup()
+            onContextMenuRequested: {
+                cardMenuLoader.active = true
+                if (cardMenuLoader.item)
+                    cardMenuLoader.item.popup()
+            }
             anchors.fill: parent
             // Dafin: a video sticker drags as its file, like a file from the file manager: it is
             // imported into Media on the way and lands as a video clip (transparency kept).
@@ -92,7 +111,7 @@ Column {
             groupTab: "stickers"
             groupItem: modelData.id
             label: modelData.label
-            thumbnail: modelData.thumbnail || modelData.path
+            thumbnail: face.picture
             onTapped: {
                 if (modelData.video) {
                     MediaImport.importUrls([EditorState.fileUrl(modelData.path)], true, function (count) {
@@ -117,31 +136,40 @@ Column {
             onClicked: stickerDrag.tapped()
         }
 
-        ThemedContextMenu {
-            id: cardMenu
+        // Dafin: made on the first right-click, not with the card. A menu with its items and the
+        // group submenu is a few dozen objects; every card in the grid built one up front, and
+        // again for each card a scroll brings in.
+        Loader {
+            id: cardMenuLoader
+            active: false
+            sourceComponent: Component {
+                ThemedContextMenu {
+                    id: cardMenu
 
-            property bool favorited: false
+                    property bool favorited: false
 
-            onAboutToShow: favorited = EditorState.isAssetFavorite("stickers", modelData.id)
+                    onAboutToShow: favorited = EditorState.isAssetFavorite("stickers", modelData.id)
 
-            ThemedMenuItem {
-                text: qsTr("Add at playhead")
-                icon.name: Theme.icons.plus
-                onTriggered: stickerDrag.tapped()
-            }
-            ThemedMenuItem {
-                text: cardMenu.favorited ? qsTr("Remove from favorites") : qsTr("Add to favorites")
-                icon.name: Theme.icons.star
-                onTriggered: EditorState.toggleAssetFavorite("stickers", modelData.id)
-            }
-            AssetGroupSubmenu {
-                tabId: "stickers"
-                itemId: modelData.id
-                anchorItem: root
-            }
-            AssetGroupRemoveItem {
-                tabId: "stickers"
-                itemId: modelData.id
+                    ThemedMenuItem {
+                        text: qsTr("Add at playhead")
+                        icon.name: Theme.icons.plus
+                        onTriggered: stickerDrag.tapped()
+                    }
+                    ThemedMenuItem {
+                        text: cardMenu.favorited ? qsTr("Remove from favorites") : qsTr("Add to favorites")
+                        icon.name: Theme.icons.star
+                        onTriggered: EditorState.toggleAssetFavorite("stickers", modelData.id)
+                    }
+                    AssetGroupSubmenu {
+                        tabId: "stickers"
+                        itemId: modelData.id
+                        anchorItem: root
+                    }
+                    AssetGroupRemoveItem {
+                        tabId: "stickers"
+                        itemId: modelData.id
+                    }
+                }
             }
         }
 
