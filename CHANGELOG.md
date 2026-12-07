@@ -8,6 +8,10 @@ Tracks work done on `main` **since the last public release**. Use this to see wh
 
 ## ✅ Fixed
 
+- Assets panel: switching between tabs no longer rebuilds them. The open tab and the last three you left stay ready, so going back to one is instant (Titles took over half a second each time; Stickers, Transitions and Shapes stalled for a third of a second after opening).
+- Titles: the tab opens about twice as fast; its lists are built once instead of on every visit, and hidden grids no longer build cards.
+- Every button, chip, slider, switch and check box across Dafin no longer builds its tooltip until you hover it, and asset cards no longer build their right-click menu until you right-click. Panels and dialogs open with far less work.
+- Titles: preview images are capped by size, so they no longer hold over 100 MB on high-DPI screens.
 - Stickers › Emoji: opening the tab is lighter. A video sticker without a picture no longer makes Dafin try to read the video as an image for every card, cards no longer build their right-click menu until you right-click, and starting a drag no longer decodes the full-size picture.
 - Preview: resizing the panel, panning or zooming the preview, moving the text caret and switching mask views no longer copy the whole project for each step.
 - Updates: a slow or dropped connection no longer ends the download with "timed out". It keeps what it has and carries on from there, for as long as it takes, until it finishes or you press Cancel. Closing Dafin mid-download keeps the downloaded part too.

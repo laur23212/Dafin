@@ -1,4 +1,46 @@
-# HANDOFF: Emoji tab and preview copies, branch `claude/emoji-and-smoothness`
+# HANDOFF: working memory and panel speed, branch `claude/working-memory`
+
+Base: `origin/dafin-edition` (c8d5520, unchanged when this was packaged). Stacked on the three
+`claude/emoji-and-smoothness` commits (not merged yet), then four code commits and this note. NOT
+pushed: the user asked for files for a push chat.
+
+The user: Dafin "tries to load too much, even what is not needed or not going to be used anymore";
+browsing panels (Titles, Stickers, 3D) hiccups; moving fast anywhere freezes or crashes.
+
+## Done (measured, not guessed: `qmlprofiler` + a frame-gap fixture on the real app)
+- `AssetsPanel`: working set of tabs. Open tab + last 3 left stay built and hidden (`recentTabs`,
+  `tabKept()`); older ones unload. Each return used to rebuild the tab whole.
+- Titles: `textTemplates()`/`sceneTitles()` kept in AppController until the catalog's
+  `generation()` changes (bumped by every `reload()`; install/uninstall/linked-folder scans all
+  reload) or the language changes. Hidden grids in `TextAssetsTab` get no model.
+- Tooltips: 115 `ThemedToolTip` sites (all shared controls) made on first hover/focus (`tipLoader`).
+  Gotcha: a ToolTip created with `visible: true` skips its `delay`, so `visible` is bound in
+  `Component.onCompleted`. Left alone: 3 tooltips with an id (TextInspectorAccentSection,
+  GeneralInspector, TextInspectorAnimControls) and the timeline handles (already lazy).
+- Card right-click menus made on first right-click (8 card files, `cardMenuLoader`).
+- Title preview caches in bytes: cards 24 MB, frames 32 MB (were 96/160 entries of any size).
+
+## Measured (Xvfb, Mesa llvmpipe, 2 cores; noisy, compare ratios)
+| | before | after |
+|---|---|---|
+| Titles first open | 645 ms | 349-495 ms |
+| back to a kept tab (Titles/Effects/Stickers/Transitions) | full rebuild, 160-670 ms | 26-74 ms |
+| stall after Stickers / Transitions / Shapes | 520 / 363 / 349 ms | 203-340 / 100-125 / 68 ms |
+| Effects open | ~400 ms | ~210 ms |
+Rapid switching through all 15 tabs every 120 ms for 10 rounds: no crash, no QML warnings.
+`tst_editorstate`: 385 passed; encoder-dependent tests left out or failing for lack of an encoder
+here (`proxyGeneration…`, `sourceLab…`, `reverseRender…`, encode/export).
+
+## Open leads
+- Titles first open still ~350 ms: the JS filters in `TextAssetsTab` over a few hundred maps and
+  the cards themselves. Moving the filters to C++ (one call per section) is the next step.
+- Stickers still stalls ~200-340 ms after opening (first grid fill, image decodes).
+- Memory over a long editing session not yet measured with a scripted session (MCP).
+- Dec 4 "pure virtual function call" crash: still needs the build's symbols.
+
+---
+
+# Earlier in this series: Emoji tab and preview copies, branch `claude/emoji-and-smoothness`
 
 Base: `origin/dafin-edition` (c8d5520). Three commits, NOT pushed (the user asked for files for a
 push chat). `claude/edit-smoothness-2` is already merged there (b42b053).
