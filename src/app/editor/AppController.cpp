@@ -1189,9 +1189,41 @@ QVariantList AppController::tracks() const
         });
     }
 
+    // Dafin: a revision per track, kept while the track's entry is unchanged (matched by id, so a
+    // track that only moved keeps it too). The timeline converts only tracks whose revision moved:
+    // converting every clip of every track to JavaScript on each edit, and the garbage collection
+    // that followed, was most of an edit's cost on a big project (hundreds of ms at 900 clips).
+    QHash<QString, int> previousById;
+    for (int i = 0; i < m_tracksCache.size(); ++i)
+        previousById.insert(m_tracksCache.at(i).toMap().value(QStringLiteral("id")).toString(), i);
+    QVariantList revisions;
+    revisions.reserve(result.size());
+    for (int i = 0; i < result.size(); ++i) {
+        const QString id = result.at(i).toMap().value(QStringLiteral("id")).toString();
+        const int before = id.isEmpty() ? -1 : previousById.value(id, -1);
+        if (before >= 0 && before < m_trackRevisions.size() && m_tracksCache.at(before) == result.at(i)) {
+            result[i] = m_tracksCache.at(before); // keep sharing the unchanged entry
+            revisions.append(m_trackRevisions.at(before));
+        } else {
+            revisions.append(double(++m_trackRevisionCounter));
+        }
+    }
+    m_trackRevisions = revisions;
     m_tracksCache = result;
     m_tracksCacheValid = true;
     return m_tracksCache;
+}
+
+QVariantList AppController::trackRevisions() const
+{
+    (void)tracks(); // builds the list and its revisions if an edit invalidated them
+    return m_trackRevisions;
+}
+
+QVariantMap AppController::trackAt(int index) const
+{
+    const QVariantList &all = tracks();
+    return index >= 0 && index < all.size() ? all.at(index).toMap() : QVariantMap();
 }
 
 

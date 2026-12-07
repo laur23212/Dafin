@@ -151,7 +151,26 @@ PanelFrame {
             out += "." + pad(cc % 100)
         return out
     }
-    readonly property var tracks: EditorState.tracks
+    // Dafin: the track list, converted one track at a time. Reading EditorState.tracks converted
+    // every clip of every track to JavaScript on each edit (and the garbage collection after it
+    // was most of an edit's cost on a big project). A track whose revision did not move reuses the
+    // object it had; only the tracks an edit touched are fetched (trackAt). The cache is mutated in
+    // place, never reassigned, so filling it does not re-trigger this binding.
+    readonly property var _trackObjects: ({ "byRevision": ({}) })
+    readonly property var tracks: {
+        const revisions = EditorState.trackRevisions
+        const previous = root._trackObjects.byRevision
+        const next = {}
+        const out = new Array(revisions.length)
+        for (let i = 0; i < revisions.length; ++i) {
+            const key = String(revisions[i])
+            const track = previous[key] !== undefined ? previous[key] : EditorState.trackAt(i)
+            out[i] = track
+            next[key] = track
+        }
+        root._trackObjects.byRevision = next
+        return out
+    }
     // Dafin: the track rows' model. A plain count (model: tracks.length) made the Repeater destroy
     // and rebuild every row, with all its clips, whenever a track was added or removed: 6-13 s on a
     // 900-clip project. Rows are only added or dropped at the end; each row reads its track by index.

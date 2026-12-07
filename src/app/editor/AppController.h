@@ -230,6 +230,9 @@ class AppController : public QObject
     Q_PROPERTY(QVariantList availableMicrophones READ availableMicrophones NOTIFY availableMicrophonesChanged)
     Q_PROPERTY(QString currentMicrophoneName READ currentMicrophoneName NOTIFY currentMicrophoneChanged)
     Q_PROPERTY(QVariantList tracks READ tracks NOTIFY tracksChanged)
+    // Dafin: one number per track (same order as `tracks`) that changes only when that track's
+    // entry does. With trackAt(), lets QML convert just the tracks an edit touched.
+    Q_PROPERTY(QVariantList trackRevisions READ trackRevisions NOTIFY tracksChanged)
     // A change token for the bindings that read `tracks` only to re-evaluate on an edit. Reading
     // the list for that rebuilt every clip in the project into QVariantMaps, once per binding,
     // per emission — with two dozen such bindings across the desktop and touch shells.
@@ -1106,6 +1109,9 @@ public:
     Q_INVOKABLE QString saveTextStyleAsPreset(int trackIndex, int clipIndex, const QString &label);
     // Dafin title templates (AppControllerTemplates.cpp; format in core/text/TextTemplate.h).
     // Every template the browser lists: bundled JSON, the built-in packs, installed files.
+    QVariantList trackRevisions() const;
+    // One entry of `tracks`, for QML that converts tracks one at a time (see trackRevisions).
+    Q_INVOKABLE QVariantMap trackAt(int index) const;
     Q_INVOKABLE QVariantList textTemplates() const;
     // Dafin: the Titles panel's category chips ({id, label, name}, in order) from
     // presets/title-index.json (core/text/TitleIndex.h). Each title row carries its panelCategory
@@ -2639,6 +2645,8 @@ protected:
     mutable QVariantList m_sceneTitlesCache;
     mutable QString m_sceneTitlesCacheKey;
     mutable QVariantList m_tracksCache;
+    mutable QVariantList m_trackRevisions; // see trackRevisions()
+    mutable quint64 m_trackRevisionCounter = 0;
     mutable bool m_tracksCacheValid = false;
     // durationUs() is an uncached full scan behind the durationSeconds property, which notifies
     // on the same signal and is read just as widely (the overview strip sizes itself from it).
