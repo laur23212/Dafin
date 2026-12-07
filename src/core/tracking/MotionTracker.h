@@ -24,6 +24,7 @@ struct TrackSample
     QPointF pos;
     float confidence = 1.0f;
     bool userKey = false;
+    bool operator==(const TrackSample &) const = default; // Dafin: lets undo history share unchanged clips
 };
 
 struct TrackPoint
@@ -33,6 +34,7 @@ struct TrackPoint
     QSizeF searchSize{0.15, 0.15};
     // Keyed by the clip's SOURCE time, so trims and speed changes do not shift the track.
     QMap<TimeUs, TrackSample> samples;
+    bool operator==(const TrackPoint &) const = default; // Dafin: lets undo history share unchanged clips
 };
 
 struct TrackerTarget
@@ -54,6 +56,7 @@ struct TrackerTarget
     double zoom = 1.0;
     // Stabilize via Camera: the camera clip's eye x, y, z and rotation X, Y, Z at the reference frame.
     QVector<double> restCamera;
+    bool operator==(const TrackerTarget &) const = default; // Dafin: lets undo history share unchanged clips
 };
 
 struct MotionTracker
@@ -78,6 +81,7 @@ struct MotionTracker
     // the element tracks just the frames it newly needs, and the element's position keys are
     // rewritten from the track after every edit, so it never drifts off the point.
     bool autoFollow = false;
+    bool operator==(const MotionTracker &) const = default; // Dafin: lets undo history share unchanged clips
 };
 
 inline QString motionTrackerKindToString(MotionTracker::Kind kind)

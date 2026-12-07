@@ -21,10 +21,13 @@ QStringList HistoryState::mediaPaths(const std::function<QStringList(const Proje
 }
 
 ProjectSnapshotCommand::ProjectSnapshotCommand(Project *project, Project before, Project after,
-                                               const QString &text)
-    : ProjectSnapshotCommand(project, std::make_shared<const HistoryState>(std::move(before)),
-                             std::make_shared<const HistoryState>(std::move(after)), text)
+                                               const QString &text, const HistoryState *previous)
+    : QUndoCommand(text)
+    , m_project(project)
 {
+    auto beforeState = std::make_shared<const HistoryState>(std::move(before), previous);
+    m_after = std::make_shared<const HistoryState>(std::move(after), beforeState.get());
+    m_before = std::move(beforeState);
 }
 
 ProjectSnapshotCommand::ProjectSnapshotCommand(Project *project, HistoryStatePtr before,

@@ -88,6 +88,7 @@ struct ShapeStyle
     // Convenience for tests and importers: replace the stack with one solid fill (+ the stroke).
     void setSolidFill(const QColor &color);
     void setStroke(double width, const QColor &color = Qt::white);
+    bool operator==(const ShapeStyle &) const = default; // Dafin: lets undo history share unchanged clips
 };
 
 QStringList shapeKeyframeProperties(const ShapeStyle &style);

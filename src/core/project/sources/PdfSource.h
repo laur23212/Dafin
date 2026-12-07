@@ -51,6 +51,7 @@ struct PdfSource
 
     QJsonObject toJson() const;
     static PdfSource fromJson(const QJsonObject &o);
+    bool operator==(const PdfSource &) const = default; // Dafin: lets undo history share unchanged clips
 };
 
 // Fixed order: scrollX, scrollY, zoom.

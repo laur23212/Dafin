@@ -68,6 +68,8 @@ private:
     QPointF m_c1{0.42, 0.0};
     QPointF m_c2{0.58, 1.0};
     bool m_hasHandles = false;
+public:
+    bool operator==(const FadeShape &) const = default; // Dafin: lets undo history share unchanged clips
 };
 
 inline double shapedProgress(double t, FadeCurve curve, const FadeShape &shape)

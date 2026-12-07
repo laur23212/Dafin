@@ -350,6 +350,12 @@ public:
     // QMap/QList payloads via implicit sharing; mutating either side while another thread
     // reads the other is a use-after-free. Call this before handing a snapshot to a worker.
     Project detachedCopy() const;
+    // Dafin: for undo history only. Points every track's clip list that is equal in content to the
+    // same track's (by id) in `other` at `other`'s buffer, so two snapshots hold one copy of what
+    // an edit did not touch. Each snapshot used to own a full copy of every clip: 200 undo steps
+    // of a 900-clip project held over 1 GB. Never call it on the live project: TrackList keeps
+    // that one unshared on purpose (stale references), and undo still copies snapshots into it.
+    void shareUnchangedClipsWith(const Project &other);
 
     QString addAsset(MediaAsset asset);
     MediaAsset *asset(const QString &id);

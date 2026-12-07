@@ -133,6 +133,7 @@ struct Mask
     // A copy with every animated property baked down to its value at maskTimeUs. The compositor
     // calls this once per frame so the rasterizer only ever sees plain numbers.
     Mask resolvedAt(TimeUs maskTimeUs) const;
+    bool operator==(const Mask &) const = default; // Dafin: lets undo history share unchanged clips
 };
 
 // The scalar members a mask can animate, in the order the inspector lists them.

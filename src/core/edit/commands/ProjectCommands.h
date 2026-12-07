@@ -23,6 +23,13 @@ class HistoryState
 {
 public:
     explicit HistoryState(Project project) : m_project(std::move(project)) {}
+    // Dafin: a new state shares unchanged clip lists with a neighbouring one (see
+    // Project::shareUnchangedClipsWith). Only before the state is handed out: it is immutable after.
+    HistoryState(Project project, const HistoryState *neighbour) : m_project(std::move(project))
+    {
+        if (neighbour)
+            m_project.shareUnchangedClipsWith(neighbour->m_project);
+    }
 
     const Project &project() const { return m_project; }
     // Serialising a snapshot and running SHA-256 over it is the cost of identifying a state, so it
@@ -43,7 +50,10 @@ using HistoryStatePtr = std::shared_ptr<const HistoryState>;
 class ProjectSnapshotCommand : public QUndoCommand
 {
 public:
-    ProjectSnapshotCommand(Project *project, Project before, Project after, const QString &text);
+    // `previous` is the state the last step led to, when there is one: `before` shares what is
+    // unchanged with it, and `after` with `before`.
+    ProjectSnapshotCommand(Project *project, Project before, Project after, const QString &text,
+                           const HistoryState *previous = nullptr);
     ProjectSnapshotCommand(Project *project, HistoryStatePtr before, HistoryStatePtr after,
                            const QString &text);
 

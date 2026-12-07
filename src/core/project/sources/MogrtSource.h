@@ -56,6 +56,7 @@ struct MogrtSource
 
     QJsonObject toJson() const;
     static MogrtSource fromJson(const QJsonObject &o);
+    bool operator==(const MogrtSource &) const = default; // Dafin: lets undo history share unchanged clips
 };
 
 } // namespace drift

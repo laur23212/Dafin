@@ -38,6 +38,7 @@ struct TextEaseSpec
     QPointF c1{0.42, 0.0};
     QPointF c2{0.58, 1.0};
     double value(double t) const;
+    bool operator==(const TextEaseSpec &) const = default; // Dafin: lets undo history share unchanged clips
 };
 QString textEaseKindToString(TextEaseKind kind);
 TextEaseKind textEaseKindFromString(const QString &kind);
@@ -57,6 +58,7 @@ struct TextAnimParam
     double at(double progress) const;
     // Largest magnitude the param can take over the whole progress range (bounds/bleed).
     double maxAbs() const;
+    bool operator==(const TextAnimParam &) const = default; // Dafin: lets undo history share unchanged clips
 };
 
 enum class TextSelectorDriver { Curves, Stagger, Wiggle, Karaoke };
@@ -107,6 +109,7 @@ struct TextRangeSelector
     // Karaoke: coverage 1 on the word being spoken (EvalContext::activeWordIndex).
 
     quint32 seed = 0; // Random order / Noise; 0 = the stable legacy hash
+    bool operator==(const TextRangeSelector &) const = default; // Dafin: lets undo history share unchanged clips
 };
 
 enum class TextLengthUnit { Px, Em, Box }; // Box = fraction of the layout rect
@@ -116,6 +119,7 @@ struct TextAnimVec2
     TextAnimParam y{0.0};
     TextLengthUnit unit = TextLengthUnit::Px;
     double maxPx = 0.0; // 0 = uncapped (project px)
+    bool operator==(const TextAnimVec2 &) const = default; // Dafin: lets undo history share unchanged clips
 };
 
 struct TextAnimWipe
@@ -123,6 +127,7 @@ struct TextAnimWipe
     bool enabled = false;
     double angleDeg = -90.0; // direction the reveal travels; -90 = bottom → top
     double softness = 0.3;   // edge width as a fraction of the masked box
+    bool operator==(const TextAnimWipe &) const = default; // Dafin: lets undo history share unchanged clips
 };
 
 // Dafin: a different offset for every fragment, the same on every frame (seeded by the fragment's
@@ -141,6 +146,7 @@ struct TextAnimScatter
     bool isActive() const;
     // The fragment's offsets in -1..1: x, y, rotation, scale.
     static double unit01(int fragmentKey, quint32 seed, int lane);
+    bool operator==(const TextAnimScatter &) const = default; // Dafin: lets undo history share unchanged clips
 };
 
 // The deltas an animator applies at coverage 1. Mirrors skottie's AnimatedProps plus skew and a
@@ -171,6 +177,7 @@ struct TextAnimatorProps
     TextAnimParam strokeWidth{0.0}; // project px, additive
     TextAnimWipe wipe;
     TextAnimScatter scatter; // per fragment only; ignored by whole-block animators
+    bool operator==(const TextAnimatorProps &) const = default; // Dafin: lets undo history share unchanged clips
 };
 
 struct TextAnimator
@@ -182,6 +189,7 @@ struct TextAnimator
     // Fragments this animator hides lose their advance, so the visible part re-centres as
     // characters appear (typewriter). Only sensible with a step reveal.
     bool collapseHidden = false;
+    bool operator==(const TextAnimator &) const = default; // Dafin: lets undo history share unchanged clips
 };
 
 // Typewriter cursor drawn after the last visible fragment.
@@ -198,6 +206,7 @@ struct TextCaret
     double heightEm = 1.0;
     Shape shape = Shape::Bar;
     QColor color;                // invalid → the fill colour
+    bool operator==(const TextCaret &) const = default; // Dafin: lets undo history share unchanged clips
 };
 
 enum class TextAnimSlotKind { In, Out, Loop };
@@ -215,6 +224,7 @@ struct TextAnimationSlot
     bool enabled = true;
 
     bool isActive() const { return enabled && (!presetId.isEmpty() || !animators.isEmpty()); }
+    bool operator==(const TextAnimationSlot &) const = default; // Dafin: lets undo history share unchanged clips
 };
 
 enum class TextAnchorGrouping { Character, Word, Line, All };
@@ -247,6 +257,7 @@ struct TextAnimationSet
     TextTimingFit timing;
 
     bool isActive() const { return in.isActive() || out.isActive() || loop.isActive(); }
+    bool operator==(const TextAnimationSet &) const = default; // Dafin: lets undo history share unchanged clips
 };
 
 // Enum spellings shared by the project file, the presets and MCP.

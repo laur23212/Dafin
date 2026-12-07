@@ -784,7 +784,8 @@ void AppController::pushProjectEdit(const drift::Project &before, const QString 
     {
         const QScopedValueRollback quietPush(m_quietUndoPush, true);
         auto *command = new drift::ProjectSnapshotCommand(&m_project, before, m_project,
-                                                          text.isEmpty() ? tr("Edit") : text);
+                                                          text.isEmpty() ? tr("Edit") : text,
+                                                          lastHistoryState());
         // Dafin: the project is already in the state the step leads to: it was copied from it a
         // line above. The redo() that push runs used to restore it anyway, copying the whole
         // project twice more (every clip of every track) on each edit, for no change.
@@ -794,6 +795,17 @@ void AppController::pushProjectEdit(const drift::Project &before, const QString 
     // Normally finishEdit settles it straight after; this catches an edit that never calls it.
     if (m_undoRefreshOwed)
         QTimer::singleShot(0, this, &AppController::settleUndoRefresh);
+}
+
+const drift::HistoryState *AppController::lastHistoryState() const
+{
+    // The step just below the current index; inside a macro, its last child. Sharing is decided
+    // by equality, so any neighbour is safe: this one is simply the likeliest to match.
+    const QUndoCommand *command = m_undoStack.index() > 0 ? m_undoStack.command(m_undoStack.index() - 1) : nullptr;
+    while (command && command->childCount() > 0)
+        command = command->child(command->childCount() - 1);
+    const auto *snapshot = dynamic_cast<const drift::ProjectSnapshotCommand *>(command);
+    return snapshot ? snapshot->afterState().get() : nullptr;
 }
 
 void AppController::endEditMacro()

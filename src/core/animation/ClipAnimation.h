@@ -35,6 +35,7 @@ struct ClipAnimation
     ClipAnimEase ease = ClipAnimEase::EaseOut; // legacy
     FadeCurve curve = FadeCurve::Smooth;
     FadeShape shape; // when curve == Custom
+    bool operator==(const ClipAnimation &) const = default; // Dafin: lets undo history share unchanged clips
 };
 
 struct ClipAnimSample

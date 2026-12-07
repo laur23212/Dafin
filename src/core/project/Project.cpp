@@ -962,6 +962,39 @@ void detachTrack(Track &track)
 
 } // namespace
 
+namespace {
+
+void shareUnchangedTracks(QList<Track> &mine, const QList<Track> &theirs)
+{
+    if (mine.isEmpty() || theirs.isEmpty())
+        return;
+    QHash<QString, const Track *> byId;
+    for (const Track &track : theirs)
+        if (!track.id.isEmpty())
+            byId.insert(track.id, &track);
+    for (int i = 0; i < mine.size(); ++i) {
+        const Track &own = std::as_const(mine).at(i);
+        const Track *other = own.id.isEmpty() ? (i < theirs.size() && theirs.at(i).id.isEmpty() ? &theirs.at(i) : nullptr)
+                                              : byId.value(own.id);
+        if (!other || own.clips.isSharedWith(other->clips) || own.clips != other->clips)
+            continue;
+        mine[i].clips = other->clips; // plain QList: shares the buffer
+    }
+}
+
+} // namespace
+
+void Project::shareUnchangedClipsWith(const Project &other)
+{
+    shareUnchangedTracks(m_tracks, other.m_tracks);
+    shareUnchangedTracks(m_rootTracks, other.m_rootTracks);
+    for (auto it = m_sequences.begin(); it != m_sequences.end(); ++it) {
+        const auto theirs = other.m_sequences.constFind(it.key());
+        if (theirs != other.m_sequences.cend())
+            shareUnchangedTracks(it->tracks, theirs->tracks);
+    }
+}
+
 Project Project::detachedCopy() const
 {
     Project out = *this;

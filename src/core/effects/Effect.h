@@ -44,6 +44,7 @@ struct Effect
 
     // A copy with every animated param baked down to its value at clipTimeUs.
     Effect resolvedAt(TimeUs clipTimeUs) const;
+    bool operator==(const Effect &) const = default; // Dafin: lets undo history share unchanged clips
 };
 
 QJsonObject keyframesToJson(const KeyframeTrack<double> &track);

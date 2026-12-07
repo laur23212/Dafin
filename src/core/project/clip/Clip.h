@@ -64,6 +64,7 @@ struct SplitScreenInfo
     QString borderTrackId;
 
     bool isEmpty() const { return layout.isEmpty(); }
+    bool operator==(const SplitScreenInfo &) const = default; // Dafin: lets undo history share unchanged clips
 };
 
 QString stabilizeModeToString(StabilizeMode mode);
@@ -434,6 +435,9 @@ struct Clip
             gain *= shapedProgress(static_cast<double>(fromEnd) / static_cast<double>(outLen), FadeCurve::Smooth, {});
         return gain;
     }
+    // Dafin: memberwise, so undo history can tell an unchanged clip list and share it
+    // (Project::shareUnchangedClipsWith). The nested types default theirs for the same reason.
+    bool operator==(const Clip &) const = default;
 };
 
 } // namespace drift

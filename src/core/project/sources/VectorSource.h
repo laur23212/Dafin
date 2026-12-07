@@ -146,6 +146,7 @@ struct VectorSource
 
     QJsonObject toJson() const;
     static VectorSource fromJson(const QJsonObject &o);
+    bool operator==(const VectorSource &) const = default; // Dafin: lets undo history share unchanged clips
 };
 
 // An SVG clip is restyled through reserved slot keys:

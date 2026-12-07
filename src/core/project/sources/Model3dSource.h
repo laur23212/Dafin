@@ -26,6 +26,7 @@ struct Model3dAnimationRef
 {
     QString name;
     TimeUs durationUs = 0;
+    bool operator==(const Model3dAnimationRef &) const = default; // Dafin: lets undo history share unchanged clips
 };
 
 // One of a model clip's lights, placed the way 3D Relight places its own: x and y across the
@@ -45,6 +46,7 @@ struct ModelLight
     double cone = 180.0;
     double aimX = 0.5;
     double aimY = 0.5;
+    bool operator==(const ModelLight &) const = default; // Dafin: lets undo history share unchanged clips
 };
 
 inline constexpr int kModelLightCount = 4;
@@ -88,6 +90,7 @@ struct Model3dObject
     bool hasAabb() const { return aabbMax != aabbMin; }
     QJsonObject toJson() const;
     static Model3dObject fromJson(const QJsonObject &o);
+    bool operator==(const Model3dObject &) const = default; // Dafin: lets undo history share unchanged clips
 };
 
 struct Model3dSource
@@ -134,6 +137,7 @@ struct Model3dSource
         double rotY = 0.0;
         double rotZ = 0.0;
         QMap<QString, KeyframeTrack<double>> keyframes; // "scale", "depth", "rotX", "rotY", "rotZ"
+    bool operator==(const LegacyPose &) const = default; // Dafin: lets undo history share unchanged clips
     };
     LegacyPose legacyPose;
 
@@ -146,6 +150,7 @@ struct Model3dSource
 
     QJsonObject toJson() const;
     static Model3dSource fromJson(const QJsonObject &o);
+    bool operator==(const Model3dSource &) const = default; // Dafin: lets undo history share unchanged clips
 };
 
 // Fixed order: ambient, modelScale, modelScaleZ, then each light's x, y, z, intensity, radius, cone, aimX, aimY.

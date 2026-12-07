@@ -74,6 +74,7 @@ struct TextGradient
     bool repeat = false;       // tile instead of clamp
     bool oklab = false;        // interpolate in OKLab
     TextGradientSpace space = TextGradientSpace::Block;
+    bool operator==(const TextGradient &) const = default; // Dafin: lets undo history share unchanged clips
 };
 
 struct TextTexture
@@ -83,6 +84,7 @@ struct TextTexture
     double angle = 0.0;
     QPointF offset;
     bool tile = true;
+    bool operator==(const TextTexture &) const = default; // Dafin: lets undo history share unchanged clips
 };
 
 // A shader effect (SkSL) over the layer's base paint; ids are the renderer's registry
@@ -91,6 +93,7 @@ struct TextShaderEffect
 {
     QString id;
     QMap<QString, VectorSlotValue> params;
+    bool operator==(const TextShaderEffect &) const = default; // Dafin: lets undo history share unchanged clips
 };
 
 struct TextPaint
@@ -100,6 +103,7 @@ struct TextPaint
     TextGradient gradient;
     TextTexture texture;
     TextShaderEffect effect;
+    bool operator==(const TextPaint &) const = default; // Dafin: lets undo history share unchanged clips
 };
 
 struct TextShadingLayer
@@ -130,6 +134,7 @@ struct TextShadingLayer
     double extrudeAngle = 45.0;
     double extrudeDarken = 0.5;
     TextLayerScope scope = TextLayerScope::All;
+    bool operator==(const TextShadingLayer &) const = default; // Dafin: lets undo history share unchanged clips
 };
 
 TextShadingLayer solidFillLayer(const QColor &color, const QString &id = QStringLiteral("fill"));

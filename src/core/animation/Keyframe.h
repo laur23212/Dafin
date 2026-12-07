@@ -385,6 +385,8 @@ private:
 
     QMap<TimeUs, Keyframe<T>> m_values;
     bool m_enabled = true;
+public:
+    bool operator==(const KeyframeTrack &) const = default; // Dafin: lets undo history share unchanged clips
 };
 
 } // namespace drift

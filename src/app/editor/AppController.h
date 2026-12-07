@@ -2296,6 +2296,8 @@ protected:
     // Records the edit for undo. The timeline and selection refresh is left to finishEdit; an
     // edit that does not call it calls settleUndoRefresh() instead.
     void pushProjectEdit(const drift::Project &before, const QString &text);
+    // Dafin: the state the last undo step led to, for a new step to share unchanged clips with.
+    const drift::HistoryState *lastHistoryState() const;
     void settleUndoRefresh();
     // Dafin: closes an undo macro opened by an edit as pushProjectEdit pushes: quietly, leaving the
     // timeline and selection refresh to the finishEdit that follows (or to the next turn). Closing

@@ -44,6 +44,7 @@
 #include <QSignalSpy>
 #include <QStandardPaths>
 #include <QTemporaryDir>
+#include <malloc.h>
 #include <QTemporaryFile>
 #include <QUrl>
 #include <QByteArray>
@@ -219,6 +220,8 @@ private slots:
     void videoStickerWithoutThumbnailAsksForNoPicture();
     void previewViewChangesKeepTheProjectSnapshot();
     void titleListsAreKeptUntilTheCatalogReloads();
+    void worstCaseProjectBenchmark();
+    void undoHistorySharesUnchangedClips();
     void dropEffectOnGapAddsAdjustmentLayer();
     void dropTitleStyleOnTitleRestylesIt();
     void presetHoverPreviewChangesNothing();
@@ -19074,6 +19077,197 @@ void EditorStateTest::sceneTextBoxIsPartOfTheTextEdit()
     state.undo();
     QVERIFY(!actor().value(QStringLiteral("effect")).toObject().contains(QStringLiteral("wrapWidth")));
     QCOMPARE(actor().value(QStringLiteral("size")).toInt(), 328);
+}
+
+// Dafin: a worst-case project built through the editor's own edit calls, timing each kind of edit
+// and the process's memory after each phase. Not a pass/fail test: run with DAFIN_WORST_BENCH=1
+// (DAFIN_WORST_SCALE multiplies the clip counts) and read the printed table.
+namespace {
+qint64 residentMb()
+{
+    QFile status(QStringLiteral("/proc/self/status"));
+    if (!status.open(QIODevice::ReadOnly))
+        return -1;
+    const QByteArray text = status.readAll();
+    const int at = text.indexOf("VmRSS:");
+    return at < 0 ? -1 : text.mid(at + 6, text.indexOf('\n', at) - at - 6).trimmed().split(' ').first().toLongLong() / 1024;
+}
+struct EditTimes
+{
+    QList<double> ms;
+    template <typename F> void time(F &&f)
+    {
+        QElapsedTimer t;
+        t.start();
+        f();
+        ms << t.nsecsElapsed() / 1e6;
+    }
+    QString summary() const
+    {
+        if (ms.isEmpty())
+            return QStringLiteral("none");
+        const int q = qMax(1, int(ms.size() / 4));
+        auto avg = [](const QList<double> &l) { double s = 0; for (double v : l) s += v; return l.isEmpty() ? 0.0 : s / l.size(); };
+        return QStringLiteral("%1 edits, first quarter %2 ms, last quarter %3 ms, max %4 ms")
+            .arg(ms.size()).arg(avg(ms.mid(0, q)), 0, 'f', 1).arg(avg(ms.mid(ms.size() - q)), 0, 'f', 1)
+            .arg(*std::max_element(ms.begin(), ms.end()), 0, 'f', 0);
+    }
+};
+} // namespace
+
+void EditorStateTest::worstCaseProjectBenchmark()
+{
+    if (qEnvironmentVariableIntValue("DAFIN_WORST_BENCH") != 1)
+        QSKIP("benchmark: set DAFIN_WORST_BENCH=1");
+    const int scale = qMax(1, qEnvironmentVariableIntValue("DAFIN_WORST_SCALE"));
+    AssetLibrary library;
+    AppController state(&library);
+    state.setSnapEnabled(false);
+    const auto addAsset = [&](const QString &name, drift::MediaKind kind, double seconds) {
+        drift::MediaAsset asset;
+        asset.name = name;
+        asset.kind = kind;
+        asset.path = QStringLiteral("/nonexistent/") + name;
+        asset.durationUs = drift::secondsToUs(seconds);
+        if (kind == drift::MediaKind::Video) {
+            asset.width = 3840;
+            asset.height = 2160;
+        }
+        state.project()->addAsset(asset);
+    };
+    for (int v = 0; v < 6; ++v)
+        addAsset(QStringLiteral("clip%1.mp4").arg(v), drift::MediaKind::Video, 20.0);
+    addAsset(QStringLiteral("music.m4a"), drift::MediaKind::Audio, 60.0);
+    library.syncToProject();
+    const auto row = [&](const QString &label, const QString &value) {
+        qInfo().noquote() << QStringLiteral("WORST %1: %2").arg(label, -26).arg(value);
+    };
+    const auto clipTotal = [&] {
+        int n = 0;
+        for (const drift::Track &t : state.project()->tracks())
+            n += t.clips.size();
+        return n;
+    };
+    const auto mem = [&](const QString &label) {
+        row(QStringLiteral("RSS ") + label, QStringLiteral("%1 MB (%2 clips, %3 tracks, %4 undo steps)")
+                                                 .arg(residentMb()).arg(clipTotal())
+                                                 .arg(state.project()->tracks().size()).arg(state.m_undoStack.count()));
+    };
+    const auto videoTracks = [&] {
+        QList<int> out;
+        for (int i = 0; i < state.project()->tracks().size(); ++i)
+            if (state.trackAcceptsAsset(i, 0))
+                out << i;
+        return out;
+    };
+    mem(QStringLiteral("start"));
+
+    EditTimes newTracks, clips, keys, speeds, titles, audio;
+    for (int v = 0; v < 10; ++v)
+        newTracks.time([&] { state.addClipFromAssetOnNewTrack(v % 6, 0); });
+    for (int k = 1; k < 40 * scale; ++k)
+        for (int tr : videoTracks())
+            clips.time([&] { state.addClipFromAssetAt((k + tr) % 6, tr, k * 20.5); });
+    row(QStringLiteral("new tracks (empty)"), newTracks.summary());
+    row(QStringLiteral("video clips"), clips.summary());
+    mem(QStringLiteral("video placed"));
+
+    for (int tr : videoTracks()) {
+        const int n = state.project()->tracks().at(tr).clips.size();
+        for (int c = 0; c < n; c += 2) {
+            const double s = drift::usToSeconds(state.project()->tracks().at(tr).clips.at(c).timelineStart);
+            keys.time([&] { state.setClipKeyframe(tr, c, QStringLiteral("opacity"), s + 1, 0.3); });
+            keys.time([&] { state.setClipKeyframe(tr, c, QStringLiteral("opacity"), s + 6, 1.0); });
+            keys.time([&] { state.setClipKeyframe(tr, c, QStringLiteral("rotation"), s + 2, 0); });
+            keys.time([&] { state.setClipKeyframe(tr, c, QStringLiteral("rotation"), s + 9, 15); });
+        }
+    }
+    row(QStringLiteral("keyframes"), keys.summary());
+    for (int tr : videoTracks()) {
+        const int n = state.project()->tracks().at(tr).clips.size();
+        for (int c = 0; c < n; c += 5)
+            speeds.time([&] { state.setClipSpeed(tr, c, c % 10 == 0 ? 0.5 : 2.0); });
+    }
+    row(QStringLiteral("speed changes"), speeds.summary());
+    mem(QStringLiteral("keyframes and speed"));
+
+    EditTimes bigNewTrack;
+    for (int i = 0; i < 3; ++i)
+        bigNewTrack.time([&] { state.addClipFromAssetOnNewTrack(i, 0); });
+    row(QStringLiteral("new track (big project)"), bigNewTrack.summary());
+
+    for (int k = 0; k < 120 * scale; ++k)
+        for (int layer = 0; layer < 4; ++layer)
+            titles.time([&] { state.addTextClip(QStringLiteral("Layer %1 title %2").arg(layer).arg(k), k * 6.5); });
+    row(QStringLiteral("stacked titles"), titles.summary());
+    for (int a = 0; a < 6; ++a)
+        audio.time([&] { state.addClipFromAssetOnNewTrack(6, a * 3); });
+    row(QStringLiteral("audio new tracks"), audio.summary());
+    mem(QStringLiteral("built"));
+
+    EditTimes undos, redos;
+    for (int i = 0; i < 20; ++i)
+        undos.time([&] { state.undo(); });
+    for (int i = 0; i < 20; ++i)
+        redos.time([&] { state.redo(); });
+    row(QStringLiteral("undo"), undos.summary());
+    row(QStringLiteral("redo"), redos.summary());
+    EditTimes tracksList;
+    for (int i = 0; i < 10; ++i)
+        tracksList.time([&] { state.m_tracksCacheValid = false; (void)state.tracks(); });
+    row(QStringLiteral("tracks() rebuilt for QML"), tracksList.summary());
+
+    state.m_undoStack.clear();
+    malloc_trim(0);
+    mem(QStringLiteral("undo history cleared"));
+}
+
+// Dafin: undo steps share the clip lists an edit did not touch, with each other and between a
+// step's before and after; the live project still shares nothing with them (TrackList).
+void EditorStateTest::undoHistorySharesUnchangedClips()
+{
+    AssetLibrary library;
+    AppController state(&library);
+    state.setSnapEnabled(false);
+    drift::MediaAsset asset;
+    asset.name = QStringLiteral("clip.mp4");
+    asset.kind = drift::MediaKind::Video;
+    asset.path = QStringLiteral("/nonexistent/clip.mp4");
+    asset.durationUs = drift::secondsToUs(5.0);
+    state.project()->addAsset(asset);
+    library.syncToProject();
+    for (int t = 0; t < 3; ++t)
+        state.addClipFromAssetOnNewTrack(0, 0);
+    for (int k = 1; k < 5; ++k)
+        for (int t = 0; t < state.project()->tracks().size(); ++t)
+            if (state.trackAcceptsAsset(t, 0))
+                state.addClipFromAssetAt(0, t, k * 6.0);
+    const auto topStep = [&]() {
+        return dynamic_cast<const drift::ProjectSnapshotCommand *>(state.m_undoStack.command(state.m_undoStack.index() - 1));
+    };
+    const drift::ProjectSnapshotCommand *previous = topStep();
+    QVERIFY(previous);
+    state.setClipKeyframe(0, 0, QStringLiteral("opacity"), 1.0, 0.5);
+    const drift::ProjectSnapshotCommand *step = topStep();
+    QVERIFY(step && step != previous);
+    const QList<drift::Track> &before = step->before().tracks();
+    const QList<drift::Track> &after = step->after().tracks();
+    const QList<drift::Track> &prior = previous->after().tracks();
+    QCOMPARE(before.size(), after.size());
+    int sharedAcross = 0;
+    for (int i = 0; i < before.size(); ++i) {
+        QVERIFY2(before.at(i).clips.isSharedWith(prior.at(i).clips), "a step's before shares with the last step's after");
+        sharedAcross += before.at(i).clips.isSharedWith(after.at(i).clips) ? 1 : 0;
+        QVERIFY(!std::as_const(*state.project()).tracks().at(i).clips.isSharedWith(after.at(i).clips));
+    }
+    QCOMPARE(sharedAcross, before.size() - 1); // only the keyed clip's track was copied
+    QVERIFY(!(before.at(0).clips == after.at(0).clips));
+
+    // Undo and redo still restore the right values.
+    state.undo();
+    QCOMPARE(std::as_const(*state.project()).tracks().at(0).clips, before.at(0).clips);
+    state.redo();
+    QCOMPARE(std::as_const(*state.project()).tracks().at(0).clips, after.at(0).clips);
 }
 
 QTEST_MAIN(EditorStateTest)

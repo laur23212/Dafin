@@ -52,6 +52,7 @@ struct TextHighlight
     QColor color = QColor(230, 40, 40);
     double padding = 6.0; // px at pixelSize
     double radius = 4.0;
+    bool operator==(const TextHighlight &) const = default; // Dafin: lets undo history share unchanged clips
 };
 
 // The per-word override a style pack applies to the words its rule picks out. Everything left
@@ -71,6 +72,7 @@ struct WordAccent
     QColor outlineColor = Qt::black;
 
     TextHighlight highlight;
+    bool operator==(const WordAccent &) const = default; // Dafin: lets undo history share unchanged clips
 };
 
 struct TextStyle
@@ -146,6 +148,7 @@ struct TextStyle
     // (or first gradient stop). Setting it edits that fill.
     QColor primaryColor() const;
     void setPrimaryColor(const QColor &color);
+    bool operator==(const TextStyle &) const = default; // Dafin: lets undo history share unchanged clips
 };
 
 // Convenience accessors the layout and painters use so nobody spells out layer lookups.

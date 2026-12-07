@@ -15,6 +15,7 @@ struct SubtitleCue
     // subtitleSourceKey() of the media this cue was transcribed from; empty for hand-written cues.
     // Lets the cue follow its words when that clip is retimed (retimeLinkedSubtitles).
     QString source;
+    bool operator==(const SubtitleCue &) const = default; // Dafin: lets undo history share unchanged clips
 };
 
 const SubtitleCue *activeSubtitleCueAt(const QList<SubtitleCue> &cues, TimeUs localUs);
