@@ -704,12 +704,12 @@ ApplicationWindow {
                     window.openUpdateDialog()
                 } else if (Updates.status.length > 0) {
                     if (Updates.status.indexOf(Updates.currentVersion) !== -1) {
-                        Toasts.success(Updates.status)
+                        Toasts.hint(Updates.status)
                     } else {
-                        Toasts.info(Updates.status)
+                        Toasts.hint(Updates.status)
                     }
                 } else {
-                    Toasts.success(qsTr("Drift %1 is the latest version.").arg(Updates.currentVersion))
+                    Toasts.hint(qsTr("Drift %1 is the latest version.").arg(Updates.currentVersion))
                 }
             }
         }
@@ -1254,7 +1254,7 @@ ApplicationWindow {
     function rejectIfProjectOpenPending() {
         if (!EditorState.projectFile.projectLoadPending)
             return false
-        Toasts.info(qsTr("Still opening a project — try again in a moment."))
+        Toasts.hint(qsTr("Still opening a project — try again in a moment."))
         return true
     }
 
@@ -1373,7 +1373,7 @@ ApplicationWindow {
         if (!f)
             return
         if (!tourOverlay.startTour(f))
-            Toasts.info(qsTr("Nothing on screen to point at for this one right now. Try it from a workspace that shows it."))
+            Toasts.hint(qsTr("Nothing on screen to point at for this one right now. Try it from a workspace that shows it."))
     }
 
     function openUpdateDialog() {
@@ -1533,7 +1533,7 @@ ApplicationWindow {
             return false
         }
         if (intent.kind === "sendText")
-            Toasts.info(qsTr("Links can’t be opened in this layout."))
+            Toasts.hint(qsTr("Links can’t be opened in this layout."))
         return false
     }
 
@@ -1673,7 +1673,7 @@ ApplicationWindow {
         // actual reason; a generic toast here used to blame disk space for everything.
         function onExportFinished(success) {
             if (success)
-                Toasts.success(qsTr("Export finished."))
+                Toasts.important(qsTr("Export finished."))
         }
 
         // Dafin: the export's worker process crashed or hung (twice: the watchdog restarted it
@@ -1684,7 +1684,7 @@ ApplicationWindow {
 
         function onSubtitleGenerationFinished(ok, message) {
             if (ok)
-                Toasts.success(message.length > 0 ? message : qsTr("Captions created."))
+                Toasts.important(message.length > 0 ? message : qsTr("Captions created."))
             else
                 Toasts.error(message.length > 0
                              ? qsTr("Couldn’t create captions: %1").arg(message)
@@ -1705,8 +1705,9 @@ ApplicationWindow {
             switch (EditorState.lastMessageSeverity) {
             case "error":   Toasts.error(message); break
             case "warning": Toasts.warning(message); break
-            case "success": Toasts.success(message); break
-            default:        Toasts.info(message); break
+            case "important": Toasts.important(message); break
+            case "hint":    Toasts.hint(message); break
+            default:        break // routine status ("Project saved", "New project"): not shown
             }
         }
 
@@ -1718,10 +1719,8 @@ ApplicationWindow {
         }
 
         // Dafin: deleting clips offers Undo on the toast instead of a dialog.
+        // Dafin: no toast for a deletion the user just made (Ctrl+Z undoes it).
         function onClipsDeleted(count, undoIndex) {
-            Toasts.post("info",
-                        count > 1 ? qsTr("%n clips deleted", "", count) : qsTr("Clip deleted"),
-                        6000, qsTr("Undo"), function() { EditorState.undoIfAtIndex(undoIndex) })
         }
     }
 
@@ -1785,7 +1784,7 @@ ApplicationWindow {
 
         function onPackageFinished(ok, message) {
             if (ok)
-                Toasts.success(message)
+                Toasts.important(message)
             else
                 Toasts.error(qsTr("Couldn't create the shareable copy: %1").arg(message))
         }
@@ -1820,7 +1819,7 @@ ApplicationWindow {
     Connections {
         target: StockInstaller
         function onDownloadImported(itemId, name) {
-            Toasts.success(name.length > 0
+            Toasts.hint(name.length > 0
                            ? qsTr("Imported “%1”.").arg(name)
                            : qsTr("Imported from the marketplace."))
         }

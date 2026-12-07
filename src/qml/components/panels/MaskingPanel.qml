@@ -100,7 +100,7 @@ PanelFrame {
     function trackMask(entry, direction) {
         const id = EditorState.tracking.ensureMaskTracker(entry.id, -1, -1)
         if (id === "") {
-            Toasts.info(qsTr("Trackers need a video clip"))
+            Toasts.hint(qsTr("Trackers need a video clip"))
             return
         }
         ShellBridge.selectedTrackerId = id
@@ -112,7 +112,7 @@ PanelFrame {
 
     function blurArea(entry, effectId) {
         if (EditorState.masking.moveMaskToEffectLayer(entry.id, effectId) !== "")
-            Toasts.info(qsTr("Blur added on an adjustment layer. Adjust the amount in the Effects tab."))
+            Toasts.hint(qsTr("Blur added on an adjustment layer. Adjust the amount in the Effects tab."))
     }
 
     function refreshIfLive() {
@@ -1155,7 +1155,7 @@ PanelFrame {
                                         currentIndex: Math.max(0, model.indexOf(maskEntry.model.solve))
                                         onActivated: (index) => {
                                             if (model[index] !== "translate" && maskEntry.model.trackerPoints < 2) {
-                                                Toasts.info(qsTr("Add more points to this tracker in the Tracking panel for rotation, scale and perspective"))
+                                                Toasts.hint(qsTr("Add more points to this tracker in the Tracking panel for rotation, scale and perspective"))
                                                 currentIndex = Math.max(0, model.indexOf(maskEntry.model.solve))
                                                 return
                                             }

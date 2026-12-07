@@ -981,7 +981,7 @@ void AppController::removeAllGaps(int trackIndex)
     drift::Track &track = m_project.tracks()[trackIndex];
     const QSet<QString> movedIds = drift::closeAllGapsInTrack(track);
     if (movedIds.isEmpty()) {
-        setLastMessage(tr("No gaps on this track"), QStringLiteral("info"));
+        setLastMessage(tr("No gaps on this track"), QStringLiteral("hint"));
         return;
     }
     for (const drift::Clip &clip : track.clips) {

@@ -186,7 +186,7 @@ QString RestoreController::run(const QString &targetId, const QString &decompres
                                              *scale > 1 ? tr("%1 (enhanced %2x)").arg(sourceName).arg(*scale)
                                                         : tr("%1 (enhanced)").arg(sourceName),
                                              folderId, *info, tr("Enhance Video"));
-                m_app->setLastMessage(tr("Enhanced video added to the media bin"));
+                m_app->setLastMessage(tr("Enhanced video added to the media bin"), QStringLiteral("important"));
             } else {
                 QFile::remove(spec.outputPath);
                 const QJsonObject error = job.value(QStringLiteral("error")).toObject();

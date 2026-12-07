@@ -103,7 +103,7 @@ Column {
                 if (hasVisualSelection)
                     applyRequested(root.modelData.id)
                 else
-                    Toasts.info(qsTr("Select a clip first, or drag the mask onto one"))
+                    Toasts.hint(qsTr("Select a clip first, or drag the mask onto one"))
             }
         }
 

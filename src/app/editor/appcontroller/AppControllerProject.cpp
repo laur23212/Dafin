@@ -1537,8 +1537,7 @@ void AppController::exportDiagnostics()
         return;
     }
     dafin::log::openContainingFolder(result.path);
-    setLastMessage(tr("Diagnostics saved to %1").arg(QDir::toNativeSeparators(result.path)),
-                   QStringLiteral("success"));
+    setLastMessage(tr("Diagnostics saved to %1").arg(QDir::toNativeSeparators(result.path)), QStringLiteral("important"));
 }
 
 void AppController::copyDebugInfo()

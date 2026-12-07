@@ -187,7 +187,7 @@ void SceneDetectController::detect(int trackIndex, int clipIndex, bool withObjec
     if (drift::loadCachedAnalysis(request, &cached)
         && (!withObjects || cached.objectsScanned)) {
         applySceneAnalysis(cached, clip.id, clip.path, clip.rotationCorrection);
-        m_app->setLastMessage(tr("Found %n scene(s)", nullptr, int(cached.scenes.size())));
+        m_app->setLastMessage(tr("Found %n scene(s)", nullptr, int(cached.scenes.size())), QStringLiteral("hint"));
         emit finished(true, QString());
         return;
     }
@@ -249,7 +249,7 @@ void SceneDetectController::detect(int trackIndex, int clipIndex, bool withObjec
                         return;
                     }
                     applySceneAnalysis(analysis, clipId, clipPath, rotationCorrection);
-                    m_app->setLastMessage(tr("Found %n scene(s)", nullptr, int(analysis.scenes.size())));
+                    m_app->setLastMessage(tr("Found %n scene(s)", nullptr, int(analysis.scenes.size())), QStringLiteral("hint"));
                     emit finished(true, QString());
                 },
                 Qt::QueuedConnection);

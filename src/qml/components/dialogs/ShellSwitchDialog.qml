@@ -31,7 +31,7 @@ ThemedDialog {
         if (EditorState.preferences.canRestart)
             ShellBridge.main.restartToApplyShell()
         else
-            Toasts.info(qsTr("Restart Drift to switch layouts."))
+            Toasts.hint(qsTr("Restart Drift to switch layouts."))
     }
     onRejected: {
         if (!offered)

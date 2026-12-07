@@ -106,7 +106,7 @@ Item {
             EditorState.selectClipUnderPlayhead()
         if (EditorState.selectedTrack >= 0 && EditorState.selectedClip >= 0)
             return true
-        Toasts.info(qsTr("Tap a clip to edit it"))
+        Toasts.hint(qsTr("Tap a clip to edit it"))
         return false
     }
 

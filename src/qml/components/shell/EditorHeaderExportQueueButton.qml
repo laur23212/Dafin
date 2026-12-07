@@ -64,13 +64,12 @@ Item {
             switch (severity) {
             case "error":   Toasts.error(text); break
             case "warning": Toasts.warning(text); break
-            case "success": Toasts.success(text); break
-            default:        Toasts.info(text); break
+            case "success": Toasts.important(text); break
+            default:        Toasts.hint(text); break
             }
         }
         function onJobAdded(jobId, name) {
-            Toasts.post("info", qsTr("Added “%1” to the export queue").arg(name), Toasts.defaultTimeout,
-                        qsTr("Show queue"), function () { queueButton.showPanel() })
+            // Dafin: the queue button shows it; no pop-up for the export the user just started.
         }
         function onJobFinished(jobId, ok, cancelled, usedCpuFallback, name, message, outputPath) {
             if (cancelled)

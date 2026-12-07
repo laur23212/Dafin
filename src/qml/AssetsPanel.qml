@@ -654,7 +654,7 @@ PanelFrame {
         if (!url || url.toString() === "")
             return
         if (EditorState.bin.exportImage(assetIndex, url))
-            Toasts.success(qsTr("Exported “%1”.").arg(asset.name))
+            Toasts.important(qsTr("Exported “%1”.").arg(asset.name))
         else
             Toasts.error(qsTr("Couldn’t export that image."))
     }
@@ -728,7 +728,7 @@ PanelFrame {
                 if (message && message.length > 0)
                     Toasts.warning(message)
             } else if (EditorState.bin.editIsConversion) {
-                Toasts.success(qsTr("“%1” is now in an edit-friendly format.").arg(message))
+                Toasts.important(qsTr("“%1” is now in an edit-friendly format.").arg(message))
             } else {
                 Toasts.success(qsTr("Saved “%1”. Drag it onto the timeline.").arg(message))
             }

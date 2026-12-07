@@ -78,14 +78,14 @@ Item {
                 if (id !== "")
                     ShellBridge.selectedTrackerId = id
                 else
-                    Toasts.info(qsTr("Trackers need a video clip"))
+                    Toasts.hint(qsTr("Trackers need a video clip"))
             } else if (placeMode === "follow") {
                 const id = EditorState.tracking.followWithNewTracker(clipId, ShellBridge.trackerFollowerId, n.x, n.y)
                 if (id !== "") {
                     ShellBridge.selectedTrackerId = id
                     ShellBridge.trackBoth(clipId, id)
                 } else {
-                    Toasts.info(qsTr("Trackers need a video clip"))
+                    Toasts.hint(qsTr("Trackers need a video clip"))
                 }
             } else if (placeMode === "addPoint") {
                 EditorState.tracking.addTrackerPoint(clipId, ShellBridge.trackerPlaceId, n.x, n.y)
@@ -111,7 +111,7 @@ Item {
         if (id !== "")
             ShellBridge.selectedTrackerId = id
         else
-            Toasts.info(qsTr("Trackers need a video clip"))
+            Toasts.hint(qsTr("Trackers need a video clip"))
     }
 
     function endDrag() {

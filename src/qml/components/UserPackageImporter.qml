@@ -50,7 +50,7 @@ Item {
             if (error.length > 0)
                 root.showFailure(qsTr("Could not install “%1”").arg(name), error)
             else
-                Toasts.success(qsTr("Installed “%1”").arg(name))
+                Toasts.important(qsTr("Installed “%1”").arg(name))
         }
     }
 

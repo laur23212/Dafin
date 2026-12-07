@@ -143,7 +143,7 @@ Item {
             if (clip && t > clip.start && t < clip.start + clip.duration)
                 EditorState.splitClipAt(EditorState.selectedTrack, EditorState.selectedClip, t)
             else
-                Toasts.info(qsTr("Move the playhead over the clip to split it"))
+                Toasts.hint(qsTr("Move the playhead over the clip to split it"))
             break
         }
         case "editText":

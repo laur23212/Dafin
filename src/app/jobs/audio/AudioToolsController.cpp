@@ -514,7 +514,7 @@ void AudioToolsController::applySilenceRemoval()
         keptTotal += k.length();
     if (keptTotal >= clip.timelineDuration) {
         clearSilencePreview();
-        m_app->setLastMessage(tr("No silence found"));
+        m_app->setLastMessage(tr("No silence found"), QStringLiteral("hint"));
         return;
     }
 

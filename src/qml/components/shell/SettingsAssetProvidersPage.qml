@@ -381,7 +381,7 @@ SettingsPage {
             onClicked: {
                 const removed = EditorState.mogrt.clearUnusedRenders()
                 mogrtCacheRow.megabytes = EditorState.mogrt.cacheMegabytes()
-                Toasts.info(qsTr("%n render(s) removed.", "", removed))
+                Toasts.hint(qsTr("%n render(s) removed.", "", removed))
             }
         }
     }

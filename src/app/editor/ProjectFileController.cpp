@@ -1714,7 +1714,7 @@ void ProjectFileController::packageProject(const QUrl &url)
                 setDirty(false);
                 deleteRecoveryFile();
                 emit projectMetadataChanged();
-                m_app->setLastMessage(tr("Shareable copy ready"), QStringLiteral("success"));
+                m_app->setLastMessage(tr("Shareable copy ready"), QStringLiteral("important"));
                 emit packageFinished(true, QStringLiteral("Shareable copy ready"));
             },
             Qt::QueuedConnection);
@@ -1795,7 +1795,7 @@ void ProjectFileController::collectMediaToFolder(const QUrl &folder, bool move)
                 if (generation != m_loadGeneration)
                     return;
                 if (remap.isEmpty()) {
-                    m_app->setLastMessage(tr("All media is already in that folder"), QStringLiteral("info"));
+                    m_app->setLastMessage(tr("All media is already in that folder"), QStringLiteral("hint"));
                     return;
                 }
 

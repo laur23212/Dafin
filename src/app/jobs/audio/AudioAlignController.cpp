@@ -241,7 +241,7 @@ void AudioAlignController::applySilence(const QString &clipId, qint64 startUs, q
         clip, removed, std::max<drift::TimeUs>(drift::kCutMinEdgeUs, 2 * kDeclickUs));
     if (kept.size() == 1 && kept.first().startUs == clip.timelineStart
         && kept.first().endUs == clip.timelineEnd()) {
-        m_app->setLastMessage(tr("No silence found"));
+        m_app->setLastMessage(tr("No silence found"), QStringLiteral("hint"));
         return;
     }
     drift::TimeUs keptTotal = 0;

@@ -715,8 +715,7 @@ bool AppController::fillSplitScreenCell(int trackIndex, int clipIndex, int cell,
                 cell = i;
         }
         if (cell < 0) {
-            setLastMessage(tr("Every cell is filled. Drop onto a cell in the preview to replace what it shows."),
-                           QStringLiteral("info"));
+            setLastMessage(tr("Every cell is filled. Drop onto a cell in the preview to replace what it shows."), QStringLiteral("hint"));
             return false;
         }
     }
@@ -877,8 +876,7 @@ void AppController::setSplitScreenLayout(int trackIndex, int clipIndex, const QS
         return true;
     });
     if (changed && dropped > 0)
-        setLastMessage(tr("%1 has fewer cells: %n clip(s) left out", nullptr, dropped).arg(newLabel),
-                       QStringLiteral("info"));
+        setLastMessage(tr("%1 has fewer cells: %n clip(s) left out", nullptr, dropped).arg(newLabel), QStringLiteral("hint"));
 }
 
 void AppController::setSplitScreenAnimation(int trackIndex, int clipIndex, bool on)

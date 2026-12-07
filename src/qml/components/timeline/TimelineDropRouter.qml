@@ -90,7 +90,7 @@ QtObject {
         const plan = EditorState.dropAsset(kind, String(payload), label || "", target.track,
                                            seconds, target.newTrackIndex)
         if (!plan.accepted && plan.message)
-            Toasts.info(plan.message)
+            Toasts.hint(plan.message)
         return plan.accepted
     }
 

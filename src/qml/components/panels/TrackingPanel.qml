@@ -696,7 +696,7 @@ PanelFrame {
                                 currentIndex: Math.max(0, model.indexOf(trackerRow.model.solve))
                                 onActivated: (index) => {
                                     if (model[index] === "perspective" && trackerRow.model.pointCount < 4) {
-                                        Toasts.info(qsTr("Add up to 4 points on the same surface for rotation, scale and perspective"))
+                                        Toasts.hint(qsTr("Add up to 4 points on the same surface for rotation, scale and perspective"))
                                         currentIndex = Math.max(0, model.indexOf(trackerRow.model.solve))
                                         return
                                     }
@@ -997,7 +997,7 @@ PanelFrame {
                                 onClicked: {
                                     targetMenu.candidates = root.trackerList.candidates(trackerRow.model.id)
                                     if (targetMenu.candidates.length === 0)
-                                        Toasts.info(qsTr("No masks or clips to drive from"))
+                                        Toasts.hint(qsTr("No masks or clips to drive from"))
                                     else
                                         targetMenu.popup(addTargetButton, 0, addTargetButton.height)
                                 }

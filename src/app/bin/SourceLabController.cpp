@@ -1206,7 +1206,7 @@ void SourceLabController::finishJob(const QJsonObject &job, const Pipeline &pipe
     if (exporting) {
         m_status = tr("Done");
         endBusy();
-        m_app->setLastMessage(tr("Exported to %1").arg(QFileInfo(output).fileName()));
+        m_app->setLastMessage(tr("Exported to %1").arg(QFileInfo(output).fileName()), QStringLiteral("important"));
         emit exported(output);
         return;
     }
@@ -1231,7 +1231,7 @@ void SourceLabController::finishJob(const QJsonObject &job, const Pipeline &pipe
         resetRecipeToAsset(assetId);
         m_status = tr("Done");
         endBusy();
-        m_app->setLastMessage(tr("Edited copy added to the media bin"));
+        m_app->setLastMessage(tr("Edited copy added to the media bin"), QStringLiteral("important"));
         return;
     }
 

@@ -64,7 +64,7 @@ Item {
         const run = function() {
             const result = EditorState.preview.dropAsset(kind, String(payload), label || "", p.x, p.y)
             if (!result.accepted && result.message)
-                Toasts.info(result.message)
+                Toasts.hint(result.message)
             if (onFinished)
                 onFinished(result.accepted)
         }

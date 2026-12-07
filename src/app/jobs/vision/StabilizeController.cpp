@@ -593,7 +593,7 @@ void StabilizeController::run(int trackIndex, int clipIndex)
                     m_app->pushProjectEdit(before, tr("Stabilize Video"));
                     clearProgress(clipId);
                     m_app->finishEdit(tr("Stabilize Video"));
-                    m_app->setLastMessage(tr("Stabilized video added to the media bin"));
+                    m_app->setLastMessage(tr("Stabilized video added to the media bin"), QStringLiteral("important"));
                 },
                 Qt::QueuedConnection);
         });

@@ -172,7 +172,7 @@ ApplicationWindow {
             return false
         EditorState.projectFile.setProjectSetup(setup.width, setup.height, setup.fps)
         EditorState.markProjectLayoutChosen()
-        Toasts.info(qsTr("Canvas set to %1×%2 at %3 fps from your first clip.")
+        Toasts.hint(qsTr("Canvas set to %1×%2 at %3 fps from your first clip.")
                     .arg(setup.width).arg(setup.height).arg(setup.fps))
         return true
     }
@@ -245,7 +245,7 @@ ApplicationWindow {
                 const asset = AssetLibrary.assetAt(index)
                 const kind = asset ? asset.kind : ""
                 if (mode === "crop" ? kind === "audio" : kind === "image") {
-                    Toasts.info(mode === "crop" ? qsTr("Pick a video or image to crop.")
+                    Toasts.hint(mode === "crop" ? qsTr("Pick a video or image to crop.")
                                                 : qsTr("Pick a video or audio file to trim."))
                     return
                 }
@@ -445,7 +445,7 @@ ApplicationWindow {
 
     function openLinkImport(url) {
         if (!StockInstaller.configured) {
-            Toasts.info(qsTr("Links can’t be opened in this build."))
+            Toasts.hint(qsTr("Links can’t be opened in this build."))
             return
         }
         window.pendingLinkUrl = url
@@ -558,7 +558,7 @@ ApplicationWindow {
             // Back — but say so, because a Back key that silently does nothing is
             // its own defect.
             if (AssetLibrary.importing) {
-                Toasts.info(qsTr("Import in progress…"))
+                Toasts.hint(qsTr("Import in progress…"))
                 return
             }
             window.goBack()
@@ -665,7 +665,7 @@ ApplicationWindow {
         target: EditorState
         function onSavedToGallery(displayName, ok, location, error) {
             if (ok)
-                Toasts.success(qsTr("Saved to %1").arg(location))
+                Toasts.important(qsTr("Saved to %1").arg(location))
             else if (error.length > 0)
                 Toasts.warning(error)
         }
@@ -1123,11 +1123,11 @@ ApplicationWindow {
         // actual reason; a generic toast here used to blame disk space for everything.
         function onExportFinished(success) {
             if (success)
-                Toasts.success(qsTr("Export finished."))
+                Toasts.important(qsTr("Export finished."))
         }
         function onSubtitleGenerationFinished(ok, message) {
             if (ok)
-                Toasts.success(message.length > 0 ? message : qsTr("Captions created."))
+                Toasts.important(message.length > 0 ? message : qsTr("Captions created."))
             else
                 Toasts.error(message.length > 0
                              ? qsTr("Couldn’t create captions: %1").arg(message)
@@ -1143,8 +1143,9 @@ ApplicationWindow {
             switch (EditorState.lastMessageSeverity) {
             case "error":   Toasts.error(message); break
             case "warning": Toasts.warning(message); break
-            case "success": Toasts.success(message); break
-            default:        Toasts.info(message); break
+            case "important": Toasts.important(message); break
+            case "hint":    Toasts.hint(message); break
+            default:        break // routine status: not shown
             }
         }
         function onTransformBlocked(reason) {
@@ -1183,7 +1184,7 @@ ApplicationWindow {
         }
         function onPackageFinished(ok, message) {
             if (ok)
-                Toasts.success(message)
+                Toasts.important(message)
             else
                 Toasts.error(qsTr("Couldn't create the shareable copy: %1").arg(message))
         }
@@ -1243,12 +1244,12 @@ ApplicationWindow {
         target: StockInstaller
         function onAuthFinished(ok, message) {
             if (ok)
-                Toasts.success(message)
+                Toasts.hint(message)
             else
                 Toasts.error(message)
         }
         function onDownloadImported(itemId, name) {
-            Toasts.success(name.length > 0
+            Toasts.hint(name.length > 0
                            ? qsTr("Imported “%1”.").arg(name)
                            : qsTr("Imported from the marketplace."))
         }

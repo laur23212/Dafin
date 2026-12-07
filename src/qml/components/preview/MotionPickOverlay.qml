@@ -74,7 +74,7 @@ Item {
         }
         const ids = EditorState.tracking.startMotionFollow(current.hostClipId, current.followerIds, x, y, box)
         if (ids.length > 0)
-            Toasts.info(qsTr("Tracking “%1”. It keeps following the point as you move, trim or extend it.")
+            Toasts.hint(qsTr("Tracking “%1”. It keeps following the point as you move, trim or extend it.")
                         .arg(current.label))
     }
 

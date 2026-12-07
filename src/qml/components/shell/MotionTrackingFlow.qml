@@ -28,7 +28,7 @@ Item {
             return
         }
         if (plan.mode !== "place") {
-            Toasts.info(plan.message || qsTr("Select a title, sticker or image over a video first"))
+            Toasts.hint(plan.message || qsTr("Select a title, sticker or image over a video first"))
             return
         }
         if (plan.followerIds.length === 1) {
@@ -105,7 +105,7 @@ Item {
             EditorState.setSelection(chosen.map((c) => ({ track: c.track, clip: c.clip })))
             const plan = EditorState.tracking.motionPlan()
             if (plan.mode !== "place") {
-                Toasts.info(plan.message || qsTr("Those elements are not over a video"))
+                Toasts.hint(plan.message || qsTr("Those elements are not over a video"))
                 return
             }
             root.arm("start", plan)

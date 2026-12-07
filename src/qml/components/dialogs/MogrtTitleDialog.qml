@@ -167,7 +167,7 @@ ThemedDialog {
                 onClicked: {
                     MogrtRenderer.refresh()
                     if (!MogrtRenderer.available)
-                        Toasts.info(qsTr("MOGRT Converter wasn't found. If it is installed somewhere else, choose it in Settings > Asset Providers."))
+                        Toasts.hint(qsTr("MOGRT Converter wasn't found. If it is installed somewhere else, choose it in Settings > Asset Providers."))
                 }
             }
         }

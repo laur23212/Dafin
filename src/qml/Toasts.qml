@@ -10,10 +10,13 @@ import QtQuick
 // visual host lives once in Main.qml.
 //
 // Only the newest toast is on screen (#289: a stack of them sat on the timeline).
-// Dafin: only what matters is also kept in `history`, which the header bell lists: errors,
-// warnings, anything with a button (an update, an offer) and posts marked important. Routine
-// confirmations ("Imported 1 file", "New project") show as the brief pop-up only, since the
-// user just did that themselves.
+// Dafin: only what matters appears. Errors, warnings, offers with a button (an update, Retry)
+// and posts marked important show and are kept in `history`, which the header bell lists.
+// Hints (why something the user tried did not happen: "Select a clip first") show briefly and
+// are not kept. Routine confirmations of what the user just did ("Imported 1 file", "New
+// project", "Project saved") are not shown at all: the editor already shows the result, and a
+// pop-up for each made Dafin look noisy and unfinished. info() and success() are such
+// confirmations; use hint() or important() for the ones that matter.
 QtObject {
     id: toasts
 
@@ -54,6 +57,8 @@ QtObject {
             return -1
         const hasAction = !!actionText && typeof action === "function"
         const forBell = severity === "error" || severity === "warning" || hasAction || important === true
+        if (!forBell && important !== "hint")
+            return -1
 
         // Collapse an identical consecutive message into a repeat count instead
         // of stacking duplicates (transform-blocked fires repeatedly on drag).
@@ -130,8 +135,13 @@ QtObject {
             action()
     }
 
+    // Routine confirmations: not shown (see the top of this file).
     function info(message, timeout) { return post("info", message, timeout) }
     function success(message, timeout) { return post("success", message, timeout) }
+    // Why an action did not happen, or what to do next: shown briefly, not kept in the bell.
+    function hint(message, timeout) { return post("info", message, timeout, "", null, "hint") }
+    // A result the user waits for or cannot see (export finished, captions made): shown and kept.
+    function important(message, timeout) { return post("success", message, timeout, "", null, true) }
     function warning(message, timeout) { return post("warning", message, timeout) }
     function error(message, timeout) { return post("error", message, timeout) }
 
