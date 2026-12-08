@@ -2506,7 +2506,7 @@ PanelFrame {
                                         // From the track's clip model, which only re-announces
                                         // the list when a lane actually comes or goes. A JS
                                         // array here rebuilt every lane and its clips per edit.
-                                        model: EditorState.clipsModel(trackRow.trackIndex).adjustmentLanes
+                                        model: (EditorState.clipsModel(trackRow.trackIndex) || {}).adjustmentLanes || []
                                         delegate: TimelineAdjustmentLaneStrip {
                                             panel: root
                                             timelineColumn: trackColumn
@@ -2559,7 +2559,7 @@ PanelFrame {
                                 // profiled 1,300-edit session); now items stay and read their gap.
                                 Repeater {
                                     id: gapRepeater
-                                    readonly property var gaps: EditorState.clipsModel(trackRow.trackIndex).gaps || []
+                                    readonly property var gaps: (EditorState.clipsModel(trackRow.trackIndex) || {}).gaps || []
                                     model: gaps.length
                                     delegate: Item {
                                         id: gapItem
@@ -2599,7 +2599,7 @@ PanelFrame {
                                 // One delegate per region that exists, computed in C++, instead of
                                 // one per clip each scanning the whole track for its partner.
                                 Repeater {
-                                    model: EditorState.clipsModel(trackRow.trackIndex).transitionRegions
+                                    model: (EditorState.clipsModel(trackRow.trackIndex) || {}).transitionRegions || []
                                     delegate: TimelineTransitionRegion {
                                         panel: root
                                         trackIndex: trackRow.trackIndex

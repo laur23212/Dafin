@@ -248,7 +248,7 @@ Item {
         anchors.rightMargin: column.compact ? 4 : 12
         y: 0
         Repeater {
-            model: EditorState.clipsModel(index).adjustmentLanes
+            model: (EditorState.clipsModel(index) || {}).adjustmentLanes || []
             delegate: TrackHeaderLaneEye {
                 column: trackLabelRow.column
             }

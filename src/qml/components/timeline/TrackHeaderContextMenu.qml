@@ -95,26 +95,26 @@ ThemedContextMenu {
         onTriggered: EditorState.addTransformLayerAbove(header.index)
     }
     ThemedMenuSeparator {
-        visible: column.tracks[header.index].type === "video"
+        visible: (column.tracks[header.index] || {}).type === "video"
     }
     // The active entry swaps its icon for a tick, like the header's
     // Settings menu.
     ThemedMenuItem {
-        visible: column.tracks[header.index].type === "video"
+        visible: (column.tracks[header.index] || {}).type === "video"
         text: column.clipDisplayLabel(0)
         icon.name: header.clipDisplay === 0 ? Theme.icons.check
                                                    : column.clipDisplayGlyph(0)
         onTriggered: EditorState.setTrackClipDisplay(header.index, 0)
     }
     ThemedMenuItem {
-        visible: column.tracks[header.index].type === "video"
+        visible: (column.tracks[header.index] || {}).type === "video"
         text: column.clipDisplayLabel(1)
         icon.name: header.clipDisplay === 1 ? Theme.icons.check
                                                    : column.clipDisplayGlyph(1)
         onTriggered: EditorState.setTrackClipDisplay(header.index, 1)
     }
     ThemedMenuItem {
-        visible: column.tracks[header.index].type === "video"
+        visible: (column.tracks[header.index] || {}).type === "video"
         text: column.clipDisplayLabel(2)
         icon.name: header.clipDisplay === 2 ? Theme.icons.check
                                                    : column.clipDisplayGlyph(2)
@@ -158,14 +158,14 @@ ThemedContextMenu {
         visible: column.touchHold
         text: qsTr("Taller row")
         icon.name: Theme.icons.chevronUp
-        enabled: column.tracks[header.index].heightScale < EditorState.trackHeightScaleMax()
+        enabled: ((column.tracks[header.index] || {}).heightScale || 1) < EditorState.trackHeightScaleMax()
         onTriggered: EditorState.nudgeTrackHeightScale(header.index, 1)
     }
     ThemedMenuItem {
         visible: column.touchHold
         text: qsTr("Shorter row")
         icon.name: Theme.icons.chevronDown
-        enabled: column.tracks[header.index].heightScale > EditorState.trackHeightScaleMin()
+        enabled: ((column.tracks[header.index] || {}).heightScale || 1) > EditorState.trackHeightScaleMin()
         onTriggered: EditorState.nudgeTrackHeightScale(header.index, -1)
     }
     ThemedMenuSeparator {}

@@ -8,7 +8,7 @@ IconGlyph {
     property var column
     property int trackIndex: -1
     property bool shown: false
-    readonly property bool lanesOn: column.tracks[trackIndex].showChannelWaveforms === true
+    readonly property bool lanesOn: (column.tracks[trackIndex] || {}).showChannelWaveforms === true
     // trackMaxChannelCount has no notify of its own and the count only lands
     // once a block has decoded, so depend on `tracks` to re-evaluate then.
     readonly property int laneChannels: {
