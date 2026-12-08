@@ -40,3 +40,6 @@ For meaningful sound transitions consider a dry source, reverb tail and reversed
 
 ## Accents: level, density, sources
 For pops, whooshes, impacts and reaction sounds, load `sound-accents.md` (set against the leveled voice, measured, never ripped from the web).
+
+## Measured timing recipes
+For hit timing, dips, risers and match-cut sound, `measured-recipes.md` holds hypotheses from three reference videos, not standards; it does not change the level rules in `sound-accents.md`. Terms: `../../glossary.md`.

@@ -54,6 +54,8 @@ The Skill files use abstract names. Verify real ops with `search` before calling
 | export.* | list_export_presets, export_with_preset, export_status, verify_export |
 | analytics.read | not available in Dafin; say so and ask the user for the numbers |
 
+Shared words and rules: `glossary.md` (craft vocabulary for briefs), `decision-contract.md` (how to offer variants and record the approved one), `skills/sound-director/references/measured-recipes.md` (hypothesis-labelled sound timing) and `skills/taste-critic/references/beginner-review-rubric.md` (amateur-tell flags for human review). Read one only when the task needs it.
+
 ## Always
 
 - Read before editing. Prefer `dry_run`. Use `apply` for several edits as one undo step. End by saying what changed and how to undo it.

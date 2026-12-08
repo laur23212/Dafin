@@ -26,3 +26,6 @@ Separate archive/structural checks, independent render, native open/reopen/expor
 
 ## Finishing craft (measured and by eye)
 For a finished edit, load `finishing-craft.md`: the tells `edit_report` measures (flash frames, black flashes, hard audio cuts, caption speed, safe area, true peak) and the ones only frames and listening catch (split edits, shot-to-shot colour, room tone, endings).
+
+## Amateur tells
+For beginner-level flags that need human viewing or listening and never auto-fail, load `beginner-review-rubric.md`.

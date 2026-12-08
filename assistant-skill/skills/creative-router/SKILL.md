@@ -18,3 +18,5 @@ description: Task-first selection of one editing objective, narrow supporting Sk
 
 ## 0.9.3 multi-intent safeguard
 Do not require legacy Python planning ops; discover native support or use the root task table. Identify every requested deliverable, choose a primary owner and ordered supporting tasks, respect explicit exclusions. Full reel or complete editable project routes production-director; explicit individual footage/music/SFX search routes acquisition-director; repair alone remains sound-director. Graph is advisory and not an implementation of native routing. Do not load all 14 directors at once.
+
+For shared craft vocabulary read `../../glossary.md`; when the user must choose between options, follow `../../decision-contract.md`.
