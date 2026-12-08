@@ -3,6 +3,7 @@
 #include <QByteArray>
 #include <QCryptographicHash>
 #include <QDataStream>
+#include <QIODevice>
 #include <QMutex>
 #include <QMutexLocker>
 #include <QVarLengthArray>
