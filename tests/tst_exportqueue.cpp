@@ -68,6 +68,7 @@ private slots:
     void duplicateOutputIsRefused();
     void blockedQueueWaits();
     void notifierGetsTheResult();
+    void acceptedJobKeepsItsRenderTimeline();
 };
 
 void ExportQueueTest::snapshotIsFrozenAgainstLaterEdits()
@@ -351,6 +352,46 @@ void ExportQueueTest::notifierGetsTheResult()
     QVERIFY(waitIdle(queue));
     QCOMPARE(titles.size(), 1);
     QVERIFY(hasAction);
+}
+
+// AUDIT-A 11: queuing keeps the queued timeline as a "Render timeline N" workspace. The keeper
+// runs once per accepted job, sees the job's own snapshot, and its id is the row's workspaceId;
+// a refused job keeps nothing, and without a keeper (no editor) the row has no link.
+void ExportQueueTest::acceptedJobKeepsItsRenderTimeline()
+{
+    ExportQueue queue;
+    queue.setBlocked(true);
+    queue.setRunner([](const RenderSnapshot &, const QVariantMap &, const QString &, QString *,
+                       const ExportQueue::ProgressFn &) { return true; });
+
+    const QString plainId = queue.enqueue(snapshotTo(QStringLiteral("/out/plain.mp4")));
+    QVERIFY(!plainId.isEmpty());
+    QVERIFY(queue.workspaceIdOf(plainId).isEmpty());
+
+    QStringList keptNames;
+    queue.setTimelineKeeper([&](const RenderSnapshot &snapshot) {
+        keptNames << snapshot.project.name();
+        return QStringLiteral("render-ws-%1").arg(keptNames.size());
+    });
+
+    const QString first = queue.enqueue(snapshotTo(QStringLiteral("/out/first.mp4")));
+    QVERIFY(!first.isEmpty());
+    QCOMPARE(keptNames, QStringList{QStringLiteral("Holiday")});
+    QCOMPARE(queue.workspaceIdOf(first), QStringLiteral("render-ws-1"));
+    const int row = queue.indexOf(first);
+    QCOMPARE(queue.data(queue.index(row), ExportQueue::WorkspaceIdRole).toString(),
+             QStringLiteral("render-ws-1"));
+    QVERIFY(queue.roleNames().values().contains("workspaceId"));
+
+    // Refused (same output as a waiting job, or no output): no workspace is made.
+    QVERIFY(queue.enqueue(snapshotTo(QStringLiteral("/out/first.mp4"))).isEmpty());
+    QVERIFY(queue.enqueue(snapshotTo(QString())).isEmpty());
+    QCOMPARE(keptNames.size(), 1);
+
+    const QString second = queue.enqueue(snapshotTo(QStringLiteral("/out/second.mp4")));
+    QCOMPARE(queue.workspaceIdOf(second), QStringLiteral("render-ws-2"));
+    QCOMPARE(queue.workspaceIdOf(first), QStringLiteral("render-ws-1"));
+    QVERIFY(queue.workspaceIdOf(QStringLiteral("no-such-job")).isEmpty());
 }
 
 QTEST_MAIN(ExportQueueTest)

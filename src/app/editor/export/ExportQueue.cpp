@@ -124,6 +124,8 @@ QVariant ExportQueue::data(const QModelIndex &index, int role) const
         return job.usedCpuFallback;
     case SummaryRole:
         return summaryOf(job);
+    case WorkspaceIdRole:
+        return job.workspaceId;
     default:
         return {};
     }
@@ -142,6 +144,7 @@ QHash<int, QByteArray> ExportQueue::roleNames() const
         {StatusTextRole, "statusText"},
         {UsedCpuFallbackRole, "usedCpuFallback"},
         {SummaryRole, "summary"},
+        {WorkspaceIdRole, "workspaceId"},
     };
 }
 
@@ -168,6 +171,12 @@ int ExportQueue::indexOf(const QString &jobId) const
             return i;
     }
     return -1;
+}
+
+QString ExportQueue::workspaceIdOf(const QString &jobId) const
+{
+    const Job *j = job(jobId);
+    return j ? j->workspaceId : QString();
 }
 
 ExportQueue::Job *ExportQueue::job(const QString &jobId)
@@ -285,6 +294,9 @@ QString ExportQueue::enqueue(drift::RenderSnapshot snapshot)
         snapshot.name = QFileInfo(snapshot.outputPath).completeBaseName();
     job.snapshot = std::move(snapshot);
     job.statusText = tr("Waiting");
+    // Only an accepted job keeps its timeline: a refused one above leaves the project untouched.
+    if (m_timelineKeeper)
+        job.workspaceId = m_timelineKeeper(job.snapshot);
 
     const int row = int(m_jobs.size());
     beginInsertRows({}, row, row);

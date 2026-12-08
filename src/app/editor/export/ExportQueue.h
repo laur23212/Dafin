@@ -22,8 +22,11 @@
 // status says so. Finishing or failing emits jobFinished (the in-app toast) and calls the
 // notifier (the OS notification).
 //
+// Each accepted job also keeps the queued timeline as an editable "Render timeline N" workspace
+// through the timeline keeper; its id is the row's workspaceId, for the "Open its timeline" link.
+//
 // The model knows nothing about the editor, the encoder or the OS: those come in as hooks
-// (setCapture, setRunner, setNotifier), so the queue logic is testable on its own.
+// (setCapture, setRunner, setNotifier, setTimelineKeeper), so the queue logic is testable on its own.
 class ExportQueue : public QAbstractListModel
 {
     Q_OBJECT
@@ -46,6 +49,7 @@ public:
         StatusTextRole, // human readable, includes the CPU fallback note
         UsedCpuFallbackRole,
         SummaryRole,    // "H.264 · 1080p" style line
+        WorkspaceIdRole, // the job's "Render timeline N" workspace; empty when none was kept
     };
 
     using ProgressFn = std::function<bool(double)>;
@@ -60,6 +64,9 @@ public:
     // OS notification. `openFolder` opens the job's output folder when the user picks the action.
     using Notifier = std::function<void(const QString &title, const QString &body, bool ok,
                                         std::function<void()> openFolder)>;
+    // Keeps the snapshot's timeline as a "Render timeline N" workspace and returns its id (empty
+    // when none was made). Main thread, once per accepted job.
+    using TimelineKeeper = std::function<QString(const drift::RenderSnapshot &snapshot)>;
 
     explicit ExportQueue(QObject *parent = nullptr);
     ~ExportQueue() override;
@@ -76,6 +83,7 @@ public:
     void setRunner(Runner runner) { m_runner = std::move(runner); }
     void setCapture(Capture capture) { m_capture = std::move(capture); }
     void setNotifier(Notifier notifier) { m_notifier = std::move(notifier); }
+    void setTimelineKeeper(TimelineKeeper keeper) { m_timelineKeeper = std::move(keeper); }
 
     // While blocked (a normal export is running) no new job starts; the running one carries on.
     void setBlocked(bool blocked);
@@ -99,6 +107,8 @@ public:
     Q_INVOKABLE void openOutputFolder(const QString &jobId) const;
     Q_INVOKABLE void requestShowPanel() { emit showPanelRequested(); }
     Q_INVOKABLE int indexOf(const QString &jobId) const;
+    // The "Render timeline N" workspace kept when the job was queued; empty when none was kept.
+    Q_INVOKABLE QString workspaceIdOf(const QString &jobId) const;
 
     // The CPU encoder with the same format as a hardware one ("h264_nvenc" → "h264"), or an empty
     // string when `codecId` is not a hardware encoder.
@@ -125,6 +135,7 @@ private:
     {
         QString id;
         drift::RenderSnapshot snapshot;
+        QString workspaceId;
         Status status = Status::Queued;
         double progress = 0.0;
         QString statusText;
@@ -148,5 +159,6 @@ private:
     Runner m_runner;
     Capture m_capture;
     Notifier m_notifier;
+    TimelineKeeper m_timelineKeeper;
     QThreadPool m_pool;
 };

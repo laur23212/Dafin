@@ -9,6 +9,7 @@
 #include "app/editor/ProjectFileController.h"
 #include "app/editor/export/ExportQueue.h"
 #include "app/editor/sessions/MogrtTitleController.h"
+#include "app/editor/sessions/WorkspaceController.h"
 #include "app/platform/OsNotifier.h"
 #include "core/project/RenderSnapshot.h"
 #include "engine/encode/export/Exporter.h"
@@ -89,6 +90,14 @@ void installExportQueue(ExportQueue &queue, AppController &app)
         mogrt->finalizeForExport(take, failed);
     });
 
+    // Queuing keeps the queued timeline as "Render timeline N" (DAFIN.md, Workspaces): an editable
+    // copy separate from the frozen snapshot the render uses. The open workspace stays open.
+    QPointer<AppController> keeperGuard(&app);
+    queue.setTimelineKeeper([keeperGuard](const drift::RenderSnapshot &snapshot) -> QString {
+        WorkspaceController *workspaces = keeperGuard ? keeperGuard->workspaces() : nullptr;
+        return workspaces ? workspaces->addRenderTimeline(snapshot.project) : QString();
+    });
+
     // One encode at a time: the queue waits while the dialog's own Export runs.
     queue.setBlocked(app.exportInProgress());
     QObject::connect(&app, &AppController::exportInProgressChanged, &queue,
@@ -105,6 +114,7 @@ void installExportQueue(ExportQueue &queue, AppController &app)
     // must end while the app still exists.
     QObject::connect(qApp, &QCoreApplication::aboutToQuit, &queue, [&queue, notifier] {
         queue.setNotifier({});
+        queue.setTimelineKeeper({});
         delete notifier.data();
         queue.shutdown();
     });

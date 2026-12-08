@@ -63,6 +63,7 @@ ThemedDialog {
                 required property string statusText
                 required property bool usedCpuFallback
                 required property string summary
+                required property string workspaceId
 
                 readonly property bool waiting: status === "queued"
                 readonly property bool running: status === "running"
@@ -112,6 +113,11 @@ ThemedDialog {
                                : row.usedCpuFallback ? Theme.c.toast.warning
                                : Theme.c.themedLabel.foregroundMuted
                         text: row.statusText
+                    }
+
+                    // The "Render timeline N" workspace kept when this job was queued.
+                    OpenRenderTimelineLink {
+                        workspaceId: row.workspaceId
                     }
                 }
 

@@ -19,6 +19,8 @@
 #include "app/editor/sessions/CurveEditorController.h"
 #include "app/editor/sessions/SubtitleController.h"
 #include "app/editor/sessions/WorkspaceController.h"
+#include "app/editor/export/ExportQueue.h"
+#include "app/editor/export/ExportQueueEditor.h"
 #include "app/jobs/vision/StabilizeController.h"
 #include "app/bin/MediaBinController.h"
 #include "app/editor/sessions/SpeedCurveController.h"
@@ -207,6 +209,7 @@ private slots:
     void frameInterpolationIsSetPerVideoClipAndUndoes();
     void chromaKeyResetKeepsTheColourAndSwitchesInPlace();
     void workspacesKeepTimelinesAndUndoApart();
+    void queuedExportKeepsRenderTimeline();
     void copiedClipsPasteIntoAnotherWorkspace();
     void missingMediaListedAndRelinkedUndoably();
     void relinkSurvivesSaveAndReopen();
@@ -18454,6 +18457,65 @@ void EditorStateTest::workspacesKeepTimelinesAndUndoApart()
     const QString second = workspaces->addRenderTimelineFromOpen();
     QCOMPARE(project.workspaces().at(project.workspaceIndex(second)).name,
              QStringLiteral("Render timeline 2"));
+}
+
+// Dafin (AUDIT-A 11): Add to queue in the editor keeps the queued timeline as "Render timeline N"
+// through the real installExportQueue wiring. The open workspace stays open and unchanged, the
+// queue row carries the new workspace's id, and a second queued export gets the next number.
+void EditorStateTest::queuedExportKeepsRenderTimeline()
+{
+    AssetLibrary library;
+    AppController state(&library);
+    drift::Project &project = *state.project();
+    project.tracks().clear();
+    drift::Track track{.type = drift::TrackType::Video};
+    track.id = QStringLiteral("v1");
+    drift::Clip clip;
+    clip.id = QStringLiteral("a");
+    clip.type = drift::ClipType::Video;
+    clip.timelineDuration = drift::secondsToUs(2.0);
+    clip.srcOut = clip.timelineDuration;
+    track.clips.append(clip);
+    project.tracks().append(track);
+    WorkspaceController *workspaces = state.workspaces();
+    const QString mainId = workspaces->activeId();
+    QCOMPARE(workspaces->count(), 1);
+
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    // Declared after the editor so it is gone first; nothing renders or notifies in the test.
+    ExportQueue queue;
+    installExportQueue(queue, state);
+    queue.setBlocked(true);
+    queue.setNotifier({});
+    queue.setRunner([](const drift::RenderSnapshot &, const QVariantMap &, const QString &, QString *,
+                       const ExportQueue::ProgressFn &) { return true; });
+    const QVariantMap settings{{QStringLiteral("videoCodecId"), QStringLiteral("h264")}};
+
+    queue.addFromEditor(QUrl::fromLocalFile(dir.filePath(QStringLiteral("first.mp4"))), settings);
+    QVERIFY(QTest::qWaitFor([&] { return queue.count() == 1; }, 5000));
+    const QString jobId = queue.data(queue.index(0), ExportQueue::JobIdRole).toString();
+    const QString renderId = queue.workspaceIdOf(jobId);
+    QVERIFY(!renderId.isEmpty());
+    QCOMPARE(queue.data(queue.index(0), ExportQueue::WorkspaceIdRole).toString(), renderId);
+    QCOMPARE(workspaces->count(), 2);
+    QVERIFY(workspaces->exists(renderId));
+    QCOMPARE(workspaces->activeId(), mainId);
+    const drift::TimelineWorkspace &kept = project.workspaces().at(project.workspaceIndex(renderId));
+    QCOMPARE(kept.name, QStringLiteral("Render timeline 1"));
+    QCOMPARE(kept.tracks.size(), 1);
+    QCOMPARE(kept.tracks.at(0).clips.size(), 1);
+    QCOMPARE(project.tracks().at(0).clips.size(), 1);
+
+    queue.addFromEditor(QUrl::fromLocalFile(dir.filePath(QStringLiteral("second.mp4"))), settings);
+    QVERIFY(QTest::qWaitFor([&] { return queue.count() == 2; }, 5000));
+    const QString secondId =
+        queue.workspaceIdOf(queue.data(queue.index(1), ExportQueue::JobIdRole).toString());
+    QVERIFY(!secondId.isEmpty() && secondId != renderId);
+    QCOMPARE(project.workspaces().at(project.workspaceIndex(secondId)).name,
+             QStringLiteral("Render timeline 2"));
+    QCOMPARE(workspaces->activeId(), mainId);
+    queue.shutdown();
 }
 
 // Dafin: Copy in one workspace, Paste in another. Clips from two tracks land on two tracks in the
