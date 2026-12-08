@@ -48,6 +48,7 @@ struct Model3dPoseKey
 {
     TimeUs timeUs = 0;
     Model3dPose joints;
+    bool operator==(const Model3dPoseKey &) const = default; // Dafin: lets undo history share unchanged clips
 };
 
 // Dafin: one joint of a rig Dafin made for a model that came without one (Auto-rig). Its position
@@ -58,6 +59,7 @@ struct Model3dRigJoint
     QString name;
     int parent = -1;
     QVector3D position;
+    bool operator==(const Model3dRigJoint &) const = default; // Dafin: lets undo history share unchanged clips
 };
 
 // One of a model clip's lights, placed the way 3D Relight places its own: x and y across the
