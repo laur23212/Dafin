@@ -966,43 +966,11 @@ int main(int argc, char *argv[])
                     drift::tuning::readAheadMs.store(wanted, std::memory_order_relaxed);
                 qWarning("Power: %s, read-ahead %d ms", battery ? "on battery" : "plugged in", wanted);
             }
-            static QElapsedTimer sinceTrim;
-            static bool relieved = true;
-            const qint64 available = drift::resources::availableRamBytes();
-            const qint64 total = drift::resources::totalRamBytes();
-            // Dafin: how tight memory is, recorded for the caches (resources::cacheBytes). Other
-            // programs can take memory in the middle of a session: tight halves every cache,
-            // low quarters them and trims (caches emptied, idle decoders closed, older undo
-            // steps dropped). On Windows, Windows' own low-memory signal and the commit space
-            // left (allocations fail when it runs out, whatever RAM is free) count too.
-            drift::resources::Pressure pressure = drift::resources::pressureFor(available, total);
-            const qint64 commit = drift::resources::availableCommitBytes();
-            if (drift::resources::systemReportsLowMemory() || (commit >= 0 && commit < 512ll * 1024 * 1024))
-                pressure = drift::resources::Pressure::Low;
-            else if (pressure == drift::resources::Pressure::Normal && commit >= 0 && commit < 1024ll * 1024 * 1024)
-                pressure = drift::resources::Pressure::Tight;
-            if (pressure != drift::resources::pressure())
-                qWarning("Memory pressure: %s (%lld MB free)",
-                         pressure == drift::resources::Pressure::Low     ? "low"
-                         : pressure == drift::resources::Pressure::Tight ? "tight"
-                                                                         : "normal",
-                         available >> 20);
-            drift::resources::notePressure(pressure);
-            if (pressure != drift::resources::Pressure::Low) {
-                // A minute without pressure after a trim: what was cut back may grow again.
-                if (!relieved && pressure == drift::resources::Pressure::Normal && sinceTrim.isValid()
-                    && sinceTrim.elapsed() >= 60'000) {
-                    relieved = true;
-                    drift::resources::relieveAll();
-                }
-                return;
-            }
-            if (sinceTrim.isValid() && sinceTrim.elapsed() < 30'000)
-                return;
-            sinceTrim.start();
-            relieved = false;
-            const int trimmed = drift::resources::trimAll();
-            qWarning("Memory is low (%lld MB free): %d caches emptied", available >> 20, trimmed);
+            // Dafin: how tight memory is, recorded for the caches (resources::cacheBytes); low
+            // trims (caches emptied, idle decoders closed, older undo steps dropped), and a minute
+            // of normal after that lets them grow again (resources::checkPressure).
+            static drift::resources::PressureWatch pressureWatch;
+            drift::resources::checkPressure(pressureWatch);
         });
         memoryWatch.start();
     }

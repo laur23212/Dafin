@@ -119,4 +119,26 @@ bool systemReportsLowMemory();
 bool releaseFreedMemory(bool force = false);
 bool underPressure(qint64 availableBytes, qint64 totalBytes);
 
+// Dafin: one look at memory, for the monitors (the editor's in main.cpp, the export worker's).
+// Works out the pressure (free RAM; on Windows also its low-memory signal and the commit space
+// left: under 512 MB is low, under 1 GB tight), records it with notePressure(), runs trimAll() when
+// it is low (at most every `trimEveryMs`) and relieveAll() once it has been normal for
+// `reliefAfterMs` after a trim. Logs each change of level.
+struct PressureWatch
+{
+    qint64 trimEveryMs = 30'000;
+    qint64 reliefAfterMs = 60'000;
+    // State between calls.
+    qint64 lastTrimMs = -1; // on the steady clock; -1 = never
+    bool relieved = true;
+};
+Pressure checkPressure(PressureWatch &watch);
+
+// Dafin: lets other programs go first. Puts the whole process below normal CPU priority (Windows:
+// BELOW_NORMAL_PRIORITY_CLASS; Linux: every thread, and so every thread started after, at nice
+// 10; macOS: nice 10). With nothing else wanting the CPU the process still gets all of it; when a
+// game or another heavy program starts, that program wins and this one slows down. For the export
+// worker. Never raises a priority. False if nothing could be changed.
+bool lowerProcessPriority();
+
 } // namespace drift::resources

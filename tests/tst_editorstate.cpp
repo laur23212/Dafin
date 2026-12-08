@@ -48,6 +48,14 @@
 #ifdef Q_OS_LINUX
 #include <malloc.h> // malloc_trim
 #endif
+
+#include <cstdio>
+#include <thread>
+#if defined(Q_OS_LINUX)
+#include <cerrno>
+#include <sys/resource.h>
+#include <unistd.h>
+#endif
 #include <QTemporaryFile>
 #include <QUrl>
 #include <QByteArray>
@@ -587,6 +595,8 @@ private slots:
     void projectSaveStreamsTheHistory();
     void freedMemoryIsReleasedAtMostEvery20Seconds();
     void cachesShrinkWithMemoryPressure();
+    void memoryWatchTrimsAtMostEveryIntervalAndRelievesAfterwards();
+    void lowerProcessPriorityReachesLaterThreads();
     void undoHistoryShrinksUnderMemoryPressure();
 };
 
@@ -19838,6 +19848,81 @@ void EditorStateTest::cachesShrinkWithMemoryPressure()
     relieveAll();
     QCOMPARE(trims, 1);
     QCOMPARE(reliefs, 1);
+}
+
+// Dafin: the monitor's one look at memory (the editor's timer and the export worker's thread):
+// low memory trims, but not again within the interval; normal memory for long enough after a trim
+// runs the relief handlers once.
+void EditorStateTest::memoryWatchTrimsAtMostEveryIntervalAndRelievesAfterwards()
+{
+    using namespace drift::resources;
+    const auto restore = qScopeGuard([] {
+        qunsetenv("DAFIN_SIMULATE_FREE_MB");
+        notePressure(Pressure::Normal);
+    });
+    int trims = 0;
+    int reliefs = 0;
+    const int trimId = addTrimHandler([&trims] { ++trims; });
+    const int reliefId = addReliefHandler([&reliefs] { ++reliefs; });
+    const auto remove = qScopeGuard([&] {
+        removeTrimHandler(trimId);
+        removeReliefHandler(reliefId);
+    });
+    PressureWatch watch;
+    watch.trimEveryMs = 300;
+    watch.reliefAfterMs = 300;
+
+    qputenv("DAFIN_SIMULATE_FREE_MB", "100");
+    QCOMPARE(checkPressure(watch), Pressure::Low);
+    QCOMPARE(pressure(), Pressure::Low);
+    QCOMPARE(trims, 1);
+    QCOMPARE(checkPressure(watch), Pressure::Low);
+    QCOMPARE(trims, 1); // within the interval
+    QTest::qWait(350);
+    checkPressure(watch);
+    QCOMPARE(trims, 2);
+
+    qputenv("DAFIN_SIMULATE_FREE_MB", "1000000");
+    QCOMPARE(checkPressure(watch), Pressure::Normal);
+    QCOMPARE(cacheBytes(400), qint64(400));
+    QCOMPARE(reliefs, 0); // not yet
+    QTest::qWait(350);
+    checkPressure(watch);
+    QCOMPARE(reliefs, 1);
+    checkPressure(watch);
+    QCOMPARE(reliefs, 1); // once per trim
+}
+
+// Dafin: the export worker lowers its whole process, threads started afterwards included, so a game
+// started during an export gets the CPU first. Checked in a child process (a lowered priority cannot
+// be raised again without privileges).
+void EditorStateTest::lowerProcessPriorityReachesLaterThreads()
+{
+#if defined(Q_OS_LINUX)
+    if (qEnvironmentVariableIsSet("DAFIN_PRIORITY_CHILD")) {
+        drift::resources::lowerProcessPriority();
+        int later = -100;
+        std::thread([&later] {
+            errno = 0;
+            later = getpriority(PRIO_PROCESS, id_t(gettid()));
+        }).join();
+        std::printf("PRIORITY main=%d later=%d again=%d\n", getpriority(PRIO_PROCESS, id_t(gettid())), later,
+                    int(drift::resources::lowerProcessPriority()));
+        std::fflush(stdout);
+        std::_Exit(0);
+    }
+    QProcess child;
+    QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
+    env.insert(QStringLiteral("DAFIN_PRIORITY_CHILD"), QStringLiteral("1"));
+    child.setProcessEnvironment(env);
+    child.start(QCoreApplication::applicationFilePath(),
+                {QStringLiteral("lowerProcessPriorityReachesLaterThreads")});
+    QVERIFY(child.waitForFinished(60000));
+    const QString out = QString::fromUtf8(child.readAllStandardOutput());
+    QVERIFY2(out.contains(QLatin1String("PRIORITY main=10 later=10 again=0")), qPrintable(out));
+#else
+    QSKIP("Checked on Linux");
+#endif
 }
 
 // Dafin: a memory-pressure trim drops the older half of the undo history (never below 20 steps)

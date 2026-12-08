@@ -17,10 +17,14 @@
 #include <windows.h>
 #include <malloc.h> // _heapmin
 #elif defined(Q_OS_MACOS)
+#include <cerrno>
 #include <malloc/malloc.h>
+#include <sys/resource.h>
 #include <sys/sysctl.h>
 #include <sys/types.h>
 #elif defined(Q_OS_UNIX)
+#include <cerrno>
+#include <sys/resource.h>
 #include <unistd.h>
 #if defined(__GLIBC__)
 #include <malloc.h> // malloc_trim
@@ -455,6 +459,85 @@ bool underPressure(qint64 availableBytes, qint64 totalBytes)
     if (availableBytes < 0 || totalBytes <= 0)
         return false;
     return availableBytes < std::max<qint64>(400 * kMiB, totalBytes / 16);
+}
+
+Pressure checkPressure(PressureWatch &watch)
+{
+    const qint64 available = availableRamBytes();
+    const qint64 total = totalRamBytes();
+    // Other programs can take memory in the middle of a session: tight halves every cache, low
+    // quarters them and trims. On Windows, Windows' own low-memory signal and the commit space
+    // left (allocations fail when it runs out, whatever RAM is free) count too.
+    Pressure level = pressureFor(available, total);
+    const qint64 commit = availableCommitBytes();
+    if (systemReportsLowMemory() || (commit >= 0 && commit < 512 * kMiB))
+        level = Pressure::Low;
+    else if (level == Pressure::Normal && commit >= 0 && commit < kGiB)
+        level = Pressure::Tight;
+    if (level != pressure())
+        qWarning("Memory pressure: %s (%lld MB free)",
+                 level == Pressure::Low     ? "low"
+                 : level == Pressure::Tight ? "tight"
+                                            : "normal",
+                 available / kMiB);
+    notePressure(level);
+
+    const qint64 now = std::chrono::duration_cast<std::chrono::milliseconds>(
+                           std::chrono::steady_clock::now().time_since_epoch())
+                           .count();
+    const qint64 sinceTrim = watch.lastTrimMs < 0 ? -1 : now - watch.lastTrimMs;
+    if (level != Pressure::Low) {
+        // A while without pressure after a trim: what was cut back may grow again.
+        if (!watch.relieved && level == Pressure::Normal && sinceTrim >= watch.reliefAfterMs) {
+            watch.relieved = true;
+            relieveAll();
+        }
+        return level;
+    }
+    if (sinceTrim >= 0 && sinceTrim < watch.trimEveryMs)
+        return level;
+    watch.lastTrimMs = now;
+    watch.relieved = false;
+    const int trimmed = trimAll();
+    qWarning("Memory is low (%lld MB free): %d caches emptied", available / kMiB, trimmed);
+    return level;
+}
+
+bool lowerProcessPriority()
+{
+#if defined(Q_OS_WIN)
+    const DWORD current = GetPriorityClass(GetCurrentProcess());
+    if (current == IDLE_PRIORITY_CLASS || current == BELOW_NORMAL_PRIORITY_CLASS)
+        return false;
+    return SetPriorityClass(GetCurrentProcess(), BELOW_NORMAL_PRIORITY_CLASS) != 0;
+#elif defined(Q_OS_LINUX)
+    // Linux keeps a nice value per thread, and a new thread starts with its creator's: every
+    // thread that exists now is lowered, and all later ones follow.
+    constexpr int kNice = 10;
+    bool changed = false;
+    const QDir tasks(QStringLiteral("/proc/self/task"));
+    for (const QString &name : tasks.entryList(QDir::Dirs | QDir::NoDotAndDotDot)) {
+        bool ok = false;
+        const int tid = name.toInt(&ok);
+        if (!ok)
+            continue;
+        errno = 0;
+        const int now = getpriority(PRIO_PROCESS, id_t(tid));
+        if (errno != 0 || now >= kNice)
+            continue;
+        changed = setpriority(PRIO_PROCESS, id_t(tid), kNice) == 0 || changed;
+    }
+    return changed;
+#elif defined(Q_OS_UNIX)
+    constexpr int kNice = 10;
+    errno = 0;
+    const int now = getpriority(PRIO_PROCESS, 0);
+    if (errno != 0 || now >= kNice)
+        return false;
+    return setpriority(PRIO_PROCESS, 0, kNice) == 0;
+#else
+    return false;
+#endif
 }
 
 } // namespace drift::resources
