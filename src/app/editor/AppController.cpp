@@ -523,6 +523,8 @@ QString materializeContentUrl(const QUrl &url)
 
 AppController::~AppController()
 {
+    drift::resources::removeTrimHandler(m_undoTrimHandler);
+    drift::resources::removeReliefHandler(m_undoReliefHandler);
     // Look thumbnails render on a worker. Join it while everything it renders with still exists;
     // as a child object the colour controller would only go after the members below.
     if (m_color)
@@ -610,6 +612,17 @@ AppController::AppController(AssetLibrary *assetLibrary, QObject *parent)
 {
     // Dafin: before anything can push (a limit can only be set on an empty stack).
     m_undoStack.setUndoLimit(undoLimit());
+    // Dafin: when other programs leave memory low, the older half of the undo history goes (but
+    // never below kUndoFloorUnderPressure steps), and the limit stays there until memory has been
+    // fine for a while. The states a kept step shares with a dropped one stay.
+    m_undoTrimHandler = drift::resources::addTrimHandler([this] {
+        if (m_undoStack.count() > kUndoFloorUnderPressure)
+            setUndoDepth(qMax(kUndoFloorUnderPressure, m_undoStack.count() / 2));
+    });
+    m_undoReliefHandler = drift::resources::addReliefHandler([this] {
+        if (m_undoStack.undoLimit() < undoLimit())
+            setUndoDepth(undoLimit());
+    });
     m_jobs = new JobRegistry(this);
     m_cloud = new CloudProviders(this);
     // The trim pointer is an application-wide override cursor. Switching to another window must
@@ -1255,6 +1268,48 @@ QVariantMap AppController::trackAt(int index) const
 }
 
 
+
+void AppController::setUndoDepth(int limit)
+{
+    limit = qMax(1, limit);
+    if (limit == m_undoStack.undoLimit() && m_undoStack.count() <= limit)
+        return;
+    // A macro being composed reports nothing to undo or redo; never rebuild under one.
+    const bool macroOpen = (m_undoStack.index() > 0 && !m_undoStack.canUndo())
+                           || (m_undoStack.index() < m_undoStack.count() && !m_undoStack.canRedo());
+    if (macroOpen)
+        return;
+    // QUndoStack takes a new limit only while empty, so it is rebuilt from the newest steps, like
+    // opening a project does: the same shared states, no project copied. With steps to redo the
+    // rebuild ends by undoing them, which writes the project; it is put back as it was.
+    const drift::HistoryCapture capture = drift::recentHistory(drift::captureHistory(m_undoStack), limit);
+    const int dropped = m_undoStack.count() - capture.steps.size();
+    const bool redoSteps = capture.index < capture.steps.size();
+    std::optional<drift::Project> live;
+    if (redoSteps)
+        live = m_project;
+    const int trimmedBefore = m_undoTrimmed;
+    {
+        const QSignalBlocker blocker(&m_undoStack);
+        m_undoStack.clear();
+        m_undoStack.setUndoLimit(limit);
+        for (const drift::HistoryCapture::Step &step : capture.steps) {
+            auto *command = new drift::ProjectSnapshotCommand(&m_project, step.before, step.after, step.text);
+            command->adoptApplied();
+            m_undoStack.push(command);
+        }
+        m_undoStack.setIndex(capture.index);
+    }
+    if (live)
+        m_project = std::move(*live);
+    resetUndoTrim();
+    m_undoTrimmed = trimmedBefore + qMax(0, dropped); // undoPosition() stays where it was
+    emit undoHistoryChanged();
+    emit undoStackChanged();
+    if (dropped > 0)
+        qWarning("Undo history: %d older steps dropped to free memory (keeping %d)", dropped,
+                 int(capture.steps.size()));
+}
 
 int AppController::undoLimit()
 {

@@ -587,6 +587,7 @@ private slots:
     void projectSaveStreamsTheHistory();
     void freedMemoryIsReleasedAtMostEvery20Seconds();
     void cachesShrinkWithMemoryPressure();
+    void undoHistoryShrinksUnderMemoryPressure();
 };
 
 // A file dragged in from the file manager has no bin row yet, so the timeline's drop preview
@@ -19835,6 +19836,64 @@ void EditorStateTest::cachesShrinkWithMemoryPressure()
     relieveAll();
     QCOMPARE(trims, 1);
     QCOMPARE(reliefs, 1);
+}
+
+// Dafin: a memory-pressure trim drops the older half of the undo history (never below 20 steps)
+// and lowers the limit; what is kept still undoes and redoes, steps to redo included, the
+// position the history panel shows stays, and relief gives the normal limit back.
+void EditorStateTest::undoHistoryShrinksUnderMemoryPressure()
+{
+    AssetLibrary library;
+    AppController state(&library);
+    const int fullLimit = state.m_undoStack.undoLimit();
+    QVERIFY(fullLimit >= 60);
+    for (int k = 0; k < 60; ++k)
+        state.addTextClip(QStringLiteral("Step %1").arg(k), 1.0 + k * 2.0);
+    state.undo();
+    state.undo(); // two steps to redo
+    const QJsonObject before = state.project()->toJson();
+    const int position = state.undoPosition();
+    QCOMPARE(state.m_undoStack.count(), 60);
+
+    drift::resources::trimAll();
+    QCOMPARE(state.m_undoStack.count(), 30);
+    QCOMPARE(state.m_undoStack.undoLimit(), 30);
+    QCOMPARE(state.m_undoStack.index(), 28);
+    QCOMPARE(state.undoPosition(), position);
+    QCOMPARE(state.project()->toJson(), before);
+
+    state.redo();
+    state.redo();
+    QCOMPARE(state.project()->tracks().isEmpty() ? 0 : [&] {
+        int n = 0;
+        for (const drift::Track &t : state.project()->tracks())
+            n += t.clips.size();
+        return n;
+    }(), 60);
+    for (int k = 0; k < 30; ++k)
+        state.undo();
+    QVERIFY(!state.m_undoStack.canUndo());
+    int clipsLeft = 0;
+    for (const drift::Track &t : state.project()->tracks())
+        clipsLeft += t.clips.size();
+    QCOMPARE(clipsLeft, 30);
+    for (int k = 0; k < 30; ++k)
+        state.redo();
+
+    // Repeated pressure halves again, down to the floor.
+    drift::resources::trimAll();
+    QCOMPARE(state.m_undoStack.count(), 20);
+    drift::resources::trimAll();
+    QCOMPARE(state.m_undoStack.count(), 20);
+    // A new edit at the lowered limit still drops the oldest step, not more.
+    state.addTextClip(QStringLiteral("After"), 200.0);
+    QCOMPARE(state.m_undoStack.count(), 20);
+
+    drift::resources::relieveAll();
+    QCOMPARE(state.m_undoStack.undoLimit(), fullLimit);
+    QCOMPARE(state.m_undoStack.count(), 20);
+    state.undo();
+    state.redo();
 }
 
 QTEST_MAIN(EditorStateTest)

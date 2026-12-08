@@ -2654,6 +2654,12 @@ protected:
     int m_undoLastIndex = 0;
     void trackUndoTrim();
     void resetUndoTrim();
+    // Dafin: keeps the newest `limit` undo steps and makes `limit` the stack's limit (rebuilt; see
+    // the memory-pressure handlers in the constructor).
+    void setUndoDepth(int limit);
+    static constexpr int kUndoFloorUnderPressure = 20;
+    int m_undoTrimHandler = 0;
+    int m_undoReliefHandler = 0;
     // Dafin: undoHistory() as last built, until the history changes. The History panel reads it
     // three times per change, and each read listed every step.
     mutable QStringList m_undoHistoryCache;
