@@ -1,5 +1,42 @@
 # HANDOFF: long-session memory and per-edit cost on huge timelines, branch `claude/edit-scaling`
 
+## Round 3 (same branch): a game started while Dafin exports
+- Same-encoder retry: `hwencode::afterEncoderFailure` decides. A GPU encoder that fails is
+  tried once more after 5 s (a software one only after ENOMEM); a long export resumes from the
+  failed segment (`Options::startOverIfUnresumable` for automatic retries). The second failure
+  moves down the chain, and marks the encoder broken only if not transient
+  (`isTransientEncoderError`: ENOMEM in Linux/Windows CRT wording, out of memory, busy, EAGAIN,
+  DXGI device removed/hung/reset). `encodeWriteFrame` errors now carry `avErrorText`.
+- EncoderProbe strikes (`export/encoderProbe/exportStrikes`): one failed export -> retest at the
+  next start (`retestCandidates`, `runProbe(testFn)`); two, or a failed/crashed retest -> off
+  until the signature changes; `noteExportWorked` clears.
+- Segmented exports moved into the export worker (job key "segmented"); on a watchdog restart
+  the editor rewrites the job with resume. A cancelled, killed worker's job folder is discarded.
+- Worker: `resources::lowerProcessPriority()` (Windows BELOW_NORMAL class, Linux nice 10 on
+  every /proc/self/task thread, macOS nice 10), `resources::configure`, `MemoryWatch` thread
+  (`resources::checkPressure`, now also used by main.cpp; trims still-image cache and decoder
+  caches), `mallopt(M_ARENA_MAX, 4)` on glibc.
+- Test hook: `DAFIN_TEST_ENCODER_FAILURE_FILE=<file>`; line 1 a frame, optional line 2 the error;
+  the export reaching that frame deletes the file and fails once (also across the worker).
+- Measured with a local fixture (ExportRetry, not committed) through the real editor + worker,
+  Linux 2-core VM, 160 s timeline at 240p FFV1: forced ENOMEM at frame 1900 -> retried at 77 s
+  from segment 3, done at 117 s (uninterrupted 92-103 s), frame md5 identical; worker kill -9 at
+  60 s -> resumed, done at 110 s, identical; 2 CPU hogs: 57% -> 89% of their solo throughput,
+  export 139 -> 174 s; worker RSS over a 280 s, six-file export 311 -> 829 MB before the arena
+  cap (flat 375 MB with one file, so it was glibc arenas per decoder thread set, not a leak;
+  malloc_trim gave back only 25 MB), 356-540 MB after, same speed (171 s).
+- Tests: full tst_editorstate 414 passed, 0 failed, 12 skipped (no GL/GPU/H.264/models here; the
+  6 encoder tests left out as before), tst_hwencodefallback 27/27, tst_zipproject 16/16,
+  tst_engine 274 passed, 9 failed, 136 skipped: the 9 (exportTimingMatchesRangeAndFrameRate,
+  six mediaEditor*, stillImageDecodesHeicAndAvifViaFfmpeg, clipReaderPreservesVideoAlpha) fail
+  the same way at 756b6a54, before this round: encoders/containers missing from this FFmpeg
+  build and its AAC priming (+21 ms). CI is the judge for those.
+- Not done / not verified: Windows and macOS priority and the Windows memory parts are unbuilt
+  here; no GPU here, so the GPU paths of the retry are covered by the policy tests and by the
+  same loop on FFV1; GPU scheduling priority on Windows left out (a starved queue could trip the
+  15 s heartbeat); a memory-pressure test of the worker showed no drop on this VM because its
+  caches were already below a quarter of the budget.
+
 ## Round 2 (same branch): when other programs take memory in the middle of a session
 - The 4 s memory watch (main.cpp) now records a pressure level: tight below twice the low line
   (max(400 MB, RAM/16)), low below it. On Windows, Windows' low-memory signal and the commit

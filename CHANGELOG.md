@@ -8,6 +8,9 @@ Tracks work done on `main` **since the last public release**. Use this to see wh
 
 ## ✅ Fixed
 
+- Exporting while a game or another heavy program runs: if the graphics card's encoder stops part-way, Dafin waits a moment and tries it again from where it stopped, keeping the parts of a long export already finished, instead of starting over on a slower encoder. One such failure no longer turns the GPU encoder off for good; it is checked again the next time Dafin starts.
+- Exports now let other programs go first: they run at lower priority, so a game started during a render stays smooth and the export simply takes longer. With nothing else running the export is as fast as before.
+- Long exports now also render in their own process: if it crashes, Dafin carries on from the last finished part, and the editor stays open. The export also uses less memory, and gives some back when the computer runs low.
 - When other programs take memory while you edit, Dafin now gives some back: its caches shrink, older undo steps are let go (the newest 20 are always kept), and everything grows back once memory is free again.
 - Big projects: memory no longer keeps growing over a long editing session, and it goes back down when Dafin is idle. On a 900-clip project a long session ended at 1.8 GB instead of 4.9 GB. The automatic crash-recovery save and Ctrl+S used to build the whole undo history in memory at once (over 1 GB every minute while editing, 4.6 GB on Save); they now write it a step at a time.
 - Timeline: edits on very big projects are about twice as fast, and adding or removing a track two to five times faster. Only the row of the track you edited is refreshed, and keyframe diamonds and speed labels are only built for clips near the visible part of the timeline.
