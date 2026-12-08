@@ -374,6 +374,14 @@ RigBinding bindToRig(const QVector<QVector3D> &points, const QList<Model3dRigJoi
             neighbours[fill[from]++] = int(tri[(e + 2) % 3]);
         }
     }
+    // A point clearly on one side never takes weight from the other side's joints, smoothed or not.
+    QVector<int> pointSides(n, 0);
+    for (int v = 0; v < n; ++v)
+        pointSides[v] = points.at(v).x() > centre + middle ? 1 : points.at(v).x() < centre - middle ? -1 : 0;
+    const auto crossesSide = [&](int v, int joint) {
+        const int jointSide = sideOf(joints.at(joint).name);
+        return pointSides[v] != 0 && jointSide != 0 && jointSide != pointSides[v];
+    };
     for (int pass = 0; pass < 2; ++pass) {
         RigBinding next = out;
         for (int v = 0; v < n; ++v) {
@@ -386,8 +394,11 @@ RigBinding bindToRig(const QVector<QVector3D> &points, const QList<Model3dRigJoi
             const float share = 0.5f / float(count);
             for (int e = start[v]; e < start[v + 1]; ++e) {
                 const int u = neighbours[e];
-                for (int k = 0; k < 4; ++k)
+                for (int k = 0; k < 4; ++k) {
+                    if (out.weights[u * 4 + k] > 0.f && crossesSide(v, out.joints[u * 4 + k]))
+                        continue;
                     pairs.append({out.joints[u * 4 + k], share * out.weights[u * 4 + k]});
+                }
             }
             keepStrongest(pairs, next.joints.data() + v * 4, next.weights.data() + v * 4);
         }

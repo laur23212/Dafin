@@ -1093,7 +1093,7 @@ void Scene3dTest::chainRigFollowsTheLongestSide()
         QVERIFY(near(chain.at(j).position.x(), -1.0 + 0.5 * j, 1e-4));
     }
     QVERIFY(chain.at(2).position.y() > 0.25f);  // the middle of the bow
-    QVERIFY(chain.at(0).position.y() < 0.05f);  // its ends
+    QVERIFY(chain.at(0).position.y() < 0.1f);   // its ends (a slice's mean sits a little above the tip)
     QCOMPARE(drift::mirroredRigJoint(chain, 1), -1);
 }
 

@@ -568,7 +568,7 @@ QList<File> resolveFiles(const Addon &addon, const QByteArray &json, QString *er
         }
     }
 
-    static const QRegularExpression split(QStringLiteral("-(\d{5})-of-(\d{5})\.gguf$"));
+    static const QRegularExpression split(QStringLiteral("-(\\d{5})-of-(\\d{5})\\.gguf$"));
     for (const QString &pattern : addon.resolve.patterns) {
         const QRegularExpression re(pattern, QRegularExpression::CaseInsensitiveOption);
         for (const Candidate &candidate : candidates) {
