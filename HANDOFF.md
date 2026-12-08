@@ -1,5 +1,27 @@
 # HANDOFF: long-session memory and per-edit cost on huge timelines, branch `claude/edit-scaling`
 
+## Round 2 (same branch): when other programs take memory in the middle of a session
+- The 4 s memory watch (main.cpp) now records a pressure level: tight below twice the low line
+  (max(400 MB, RAM/16)), low below it. On Windows, Windows' low-memory signal and the commit
+  space left count too (written blind: CreateMemoryResourceNotification, ullAvailPageFile).
+- `resources::cacheBytes()` scales every sized cache by it (1, 1/2, 1/4): decoder preview frames
+  (was an eighth of RAM regardless), timeline textures, clip thumbnails, title/card/Lottie/online
+  thumbnails. At low, trimAll also cuts the caches of decoders in use
+  (`ClipReaderPool::trimCaches`) and drops the older half of the undo history, never below 20
+  steps (`AppController::setUndoDepth`, rebuilt from the newest steps with the shared states);
+  a minute of normal memory gives the full undo limit back (`relieveAll`).
+- Measured: free memory forced to 300 MB (`DAFIN_SIMULATE_FREE_FILE`) after a scripted session
+  on the worst-case project: three trims took the history 191 -> 95 -> 47 -> 23 steps, RSS
+  1895 -> 1479 MB within seconds, and the squeezed cycles stayed 200-250 MB under the same run
+  without pressure; edits kept working (16-18 ms vs 11-15). Back to normal when it was lifted.
+- The 60 QML TypeErrors per run when a track is removed are gone (null guards).
+- Tests: cachesShrinkWithMemoryPressure, undoHistoryShrinksUnderMemoryPressure. Full
+  tst_editorstate: 415 passed, 0 failed (6 skipped; the 6 H.264-encoder tests left out).
+- Not done: a drop is only answered at the next check (every 4 s), so if memory runs out
+  completely in between, an allocation can still fail. The Windows parts are not built here.
+  Edit timings on this 2-core VM vary by about 30% between runs.
+
+
 Base: `origin/dafin-edition` (98c74261). Holds the 8 unpushed commits of `claude/working-memory`
 (rebased onto 98c74261; the only conflict was both sides appending tests to the end of
 tst_editorstate.cpp, both kept), then 7 code commits and this note. NOT pushed: the user asked
@@ -69,8 +91,7 @@ Core (worstCaseProjectBenchmark, 928 clips): save peak +4655 -> +65 MB; recovery
 - Decoder idle release has no unit test (needs a decodable file; the lab has no H.264 encoder).
 - UX: keyframe diamonds and speed strips are not drawn on clips narrower than 12 px (they were
   unreadable there); zooming in shows them.
-- Pre-existing, not changed: QML TypeErrors in TrackHeaderContextMenu/TrackHeaderRow/
-  TimelinePanel when a track is removed (rows outlive it for a moment); two of them are gone.
+- QML TypeErrors when a track is removed: fixed in round 2.
 - Under qmlprofiler only, the app aborted in ~QJSEngine at exit (normal runs exit cleanly).
 - Also found and fixed: a crash in Qt's software scene graph (TimelineTrackItem added an image
   node before its texture), only reachable when no GPU API starts.

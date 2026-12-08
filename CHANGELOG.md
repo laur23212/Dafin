@@ -8,6 +8,7 @@ Tracks work done on `main` **since the last public release**. Use this to see wh
 
 ## ✅ Fixed
 
+- When other programs take memory while you edit, Dafin now gives some back: its caches shrink, older undo steps are let go (the newest 20 are always kept), and everything grows back once memory is free again.
 - Big projects: memory no longer keeps growing over a long editing session, and it goes back down when Dafin is idle. On a 900-clip project a long session ended at 1.8 GB instead of 4.9 GB. The automatic crash-recovery save and Ctrl+S used to build the whole undo history in memory at once (over 1 GB every minute while editing, 4.6 GB on Save); they now write it a step at a time.
 - Timeline: edits on very big projects are about twice as fast, and adding or removing a track two to five times faster. Only the row of the track you edited is refreshed, and keyframe diamonds and speed labels are only built for clips near the visible part of the timeline.
 - Preview: after playback stops, the frames prepared ahead for playing are let go after a few seconds instead of staying in memory while the clips are on screen.
