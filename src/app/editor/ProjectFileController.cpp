@@ -1245,7 +1245,7 @@ void ProjectFileController::loadOtherEditorProject(const QUrl &url, const QStrin
     // Untitled: Save writes a Dafin project, never over the file it came from.
     setCurrentProjectPath(QString());
     setDirty(true);
-    deleteRecoveryFile();
+    discardRecoveryFile();
     m_app->setProjectLayoutChosen(true);
     m_app->setLastMessage(drift::interchange::summary(*timeline, built, appName),
                           built.missingMedia.isEmpty() && timeline->skippedClips == 0 && !timeline->report.hasLoss()
@@ -1360,7 +1360,7 @@ void ProjectFileController::finishFilmoraImport(int generation,
     // Untitled: Save writes a Dafin project, never over the file it came from.
     setCurrentProjectPath(QString());
     setDirty(true);
-    deleteRecoveryFile();
+    discardRecoveryFile();
     m_app->setProjectLayoutChosen(true);
     const QString message = drift::interchange::summary(timeline, built, QStringLiteral("Filmora"));
     m_app->setLastMessage(message,
@@ -1441,7 +1441,7 @@ void ProjectFileController::loadPremiereProject(const QUrl &url)
     // Untitled: Save must not write a .drift bundle over this .prproj, and recents stay .drift.
     setCurrentProjectPath(QString());
     setDirty(true);
-    deleteRecoveryFile();
+    discardRecoveryFile();
     m_app->setProjectLayoutChosen(true);
     m_app->setLastMessage(tr("Premiere Pro project imported: %1").arg(proj->name()), QStringLiteral("success"));
 }
@@ -1531,7 +1531,7 @@ void ProjectFileController::loadKdenliveProject(const QUrl &url)
     // Untitled: Save must not write a .drift bundle over this project, and recents stay .drift.
     setCurrentProjectPath(QString());
     setDirty(true);
-    deleteRecoveryFile();
+    discardRecoveryFile();
     m_app->setProjectLayoutChosen(true);
     m_app->setLastMessage(tr("Kdenlive project imported: %1").arg(proj->name()), QStringLiteral("success"));
 }
@@ -1566,7 +1566,7 @@ void ProjectFileController::loadResolveProject(const QUrl &url)
     m_embeddedSources.clear();
     setCurrentProjectPath(QString());
     setDirty(true);
-    deleteRecoveryFile();
+    discardRecoveryFile();
     m_app->setProjectLayoutChosen(true);
     m_app->setLastMessage(tr("DaVinci Resolve project imported: %1").arg(proj->name()), QStringLiteral("success"));
 }
@@ -1600,7 +1600,7 @@ void ProjectFileController::loadEdlTimeline(const QUrl &url)
     m_embeddedSources.clear();
     setCurrentProjectPath(QString());
     setDirty(true);
-    deleteRecoveryFile();
+    discardRecoveryFile();
     m_app->setProjectLayoutChosen(true);
     m_app->setLastMessage(tr("EDL imported: %1").arg(proj->name()), QStringLiteral("success"));
 }
@@ -1634,7 +1634,7 @@ void ProjectFileController::loadOtioTimeline(const QUrl &url)
     m_embeddedSources.clear();
     setCurrentProjectPath(QString());
     setDirty(true);
-    deleteRecoveryFile();
+    discardRecoveryFile();
     m_app->setProjectLayoutChosen(true);
     m_app->setLastMessage(tr("OpenTimelineIO imported: %1").arg(proj->name()), QStringLiteral("success"));
 }
@@ -2042,7 +2042,7 @@ void ProjectFileController::finishLoad(int generation, const QUrl &url,
         // Untitled: Save must not write a .drift bundle over this .json, and recents stay .drift.
         setCurrentProjectPath(QString());
         setDirty(true);
-        deleteRecoveryFile();
+        discardRecoveryFile();
         m_app->setProjectLayoutChosen(true);
         const int missing = m_app->m_assetLibrary->missingCount();
         const QString message = missing > 0
@@ -2081,7 +2081,7 @@ void ProjectFileController::finishLoad(int generation, const QUrl &url,
     addRecentProject(location);
     if (openedBackup)
         setDirty(true);
-    deleteRecoveryFile();
+    discardRecoveryFile();
     m_app->setProjectLayoutChosen(true);
     const int missing = m_app->m_assetLibrary->missingCount();
     const QString message = openedBackup
@@ -2330,7 +2330,7 @@ void ProjectFileController::newProject(bool silent)
     m_app->setMediaGridMode(true);
     m_app->m_preferences->setAudioMixerVisible(false);
     setDirty(false);
-    deleteRecoveryFile();
+    discardRecoveryFile();
     sweepBrushMattes();
     // Always notify — even when already false — so the layout chooser reopens
     // after "Decide later" + New Project.
@@ -2756,6 +2756,36 @@ QString keepUnreadableRecovery(const QString &path)
     return {};
 }
 
+constexpr int kDiscardedRecoveriesKept = 3;
+
+// Dafin: a crash snapshot that is being thrown away unsaved (New session, an import, opening
+// another project, Don't Save, a snapshot older than its project) is moved to a discarded/ folder
+// beside it instead of deleted, so one wrong click no longer costs the work. Only the newest few
+// stay. Its sidecar is just a start-up cache and is left for deleteRecoveryFile() to remove.
+void keepDiscardedRecovery(const QString &path)
+{
+    if (!QFile::exists(path))
+        return;
+    const QString folder = QFileInfo(path).absolutePath() + QStringLiteral("/discarded");
+    if (!QDir().mkpath(folder))
+        return;
+    // Names sort by time; a clash moves on by a millisecond so the order holds.
+    QDateTime when = QDateTime::currentDateTime();
+    QString target;
+    do {
+        target = folder + QStringLiteral("/autosave-")
+                 + when.toString(QStringLiteral("yyyyMMdd-HHmmss-zzz")) + QStringLiteral(".json");
+        when = when.addMSecs(1);
+    } while (QFile::exists(target));
+    // A failed move leaves the file for the caller's delete, as before.
+    if (!QFile::rename(path, target))
+        return;
+    const QStringList newestFirst = QDir(folder).entryList({QStringLiteral("autosave-*.json")}, QDir::Files,
+                                                           QDir::Name | QDir::Reversed);
+    for (qsizetype i = kDiscardedRecoveriesKept; i < newestFirst.size(); ++i)
+        QFile::remove(folder + QLatin1Char('/') + newestFirst.at(i));
+}
+
 } // namespace
 
 void ProjectFileController::writeRecoveryFile(bool synchronous)
@@ -2763,6 +2793,11 @@ void ProjectFileController::writeRecoveryFile(bool synchronous)
     // There is one recovery file per user: an isolated instance writing it would replace
     // the snapshot of the user's own unsaved work.
     if (m_isolatedSession)
+        return;
+    // Dafin: a crash snapshot still waiting for Restore / New session is the only copy of that
+    // work. The tick, an interrupted quit or an edit made before answering must not replace it
+    // with the current (maybe empty) session; it goes only when the person answers.
+    if (m_recoveryAvailable)
         return;
     const QString path = recoveryFilePath();
     QDir().mkpath(QFileInfo(path).absolutePath());
@@ -2835,6 +2870,23 @@ void ProjectFileController::deleteRecoveryFile()
     }
 }
 
+void ProjectFileController::discardRecoveryFile()
+{
+    // An isolated instance neither writes nor owns the user's snapshot (deleteRecoveryFile).
+    if (!m_isolatedSession)
+        keepDiscardedRecovery(recoveryFilePath());
+    deleteRecoveryFile();
+}
+
+void ProjectFileController::snapshotBeforeExport()
+{
+    // The tick skips while an export renders, which can be long: without this the edits made since
+    // the last snapshot would have none until it ends. Async, so the export start is not held up.
+    if (!m_dirty || (m_recoveryCurrent && m_recoveryDirtyRevision == m_dirtyRevision))
+        return;
+    writeRecoveryFile();
+}
+
 void ProjectFileController::detectRecoveryFile()
 {
     if (m_isolatedSession)
@@ -2850,6 +2902,7 @@ void ProjectFileController::detectRecoveryFile()
     // Dafin: a snapshot older than the project it was taken of (saved after it, then the app died
     // before the snapshot was cleared) holds nothing the saved file doesn't — don't ask about it.
     if (!dafin::project::recoveryIsNewer(path, meta.value(QStringLiteral("originalPath")).toString())) {
+        keepDiscardedRecovery(path);
         QFile::remove(path);
         QFile::remove(recoverySidecarPath(path));
         return;
@@ -2980,7 +3033,7 @@ void ProjectFileController::discardUnsavedChanges()
     // recovery file the user just chose to throw away. Timeline is left alone —
     // the window is closing (or the caller is about to replace the project).
     setDirty(false);
-    deleteRecoveryFile();
+    discardRecoveryFile();
 }
 
 #include "moc_ProjectFileController.cpp"

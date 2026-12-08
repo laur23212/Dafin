@@ -33,6 +33,7 @@ Tracks work done on `main` **since the last public release**. Use this to see wh
 - Timeline: a file dragged in from the file manager (a picture, say) and let go above the top track, or between two tracks, now lands on the new track the ghost lane showed there and stays where you dropped it. It used to ignore that spot after the import and land on the first row that took its kind, which put it under the text tracks.
 - Timeline: after trimming or moving clips, the trim pointer (and the "Drag to trim the end" tooltip) could stay stuck over every panel, and on Windows clicks and double-clicks elsewhere, Explorer included, needed extra clicks. The trim pointer now drops itself when no button is down and the pointer is away from the handle, or when Dafin loses focus, and Dafin hands back a mouse capture it still holds after the last button is released.
 - AI Assist read only the first 12,000 characters of a long editing-knowledge file and never saw the rest; it now reads such a file page by page.
+- Crash recovery: a saved crash snapshot that you have not answered yet (Restore or New session) is no longer overwritten by the autosave, a long export or quitting. When one is thrown away unsaved (New session, an import, opening another project, Don't Save) it is moved to the recovery/discarded folder, where the newest three are kept. An export now saves one snapshot as it starts, because autosave stays paused while it renders.
 
 ## ✨ Added
 

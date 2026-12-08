@@ -976,6 +976,8 @@ void AppController::startExportJob(const drift::Project &snapshot, const QVarian
     m_exportInProgress = true;
     m_exportByAgent = m_exportRequestedByAgent;
     emit exportInProgressChanged();
+    // Dafin: autosave is paused until the export ends; cover the edits made so far first.
+    m_projectFile->snapshotBeforeExport();
     setLastMessage(tr("Exporting…"));
 
     const bool disposable = writeTargetIsDisposable(outputUrl);

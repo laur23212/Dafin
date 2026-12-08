@@ -36,6 +36,7 @@
 #include <QtMath>
 
 #include <QAccessible>
+#include <QDateTime>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
@@ -280,6 +281,10 @@ private slots:
     void downloadOnlyInUndoHistoryTravelsInTheProject();
     void folderRelinkLeavesAmbiguousMatchesAlone();
     void unreadableRecoveryIsKeptAndAskedAboutAgain();
+    void pendingRecoverySnapshotIsNeverOverwritten();
+    void discardedRecoverySnapshotsKeepTheNewestThree();
+    void staleRecoverySnapshotIsKeptWhenStartupDropsIt();
+    void exportStartSnapshotsEditsAndTheTickStaysPaused();
     void filmoraImportCancelledBeforeHandBackChangesNothing();
     void recoveryFileIsCompressedAndRestores();
     void legacyPlainRecoveryFileStillRestores();
@@ -2977,6 +2982,7 @@ void EditorStateTest::unreadableRecoveryIsKeptAndAskedAboutAgain()
         QFile::remove(recovery);
         for (const QString &name : folder.entryList({QStringLiteral("unreadable-*.json")}))
             QFile::remove(folder.filePath(name));
+        QDir(folder.filePath(QStringLiteral("discarded"))).removeRecursively();
     };
     clear();
     const auto cleanup = qScopeGuard(clear);
@@ -20090,6 +20096,208 @@ void EditorStateTest::undoHistoryShrinksUnderMemoryPressure()
     QCOMPARE(state.m_undoStack.count(), 20);
     state.undo();
     state.redo();
+}
+
+// Dafin: a crash snapshot nobody has answered yet is the only copy of that work. Nothing that
+// writes one — the autosave tick, an export start, the shell's flush, the quit-time write — may
+// replace it; New session moves it to recovery/discarded instead of deleting it.
+void EditorStateTest::pendingRecoverySnapshotIsNeverOverwritten()
+{
+    QStandardPaths::setTestModeEnabled(true);
+    const auto restore = qScopeGuard([] { QStandardPaths::setTestModeEnabled(false); });
+    const QString path = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation)
+                       + QStringLiteral("/recovery/autosave.json");
+    const QString discarded = QFileInfo(path).absolutePath() + QStringLiteral("/discarded");
+    const auto clear = [path, discarded] {
+        QFile::remove(path);
+        QFile::remove(path + QStringLiteral(".meta"));
+        QDir(discarded).removeRecursively();
+    };
+    clear();
+    const auto cleanup = qScopeGuard(clear);
+
+    AssetLibrary library;
+    {
+        AppController crashed(&library);
+        crashed.addTextClip(QStringLiteral("Unsaved before the crash"), 1.0);
+        crashed.projectFile()->writeRecoveryFile(true);
+        QVERIFY(QFile::exists(path));
+    }
+    const QByteArray original = readFile(path);
+    QVERIFY(!original.isEmpty());
+
+    AppController state(&library);
+    ProjectFileController *files = state.projectFile();
+    QVERIFY(files->recoveryAvailable());
+    // Edited before answering the Restore / New session question.
+    state.addTextClip(QStringLiteral("Typed before answering"), 20.0);
+    QVERIFY(files->hasUnsavedChanges());
+    QMetaObject::invokeMethod(files->m_autosaveTimer, "timeout"); // the autosave tick
+    files->snapshotBeforeExport();
+    files->flushRecoverySnapshot();
+    files->writeRecoveryFile(true); // what aboutToQuit does
+    files->m_recoveryWrite.waitForFinished();
+    QTest::qWait(50); // a write that wrongly started would land by now
+    QCOMPARE(readFile(path), original);
+    QVERIFY(files->recoveryAvailable());
+
+    // Answering clears the guard: New session keeps the old snapshot, and the next write goes through.
+    files->discardAutosave();
+    QVERIFY(!QFile::exists(path));
+    QVERIFY(!files->recoveryAvailable());
+    const QStringList kept = QDir(discarded).entryList({QStringLiteral("autosave-*.json")}, QDir::Files);
+    QCOMPARE(kept.size(), 1);
+    QCOMPARE(readFile(discarded + QLatin1Char('/') + kept.first()), original);
+    state.addTextClip(QStringLiteral("After answering"), 1.0);
+    files->writeRecoveryFile(true);
+    QVERIFY(QFile::exists(path));
+    QVERIFY(readFile(path) != original);
+}
+
+// Dafin: a snapshot thrown away unsaved is kept in recovery/discarded, the newest three of them.
+void EditorStateTest::discardedRecoverySnapshotsKeepTheNewestThree()
+{
+    QStandardPaths::setTestModeEnabled(true);
+    const auto restore = qScopeGuard([] { QStandardPaths::setTestModeEnabled(false); });
+    const QString path = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation)
+                       + QStringLiteral("/recovery/autosave.json");
+    const QString discarded = QFileInfo(path).absolutePath() + QStringLiteral("/discarded");
+    const auto clear = [path, discarded] {
+        QFile::remove(path);
+        QFile::remove(path + QStringLiteral(".meta"));
+        QDir(discarded).removeRecursively();
+    };
+    clear();
+    const auto cleanup = qScopeGuard(clear);
+
+    AssetLibrary library;
+    AppController state(&library);
+    ProjectFileController *files = state.projectFile();
+    for (int round = 0; round < 5; ++round) {
+        state.addTextClip(QStringLiteral("Round %1").arg(round), 1.0 + round * 3.0);
+        files->writeRecoveryFile(true);
+        QVERIFY(QFile::exists(path));
+        files->discardRecoveryFile();
+        QVERIFY(!QFile::exists(path));
+        QVERIFY(!QFile::exists(path + QStringLiteral(".meta")));
+    }
+    const QDir folder(discarded);
+    const QStringList kept = folder.entryList({QStringLiteral("autosave-*.json")}, QDir::Files, QDir::Name);
+    QCOMPARE(kept.size(), 3);
+    const auto snapshotText = [&folder](const QString &name, QByteArray *text) {
+        QString error;
+        return drift::bundle::decompressText(readFile(folder.filePath(name)), text, &error);
+    };
+    QByteArray oldest, newest;
+    QVERIFY(snapshotText(kept.first(), &oldest));
+    QVERIFY(snapshotText(kept.last(), &newest));
+    // The first two rounds were let go; the oldest kept is round 2's, the newest round 4's.
+    QVERIFY(oldest.contains("Round 2"));
+    QVERIFY(!oldest.contains("Round 3"));
+    QVERIFY(newest.contains("Round 4"));
+}
+
+// Dafin: start-up drops a snapshot older than the project it was taken of, but keeps a copy.
+void EditorStateTest::staleRecoverySnapshotIsKeptWhenStartupDropsIt()
+{
+    QStandardPaths::setTestModeEnabled(true);
+    const auto restore = qScopeGuard([] { QStandardPaths::setTestModeEnabled(false); });
+    const QString path = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation)
+                       + QStringLiteral("/recovery/autosave.json");
+    const QString discarded = QFileInfo(path).absolutePath() + QStringLiteral("/discarded");
+    const auto clear = [path, discarded] {
+        QFile::remove(path);
+        QFile::remove(path + QStringLiteral(".meta"));
+        QDir(discarded).removeRecursively();
+    };
+    QDir().mkpath(QFileInfo(path).absolutePath());
+    clear();
+    const auto cleanup = qScopeGuard(clear);
+
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString saved = dir.filePath(QStringLiteral("saved.drift"));
+    {
+        QFile project(saved);
+        QVERIFY(project.open(QIODevice::WriteOnly));
+        project.write("x");
+    }
+    {
+        // Saved after the snapshot is taken, so set once the write has been flushed and closed.
+        QFile project(saved);
+        QVERIFY(project.open(QIODevice::ReadWrite));
+        QVERIFY(project.setFileTime(QDateTime::currentDateTime().addSecs(120), QFileDevice::FileModificationTime));
+    }
+    AssetLibrary library;
+    {
+        AppController state(&library);
+        state.addBookmark(1.0, QStringLiteral("Old"));
+        QJsonObject root = QJsonDocument::fromJson(state.serializeProjectJson()).object();
+        root.insert(QStringLiteral("__recovery"),
+                    QJsonObject{{QStringLiteral("originalPath"), saved},
+                                {QStringLiteral("projectName"), QStringLiteral("Stale")},
+                                {QStringLiteral("savedAt"), QStringLiteral("2026-01-01T00:00:00")}});
+        QFile file(path);
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        file.write(QJsonDocument(root).toJson(QJsonDocument::Compact));
+    }
+    const QByteArray original = readFile(path);
+
+    AppController reopened(&library);
+    QVERIFY(!reopened.projectFile()->recoveryAvailable());
+    QVERIFY(!QFile::exists(path));
+    const QStringList kept = QDir(discarded).entryList({QStringLiteral("autosave-*.json")}, QDir::Files);
+    QCOMPARE(kept.size(), 1);
+    QCOMPARE(readFile(discarded + QLatin1Char('/') + kept.first()), original);
+}
+
+// Dafin: the autosave tick stays paused while an export renders, so the export start writes one
+// snapshot (only when the one on disk is behind), and nothing else does until it ends.
+void EditorStateTest::exportStartSnapshotsEditsAndTheTickStaysPaused()
+{
+    QStandardPaths::setTestModeEnabled(true);
+    const auto restore = qScopeGuard([] { QStandardPaths::setTestModeEnabled(false); });
+    const QString path = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation)
+                       + QStringLiteral("/recovery/autosave.json");
+    const auto clear = [path] {
+        QFile::remove(path);
+        QFile::remove(path + QStringLiteral(".meta"));
+    };
+    clear();
+    const auto cleanup = qScopeGuard(clear);
+
+    AssetLibrary library;
+    AppController state(&library);
+    ProjectFileController *files = state.projectFile();
+
+    // Nothing edited: nothing to cover.
+    files->snapshotBeforeExport();
+    files->m_recoveryWrite.waitForFinished();
+    QVERIFY(!QFile::exists(path));
+
+    // Edits made just before the export are on disk once it starts.
+    state.addTextClip(QStringLiteral("Just before export"), 1.0);
+    state.m_exportInProgress = true;
+    files->snapshotBeforeExport();
+    QTRY_VERIFY(QFile::exists(path));
+    QTRY_VERIFY(files->m_recoveryCurrent);
+
+    // Already current: no second write.
+    QFile::remove(path);
+    files->snapshotBeforeExport();
+    files->m_recoveryWrite.waitForFinished();
+    QVERIFY(!QFile::exists(path));
+
+    // Edits during the export wait for it: the tick writes nothing while it renders ...
+    state.addTextClip(QStringLiteral("During export"), 20.0);
+    QMetaObject::invokeMethod(files->m_autosaveTimer, "timeout");
+    files->m_recoveryWrite.waitForFinished();
+    QTest::qWait(50);
+    QVERIFY(!QFile::exists(path));
+    // ... and takes the snapshot once it has ended.
+    state.m_exportInProgress = false;
+    QMetaObject::invokeMethod(files->m_autosaveTimer, "timeout");
+    QTRY_VERIFY(QFile::exists(path));
 }
 
 QTEST_MAIN(EditorStateTest)

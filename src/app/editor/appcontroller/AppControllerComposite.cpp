@@ -1,4 +1,5 @@
 #include "app/editor/appcontroller/AppControllerInternal.h"
+#include "app/editor/ProjectFileController.h"
 #include "engine/decode/probe/MediaProbe.h"
 #include "app/mcp/McpController.h"
 #include "app/bin/MediaBinController.h"
@@ -1475,6 +1476,8 @@ bool AppController::flattenComposite(int trackIndex, int clipIndex)
     m_exportInProgress = true;
     m_exportByAgent = m_exportRequestedByAgent;
     emit exportInProgressChanged();
+    // Dafin: autosave is paused until this ends; cover the edits made so far first.
+    m_projectFile->snapshotBeforeExport();
     setLastMessage(tr("Flattening composite…"));
 
     // Exactly the part of the composite this clip plays. A file cannot carry the transparency

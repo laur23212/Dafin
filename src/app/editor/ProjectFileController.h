@@ -205,6 +205,9 @@ public:
     // the OS reclaims a backgrounded process — and backgrounding is how a phone app normally ends.
     // The shell calls this on the way out so the floor is the last edit, not the last 15s tick.
     Q_INVOKABLE void flushRecoverySnapshot();
+    // Dafin: the periodic snapshot stays paused while an export renders, so one is taken as it
+    // starts (on the write worker) unless the one on disk already holds the current edits.
+    void snapshotBeforeExport();
     // 0 stops the periodic snapshot; anything else restarts it at that many seconds.
     void setAutosaveIntervalSeconds(int seconds);
     // First non-flag positional argument as a local file URL (paths, file://, portal URIs).
@@ -385,6 +388,9 @@ private:
     // Off the GUI thread unless `synchronous` (quitting), which waits out any write in flight.
     void writeRecoveryFile(bool synchronous = false);
     void deleteRecoveryFile();
+    // Dafin: deleteRecoveryFile() for a snapshot of work that is being thrown away unsaved: it is
+    // moved to recovery/discarded/autosave-<time>.json first, and the newest 3 are kept.
+    void discardRecoveryFile();
     static QString recoveryFilePath();
 
     AppController *m_app = nullptr;
