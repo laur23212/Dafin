@@ -485,19 +485,32 @@ QtObject {
 
     // --- Layout: preview panel -----------------------------------------------
     readonly property real previewTransportPadding: ThemeManager.metrics.previewTransportPadding
+    // Dafin: the buttons under the preview are drawn larger than other toolbar buttons (easier
+    // to hit, closer to Filmora); the strip's height follows.
+    readonly property real previewTransportScale: 1.4
+    // Dafin: the Properties panel's content (fonts, rows, controls) is drawn this much larger.
+    readonly property real propertiesContentScale: 1.3
+    readonly property real previewTransportButtonSize: iconButtonSize * previewTransportScale
+    readonly property real previewTransportIconSize: iconSizeBase * previewTransportScale
 
     // --- Layout: timeline ------------------------------------------------------
-    readonly property real timelineToolbarHeight: ThemeManager.metrics.timeline.toolbarHeight
+    // Dafin: the desktop timeline is drawn larger, as in Filmora: toolbar, ruler, track rows, clip
+    // header band, clip and track-name text and the toolbar buttons all follow this one number.
+    // The phone timeline keeps its sizes. Text rows (titles, subtitles) were only 25 px, too thin to
+    // read, so they get more.
+    readonly property real timelineUiScale: touchUi ? 1.0 : 1.25
+    readonly property real timelineTextRowScale: touchUi ? 1.0 : 1.5
+    readonly property real timelineToolbarHeight: ThemeManager.metrics.timeline.toolbarHeight * timelineUiScale
     readonly property real timelineOverviewHeight: ThemeManager.metrics.timeline.overviewHeight
-    readonly property real timelineRulerHeight: ThemeManager.metrics.timeline.rulerHeight
-    readonly property real timelineBookmarkRowHeight: ThemeManager.metrics.timeline.bookmarkRowHeight
-    readonly property real trackHeightVideo: ThemeManager.metrics.timeline.trackHeightVideo
-    readonly property real trackHeightAudio: ThemeManager.metrics.timeline.trackHeightAudio
-    readonly property real trackHeightText: inputMetric(ThemeManager.metrics.timeline.trackHeightText)
-    readonly property real trackHeightSubtitle: inputMetric(ThemeManager.metrics.timeline.trackHeightSubtitle)
-    readonly property real trackHeightShape: ThemeManager.metrics.timeline.trackHeightShape
-    readonly property real trackHeightAdjustment: inputMetric(ThemeManager.metrics.timeline.trackHeightAdjustment)
-    readonly property real adjustmentLaneHeight: inputMetric(ThemeManager.metrics.timeline.adjustmentLaneHeight)
+    readonly property real timelineRulerHeight: ThemeManager.metrics.timeline.rulerHeight * timelineUiScale
+    readonly property real timelineBookmarkRowHeight: ThemeManager.metrics.timeline.bookmarkRowHeight * timelineUiScale
+    readonly property real trackHeightVideo: ThemeManager.metrics.timeline.trackHeightVideo * timelineUiScale
+    readonly property real trackHeightAudio: ThemeManager.metrics.timeline.trackHeightAudio * timelineUiScale
+    readonly property real trackHeightText: inputMetric(ThemeManager.metrics.timeline.trackHeightText) * timelineTextRowScale
+    readonly property real trackHeightSubtitle: inputMetric(ThemeManager.metrics.timeline.trackHeightSubtitle) * timelineTextRowScale
+    readonly property real trackHeightShape: ThemeManager.metrics.timeline.trackHeightShape * timelineUiScale
+    readonly property real trackHeightAdjustment: inputMetric(ThemeManager.metrics.timeline.trackHeightAdjustment) * timelineUiScale
+    readonly property real adjustmentLaneHeight: inputMetric(ThemeManager.metrics.timeline.adjustmentLaneHeight) * timelineUiScale
     readonly property real trackGap: ThemeManager.metrics.timeline.trackGap
     readonly property real newTrackHitSlop: ThemeManager.metrics.timeline.newTrackHitSlop
     readonly property real trackLabelsWidth: ThemeManager.metrics.timeline.trackLabelsWidth
@@ -508,7 +521,7 @@ QtObject {
     readonly property real playheadHandleSize: ThemeManager.metrics.timeline.playheadHandleSize
     readonly property real playheadSeekGrabWidth: ThemeManager.metrics.timeline.playheadSeekGrabWidth
     readonly property real clipSelectionRingWidth: ThemeManager.metrics.timeline.clipSelectionRingWidth
-    readonly property real clipHeaderBandHeight: ThemeManager.metrics.timeline.clipHeaderBandHeight
+    readonly property real clipHeaderBandHeight: ThemeManager.metrics.timeline.clipHeaderBandHeight * timelineUiScale
     readonly property real clipTrimHandleWidth: ThemeManager.metrics.timeline.clipTrimHandleWidth
     readonly property real clipMinInteractiveWidth: ThemeManager.metrics.timeline.clipMinInteractiveWidth
     readonly property real clipControlsMinWidth: clipMinInteractiveWidth

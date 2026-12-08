@@ -2,6 +2,8 @@ import QtQuick
 import QtQuick.Layouts
 import Drift
 IconButton {
+    buttonSize: Theme.previewTransportButtonSize
+    iconSize: Theme.previewTransportIconSize
     id: button
 
     required property bool fullscreen

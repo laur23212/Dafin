@@ -37,21 +37,21 @@ Row {
         text: timecode.formatTimecode(timecode.currentSeconds)
         color: Theme.c.previewTransportTimecode.foreground
         font.family: Theme.monoFontFamily
-        font.pixelSize: Theme.fontSizeXs
+        font.pixelSize: Theme.fontSizeSm
         anchors.verticalCenter: parent.verticalCenter
     }
     Text {
         text: " / "
         color: Theme.c.previewTransportTimecode.foregroundMuted
         font.family: Theme.monoFontFamily
-        font.pixelSize: Theme.fontSizeXs
+        font.pixelSize: Theme.fontSizeSm
         anchors.verticalCenter: parent.verticalCenter
     }
     Text {
         text: timecode.formatTimecode(timecode.durationSeconds)
         color: Theme.c.previewTransportTimecode.foregroundMuted
         font.family: Theme.monoFontFamily
-        font.pixelSize: Theme.fontSizeXs
+        font.pixelSize: Theme.fontSizeSm
         anchors.verticalCenter: parent.verticalCenter
     }
 }

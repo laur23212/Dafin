@@ -20,14 +20,16 @@ Item {
     // Never set a minimum larger than the current extent: on the first layout pass it is 0,
     // and Qt SplitView asserts when maximum < minimum (qBound). Every minimum here is a
     // fraction of the extent or capped by one.
+    // Dafin: a branch that does not hold the preview may shrink to a fifth of the split (was
+    // 30 %), so the preview can be dragged out to about four fifths of the window.
     readonly property real minExtent: root.fullscreen ? root.extent
                                       : (root.leaf ? Math.min(root.minPx, root.extent * 0.2)
-                                                   : root.extent * 0.3)
+                                                   : root.extent * 0.2)
     // In fullscreen the surviving cell takes the whole split; the usual band would leave a
     // dead strip next to the preview.
     readonly property real maxExtent: root.fullscreen ? root.extent
                                       : (root.fill ? Infinity
-                                                   : Math.max(root.minExtent, root.extent * 0.85))
+                                                   : Math.max(root.minExtent, root.extent * 0.9))
     readonly property real preferred: root.fullscreen ? root.extent
                                                       : Math.max(0, root.extent * root.fraction)
 

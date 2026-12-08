@@ -365,6 +365,7 @@ private slots:
     void decodeModePickerMarksOffGpuBackends();
     void exportFrameRatePersistsAcrossSessions();
     void lastExportSettingsNormalisesStringTypedValues();
+    void exportDestinationHelpers();
     void textStyleBlendModeKeyframesAndEffects();
     void previewSetTextRectScalesPixelSize();
     void previewDragUndoEdges();
@@ -6082,6 +6083,38 @@ void EditorStateTest::exportFrameRatePersistsAcrossSessions()
 // untyped audioOnly opened the export dialog in audio mode on every launch after
 // the first. Writing strings here reproduces that round-trip without a second
 // process (same-process QSettings would otherwise serve typed values from cache).
+void EditorStateTest::exportDestinationHelpers()
+{
+    AssetLibrary library;
+    AppController state(&library);
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+
+    // Characters a file name cannot hold are replaced; an empty title still gets a name.
+    QCOMPARE(state.exportSafeFileName(QStringLiteral("a/b:c*d?")), QStringLiteral("a_b_c_d_"));
+    QCOMPARE(state.exportSafeFileName(QStringLiteral("  Cut 1. ")), QStringLiteral("Cut 1"));
+    QVERIFY(!state.exportSafeFileName(QString()).isEmpty());
+
+    QVERIFY(state.exportFolderWritable(dir.path()));
+    QVERIFY(!state.exportFolderWritable(dir.filePath(QStringLiteral("missing"))));
+    QVERIFY(!state.exportFolderWritable(QString()));
+
+    // A taken name gets " (1)", then " (2)": an export never overwrites an earlier file.
+    const QString first = state.exportUniquePath(dir.path(), QStringLiteral("Movie"), QStringLiteral("mp4"));
+    QCOMPARE(first, dir.filePath(QStringLiteral("Movie.mp4")));
+    QFile(first).open(QIODevice::WriteOnly);
+    const QString second = state.exportUniquePath(dir.path(), QStringLiteral("Movie"), QStringLiteral("mp4"));
+    QCOMPARE(second, dir.filePath(QStringLiteral("Movie (1).mp4")));
+    QFile(second).open(QIODevice::WriteOnly);
+    QCOMPARE(state.exportUniquePath(dir.path(), QStringLiteral("Movie"), QStringLiteral("mp4")),
+             dir.filePath(QStringLiteral("Movie (2).mp4")));
+    QCOMPARE(state.exportUniqueUrl(dir.path(), QStringLiteral("Movie"), QStringLiteral("mp4")).toLocalFile(),
+             dir.filePath(QStringLiteral("Movie (2).mp4")));
+
+    QCOMPARE(state.exportLocalPath(state.exportFolderUrl(dir.path())), dir.path());
+    QVERIFY(!state.exportDestinationFolder().isEmpty());
+}
+
 void EditorStateTest::lastExportSettingsNormalisesStringTypedValues()
 {
     QStandardPaths::setTestModeEnabled(true);
@@ -10508,6 +10541,28 @@ void EditorStateTest::audioMixerTrackControlsAndMetering()
     QCOMPARE(state.preferences()->audioMixerVisible(), true);
     state.preferences()->setAudioMixerVisible(false);
     QCOMPARE(state.preferences()->audioMixerVisible(), false);
+
+    // "When Done" after an export defaults to the sound; a made-up value falls back to it.
+    QCOMPARE(state.preferences()->exportWhenDone(), QStringLiteral("sound"));
+    state.preferences()->setExportWhenDone(QStringLiteral("none"));
+    QCOMPARE(state.preferences()->exportWhenDone(), QStringLiteral("none"));
+    state.preferences()->setExportWhenDone(QStringLiteral("bogus"));
+    QCOMPARE(state.preferences()->exportWhenDone(), QStringLiteral("sound"));
+    // The finished sound defaults to "Success"; unknown ids fall back to it, "custom" is accepted.
+    QCOMPARE(state.preferences()->exportSound(), QStringLiteral("success"));
+    state.preferences()->setExportSound(QStringLiteral("pop"));
+    QCOMPARE(state.preferences()->exportSound(), QStringLiteral("pop"));
+    state.preferences()->setExportSound(QStringLiteral("nope"));
+    QCOMPARE(state.preferences()->exportSound(), QStringLiteral("success"));
+    state.preferences()->setExportSound(QStringLiteral("custom"));
+    QCOMPARE(state.preferences()->exportSound(), QStringLiteral("custom"));
+    state.preferences()->setExportSound(QStringLiteral("success"));
+
+    // The master meter beside the preview is on by default and can be hidden.
+    QCOMPARE(state.preferences()->masterMeterVisible(), true);
+    state.preferences()->setMasterMeterVisible(false);
+    QCOMPARE(state.preferences()->masterMeterVisible(), false);
+    state.preferences()->setMasterMeterVisible(true);
 
     // Master volume & mute
     QCOMPARE(state.masterVolume(), 1.0);

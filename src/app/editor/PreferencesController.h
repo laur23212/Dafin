@@ -40,6 +40,17 @@ class PreferencesController : public QObject
     // dropped there lands on a new track of its own kind.
     Q_PROPERTY(int timelineSpareRows READ timelineSpareRows
                    WRITE setTimelineSpareRows NOTIFY timelineSpareRowsChanged)
+    // Dafin: what happens when an export finishes: "none", "sound" (a short chime) or "folder"
+    // (opens the folder holding the file). Default "sound".
+    Q_PROPERTY(QString exportWhenDone READ exportWhenDone WRITE setExportWhenDone
+                   NOTIFY exportWhenDoneChanged)
+    // Dafin: which sound "export finished" plays: "chime", "ding", "marimba", "success" (default),
+    // "pop", or "custom" (the file in exportSoundCustomPath).
+    Q_PROPERTY(QString exportSound READ exportSound WRITE setExportSound NOTIFY exportSoundChanged)
+    Q_PROPERTY(QString exportSoundCustomPath READ exportSoundCustomPath
+                   WRITE setExportSoundCustomPath NOTIFY exportSoundCustomPathChanged)
+    Q_PROPERTY(bool masterMeterVisible READ masterMeterVisible
+                   WRITE setMasterMeterVisible NOTIFY masterMeterVisibleChanged)
     Q_PROPERTY(bool audioMixerVisible READ audioMixerVisible
                    WRITE setAudioMixerVisible NOTIFY audioMixerVisibleChanged)
     // Width the user dragged the mixer to; 0 means size to fit its channel strips.
@@ -196,7 +207,15 @@ public:
     void setCutToolHintVisible(bool visible);
     int timelineSpareRows() const { return m_timelineSpareRows; }
     void setTimelineSpareRows(int rows);
+    QString exportWhenDone() const { return m_exportWhenDone; }
+    QString exportSound() const { return m_exportSound; }
+    QString exportSoundCustomPath() const { return m_exportSoundCustomPath; }
+    bool masterMeterVisible() const { return m_masterMeterVisible; }
     bool audioMixerVisible() const { return m_audioMixerVisible; }
+    void setExportWhenDone(const QString &action);
+    void setExportSound(const QString &sound);
+    void setExportSoundCustomPath(const QString &path);
+    void setMasterMeterVisible(bool visible);
     void setAudioMixerVisible(bool visible);
     qreal audioMixerWidth() const { return m_audioMixerWidth; }
     void setAudioMixerWidth(qreal width);
@@ -357,6 +376,10 @@ signals:
     void timelineOverviewVisibleChanged();
     void cutToolHintVisibleChanged();
     void timelineSpareRowsChanged();
+    void exportWhenDoneChanged();
+    void exportSoundChanged();
+    void exportSoundCustomPathChanged();
+    void masterMeterVisibleChanged();
     void audioMixerVisibleChanged();
     void audioMixerWidthChanged();
     void trackLabelsWidthChanged();
@@ -395,9 +418,13 @@ private:
     bool m_timelineOverviewVisible = false;
     bool m_cutToolHintVisible = true;
     int m_timelineSpareRows = 2;
+    QString m_exportWhenDone = QStringLiteral("sound");
+    QString m_exportSound = QStringLiteral("success");
+    QString m_exportSoundCustomPath;
+    bool m_masterMeterVisible = true;
     bool m_audioMixerVisible = false;
     qreal m_audioMixerWidth = 0;
-    qreal m_trackLabelsWidth = 130;
+    qreal m_trackLabelsWidth = 150;
     qreal m_androidTrackLabelsWidth = 80;
     QStringList m_timelineToolbarItems;
     QStringList m_proxyNamePatterns;

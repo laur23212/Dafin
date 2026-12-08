@@ -1,4 +1,5 @@
 #include "app/editor/ProjectSafety.h"
+#include "app/editor/export/ExportQueue.h"
 #include "app/platform/DiagnosticsLog.h"
 #include "app/platform/FileDialogs.h"
 #include "engine/platform/AndroidUri.h"
@@ -502,6 +503,8 @@ QVariantMap AppController::lastExportSettings() const
     takeBool(QStringLiteral("audioOnly"));
     takeBool(QStringLiteral("gifExport"));
     takeBool(QStringLiteral("exportWorkAreaOnly"));
+    // Dafin: the dialog's GPU Acceleration switch. Absent in settings saved before it existed.
+    takeBool(QStringLiteral("gpuAcceleration"));
     return out;
 }
 
@@ -511,6 +514,67 @@ QString AppController::lastExportFolder() const
     if (folder.isEmpty() || !QDir(folder).exists())
         return {};
     return folder;
+}
+
+QString AppController::exportDestinationFolder() const
+{
+    const QString last = lastExportFolder();
+    if (!last.isEmpty())
+        return last;
+    for (const QStandardPaths::StandardLocation location :
+         {QStandardPaths::MoviesLocation, QStandardPaths::DocumentsLocation,
+          QStandardPaths::HomeLocation}) {
+        const QString path = QStandardPaths::writableLocation(location);
+        if (!path.isEmpty() && QDir(path).exists())
+            return path;
+    }
+    return {};
+}
+
+QString AppController::exportSafeFileName(const QString &title) const
+{
+    static const QRegularExpression illegal(QStringLiteral("[\\\\/:*?\"<>|\\x00-\\x1f]"));
+    QString name = title;
+    name.replace(illegal, QStringLiteral("_"));
+    name = name.trimmed();
+    while (name.endsWith(QLatin1Char('.')))
+        name.chop(1);
+    name = name.trimmed();
+    return name.isEmpty() ? QStringLiteral("Dafin export") : name;
+}
+
+QString AppController::exportUniquePath(const QString &folder, const QString &title,
+                                        const QString &suffix) const
+{
+    const QDir dir(folder);
+    const QString base = exportSafeFileName(title);
+    const QString ext = suffix.isEmpty() ? QString() : QLatin1Char('.') + suffix;
+    QString candidate = dir.filePath(base + ext);
+    for (int n = 1; QFileInfo::exists(candidate) && n < 10000; ++n)
+        candidate = dir.filePath(QStringLiteral("%1 (%2)%3").arg(base).arg(n).arg(ext));
+    return candidate;
+}
+
+QUrl AppController::exportUniqueUrl(const QString &folder, const QString &title,
+                                    const QString &suffix) const
+{
+    return QUrl::fromLocalFile(exportUniquePath(folder, title, suffix));
+}
+
+QString AppController::exportLocalPath(const QUrl &url) const
+{
+    return url.isLocalFile() ? QDir::fromNativeSeparators(url.toLocalFile()) : QString();
+}
+
+QUrl AppController::exportFolderUrl(const QString &folder) const
+{
+    return folder.isEmpty() ? QUrl() : QUrl::fromLocalFile(folder);
+}
+
+bool AppController::exportFolderWritable(const QString &folder) const
+{
+    const QFileInfo info(folder);
+    return !folder.isEmpty() && info.isDir() && info.isWritable();
 }
 
 void AppController::rememberExportChoice(const QString &outputPath, const QVariantMap &settings)
@@ -543,6 +607,7 @@ void AppController::rememberExportChoice(const QString &outputPath, const QVaria
     put(QStringLiteral("audioOnly"));
     put(QStringLiteral("gifExport"));
     put(QStringLiteral("exportWorkAreaOnly"));
+    put(QStringLiteral("gpuAcceleration"));
     store.endGroup();
 }
 
@@ -1469,6 +1534,14 @@ void AppController::saveToGallery(const QString &filePath, const QString &displa
 #else
     Q_UNUSED(filePath);
     Q_UNUSED(displayName);
+#endif
+}
+
+void AppController::revealLastExport()
+{
+#if !defined(Q_OS_ANDROID) && !defined(Q_OS_IOS)
+    if (m_lastExportUrl.isLocalFile())
+        ExportQueue::openFolderOf(m_lastExportUrl.toLocalFile());
 #endif
 }
 

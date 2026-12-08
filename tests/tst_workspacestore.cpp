@@ -88,10 +88,11 @@ void WorkspaceStoreTest::presetsLoadAndValidate()
 {
     WorkspaceStore store;
     const QVariantList list = store.workspaces();
-    QCOMPARE(list.size(), 12);
+    QCOMPARE(list.size(), 13);
     QCOMPARE(list.at(0).toMap().value("id").toString(), QStringLiteral("filmora"));
-    QCOMPARE(list.at(1).toMap().value("id").toString(), QStringLiteral("edit"));
-    QCOMPARE(list.at(2).toMap().value("id").toString(), QStringLiteral("edit-portrait"));
+    QCOMPARE(list.at(1).toMap().value("id").toString(), QStringLiteral("filmora-classic"));
+    QCOMPARE(list.at(2).toMap().value("id").toString(), QStringLiteral("edit"));
+    QCOMPARE(list.at(3).toMap().value("id").toString(), QStringLiteral("edit-portrait"));
     for (const QVariant &v : list)
         QCOMPARE(store.validate(v.toMap()), QString());
     QCOMPARE(store.activeId(), QStringLiteral("filmora"));
@@ -108,7 +109,7 @@ void WorkspaceStoreTest::everyBuiltinPresetValidates()
         ++builtins;
         QCOMPARE(store.validate(ws), QString());
     }
-    QCOMPARE(builtins, 12);
+    QCOMPARE(builtins, 13);
 }
 
 void WorkspaceStoreTest::roundTripAndOverride()
@@ -127,7 +128,7 @@ void WorkspaceStoreTest::roundTripAndOverride()
     QCOMPARE(again.value("name").toString(), QStringLiteral("Mine"));
     QVERIFY(again.value("modified").toBool());
     QVERIFY(again.value("builtin").toBool());
-    QCOMPARE(reloaded.workspaces().size(), 12);
+    QCOMPARE(reloaded.workspaces().size(), 13);
 
     reloaded.resetPreset("edit");
     QCOMPARE(reloaded.workspace("edit").value("name").toString(), QStringLiteral("Edit"));
@@ -140,7 +141,7 @@ void WorkspaceStoreTest::rejectsDuplicatePanels()
                            {"children", QVariantList{slot("preview"), slot("preview")}}};
     QVERIFY(!store.saveWorkspace(workspaceWith(root)).isEmpty());
     QVERIFY(!store.saveWorkspace(workspaceWith(slot("bogus"))).isEmpty());
-    QCOMPARE(store.workspaces().size(), 12);
+    QCOMPARE(store.workspaces().size(), 13);
 }
 
 void WorkspaceStoreTest::acceptsTabPanelTypes()
@@ -271,7 +272,7 @@ void WorkspaceStoreTest::migratesCutTrimToSourceLab()
     QCOMPARE(store.activeId(), QStringLiteral("source-lab"));
     QCOMPARE(QSettings().value("ui/workspaces/active").toString(), QStringLiteral("source-lab"));
     QVERIFY(QSettings().value("ui/workspaces/migratedSourceLab").toBool());
-    QCOMPARE(store.workspaces().size(), 12);
+    QCOMPARE(store.workspaces().size(), 13);
 
     const QVariantMap preset = store.workspace("source-lab");
     QCOMPARE(preset.value("name").toString(), QStringLiteral("Source Lab"));
@@ -307,11 +308,16 @@ void WorkspaceStoreTest::findsWorkspaceWithPanel()
 void WorkspaceStoreTest::presetSizesReturnsBuiltInSplit()
 {
     WorkspaceStore store;
+    // The Dafin layout: a full-height preview column at the right, and on the left the
+    // library/properties row above the timeline.
     const QVariantList top = store.presetSizes("filmora", "main", {});
     QCOMPARE(top.size(), 2);
-    QCOMPARE(top.at(0).toDouble(), 0.57);
-    const QVariantList row = store.presetSizes("filmora", "main", QVariantList{0});
-    QCOMPARE(row.size(), 3);
+    QCOMPARE(top.at(0).toDouble(), 0.59);
+    const QVariantList stack = store.presetSizes("filmora", "main", QVariantList{0});
+    QCOMPARE(stack.size(), 2);
+    QCOMPARE(stack.at(0).toDouble(), 0.57);
+    const QVariantList row = store.presetSizes("filmora", "main", QVariantList{0, 0});
+    QCOMPARE(row.size(), 2);
     QVERIFY(store.presetSizes("filmora", "main", QVariantList{1}).isEmpty()); // a panel, not a split
     QVERIFY(store.presetSizes("filmora", "nope", {}).isEmpty());
     QVERIFY(store.presetSizes("no-such-workspace", "main", {}).isEmpty());

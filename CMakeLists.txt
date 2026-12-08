@@ -2081,6 +2081,7 @@ qt_add_resources(drift "drift_workspaces"
     BASE resources/workspaces
     FILES
         resources/workspaces/filmora.json
+        resources/workspaces/filmora-classic.json
         resources/workspaces/edit.json
         resources/workspaces/edit-portrait.json
         resources/workspaces/source-lab.json
@@ -2338,6 +2339,8 @@ qt_add_qml_module(drift
         src/qml/components/preview/PreviewOsd.qml
         src/qml/components/preview/PreviewOptionsMenu.qml
         src/qml/components/preview/PreviewTransportBar.qml
+        src/qml/components/preview/VideoScopesState.qml
+        src/qml/components/preview/VideoScopesView.qml
         src/qml/components/preview/modes/Preview2DMode.qml
         src/qml/components/preview/modes/Preview3DMode.qml
         src/qml/components/preview/modes/Preview3DFlyHint.qml
@@ -2834,6 +2837,8 @@ qt_add_qml_module(drift
         src/qml/components/timeline/MixerMeterTick.qml
         src/qml/components/timeline/MixerMeterChannel.qml
         src/qml/components/timeline/MixerLevelReadout.qml
+        src/qml/components/timeline/MasterMeterMini.qml
+        src/qml/components/timeline/MasterMeterPanel.qml
         src/qml/components/timeline/MixerLevelMeter.qml
         src/qml/components/timeline/MixerFader.qml
         src/qml/components/timeline/MixerDbScale.qml
@@ -3163,6 +3168,11 @@ qt_add_qml_module(drift
         src/qml/components/dialogs/ExportDialogWorkAreaCheck.qml
         src/qml/components/dialogs/ExportDialogVideoSection.qml
         src/qml/components/dialogs/ExportDialogQualitySection.qml
+        src/qml/components/dialogs/ExportDoneActions.qml
+        src/qml/components/dialogs/ExportSoundPlayer.qml
+        src/qml/components/dialogs/ExportDialogDestination.qml
+        src/qml/components/dialogs/ExportDialogGpuToggle.qml
+        src/qml/components/dialogs/ExportDialogSummary.qml
         src/qml/components/dialogs/ExportDialogModeBar.qml
         src/qml/components/dialogs/ExportDialogGifSection.qml
         src/qml/components/dialogs/ExportDialogAudioSection.qml
@@ -3305,6 +3315,12 @@ qt_add_qml_module(drift
         resources/fonts/InterUI-Medium.ttf
         resources/fonts/InterUI-SemiBold.ttf
         resources/fonts/InterUI-Bold.ttf
+        # Dafin: the five short sounds to pick from for "export finished" (Settings > General).
+        resources/sounds/export-sound-chime.wav
+        resources/sounds/export-sound-ding.wav
+        resources/sounds/export-sound-marimba.wav
+        resources/sounds/export-sound-success.wav
+        resources/sounds/export-sound-pop.wav
         resources/fonts/InterUI-Italic.ttf
         ${DRIFT_LUCIDE_ICONS}
 )

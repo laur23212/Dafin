@@ -15,6 +15,6 @@ Text {
     text: label
     color: Theme.c.trackHeaderCompactName.foregroundMuted
     font.family: Theme.fontFamily
-    font.pixelSize: Theme.fontSizeTiny
+    font.pixelSize: Theme.fontSizeTiny * Theme.timelineUiScale
     elide: Text.ElideRight
 }

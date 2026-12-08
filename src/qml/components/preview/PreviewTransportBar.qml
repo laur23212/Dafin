@@ -23,7 +23,7 @@ Item {
         return key.length > 0 ? qsTr("%1 (%2)").arg(label).arg(key) : label
     }
 
-    implicitHeight: Theme.iconButtonSize + Theme.previewTransportPadding * 2
+    implicitHeight: Theme.previewTransportButtonSize + Theme.previewTransportPadding * 2
 
     ThemeSlot {
         anchors.fill: parent

@@ -22,7 +22,7 @@ void ScopesController::setParade(bool on)
     emit paradeChanged();
 }
 
-void ScopesController::acquire()
+void ScopesController::hold()
 {
     if (m_count++ > 0)
         return;
@@ -32,7 +32,7 @@ void ScopesController::acquire()
     emit activeChanged();
 }
 
-void ScopesController::release()
+void ScopesController::unhold()
 {
     if (m_count == 0)
         return;
@@ -40,12 +40,53 @@ void ScopesController::release()
         return;
     disconnect(m_frameConnection);
     m_pending = QImage();
+    m_last = QImage();
     m_app->playback()->releaseScopes();
     emit activeChanged();
 }
 
+void ScopesController::acquire()
+{
+    ++m_panelHolders;
+    hold();
+}
+
+void ScopesController::release()
+{
+    if (m_panelHolders == 0)
+        return;
+    --m_panelHolders;
+    unhold();
+}
+
+void ScopesController::acquireVideo()
+{
+    ++m_videoHolders;
+    hold();
+}
+
+void ScopesController::releaseVideo()
+{
+    if (m_videoHolders == 0)
+        return;
+    --m_videoHolders;
+    unhold();
+}
+
+void ScopesController::setSlots(const QVariantList &slots)
+{
+    if (m_slots == slots)
+        return;
+    m_slots = slots;
+    emit slotsChanged();
+    // A paused preview sends no new frame, so redraw the last one with the new choice.
+    if (m_videoHolders > 0 && !m_last.isNull())
+        onScopeFrame(m_last);
+}
+
 void ScopesController::onScopeFrame(const QImage &frame)
 {
+    m_last = frame;
     if (m_jobRunning) {
         m_pending = frame;
         return;
@@ -62,11 +103,23 @@ void ScopesController::startJob(const QImage &frame)
         onJobFinished();
     });
     const bool parade = m_parade;
-    watcher->setFuture(QtConcurrent::run([frame, parade]() {
-        publishColorImage(QStringLiteral("scope/histogram"),
-                          drift::renderHistogram(drift::computeHistogram(frame)));
-        publishColorImage(QStringLiteral("scope/waveform"), drift::renderWaveform(frame, parade));
-        publishColorImage(QStringLiteral("scope/vectorscope"), drift::renderVectorscope(frame));
+    const bool panel = m_panelHolders > 0;
+    const QVariantList slots = m_videoHolders > 0 ? m_slots : QVariantList();
+    watcher->setFuture(QtConcurrent::run([frame, parade, panel, slots]() {
+        if (panel) {
+            publishColorImage(QStringLiteral("scope/histogram"),
+                              drift::renderHistogram(drift::computeHistogram(frame)));
+            publishColorImage(QStringLiteral("scope/waveform"), drift::renderWaveform(frame, parade));
+            publishColorImage(QStringLiteral("scope/vectorscope"), drift::renderVectorscope(frame));
+        }
+        for (int i = 0; i < slots.size(); ++i) {
+            const QVariantMap slot = slots.at(i).toMap();
+            const QString kind = slot.value(QStringLiteral("kind")).toString();
+            const QSize size = kind == QLatin1String("histogram") ? QSize(256, 128) : QSize(256, 256);
+            publishColorImage(QStringLiteral("scope/slot%1").arg(i),
+                              drift::renderScope(frame, kind, slot.value(QStringLiteral("channels")).toString(),
+                                                 slot.value(QStringLiteral("skin"), true).toBool(), size));
+        }
     }));
 }
 

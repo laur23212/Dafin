@@ -332,8 +332,16 @@ PanelFrame {
 
     Item {
         id: content
-        anchors.fill: parent
-        anchors.margins: root.border.width
+        // Dafin: everything inside (text, rows, controls, the tab rail) is drawn larger, as in
+        // Filmora's panel, by laying the content out in a smaller box and scaling it up to
+        // fill the panel. The phone sheet keeps its own sizes.
+        readonly property real uiScale: root.sheetMode ? 1 : Theme.propertiesContentScale
+        x: root.border.width
+        y: root.border.width
+        width: (root.width - root.border.width * 2) / uiScale
+        height: (root.height - root.border.width * 2) / uiScale
+        scale: uiScale
+        transformOrigin: Item.TopLeft
         visible: root.hasSelection && root.tabApplies
 
         // === Phone: a labelled tab strip across the top ===============================

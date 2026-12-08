@@ -3,6 +3,7 @@
 #include <QImage>
 #include <QMetaObject>
 #include <QObject>
+#include <QVariantList>
 
 class AppController;
 
@@ -14,6 +15,9 @@ class ScopesController : public QObject
     Q_PROPERTY(int serial READ serial NOTIFY serialChanged)
     Q_PROPERTY(bool parade READ parade WRITE setParade NOTIFY paradeChanged)
     Q_PROPERTY(bool active READ active NOTIFY activeChanged)
+    // The Video Scopes under the preview: one map per scope shown, {kind, channels, skin}; slot i is
+    // drawn as image://color/scope/slot<i>.
+    Q_PROPERTY(QVariantList slots READ slots WRITE setSlots NOTIFY slotsChanged)
 
 public:
     explicit ScopesController(AppController *app, QObject *parent = nullptr);
@@ -22,14 +26,21 @@ public:
     bool parade() const { return m_parade; }
     void setParade(bool on);
     bool active() const { return m_count > 0; }
+    QVariantList slots() const { return m_slots; }
+    void setSlots(const QVariantList &slots);
 
     Q_INVOKABLE void acquire();
     Q_INVOKABLE void release();
+    // The Video Scopes' hold on the frames, apart from the Scopes panel's: while only this one is
+    // held the Scopes panel's three images are not drawn.
+    Q_INVOKABLE void acquireVideo();
+    Q_INVOKABLE void releaseVideo();
 
 signals:
     void serialChanged();
     void paradeChanged();
     void activeChanged();
+    void slotsChanged();
 
 private:
     void onScopeFrame(const QImage &frame);
@@ -37,10 +48,17 @@ private:
     void onJobFinished();
 
     AppController *m_app = nullptr;
+    void hold();
+    void unhold();
+
     int m_count = 0;
+    int m_panelHolders = 0;
+    int m_videoHolders = 0;
+    QVariantList m_slots;
     int m_serial = 0;
     bool m_parade = false;
     bool m_jobRunning = false;
     QImage m_pending;
+    QImage m_last;
     QMetaObject::Connection m_frameConnection;
 };

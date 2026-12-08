@@ -18810,6 +18810,17 @@ void EngineTest::scopeAnalysisHistogramCounts()
     QCOMPARE(drift::renderWaveform(img, false, QSize(256, 256)).size(), QSize(256, 256));
     QCOMPARE(drift::renderWaveform(img, true, QSize(300, 128)).size(), QSize(300, 128));
     QCOMPARE(drift::renderVectorscope(img, QSize(256, 256)).size(), QSize(256, 256));
+    // The Video Scopes: every kind and channel set draws at the size asked for.
+    for (const char *kind : {"parade", "waveform", "vectorscope", "histogram"}) {
+        for (const char *channels : {"rgb", "yrgb", "ycbcr", "y", "cbcr", "red", "green", "blue", "nonsense"}) {
+            const QImage scope = drift::renderScope(img, QString::fromLatin1(kind),
+                                                    QString::fromLatin1(channels), true, QSize(200, 100));
+            QCOMPARE(scope.size(), QSize(200, 100));
+        }
+    }
+    // The skin-tone line is only there when asked for.
+    QVERIFY(drift::renderVectorscope(img, QSize(256, 256), true)
+            != drift::renderVectorscope(img, QSize(256, 256), false));
 }
 
 void EngineTest::cubeLutParsesSizeDomainAndComments()

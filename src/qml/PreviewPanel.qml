@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Window
 import Drift
 // The desktop preview: the shared viewport and tools, the on-screen controls that fade over it,
 // and the transport bar underneath.
@@ -73,6 +74,37 @@ PanelFrame {
     border.width: previewFullscreen ? Theme.c.previewPanel.borderWidthFullscreen : Theme.c.previewPanel.borderWidth
     radius: previewFullscreen ? Theme.c.previewPanel.radiusFullscreen : Theme.c.previewPanel.radius
 
+    // Dafin: Filmora's Video Scopes. The button in the bar above the picture shows them in a strip
+    // under the picture; the strip's own button opens them in a window instead.
+    property bool scopesShown: false
+    property bool scopesFloating: false
+    VideoScopesState { id: scopesState }
+
+    Window {
+        id: scopesWindow
+        visible: root.scopesShown && root.scopesFloating
+        transientParent: root.Window.window
+        title: qsTr("Video Scopes")
+        flags: Qt.Tool | Qt.WindowTitleHint | Qt.WindowCloseButtonHint | Qt.WindowMinMaxButtonsHint
+        width: 560
+        height: 420
+        minimumWidth: 320
+        minimumHeight: 220
+        color: Theme.c.panelFrame.background
+        // Closing puts the scopes back under the picture; the binding on `visible` must survive.
+        onClosing: function(close) {
+            close.accepted = false
+            root.scopesFloating = false
+        }
+
+        VideoScopesView {
+            anchors.fill: parent
+            scopeState: scopesState
+            floating: true
+            active: scopesWindow.visible
+        }
+    }
+
     // Dafin: the quality dropdown above the picture, as in Filmora. Lower qualities render fewer
     // pixels to spare the processor and graphics card; the export is never affected.
     Item {
@@ -94,10 +126,21 @@ PanelFrame {
             height: implicitHeight
         }
 
-        ThemedComboBox {
-            id: qualityCombo
+        IconButton {
+            id: scopesButton
             anchors.right: parent.right
             anchors.rightMargin: Theme.spacing2xl + Theme.spacingSm
+            anchors.verticalCenter: parent.verticalCenter
+            glyph: "activity"
+            active: root.scopesShown
+            tooltip: qsTr("Video Scopes")
+            onClicked: root.scopesShown = !root.scopesShown
+        }
+
+        ThemedComboBox {
+            id: qualityCombo
+            anchors.right: scopesButton.left
+            anchors.rightMargin: Theme.spacingMd
             anchors.verticalCenter: parent.verticalCenter
             implicitHeight: Theme.controlHeightSm
             leftPadding: Theme.spacingMd
@@ -119,7 +162,8 @@ PanelFrame {
         anchors.top: qualityBar.bottom
         anchors.horizontalCenter: parent.horizontalCenter
         width: parent.width - root.border.width * 2
-        height: (root.previewFullscreen ? parent.height : parent.height - bottomBar.height - qualityBar.height)
+        height: (root.previewFullscreen ? parent.height
+                                        : parent.height - bottomBar.height - qualityBar.height - scopesHost.height)
                 - root.border.width * 2
         clip: true
 
@@ -191,6 +235,27 @@ PanelFrame {
             viewport: panelViewport
             interacting: panelViewport.toolHost.interacting
             held: root.previewFullscreen && (bottomHover.hovered || scrubSlider.pressed)
+        }
+    }
+
+    // Dafin: the Video Scopes strip, between the picture and the transport buttons.
+    Item {
+        id: scopesHost
+        readonly property bool wanted: root.scopesShown && !root.scopesFloating && !root.previewFullscreen
+        anchors.bottom: bottomBar.top
+        anchors.horizontalCenter: parent.horizontalCenter
+        width: parent.width - root.border.width * 2
+        height: wanted ? Math.min(280, Math.max(160, root.height * 0.26)) : 0
+        visible: height > 0
+        clip: true
+        z: 1
+
+        VideoScopesView {
+            anchors.fill: parent
+            scopeState: scopesState
+            active: scopesHost.wanted
+            onPopOutRequested: root.scopesFloating = true
+            onCloseRequested: root.scopesShown = false
         }
     }
 

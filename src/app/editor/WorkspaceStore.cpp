@@ -298,6 +298,7 @@ WorkspaceStore::WorkspaceStore(QObject *parent)
     loadUser();
     migrateCutTrim();
     migrateSourceLabBin();
+    migrateWidePreviewDefault();
     m_activeId = QSettings().value(QLatin1String(kActiveKey), QLatin1String(kDefaultId)).toString();
     fixActive();
 }
@@ -391,6 +392,40 @@ void WorkspaceStore::migrateSourceLabBin()
     const auto end = std::remove_if(m_user.begin(), m_user.end(), isLab);
     if (end != m_user.end()) {
         m_user.erase(end, m_user.end());
+        persist();
+    }
+}
+
+// The Dafin layout now has the preview as a full-height column; the old one (preview on top
+// of the timeline) is the preset "filmora-classic". A saved copy of "filmora" that still has the
+// old tree (every drag saves one) would keep the old look for good, so it is dropped once and
+// the new default shows. A copy with panels rearranged by the user is left alone.
+void WorkspaceStore::migrateWidePreviewDefault()
+{
+    QSettings settings;
+    const QString flag = QStringLiteral("ui/workspaces/migratedWidePreview");
+    if (settings.value(flag).toBool())
+        return;
+    settings.setValue(flag, true);
+
+    const QString id = QStringLiteral("filmora");
+    const auto hasOldTree = [](const QVariantMap &ws) {
+        const QVariantList windows = ws.value(QStringLiteral("windows")).toList();
+        if (windows.size() != 1)
+            return false;
+        const QVariantMap root = windows.first().toMap().value(QStringLiteral("root")).toMap();
+        if (root.value(QStringLiteral("split")).toString() != QLatin1String("v"))
+            return false;
+        const QVariantList kids = root.value(QStringLiteral("children")).toList();
+        if (kids.size() != 2)
+            return false;
+        const QVariantMap row = kids.first().toMap();
+        return row.value(QStringLiteral("split")).toString() == QLatin1String("h")
+               && row.value(QStringLiteral("children")).toList().size() == 3;
+    };
+    const int i = userIndex(id);
+    if (i >= 0 && m_presets.contains(id) && hasOldTree(m_user.at(i).toMap())) {
+        m_user.removeAt(i);
         persist();
     }
 }

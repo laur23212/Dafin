@@ -22,6 +22,11 @@ PanelFrame {
     property bool keyframesTab: false
     // Set by PanelPool while the Audio Mixer panel is on screen; the built-in strip steps aside.
     property bool externalMixerShown: false
+    // Width taken from the track area by the right-docked mixer strip and master meter.
+    // The master meter, so the toolbar's collapsed mini meter can read its levels.
+    property alias masterMeterPanel: masterMeter
+    readonly property real rightDockWidth: (audioMixer.visible ? audioMixer.width : 0)
+        + (masterMeter.visible ? masterMeter.width : 0)
 
     // Timeline tool mode (CapCut-style exclusive modes). One of:
     //   ""          Select — normal editing (toolbar pointer / V)
@@ -251,8 +256,8 @@ PanelFrame {
             "warning": Theme.c.timelineClipItem.warning,
             "missing": Theme.c.timelineClipItem.missing,
             "fontFamily": Theme.fontFamily,
-            "fontSizeTiny": Theme.fontSizeTiny,
-            "fontSizeXs": Theme.fontSizeXs,
+            "fontSizeTiny": Theme.fontSizeTiny * Theme.timelineUiScale,
+            "fontSizeXs": Theme.fontSizeXs * Theme.timelineUiScale,
             "radiusSm": Theme.c.timelineClipItem.radius,
             "radiusXs": Theme.c.timelineClipItem.radiusXs,
             "ringWidth": Theme.c.timelineClipItem.selectionBorderWidth,
@@ -1864,7 +1869,7 @@ PanelFrame {
             // clip has no curves. Its height is left to the item, so the lane can resize.
             Loader {
                 id: keyframesBar
-                width: parent.width - (audioMixer.visible ? audioMixer.width : 0)
+                width: parent.width - root.rightDockWidth
                 active: root.keyframesTab && EditorState.selectedTrack >= 0 && EditorState.selectedClip >= 0
                 sourceComponent: Component {
                     KeyframeGraph {
@@ -1883,7 +1888,7 @@ PanelFrame {
 
             Loader {
                 id: subtitleLane
-                width: parent.width - (audioMixer.visible ? audioMixer.width : 0)
+                width: parent.width - root.rightDockWidth
                 active: EditorState.subtitleEditing
                 sourceComponent: Component {
                     SubtitleCueLane {
@@ -2001,7 +2006,7 @@ PanelFrame {
             // --- scrollable ruler + tracks --------------------------------------------
             Flickable {
                 id: flick
-                width: parent.width - EditorState.preferences.trackLabelsWidth - (audioMixer.visible ? audioMixer.width : 0)
+                width: parent.width - EditorState.preferences.trackLabelsWidth - root.rightDockWidth
                 height: parent.height
 
                 // Height of the pinned ruler + bookmark strip at the top.
@@ -2804,6 +2809,12 @@ PanelFrame {
                 id: audioMixer
                 height: parent.height
                 visible: width > 0 && !root.externalMixerShown
+            }
+
+            // Dafin: Filmora-style master meter, the last thing on the right edge.
+            MasterMeterPanel {
+                id: masterMeter
+                height: parent.height
             }
         }
         } // Column (keyframes + tracks)

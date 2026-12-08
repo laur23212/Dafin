@@ -7,6 +7,8 @@ import Drift
 // 200 %) and a mute toggle. It is the monitor level only; the volume of a clip is in Properties >
 // Audio and the one that reaches the export. Double-click the percentage for 100 %.
 IconButton {
+    buttonSize: Theme.previewTransportButtonSize
+    iconSize: Theme.previewTransportIconSize
     id: button
 
     readonly property real level: EditorState.masterMuted ? 0 : EditorState.masterVolume

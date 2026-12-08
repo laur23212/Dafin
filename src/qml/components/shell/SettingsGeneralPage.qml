@@ -209,6 +209,90 @@ SettingsPage {
     }
 
     SettingsGroupHeader {
+        text: qsTr("Export")
+        query: page.query
+    }
+
+    ExportSoundPlayer { id: soundPreview }
+
+    SettingsRow {
+        title: qsTr("Export finished sound")
+        searchId: "general-export-sound"
+        description: qsTr("The sound played when an export finishes, if \"When Done\" in the export window is set to Sound reminder. Pick one of the five, or use your own file.")
+        keywords: "notification chime ding marimba success pop alert done complete finished audio"
+        query: page.query
+
+        Row {
+            spacing: Theme.spacingMd
+
+            ThemedComboBox {
+                id: exportSoundCombo
+                width: Theme.c.settingsRow.controlWidth
+                textRole: "label"
+                valueRole: "id"
+                model: [
+                    { id: "chime", label: qsTr("Chime") },
+                    { id: "ding", label: qsTr("Ding") },
+                    { id: "marimba", label: qsTr("Marimba") },
+                    { id: "success", label: qsTr("Success") },
+                    { id: "pop", label: qsTr("Pop") },
+                    { id: "custom", label: qsTr("My own file…") }
+                ]
+                currentIndex: Math.max(0, indexOfValue(EditorState.preferences.exportSound))
+                onActivated: {
+                    const id = model[currentIndex].id
+                    if (id === "custom" && EditorState.preferences.exportSoundCustomPath === "") {
+                        // Nothing chosen yet: ask for the file first, and keep the old sound if
+                        // the window is closed without picking one.
+                        if (!page.chooseExportSoundFile())
+                            currentIndex = Math.max(0, indexOfValue(EditorState.preferences.exportSound))
+                        return
+                    }
+                    EditorState.preferences.exportSound = id
+                    soundPreview.play(id)
+                }
+            }
+
+            ThemedButton {
+                glyph: Theme.icons.play
+                variant: "secondary"
+                tooltip: qsTr("Play this sound")
+                onClicked: soundPreview.play(EditorState.preferences.exportSound)
+            }
+        }
+    }
+
+    SettingsRow {
+        title: qsTr("Your own sound file")
+        searchId: "general-export-sound-file"
+        description: EditorState.preferences.exportSoundCustomPath !== ""
+                     ? EditorState.preferences.exportSoundCustomPath
+                     : qsTr("WAV, MP3, OGG, FLAC or M4A. Used when the sound above is \"My own file…\".")
+        keywords: "custom own file mp3 wav ogg sound notification"
+        query: page.query
+
+        ThemedButton {
+            text: qsTr("Choose file…")
+            variant: "secondary"
+            onClicked: page.chooseExportSoundFile()
+        }
+    }
+
+    // Picks the sound file and switches to it. False when the window was closed without a file.
+    function chooseExportSoundFile() {
+        const url = FileDialogs.openFile(qsTr("Choose a sound"),
+                                         [qsTr("Sound files (*.wav *.mp3 *.ogg *.flac *.m4a)"),
+                                          qsTr("All files (*)")])
+        const path = EditorState.exportLocalPath(url)
+        if (path === "")
+            return false
+        EditorState.preferences.exportSoundCustomPath = path
+        EditorState.preferences.exportSound = "custom"
+        soundPreview.play("custom")
+        return true
+    }
+
+    SettingsGroupHeader {
         text: qsTr("Extras")
         query: page.query
     }

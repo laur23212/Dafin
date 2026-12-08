@@ -56,6 +56,14 @@
 #include <limits>
 
 namespace {
+// Anything outside the five built-in sounds and "custom" falls back to the default.
+QString normalisedExportSound(const QString &sound)
+{
+    static const QStringList known{QStringLiteral("chime"), QStringLiteral("ding"),
+                                   QStringLiteral("marimba"), QStringLiteral("success"),
+                                   QStringLiteral("pop"), QStringLiteral("custom")};
+    return known.contains(sound) ? sound : QStringLiteral("success");
+}
 
 QTranslator g_appTranslator;
 QTranslator g_qtTranslator;
@@ -291,13 +299,21 @@ PreferencesController::PreferencesController(QObject *parent)
         settings.value(QStringLiteral("ui/cutToolHintVisible"), true).toBool();
     m_timelineSpareRows =
         qBound(0, settings.value(QStringLiteral("ui/timelineSpareRows"), 2).toInt(), 8);
+    m_exportWhenDone = settings.value(QStringLiteral("export/whenDone"), QStringLiteral("sound")).toString();
+    if (m_exportWhenDone != QLatin1String("none") && m_exportWhenDone != QLatin1String("folder"))
+        m_exportWhenDone = QStringLiteral("sound");
+    m_exportSound = normalisedExportSound(
+        settings.value(QStringLiteral("export/sound"), QStringLiteral("success")).toString());
+    m_exportSoundCustomPath = settings.value(QStringLiteral("export/soundCustom")).toString();
+    m_masterMeterVisible =
+        settings.value(QStringLiteral("ui/masterMeterVisible"), true).toBool();
     m_audioMixerVisible =
         settings.value(QStringLiteral("ui/audioMixerVisible"), false).toBool();
     m_audioMixerWidth = settings.value(QStringLiteral("ui/audioMixerWidth"), 0.0).toDouble();
     if (m_audioMixerWidth > 0)
         m_audioMixerWidth = qBound(160.0, m_audioMixerWidth, 2000.0);
     m_trackLabelsWidth = qBound(64.0,
-        settings.value(QStringLiteral("ui/trackLabelsWidth"), 130.0).toDouble(), 360.0);
+        settings.value(QStringLiteral("ui/trackLabelsWidth"), 150.0).toDouble(), 360.0);
     m_androidTrackLabelsWidth = qBound(56.0,
         settings.value(QStringLiteral("ui/androidTrackLabelsWidth"), 80.0).toDouble(), 200.0);
     m_timelineToolbarItems = settings.value(QStringLiteral("ui/timelineToolbarItems")).toStringList();
@@ -436,6 +452,49 @@ void PreferencesController::setTimelineOverviewVisible(bool visible)
     QSettings settings;
     settings.setValue(QStringLiteral("ui/timelineOverviewVisible"), m_timelineOverviewVisible);
     emit timelineOverviewVisibleChanged();
+}
+
+void PreferencesController::setExportSound(const QString &sound)
+{
+    const QString value = normalisedExportSound(sound);
+    if (m_exportSound == value)
+        return;
+    m_exportSound = value;
+    QSettings settings;
+    settings.setValue(QStringLiteral("export/sound"), m_exportSound);
+    emit exportSoundChanged();
+}
+
+void PreferencesController::setExportSoundCustomPath(const QString &path)
+{
+    if (m_exportSoundCustomPath == path)
+        return;
+    m_exportSoundCustomPath = path;
+    QSettings settings;
+    settings.setValue(QStringLiteral("export/soundCustom"), m_exportSoundCustomPath);
+    emit exportSoundCustomPathChanged();
+}
+
+void PreferencesController::setExportWhenDone(const QString &action)
+{
+    const QString value = action == QLatin1String("none") || action == QLatin1String("folder")
+                              ? action : QStringLiteral("sound");
+    if (m_exportWhenDone == value)
+        return;
+    m_exportWhenDone = value;
+    QSettings settings;
+    settings.setValue(QStringLiteral("export/whenDone"), m_exportWhenDone);
+    emit exportWhenDoneChanged();
+}
+
+void PreferencesController::setMasterMeterVisible(bool visible)
+{
+    if (m_masterMeterVisible == visible)
+        return;
+    m_masterMeterVisible = visible;
+    QSettings settings;
+    settings.setValue(QStringLiteral("ui/masterMeterVisible"), m_masterMeterVisible);
+    emit masterMeterVisibleChanged();
 }
 
 void PreferencesController::setAudioMixerVisible(bool visible)

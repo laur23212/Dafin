@@ -2081,6 +2081,23 @@ public:
     Q_INVOKABLE QVariantMap lastExportSettings() const;
     // Directory of the last successful save-picker choice; empty if never set or gone.
     Q_INVOKABLE QString lastExportFolder() const;
+    // Dafin: the export dialog's "Save to" folder: the last one used, else Movies, Documents or the
+    // home folder; empty only when none of them exists.
+    Q_INVOKABLE QString exportDestinationFolder() const;
+    // A title with the characters a file name cannot hold replaced; never empty.
+    Q_INVOKABLE QString exportSafeFileName(const QString &title) const;
+    // folder/title.suffix, or "title (1).suffix", "title (2).suffix"... when that file exists, so an
+    // export started from the dialog never silently overwrites an earlier one.
+    Q_INVOKABLE QString exportUniquePath(const QString &folder, const QString &title,
+                                         const QString &suffix) const;
+    // True when `folder` is an existing directory the export can write into.
+    Q_INVOKABLE bool exportFolderWritable(const QString &folder) const;
+    // The same file as exportUniquePath, as the URL exportWithSettings takes.
+    Q_INVOKABLE QUrl exportUniqueUrl(const QString &folder, const QString &title,
+                                     const QString &suffix) const;
+    // Folder pickers speak URLs, the dialog's path field speaks paths.
+    Q_INVOKABLE QString exportLocalPath(const QUrl &url) const;
+    Q_INVOKABLE QUrl exportFolderUrl(const QString &folder) const;
     Q_INVOKABLE QString exportPreferredContainer(const QString &videoCodecId,
                                                 const QString &audioCodecId) const;
     Q_INVOKABLE QString exportPreferredAudioOnlyContainer(const QString &audioCodecId) const;
@@ -2111,6 +2128,9 @@ public:
     // Same publish-to-gallery step as shareLastExport, handed to a player instead of a share
     // sheet. Shares the m_sharingExport guard, so the two cannot run the copy twice at once.
     Q_INVOKABLE void playLastExport();
+    // Dafin: opens the folder holding the last finished export, with the file selected where the OS
+    // allows it. Does nothing when there is none or on phones.
+    Q_INVOKABLE void revealLastExport();
     Q_INVOKABLE void removeExport(const QString &uri);
     // shareLastExport / playLastExport for any export-history entry (uri from exportHistory).
     Q_INVOKABLE void shareFile(const QString &uri);

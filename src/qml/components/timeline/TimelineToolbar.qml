@@ -310,7 +310,7 @@ Item {
             "start": ["import", "separatorA", "play", "timecode", "separatorB"],
             // Dafin: snapping moved to the edit actions, beside Select, Cut mode and Keyframe.
             "end": ["overlap", "autoSelect", "separatorC", "ripple", "zoom", "separatorD",
-                    "mixer", "overview"]
+                    "mixer", "overview", "meter"]
         })
         stored: EditorState.preferences.barLayouts["timeline"]
         layer: reorderLayer
@@ -361,6 +361,7 @@ Item {
         "ripple": rippleComponent,
         "zoom": zoomComponent,
         "separatorD": separatorComponent,
+        "meter": meterComponent,
         "mixer": mixerComponent,
         "overview": overviewComponent
     })
@@ -433,6 +434,56 @@ Item {
         id: zoomComponent
         TimelineToolbarZoomControl {
             host: toolbar
+        }
+    }
+
+    // Dafin: Filmora's "Meter" toggle. Open it reads "Meter" with an up arrow; closed it shrinks to a
+    // tiny live level meter with a down arrow, so the level never fully disappears.
+    Component {
+        id: meterComponent
+        Item {
+            id: meterToggle
+            readonly property bool open: EditorState.preferences.masterMeterVisible
+            implicitWidth: meterRow.implicitWidth + 2 * Theme.spacingMd
+            implicitHeight: Theme.controlHeightSm
+
+            Rectangle {
+                anchors.fill: parent
+                radius: Theme.c.themedButton.radius
+                color: Theme.c.audioMixerStrip.background
+                visible: meterToggle.open || meterMouse.containsMouse
+            }
+            Row {
+                id: meterRow
+                anchors.centerIn: parent
+                spacing: Theme.spacingSm
+                Text {
+                    visible: meterToggle.open
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: qsTr("Meter")
+                    color: Theme.c.timelineToolbarTimecode.foregroundMuted
+                    font.family: Theme.fontFamily
+                    font.pixelSize: Theme.fontSizeSm * Theme.timelineUiScale
+                }
+                MasterMeterMini {
+                    visible: !meterToggle.open
+                    anchors.verticalCenter: parent.verticalCenter
+                    panel: toolbar.panel ? toolbar.panel.masterMeterPanel : null
+                }
+                Text {
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: meterToggle.open ? "\u25B4" : "\u25BE"
+                    color: Theme.c.timelineToolbarTimecode.foregroundMuted
+                    font.pixelSize: Theme.fontSizeXs * Theme.timelineUiScale
+                }
+            }
+            MouseArea {
+                id: meterMouse
+                anchors.fill: parent
+                hoverEnabled: true
+                cursorShape: Qt.PointingHandCursor
+                onClicked: EditorState.preferences.masterMeterVisible = !EditorState.preferences.masterMeterVisible
+            }
         }
     }
 

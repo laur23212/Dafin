@@ -10,6 +10,31 @@ SettingsPage {
     readonly property var previewQualities: ["full", "half", "quarter", "eighth", "auto"]
 
     SettingsGroupHeader {
+        text: qsTr("Layout")
+        query: page.query
+    }
+
+    SettingsRow {
+        title: qsTr("Preview layout")
+        searchId: "preview-layout"
+        description: qsTr("Big: the preview is a tall column at the right, beside the timeline. Classic: the preview sits above the timeline, which spans the whole width. Switches the Dafin layout; the others stay as they are.")
+        keywords: "size big large small classic tall column timeline workspace arrangement"
+        query: page.query
+
+        ThemedComboBox {
+            width: Theme.c.settingsRow.controlWidth
+            textRole: "label"
+            valueRole: "id"
+            model: [
+                { id: "filmora", label: qsTr("Big preview") },
+                { id: "filmora-classic", label: qsTr("Classic") }
+            ]
+            currentIndex: Workspaces.activeId === "filmora-classic" ? 1 : 0
+            onActivated: Workspaces.activeId = model[currentIndex].id
+        }
+    }
+
+    SettingsGroupHeader {
         text: qsTr("Guides")
         query: page.query
     }

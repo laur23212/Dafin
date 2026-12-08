@@ -140,9 +140,21 @@ function fmtMbps(v) { return fmtNum(v) + " Mbps" }
 
 function fmtBytes(b) {
     if (!(b > 0)) return "–"
-    if (b >= 1e9) return (b / 1e9).toFixed(b >= 1e10 ? 0 : 1) + " GB"
+    // MB from 1 to 999, GB from 1 GB on, up to two decimals ("1.23 GB", "2.5 GB", "12 GB").
+    if (b >= 1e9 || Math.round(b / 1e6) >= 1000)
+        return String(parseFloat((b / 1e9).toFixed(2))) + " GB"
     if (b >= 1e6) return Math.round(b / 1e6) + " MB"
     return Math.max(1, Math.round(b / 1e3)) + " KB"
+}
+
+// 00:14:12 (hours:minutes:seconds, always three groups, rounded to the whole second).
+function fmtDuration(seconds) {
+    var total = Math.max(0, Math.round(seconds || 0))
+    var h = Math.floor(total / 3600)
+    var m = Math.floor((total % 3600) / 60)
+    var sec = total % 60
+    function two(n) { return (n < 10 ? "0" : "") + n }
+    return two(h) + ":" + two(m) + ":" + two(sec)
 }
 
 // Video + audio bits over the duration, plus 3 % container overhead.

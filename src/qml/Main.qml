@@ -540,6 +540,9 @@ ApplicationWindow {
         }
     }
 
+    // Dafin: the "When Done" action (chime or open folder) once an export has finished.
+    ExportDoneActions { }
+
     // Dafin: a long export the last session did not finish (SegmentedExport).
     LazyLoader {
         id: resumeExportDialogLoader

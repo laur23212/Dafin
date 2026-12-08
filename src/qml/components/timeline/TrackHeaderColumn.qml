@@ -369,7 +369,7 @@ Item {
                 text: root.trackTypeLabel("audio", false, false) + " 1"
                 color: Theme.mutedForeground
                 font.family: Theme.fontFamily
-                font.pixelSize: Theme.fontSizeTiny
+                font.pixelSize: Theme.fontSizeTiny * Theme.timelineUiScale
             }
         }
     }

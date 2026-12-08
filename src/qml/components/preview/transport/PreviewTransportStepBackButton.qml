@@ -1,6 +1,8 @@
 import QtQuick
 import Drift
 IconButton {
+    buttonSize: Theme.previewTransportButtonSize
+    iconSize: Theme.previewTransportIconSize
     id: button
 
     property string shortcutTip: ""

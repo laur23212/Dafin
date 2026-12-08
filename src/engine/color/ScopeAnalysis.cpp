@@ -55,7 +55,7 @@ HistogramData computeHistogram(const QImage &frame)
     return h;
 }
 
-QImage renderHistogram(const HistogramData &data, QSize size)
+QImage renderHistogram(const HistogramData &data, QSize size, bool withLuma)
 {
     QImage img = blankImage(size);
 
@@ -88,6 +88,9 @@ QImage renderHistogram(const HistogramData &data, QSize size)
     p.drawPolygon(outline(data.g));
     p.setBrush(QColor(70, 120, 255, 110));
     p.drawPolygon(outline(data.b));
+
+    if (!withLuma)
+        return img;
 
     p.setCompositionMode(QPainter::CompositionMode_SourceOver);
     p.setBrush(Qt::NoBrush);
@@ -164,7 +167,7 @@ QImage renderWaveform(const QImage &frame, bool parade, QSize size)
     return out;
 }
 
-QImage renderVectorscope(const QImage &frame, QSize size)
+QImage renderVectorscope(const QImage &frame, QSize size, bool skinTone)
 {
     const QImage img = frame.convertToFormat(QImage::Format_RGB32);
     const int w = size.width();
@@ -239,11 +242,149 @@ QImage renderVectorscope(const QImage &frame, QSize size)
 
     const QPointF skin = chromaOf(224 / 255.0, 172 / 255.0, 138 / 255.0);
     const double skinLen = std::hypot(skin.x(), skin.y());
-    if (skinLen > 0.0) {
+    if (skinTone && skinLen > 0.0) {
         const QPointF dir(skin.x() / skinLen, -skin.y() / skinLen);
         p.drawLine(QPointF(cx, cy), QPointF(cx, cy) + dir * half);
     }
     return out;
+}
+
+namespace {
+
+int redOf(QRgb px) { return qRed(px); }
+int greenOf(QRgb px) { return qGreen(px); }
+int blueOf(QRgb px) { return qBlue(px); }
+int cbOf(QRgb px)
+{
+    const QPointF c = chromaOf(qRed(px) / 255.0, qGreen(px) / 255.0, qBlue(px) / 255.0);
+    return std::clamp(qRound((c.x() + 0.5) * 255.0), 0, 255);
+}
+int crOf(QRgb px)
+{
+    const QPointF c = chromaOf(qRed(px) / 255.0, qGreen(px) / 255.0, qBlue(px) / 255.0);
+    return std::clamp(qRound((c.y() + 0.5) * 255.0), 0, 255);
+}
+
+// One line of a waveform: which value of each pixel is plotted, and its colour.
+struct Trace
+{
+    int (*value)(QRgb);
+    QColor tint;
+};
+
+// Panels side by side; the traces of one panel are drawn on top of each other (an RGB overlay),
+// each panel gets an equal slice of the width.
+QImage renderTraces(const QImage &frame, const std::vector<std::vector<Trace>> &panels, QSize size)
+{
+    const QImage img = frame.convertToFormat(QImage::Format_RGB32);
+    const int w = std::max(1, size.width());
+    const int h = std::max(1, size.height());
+    const int np = std::max(1, int(panels.size()));
+    const int pw = std::max(1, w / np);
+
+    std::vector<int> colOf(std::max(1, img.width()));
+    for (int x = 0; x < img.width(); ++x)
+        colOf[x] = std::min(pw - 1, x * pw / img.width());
+    std::array<int, 256> rowOf{};
+    for (int v = 0; v < 256; ++v)
+        rowOf[v] = qRound((h - 1) * (1.0 - v / 255.0));
+
+    std::vector<size_t> first;
+    size_t traceCount = 0;
+    for (const auto &panel : panels) {
+        first.push_back(traceCount);
+        traceCount += panel.size();
+    }
+    const size_t plane = size_t(w) * h;
+    std::vector<float> counts(traceCount * plane, 0.f);
+    for (int sy = 0; sy < img.height(); ++sy) {
+        const QRgb *px = reinterpret_cast<const QRgb *>(img.constScanLine(sy));
+        for (int sx = 0; sx < img.width(); ++sx) {
+            for (int p = 0; p < np; ++p) {
+                const int col = std::min(w - 1, p * pw + colOf[sx]);
+                size_t t = first[p];
+                for (const Trace &trace : panels[p])
+                    counts[t++ * plane + size_t(rowOf[trace.value(px[sx])]) * w + col] += 1.f;
+            }
+        }
+    }
+
+    float peak = 1.f;
+    for (float c : counts)
+        peak = std::max(peak, c);
+    const float logPeak = std::log1p(peak);
+
+    QImage out = blankImage(QSize(w, h));
+    for (int row = 0; row < h; ++row) {
+        for (int col = 0; col < w; ++col) {
+            const int p = std::min(np - 1, col / pw);
+            const size_t idx = size_t(row) * w + col;
+            float alpha = 0.f, pr = 0.f, pg = 0.f, pb = 0.f;
+            for (size_t k = 0; k < panels[p].size(); ++k) {
+                const float c = counts[(first[p] + k) * plane + idx];
+                if (c <= 0.f)
+                    continue;
+                const float intensity = std::log1p(c) / logPeak;
+                const QColor &tint = panels[p][k].tint;
+                alpha += intensity;
+                pr += tint.red() * intensity;
+                pg += tint.green() * intensity;
+                pb += tint.blue() * intensity;
+            }
+            if (alpha <= 0.f)
+                continue;
+            QColor px(std::min(255, int(pr / alpha)), std::min(255, int(pg / alpha)),
+                      std::min(255, int(pb / alpha)));
+            px.setAlphaF(std::min(1.f, alpha));
+            out.setPixelColor(col, row, px);
+        }
+    }
+
+    QPainter painter(&out);
+    painter.setPen(QColor(255, 255, 255, 40));
+    for (double frac : {0.0, 0.25, 0.5, 0.75, 1.0}) {
+        const double y = std::round((h - 1) * (1.0 - frac)) + 0.5;
+        painter.drawLine(QPointF(0, y), QPointF(w - 1, y));
+    }
+    for (int p = 1; p < np; ++p)
+        painter.drawLine(QPointF(p * pw, 0), QPointF(p * pw, h - 1));
+    return out;
+}
+
+} // namespace
+
+QImage renderScope(const QImage &frame, const QString &kind, const QString &channels, bool skinTone,
+                   QSize size)
+{
+    const Trace luma{lumaOf, QColor(200, 255, 200)};
+    const Trace red{redOf, QColor(255, 70, 70)};
+    const Trace green{greenOf, QColor(70, 255, 70)};
+    const Trace blue{blueOf, QColor(90, 140, 255)};
+    const Trace cb{cbOf, QColor(90, 140, 255)};
+    const Trace cr{crOf, QColor(255, 70, 70)};
+
+    if (kind == QLatin1String("histogram"))
+        return renderHistogram(computeHistogram(frame), size, channels == QLatin1String("yrgb"));
+    if (kind == QLatin1String("vectorscope"))
+        return renderVectorscope(frame, size, skinTone);
+    if (kind == QLatin1String("parade")) {
+        if (channels == QLatin1String("yrgb"))
+            return renderTraces(frame, {{luma}, {red}, {green}, {blue}}, size);
+        if (channels == QLatin1String("ycbcr"))
+            return renderTraces(frame, {{luma}, {cb}, {cr}}, size);
+        return renderTraces(frame, {{red}, {green}, {blue}}, size);
+    }
+    if (channels == QLatin1String("rgb"))
+        return renderTraces(frame, {{red, green, blue}}, size);
+    if (channels == QLatin1String("red"))
+        return renderTraces(frame, {{red}}, size);
+    if (channels == QLatin1String("green"))
+        return renderTraces(frame, {{green}}, size);
+    if (channels == QLatin1String("blue"))
+        return renderTraces(frame, {{blue}}, size);
+    if (channels == QLatin1String("cbcr"))
+        return renderTraces(frame, {{cb, cr}}, size);
+    return renderTraces(frame, {{luma}}, size);
 }
 
 } // namespace drift

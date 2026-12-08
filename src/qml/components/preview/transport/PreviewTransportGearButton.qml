@@ -7,6 +7,8 @@ import Drift
 // original media while paused, zoom, safe zones, ruler and guides. `panel` is the PreviewPanel,
 // which owns the safe-zone and ruler overlays and the viewport the zoom acts on.
 IconButton {
+    buttonSize: Theme.previewTransportButtonSize
+    iconSize: Theme.previewTransportIconSize
     id: button
 
     property var panel

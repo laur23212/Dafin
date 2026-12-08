@@ -140,10 +140,16 @@ Column {
         dialog: section.dialog
     }
 
+    // Dafin: the GPU Acceleration switch replaces the one-line "Hardware-accelerated export" note.
+    ExportDialogGpuToggle {
+        dialog: section.dialog
+    }
+
     ThemedLabel {
         width: parent.width
         size: "sm"
-        visible: dialog.currentVideoCodec && dialog.currentVideoCodec.hardware
+        visible: dialog.currentVideoCodec && dialog.currentVideoCodec.hardware && !dialog.gpuSwitchAvailable
+        height: visible ? implicitHeight : 0
         text: qsTr("Hardware-accelerated export: %1").arg(dialog.currentVideoCodec.label || "")
     }
 
@@ -198,8 +204,15 @@ Column {
             spacing: Theme.spacingSm
 
             ThemedLabel {
-                text: qsTr("Video encoder")
+                text: qsTr("Video encoder (override)")
                 size: "sm"
+            }
+
+            ThemedLabel {
+                width: parent.width
+                size: "sm"
+                wrapMode: Text.WordWrap
+                text: qsTr("Dafin chooses the encoder for you: H.264, on the GPU when GPU Acceleration is on. Change this only if you need another format.")
             }
 
             ThemedComboBox {

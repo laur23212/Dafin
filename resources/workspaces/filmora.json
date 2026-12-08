@@ -7,41 +7,49 @@
     {
       "id": "main",
       "root": {
-        "split": "v",
+        "split": "h",
         "sizes": [
-          0.57,
-          0.43
+          0.59,
+          0.41
         ],
         "children": [
           {
-            "split": "h",
+            "split": "v",
             "sizes": [
-              0.355,
-              0.235,
-              0.41
+              0.57,
+              0.43
             ],
             "children": [
               {
-                "panels": [
-                  {
-                    "type": "assets",
-                    "tab": "media"
-                  }
+                "split": "h",
+                "sizes": [
+                  0.5,
+                  0.5
                 ],
-                "active": 0
+                "children": [
+                  {
+                    "panels": [
+                      {
+                        "type": "assets",
+                        "tab": "media"
+                      }
+                    ],
+                    "active": 0
+                  },
+                  {
+                    "panels": [
+                      {
+                        "type": "properties"
+                      }
+                    ],
+                    "active": 0
+                  }
+                ]
               },
               {
                 "panels": [
                   {
-                    "type": "properties"
-                  }
-                ],
-                "active": 0
-              },
-              {
-                "panels": [
-                  {
-                    "type": "preview"
+                    "type": "timeline"
                   }
                 ],
                 "active": 0
@@ -51,7 +59,7 @@
           {
             "panels": [
               {
-                "type": "timeline"
+                "type": "preview"
               }
             ],
             "active": 0

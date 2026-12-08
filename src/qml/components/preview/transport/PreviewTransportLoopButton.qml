@@ -1,6 +1,8 @@
 import QtQuick
 import Drift
 IconButton {
+    buttonSize: Theme.previewTransportButtonSize
+    iconSize: Theme.previewTransportIconSize
     anchors.verticalCenter: parent.verticalCenter
     glyph: Theme.icons.repeat
     variant: "text"

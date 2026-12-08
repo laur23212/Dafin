@@ -4,6 +4,8 @@ import Drift
 // control: three amounts in each direction would be six more buttons in a row that has
 // to stay centred. AbstractButton.clicked carries no modifiers, hence the query into Qt.
 IconButton {
+    buttonSize: Theme.previewTransportButtonSize
+    iconSize: Theme.previewTransportIconSize
     id: button
 
     anchors.verticalCenter: parent.verticalCenter

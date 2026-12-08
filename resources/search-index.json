@@ -1359,6 +1359,33 @@
       "descriptionSource": "Start new exports on a GPU H.264 encoder when one is available. Faster, but quality per bitrate is usually lower than the default software encoder."
     },
     {
+      "id": "general-export-sound",
+      "target": "settings:general#general-export-sound",
+      "context": "SettingsGeneralPage",
+      "source": "Export finished sound",
+      "keywords": "notification chime ding marimba success pop alert done complete finished audio",
+      "needs": [],
+      "descriptionSource": "The sound played when an export finishes, if \"When Done\" in the export window is set to Sound reminder. Pick one of the five, or use your own file."
+    },
+    {
+      "id": "general-export-sound-file",
+      "target": "settings:general#general-export-sound-file",
+      "context": "SettingsGeneralPage",
+      "source": "Your own sound file",
+      "keywords": "custom own file mp3 wav ogg sound notification",
+      "needs": [],
+      "descriptionSource": "WAV, MP3, OGG, FLAC or M4A. Used when the sound above is \"My own file…\"."
+    },
+    {
+      "id": "preview-layout",
+      "target": "settings:preview#preview-layout",
+      "context": "SettingsPreviewPage",
+      "source": "Preview layout",
+      "keywords": "size big large small classic tall column timeline workspace arrangement",
+      "needs": [],
+      "descriptionSource": "Big: the preview is a tall column at the right, beside the timeline. Classic: the preview sits above the timeline, which spans the whole width. Switches the Dafin layout; the others stay as they are."
+    },
+    {
       "id": "preview-show-guides",
       "target": "settings:preview#preview-show-guides",
       "context": "SettingsPreviewPage",

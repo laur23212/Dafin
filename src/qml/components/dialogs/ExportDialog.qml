@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls.Basic
 import Drift
+import "ExportQualityTiers.js" as Tiers
 
 ThemedDialog {
     id: root
@@ -141,6 +142,85 @@ ThemedDialog {
     readonly property bool audioLossless: !!(currentAudioCodec && currentAudioCodec.lossless)
     readonly property bool isAudioOnly: exportMode === "audio"
     readonly property bool isGifExport: exportMode === "gif"
+
+    // ---- Dafin: title, destination, size estimate, GPU switch (Filmora-style) ------------------
+    // The title is the file name; the folder is chosen here instead of in a second window. Phones
+    // keep the system save picker (the storage framework picks the place and the name there).
+    property string exportTitle: ""
+    property string exportFolder: ""
+    readonly property bool pathPickerAvailable: Qt.platform.os !== "android" && Qt.platform.os !== "ios"
+    readonly property string effectiveTitle: exportTitle.trim().length > 0
+                                             ? exportTitle : EditorState.projectFile.projectName
+    readonly property bool exportFolderOk: !pathPickerAvailable || EditorState.exportFolderWritable(exportFolder)
+    readonly property string outputContainer: isGifExport ? "gif"
+            : isAudioOnly ? EditorState.exportPreferredAudioOnlyContainer(audioCodecId)
+                          : EditorState.exportPreferredContainer(videoCodecId, audioCodecId)
+    readonly property string outputSuffix: EditorState.exportDefaultSuffix(outputContainer, isAudioOnly)
+    // The file that would be written now; a taken name shows its " (1)".
+    readonly property string exportTargetPath:
+            EditorState.exportUniquePath(exportFolder, effectiveTitle, outputSuffix)
+
+    readonly property real exportSeconds: exportWorkAreaOnly && EditorState.workAreaActive
+            ? Math.max(0, EditorState.workAreaOutSeconds - EditorState.workAreaInSeconds)
+            : EditorState.durationSeconds
+    // Bits over time, from the bitrate in the dialog (a guess for quality-based encoding, which is
+    // why the dialog says "estimated"). Zero when it can't be guessed: lossless video, GIF.
+    readonly property real estimatedBytes: {
+        if (isGifExport || exportSeconds <= 0)
+            return 0
+        if (isAudioOnly) {
+            // Lossless audio is about CD-quality PCM.
+            var kbps = audioLossless ? 1411 : audioBitrateKbps
+            return kbps * 1000 / 8 * exportSeconds * 1.02
+        }
+        if (videoLossless)
+            return 0
+        return Tiers.estimateBytes(videoBitrateKbps, audioBitrateKbps, exportSeconds)
+    }
+
+    function chooseExportFolder() {
+        var url = FileDialogs.openDirectory(qsTr("Choose the export folder"),
+                                            EditorState.exportFolderUrl(exportFolder))
+        var path = EditorState.exportLocalPath(url)
+        if (path !== "")
+            exportFolder = path
+    }
+
+    // GPU Acceleration: the hardware encoder of the same format (H.264, H.265, AV1), best first.
+    function codecFamily(id) {
+        var m = /^(h264|h265|av1)(_|$)/.exec(id || "")
+        return m ? m[1] : ""
+    }
+    function bestGpuCodec(family) {
+        if (family === "")
+            return null
+        var order = ["nvenc", "amf", "qsv", "vaapi", "videotoolbox", "mediacodec"]
+        for (var o = 0; o < order.length; ++o) {
+            for (var i = 0; i < videoCodecs.length; ++i) {
+                var c = videoCodecs[i]
+                if (c.hardware && c.available && c.id === family + "_" + order[o])
+                    return c
+            }
+        }
+        return null
+    }
+    readonly property string videoFamily: codecFamily(videoCodecId)
+    readonly property string softwareCodecId: videoFamily === "h264" ? "h264"
+            : videoFamily === "h265" ? "h265" : videoFamily === "av1" ? "av1_svt" : ""
+    readonly property var gpuCodec: bestGpuCodec(videoFamily)
+    readonly property bool gpuActive: !!(currentVideoCodec && currentVideoCodec.hardware)
+    // The switch is for the plain formats: a 10-bit or lossless pick has no GPU twin and stays put.
+    readonly property bool gpuSwitchAvailable: gpuCodec !== null
+            && (gpuActive || videoCodecId === softwareCodecId)
+    function setGpuAcceleration(on) {
+        var target = on ? gpuCodec : codecById(videoCodecs, softwareCodecId)
+        if (!target || !target.available || target.id === videoCodecId)
+            return
+        videoCodecId = target.id
+        applyVideoCodecDefaults(target)
+        refreshCodecMeta()
+        syncComboIndices()
+    }
 
     function codecById(list, id) {
         for (var i = 0; i < list.length; ++i) {
@@ -318,6 +398,8 @@ ThemedDialog {
 
         platformPresetId = ""
         advancedOpen = false
+        exportTitle = EditorState.projectFile.projectName
+        exportFolder = EditorState.exportDestinationFolder()
         exportWorkAreaOnly = EditorState.workAreaActive
                 && (remembered.exportWorkAreaOnly === true)
 
@@ -359,6 +441,18 @@ ThemedDialog {
             applyVideoCodecDefaults(codecById(videoCodecs, videoCodecId))
         refreshCodecMeta()
         syncComboIndices()
+        // GPU Acceleration starts on whenever this computer has a GPU encoder for the format, unless
+        // the last export switched it off in this dialog (older saved settings have no choice yet).
+        // Dafin picks the encoder itself: H.264 for the widest compatibility, on the GPU when the
+        // switch is on, on the processor when it is off. Only a format chosen by hand in Advanced
+        // (H.265, AV1, ProRes, 10-bit...) is kept as it was.
+        var gpuWasOff = hasRemembered && src.gpuAcceleration === false
+        if (!isAudioOnly && !isGifExport && gpuSwitchAvailable) {
+            if (gpuWasOff && gpuActive)
+                setGpuAcceleration(false)
+            else if (!gpuWasOff && !gpuActive)
+                setGpuAcceleration(true)
+        }
         open()
     }
 
@@ -408,7 +502,8 @@ ThemedDialog {
             "audioBitrateKbps": audioBitrateKbps,
             "audioOnly": isAudioOnly,
             "gifExport": isGifExport,
-            "exportWorkAreaOnly": exportWorkAreaOnly && EditorState.workAreaActive
+            "exportWorkAreaOnly": exportWorkAreaOnly && EditorState.workAreaActive,
+            "gpuAcceleration": gpuActive
         }
         if (s.exportWorkAreaOnly) {
             s.startUs = Math.round(EditorState.workAreaInSeconds * 1000000)
@@ -428,20 +523,27 @@ ThemedDialog {
     }
 
     onAccepted: {
-        var container = isGifExport ? "gif"
-                : isAudioOnly
-                  ? EditorState.exportPreferredAudioOnlyContainer(audioCodecId)
-                  : EditorState.exportPreferredContainer(videoCodecId, audioCodecId)
-        var filters = EditorState.exportSaveFilters(container, isAudioOnly)
-        var suffix = EditorState.exportDefaultSuffix(container, isAudioOnly)
+        if (pathPickerAvailable) {
+            if (!exportFolderOk) {
+                Toasts.info(qsTr("Pick a folder Dafin can save into."))
+                open()
+                return
+            }
+            EditorState.exportWithSettings(
+                        EditorState.exportUniqueUrl(exportFolder, effectiveTitle, outputSuffix),
+                        buildSettings())
+            Toasts.info(qsTr("Export started…"))
+            return
+        }
+        var filters = EditorState.exportSaveFilters(outputContainer, isAudioOnly)
         var dialogTitle = isGifExport ? qsTr("Export GIF")
                 : isAudioOnly ? qsTr("Export Audio") : qsTr("Export Video")
         // SAF offers no overwrite, so a repeated default name would only ever pick up " (1)".
         var suggestedName = Qt.platform.os === "android"
-                ? EditorState.projectFile.projectName + " " + Qt.formatDateTime(new Date(), "yyyyMMdd_HHmmss")
-                : EditorState.projectFile.projectName
+                ? effectiveTitle + " " + Qt.formatDateTime(new Date(), "yyyyMMdd_HHmmss")
+                : effectiveTitle
         var url = FileDialogs.saveFile(dialogTitle, filters,
-                                       suggestedName, suffix,
+                                       suggestedName, outputSuffix,
                                        EditorState.lastExportFolder())
         if (url != "") {
             EditorState.exportWithSettings(url, buildSettings())
@@ -454,6 +556,7 @@ ThemedDialog {
     // Dafin: "Add to queue" renders these settings in the background (ExportQueue) from a copy of
     // the project taken now, so editing can go on and more exports can be lined up behind it.
     footerExtra: [
+        ExportDialogSummary { dialog: root },
         ThemedButton {
             visible: Qt.platform.os !== "android" && Qt.platform.os !== "ios"
             text: qsTr("Add to queue")
@@ -465,15 +568,19 @@ ThemedDialog {
     ]
 
     function addToQueue() {
-        var container = isGifExport ? "gif"
-                : isAudioOnly
-                  ? EditorState.exportPreferredAudioOnlyContainer(audioCodecId)
-                  : EditorState.exportPreferredContainer(videoCodecId, audioCodecId)
-        var url = FileDialogs.saveFile(qsTr("Add to export queue"),
-                                       EditorState.exportSaveFilters(container, isAudioOnly),
-                                       EditorState.projectFile.projectName,
-                                       EditorState.exportDefaultSuffix(container, isAudioOnly),
+        var url
+        if (pathPickerAvailable) {
+            if (!exportFolderOk) {
+                Toasts.info(qsTr("Pick a folder Dafin can save into."))
+                return
+            }
+            url = EditorState.exportUniqueUrl(exportFolder, effectiveTitle, outputSuffix)
+        } else {
+            url = FileDialogs.saveFile(qsTr("Add to export queue"),
+                                       EditorState.exportSaveFilters(outputContainer, isAudioOnly),
+                                       effectiveTitle, outputSuffix,
                                        EditorState.lastExportFolder())
+        }
         if (url == "")
             return
         ExportQueue.addFromEditor(url, buildSettings())
@@ -506,6 +613,8 @@ ThemedDialog {
             width: contentFlick.width
 
             ExportDialogModeBar { dialog: root }
+
+            ExportDialogDestination { dialog: root }
 
             ExportDialogWorkAreaCheck { dialog: root }
 

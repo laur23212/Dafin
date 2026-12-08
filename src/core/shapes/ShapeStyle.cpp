@@ -62,6 +62,8 @@ QList<ShapeCatalogEntry> buildCatalog()
     const QColor blueDeep(0, 92, 220);
     const QColor orange(255, 120, 64);
     const QColor orangeDeep(220, 60, 40);
+    const QColor red(255, 24, 24);
+    const QColor redDeep(214, 0, 20);
     const QColor yellow(255, 214, 10);
     const QColor yellowDeep(240, 140, 0);
     const QColor purple(160, 96, 255);
@@ -102,15 +104,15 @@ QList<ShapeCatalogEntry> buildCatalog()
          makeStyle(ShapeKind::Trapezoid, blue, blueDeep)},
 
         {QStringLiteral("arrow"), QCoreApplication::translate("ShapeStyle", "Arrow"), QStringLiteral("arrows"), 2.0,
-         makeStyle(ShapeKind::Arrow, orange, orangeDeep)},
+         makeStyle(ShapeKind::Arrow, red, redDeep)},
         {QStringLiteral("double-arrow"), QCoreApplication::translate("ShapeStyle", "Double arrow"), QStringLiteral("arrows"),
-         2.0, makeStyle(ShapeKind::DoubleArrow, orange, orangeDeep)},
+         2.0, makeStyle(ShapeKind::DoubleArrow, red, redDeep)},
         {QStringLiteral("block-arrow"), QCoreApplication::translate("ShapeStyle", "Block arrow"), QStringLiteral("arrows"), 1.6,
-         makeStyle(ShapeKind::BlockArrow, orange, orangeDeep)},
+         makeStyle(ShapeKind::BlockArrow, red, redDeep)},
         {QStringLiteral("curved-arrow"), QCoreApplication::translate("ShapeStyle", "Curved arrow"), QStringLiteral("arrows"),
-         1.3, makeStyle(ShapeKind::CurvedArrow, orange, orangeDeep)},
+         1.3, makeStyle(ShapeKind::CurvedArrow, red, redDeep)},
         {QStringLiteral("chevron"), QCoreApplication::translate("ShapeStyle", "Chevron"), QStringLiteral("arrows"), 1.4,
-         makeStyle(ShapeKind::Chevron, orange, orangeDeep)},
+         makeStyle(ShapeKind::Chevron, red, redDeep)},
 
         {QStringLiteral("speech-bubble"), QCoreApplication::translate("ShapeStyle", "Speech bubble"), QStringLiteral("bubbles"),
          1.4, makeStyle(ShapeKind::SpeechBubble, blue, blueDeep)},
