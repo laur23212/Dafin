@@ -26,6 +26,7 @@
 #include <QProcess>
 #include <QRegularExpression>
 #include <QScopeGuard>
+#include <QSettings>
 #include <QSet>
 #include <QStandardPaths>
 #include <QTemporaryDir>
@@ -59,6 +60,7 @@
 #include "engine/ml/vision/depth/VdaDepth.h"
 #include "engine/encode/export/Exporter.h"
 #include "engine/encode/export/SegmentedExport.h"
+#include "engine/encode/export/EncoderProbe.h"
 #include "engine/encode/proxies/PreviewProxyRenderer.h"
 #include "engine/render3d/editor/ClipGizmo.h"
 #include "core/base/CameraEuler.h"
@@ -485,6 +487,7 @@ private slots:
     void exporterFrameRateAddsRealDetailToSlowedClips();
     void segmentedExportPlansWholeFrames();
     void segmentedExportMatchesSinglePassAcrossTransition();
+    void encoderStrikeIsTestedAgainAtTheNextStart();
     void mixerHasNoBlockBoundaryDropout();
     void mixerDoesNotLeakPastClipEnd();
     void declickRemovesStepAtCut();
@@ -19931,6 +19934,74 @@ void EngineTest::segmentedExportMatchesSinglePassAcrossTransition()
                                   &error, [](double f) { return f < 0.3; }));
     QCOMPARE(error, QStringLiteral("Export cancelled"));
     QVERIFY(SegmentedExport::pendingJobs(options.jobsRoot).isEmpty());
+}
+
+// Dafin: one failed export is a strike: the encoder is skipped for the rest of the session, tested
+// again at the next start and used again if it passes. A second failure with no good export in
+// between, or a failed retest, keeps it off until the GPU, driver or FFmpeg changes; a good export
+// forgives the strike.
+void EngineTest::encoderStrikeIsTestedAgainAtTheNextStart()
+{
+    using namespace drift::encoderprobe;
+    QSettings s;
+    const auto clear = [&s] {
+        s.remove(QStringLiteral("export/encoderProbe"));
+        s.sync();
+    };
+    clear();
+    const auto restore = qScopeGuard(clear);
+    const QString nv = QStringLiteral("h264_nvenc");
+    const QString amf = QStringLiteral("h264_amf");
+    // A finished probe on this machine: NVENC passed, AMF failed its test encode.
+    s.setValue(QStringLiteral("export/encoderProbe/signature"), machineSignature());
+    s.setValue(QStringLiteral("export/encoderProbe/complete"), true);
+    s.setValue(QStringLiteral("export/encoderProbe/results"),
+               QVariantMap{{nv, QStringLiteral("ok")}, {amf, QStringLiteral("no device")}});
+    QVERIFY(probeComplete());
+
+    QStringList tested;
+    bool passes = true;
+    const TestEncodeFn fakeTest = [&](const QString &id, QString *reason) {
+        tested.append(id);
+        if (!passes && reason)
+            *reason = QStringLiteral("still failing");
+        return passes;
+    };
+
+    markBroken(nv, QStringLiteral("Encoder rejected a frame: Generic error in an external library"));
+    QVERIFY(knownBroken().contains(nv));
+    QCOMPARE(retestCandidates(), QSet<QString>{nv}); // AMF failed the probe itself: no retest
+
+    // Next start: tested again, passes, back in use.
+    runProbe(fakeTest);
+    QCOMPARE(tested, QStringList{nv});
+    QVERIFY(!knownBroken().contains(nv));
+    QVERIFY(knownBroken().contains(amf));
+    QVERIFY(retestCandidates().isEmpty());
+    tested.clear();
+    runProbe(fakeTest); // nothing to do
+    QVERIFY(tested.isEmpty());
+
+    // A second failure before any good export: off until the machine changes, not retested.
+    markBroken(nv, QStringLiteral("again"));
+    QVERIFY(retestCandidates().isEmpty());
+    runProbe(fakeTest);
+    QVERIFY(tested.isEmpty());
+    QVERIFY(knownBroken().contains(nv));
+
+    // A good export (the user picked it again after a driver update, say) forgives the strikes.
+    noteExportWorked(nv);
+    QVERIFY(!knownBroken().contains(nv));
+    markBroken(nv, QStringLiteral("once more"));
+    QCOMPARE(retestCandidates(), QSet<QString>{nv});
+
+    // A retest that fails keeps it off.
+    passes = false;
+    runProbe(fakeTest);
+    QCOMPARE(tested, QStringList{nv});
+    QVERIFY(knownBroken().contains(nv));
+    QCOMPARE(brokenReason(nv), QStringLiteral("still failing"));
+    QVERIFY(retestCandidates().isEmpty());
 }
 
 #include "tst_engine.moc"

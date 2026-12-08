@@ -2,6 +2,9 @@
 
 #include <QSet>
 #include <QString>
+#include <QStringList>
+
+#include <functional>
 
 // Dafin: which GPU encoders really work on this machine.
 //
@@ -38,12 +41,26 @@ QSet<QString> knownWorking();
 
 // Records that `videoCodecId` failed a real export, with FFmpeg's reason, so the next export goes
 // straight to the next encoder in the chain. Cleared with the rest when the signature changes.
+//
+// Dafin: one failed export is a strike, not a verdict: a game or another program holding the GPU
+// can make a good encoder fail once. At the next start the encoder runs the test encode again and
+// is used again if it passes; a second failed export with no good one in between keeps it off
+// until the GPU, the driver or FFmpeg changes. Transient failures (out of memory, busy) never get
+// here at all (HwEncodeFallback.h, afterEncoderFailure).
 void markBroken(const QString &videoCodecId, const QString &reason);
+
+// Dafin: an export on `videoCodecId` finished, so an earlier strike against it is forgiven.
+void noteExportWorked(const QString &videoCodecId);
+
+// Dafin: encoders with one strike that the next probe tests again.
+QSet<QString> retestCandidates();
 
 // Why `videoCodecId` is in knownBroken(), for the log and the debug report.
 QString brokenReason(const QString &videoCodecId);
 
-// Runs the probe on the calling thread; used by startBackgroundProbe() and the tests.
-void runProbe();
+// Runs the probe on the calling thread; used by startBackgroundProbe() and the tests. `testEncode`
+// replaces Exporter::testEncode (tests); `candidates` replaces the available GPU encoders.
+using TestEncodeFn = std::function<bool(const QString &videoCodecId, QString *reason)>;
+void runProbe(const TestEncodeFn &testEncode = {}, const QStringList *candidates = nullptr);
 
 } // namespace drift::encoderprobe
