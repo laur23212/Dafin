@@ -52,6 +52,8 @@
 #include <QStandardPaths>
 #include <QDir>
 #include <QDateTime>
+#include <QElapsedTimer>
+#include <QThread>
 #include <QRegularExpression>
 
 #if !defined(Q_OS_ANDROID) && !defined(Q_OS_WASM)
@@ -655,26 +657,48 @@ void AppController::savePreviewScreenshot()
 #if !defined(Q_OS_ANDROID) && !defined(Q_OS_WASM)
 namespace {
 
-// Dafin: the job `dafin --export-worker` reads (ExportWorker.h).
-QString writeExportJob(const drift::Project &project, const QVariantMap &settings,
-                       const QString &outputPath, QString *errorOut)
+// Dafin: what the worker needs to run a long export in segments (SegmentedExport.h).
+QJsonObject segmentedJob(const SegmentedExport::Options &options)
 {
-    const QJsonObject job{
+    QJsonObject out{
+        {QStringLiteral("outputUrl"), options.outputUrl},
+        {QStringLiteral("resume"), options.resume},
+        {QStringLiteral("startOverIfUnresumable"), options.startOverIfUnresumable},
+        {QStringLiteral("segmentSeconds"), options.segmentSeconds},
+        {QStringLiteral("minDurationSeconds"), options.minDurationSeconds},
+    };
+    if (!options.jobsRoot.isEmpty())
+        out.insert(QStringLiteral("jobsRoot"), options.jobsRoot);
+    return out;
+}
+
+// Dafin: the job `dafin --export-worker` reads (ExportWorker.h). `segmented` empty = one pass.
+// Written to `path` when given (the restart of a segmented export rewrites its job), otherwise to a
+// new file in the temp folder.
+QString writeExportJob(const drift::Project &project, const QVariantMap &settings,
+                       const QString &outputPath, const QJsonObject &segmented, QString *errorOut,
+                       const QString &path = {})
+{
+    QJsonObject job{
         {QStringLiteral("project"), project.toJson(/*includeTranscripts=*/false)},
         {QStringLiteral("settings"), QJsonObject::fromVariantMap(settings)},
         {QStringLiteral("output"), outputPath},
     };
-    const QString path = QDir(QDir::tempPath())
-                             .filePath(QStringLiteral("dafin-export-%1.json")
-                                           .arg(QUuid::createUuid().toString(QUuid::WithoutBraces)));
-    QSaveFile file(path);
+    if (!segmented.isEmpty())
+        job.insert(QStringLiteral("segmented"), segmented);
+    const QString target = !path.isEmpty()
+                               ? path
+                               : QDir(QDir::tempPath())
+                                     .filePath(QStringLiteral("dafin-export-%1.json")
+                                                   .arg(QUuid::createUuid().toString(QUuid::WithoutBraces)));
+    QSaveFile file(target);
     if (!file.open(QIODevice::WriteOnly)
         || file.write(QJsonDocument(job).toJson(QJsonDocument::Compact)) < 0 || !file.commit()) {
         if (errorOut)
             *errorOut = file.errorString();
         return {};
     }
-    return path;
+    return target;
 }
 
 struct WorkerExport
@@ -690,8 +714,13 @@ struct WorkerExport
 // crashes or sends no heartbeat for 15 s is killed and started once more; if that fails too the
 // caller reports it with a Retry. When no worker can be started at all (or
 // DAFIN_EXPORT_IN_PROCESS is set) the export runs here as before.
+//
+// With `segmented` the worker renders a long export in resumable segments, and a restart after a
+// crash or a hang continues after the last finished one instead of starting over. The worker runs
+// below normal priority and watches memory itself (ExportWorker.cpp).
 WorkerExport exportInWorkerProcess(const drift::Project &project, const QVariantMap &settings,
-                                   const QString &outputPath, const std::function<void(double)> &progress,
+                                   const QString &outputPath, const SegmentedExport::Options *segmented,
+                                   const std::function<void(double)> &progress,
                                    const std::function<bool()> &cancelled,
                                    const std::function<void()> &restarting)
 {
@@ -706,7 +735,8 @@ WorkerExport exportInWorkerProcess(const drift::Project &project, const QVariant
         return out;
 
     QString jobError;
-    const QString jobPath = writeExportJob(project, settings, outputPath, &jobError);
+    const QString jobPath = writeExportJob(project, settings, outputPath,
+                                           segmented ? segmentedJob(*segmented) : QJsonObject{}, &jobError);
     if (jobPath.isEmpty()) {
         qWarning("Export worker: could not write the job (%s); exporting in the editor",
                  qPrintable(jobError));
@@ -722,6 +752,17 @@ WorkerExport exportInWorkerProcess(const drift::Project &project, const QVariant
     callbacks.restarting = [&](Outcome why, int attempt) {
         qWarning("Export worker %s; restarting it (attempt %d)",
                  why == Outcome::Hung ? "stopped responding" : "crashed", attempt);
+        if (segmented) {
+            // Continue after the last finished segment rather than starting over.
+            SegmentedExport::Options resume = *segmented;
+            resume.resume = true;
+            resume.startOverIfUnresumable = true;
+            QString rewriteError;
+            if (writeExportJob(project, settings, outputPath, segmentedJob(resume), &rewriteError, jobPath)
+                    .isEmpty())
+                qWarning("Export worker: could not update the job for a resume (%s); it starts over",
+                         qPrintable(rewriteError));
+        }
         restarting();
     };
     const WorkerResult result = runWithWatchdog(spec, /*maxRestarts=*/1, callbacks);
@@ -1010,18 +1051,30 @@ void AppController::startExportJob(const drift::Project &snapshot, const QVarian
         bool ok = false;
         bool workerBroke = false; // the worker process crashed or hung, also after its restart
         bool finishedOnCpu = false;
+        bool anySegmented = false;
         QStringList fallbacks; // "NVENC → AMF" steps, for the notice
         QString usedCodecId;
-        QString previousId;
+        QString previousId; // the encoder that just failed, until the next one is announced
         QString firstError;
-        for (const QString &codecId : chain) {
-            if (!targetOk)
-                break;
+        // Dafin: a GPU encoder that fails is first tried once more after a short pause, from where
+        // it stopped (HwEncodeFallback.h, afterEncoderFailure): a game or another program that took
+        // the GPU's memory or its encoder for a moment should not cost the finished part of the
+        // export, nor move it onto a slower encoder.
+        int retriesOfThisEncoder = 0;
+        bool movedDownChain = false;
+        const auto cancelRequested = [this] {
+            return m_exportCancel.loadRelaxed() != 0 || Exporter::BackgroundHold::cancelRequested();
+        };
+        for (qsizetype step = 0; step < chain.size() && targetOk;) {
+            const QString codecId = chain.at(step);
+            const bool retrying = retriesOfThisEncoder > 0;
             ExportSettings attempt = exportSettings;
             if (codecId != exportSettings.videoCodecId) {
                 const QVariantMap codec = Exporter::videoCodecById(codecId);
-                if (!codec.value(QStringLiteral("available")).toBool())
+                if (!codec.value(QStringLiteral("available")).toBool()) {
+                    ++step;
                     continue;
+                }
                 attempt.videoCodecId = codecId;
                 // Presets don't carry between vendors (p4, balanced, medium…); CRF/bitrate do.
                 const QString preset = codec.value(QStringLiteral("defaultPreset")).toString();
@@ -1041,33 +1094,43 @@ void AppController::startExportJob(const drift::Project &snapshot, const QVarian
                                        QStringLiteral("warning"));
                     },
                     Qt::QueuedConnection);
-                error.clear();
+                previousId.clear();
             }
+            error.clear();
             // Dafin: each attempt renders in a separate process where one can be started (a crash or
             // a hang in a decoder, the GPU driver or an encoder then ends that process, not the
             // editor); otherwise, and on Android, it runs here as before. Frames patched over
             // during the export (warnings) are only collected for an in-editor run.
             bool handled = false;
-            // Dafin: a long video export renders in resumable segments, in the editor, so its
-            // finished parts survive a crash; shorter ones go to the worker process below.
+            // Dafin: a long video export renders in resumable segments, so its finished parts
+            // survive a crash, a failed encoder and a restart; shorter ones run in one pass.
             const bool segmented = SegmentedExport::supports(attempt, outputPath)
                                    && snapshot.durationUs() >= qint64(segmentOptions.minDurationSeconds * 1000000.0);
+            anySegmented = anySegmented || segmented;
+            SegmentedExport::Options attemptOptions = segmentOptions;
+            // A second encoder cannot continue parts the first one made; the same one can.
+            if (movedDownChain)
+                attemptOptions.resume = false;
+            if (retrying) {
+                attemptOptions.resume = true;
+                attemptOptions.startOverIfUnresumable = true;
+            }
 #if !defined(Q_OS_ANDROID) && !defined(Q_OS_WASM)
             QVariantMap attemptSettings = settings;
             attemptSettings.insert(QStringLiteral("videoCodecId"), attempt.videoCodecId);
             attemptSettings.insert(QStringLiteral("videoPreset"), attempt.videoPreset);
-            const WorkerExport worker = segmented ? WorkerExport{} : exportInWorkerProcess(
-                snapshot, attemptSettings, outputPath, [&report](double fraction) { report(fraction); },
-                [this] {
-                    return m_exportCancel.loadRelaxed() != 0 || Exporter::BackgroundHold::cancelRequested();
-                },
-                [this] {
+            const WorkerExport worker = exportInWorkerProcess(
+                snapshot, attemptSettings, outputPath, segmented ? &attemptOptions : nullptr,
+                [&report](double fraction) { report(fraction); }, cancelRequested,
+                [this, segmented] {
                     QMetaObject::invokeMethod(
                         this,
-                        [this] {
+                        [this, segmented] {
                             m_exportProgress = 0.0;
                             emit exportProgressChanged();
-                            setLastMessage(tr("The export stopped unexpectedly. Starting it again…"),
+                            setLastMessage(segmented
+                                               ? tr("The export stopped unexpectedly. Continuing from where it stopped…")
+                                               : tr("The export stopped unexpectedly. Starting it again…"),
                                            QStringLiteral("warning"));
                         },
                         Qt::QueuedConnection);
@@ -1080,32 +1143,75 @@ void AppController::startExportJob(const drift::Project &snapshot, const QVarian
             }
 #endif
             if (!handled) {
-                if (segmented) {
-                    SegmentedExport::Options attemptOptions = segmentOptions;
-                    // A second encoder cannot continue parts the first one made.
-                    if (!previousId.isEmpty())
-                        attemptOptions.resume = false;
+                if (segmented)
                     ok = SegmentedExport::run(snapshot, attempt, outputPath, attemptOptions, &error, report);
-                } else {
+                else
                     ok = Exporter::run(snapshot, attempt, outputPath, &error, report, &warnings);
-                }
             }
             if (workerBroke)
                 break; // reported with Retry; another encoder would not fix a crashing worker
             if (ok) {
                 usedCodecId = codecId;
-                finishedOnCpu = !fallbacks.isEmpty() && !drift::hwencode::isGpuEncoderId(codecId);
+                finishedOnCpu = movedDownChain && !drift::hwencode::isGpuEncoderId(codecId);
+                if (drift::hwencode::isGpuEncoderId(codecId))
+                    drift::encoderprobe::noteExportWorked(codecId);
+                if (retrying)
+                    qWarning("Export: %s finished after it was tried again", qPrintable(codecId));
                 break;
             }
             if (firstError.isEmpty())
                 firstError = error;
-            // Only an encoder failure moves down the chain: a cancel, a full disk or a refused
-            // folder would fail the same way on every encoder.
-            if (!drift::hwencode::shouldRetryOnCpu(chainEnabled, codecId, true, error))
+            const drift::hwencode::FailurePlan plan =
+                drift::hwencode::afterEncoderFailure(chainEnabled, codecId, error, retriesOfThisEncoder);
+            if (plan.action == drift::hwencode::AfterFailure::RetrySame) {
+                ++retriesOfThisEncoder;
+                qWarning("Export: encoder %s failed (%s); trying it again in %d s", qPrintable(codecId),
+                         qPrintable(error), drift::hwencode::kRetrySameDelayMs / 1000);
+                QMetaObject::invokeMethod(
+                    this,
+                    [this, codecId, longExport = segmented]() {
+                        const QString label =
+                            Exporter::videoCodecById(codecId).value(QStringLiteral("label")).toString();
+                        // A software encoder is only tried again after running out of memory.
+                        const QString why = drift::hwencode::isGpuEncoderId(codecId)
+                                                ? tr("The %1 encoder stopped, perhaps because another program "
+                                                     "needed the graphics card.")
+                                                      .arg(label)
+                                                : tr("The %1 encoder ran out of memory, perhaps because another "
+                                                     "program needed it.")
+                                                      .arg(label);
+                        setLastMessage(why + QLatin1Char(' ')
+                                           + (longExport ? tr("Trying again from where it stopped…")
+                                                         : tr("Trying again…")),
+                                       QStringLiteral("warning"));
+                    },
+                    Qt::QueuedConnection);
+                QElapsedTimer pause;
+                pause.start();
+                while (pause.elapsed() < drift::hwencode::kRetrySameDelayMs && !cancelRequested())
+                    QThread::msleep(100);
+                if (cancelRequested()) {
+                    error = QStringLiteral("Export cancelled");
+                    break;
+                }
+                continue;
+            }
+            if (plan.action == drift::hwencode::AfterFailure::Stop)
                 break;
-            drift::encoderprobe::markBroken(codecId, error);
+            if (plan.markBroken)
+                drift::encoderprobe::markBroken(codecId, error);
+            else
+                qWarning("Export: %s failed for a reason that passes (%s); it stays in use for later exports",
+                         qPrintable(codecId), qPrintable(error));
             previousId = codecId;
+            movedDownChain = true;
+            retriesOfThisEncoder = 0;
+            ++step;
         }
+        // A cancelled worker that had to be killed leaves its segments behind; Cancel means they
+        // are not wanted.
+        if (!ok && anySegmented && (error == QLatin1String("Export cancelled") || error == QLatin1String("Cancelled")))
+            SegmentedExport::discardJob(SegmentedExport::jobDirFor(segmentOptions.jobsRoot, outputPath));
         if (!ok && error.isEmpty())
             error = firstError;
         if (ok && !fallbacks.isEmpty())

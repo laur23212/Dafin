@@ -50,6 +50,10 @@ struct Options
     QString outputUrl;
     // Continue the job already in `jobsRoot` for this output path instead of starting over.
     bool resume = false;
+    // Dafin: with `resume`, start over instead of failing when there is no job to continue (the
+    // first attempt stopped before it wrote one) or it does not match. For the automatic retries
+    // (the same encoder again, the export worker restarted); the start-up Resume still fails.
+    bool startOverIfUnresumable = false;
 };
 
 // <app data>/export-resume.

@@ -249,17 +249,26 @@ bool run(const drift::Project &project, const ExportSettings &settings, const QS
         suffix = Exporter::defaultSuffix(
             Exporter::preferredContainer(settings.videoCodecId, settings.audioCodecId));
 
-    if (options.resume) {
+    bool resume = options.resume;
+    if (resume) {
         job = readJob(dir);
         plan = segmentsFromJson(job.value(QStringLiteral("segments")).toArray());
         if (job.value(QStringLiteral("version")).toInt() != kJobVersion || plan.isEmpty()
             || static_cast<int64_t>(job.value(QStringLiteral("totalFrames")).toDouble()) != totalFrames
             || job.value(QStringLiteral("fpsNum")).toInt() != fpsNum
             || job.value(QStringLiteral("fpsDen")).toInt() != fpsDen) {
-            if (errorOut)
-                *errorOut = QStringLiteral("The unfinished export can't be resumed. Export it again.");
-            return false;
+            if (!options.startOverIfUnresumable) {
+                if (errorOut)
+                    *errorOut = QStringLiteral("The unfinished export can't be resumed. Export it again.");
+                return false;
+            }
+            qWarning("SegmentedExport: nothing to continue for %s; starting over", qPrintable(outputPath));
+            resume = false;
+            plan.clear();
+            job = {};
         }
+    }
+    if (resume) {
         suffix = job.value(QStringLiteral("suffix")).toString(suffix);
         done = doneFromJson(job.value(QStringLiteral("done")).toArray());
         audioDone = job.value(QStringLiteral("audioDone")).toBool();

@@ -740,6 +740,49 @@ QString avErrorText(int rc)
     return QString::fromLocal8Bit(buf);
 }
 
+// Dafin: a test hook, for the tests and for checking by hand what an export does when its encoder
+// fails part-way (a game taking the GPU's memory, say). DAFIN_TEST_ENCODER_FAILURE_FILE names a
+// file whose first line is a frame number of the export range and whose optional second line is
+// the error. The export that reaches that frame deletes the file and fails with that error, so it
+// happens once, across processes (the export worker and its restarts included).
+struct TestEncoderFailure
+{
+    int64_t frame = -1;
+    QString path;
+    QString error;
+};
+
+TestEncoderFailure readTestEncoderFailure()
+{
+    TestEncoderFailure out;
+    out.path = qEnvironmentVariable("DAFIN_TEST_ENCODER_FAILURE_FILE");
+    if (out.path.isEmpty())
+        return out;
+    QFile file(out.path);
+    if (!file.open(QIODevice::ReadOnly))
+        return out;
+    const QStringList lines = QString::fromUtf8(file.readAll()).split(QLatin1Char('\n'));
+    bool ok = false;
+    const qint64 frame = lines.value(0).trimmed().toLongLong(&ok);
+    if (ok && frame >= 0)
+        out.frame = frame;
+    out.error = lines.value(1).trimmed();
+    if (out.error.isEmpty())
+        out.error = QStringLiteral("Encoder rejected a frame: %1").arg(avErrorText(AVERROR(ENOMEM)));
+    return out;
+}
+
+// True once: when `frame` is the one asked for and the file was still there to delete.
+bool takeTestEncoderFailure(const TestEncoderFailure &failure, int64_t frame, QString *error)
+{
+    if (failure.frame != frame || !QFile::remove(failure.path))
+        return false;
+    qWarning("Export: test encoder failure at frame %lld", static_cast<long long>(frame));
+    if (error)
+        *error = failure.error;
+    return true;
+}
+
 // Sends a frame (or nullptr to flush) to the encoder and interleaves the packets.
 bool encodeWriteFrame(AVFormatContext *fmt, AVCodecContext *codec, AVStream *stream, AVFrame *frame,
                       AVPacket *pkt, QString *errorOut)
@@ -747,7 +790,7 @@ bool encodeWriteFrame(AVFormatContext *fmt, AVCodecContext *codec, AVStream *str
     int rc = avcodec_send_frame(codec, frame);
     if (rc < 0) {
         if (errorOut)
-            *errorOut = QStringLiteral("Encoder rejected a frame");
+            *errorOut = QStringLiteral("Encoder rejected a frame: %1").arg(avErrorText(rc));
         return false;
     }
 
@@ -757,7 +800,7 @@ bool encodeWriteFrame(AVFormatContext *fmt, AVCodecContext *codec, AVStream *str
             break;
         if (rc < 0) {
             if (errorOut)
-                *errorOut = QStringLiteral("Failed to read an encoded packet");
+                *errorOut = QStringLiteral("Failed to read an encoded packet: %1").arg(avErrorText(rc));
             return false;
         }
         // Dafin: libx264 and several other encoders hand back video packets with duration 0. The
@@ -2977,11 +3020,14 @@ bool Exporter::runDirect(const drift::Project &project, const ExportSettings &se
         nq::Queue nv12Queue(std::move(nv12Hooks), cudaEligible);
 
         QImage lastGoodFrame;
+        const TestEncoderFailure testFailure = readTestEncoderFailure();
         for (int64_t i = 0; i < totalFrames; ++i) {
             if (onProgress && !onProgress(static_cast<double>(i) / totalFrames)) {
                 cancelled = true;
                 break;
             }
+            if (testFailure.frame >= 0 && takeTestEncoderFailure(testFailure, firstFrame + i, &error))
+                goto cleanup;
 
             const drift::TimeUs t = rangeStartUs + frameTimeUs(firstFrame + i, frameRate);
 

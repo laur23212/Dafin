@@ -66,6 +66,62 @@ bool shouldRetryOnCpu(bool fallbackEnabled, const QString &videoCodecId, bool en
     return fallbackEnabled && encodeFailed && isGpuEncoderId(videoCodecId) && !isRetryPointless(error);
 }
 
+bool isTransientEncoderError(const QString &error)
+{
+    // FFmpeg's own wording (av_strerror: Linux and macOS strerror, then the MSVC CRT's), NVENC's
+    // and AMF's names for the same conditions, and the D3D/DXGI codes Windows reports when it
+    // resets a GPU that stopped answering (TDR) or a program took all of its memory.
+    static const QLatin1StringView kTransient[] = {
+        QLatin1StringView("Cannot allocate memory"),        // ENOMEM (Linux, macOS)
+        QLatin1StringView("Not enough space"),              // ENOMEM (Windows CRT)
+        QLatin1StringView("Not enough memory"),
+        QLatin1StringView("out of memory"),                 // NV_ENC_ERR_OUT_OF_MEMORY, CUDA, AMF
+        QLatin1StringView("OUT_OF_MEMORY"),
+        QLatin1StringView("E_OUTOFMEMORY"),
+        QLatin1StringView("0x8007000e"),
+        QLatin1StringView("Resource temporarily unavailable"), // EAGAIN
+        QLatin1StringView("Device or resource busy"),       // EBUSY (Linux, macOS)
+        QLatin1StringView("Resource device"),               // EBUSY (Windows CRT)
+        QLatin1StringView("encoder busy"),                  // NV_ENC_ERR_ENCODER_BUSY
+        QLatin1StringView("ENCODER_BUSY"),
+        QLatin1StringView("DEVICE_REMOVED"),
+        QLatin1StringView("device removed"),
+        QLatin1StringView("DEVICE_HUNG"),
+        QLatin1StringView("DEVICE_RESET"),
+        QLatin1StringView("0x887a0005"),                    // DXGI_ERROR_DEVICE_REMOVED
+        QLatin1StringView("0x887a0006"),                    // DXGI_ERROR_DEVICE_HUNG
+        QLatin1StringView("0x887a0007"),                    // DXGI_ERROR_DEVICE_RESET
+    };
+    for (QLatin1StringView reason : kTransient) {
+        if (error.contains(reason, Qt::CaseInsensitive))
+            return true;
+    }
+    return false;
+}
+
+FailurePlan afterEncoderFailure(bool fallbackEnabled, const QString &videoCodecId, const QString &error,
+                                int retriesSoFar)
+{
+    FailurePlan plan;
+    // A cancel, a full disk or a refused folder fails the same way on every encoder.
+    if (isRetryPointless(error))
+        return plan;
+    const bool gpu = isGpuEncoderId(videoCodecId);
+    const bool transient = isTransientEncoderError(error);
+    // A GPU encoder gets one more try whatever the reason (a driver reset can surface as almost
+    // anything); a software one only when it ran out of memory, which other programs cause too.
+    if (retriesSoFar < kRetrySameMax && (gpu || transient)) {
+        plan.action = AfterFailure::RetrySame;
+        return plan;
+    }
+    // A software encoder has nothing to fall back to.
+    if (!gpu || !fallbackEnabled)
+        return plan;
+    plan.action = AfterFailure::NextEncoder;
+    plan.markBroken = !transient;
+    return plan;
+}
+
 QStringList familyChain(const QString &videoCodecId)
 {
     QString software = softwareFallbackCodec(videoCodecId);

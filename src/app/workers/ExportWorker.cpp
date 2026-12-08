@@ -1,8 +1,13 @@
 #include "app/workers/ExportWorker.h"
 #include "app/workers/WorkerChannel.h"
 
+#include "core/base/LowSpec.h"
+#include "core/base/ResourceBudget.h"
 #include "core/project/Project.h"
+#include "engine/compositor/FrameCompositor.h"
+#include "engine/decode/readers/ClipReaderPool.h"
 #include "engine/encode/export/Exporter.h"
+#include "engine/encode/export/SegmentedExport.h"
 #include "engine/encode/proxies/ReverseProxyCache.h"
 #include "engine/packages/assets/EmojiCatalog.h"
 #include "engine/packages/assets/FontCatalog.h"
@@ -11,8 +16,16 @@
 #include <QDir>
 #include <QFile>
 #include <QJsonDocument>
+#include <QSettings>
 
+#include <condition_variable>
 #include <cstdio>
+#include <mutex>
+#include <thread>
+
+#if defined(__GLIBC__)
+#include <malloc.h> // mallopt
+#endif
 
 #ifdef Q_OS_WIN
 #ifndef NOMINMAX
@@ -23,8 +36,63 @@
 
 namespace drift::worker {
 
+namespace {
+
+// Dafin: the editor's memory watch, for this process. Its main thread is inside the export the
+// whole time (no event loop runs), so the watch is a thread of its own: every 4 s it records how
+// tight memory is, so the decoders' caches shrink (resources::cacheBytes), and when it is low it
+// empties what can be emptied from any thread.
+class MemoryWatch
+{
+public:
+    MemoryWatch()
+    {
+        m_trimIds.append(drift::resources::addTrimHandler([] { FrameCompositor::clearStillImageCache(); }));
+        m_trimIds.append(drift::resources::addTrimHandler([] { ClipReaderPool::instance().trimCaches(); }));
+        m_thread = std::thread([this] {
+            drift::resources::PressureWatch watch;
+            std::unique_lock lock(m_mutex);
+            while (!m_stop) {
+                lock.unlock();
+                drift::resources::checkPressure(watch);
+                lock.lock();
+                m_wake.wait_for(lock, std::chrono::seconds(4), [this] { return m_stop; });
+            }
+        });
+    }
+    ~MemoryWatch()
+    {
+        {
+            std::lock_guard lock(m_mutex);
+            m_stop = true;
+        }
+        m_wake.notify_all();
+        m_thread.join();
+        for (int id : std::as_const(m_trimIds))
+            drift::resources::removeTrimHandler(id);
+    }
+
+private:
+    std::mutex m_mutex;
+    std::condition_variable m_wake;
+    bool m_stop = false;
+    std::thread m_thread;
+    QList<int> m_trimIds;
+};
+
+} // namespace
+
 int runExportWorker(int argc, char *argv[])
 {
+#if defined(__GLIBC__)
+    // Dafin: glibc gives threads their own memory arenas (up to 8 per core) and keeps each one at
+    // its high-water mark. Every source file an export reaches opens a decoder with its own
+    // threads, so the worker grew with the number of different files (measured: +450 MB over a
+    // 280 s export of six 1080p files, flat with one file). Four arenas keep it flat at no measured
+    // cost in speed. Before any thread starts; MALLOC_ARENA_MAX set by hand still wins.
+    if (qEnvironmentVariableIsEmpty("MALLOC_ARENA_MAX"))
+        mallopt(M_ARENA_MAX, 4);
+#endif
 #ifdef Q_OS_WIN
     // A crash here must end the process, not wait on Windows' "stopped working" box: the editor
     // is watching and reports it.
@@ -42,6 +110,24 @@ int runExportWorker(int argc, char *argv[])
     // QApplication as in HeadlessApp: the compositor needs a GL context on an offscreen surface,
     // and no window is ever opened.
     QApplication app(argc, argv);
+
+    // Dafin: other programs go first. Below normal priority the export still gets the whole CPU
+    // when nothing else wants it; when a game or another heavy program starts, that program wins
+    // and the export slows down instead of making it stutter. DAFIN_EXPORT_NORMAL_PRIORITY=1 keeps
+    // the normal priority (benchmarks).
+    if (qEnvironmentVariableIntValue("DAFIN_EXPORT_NORMAL_PRIORITY") == 0
+        && drift::resources::lowerProcessPriority())
+        qInfo("Export worker: running below normal priority");
+
+    // The editor's memory budget, sized to this machine, so the decoders' caches are the same
+    // size here, and shrink the same way when other programs take memory.
+    {
+        drift::resources::Hardware hardware;
+        hardware.lowSpec = drift::lowspec::active();
+        drift::resources::configure(hardware, drift::resources::parsePreference(
+                                                  QSettings().value(QLatin1String(drift::resources::kSettingKey)).toString()));
+    }
+    MemoryWatch memoryWatch;
 
     WorkerChannel channel;
     if (jobPath.isEmpty()) {
@@ -95,7 +181,25 @@ int runExportWorker(int argc, char *argv[])
         return !channel.cancelled();
     };
 
-    const bool ok = Exporter::run(project, settings, outputPath, &error, onProgress);
+    // Dafin: a long export renders in resumable segments (SegmentedExport.h). The editor rewrites
+    // the job with "resume" before the watchdog restarts a worker that crashed or hung, so the
+    // restart continues after the last finished segment.
+    bool ok = false;
+    const QJsonObject segmented = job.value(QStringLiteral("segmented")).toObject();
+    if (!segmented.isEmpty()) {
+        SegmentedExport::Options options;
+        options.settingsMap = job.value(QStringLiteral("settings")).toObject().toVariantMap();
+        options.outputUrl = segmented.value(QStringLiteral("outputUrl")).toString();
+        options.jobsRoot = segmented.value(QStringLiteral("jobsRoot")).toString();
+        options.resume = segmented.value(QStringLiteral("resume")).toBool();
+        options.startOverIfUnresumable = segmented.value(QStringLiteral("startOverIfUnresumable")).toBool();
+        options.segmentSeconds = segmented.value(QStringLiteral("segmentSeconds")).toDouble(options.segmentSeconds);
+        options.minDurationSeconds =
+            segmented.value(QStringLiteral("minDurationSeconds")).toDouble(options.minDurationSeconds);
+        ok = SegmentedExport::run(project, settings, outputPath, options, &error, onProgress);
+    } else {
+        ok = Exporter::run(project, settings, outputPath, &error, onProgress);
+    }
     if (channel.cancelled())
         return 1; // the editor asked for it and already knows
     if (!ok) {

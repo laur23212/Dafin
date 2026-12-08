@@ -119,6 +119,65 @@ private slots:
         QCOMPARE(bestGpuEncoder(QStringLiteral("h265"), {}, intelOnly), QStringLiteral("h265_qsv"));
         QVERIFY(bestGpuEncoder(QStringLiteral("h264"), {}, [](const QString &) { return false; }).isEmpty());
     }
+
+    // Dafin: what another program taking the GPU (or the memory) for a while looks like, as the
+    // exporter reports it, against failures that say the encoder cannot work here.
+    void transientErrorsAreRecognised()
+    {
+        const char *transient[] = {
+            "Encoder rejected a frame: Cannot allocate memory",
+            "Encoder rejected a frame: Not enough space",
+            "Could not open the NVIDIA NVENC encoder. [h264_nvenc: OpenEncodeSessionEx failed: out of memory (10)]",
+            "Failed to read an encoded packet: Resource temporarily unavailable",
+            "Encoder rejected a frame: Device or resource busy",
+            "AMF failed with AMF_OUT_OF_MEMORY",
+            "D3D11 call failed: DXGI_ERROR_DEVICE_REMOVED (0x887A0005)",
+            "Failed to lock bitstream: encoder busy (8)",
+        };
+        for (const char *e : transient)
+            QVERIFY2(isTransientEncoderError(QLatin1String(e)), e);
+        const char *lasting[] = {
+            "Could not open the video encoder: Generic error in an external library",
+            "Could not open the NVIDIA NVENC encoder. [h264_nvenc: Function not implemented]",
+            "Encoder rejected a frame: Invalid argument",
+            "Export cancelled",
+            "",
+        };
+        for (const char *e : lasting)
+            QVERIFY2(!isTransientEncoderError(QLatin1String(e)), e);
+    }
+
+    // Dafin: a failed GPU encoder is tried once more before the export moves down the chain; a
+    // software one only after running out of memory; only a lasting failure marks it broken.
+    void encoderIsTriedAgainBeforeTheChainMovesOn()
+    {
+        const QString nv = QStringLiteral("h264_nvenc");
+        const QString x264 = QStringLiteral("h264");
+        const QString oom = QStringLiteral("Encoder rejected a frame: Cannot allocate memory");
+        const QString lasting = QStringLiteral("Encoder rejected a frame: Generic error in an external library");
+
+        FailurePlan plan = afterEncoderFailure(true, nv, lasting, 0);
+        QCOMPARE(plan.action, AfterFailure::RetrySame);
+        QVERIFY(!plan.markBroken);
+        plan = afterEncoderFailure(true, nv, lasting, 1);
+        QCOMPARE(plan.action, AfterFailure::NextEncoder);
+        QVERIFY(plan.markBroken);
+        plan = afterEncoderFailure(true, nv, oom, 1);
+        QCOMPARE(plan.action, AfterFailure::NextEncoder);
+        QVERIFY(!plan.markBroken); // a game held the memory: NVENC stays in use for later exports
+        // The chain switched off: the same encoder is still tried again, then the export stops.
+        QCOMPARE(afterEncoderFailure(false, nv, lasting, 0).action, AfterFailure::RetrySame);
+        QCOMPARE(afterEncoderFailure(false, nv, lasting, 1).action, AfterFailure::Stop);
+        // Software: only out of memory is worth another try, and there is nothing after it.
+        QCOMPARE(afterEncoderFailure(true, x264, oom, 0).action, AfterFailure::RetrySame);
+        QCOMPARE(afterEncoderFailure(true, x264, oom, 1).action, AfterFailure::Stop);
+        QCOMPARE(afterEncoderFailure(true, x264, lasting, 0).action, AfterFailure::Stop);
+        // Never: a cancel or a full disk fails the same way every time.
+        QCOMPARE(afterEncoderFailure(true, nv, QStringLiteral("Export cancelled"), 0).action, AfterFailure::Stop);
+        QCOMPARE(afterEncoderFailure(true, nv, QStringLiteral("Could not write: No space left on device"), 0).action,
+                 AfterFailure::Stop);
+        QVERIFY(!afterEncoderFailure(true, nv, QStringLiteral("Export cancelled"), 1).markBroken);
+    }
 };
 
 QTEST_GUILESS_MAIN(TestHwEncodeFallback)

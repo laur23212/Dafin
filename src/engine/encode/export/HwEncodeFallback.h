@@ -28,6 +28,29 @@ bool isRetryPointless(const QString &error);
 bool shouldRetryOnCpu(bool fallbackEnabled, const QString &videoCodecId, bool encodeFailed,
                       const QString &error);
 
+// Dafin: errors that say the GPU was short of something for a while, not that the encoder cannot
+// work here: out of memory (a game or another program took the video memory), busy or out of
+// sessions (another program encoding), the device removed or reset (a driver timeout recovered by
+// Windows). Such a failure is retried on the same encoder and never marks it broken.
+bool isTransientEncoderError(const QString &error);
+
+// Dafin: what an export does after `videoCodecId` failed with `error`. `retriesSoFar` counts the
+// retries of this same encoder in this export. A GPU encoder that failed is first tried once more
+// after a pause, from where it stopped (the finished parts of a long export are kept); only a
+// second failure moves the export down the chain, and only a failure that is not transient marks
+// the encoder broken (EncoderProbe.h). A software encoder is tried once more only after a transient
+// failure (out of memory). kRetrySameDelayMs is the pause before that retry.
+enum class AfterFailure { Stop, RetrySame, NextEncoder };
+struct FailurePlan
+{
+    AfterFailure action = AfterFailure::Stop;
+    bool markBroken = false;
+};
+inline constexpr int kRetrySameDelayMs = 5000;
+inline constexpr int kRetrySameMax = 1;
+FailurePlan afterEncoderFailure(bool fallbackEnabled, const QString &videoCodecId, const QString &error,
+                                int retriesSoFar);
+
 // Day 6: the full chain. GPU encoders of one family in the order Dafin tries them — NVIDIA, AMD,
 // Intel QuickSync, VAAPI (Linux), then Apple/Android hardware — with the software encoder last.
 // Empty for ids outside the H.264 / H.265 / AV1 families (VP9, ProRes…), which have no chain.

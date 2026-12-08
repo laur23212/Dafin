@@ -597,6 +597,7 @@ private slots:
     void cachesShrinkWithMemoryPressure();
     void memoryWatchTrimsAtMostEveryIntervalAndRelievesAfterwards();
     void lowerProcessPriorityReachesLaterThreads();
+    void exportTriesTheEncoderAgainAfterItRanOutOfMemory();
     void undoHistoryShrinksUnderMemoryPressure();
 };
 
@@ -19923,6 +19924,52 @@ void EditorStateTest::lowerProcessPriorityReachesLaterThreads()
 #else
     QSKIP("Checked on Linux");
 #endif
+}
+
+// Dafin: an encoder that runs out of memory part-way (another program took it) is tried once more
+// after a short pause instead of failing the export, and the editor says so.
+void EditorStateTest::exportTriesTheEncoderAgainAfterItRanOutOfMemory()
+{
+    if (!Exporter::videoCodecById(QStringLiteral("ffv1")).value(QStringLiteral("available")).toBool()
+        || !Exporter::audioCodecById(QStringLiteral("flac")).value(QStringLiteral("available")).toBool())
+        QSKIP("FFV1/FLAC encoders not available in this FFmpeg build");
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    AssetLibrary library;
+    AppController state(&library);
+    state.m_project.setResolution(160, 90);
+    state.m_project.setFps(25);
+    state.addShapeClip(QStringLiteral("rectangle"), 0.0);
+    QVERIFY(state.m_project.durationUs() > drift::secondsToUs(1.0));
+
+    const QString failure = dir.filePath(QStringLiteral("fail.txt"));
+    {
+        QFile f(failure);
+        QVERIFY(f.open(QIODevice::WriteOnly));
+        f.write("20\n");
+    }
+    qputenv("DAFIN_TEST_ENCODER_FAILURE_FILE", failure.toUtf8());
+    const auto unset = qScopeGuard([] { qunsetenv("DAFIN_TEST_ENCODER_FAILURE_FILE"); });
+
+    QStringList messages;
+    QObject::connect(&state, &AppController::lastMessageChanged, &state,
+                     [&] { messages.append(state.lastMessage()); });
+    QSignalSpy finished(&state, &AppController::exportFinished);
+    const QString output = dir.filePath(QStringLiteral("out.mkv"));
+    state.exportWithSettings(QUrl::fromLocalFile(output),
+                             QVariantMap{{QStringLiteral("videoCodecId"), QStringLiteral("ffv1")},
+                                         {QStringLiteral("audioCodecId"), QStringLiteral("flac")}},
+                             false);
+    QVERIFY(finished.wait(120000));
+    QCOMPARE(finished.first().first().toBool(), true);
+    QVERIFY(!QFileInfo::exists(failure)); // the failure really happened
+    QVERIFY(QFileInfo(output).size() > 0);
+    const QString joined = messages.join(QLatin1Char('|'));
+    QVERIFY2(joined.contains(QLatin1String("ran out of memory")), qPrintable(joined));
+    // "Export complete", or with the count of frames patched over where no GPU renders.
+    QVERIFY2(messages.last().startsWith(QLatin1String("Export complete"))
+                 || messages.last().startsWith(QLatin1String("Export finished")),
+             qPrintable(joined));
 }
 
 // Dafin: a memory-pressure trim drops the older half of the undo history (never below 20 steps)

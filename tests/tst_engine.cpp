@@ -61,6 +61,7 @@
 #include "engine/encode/export/Exporter.h"
 #include "engine/encode/export/SegmentedExport.h"
 #include "engine/encode/export/EncoderProbe.h"
+#include "engine/encode/export/HwEncodeFallback.h"
 #include "engine/encode/proxies/PreviewProxyRenderer.h"
 #include "engine/render3d/editor/ClipGizmo.h"
 #include "core/base/CameraEuler.h"
@@ -487,6 +488,7 @@ private slots:
     void exporterFrameRateAddsRealDetailToSlowedClips();
     void segmentedExportPlansWholeFrames();
     void segmentedExportMatchesSinglePassAcrossTransition();
+    void segmentedExportRetryKeepsTheFinishedSegments();
     void encoderStrikeIsTestedAgainAtTheNextStart();
     void mixerHasNoBlockBoundaryDropout();
     void mixerDoesNotLeakPastClipEnd();
@@ -19934,6 +19936,105 @@ void EngineTest::segmentedExportMatchesSinglePassAcrossTransition()
                                   &error, [](double f) { return f < 0.3; }));
     QCOMPARE(error, QStringLiteral("Export cancelled"));
     QVERIFY(SegmentedExport::pendingJobs(options.jobsRoot).isEmpty());
+}
+
+// Dafin: an encoder that fails part-way through a long export (DAFIN_TEST_ENCODER_FAILURE_FILE: as
+// NVENC does when a game takes the GPU's memory) leaves the segments finished before it; the retry
+// continues from the failed one and the file is frame for frame the one an uninterrupted export
+// writes. An automatic retry with nothing to continue starts over instead of failing.
+void EngineTest::segmentedExportRetryKeepsTheFinishedSegments()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    if (!Exporter::videoCodecById(QStringLiteral("ffv1")).value(QStringLiteral("available")).toBool()
+        || !Exporter::audioCodecById(QStringLiteral("flac")).value(QStringLiteral("available")).toBool())
+        QSKIP("FFV1/FLAC encoders not available in this FFmpeg build");
+
+    drift::Project project;
+    project.setResolution(160, 90);
+    project.setFps(25);
+    project.tracks().clear();
+    project.tracks().append(drift::Track{.type = drift::TrackType::Video});
+    const QColor colours[] = {Qt::red, Qt::green, Qt::blue, Qt::yellow};
+    for (int k = 0; k < 4; ++k) {
+        drift::Clip shape;
+        shape.id = QStringLiteral("shape%1").arg(k);
+        shape.type = drift::ClipType::Shape;
+        shape.timelineStart = drift::secondsToUs(k);
+        shape.timelineDuration = drift::secondsToUs(1.0);
+        shape.shapeStyle.kind = drift::ShapeKind::Rectangle;
+        shape.shapeStyle.setSolidFill(colours[k]);
+        project.tracks()[0].clips.append(shape);
+    }
+    ExportSettings settings = Exporter::defaultSettings();
+    settings.videoCodecId = QStringLiteral("ffv1");
+    settings.audioCodecId = QStringLiteral("flac");
+
+    QString error;
+    const QString single = dir.filePath(QStringLiteral("single.mkv"));
+    QVERIFY2(Exporter::run(project, settings, single, &error), qPrintable(error));
+
+    SegmentedExport::Options options;
+    options.segmentSeconds = 1.0;
+    options.minDurationSeconds = 0.0;
+    options.jobsRoot = dir.filePath(QStringLiteral("jobs"));
+
+    // Frame 60 is in the third 1 s segment (frames 50..74).
+    const QString failure = dir.filePath(QStringLiteral("fail.txt"));
+    {
+        QFile f(failure);
+        QVERIFY(f.open(QIODevice::WriteOnly));
+        f.write("60\n");
+    }
+    qputenv("DAFIN_TEST_ENCODER_FAILURE_FILE", failure.toUtf8());
+    const auto unset = qScopeGuard([] { qunsetenv("DAFIN_TEST_ENCODER_FAILURE_FILE"); });
+
+    const QString joined = dir.filePath(QStringLiteral("joined.mkv"));
+    QVERIFY(!SegmentedExport::run(project, settings, joined, options, &error));
+    QVERIFY2(drift::hwencode::isTransientEncoderError(error), qPrintable(error));
+    QVERIFY(!QFileInfo::exists(failure)); // once
+    QList<SegmentedExport::PendingJob> pending = SegmentedExport::pendingJobs(options.jobsRoot);
+    QCOMPARE(pending.size(), 1);
+    QCOMPARE(pending[0].segmentsDone, 2);
+    const QDir jobDir(pending[0].dir);
+    const QDateTime firstWritten = QFileInfo(jobDir.filePath(QStringLiteral("seg-00000.mkv"))).lastModified();
+    QVERIFY(firstWritten.isValid());
+
+    // The retry: the same encoder, from the failed segment.
+    options.resume = true;
+    options.startOverIfUnresumable = true;
+    double firstProgress = -1.0;
+    bool segmentZeroKept = false;
+    QVERIFY2(SegmentedExport::run(project, settings, joined, options, &error,
+                                  [&](double f) {
+                                      if (firstProgress < 0.0) {
+                                          firstProgress = f;
+                                          segmentZeroKept = QFileInfo(jobDir.filePath(QStringLiteral("seg-00000.mkv")))
+                                                                .lastModified() == firstWritten;
+                                      }
+                                      return true;
+                                  }),
+             qPrintable(error));
+    QVERIFY2(firstProgress >= 0.94 * 50.0 / 100.0 - 1e-6, qPrintable(QString::number(firstProgress)));
+    QVERIFY(segmentZeroKept);
+    QVERIFY(SegmentedExport::pendingJobs(options.jobsRoot).isEmpty());
+
+    const QStringList md5Video{QStringLiteral("-map"), QStringLiteral("0:v"), QStringLiteral("-f"),
+                               QStringLiteral("md5"), QStringLiteral("-")};
+    const QByteArray singleFrames = ffmpegOutput(QStringList{QStringLiteral("-i"), single} + md5Video);
+    QVERIFY(!singleFrames.isEmpty());
+    QCOMPARE(ffmpegOutput(QStringList{QStringLiteral("-i"), joined} + md5Video), singleFrames);
+    QCOMPARE(framePtsList(joined), framePtsList(single));
+
+    // Nothing to continue (the first attempt stopped before it wrote its job): an automatic retry
+    // starts over, the start-up Resume (without startOverIfUnresumable) still says it can't.
+    const QString fresh = dir.filePath(QStringLiteral("fresh.mkv"));
+    options.startOverIfUnresumable = false;
+    QVERIFY(!SegmentedExport::run(project, settings, fresh, options, &error));
+    QVERIFY(error.contains(QLatin1String("can't be resumed")));
+    options.startOverIfUnresumable = true;
+    QVERIFY2(SegmentedExport::run(project, settings, fresh, options, &error), qPrintable(error));
+    QCOMPARE(ffmpegOutput(QStringList{QStringLiteral("-i"), fresh} + md5Video), singleFrames);
 }
 
 // Dafin: one failed export is a strike: the encoder is skipped for the rest of the session, tested
