@@ -8,8 +8,12 @@
 #include "core/project/clip/Clip.h"
 #include "engine/compositor/FrameCompositor.h"
 #include "engine/compositor/GpuCompositor.h"
+#include "engine/render3d/editor/FloorDrag.h"
+#include "engine/render3d/models/ModelAnimation.h"
 #include "engine/render3d/models/ModelAsset.h"
+#include "engine/render3d/models/ModelAutoRig.h"
 #include "engine/render3d/models/ModelClipTransform.h"
+#include "engine/render3d/models/ModelPoseSolver.h"
 #include "engine/render3d/scene/SceneCamera3d.h"
 #include "engine/render3d/scene/Sky.h"
 #include "engine/render3d/scene/SunShadow.h"
@@ -82,6 +86,96 @@ double meanGray(const QImage &image, const QRect &area)
     return n ? sum / n : 0.0;
 }
 
+
+// A camera above and in front of the scene, looking down at it: world -> canvas px on a
+// 1000 x 1000 canvas (y down, +z away, as the preview's world).
+QMatrix4x4 tiltedView()
+{
+    QMatrix4x4 toCanvas;
+    toCanvas.translate(500.f, 500.f, 0.f);
+    toCanvas.scale(500.f, -500.f, 1.f);
+    QMatrix4x4 projection;
+    projection.perspective(40.f, 1.f, 1.f, 10000.f);
+    QMatrix4x4 view;
+    // World up is -y.
+    view.lookAt(QVector3D(500.f, -900.f, -900.f), QVector3D(500.f, 0.f, 300.f), QVector3D(0.f, -1.f, 0.f));
+    return toCanvas * projection * view;
+}
+
+QPointF toCanvasPoint(const QMatrix4x4 &m, const QVector3D &p)
+{
+    const QVector4D h = m.map(QVector4D(p, 1.f));
+    return QPointF(h.x() / h.w(), h.y() / h.w());
+}
+
+// A three-joint arm: shoulder at (0, 1, 0), elbow one unit out along +x, hand one more. The rig's
+// normalisation is identity, so rig space and model space are the same.
+drift::ModelRig armRig()
+{
+    drift::ModelRig rig;
+    const auto node = [&](const char *name, int parent, const QVector3D &t) {
+        drift::ModelNode n;
+        n.name = QString::fromLatin1(name);
+        n.parent = parent;
+        n.translation = t;
+        rig.nodes.append(n);
+    };
+    node("Root", -1, QVector3D(0.f, 0.f, 0.f));
+    node("Shoulder", 0, QVector3D(0.f, 1.f, 0.f));
+    node("Elbow", 1, QVector3D(1.f, 0.f, 0.f));
+    node("Hand", 2, QVector3D(1.f, 0.f, 0.f));
+    drift::ModelSkin skin;
+    for (int i = 0; i < rig.nodes.size(); ++i) {
+        skin.joints.append(i);
+        skin.inverseBind.append(QMatrix4x4());
+    }
+    skin.paletteBase = int(rig.nodes.size());
+    rig.skins.append(skin);
+    rig.paletteSize = int(rig.nodes.size()) * 2;
+    return rig;
+}
+
+QVector3D jointAt(const drift::ModelRig &rig, const drift::ModelLocalPose &base, const drift::ModelPoseOffsets &offsets,
+                  int node)
+{
+    drift::ModelLocalPose local = base;
+    drift::applyModelPoseOffsets(rig, &local, offsets);
+    return drift::modelNodeWorld(rig, local).at(node).column(3).toVector3D();
+}
+
+// A standing figure in a T-pose made of point clouds (no faces needed to fit a rig): a trunk, a
+// head, two outstretched arms and two legs, 2 units tall, facing +z, +y up.
+drift::ModelAsset standingFigure()
+{
+    drift::ModelAsset asset;
+    QRandomGenerator rng(7);
+    const auto box = [&](const QVector3D &lo, const QVector3D &hi, int count) {
+        for (int i = 0; i < count; ++i) {
+            const QVector3D p(lo.x() + float(rng.generateDouble()) * (hi.x() - lo.x()),
+                              lo.y() + float(rng.generateDouble()) * (hi.y() - lo.y()),
+                              lo.z() + float(rng.generateDouble()) * (hi.z() - lo.z()));
+            asset.vertices << p.x() << p.y() << p.z() << 0.f << 0.f << 1.f << 0.f << 0.f;
+        }
+    };
+    box(QVector3D(-0.25f, 0.95f, -0.12f), QVector3D(0.25f, 1.65f, 0.12f), 600);  // trunk
+    box(QVector3D(-0.12f, 1.65f, -0.12f), QVector3D(0.12f, 2.0f, 0.12f), 200);   // head
+    box(QVector3D(0.25f, 1.52f, -0.06f), QVector3D(0.95f, 1.64f, 0.06f), 300);   // left arm (+x)
+    box(QVector3D(-0.95f, 1.52f, -0.06f), QVector3D(-0.25f, 1.64f, 0.06f), 300); // right arm
+    box(QVector3D(0.05f, 0.0f, -0.08f), QVector3D(0.22f, 0.95f, 0.08f), 400);    // left leg
+    box(QVector3D(-0.22f, 0.0f, -0.08f), QVector3D(-0.05f, 0.95f, 0.08f), 400);  // right leg
+    const int count = asset.vertexCount();
+    for (int i = 0; i < count; ++i)
+        asset.indices << uint32_t(i);
+    drift::ModelPrimitive primitive;
+    primitive.indexCount = count;
+    asset.primitives.append(primitive);
+    asset.materials.append(drift::ModelMaterial());
+    asset.aabbMin = QVector3D(-0.95f, 0.f, -0.12f);
+    asset.aabbMax = QVector3D(0.95f, 2.f, 0.12f);
+    asset.unitsPerNormalised = 0.9f;
+    return asset;
+}
+
 } // namespace
 
 class Scene3dTest : public QObject
@@ -101,6 +195,17 @@ private slots:
     void mergedClipKeepsItsPlace();
     void sceneObjectsSaveAndLoad();
     void realExtentIsTheFilesSize();
+    // Dafin: decorating and posing
+    void floorDragSlidesUnderThePointer();
+    void levelViewDragsAcrossTheScreen();
+    void reachPutsTheHandOnTheTarget();
+    void aimTurnsOnlyTheJointAbove();
+    void retargetCopiesTurnsAcrossRigs();
+    void poseKeysBlendAndSave();
+    void autoRigFitsAStandingFigure();
+    void autoRigDrawsUnchangedAtRest();
+    void chainRigFollowsTheLongestSide();
+    void smoothingKeepsWeightsWhole();
     // GPU
     void sunCastsOnTheGround();
     void modelsShadowEachOther();
@@ -696,6 +801,320 @@ void Scene3dTest::sceneObjectsDrawInOnePass()
     const QImage hidden = renderAt(project);
     QVERIFY(qGray(hidden.pixel(208, 128 + 30 - 10)) < 10);
     QVERIFY(qGray(hidden.pixel(128, 128)) > 30);
+}
+
+
+// ---- Dafin: decorating and posing ---------------------------------------------------------------
+
+void Scene3dTest::floorDragSlidesUnderThePointer()
+{
+    namespace fd = drift::floordrag;
+    const QMatrix4x4 view = tiltedView();
+    const QVector3D anchor(500.f, 0.f, 300.f);
+    QVERIFY(fd::floorVisible(view, anchor));
+    QCOMPARE(fd::modeFor(view, anchor, false), fd::Mode::Floor);
+    QCOMPARE(fd::modeFor(view, anchor, true), fd::Mode::Lift);
+
+    // The grabbed point stays under the pointer: drag from where the anchor is drawn to where a
+    // spot 100 right and 50 farther is drawn, and the anchor moves there, on the floor.
+    const QVector3D goal = anchor + QVector3D(100.f, 0.f, 50.f);
+    const auto delta = fd::dragDelta(view, anchor, toCanvasPoint(view, anchor), toCanvasPoint(view, goal), fd::Mode::Floor);
+    QVERIFY(delta.has_value());
+    QVERIFY2(nearVec(*delta, QVector3D(100.f, 0.f, 50.f), 0.5f),
+             qPrintable(QStringLiteral("%1 %2 %3").arg(delta->x()).arg(delta->y()).arg(delta->z())));
+
+    // Lift moves it up only.
+    const QVector3D up = anchor + QVector3D(0.f, -80.f, 0.f);
+    const auto lift = fd::dragDelta(view, anchor, toCanvasPoint(view, anchor), toCanvasPoint(view, up), fd::Mode::Lift);
+    QVERIFY(lift.has_value());
+    QVERIFY(nearVec(*lift, QVector3D(0.f, -80.f, 0.f), 0.5f));
+
+    // Snapping lands the anchor on the grid along the floor axes only.
+    const QVector3D snapped = fd::snapDelta(anchor, QVector3D(97.f, 3.f, 52.f), 25.0, fd::Mode::Floor);
+    QVERIFY(nearVec(anchor + snapped, QVector3D(600.f, 3.f, 350.f)));
+}
+
+void Scene3dTest::levelViewDragsAcrossTheScreen()
+{
+    namespace fd = drift::floordrag;
+    // The Edit preview without a scene camera looks straight ahead: the floor is edge-on.
+    const QSizeF canvas(1920, 1080);
+    const QMatrix4x4 view = drift::clipEyeView(drift::defaultClipPerspective(canvas.height()), canvas);
+    const QVector3D anchor(960.f, 540.f, 0.f);
+    QVERIFY(!fd::floorVisible(view, anchor));
+    QCOMPARE(fd::modeFor(view, anchor, false), fd::Mode::Screen);
+    const auto moved = fd::dragDelta(view, anchor, QPointF(960, 540), QPointF(1060, 500), fd::Mode::Screen);
+    QVERIFY(moved.has_value());
+    QVERIFY(nearVec(*moved, QVector3D(100.f, -40.f, 0.f), 0.5f));
+    // Shift pushes it away when the pointer goes up the screen.
+    const auto deeper = fd::dragDelta(view, anchor, QPointF(960, 540), QPointF(960, 440), fd::Mode::Depth);
+    QVERIFY(deeper.has_value());
+    QVERIFY(deeper->z() > 50.f);
+}
+
+void Scene3dTest::reachPutsTheHandOnTheTarget()
+{
+    const drift::ModelRig rig = armRig();
+    const drift::ModelLocalPose base = drift::sampleModelLocalPose(rig, nullptr, 0.0);
+    drift::ModelPoseOffsets offsets;
+    QVERIFY(nearVec(jointAt(rig, base, offsets, 3), QVector3D(2.f, 1.f, 0.f)));
+
+    // Within reach: the hand lands on it and the bones keep their lengths.
+    const QVector3D target(1.f, 2.f, 0.5f);
+    QVERIFY(drift::solveModelPoseDrag(rig, base, &offsets, 3, target, true));
+    QVERIFY(nearVec(jointAt(rig, base, offsets, 3), target, 1e-3f));
+    QVERIFY(near((jointAt(rig, base, offsets, 2) - jointAt(rig, base, offsets, 1)).length(), 1.0));
+    QVERIFY(near((jointAt(rig, base, offsets, 3) - jointAt(rig, base, offsets, 2)).length(), 1.0));
+    QVERIFY(nearVec(jointAt(rig, base, offsets, 1), QVector3D(0.f, 1.f, 0.f)));
+
+    // Out of reach: the arm points straight at it.
+    const QVector3D far(0.f, 1.f, 5.f);
+    QVERIFY(drift::solveModelPoseDrag(rig, base, &offsets, 3, far, true));
+    const QVector3D hand = jointAt(rig, base, offsets, 3);
+    QVERIFY(near((hand - QVector3D(0.f, 1.f, 0.f)).length(), 2.0, 1e-2));
+    QVERIFY(nearVec((hand - QVector3D(0.f, 1.f, 0.f)).normalized(), QVector3D(0.f, 0.f, 1.f), 1e-2f));
+
+    // Saved by joint name and read back to the same pose.
+    drift::Model3dPose saved;
+    for (auto it = offsets.cbegin(); it != offsets.cend(); ++it)
+        saved.insert(drift::modelJointKey(rig, it.key()), it.value());
+    QVERIFY(saved.contains(QStringLiteral("Shoulder")));
+    const drift::ModelPoseOffsets back = drift::modelPoseOffsets(rig, saved);
+    QVERIFY(nearVec(jointAt(rig, base, back, 3), hand, 1e-4f));
+}
+
+void Scene3dTest::aimTurnsOnlyTheJointAbove()
+{
+    const drift::ModelRig rig = armRig();
+    const drift::ModelLocalPose base = drift::sampleModelLocalPose(rig, nullptr, 0.0);
+    drift::ModelPoseOffsets offsets;
+    QVERIFY(drift::solveModelPoseDrag(rig, base, &offsets, 3, QVector3D(1.f, 3.f, 0.f), false));
+    // The elbow stays put and the forearm points up at the target.
+    QVERIFY(nearVec(jointAt(rig, base, offsets, 2), QVector3D(1.f, 1.f, 0.f)));
+    QVERIFY(nearVec(jointAt(rig, base, offsets, 3), QVector3D(1.f, 2.f, 0.f), 1e-4f));
+    QVERIFY(!offsets.contains(1));
+
+    // A twist about the forearm leaves the hand where it is.
+    QVERIFY(drift::twistModelJoint(rig, base, &offsets, 3, 45.0));
+    QVERIFY(nearVec(jointAt(rig, base, offsets, 3), QVector3D(1.f, 2.f, 0.f), 1e-4f));
+}
+
+void Scene3dTest::retargetCopiesTurnsAcrossRigs()
+{
+    // `from` names its joints with an exporter's prefix and holds its elbow turned 90° at rest;
+    // `to` is the plain arm. Turning `from`'s shoulder 90° about z turns `to`'s the same way.
+    drift::ModelRig from = armRig();
+    for (drift::ModelNode &node : from.nodes)
+        node.name = QStringLiteral("mixamorig:") + node.name;
+    from.nodes[2].rotation = QQuaternion::fromAxisAndAngle(0.f, 1.f, 0.f, 90.f);
+    drift::ModelAnimation anim;
+    drift::ModelAnimSampler sampler;
+    sampler.interp = drift::ModelAnimSampler::Interp::Step;
+    sampler.components = 4;
+    sampler.times = {0.f};
+    const QQuaternion turn = QQuaternion::fromAxisAndAngle(0.f, 0.f, 1.f, 90.f);
+    sampler.values = {turn.x(), turn.y(), turn.z(), turn.scalar()};
+    anim.samplers.append(sampler);
+    drift::ModelAnimChannel channel;
+    channel.path = drift::ModelAnimChannel::Path::Rotation;
+    channel.node = 1;
+    anim.channels.append(channel);
+    anim.durationSec = 1.0;
+
+    const drift::ModelRig to = armRig();
+    QCOMPARE(drift::modelRigSharedJoints(from, to), 4);
+    const drift::ModelRetarget map = drift::makeModelRetarget(from, to);
+    QCOMPARE(map.matched, 4);
+    const drift::ModelLocalPose local = drift::retargetModelPose(from, anim, 0.0, to, map);
+    const QVector<QMatrix4x4> world = drift::modelNodeWorld(to, local);
+    // The arm that lay along +x now points along +y.
+    QVERIFY(nearVec(world.at(3).column(3).toVector3D(), QVector3D(0.f, 3.f, 0.f), 1e-4f));
+}
+
+void Scene3dTest::poseKeysBlendAndSave()
+{
+    drift::Model3dSource source;
+    source.path = kCube;
+    const QQuaternion a = QQuaternion::fromAxisAndAngle(0.f, 0.f, 1.f, 0.f);
+    const QQuaternion b = QQuaternion::fromAxisAndAngle(0.f, 0.f, 1.f, 90.f);
+    source.setPoseAt(0, {{QStringLiteral("Shoulder"), b}}, 0);
+    QVERIFY(source.poseKeys.isEmpty()); // no keys yet: the plain pose
+    QCOMPARE(source.pose.size(), 1);
+
+    source.poseKeys = {drift::Model3dPoseKey{0, {{QStringLiteral("Shoulder"), a}}},
+                       drift::Model3dPoseKey{drift::secondsToUs(2.0), {{QStringLiteral("Shoulder"), b}}}};
+    QVERIFY(source.isAnimated());
+    const QQuaternion mid = source.poseAt(drift::secondsToUs(1.0)).value(QStringLiteral("Shoulder"));
+    float angle = 0.f;
+    QVector3D axis;
+    mid.getAxisAndAngle(&axis, &angle);
+    QVERIFY(near(angle, 45.0, 0.5));
+    QVERIFY(source.resolvedAt(drift::secondsToUs(1.0)).poseKeys.isEmpty());
+
+    // A pose set at a new time makes a key there, in order.
+    source.setPoseAt(drift::secondsToUs(1.0), {}, drift::secondsToUs(0.01));
+    QCOMPARE(source.poseKeys.size(), 3);
+    QCOMPARE(source.poseKeys.at(1).timeUs, drift::secondsToUs(1.0));
+
+    source.autoRig = {drift::Model3dRigJoint{QStringLiteral("Hips"), -1, QVector3D(0.f, 1.f, 0.f)},
+                      drift::Model3dRigJoint{QStringLiteral("Spine"), 0, QVector3D(0.f, 1.2f, 0.f)}};
+    source.animations.append(drift::Model3dAnimationRef{QStringLiteral("Walk"), drift::secondsToUs(1.2),
+                                                        QStringLiteral("/tmp/walk.glb"), 0});
+    const drift::Model3dSource back = drift::Model3dSource::fromJson(source.toJson());
+    QCOMPARE(back.poseKeys.size(), 3);
+    QCOMPARE(back.autoRig.size(), 2);
+    QCOMPARE(back.autoRig.at(1).parent, 0);
+    QVERIFY(back.animations.last().isImported());
+    QCOMPARE(back.animations.last().file, QStringLiteral("/tmp/walk.glb"));
+    const QQuaternion keyed = back.poseKeys.last().joints.value(QStringLiteral("Shoulder"));
+    QVERIFY(near(QQuaternion::dotProduct(keyed, b), 1.0, 1e-4));
+
+    // Nothing posed saves exactly as before.
+    drift::Model3dSource plain;
+    plain.path = kCube;
+    const QJsonObject json = plain.toJson();
+    QVERIFY(!json.contains(QStringLiteral("pose")));
+    QVERIFY(!json.contains(QStringLiteral("poseKeys")));
+    QVERIFY(!json.contains(QStringLiteral("autoRig")));
+}
+
+void Scene3dTest::autoRigFitsAStandingFigure()
+{
+    const drift::ModelAsset figure = standingFigure();
+    const QList<drift::Model3dRigJoint> joints = drift::fitHumanoidRig(figure);
+    QCOMPARE(joints.size(), 23);
+    const auto find = [&](const char *name) {
+        for (int i = 0; i < joints.size(); ++i) {
+            if (joints.at(i).name == QLatin1String(name))
+                return i;
+        }
+        return -1;
+    };
+    const int hips = find("Hips");
+    const int leftHand = find("LeftHand");
+    const int rightHand = find("RightHand");
+    const int leftFoot = find("LeftFoot");
+    QVERIFY(hips >= 0 && leftHand >= 0 && rightHand >= 0 && leftFoot >= 0);
+    // Parents come first.
+    for (int i = 0; i < joints.size(); ++i)
+        QVERIFY(joints.at(i).parent < i);
+    QVERIFY(std::abs(joints.at(hips).position.x()) < 0.05f);
+    QVERIFY(near(joints.at(hips).position.y(), 1.04, 0.05));
+    // The hands are found out along the outstretched arms, the left one on +x.
+    QVERIFY(joints.at(leftHand).position.x() > 0.6f);
+    QVERIFY(joints.at(rightHand).position.x() < -0.6f);
+    QVERIFY(near(joints.at(leftHand).position.y(), 1.58, 0.1));
+    QVERIFY(joints.at(leftFoot).position.x() > 0.05f && joints.at(leftFoot).position.y() < 0.2f);
+    QCOMPARE(drift::mirroredRigJoint(joints, leftHand), rightHand);
+
+    // A point on the left forearm is bound to the left arm, not the right.
+    const drift::RigBinding binding = drift::bindToRig({QVector3D(0.8f, 1.58f, 0.f)}, joints);
+    float leftWeight = 0.f;
+    float total = 0.f;
+    for (int k = 0; k < 4; ++k) {
+        const QString name = joints.at(binding.joints[k]).name;
+        total += binding.weights[k];
+        if (name.startsWith(QLatin1String("Left")))
+            leftWeight += binding.weights[k];
+    }
+    QVERIFY(near(total, 1.0, 1e-4));
+    QVERIFY(leftWeight > 0.8f);
+}
+
+void Scene3dTest::autoRigDrawsUnchangedAtRest()
+{
+    auto figure = std::make_shared<const drift::ModelAsset>(standingFigure());
+    const QList<drift::Model3dRigJoint> joints = drift::fitHumanoidRig(*figure);
+    const auto rigged = drift::autoRiggedAsset(figure, joints);
+    QVERIFY(rigged && rigged->rig);
+    QVERIFY(!rigged->variant.isEmpty());
+    QVERIFY(drift::modelRigIsPosable(*rigged->rig));
+    QCOMPARE(rigged->rig->paletteSize, int(joints.size()) * 2);
+    // Asked again with the same joints: the same copy.
+    QCOMPARE(drift::autoRiggedAsset(figure, joints).get(), rigged.get());
+    // The real size reads the same through the rig.
+    QVERIFY(near(drift::modelUnitsPerNormalised(*rigged, true), 0.9, 1e-5));
+
+    // At rest every skinned vertex lands back where the file had it.
+    const drift::ModelPose pose = drift::evaluateModelPose(*rigged->rig, -1, 0.0);
+    for (int i = 0; i < rigged->rig->vertexCount(); i += 97) {
+        const float *v = rigged->rig->vertices.constData() + i * drift::kRigVertStride;
+        QVector3D skinned;
+        for (int k = 0; k < 4; ++k) {
+            const int row = int(v[8 + k]);
+            skinned += pose.palette.at(row).map(QVector3D(v[0], v[1], v[2])) * v[12 + k];
+        }
+        const float *baked = figure->vertices.constData() + i * 8;
+        QVERIFY(nearVec(skinned, QVector3D(baked[0], baked[1], baked[2]), 1e-4f));
+    }
+
+    // Bending the left elbow moves the left hand's vertices and leaves the right hand's alone.
+    drift::ModelPoseOffsets offsets;
+    offsets.insert(drift::modelJointByKey(*rigged->rig, QStringLiteral("LeftForeArm")),
+                   QQuaternion::fromAxisAndAngle(0.f, 0.f, 1.f, 60.f));
+    const drift::ModelPose bent = drift::evaluateModelPose(*rigged->rig, -1, 0.0, &offsets);
+    int movedLeft = 0;
+    int movedRight = 0;
+    for (int i = 0; i < rigged->rig->vertexCount(); ++i) {
+        const float *v = rigged->rig->vertices.constData() + i * drift::kRigVertStride;
+        QVector3D a;
+        QVector3D b;
+        for (int k = 0; k < 4; ++k) {
+            const int row = int(v[8 + k]);
+            a += pose.palette.at(row).map(QVector3D(v[0], v[1], v[2])) * v[12 + k];
+            b += bent.palette.at(row).map(QVector3D(v[0], v[1], v[2])) * v[12 + k];
+        }
+        const bool moved = (a - b).length() > 0.05f;
+        const float *baked = figure->vertices.constData() + i * 8;
+        if (baked[0] > 0.85f && moved)
+            ++movedLeft;
+        if (baked[0] < -0.85f && moved)
+            ++movedRight;
+    }
+    QVERIFY(movedLeft > 10);
+    QCOMPARE(movedRight, 0);
+}
+
+void Scene3dTest::chainRigFollowsTheLongestSide()
+{
+    // A rod lying along x that bows up in the middle: the chain runs along x, its joints follow
+    // the bow, each the child of the one before.
+    drift::ModelAsset rod;
+    for (int i = 0; i <= 200; ++i) {
+        const float x = -1.f + float(i) / 100.f;
+        const float y = 0.3f * (1.f - x * x);
+        for (const float dz : {-0.05f, 0.05f})
+            rod.vertices << x << y << dz << 0.f << 1.f << 0.f << 0.f << 0.f;
+    }
+    const QList<drift::Model3dRigJoint> chain = drift::fitChainRig(rod, 5);
+    QCOMPARE(chain.size(), 5);
+    for (int j = 0; j < chain.size(); ++j) {
+        QCOMPARE(chain.at(j).parent, j - 1);
+        QVERIFY(near(chain.at(j).position.x(), -1.0 + 0.5 * j, 1e-4));
+    }
+    QVERIFY(chain.at(2).position.y() > 0.25f);  // the middle of the bow
+    QVERIFY(chain.at(0).position.y() < 0.05f);  // its ends
+    QCOMPARE(drift::mirroredRigJoint(chain, 1), -1);
+}
+
+void Scene3dTest::smoothingKeepsWeightsWhole()
+{
+    const drift::ModelAsset figure = standingFigure();
+    const QList<drift::Model3dRigJoint> joints = drift::fitHumanoidRig(figure);
+    QVector<QVector3D> points;
+    for (int i = 0; i < figure.vertexCount(); ++i)
+        points.append(QVector3D(figure.vertices[i * 8], figure.vertices[i * 8 + 1], figure.vertices[i * 8 + 2]));
+    const drift::RigBinding smooth = drift::bindToRig(points, joints, &figure.indices);
+    for (int v = 0; v < points.size(); ++v) {
+        float total = 0.f;
+        for (int k = 0; k < 4; ++k) {
+            total += smooth.weights[v * 4 + k];
+            // A clearly left-side point never leans on a right-side joint, smoothed or not.
+            if (points[v].x() > 0.3f && smooth.weights[v * 4 + k] > 0.f)
+                QVERIFY(!joints.at(smooth.joints[v * 4 + k]).name.startsWith(QLatin1String("Right")));
+        }
+        QVERIFY(near(total, 1.0, 1e-4));
+    }
 }
 
 QTEST_MAIN(Scene3dTest)

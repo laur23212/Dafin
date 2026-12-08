@@ -13,6 +13,10 @@
 class AppController;
 class Outliner3dModel;
 
+namespace drift {
+struct ModelAsset;
+}
+
 namespace drift::snap {
 struct PlacedClip;
 }
@@ -85,6 +89,19 @@ class PreviewController : public QObject
     Q_PROPERTY(QString activeTool READ activeTool NOTIFY activeToolChanged)
     // Grips are drawn only while the picture holds still and there is a canvas to put them on.
     Q_PROPERTY(bool handlesVisible READ handlesVisible NOTIFY handlesVisibleChanged)
+
+    // Dafin: editing a 3D model like a decorating game. With objectTools on, a selected 3D model in
+    // the Edit preview shows the 3D gizmo (gizmoTool) on itself instead of the flat box, and a
+    // drag of its body slides it across the floor (applyFloorDrag). The 3D viewport always works
+    // that way. poseMode is "" (off), "pose" (drag the rig's joints to pose the model) or "rig"
+    // (move the joints of a rig Auto-rig made). poseReach bends two joints per drag (a whole arm
+    // or leg) instead of one; poseShowFine shows finger and toe joints; rigMirror moves a joint's
+    // partner on the other side with it.
+    Q_PROPERTY(bool objectTools READ objectTools WRITE setObjectTools NOTIFY objectToolsChanged)
+    Q_PROPERTY(QString poseMode READ poseMode WRITE setPoseMode NOTIFY poseChanged)
+    Q_PROPERTY(bool poseReach READ poseReach WRITE setPoseReach NOTIFY poseChanged)
+    Q_PROPERTY(bool poseShowFine READ poseShowFine WRITE setPoseShowFine NOTIFY poseChanged)
+    Q_PROPERTY(bool rigMirror READ rigMirror WRITE setRigMirror NOTIFY poseChanged)
 
 public:
     explicit PreviewController(AppController &app, QObject *parent = nullptr);
@@ -313,6 +330,46 @@ public:
     // the playhead. False for the plain per-clip eye.
     bool viewProjection(QMatrix4x4 *view, int viewport) const;
 
+    // ---- Dafin: decorating and posing 3D models (PreviewControllerModels.cpp) ----------------
+    bool objectTools() const { return m_objectTools; }
+    void setObjectTools(bool on);
+    QString poseMode() const { return m_poseMode; }
+    void setPoseMode(const QString &mode);
+    bool poseReach() const { return m_poseReach; }
+    void setPoseReach(bool on);
+    bool poseShowFine() const { return m_poseShowFine; }
+    void setPoseShowFine(bool on);
+    bool rigMirror() const { return m_rigMirror; }
+    void setRigMirror(bool on);
+
+    // A body drag of a 3D layer, game style (FloorDrag.h): across the floor under the pointer, or
+    // up and down with `shift`; where the floor is seen edge-on, across the screen, or nearer and
+    // farther with `shift`. `start` is the clipsAtPlayhead box as the press found it, press and now
+    // in canvas px. Snaps to the move snap (translateSnap) unless `snap` is false. Writes the clip
+    // like a gizmo drag (inside the preview drag transaction) and returns the moved box, with
+    // valid:false when the drag cannot be done this way (a clip inside a transform layer, or the
+    // pointer above the horizon), so the caller keeps its flat move.
+    Q_INVOKABLE QVariantMap applyFloorDrag(const QVariantMap &start, double pressX, double pressY, double nowX,
+                                           double nowY, bool shift, bool snap, int viewport = 0);
+    // One keyboard step on the selected 3D layer, inside the preview drag transaction:
+    // "turnLeft"/"turnRight" (45° about the vertical, 15° with `fine`; the , and . keys), "bigger"/"smaller" (10%,
+    // 2% fine), "up"/"down" (the move snap or 10 px, 1 px fine), "left"/"right"/"forward"/"back"
+    // (across the floor as the view faces). False when nothing changed.
+    Q_INVOKABLE bool nudgeSelected3d(const QString &action, bool fine, int viewport = 0);
+    // The selected model clip's joints where they are drawn now, for the pose overlay:
+    // {ok, track, clip, mode, joints:[{key, parent, name, x, y, fine, end, mirror}]} in canvas px,
+    // or {ok:false, reason: "none" | "norig" | "noautorig" | "hidden" | "view", canAutoRig}. In
+    // "rig" mode the joints are the auto-rig's, at rest.
+    Q_INVOKABLE QVariantMap poseJoints(int viewport = 0) const;
+    // Pose mode: drags joint `key` (a poseJoints key) to canvas (x, y), bending the rig per
+    // poseReach. Written into the pose at the playhead (the key there when the pose is keyed).
+    Q_INVOKABLE bool dragPoseJoint(const QString &key, double canvasX, double canvasY, int viewport = 0);
+    // Pose mode: turns joint `key` about its own bone (a wrist, the head) by `degrees`.
+    Q_INVOKABLE bool twistPoseJoint(const QString &key, double degrees, int viewport = 0);
+    // Rig mode: moves auto-rig joint `key` to canvas (x, y) at its depth (and its partner, mirrored,
+    // with rigMirror).
+    Q_INVOKABLE bool dragRigJoint(const QString &key, double canvasX, double canvasY, int viewport = 0);
+
 signals:
     void viewport3dOpenChanged();
     // MCP or another non-UI caller wants a 3D viewport on screen.
@@ -331,8 +388,21 @@ signals:
     void maskEditActiveChanged();
     void activeToolChanged();
     void handlesVisibleChanged();
+    void objectToolsChanged();
+    void poseChanged();
 
 private:
+    // Dafin: the selected model clip at the playhead as the compositor draws it.
+    struct SelectedModel;
+    bool selectedModel(SelectedModel *out, int viewport) const;
+    // The selected clip's id, empty with none.
+    QString selectedClipId() const;
+    // World -> homogeneous canvas px for a clip: the viewport's view, else the clip's own eye.
+    QMatrix4x4 clipViewProjection(double perspective, int viewport) const;
+    // Writes a 3D layer's x, y, z (and with `turn`/`size` its turn about the vertical or its box)
+    // as a gizmo drag does. False when the keys refuse (auto keyframes off on keyed values).
+    bool writeClip3d(int trackIndex, int clipIndex, const QVariantMap &values, const QString &undoText);
+
     // Whether a clipsAtPlayhead box covers a canvas point (pose, rotation, parent and camera aware).
     bool boxContainsCanvasPoint(const QVariantMap &box, double canvasX, double canvasY) const;
     // Dafin: whether a canvas point is on one of a Scene Title clip's texts or keys (sceneTextSlots).
@@ -407,4 +477,10 @@ private:
     QString m_maskingTool;
     QString m_activeTool = QStringLiteral("transform");
     bool m_handlesVisible = false;
+    bool m_objectTools = true;
+    QString m_poseMode;
+    QString m_poseClipId; // the clip pose mode was started on
+    bool m_poseReach = true;
+    bool m_poseShowFine = false;
+    bool m_rigMirror = true;
 };

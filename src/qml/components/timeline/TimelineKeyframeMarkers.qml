@@ -124,12 +124,15 @@ Item {
         property real time: 0       // where it is being dragged to, clip seconds
         property real pressX: 0
         property var refs: []
+        // Dafin: a 3D model's pose key under this diamond, moved on release (its own undo step).
+        property bool poseKey: false
 
         function reset() {
             moving = false
             previewOpen = false
             index = -1
             refs = []
+            poseKey = false
         }
 
         onPressed: (mouse) => {
@@ -149,6 +152,7 @@ Item {
             time = origin
             pressX = mouse.x
             refs = EditorState.clipKeyframeRefsAt(owner.trackIndex, owner.clipIndex, root.clipStart + origin)
+            poseKey = EditorState.model3dPoseKeyAt(owner.trackIndex, owner.clipIndex, root.clipStart + origin)
         }
 
         onPositionChanged: (mouse) => {
@@ -180,6 +184,9 @@ Item {
                     EditorState.commitPreviewDrag()
                     EditorState.keyframes.clearCollisions()
                 }
+                if (poseKey)
+                    EditorState.moveModel3dPoseKey(owner.trackIndex, owner.clipIndex, root.clipStart + origin,
+                                                   root.clipStart + time)
             } else {
                 // A click: work on that keyframe, as clicking one in Filmora does.
                 EditorState.selectClip(owner.trackIndex, owner.clipIndex)

@@ -5,7 +5,10 @@
 #include "app/editor/AppControllerDetail.h"
 #include "app/editor/appcontroller/AppControllerInternal.h"
 #include "app/bin/AssetLibrary.h"
+#include "engine/render3d/models/ModelAnimation.h"
 #include "engine/render3d/models/ModelAsset.h"
+#include "engine/render3d/models/ModelAutoRig.h"
+#include "engine/render3d/models/ModelClipRenderer.h"
 #include "engine/render3d/models/ModelClipTransform.h"
 #include "engine/render3d/scene/ClipTransform3d.h"
 #include "engine/render3d/scene/SceneCamera3d.h"
@@ -630,4 +633,329 @@ QVariantMap AppController::mergeModelClipsIntoScene(int trackIndex, int clipInde
     if (!warnings.isEmpty())
         out.insert(QStringLiteral("warnings"), warnings);
     return out;
+}
+
+// ---- Posing by the rig, Auto-rig and animations from other files -------------------------------
+
+namespace {
+
+drift::TimeUs poseKeyTolerance(const drift::Project &project)
+{
+    return drift::secondsToUs(0.5 / double(std::max(1, project.fps())));
+}
+
+// A path or file:// URL as a local path.
+QString localPath(const QString &pathOrUrl)
+{
+    const QUrl url(pathOrUrl);
+    return url.isLocalFile() ? url.toLocalFile() : pathOrUrl;
+}
+
+// What a model clip draws: its file, or the auto-rigged copy.
+std::shared_ptr<const drift::ModelAsset> drawnAsset(const drift::Clip &clip)
+{
+    return drift::model3d::modelClipAsset(clip.path.isEmpty() ? clip.model3d.path : clip.path, clip.model3d);
+}
+
+} // namespace
+
+QVariantMap AppController::model3dRigState(int trackIndex, int clipIndex) const
+{
+    if (!isValidClipIndex(trackIndex, clipIndex))
+        return fail(QStringLiteral("no such clip"));
+    const drift::Clip &clip = m_project.tracks().at(trackIndex).clips.at(clipIndex);
+    if (!isMeshModelClip(clip))
+        return fail(QStringLiteral("not a 3D model clip"));
+    const auto file = drift::loadModelAssetCached(clip.model3d.path);
+    const bool fileRig = file && file->rig && drift::modelRigIsPosable(*file->rig);
+    const bool autoRig = !fileRig && !clip.model3d.autoRig.isEmpty();
+    const drift::TimeUs relative = m_playheadUs - clip.timelineStart;
+    QVariantList keys;
+    for (const drift::Model3dPoseKey &key : clip.model3d.poseKeys)
+        keys.append(drift::usToSeconds(clip.timelineStart + key.timeUs));
+    QVariantList animations;
+    for (const drift::Model3dAnimationRef &ref : clip.model3d.animations)
+        animations.append(QVariantMap{{QStringLiteral("name"), ref.name}, {QStringLiteral("imported"), ref.isImported()}});
+    return {
+        {QStringLiteral("ok"), true},
+        {QStringLiteral("rig"), fileRig ? QStringLiteral("file") : autoRig ? QStringLiteral("auto") : QString()},
+        // Auto-rig only builds on a file without a rig of any kind (it would replace a rigid one's
+        // animations otherwise).
+        {QStringLiteral("canAutoRig"), file && !file->rig},
+        {QStringLiteral("posed"), !clip.model3d.pose.isEmpty() || !clip.model3d.poseKeys.isEmpty()},
+        {QStringLiteral("keyed"), !clip.model3d.poseKeys.isEmpty()},
+        {QStringLiteral("keyAtPlayhead"), clip.model3d.poseKeyAt(relative, poseKeyTolerance(m_project)) >= 0},
+        {QStringLiteral("poseKeys"), keys},
+        {QStringLiteral("animations"), animations},
+        {QStringLiteral("animation"), clip.model3d.animation},
+    };
+}
+
+QVariantMap AppController::autoRigModel3d(int trackIndex, int clipIndex, const QString &kind)
+{
+    if (!isValidClipIndex(trackIndex, clipIndex))
+        return fail(QStringLiteral("no such clip"));
+    const drift::Clip &current = m_project.tracks().at(trackIndex).clips.at(clipIndex);
+    if (!isMeshModelClip(current))
+        return fail(QStringLiteral("not a 3D model clip"));
+    const auto file = drift::loadModelAssetCached(current.model3d.path);
+    if (!file)
+        return fail(loadError(current.model3d.path));
+    if (file->rig)
+        return fail(tr("This model already has a rig of its own."));
+    const QList<drift::Model3dRigJoint> joints =
+        kind == QLatin1String("chain") ? drift::fitChainRig(*file) : drift::fitHumanoidRig(*file);
+    if (joints.isEmpty())
+        return fail(tr("This model has no mesh to rig."));
+    const drift::Project before = m_project;
+    drift::Clip &clip = m_project.tracks()[trackIndex].clips[clipIndex];
+    clip.model3d.autoRig = joints;
+    // A pose made on an earlier rig named other joints.
+    clip.model3d.pose.clear();
+    clip.model3d.poseKeys.clear();
+    pushProjectEdit(before, tr("Auto-rig"));
+    finishEdit(tr("Rig added: %n joints. Drag the joints to pose the model, or Adjust rig to move them.", "",
+                  int(joints.size())));
+    return {{QStringLiteral("ok"), true}, {QStringLiteral("joints"), int(joints.size())}};
+}
+
+bool AppController::removeModel3dAutoRig(int trackIndex, int clipIndex)
+{
+    if (!isValidClipIndex(trackIndex, clipIndex)
+        || m_project.tracks().at(trackIndex).clips.at(clipIndex).model3d.autoRig.isEmpty())
+        return false;
+    const drift::Project before = m_project;
+    drift::Clip &clip = m_project.tracks()[trackIndex].clips[clipIndex];
+    clip.model3d.autoRig.clear();
+    clip.model3d.pose.clear();
+    clip.model3d.poseKeys.clear();
+    pushProjectEdit(before, tr("Remove rig"));
+    finishEdit(tr("Rig removed"));
+    return true;
+}
+
+bool AppController::keyModel3dPose(int trackIndex, int clipIndex)
+{
+    if (!isValidClipIndex(trackIndex, clipIndex)
+        || m_project.tracks().at(trackIndex).clips.at(clipIndex).type != drift::ClipType::Model3d)
+        return false;
+    const drift::Project before = m_project;
+    drift::Clip &clip = m_project.tracks()[trackIndex].clips[clipIndex];
+    const drift::TimeUs relative = std::clamp<drift::TimeUs>(m_playheadUs - clip.timelineStart, 0, clip.timelineDuration);
+    const drift::Model3dPose pose = clip.model3d.poseAt(relative);
+    if (clip.model3d.poseKeys.isEmpty()) {
+        // The first key: the pose so far becomes it.
+        clip.model3d.poseKeys.append(drift::Model3dPoseKey{relative, pose});
+        clip.model3d.pose.clear();
+    } else {
+        const int existing = clip.model3d.poseKeyAt(relative, poseKeyTolerance(m_project));
+        if (existing >= 0) {
+            m_project = before;
+            return false;
+        }
+        clip.model3d.setPoseAt(relative, pose, 0);
+    }
+    pushProjectEdit(before, tr("Key pose"));
+    finishEdit(tr("Pose keyed. Move the playhead and pose again: Dafin blends between the keys."));
+    return true;
+}
+
+bool AppController::removeModel3dPoseKey(int trackIndex, int clipIndex)
+{
+    if (!isValidClipIndex(trackIndex, clipIndex))
+        return false;
+    const drift::Clip &current = m_project.tracks().at(trackIndex).clips.at(clipIndex);
+    const int at = current.model3d.poseKeyAt(m_playheadUs - current.timelineStart, poseKeyTolerance(m_project));
+    if (at < 0)
+        return false;
+    const drift::Project before = m_project;
+    drift::Model3dSource &m = m_project.tracks()[trackIndex].clips[clipIndex].model3d;
+    const drift::Model3dPose kept = m.poseKeys.at(at).joints;
+    m.poseKeys.removeAt(at);
+    // The last key gone: its pose stays, unkeyed, rather than snapping back to rest.
+    if (m.poseKeys.isEmpty())
+        m.pose = kept;
+    pushProjectEdit(before, tr("Delete pose key"));
+    finishEdit(tr("Pose key deleted"));
+    return true;
+}
+
+bool AppController::resetModel3dPose(int trackIndex, int clipIndex, bool everywhere)
+{
+    if (!isValidClipIndex(trackIndex, clipIndex))
+        return false;
+    const drift::Project before = m_project;
+    drift::Clip &clip = m_project.tracks()[trackIndex].clips[clipIndex];
+    drift::Model3dSource &m = clip.model3d;
+    if (m.pose.isEmpty() && m.poseKeys.isEmpty()) {
+        m_project = before;
+        return false;
+    }
+    if (everywhere || m.poseKeys.isEmpty()) {
+        m.pose.clear();
+        m.poseKeys.clear();
+    } else {
+        m.setPoseAt(m_playheadUs - clip.timelineStart, {}, poseKeyTolerance(m_project));
+    }
+    pushProjectEdit(before, tr("Reset pose"));
+    finishEdit(everywhere ? tr("Pose cleared") : tr("Pose reset here"));
+    return true;
+}
+
+double AppController::stepModel3dPoseKey(int trackIndex, int clipIndex, int direction)
+{
+    if (!isValidClipIndex(trackIndex, clipIndex) || direction == 0)
+        return -1.0;
+    const drift::Clip &clip = m_project.tracks().at(trackIndex).clips.at(clipIndex);
+    const drift::TimeUs relative = m_playheadUs - clip.timelineStart;
+    const drift::TimeUs tolerance = poseKeyTolerance(m_project);
+    const drift::Model3dPoseKey *found = nullptr;
+    for (const drift::Model3dPoseKey &key : clip.model3d.poseKeys) {
+        if (direction > 0 && key.timeUs > relative + tolerance) {
+            found = &key;
+            break;
+        }
+        if (direction < 0 && key.timeUs < relative - tolerance)
+            found = &key;
+    }
+    if (!found)
+        return -1.0;
+    const double seconds = drift::usToSeconds(clip.timelineStart + found->timeUs);
+    setPlayheadSeconds(seconds);
+    return seconds;
+}
+
+bool AppController::model3dPoseKeyAt(int trackIndex, int clipIndex, double atSeconds) const
+{
+    if (!isValidClipIndex(trackIndex, clipIndex))
+        return false;
+    const drift::Clip &clip = m_project.tracks().at(trackIndex).clips.at(clipIndex);
+    return clip.type == drift::ClipType::Model3d
+           && clip.model3d.poseKeyAt(drift::secondsToUs(atSeconds) - clip.timelineStart, poseKeyTolerance(m_project))
+                  >= 0;
+}
+
+bool AppController::moveModel3dPoseKey(int trackIndex, int clipIndex, double fromSeconds, double toSeconds)
+{
+    if (!isValidClipIndex(trackIndex, clipIndex))
+        return false;
+    const drift::Clip &current = m_project.tracks().at(trackIndex).clips.at(clipIndex);
+    const drift::TimeUs tolerance = poseKeyTolerance(m_project);
+    const int from = current.model3d.poseKeyAt(drift::secondsToUs(fromSeconds) - current.timelineStart, tolerance);
+    if (current.type != drift::ClipType::Model3d || from < 0)
+        return false;
+    const drift::TimeUs to = std::clamp<drift::TimeUs>(drift::secondsToUs(toSeconds) - current.timelineStart, 0,
+                                                       current.timelineDuration);
+    if (std::abs(to - current.model3d.poseKeys.at(from).timeUs) <= tolerance / 2)
+        return false;
+    const drift::Project before = m_project;
+    drift::Model3dSource &m = m_project.tracks()[trackIndex].clips[clipIndex].model3d;
+    const drift::Model3dPose joints = m.poseKeys.takeAt(from).joints;
+    const int there = m.poseKeyAt(to, tolerance);
+    if (there >= 0)
+        m.poseKeys.removeAt(there);
+    int insertAt = 0;
+    while (insertAt < m.poseKeys.size() && m.poseKeys.at(insertAt).timeUs < to)
+        ++insertAt;
+    m.poseKeys.insert(insertAt, drift::Model3dPoseKey{to, joints});
+    pushProjectEdit(before, tr("Move pose key"));
+    finishEdit(tr("Pose key moved"));
+    return true;
+}
+
+QVariantMap AppController::model3dAnimationFileFit(int trackIndex, int clipIndex, const QString &pathOrUrl) const
+{
+    if (!isValidClipIndex(trackIndex, clipIndex))
+        return fail(QStringLiteral("no such clip"));
+    const drift::Clip &clip = m_project.tracks().at(trackIndex).clips.at(clipIndex);
+    if (!isMeshModelClip(clip))
+        return fail(QStringLiteral("not a 3D model clip"));
+    const QString path = localPath(pathOrUrl);
+    // A .gltf package or a zip is only read once it is packed (add does that); a .glb reads as is.
+    if (!AssetLibrary::isModelPath(path))
+        return {{QStringLiteral("ok"), true}, {QStringLiteral("fits"), false}};
+    const auto target = drawnAsset(clip);
+    const auto from = drift::loadModelAssetCached(path);
+    if (!target || !from)
+        return fail(loadError(path));
+    if (!from->rig || from->rig->animations.isEmpty() || !target->rig || !drift::modelRigIsPosable(*target->rig))
+        return {{QStringLiteral("ok"), true}, {QStringLiteral("fits"), false},
+                {QStringLiteral("animations"), from->rig ? int(from->rig->animations.size()) : 0}};
+    int joints = 0;
+    const int matched = drift::modelRigSharedJoints(*from->rig, *target->rig, &joints);
+    // Half the joints named alike is the same skeleton or a close cousin; fewer would flail.
+    const bool fits = joints > 0 && matched * 2 >= joints;
+    return {
+        {QStringLiteral("ok"), true},
+        {QStringLiteral("fits"), fits},
+        {QStringLiteral("matched"), matched},
+        {QStringLiteral("joints"), joints},
+        {QStringLiteral("animations"), int(from->rig->animations.size())},
+    };
+}
+
+QVariantMap AppController::addModel3dAnimationFile(int trackIndex, int clipIndex, const QString &pathOrUrl)
+{
+    if (!isValidClipIndex(trackIndex, clipIndex))
+        return fail(QStringLiteral("no such clip"));
+    if (!isMeshModelClip(m_project.tracks().at(trackIndex).clips.at(clipIndex)))
+        return fail(QStringLiteral("not a 3D model clip"));
+    QString error;
+    const QString path = packedGltfModelPath(localPath(pathOrUrl), &error);
+    if (path.isEmpty())
+        return fail(error.isEmpty() ? tr("That file could not be read.") : error);
+    if (QFileInfo(path).suffix().compare(QLatin1String("fbx"), Qt::CaseInsensitive) == 0)
+        return fail(tr("FBX animations are not read yet. Download the animation as GLB instead."));
+    const QVariantMap fit = model3dAnimationFileFit(trackIndex, clipIndex, path);
+    if (!fit.value(QStringLiteral("ok")).toBool())
+        return fit;
+    if (!fit.value(QStringLiteral("fits")).toBool()) {
+        if (fit.value(QStringLiteral("animations")).toInt() == 0)
+            return fail(tr("That file has no animation in it."));
+        return fail(tr("That animation was made for a different skeleton: too few of its joints match this "
+                       "model's rig. Auto-rig the model, or use an animation exported for this character."));
+    }
+    const auto from = drift::loadModelAssetCached(path);
+    if (!from || !from->rig)
+        return fail(loadError(path));
+
+    const drift::Project before = m_project;
+    drift::Model3dSource &m = m_project.tracks()[trackIndex].clips[clipIndex].model3d;
+    const QString base = QFileInfo(path).completeBaseName();
+    int firstAdded = -1;
+    for (int i = 0; i < from->rig->animations.size(); ++i) {
+        drift::Model3dAnimationRef ref;
+        const QString own = from->rig->animations.at(i).name;
+        ref.name = own.isEmpty() || own.startsWith(QLatin1String("Armature")) ? base
+                   : from->rig->animations.size() == 1 ? base
+                                                      : base + QStringLiteral(" · ") + own;
+        ref.durationUs = drift::modelAnimationDurationUs(*from, i);
+        ref.file = path;
+        ref.fileAnimation = i;
+        // The same animation twice is picked, not added again.
+        const int existing = int(m.animations.indexOf(ref));
+        if (existing >= 0) {
+            if (firstAdded < 0)
+                firstAdded = existing;
+            continue;
+        }
+        m.animations.append(ref);
+        if (firstAdded < 0)
+            firstAdded = int(m.animations.size()) - 1;
+    }
+    if (firstAdded < 0) {
+        m_project = before;
+        return fail(tr("That file has no animation in it."));
+    }
+    m.animation = firstAdded;
+    m.loop = drift::VectorLoop::Loop;
+    const QString name = m.animations.at(firstAdded).name;
+    pushProjectEdit(before, tr("Add animation"));
+    finishEdit(tr("Animation “%1” added: press Play to see it move").arg(name));
+    return {
+        {QStringLiteral("ok"), true},
+        {QStringLiteral("added"), int(from->rig->animations.size())},
+        {QStringLiteral("name"), name},
+        {QStringLiteral("matched"), fit.value(QStringLiteral("matched"))},
+    };
 }

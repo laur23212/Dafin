@@ -201,11 +201,11 @@ PanelFrame {
                     font.pixelSize: Theme.fontSizeXs
                 }
                 ThemedComboBox {
-                    readonly property var ids: ["blender", "maya"]
+                    readonly property var ids: ["game", "blender", "maya"]
                     width: parent.width
-                    model: [qsTr("Blender"), qsTr("Maya")]
+                    model: [qsTr("Game"), qsTr("Blender"), qsTr("Maya")]
                     currentIndex: Math.max(0, ids.indexOf(EditorState.preview.navigationScheme))
-                    tooltip: qsTr("Blender: middle-drag orbits, Shift pans, Ctrl dollies. Maya: Alt with the left, middle or right button orbits, pans or dollies.")
+                    tooltip: qsTr("Game: left-drag on empty space orbits, right-drag pans, Q/E turn the view, as in a decorating game. Blender: middle-drag orbits, Shift pans, Ctrl dollies. Maya: Alt with the left, middle or right button orbits, pans or dollies.")
                     onActivated: EditorState.preview.navigationScheme = ids[currentIndex]
                 }
             }

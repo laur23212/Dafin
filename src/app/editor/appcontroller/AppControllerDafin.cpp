@@ -206,6 +206,13 @@ QVariantList AppController::clipKeyframeTimes(int trackIndex, int clipIndex, con
             times.append(qBound<drift::TimeUs>(0, rel, clip.timelineDuration));
         }
     }
+    // Dafin: a 3D model's pose keys are diamonds too.
+    if (clip.type == drift::ClipType::Model3d) {
+        for (const drift::Model3dPoseKey &key : clip.model3d.poseKeys) {
+            if (key.timeUs >= -kKeyframeToleranceUs && key.timeUs <= clip.timelineDuration + kKeyframeToleranceUs)
+                times.append(qBound<drift::TimeUs>(0, key.timeUs, clip.timelineDuration));
+        }
+    }
     std::sort(times.begin(), times.end());
     drift::TimeUs last = std::numeric_limits<drift::TimeUs>::min();
     for (const drift::TimeUs t : std::as_const(times)) {
@@ -320,6 +327,19 @@ void AppController::removeClipKeyframesAt(int trackIndex, int clipIndex, double 
     const drift::Project before = m_project;
 
     bool changed = false;
+    // Dafin: the pose key a diamond stands for goes with it; the last one leaves its pose behind.
+    {
+        drift::Clip &clip = m_project.tracks()[trackIndex].clips[clipIndex];
+        const int poseKey =
+            clip.model3d.poseKeyAt(drift::secondsToUs(atSeconds) - clip.timelineStart, kKeyframeToleranceUs);
+        if (clip.type == drift::ClipType::Model3d && poseKey >= 0) {
+            const drift::Model3dPose kept = clip.model3d.poseKeys.at(poseKey).joints;
+            clip.model3d.poseKeys.removeAt(poseKey);
+            if (clip.model3d.poseKeys.isEmpty())
+                clip.model3d.pose = kept;
+            changed = true;
+        }
+    }
     for (const QString &prop : props) {
         int hostTrack = trackIndex;
         int hostClip = clipIndex;
@@ -377,6 +397,17 @@ void AppController::clearClipKeyframes(int trackIndex, int clipIndex)
     QStringList props = clipAnimatedProperties(trackIndex, clipIndex);
     props.removeAll(QStringLiteral("volume"));
     m_keyframedClipIds.remove(clipId);
+    // Dafin: a 3D model's pose keys go too, keeping the pose it shows at the playhead.
+    const drift::Clip &current = m_project.tracks().at(trackIndex).clips.at(clipIndex);
+    if (current.type == drift::ClipType::Model3d && !current.model3d.poseKeys.isEmpty()) {
+        const drift::Project before = m_project;
+        drift::Clip &clip = m_project.tracks()[trackIndex].clips[clipIndex];
+        clip.model3d.pose = clip.model3d.poseAt(
+            std::clamp<drift::TimeUs>(m_playheadUs - clip.timelineStart, 0, clip.timelineDuration));
+        clip.model3d.poseKeys.clear();
+        pushProjectEdit(before, tr("Clear pose keys"));
+        finishEdit(tr("Pose keys cleared"));
+    }
     if (props.isEmpty()) {
         syncClipModels();
         return;

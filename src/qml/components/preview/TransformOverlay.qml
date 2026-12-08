@@ -54,10 +54,48 @@ Item {
     property int viewport: 0
     readonly property bool mode3d: viewport === 1
 
+    // Dafin: editing 3D like a decorating game. In the Edit preview a selected 3D model takes the
+    // 3D gizmo on itself, and a drag of its body slides it across the floor, while the toolbar's
+    // Move & size box is on a 3D tool (EditorState.preview.objectTools); the 3D view always does.
+    // While posing, the joints own the pointer and the model stays put.
+    readonly property bool posing: EditorState.preview.poseMode !== ""
+    // Whether a press at scene point (sx, sy) is the overlay's own (a gizmo handle), so a
+    // navigation that also starts on the left button (the 3D view's Game scheme) leaves it alone.
+    function ownsScenePoint(sx, sy) {
+        if (!gizmo.visible)
+            return false
+        const p = gizmo.mapFromItem(null, sx, sy)
+        return gizmo.pickAt(p.x, p.y) !== ""
+    }
+    function objectBox(b) {
+        return !!b && b.kind === "model3d" && b.parentActive !== true
+    }
+    function isGameKey(event) {
+        if (event.modifiers & Qt.ControlModifier)
+            return false
+        return event.key === Qt.Key_Comma || event.key === Qt.Key_Period || event.key === Qt.Key_BracketLeft
+                || event.key === Qt.Key_BracketRight || event.key === Qt.Key_PageUp || event.key === Qt.Key_PageDown
+    }
+    function gameMoves(b) {
+        if (!b || posing)
+            return false
+        return mode3d ? !!b.layer3d && b.kind !== "camera" && b.kind !== "transform"
+                      : EditorState.preview.objectTools && objectBox(b)
+    }
+
     // The selected clip's gizmo, when it is a 3D layer, and its pose while a handle is dragged.
     readonly property var gizmoBox: {
-        if (!mode3d)
+        if (posing)
             return null
+        if (!mode3d) {
+            if (!EditorState.preview.objectTools)
+                return null
+            for (const b of overlayClips) {
+                if (objectBox(b) && b.track === EditorState.selectedTrack && b.clip === EditorState.selectedClip)
+                    return b
+            }
+            return null
+        }
         if (group3dBoxes.length >= 2)
             return groupPivot
         if (cameraBox && cameraBox.track === EditorState.selectedTrack
@@ -680,7 +718,8 @@ Item {
             id: pressDrag
             target: null
             // Stays on through its own drag: the move it starts sets `interacting`.
-            enabled: !root.mode3d && (!root.interacting || pressDrag.active)
+            // Dafin: in the 3D view too, where it moves 3D layers game style and never box-selects.
+            enabled: !root.posing && (!root.interacting || pressDrag.active)
             // A few px, not the platform's ~10: past this the clip jumps onto the pointer, so a
             // big threshold would read as a lurch, and a click still stays a click.
             dragThreshold: 4
@@ -701,7 +740,14 @@ Item {
                     // it on another clip moves that clip (and the selection becomes that clip).
                     const inGroupFrame = root.groupMode
                                          && groupBox.contains(groupBox.mapFromItem(stage, p.x, p.y))
-                    const target = hitsBox && !inGroupFrame ? root.moveTargetAt(p.x / sx, p.y / sy) : null
+                    let target = null
+                    if (root.mode3d) {
+                        const owner = hitsBox ? root.tapOwner(p.x / sx, p.y / sy) : null
+                        const ownerBox = owner ? root.boxFor(owner.track, owner.clip) : null
+                        target = root.gameMoves(ownerBox) ? ownerBox : null
+                    } else {
+                        target = hitsBox && !inGroupFrame ? root.moveTargetAt(p.x / sx, p.y / sy) : null
+                    }
                     const item = target ? root.handleFor(target) : null
                     if (item) {
                         root._pressMoved = true
@@ -711,6 +757,10 @@ Item {
                         return
                     }
                     pressDrag.press = p
+                    if (root.mode3d) {
+                        pressDrag.started = false
+                        return
+                    }
                     pressDrag.started = !hitsBox
                     root.marqueeActive = pressDrag.started
                     root.marqueeRect = Qt.rect(p.x, p.y, 0, 0)
@@ -737,6 +787,17 @@ Item {
                                            pressDrag.centroid.scenePosition.y)
                 root.marqueeRect = Qt.rect(Math.min(p.x, pressDrag.press.x), Math.min(p.y, pressDrag.press.y),
                                            Math.abs(p.x - pressDrag.press.x), Math.abs(p.y - pressDrag.press.y))
+            }
+        }
+
+        // Dafin: the wheel turns a 3D model while it is held, as in a decorating game.
+        WheelHandler {
+            enabled: !!pressDrag.mover && root.gameMoves(pressDrag.mover.box)
+            onWheel: (event) => {
+                if (event.angleDelta.y !== 0)
+                    EditorState.preview.nudgeSelected3d(event.angleDelta.y > 0 ? "turnLeft" : "turnRight", true,
+                                                        root.viewport)
+                event.accepted = true
             }
         }
 
@@ -957,6 +1018,23 @@ Item {
                     const p = stage.mapFromItem(null, scenePos.x, scenePos.y)
                     const nowX = p.x / handle.sx
                     const nowY = p.y / handle.sy
+                    // Dafin: a 3D model slides across the floor under the pointer, or up and down
+                    // with Shift, as in a decorating game. Where that cannot be done (a parented
+                    // clip, the pointer above the horizon) the flat move below takes over.
+                    if (root.gameMoves(handle.box)) {
+                        const slid = EditorState.preview.applyFloorDrag(
+                                          handle.moveStartBox, handle.movePressPx, handle.movePressPy, nowX, nowY,
+                                          (modifiers & Qt.ShiftModifier) !== 0, !(modifiers & Qt.ControlModifier),
+                                          root.viewport)
+                        if (slid.valid) {
+                            root.clearGuides()
+                            handle.liveX = slid.x
+                            handle.liveY = slid.y
+                            return
+                        }
+                        if (root.mode3d)
+                            return
+                    }
                     // Solved through the box's pose, parents and the camera, so the grabbed point
                     // stays under the pointer. Both edges and the centre stick, so a clip can be
                     // landed flush against a canvas edge, dead-centre or in line with another clip
@@ -991,7 +1069,40 @@ Item {
                 // Do not bind `focus` to selection — recreating this delegate after a
                 // tracksChanged refresh would steal focus from property-panel fields.
                 // Focus is taken explicitly when the user clicks or drags the box.
+                // Dafin: those keys are app shortcuts too ([ and ] size the mask brush); while a 3D
+                // model has the keyboard they are its.
+                Keys.onShortcutOverride: function(event) {
+                    if (handle.selected && root.gameMoves(handle.box) && root.isGameKey(event))
+                        event.accepted = true
+                }
                 Keys.onPressed: function(event) {
+                    // Dafin: game keys on a 3D model: , and . turn it (as in The Sims; Alt finer),
+                    // [ and ] shrink and grow it, Page Up/Down raise and lower it, the arrows step it
+                    // across the floor as the view faces.
+                    if (handle.selected && root.gameMoves(handle.box)) {
+                        const fine = (event.modifiers & Qt.AltModifier) !== 0
+                        let action = ""
+                        switch (event.key) {
+                        case Qt.Key_Comma: action = "turnLeft"; break
+                        case Qt.Key_Period: action = "turnRight"; break
+                        case Qt.Key_BracketLeft: action = "smaller"; break
+                        case Qt.Key_BracketRight: action = "bigger"; break
+                        case Qt.Key_PageUp: action = "up"; break
+                        case Qt.Key_PageDown: action = "down"; break
+                        case Qt.Key_Left: action = "left"; break
+                        case Qt.Key_Right: action = "right"; break
+                        case Qt.Key_Up: action = "forward"; break
+                        case Qt.Key_Down: action = "back"; break
+                        default: break
+                        }
+                        if (action !== "" && !(event.modifiers & Qt.ControlModifier)) {
+                            EditorState.beginPreviewDrag()
+                            EditorState.preview.nudgeSelected3d(action, fine, root.viewport)
+                            EditorState.commitPreviewDrag()
+                            event.accepted = true
+                            return
+                        }
+                    }
                     if (!(handle.selected || handle.inGroup) || root.mode3d)
                         return
                     const step = (event.modifiers & Qt.ShiftModifier) ? 10 : 1
@@ -1026,8 +1137,10 @@ Item {
 
                 // Dafin: every clip can be grabbed and moved, so each shows the move cursor.
                 HoverHandler {
-                    enabled: !root.mode3d && (!handle.isTransform || handle.selected)
-                    cursorShape: Qt.SizeAllCursor
+                    enabled: !root.posing && (!root.mode3d || root.gameMoves(handle.box))
+                             && (!handle.isTransform || handle.selected)
+                    // Dafin: an open hand over a 3D model that slides along the floor.
+                    cursorShape: root.gameMoves(handle.box) ? Qt.OpenHandCursor : Qt.SizeAllCursor
                 }
 
                 TapHandler {
@@ -1107,7 +1220,8 @@ Item {
                 // edge or corner is the anchor and does not move.
                 Repeater {
                     // Dafin: not while the box is moved, so the guides read clearly (Filmora).
-                    model: (handle.selected && !root.mode3d && !root.groupMode && !handle.moving)
+                    model: (handle.selected && !root.mode3d && !root.groupMode && !handle.moving
+                            && !root.gameMoves(handle.box) && !root.posing)
                            ? [
                                { dx: -1, dy:  0, cursor: Qt.SizeHorCursor },
                                { dx:  1, dy:  0, cursor: Qt.SizeHorCursor },

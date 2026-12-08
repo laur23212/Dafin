@@ -1462,6 +1462,34 @@ public:
                                              const QVariantMap &opts = {});
     Q_INVOKABLE QVariantMap setModel3dObject(int trackIndex, int clipIndex, int objectIndex, const QVariantMap &patch);
     Q_INVOKABLE bool removeModel3dObject(int trackIndex, int clipIndex, int objectIndex);
+    // Dafin: posing a model by its rig (AppControllerScene3d.cpp; the pose dots themselves are
+    // EditorState.preview's). model3dRigState: {ok, rig: "file" | "auto" | "", canAutoRig,
+    // posed, keyed, keyAtPlayhead, poseKeys: [seconds on the timeline], animations: [{name,
+    // imported}], animation}. Auto-rig fits a humanoid rig to a model that has none; it can be
+    // adjusted by hand after (preview pose mode "rig") and removed. Pose keys: keyModel3dPose keys
+    // the pose at the playhead, removeModel3dPoseKey drops the key there, resetModel3dPose clears
+    // the pose at the playhead (all keys with `everywhere`), stepModel3dPoseKey moves the playhead
+    // to the previous (-1) or next (+1) key and returns its time or -1. Each edit is one undo step.
+    Q_INVOKABLE QVariantMap model3dRigState(int trackIndex, int clipIndex) const;
+    // kind: "humanoid" (a standing person or creature on two legs) or "chain" (a tail, snake,
+    // plant: joints along the longest side).
+    Q_INVOKABLE QVariantMap autoRigModel3d(int trackIndex, int clipIndex, const QString &kind = QStringLiteral("humanoid"));
+    Q_INVOKABLE bool removeModel3dAutoRig(int trackIndex, int clipIndex);
+    Q_INVOKABLE bool keyModel3dPose(int trackIndex, int clipIndex);
+    Q_INVOKABLE bool removeModel3dPoseKey(int trackIndex, int clipIndex);
+    Q_INVOKABLE bool resetModel3dPose(int trackIndex, int clipIndex, bool everywhere = false);
+    Q_INVOKABLE double stepModel3dPoseKey(int trackIndex, int clipIndex, int direction);
+    // Dafin: the timeline's diamonds: whether a pose key sits at timeline second `atSeconds`, and
+    // moving it to `toSeconds` (whole frames, inside the clip; one undo step). A key already at
+    // the destination is replaced.
+    Q_INVOKABLE bool model3dPoseKeyAt(int trackIndex, int clipIndex, double atSeconds) const;
+    Q_INVOKABLE bool moveModel3dPoseKey(int trackIndex, int clipIndex, double fromSeconds, double toSeconds);
+    // Dafin: animations from another .glb / .gltf (a character exported with an animation, as
+    // Meshy does) played on this model by joint name. fit reports {ok, fits, matched, joints,
+    // animations} without changing anything; add appends the file's animations to the clip's
+    // list and picks the first. {ok, added, name, matched} or {ok:false, error}.
+    Q_INVOKABLE QVariantMap model3dAnimationFileFit(int trackIndex, int clipIndex, const QString &path) const;
+    Q_INVOKABLE QVariantMap addModel3dAnimationFile(int trackIndex, int clipIndex, const QString &path);
     // Moves other mesh model clips into this one as objects, where they stand at the playhead (their
     // keyframes, effects and masks are not carried). The merged clips are removed. One undo step;
     // {ok, merged, skipped:[{id, reason}], warnings} or {ok:false, error}.

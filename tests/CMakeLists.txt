@@ -584,6 +584,7 @@ qt_add_executable(tst_mcp
     ../src/app/jobs/audio/VoiceLibrary.cpp
     ../src/ui/preview/Outliner3dModel.cpp
     ../src/ui/preview/PreviewController.cpp
+    ../src/ui/preview/PreviewControllerModels.cpp
     ../src/app/online/addons/AddonCatalog.cpp
     ../src/app/online/addons/DirectAddons.cpp
     ../src/app/online/addons/AddonManager.cpp

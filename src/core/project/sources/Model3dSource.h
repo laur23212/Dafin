@@ -8,6 +8,7 @@
 #include <QJsonObject>
 #include <QList>
 #include <QMap>
+#include <QQuaternion>
 #include <QString>
 #include <QStringList>
 #include <QVector3D>
@@ -26,7 +27,37 @@ struct Model3dAnimationRef
 {
     QString name;
     TimeUs durationUs = 0;
-    bool operator==(const Model3dAnimationRef &) const = default; // Dafin: lets undo history share unchanged clips
+    // Dafin: an animation taken from another file (a character exported with an animation, as
+    // Meshy does) and played on this model's rig by joint name. Empty for the model's own.
+    QString file;
+    int fileAnimation = -1; // its index in that file
+
+    bool isImported() const { return !file.isEmpty(); }
+    bool operator==(const Model3dAnimationRef &other) const
+    {
+        return name == other.name && durationUs == other.durationUs && file == other.file
+               && fileAnimation == other.fileAnimation;
+    }
+};
+
+// Dafin: a hand-made pose: rig joint (modelJointKey) -> a turn laid on the joint's own rotation.
+using Model3dPose = QMap<QString, QQuaternion>;
+
+// Dafin: a pose keyframe, at a clip-relative time. Poses between two keys blend joint by joint.
+struct Model3dPoseKey
+{
+    TimeUs timeUs = 0;
+    Model3dPose joints;
+};
+
+// Dafin: one joint of a rig Dafin made for a model that came without one (Auto-rig). Its position
+// is in the model's normalised space (the baked mesh's, see ModelAsset.h; glTF axes, +y up).
+// Parents come before their children.
+struct Model3dRigJoint
+{
+    QString name;
+    int parent = -1;
+    QVector3D position;
 };
 
 // One of a model clip's lights, placed the way 3D Relight places its own: x and y across the
@@ -125,6 +156,23 @@ struct Model3dSource
     // placed at: world px per file unit.
     QList<Model3dObject> objects;
     double pxPerMetre = kDefaultModelPxPerMetre;
+
+    // Dafin: posing by the rig. `pose` is the pose while there are no pose keys; with keys, the
+    // pose at a time is blended from the keys around it (resolvedAt puts it in `pose`).
+    Model3dPose pose;
+    QList<Model3dPoseKey> poseKeys; // sorted by time
+    // Dafin: a rig made by Auto-rig (and moved by hand after) for a model that has none. Empty
+    // when the file brings its own rig or none was made.
+    QList<Model3dRigJoint> autoRig;
+
+    // The pose at clip-relative `clipTimeUs`: `pose` without keys, the key's own at a key, and
+    // between two keys each joint turned part way from one to the other.
+    Model3dPose poseAt(TimeUs clipTimeUs) const;
+    // The key within `toleranceUs` of `clipTimeUs`, or -1.
+    int poseKeyAt(TimeUs clipTimeUs, TimeUs toleranceUs) const;
+    // Sets the pose at `clipTimeUs`: into `pose` when there are no keys, else into the key there
+    // (made when there is none within `toleranceUs`).
+    void setPoseAt(TimeUs clipTimeUs, const Model3dPose &joints, TimeUs toleranceUs);
 
     // The pose a project from before format 13 kept here, read so Project can move it onto the
     // clip's transform. Never written back; empty for anything current.

@@ -925,6 +925,11 @@ void detachClip(Clip &clip)
     for (auto it = clip.vector.keyframes.begin(); it != clip.vector.keyframes.end(); ++it)
         it.value().detachSharedData();
     clip.model3d.animations.detach();
+    clip.model3d.pose.detach();
+    clip.model3d.poseKeys.detach();
+    for (drift::Model3dPoseKey &key : clip.model3d.poseKeys)
+        key.joints.detach();
+    clip.model3d.autoRig.detach();
     clip.model3d.keyframes.detach();
     for (auto it = clip.model3d.keyframes.begin(); it != clip.model3d.keyframes.end(); ++it)
         it.value().detachSharedData();

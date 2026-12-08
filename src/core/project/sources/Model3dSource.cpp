@@ -185,6 +185,9 @@ TimeUs Model3dSource::animationDurationUs() const
 
 bool Model3dSource::isAnimated() const
 {
+    // Dafin: a keyed pose changes with time too.
+    if (!poseKeys.isEmpty())
+        return true;
     for (auto it = keyframes.constBegin(); it != keyframes.constEnd(); ++it) {
         if (!it->isEmpty() && it->enabled())
             return true;
@@ -200,17 +203,131 @@ Model3dSource Model3dSource::resolvedAt(TimeUs clipTimeUs) const
             setModel3dScalar(out, it.key(), it->evaluateAt(clipTimeUs));
     }
     out.keyframes.clear();
+    if (!poseKeys.isEmpty()) {
+        out.pose = poseAt(clipTimeUs);
+        out.poseKeys.clear();
+    }
     return out;
 }
+
+namespace {
+
+// Each joint turned `u` of the way from `a` to `b`; a joint only one side has turns from or to
+// no turn at all.
+Model3dPose blendPoses(const Model3dPose &a, const Model3dPose &b, float u)
+{
+    Model3dPose out;
+    QStringList keys = a.keys();
+    for (const QString &key : b.keys()) {
+        if (!a.contains(key))
+            keys.append(key);
+    }
+    for (const QString &key : std::as_const(keys)) {
+        const QQuaternion from = a.value(key, QQuaternion());
+        const QQuaternion to = b.value(key, QQuaternion());
+        out.insert(key, QQuaternion::slerp(from, to, u).normalized());
+    }
+    return out;
+}
+
+} // namespace
+
+Model3dPose Model3dSource::poseAt(TimeUs clipTimeUs) const
+{
+    if (poseKeys.isEmpty())
+        return pose;
+    if (clipTimeUs <= poseKeys.first().timeUs)
+        return poseKeys.first().joints;
+    if (clipTimeUs >= poseKeys.last().timeUs)
+        return poseKeys.last().joints;
+    for (int i = 1; i < poseKeys.size(); ++i) {
+        const Model3dPoseKey &next = poseKeys.at(i);
+        if (clipTimeUs > next.timeUs)
+            continue;
+        const Model3dPoseKey &prev = poseKeys.at(i - 1);
+        const double span = double(next.timeUs - prev.timeUs);
+        const float u = span > 0.0 ? float(double(clipTimeUs - prev.timeUs) / span) : 1.f;
+        // Eased in and out, as a pose-to-pose animator would time it.
+        const float eased = u * u * (3.f - 2.f * u);
+        return blendPoses(prev.joints, next.joints, eased);
+    }
+    return poseKeys.last().joints;
+}
+
+int Model3dSource::poseKeyAt(TimeUs clipTimeUs, TimeUs toleranceUs) const
+{
+    int best = -1;
+    TimeUs bestGap = 0;
+    for (int i = 0; i < poseKeys.size(); ++i) {
+        const TimeUs gap = std::abs(poseKeys.at(i).timeUs - clipTimeUs);
+        if (gap <= toleranceUs && (best < 0 || gap < bestGap)) {
+            best = i;
+            bestGap = gap;
+        }
+    }
+    return best;
+}
+
+void Model3dSource::setPoseAt(TimeUs clipTimeUs, const Model3dPose &joints, TimeUs toleranceUs)
+{
+    if (poseKeys.isEmpty()) {
+        pose = joints;
+        return;
+    }
+    const int at = poseKeyAt(clipTimeUs, toleranceUs);
+    if (at >= 0) {
+        poseKeys[at].joints = joints;
+        return;
+    }
+    int insertAt = 0;
+    while (insertAt < poseKeys.size() && poseKeys.at(insertAt).timeUs < clipTimeUs)
+        ++insertAt;
+    poseKeys.insert(insertAt, Model3dPoseKey{clipTimeUs, joints});
+}
+
+namespace {
+
+QJsonObject poseToJson(const Model3dPose &pose)
+{
+    QJsonObject o;
+    for (auto it = pose.cbegin(); it != pose.cend(); ++it) {
+        const QQuaternion q = it.value().normalized();
+        o.insert(it.key(), QJsonArray{double(q.x()), double(q.y()), double(q.z()), double(q.scalar())});
+    }
+    return o;
+}
+
+Model3dPose poseFromJson(const QJsonObject &o)
+{
+    Model3dPose pose;
+    for (auto it = o.constBegin(); it != o.constEnd(); ++it) {
+        const QJsonArray a = it.value().toArray();
+        if (a.size() != 4)
+            continue;
+        const QQuaternion q(float(a.at(3).toDouble(1.0)), float(a.at(0).toDouble()), float(a.at(1).toDouble()),
+                            float(a.at(2).toDouble()));
+        if (!std::isfinite(q.length()) || q.length() < 1e-6f)
+            continue;
+        pose.insert(it.key(), q.normalized());
+    }
+    return pose;
+}
+
+} // namespace
 
 QJsonObject Model3dSource::toJson() const
 {
     QJsonArray animsJson;
     for (const Model3dAnimationRef &a : animations) {
-        animsJson.append(QJsonObject{
+        QJsonObject anim{
             {QStringLiteral("name"), a.name},
             {QStringLiteral("durationUs"), static_cast<double>(a.durationUs)},
-        });
+        };
+        if (a.isImported()) {
+            anim.insert(QStringLiteral("file"), a.file);
+            anim.insert(QStringLiteral("fileAnimation"), a.fileAnimation);
+        }
+        animsJson.append(anim);
     }
     QJsonObject o{
         {QStringLiteral("path"), path},
@@ -251,6 +368,27 @@ QJsonObject Model3dSource::toJson() const
     }
     if (pxPerMetre != kDefaultModelPxPerMetre)
         o.insert(QStringLiteral("pxPerMetre"), pxPerMetre);
+    // Dafin: written only when used, so a project without them saves as before.
+    if (!pose.isEmpty())
+        o.insert(QStringLiteral("pose"), poseToJson(pose));
+    if (!poseKeys.isEmpty()) {
+        QJsonArray keys;
+        for (const Model3dPoseKey &key : poseKeys)
+            keys.append(QJsonObject{{QStringLiteral("t"), static_cast<double>(key.timeUs)},
+                                    {QStringLiteral("joints"), poseToJson(key.joints)}});
+        o.insert(QStringLiteral("poseKeys"), keys);
+    }
+    if (!autoRig.isEmpty()) {
+        QJsonArray joints;
+        for (const Model3dRigJoint &joint : autoRig)
+            joints.append(QJsonObject{
+                {QStringLiteral("name"), joint.name},
+                {QStringLiteral("parent"), joint.parent},
+                {QStringLiteral("p"), QJsonArray{double(joint.position.x()), double(joint.position.y()),
+                                                 double(joint.position.z())}},
+            });
+        o.insert(QStringLiteral("autoRig"), joints);
+    }
     return o;
 }
 
@@ -341,6 +479,8 @@ Model3dSource Model3dSource::fromJson(const QJsonObject &o)
         Model3dAnimationRef ref;
         ref.name = a.value(QStringLiteral("name")).toString();
         ref.durationUs = static_cast<TimeUs>(a.value(QStringLiteral("durationUs")).toDouble());
+        ref.file = a.value(QStringLiteral("file")).toString();
+        ref.fileAnimation = ref.file.isEmpty() ? -1 : std::max(0, a.value(QStringLiteral("fileAnimation")).toInt());
         m.animations.append(ref);
     }
     m.aabbMin = vec3FromJson(o.value(QStringLiteral("aabbMin")));
@@ -355,6 +495,24 @@ Model3dSource Model3dSource::fromJson(const QJsonObject &o)
             m.objects.append(object);
     }
     m.pxPerMetre = std::clamp(o.value(QStringLiteral("pxPerMetre")).toDouble(kDefaultModelPxPerMetre), 0.01, 1.0e6);
+    m.pose = poseFromJson(o.value(QStringLiteral("pose")).toObject());
+    for (const QJsonValue &v : o.value(QStringLiteral("poseKeys")).toArray()) {
+        const QJsonObject key = v.toObject();
+        m.poseKeys.append(Model3dPoseKey{static_cast<TimeUs>(key.value(QStringLiteral("t")).toDouble()),
+                                         poseFromJson(key.value(QStringLiteral("joints")).toObject())});
+    }
+    std::stable_sort(m.poseKeys.begin(), m.poseKeys.end(),
+                     [](const Model3dPoseKey &a, const Model3dPoseKey &b) { return a.timeUs < b.timeUs; });
+    const QJsonArray rigJson = o.value(QStringLiteral("autoRig")).toArray();
+    for (int i = 0; i < rigJson.size(); ++i) {
+        const QJsonObject joint = rigJson.at(i).toObject();
+        Model3dRigJoint out;
+        out.name = joint.value(QStringLiteral("name")).toString();
+        const int parent = joint.value(QStringLiteral("parent")).toInt(-1);
+        out.parent = parent >= 0 && parent < i ? parent : -1; // parents first, or it is a root
+        out.position = vec3FromJson(joint.value(QStringLiteral("p")));
+        m.autoRig.append(out);
+    }
     for (const QString &key : model3dKeyframeProperties()) {
         if (o.contains(key))
             setModel3dScalar(m, key, o.value(key).toDouble());

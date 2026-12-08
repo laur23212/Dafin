@@ -10,7 +10,9 @@ Item {
     required property var overlay
 
     // Dafin: hidden while the box is being moved, as Filmora clears the frame so the guides show.
+    // Dafin: a 3D model under the game-style tools turns with the gizmo's rings (or R) instead.
     visible: rotateHandle.target.selected && !rotateHandle.overlay.mode3d && !rotateHandle.overlay.groupMode
+             && !rotateHandle.overlay.gameMoves(rotateHandle.target.box) && !rotateHandle.overlay.posing
              && !rotateHandle.target.moving
     width: 18
     height: 18

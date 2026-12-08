@@ -184,6 +184,7 @@ PanelFrame {
         toolHost.companion: lightsCompanion
 
         Keys.onPressed: (event) => mode.handleKey(event)
+        Keys.onShortcutOverride: (event) => mode.overrideKey(event)
 
         Preview3DMode {
             id: mode
@@ -210,6 +211,14 @@ PanelFrame {
                 width: editorView.canvas.width
                 height: editorView.canvas.height
                 visible: EditorState.preview.handlesVisible
+            }
+            // Dafin: posing (and adjusting an auto-rig) from any side.
+            PoseJointsOverlay {
+                x: editorView.canvas.x
+                y: editorView.canvas.y
+                width: editorView.canvas.width
+                height: editorView.canvas.height
+                viewport: 1
             }
         }
     }

@@ -1347,6 +1347,16 @@ void placeModelClipLayout(drift::Clip &clip, int canvasW, int canvasH)
 
 void probeModel3dSource(drift::Model3dSource &source)
 {
+    // Dafin: animations taken from other files stay, after the file's own.
+    QList<drift::Model3dAnimationRef> imported;
+    for (const drift::Model3dAnimationRef &ref : std::as_const(source.animations)) {
+        if (ref.isImported())
+            imported.append(ref);
+    }
+    const int chosenImported = source.animation >= 0 && source.animation < source.animations.size()
+                                       && source.animations.at(source.animation).isImported()
+                                   ? int(imported.indexOf(source.animations.at(source.animation)))
+                                   : -1;
     source.animations.clear();
     source.aabbMin = {};
     source.aabbMax = {};
@@ -1363,9 +1373,12 @@ void probeModel3dSource(drift::Model3dSource &source)
         return;
     for (const drift::ModelAnimationInfo &info : asset->animations)
         source.animations.append({info.name, info.durationUs});
+    const int own = int(source.animations.size());
+    source.animations.append(imported);
     drift::modelClipBounds(*asset, &source.aabbMin, &source.aabbMax);
     source.realExtent = drift::modelRealExtent(*asset);
-    source.animation = qBound(0, source.animation, qMax(0, source.animations.size() - 1));
+    source.animation = chosenImported >= 0 ? own + chosenImported
+                                           : qBound(0, source.animation, qMax(0, own - 1));
 }
 
 bool probeModel3dObject(drift::Model3dObject &object)

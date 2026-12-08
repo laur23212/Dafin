@@ -2199,6 +2199,11 @@ void ProjectFileController::remapPaths(drift::Project &project, const QHash<QStr
                 // Dafin: the models placed inside a 3D scene clip.
                 for (drift::Model3dObject &object : clip.model3d.objects)
                     repoint(object.path);
+                // Dafin: animations taken from other files.
+                for (drift::Model3dAnimationRef &animation : clip.model3d.animations) {
+                    if (animation.isImported())
+                        repoint(animation.file);
+                }
                 for (drift::VectorSlotValue &slot : clip.vector.slotValues) {
                     if (slot.type == drift::VectorSlotValue::Type::Image)
                         repoint(slot.image);

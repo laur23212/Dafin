@@ -148,7 +148,7 @@ PreviewController::PreviewController(AppController &app, QObject *parent)
     if (m_gizmoOrientation != QLatin1String("local") && m_gizmoOrientation != QLatin1String("view"))
         m_gizmoOrientation = QStringLiteral("world");
     m_navigationScheme = settings.value(QStringLiteral("preview/navigationScheme"), m_navigationScheme).toString();
-    if (m_navigationScheme != QLatin1String("maya"))
+    if (m_navigationScheme != QLatin1String("maya") && m_navigationScheme != QLatin1String("game"))
         m_navigationScheme = QStringLiteral("blender");
     m_orbitAroundSelection =
         settings.value(QStringLiteral("preview/orbitAroundSelection"), m_orbitAroundSelection).toBool();
@@ -175,6 +175,12 @@ PreviewController::PreviewController(AppController &app, QObject *parent)
         pushView();
     });
 
+    // Dafin: posing belongs to the model it was started on; selecting another clip leaves it.
+    // The selection is re-announced after every edit, so only a different clip counts.
+    connect(&m_app, &AppController::selectionChanged, this, [this] {
+        if (!m_poseMode.isEmpty() && selectedClipId() != m_poseClipId)
+            setPoseMode(QString());
+    });
     connect(this, &PreviewController::canvasCropModeChanged, this, &PreviewController::updateActiveTool);
     connect(this, &PreviewController::clipCropModeChanged, this, &PreviewController::updateActiveTool);
     connect(this, &PreviewController::guideEditSetIdChanged, this, &PreviewController::updateActiveTool);
@@ -366,7 +372,8 @@ void PreviewController::setRotationSnap(double degrees)
 
 void PreviewController::setNavigationScheme(const QString &scheme)
 {
-    if (m_navigationScheme == scheme || (scheme != QLatin1String("blender") && scheme != QLatin1String("maya")))
+    if (m_navigationScheme == scheme || (scheme != QLatin1String("blender") && scheme != QLatin1String("maya")
+                                       && scheme != QLatin1String("game")))
         return;
     m_navigationScheme = scheme;
     QSettings().setValue(QStringLiteral("preview/navigationScheme"), m_navigationScheme);
@@ -1574,6 +1581,22 @@ QVariantMap PreviewController::planDrop(const QString &kind, const QString &payl
             return rejectDrop();
         if (asset->kind == drift::MediaKind::Audio)
             return rejectDrop(AppController::tr("Audio goes on the timeline."));
+        // Dafin: a model file with an animation, dropped on a rigged model, plays on that model
+        // (an animation downloaded from Meshy onto the character it was made for).
+        if (asset->kind == drift::MediaKind::Model3d) {
+            QVariantMap hit = visibleClipAtCanvasPoint(canvasX, canvasY, kCameraViewport);
+            if (!hit.isEmpty()) {
+                const QVariantMap fit = m_app.model3dAnimationFileFit(hit.value(QStringLiteral("track")).toInt(),
+                                                                      hit.value(QStringLiteral("clip")).toInt(),
+                                                                      asset->path);
+                if (fit.value(QStringLiteral("fits")).toBool()) {
+                    hit.insert(QStringLiteral("accepted"), true);
+                    hit.insert(QStringLiteral("mode"), QStringLiteral("clip"));
+                    hit.insert(QStringLiteral("animationFile"), asset->path);
+                    return hit;
+                }
+            }
+        }
         // Dafin: a video or picture dropped on a cell of a split screen goes into that cell.
         if (asset->kind == drift::MediaKind::Video || asset->kind == drift::MediaKind::Image) {
             QVariantMap cell = m_app.splitScreenCellAtCanvasPoint(canvasX, canvasY);
@@ -1623,6 +1646,18 @@ QVariantMap PreviewController::dropAsset(const QString &kind, const QString &pay
     if (plan.value(QStringLiteral("mode")).toString() == QLatin1String("clip")) {
         const int track = plan.value(QStringLiteral("track")).toInt();
         const int clip = plan.value(QStringLiteral("clip")).toInt();
+        if (plan.contains(QStringLiteral("animationFile"))) {
+            const QVariantMap added =
+                m_app.addModel3dAnimationFile(track, clip, plan.value(QStringLiteral("animationFile")).toString());
+            m_app.selectClip(track, clip);
+            if (!added.value(QStringLiteral("ok")).toBool()) {
+                QVariantMap refused = plan;
+                refused.insert(QStringLiteral("accepted"), false);
+                refused.insert(QStringLiteral("message"), added.value(QStringLiteral("error")));
+                return refused;
+            }
+            return plan;
+        }
         if (kind == QLatin1String("effect"))
             m_app.addEffect(track, clip, payload);
         else if (kind == QLatin1String("template"))

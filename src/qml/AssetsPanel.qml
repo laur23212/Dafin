@@ -1293,9 +1293,24 @@ PanelFrame {
                 clip: true
                 opacity: root.tabOpacity
                 sourceComponent: Component {
-                    OnlineAssetBrowser {
-                        kinds: ["model3d"]
-                        onAdded: root.addCompleted()
+                    Item {
+                        // Dafin: Meshy's free models live in the browser (no public API); see the card.
+                        MeshyModelsNotice {
+                            id: meshyNotice
+                            anchors.top: parent.top
+                            anchors.left: parent.left
+                            anchors.right: parent.right
+                            anchors.margins: Theme.spacingSm
+                        }
+                        OnlineAssetBrowser {
+                            anchors.top: meshyNotice.bottom
+                            anchors.topMargin: Theme.spacingXs
+                            anchors.left: parent.left
+                            anchors.right: parent.right
+                            anchors.bottom: parent.bottom
+                            kinds: ["model3d"]
+                            onAdded: root.addCompleted()
+                        }
                     }
                 }
             }

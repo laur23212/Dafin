@@ -2,6 +2,8 @@
 
 #include "engine/render3d/models/ModelAnimation.h"
 #include "engine/render3d/models/ModelAsset.h"
+#include "engine/render3d/models/ModelAutoRig.h"
+#include "engine/render3d/models/ModelPoseSolver.h"
 #include "engine/render3d/splats/SplatAsset.h"
 #include "engine/render3d/scene/SunShadow.h"
 
@@ -97,6 +99,114 @@ std::shared_ptr<const ModelPose> animatedPose(const ModelAsset &asset, int anima
     return std::make_shared<ModelPose>(evaluateModelPose(*asset.rig, animIndex, usToSeconds(folded)));
 }
 
+struct RetargetEntry
+{
+    std::shared_ptr<const ModelAsset> from;
+    std::shared_ptr<const ModelAsset> to;
+    std::shared_ptr<const ModelRetarget> map;
+};
+
+QMutex g_retargetMutex;
+std::list<RetargetEntry> g_retargets; // most recent first
+
+// How an imported animation's rig maps onto this model's, worked out once per pair of assets.
+std::shared_ptr<const ModelRetarget> retargetFor(const std::shared_ptr<const ModelAsset> &from,
+                                                 const std::shared_ptr<const ModelAsset> &to)
+{
+    QMutexLocker lock(&g_retargetMutex);
+    for (auto it = g_retargets.begin(); it != g_retargets.end(); ++it) {
+        if (it->from == from && it->to == to) {
+            g_retargets.splice(g_retargets.begin(), g_retargets, it);
+            return it->map;
+        }
+    }
+    auto map = std::make_shared<const ModelRetarget>(makeModelRetarget(*from->rig, *to->rig));
+    g_retargets.push_front({from, to, map});
+    while (g_retargets.size() > 8)
+        g_retargets.pop_back();
+    return map;
+}
+
+} // namespace
+
+std::shared_ptr<const ModelAsset> modelClipAsset(const QString &path, const Model3dSource &source)
+{
+    auto asset = loadModelAssetCached(path);
+    if (!asset || source.autoRig.isEmpty())
+        return asset;
+    auto rigged = autoRiggedAsset(asset, source.autoRig);
+    return rigged ? rigged : asset;
+}
+
+bool modelClipBasePose(const std::shared_ptr<const ModelAsset> &asset, const Model3dSource &source, TimeUs animUs,
+                       ModelLocalPose *base, bool *hidden)
+{
+    *hidden = false;
+    if (!asset || !asset->rig)
+        return false;
+    const ModelRig &rig = *asset->rig;
+    const Model3dAnimationRef *ref = source.animation >= 0 && source.animation < source.animations.size()
+                                         ? &source.animations.at(source.animation)
+                                         : nullptr;
+    if (ref && ref->isImported()) {
+        // The animation lives in another file, played on this rig by joint name.
+        const auto from = loadModelAssetCached(ref->file);
+        if (from && from->rig && ref->fileAnimation >= 0
+            && ref->fileAnimation < from->rig->animations.size()) {
+            TimeUs folded = 0;
+            if (!foldVectorTime(animUs + source.startOffsetUs, ref->durationUs, source.loop, &folded)) {
+                *hidden = true;
+                return true;
+            }
+            const auto map = retargetFor(from, asset);
+            const ModelAnimation &anim = from->rig->animations.at(ref->fileAnimation);
+            *base = retargetModelPose(*from->rig, anim, usToSeconds(folded), rig, *map);
+            // Dafin: the feet follow the source's footsteps at this rig's scale, so they plant.
+            plantRetargetedFeet(*from->rig, anim, usToSeconds(folded), rig, *map, base);
+            return true;
+        }
+        *base = sampleModelLocalPose(rig, nullptr, 0.0);
+        return true;
+    }
+    if (rig.animations.isEmpty()) {
+        *base = sampleModelLocalPose(rig, nullptr, 0.0);
+        return true;
+    }
+    const int animIndex = qBound(0, source.animation, int(rig.animations.size()) - 1);
+    TimeUs folded = 0;
+    if (!foldVectorTime(animUs + source.startOffsetUs, modelAnimationDurationUs(*asset, animIndex), source.loop,
+                        &folded)) {
+        *hidden = true;
+        return true;
+    }
+    *base = sampleModelLocalPose(rig, &rig.animations.at(animIndex), usToSeconds(folded));
+    return true;
+}
+
+namespace {
+
+// Dafin: the clip's own model: its animation (or rest) with the hand-made pose on top. Null when
+// there is nothing to move, so a static file still draws its baked mesh.
+std::shared_ptr<const ModelPose> clipPose(const std::shared_ptr<const ModelAsset> &asset, const Model3dSource &source,
+                                          TimeUs animUs, bool *hidden)
+{
+    *hidden = false;
+    if (!asset || !asset->rig)
+        return nullptr;
+    const ModelPoseOffsets offsets = modelPoseOffsets(*asset->rig, source.pose);
+    const bool animates = !asset->rig->animations.isEmpty()
+                          || (source.animation >= 0 && source.animation < source.animations.size()
+                              && source.animations.at(source.animation).isImported());
+    if (!animates && offsets.isEmpty())
+        return nullptr;
+    ModelLocalPose local;
+    if (!modelClipBasePose(asset, source, animUs, &local, hidden) || *hidden)
+        return nullptr;
+    if (!offsets.isEmpty())
+        applyModelPoseOffsets(*asset->rig, &local, offsets);
+    return std::make_shared<ModelPose>(modelPoseFromLocal(*asset->rig, local));
+}
+
 } // namespace
 
 std::shared_ptr<const ModelDrawRequest> makeDrawRequest(const RenderRequest &request)
@@ -117,14 +227,14 @@ std::shared_ptr<const ModelDrawRequest> makeDrawRequest(const RenderRequest &req
         return out;
     }
 
-    auto asset = loadModelAssetCached(request.path);
+    // Dafin: a model without a rig of its own draws through the one Auto-rig made for it.
+    auto asset = modelClipAsset(request.path, request.source);
     if (!asset)
         return nullptr;
     out->asset = asset;
 
     bool hidden = false;
-    out->pose = animatedPose(*asset, request.source.animation, request.source.loop, request.source.startOffsetUs,
-                             request.animUs, &hidden);
+    out->pose = clipPose(asset, request.source, request.animUs, &hidden);
     if (hidden)
         return nullptr;
 

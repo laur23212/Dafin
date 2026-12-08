@@ -249,6 +249,12 @@ QList<MediaEntry> collectMedia(const Project &project, bool embedSource)
             // Dafin: the models inside a 3D scene clip travel like the clip's own model.
             for (const Model3dObject &object : clip.model3d.objects)
                 append(object.path, MediaRole::Source, embedSource || isUnder(object.path, projectMediaDir));
+            // Dafin: an animation taken from another file needs that file to play.
+            for (const Model3dAnimationRef &animation : clip.model3d.animations) {
+                if (animation.isImported())
+                    append(animation.file, MediaRole::Source,
+                           embedSource || isUnder(animation.file, projectMediaDir));
+            }
             for (const VectorSlotValue &slot : clip.vector.slotValues) {
                 if (slot.type == VectorSlotValue::Type::Image)
                     append(slot.image, MediaRole::Source, embedSource);

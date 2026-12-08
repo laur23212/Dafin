@@ -149,6 +149,10 @@ struct ModelAsset
     // Null for a static file. See ModelRig.
     std::shared_ptr<const ModelRig> rig;
 
+    // Dafin: empty for the file as loaded. A copy with a rig Dafin made for it (ModelAutoRig.h)
+    // names that rig here, so caches keyed by the file's path keep the two apart.
+    QString variant;
+
     // Non-fatal notes (skinned bind-pose warn, unsupported extensions that were ignored, …).
     // Empty when the load was clean. Fatal failures return a null shared_ptr instead and put the
     // message in the negative-cache warning via loadModelAssetCached's last-warn channel.

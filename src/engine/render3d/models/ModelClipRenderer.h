@@ -16,6 +16,7 @@ namespace drift {
 struct ModelAsset;
 struct SplatData;
 struct ModelPose;
+struct ModelLocalPose;
 }
 
 namespace drift::model3d {
@@ -65,6 +66,17 @@ struct ModelDrawRequest
 // The splat scene at `path` through the renderer's cache, so the import probe and the first frame
 // parse it once. Null on failure, with the reason in *error.
 std::shared_ptr<const SplatData> loadSplatSceneCached(const QString &path, QString *error = nullptr);
+
+// Dafin: the asset a model clip draws: its file, or the copy bound to the rig Auto-rig made for
+// it (Model3dSource::autoRig). Null when the file cannot be loaded.
+std::shared_ptr<const ModelAsset> modelClipAsset(const QString &path, const Model3dSource &source);
+
+// Dafin: the clip's rig pose before its hand-made pose, at the clip's source time `animUs`: the
+// chosen animation (the file's own, or one imported from another file and played by joint name),
+// folded by the loop mode, else the rest pose. False when the asset has no rig; *hidden when the
+// loop mode hides the model at this time. `source` is resolved for the instant (resolvedAt).
+bool modelClipBasePose(const std::shared_ptr<const ModelAsset> &asset, const Model3dSource &source, TimeUs animUs,
+                       ModelLocalPose *base, bool *hidden);
 
 // Null when nothing should be drawn: an unloadable file, or Hide outside the animation.
 std::shared_ptr<const ModelDrawRequest> makeDrawRequest(const RenderRequest &request);

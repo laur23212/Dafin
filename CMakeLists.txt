@@ -1233,6 +1233,10 @@ add_library(driftengine STATIC
     src/engine/face/props/FaceModelTransform.cpp
     src/engine/render3d/models/ModelAnimation.h
     src/engine/render3d/models/ModelAnimation.cpp
+    src/engine/render3d/models/ModelPoseSolver.h
+    src/engine/render3d/models/ModelPoseSolver.cpp
+    src/engine/render3d/models/ModelAutoRig.h
+    src/engine/render3d/models/ModelAutoRig.cpp
     src/engine/render3d/scene/ClipTransform3d.h
     src/engine/render3d/scene/ClipTransform3d.cpp
     src/engine/render3d/scene/SceneCamera3d.h
@@ -1255,6 +1259,8 @@ add_library(driftengine STATIC
     src/engine/compositor/layers/TransformLayer.cpp
     src/engine/render3d/editor/ClipGizmo.h
     src/engine/render3d/editor/ClipGizmo.cpp
+    src/engine/render3d/editor/FloorDrag.h
+    src/engine/render3d/editor/FloorDrag.cpp
     src/engine/render3d/models/ModelClipTransform.h
     src/engine/render3d/models/ModelClipTransform.cpp
     src/engine/render3d/models/ModelClipRenderer.h
@@ -1809,6 +1815,7 @@ target_sources(driftapp PRIVATE
     src/ui/preview/Outliner3dModel.cpp
     src/ui/preview/PreviewController.h
     src/ui/preview/PreviewController.cpp
+    src/ui/preview/PreviewControllerModels.cpp
     src/ui/timeline/ClipThumbnailStore.h
     src/ui/timeline/ClipThumbnailStore.cpp
     src/ui/timeline/TimelineLayout.h
@@ -2336,6 +2343,9 @@ qt_add_qml_module(drift
         src/qml/components/preview/modes/Preview3DFlyHint.qml
         src/qml/components/preview/modes/Preview3DFlyDeadZone.qml
         src/qml/components/preview/TransformGizmo.qml
+        src/qml/components/preview/Model3dToolbar.qml
+        src/qml/components/preview/Model3dToolbarBox.qml
+        src/qml/components/preview/PoseJointsOverlay.qml
         src/qml/components/preview/TransformOverlay.qml
         src/qml/components/preview/PreviewDropOverlay.qml
         src/qml/components/preview/SplitScreenPreviewOverlay.qml
@@ -2534,6 +2544,7 @@ qt_add_qml_module(drift
         src/qml/components/assets/OnlineAssetCard.qml
         src/qml/components/assets/OnlineSwitchTab.qml
         src/qml/components/assets/AssetProvidersNotice.qml
+        src/qml/components/assets/MeshyModelsNotice.qml
         src/qml/components/assets/TransitionsTab.qml
         src/qml/components/assets/MediaAssetsTab.qml
         src/qml/components/marketplace/MarketplaceView.qml

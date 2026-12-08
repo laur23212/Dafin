@@ -1,6 +1,7 @@
 import QtQuick
 import Drift
-// Navigating the 3D scene. Blender scheme: middle- or right-drag orbits, with Shift it pans, Ctrl+middle dollies. Maya scheme:
+// Navigating the 3D scene. Dafin's Game scheme (a decorating game's camera): left-drag on empty
+// space orbits, right- or middle-drag pans, Q/E turn the view 45°. Blender scheme: middle- or right-drag orbits, with Shift it pans, Ctrl+middle dollies. Maya scheme:
 // Alt+left/middle/right orbits/pans/dollies. The wheel zooms toward the pointer.
 // A click on the camera's drawn body selects it, and the corner widget shows which way the world's
 // axes point. Sits under the tools, so a clip's box still wins the pointer.
@@ -11,6 +12,20 @@ Item {
     property var viewport
 
     readonly property Item canvas: viewport ? viewport.canvas : null
+
+    // Dafin: whether a press at navArea point (x, y) lands on something to pick or move (a gizmo
+    // handle, a clip; anything while posing), which the Game scheme's left-drag must leave alone.
+    function pressOnScene(x, y) {
+        if (!canvas || canvas.width <= 0 || EditorState.preview.poseMode !== "")
+            return true
+        const tool = viewport && viewport.toolHost ? viewport.toolHost.item : null
+        const scene = navArea.mapToItem(null, x, y)
+        if (tool && typeof tool.ownsScenePoint === "function" && tool.ownsScenePoint(scene.x, scene.y))
+            return true
+        const p = canvas.mapFromItem(navArea, x, y)
+        const hit = EditorState.preview.visibleClipAtCanvasPoint(p.x / perCanvas, p.y / perCanvas, 1)
+        return !!hit && hit.track !== undefined
+    }
     readonly property real perCanvas: (canvas ? canvas.width : 0) / Math.max(1, EditorState.projectFile.projectWidth())
 
     // One numpad step, in degrees. Blender's default rotation angle.
@@ -38,6 +53,14 @@ Item {
     // and Numpad +/− zoom. Shift+Numpad 4/6 rolls in Blender, which this view does not, so those
     // are left alone. The owner forwards key presses that bubble up to the viewport, so they work
     // from whatever in the preview has focus.
+    // Dafin: Q and E are app shortcuts (ripple delete, Scale gizmo); in the Game scheme the view
+    // holding the keyboard takes them to turn the camera instead.
+    function overrideKey(event) {
+        if (EditorState.preview.navigationScheme === "game" && !(event.modifiers & Qt.ControlModifier)
+                && (event.key === Qt.Key_Q || event.key === Qt.Key_E))
+            event.accepted = true
+    }
+
     function handleKey(event) {
         const keypad = (event.modifiers & Qt.KeypadModifier) !== 0
         const opposite = (event.modifiers & Qt.ControlModifier) !== 0
@@ -72,6 +95,10 @@ Item {
             applyNav("in")
         } else if (keypad && !shifted && event.key === Qt.Key_Minus) {
             applyNav("out")
+        } else if (EditorState.preview.navigationScheme === "game" && !opposite
+                   && (event.key === Qt.Key_Q || event.key === Qt.Key_E)) {
+            // Dafin: a quarter-ish turn of the camera round the scene, as decorating games step it.
+            EditorState.preview.orbit(event.key === Qt.Key_Q ? 45 : -45, 0)
         } else {
             return
         }
@@ -93,6 +120,12 @@ Item {
                     return ""
                 return button === Qt.LeftButton ? "orbit" : button === Qt.MiddleButton ? "pan" : "dolly"
             }
+            if (EditorState.preview.navigationScheme === "game") {
+                if (button !== Qt.LeftButton)
+                    return shift || button === Qt.MiddleButton || button === Qt.RightButton ? "pan" : "orbit"
+                // Left on empty space orbits; on a clip or the camera it is theirs to take.
+                return mode.pressOnScene(lastPressX, lastPressY) ? "" : (shift ? "pan" : "orbit")
+            }
             if (button === Qt.LeftButton)
                 return ""
             if (shift)
@@ -109,8 +142,14 @@ Item {
         property string gesture: ""
         property real lastX: 0
         property real lastY: 0
+        property real lastPressX: 0
+        property real lastPressY: 0
 
         onPressed: (mouse) => {
+            lastPressX = mouse.x
+            lastPressY = mouse.y
+            moved = false
+            pressButton = mouse.button
             gesture = gestureFor(mouse.button, mouse.modifiers)
             if (gesture === "") {
                 mouse.accepted = false
@@ -121,11 +160,24 @@ Item {
             mode.viewport.forceActiveFocus()
             EditorState.preview.setNavigating(true)
         }
-        onReleased: finish()
+        property bool moved: false
+        property int pressButton: Qt.NoButton
+
+        onReleased: (mouse) => {
+            // Dafin: in the Game scheme a left click on empty space is still a click: it picks
+            // the camera there, as the tap below does in the other schemes.
+            if (gesture !== "" && !moved && pressButton === Qt.LeftButton && mode.canvas) {
+                const p = mode.canvas.mapFromItem(navArea, mouse.x, mouse.y)
+                EditorState.preview.pickCamera(p.x / mode.perCanvas, p.y / mode.perCanvas, 14 / mode.perCanvas)
+            }
+            finish()
+        }
         onCanceled: finish()
         onPositionChanged: (mouse) => {
             if (gesture === "")
                 return
+            if (Math.abs(mouse.x - lastPressX) + Math.abs(mouse.y - lastPressY) > 3)
+                moved = true
             const dx = mouse.x - lastX
             const dy = mouse.y - lastY
             lastX = mouse.x
@@ -138,7 +190,9 @@ Item {
                 EditorState.preview.orbit(dx * 0.4, dy * 0.4)
         }
         onWheel: (wheel) => {
-            if (wheel.angleDelta.y === 0 || !mode.canvas || mode.canvas.width <= 0) {
+            // Dafin: while a model is held the wheel turns it (TransformOverlay), not the view.
+            if (wheel.angleDelta.y === 0 || !mode.canvas || mode.canvas.width <= 0
+                    || (mode.viewport && mode.viewport.toolHost && mode.viewport.toolHost.interacting)) {
                 wheel.accepted = false
                 return
             }

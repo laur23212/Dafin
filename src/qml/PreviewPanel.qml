@@ -84,6 +84,16 @@ PanelFrame {
         height: root.previewFullscreen ? 0 : Theme.controlHeight + Theme.spacingMd * 2
         visible: !root.previewFullscreen
 
+        // Dafin: Move & size and Pose for a selected 3D model, left of the quality menu.
+        Model3dToolbar {
+            anchors.left: parent.left
+            anchors.leftMargin: Theme.spacingLg
+            anchors.right: qualityCombo.left
+            anchors.rightMargin: Theme.spacingMd
+            anchors.verticalCenter: parent.verticalCenter
+            height: implicitHeight
+        }
+
         ThemedComboBox {
             id: qualityCombo
             anchors.right: parent.right
@@ -364,6 +374,16 @@ PanelFrame {
                 width: panelViewport.canvas.width
                 height: panelViewport.canvas.height
                 visible: EditorState.preview.handlesVisible
+            }
+
+            // Dafin: the selected 3D model's rig joints while the toolbar's Pose box is on. Only the
+            // dots take the pointer.
+            PoseJointsOverlay {
+                x: panelViewport.canvas.x
+                y: panelViewport.canvas.y
+                width: panelViewport.canvas.width
+                height: panelViewport.canvas.height
+                viewport: 0
             }
 
             // Dafin: the cells of a split screen, outlined and numbered while it is selected or

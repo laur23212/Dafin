@@ -125,6 +125,10 @@ void walkClip(const Clip &clip, Place place, const QString &where, Sink &sink)
     }
     for (const Model3dObject &object : clip.model3d.objects) // Dafin: 3D scene clip objects
         sink.add(object.path, place, where, Kind::Model);
+    for (const Model3dAnimationRef &animation : clip.model3d.animations) { // Dafin: animations from files
+        if (animation.isImported())
+            sink.add(animation.file, place, where, Kind::Model);
+    }
     sink.add(clip.thumbnailPath, place, where, Kind::Cache);
     sink.add(clip.filmstripPath, place, where, Kind::Cache);
     sink.add(clip.mogrt.templatePath, place, where, Kind::Template);

@@ -646,8 +646,10 @@ GlModelGpu *acquireGlModel(GlRuntime &rt, QOpenGLExtraFunctions *gl, const QStri
         return nullptr;
 
     const QFileInfo info(path);
-    const QString key =
-        info.absoluteFilePath() + QLatin1Char(':') + QString::number(info.lastModified().toMSecsSinceEpoch());
+    // Dafin: an auto-rigged copy of a file uploads apart from the file as loaded.
+    const QString key = info.absoluteFilePath() + QLatin1Char(':')
+                        + QString::number(info.lastModified().toMSecsSinceEpoch())
+                        + (cpu->variant.isEmpty() ? QString() : QLatin1Char('|') + cpu->variant);
 
     auto &cache = rt.models;
     const auto existing = cache.index.find(key);
