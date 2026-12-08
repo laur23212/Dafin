@@ -586,6 +586,7 @@ private slots:
     void recoverySnapshotIsStreamedWithTheSameContent();
     void projectSaveStreamsTheHistory();
     void freedMemoryIsReleasedAtMostEvery20Seconds();
+    void cachesShrinkWithMemoryPressure();
 };
 
 // A file dragged in from the file manager has no bin row yet, so the timeline's drop preview
@@ -19800,6 +19801,40 @@ void EditorStateTest::freedMemoryIsReleasedAtMostEvery20Seconds()
 #else
     QSKIP("no allocator release on this platform");
 #endif
+}
+
+// Dafin: when other programs leave memory tight or low, caches size to a half or a quarter of
+// their budget; handlers can be removed; relief runs what was registered for it.
+void EditorStateTest::cachesShrinkWithMemoryPressure()
+{
+    using namespace drift::resources;
+    const qint64 gib = 1024ll * 1024 * 1024;
+    QCOMPARE(pressureFor(8 * gib, 16 * gib), Pressure::Normal);
+    QCOMPARE(pressureFor(gib + gib / 2, 16 * gib), Pressure::Tight); // under twice the 1 GB line
+    QCOMPARE(pressureFor(gib / 2, 16 * gib), Pressure::Low);
+    QCOMPARE(pressureFor(-1, 16 * gib), Pressure::Normal); // unknown: no guess
+    const auto restore = qScopeGuard([] { notePressure(Pressure::Normal); });
+    notePressure(Pressure::Normal);
+    QCOMPARE(cacheBytes(400), qint64(400));
+    notePressure(Pressure::Tight);
+    QCOMPARE(cacheBytes(400), qint64(200));
+    notePressure(Pressure::Low);
+    QCOMPARE(cacheBytes(400), qint64(100));
+
+    int trims = 0;
+    int reliefs = 0;
+    const int trimId = addTrimHandler([&trims] { ++trims; });
+    const int reliefId = addReliefHandler([&reliefs] { ++reliefs; });
+    trimAll();
+    relieveAll();
+    QCOMPARE(trims, 1);
+    QCOMPARE(reliefs, 1);
+    removeTrimHandler(trimId);
+    removeReliefHandler(reliefId);
+    trimAll();
+    relieveAll();
+    QCOMPARE(trims, 1);
+    QCOMPARE(reliefs, 1);
 }
 
 QTEST_MAIN(EditorStateTest)

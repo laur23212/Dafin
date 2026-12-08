@@ -24,6 +24,12 @@ constexpr int kMaxParallel = 6;
 constexpr qint64 kMaxImageBytes = 8 * 1024 * 1024;
 } // namespace
 
+// Dafin: the in-memory budget, smaller while other programs leave memory tight.
+static int memoryBudgetKiB()
+{
+    return int(drift::resources::cacheBytes(drift::resources::current().onlineThumbnailBytes) / 1024);
+}
+
 ThumbnailCache::ThumbnailCache(QNetworkAccessManager *network, ProviderRegistry *registry, QString directory,
                                QObject *parent)
     : QObject(parent)
@@ -78,7 +84,9 @@ void ThumbnailCache::fetch(const QString &providerId, const QUrl &url, Callback 
     if (fi.exists() && fi.lastModified().secsTo(QDateTime::currentDateTime()) < ttlFor(providerId)) {
         QImage image(path);
         if (!image.isNull()) {
-            m_memory.insert(key, new QImage(image), int(image.sizeInBytes() / 1024) + 1);
+            m_memory.setMaxCost(memoryBudgetKiB());
+            m_memory.setMaxCost(memoryBudgetKiB());
+        m_memory.insert(key, new QImage(image), int(image.sizeInBytes() / 1024) + 1);
             callback(image, QString());
             return;
         }
@@ -146,6 +154,7 @@ void ThumbnailCache::startNext()
 void ThumbnailCache::finish(const QString &key, const QImage &image, const QString &error)
 {
     if (!image.isNull())
+        m_memory.setMaxCost(memoryBudgetKiB());
         m_memory.insert(key, new QImage(image), int(image.sizeInBytes() / 1024) + 1);
     const QList<Callback> waiters = m_waiters.take(key);
     for (const Callback &cb : waiters)

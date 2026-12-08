@@ -222,3 +222,10 @@ void ClipReaderWorker::releaseIdleFrames()
     for (auto &entry : m_readers)
         entry.second.reader->releaseIdleFrames();
 }
+
+void ClipReaderWorker::trimCaches()
+{
+    QMutexLocker lock(&m_mutex);
+    for (auto &entry : m_readers)
+        entry.second.reader->trimCaches();
+}

@@ -157,6 +157,9 @@ public:
     // ahead for playback held tens of megabytes per reader for as long as the clip stayed on
     // screen; playing again decodes them anew. The decoder itself stays open.
     void releaseIdleFrames();
+    // Dafin: the preview cache cut to its current budget now (it shrinks under memory pressure),
+    // not at the next frame decoded.
+    void trimCaches();
     // How many video streams the current composite reads at once. Software decoders opened
     // after this split the machine's cores between them instead of each taking all of them.
     static void setActiveVideoStreams(int count);

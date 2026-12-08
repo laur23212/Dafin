@@ -51,10 +51,10 @@ QCache<QString, QImage> g_frameCache(kFrameCacheKiB);
 void syncCacheBudgets()
 {
     const drift::resources::Budget &b = drift::resources::current();
-    if (g_cardCache.maxCost() != int(b.titleCardCacheBytes / 1024))
-        g_cardCache.setMaxCost(int(b.titleCardCacheBytes / 1024));
-    if (g_frameCache.maxCost() != int(b.titleFrameCacheBytes / 1024))
-        g_frameCache.setMaxCost(int(b.titleFrameCacheBytes / 1024));
+    if (g_cardCache.maxCost() != int(drift::resources::cacheBytes(b.titleCardCacheBytes) / 1024))
+        g_cardCache.setMaxCost(int(drift::resources::cacheBytes(b.titleCardCacheBytes) / 1024));
+    if (g_frameCache.maxCost() != int(drift::resources::cacheBytes(b.titleFrameCacheBytes) / 1024))
+        g_frameCache.setMaxCost(int(drift::resources::cacheBytes(b.titleFrameCacheBytes) / 1024));
 }
 
 const bool g_trimRegistered = [] {

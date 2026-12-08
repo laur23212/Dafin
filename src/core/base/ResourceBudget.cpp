@@ -51,10 +51,50 @@ QMutex &trimMutex()
     static QMutex mutex;
     return mutex;
 }
-std::vector<std::function<void()>> &trimHandlers()
+struct Handler
 {
-    static std::vector<std::function<void()>> handlers;
+    int id = 0;
+    std::function<void()> run;
+};
+std::vector<Handler> &trimHandlers()
+{
+    static std::vector<Handler> handlers;
     return handlers;
+}
+std::vector<Handler> &reliefHandlers()
+{
+    static std::vector<Handler> handlers;
+    return handlers;
+}
+int nextHandlerId()
+{
+    static int id = 0;
+    return ++id; // under trimMutex
+}
+std::atomic<int> g_pressure{0};
+
+int addHandler(std::vector<Handler> &list, std::function<void()> handler)
+{
+    QMutexLocker lock(&trimMutex());
+    const int id = nextHandlerId();
+    list.push_back({id, std::move(handler)});
+    return id;
+}
+void removeHandler(std::vector<Handler> &list, int id)
+{
+    QMutexLocker lock(&trimMutex());
+    list.erase(std::remove_if(list.begin(), list.end(), [id](const Handler &h) { return h.id == id; }), list.end());
+}
+int runHandlers(const std::vector<Handler> &list)
+{
+    std::vector<Handler> copy;
+    {
+        QMutexLocker lock(&trimMutex());
+        copy = list;
+    }
+    for (const Handler &handler : copy)
+        handler.run();
+    return int(copy.size());
 }
 
 qint64 scaled(qint64 base, double scale, qint64 floorBytes, qint64 ceilingBytes)
@@ -154,6 +194,14 @@ qint64 availableRamBytes()
     const QByteArray simulated = qgetenv("DAFIN_SIMULATE_FREE_MB");
     if (!simulated.isEmpty())
         return simulated.toLongLong() * kMiB;
+    const QString simulatedFile = qEnvironmentVariable("DAFIN_SIMULATE_FREE_FILE");
+    if (!simulatedFile.isEmpty()) {
+        QFile file(simulatedFile);
+        bool ok = false;
+        const qint64 mb = file.open(QIODevice::ReadOnly) ? file.readAll().trimmed().toLongLong(&ok) : 0;
+        if (ok)
+            return mb * kMiB;
+    }
 #if defined(Q_OS_WIN)
     MEMORYSTATUSEX status;
     status.dwLength = sizeof(status);
@@ -244,23 +292,90 @@ QString describe()
         .arg(onBattery() ? QStringLiteral(", on battery") : QString());
 }
 
-void addTrimHandler(std::function<void()> handler)
+int addTrimHandler(std::function<void()> handler)
 {
-    QMutexLocker lock(&trimMutex());
-    trimHandlers().push_back(std::move(handler));
+    return addHandler(trimHandlers(), std::move(handler));
+}
+
+void removeTrimHandler(int id)
+{
+    removeHandler(trimHandlers(), id);
 }
 
 int trimAll()
 {
-    std::vector<std::function<void()>> handlers;
-    {
-        QMutexLocker lock(&trimMutex());
-        handlers = trimHandlers();
-    }
-    for (const auto &handler : handlers)
-        handler();
+    const int count = runHandlers(trimHandlers());
     releaseFreedMemory(true);
-    return int(handlers.size());
+    return count;
+}
+
+int addReliefHandler(std::function<void()> handler)
+{
+    return addHandler(reliefHandlers(), std::move(handler));
+}
+
+void removeReliefHandler(int id)
+{
+    removeHandler(reliefHandlers(), id);
+}
+
+int relieveAll()
+{
+    return runHandlers(reliefHandlers());
+}
+
+Pressure pressureFor(qint64 availableBytes, qint64 totalBytes)
+{
+    if (underPressure(availableBytes, totalBytes))
+        return Pressure::Low;
+    if (availableBytes >= 0 && totalBytes > 0 && underPressure(availableBytes / 2, totalBytes))
+        return Pressure::Tight;
+    return Pressure::Normal;
+}
+
+void notePressure(Pressure p)
+{
+    g_pressure.store(int(p), std::memory_order_relaxed);
+}
+
+Pressure pressure()
+{
+    return Pressure(g_pressure.load(std::memory_order_relaxed));
+}
+
+qint64 cacheBytes(qint64 budgetBytes)
+{
+    switch (pressure()) {
+    case Pressure::Low:
+        return budgetBytes / 4;
+    case Pressure::Tight:
+        return budgetBytes / 2;
+    case Pressure::Normal:
+        break;
+    }
+    return budgetBytes;
+}
+
+qint64 availableCommitBytes()
+{
+#if defined(Q_OS_WIN)
+    MEMORYSTATUSEX status;
+    status.dwLength = sizeof(status);
+    if (GlobalMemoryStatusEx(&status))
+        return qint64(status.ullAvailPageFile); // the commit limit left, despite the name
+#endif
+    return -1;
+}
+
+bool systemReportsLowMemory()
+{
+#if defined(Q_OS_WIN)
+    static HANDLE notification = CreateMemoryResourceNotification(LowMemoryResourceNotification);
+    BOOL low = FALSE;
+    return notification && QueryMemoryResourceNotification(notification, &low) && low;
+#else
+    return false;
+#endif
 }
 
 bool releaseFreedMemory(bool force)

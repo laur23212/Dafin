@@ -62,7 +62,9 @@ struct Budget
 Budget budgetFor(const Hardware &hardware, Preference preference);
 
 qint64 totalRamBytes();
-qint64 availableRamBytes(); // -1 where the platform does not say
+qint64 availableRamBytes(); // -1 where the platform does not say. Tests and support:
+// DAFIN_SIMULATE_FREE_MB pretends this much is free; DAFIN_SIMULATE_FREE_FILE names a file whose
+// number (MB) is read on every call, to change it while running.
 
 // The budget in force. Before configure() runs it is the scale-1 budget.
 const Budget &current();
@@ -88,8 +90,28 @@ int readAheadMsForPower(int currentMs, int defaultMs, bool onBattery);
 
 // Memory pressure. Caches register a trim (called on the GUI thread; it must lock what it
 // touches); the monitor calls trimAll() when underPressure() says free memory is low.
-void addTrimHandler(std::function<void()> handler);
+// Dafin: the returned id removes the handler again (an object that registered `this`).
+int addTrimHandler(std::function<void()> handler);
+void removeTrimHandler(int id);
 int trimAll(); // returns how many handlers ran, then releases freed memory
+
+// Dafin: memory pressure while running. The budget above is sized once from the machine; when
+// other programs take memory in the middle of a session, the monitor (main.cpp) records how tight
+// it is and caches size themselves by cacheBytes(): half their budget when memory is tight, a
+// quarter when it is low (and then trimAll() runs as well). Once memory has been fine for a while
+// after a trim, relieveAll() tells what was cut back (the undo depth) that it may grow again.
+enum class Pressure { Normal = 0, Tight = 1, Low = 2 };
+Pressure pressureFor(qint64 availableBytes, qint64 totalBytes);
+void notePressure(Pressure pressure); // the monitor, any thread
+Pressure pressure();
+qint64 cacheBytes(qint64 budgetBytes); // `budgetBytes` scaled for pressure()
+int addReliefHandler(std::function<void()> handler);
+void removeReliefHandler(int id);
+int relieveAll();
+// Windows: commit space left (what allocations draw on; at 0 they fail even with RAM free), and
+// whether Windows itself reports low memory. -1 / false elsewhere.
+qint64 availableCommitBytes();
+bool systemReportsLowMemory();
 // Dafin: hands memory the allocator holds but no longer uses back to the system (glibc keeps
 // freed blocks in per-thread arenas; Windows' heap keeps committed free blocks). Called when
 // something large was just let go (an autosave written, idle decoders released, a memory

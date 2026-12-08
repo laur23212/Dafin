@@ -42,6 +42,9 @@ ClipThumbnailStore::ClipThumbnailStore(QObject *parent)
     // preview is decoding its own footage. Keep timeline thumbnails responsive
     // without letting background image work monopolize playback cores.
     m_pool.setMaxThreadCount(qBound(1, QThread::idealThreadCount() / 4, 3));
+    // Dafin: when other programs leave memory low, the thumbnails shrink to the reduced budget
+    // (resources::cacheBytes) at once; the store lives as long as the process.
+    drift::resources::addTrimHandler([this] { evict(); });
     m_pool.setThreadPriority(QThread::LowPriority);
 }
 
@@ -129,7 +132,8 @@ void ClipThumbnailStore::forgetPrefix(const QString &prefix)
 void ClipThumbnailStore::evict()
 {
     // Never the entry just added: a single image over budget still has to be shown once.
-    while (m_bytes > m_budget && m_lru.size() > 1) {
+    const qint64 budget = drift::resources::cacheBytes(m_budget);
+    while (m_bytes > budget && m_lru.size() > 1) {
         const QString oldest = m_lru.back();
         m_lru.pop_back();
         const auto it = m_images.find(oldest);

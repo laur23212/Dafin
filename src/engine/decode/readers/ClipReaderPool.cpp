@@ -237,6 +237,19 @@ void ClipReaderPool::releaseAll()
         stopWorkerEntry(*entry);
 }
 
+void ClipReaderPool::trimCaches()
+{
+    QMutexLocker lock(&m_mutex);
+    const auto trim = [](auto &workers) {
+        for (auto &entry : workers) {
+            if (entry.second->worker)
+                QMetaObject::invokeMethod(entry.second->worker, "trimCaches", Qt::QueuedConnection);
+        }
+    };
+    trim(m_videoWorkers);
+    trim(m_audioWorkers);
+}
+
 void ClipReaderPool::releasePath(const QString &path)
 {
     std::vector<std::unique_ptr<WorkerEntry>> evicted;

@@ -110,8 +110,8 @@ QImage LottieFramePreviewImageProvider::requestImage(const QString &id, QSize *s
     {
         QMutexLocker lock(&m_mutex);
         // Dafin: sized to the machine (48 MB on a 16 GB one; cost is bytes here).
-        if (m_frames.maxCost() != qsizetype(drift::resources::current().lottieFrameCacheBytes))
-            m_frames.setMaxCost(qsizetype(drift::resources::current().lottieFrameCacheBytes));
+        if (m_frames.maxCost() != qsizetype(drift::resources::cacheBytes(drift::resources::current().lottieFrameCacheBytes)))
+            m_frames.setMaxCost(qsizetype(drift::resources::cacheBytes(drift::resources::current().lottieFrameCacheBytes)));
         m_frames.insert(frameKey, new QImage(image), int(image.sizeInBytes()));
     }
     return image;

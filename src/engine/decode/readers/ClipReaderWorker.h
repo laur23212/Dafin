@@ -70,6 +70,7 @@ public slots:
     // Dafin: ClipReader::releaseIdleFrames on every reader here (the pool calls it once a worker
     // it keeps for the frame on screen has been idle for the decoder idle time).
     void releaseIdleFrames();
+    void trimCaches(); // ClipReader::trimCaches on every reader here
 
 private:
     // A reader nobody has asked for in this long belongs to a clip that is no longer playing. It

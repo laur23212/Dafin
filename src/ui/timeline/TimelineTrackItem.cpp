@@ -1517,7 +1517,7 @@ QSGNode *TimelineTrackItem::updatePaintNode(QSGNode *oldNode, UpdatePaintNodeDat
         delete clip;
     }
     if (root->textures.size() > kMaxCachedTextures
-        || root->cachedTextureBytes > qsizetype(drift::resources::current().timelineTextureBytes)) {
+        || root->cachedTextureBytes > qsizetype(drift::resources::cacheBytes(drift::resources::current().timelineTextureBytes))) {
         for (auto it = root->textures.begin(); it != root->textures.end();) {
             if (root->textureStamps.value(it.key()) != m_frameCounter) {
                 root->textureStamps.remove(it.key());

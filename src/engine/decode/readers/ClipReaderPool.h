@@ -118,6 +118,9 @@ public:
     // timeline — is reclaimed once idle, even while the project is paused.
     void retainActivePaths(const QSet<QString> &videoPaths, const QSet<QString> &audioPaths);
 
+    // Dafin: every worker (busy ones included) cuts its readers' caches to the current budget.
+    // Queued: a worker in the middle of a frame is not waited for.
+    void trimCaches();
     // Drop every worker that is not mid-decode, ignoring the idle gate. For the Android
     // application-state handler: backgrounding is the one moment where reopening every file later
     // is cheaper than holding the decoders. Callable from any thread except a worker thread.

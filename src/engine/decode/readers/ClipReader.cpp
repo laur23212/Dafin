@@ -1,4 +1,6 @@
 #include "engine/decode/readers/ClipReader.h"
+
+#include "core/base/ResourceBudget.h"
 #include "engine/EngineTuning.h"
 
 #include "engine/gpu/GlRuntime.h"
@@ -791,7 +793,10 @@ qsizetype previewCacheBudgetBytes()
 #endif
         return qMax<qsizetype>(floor, physicalMemoryBytes() / divisor);
     }();
-    return budget;
+    // Dafin: sized from the whole machine (an eighth of RAM, ~2 GB at 16 GB); when other programs
+    // leave little free it shrinks with the rest (half when tight, a quarter when low), never
+    // below the floor's quarter. The user's own setting above is left as it is.
+    return qMax<qsizetype>(32ll * 1024 * 1024, qsizetype(drift::resources::cacheBytes(budget)));
 }
 
 } // namespace
@@ -885,6 +890,12 @@ int ClipReader::previewCacheCapacity() const
 void ClipReader::trimPreviewCache()
 {
     trimPreviewCacheTo(previewCacheCapacity());
+}
+
+void ClipReader::trimCaches()
+{
+    trimPreviewCache();
+    m_previewCache.squeeze();
 }
 
 void ClipReader::releaseIdleFrames()
