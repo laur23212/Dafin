@@ -982,7 +982,7 @@ void LocalLlm::checkForUpdates(bool manual)
     emit updatesChanged();
     QNetworkRequest request{QUrl(QString::fromLatin1(kModelListUrl))};
     request.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::NoLessSafeRedirectPolicy);
-    request.setRawHeader("User-Agent", QByteArrayLiteral("Dafin/" DRIFT_VERSION));
+    request.setRawHeader("User-Agent", QByteArray("Dafin/") + QCoreApplication::applicationVersion().toUtf8());
     request.setTransferTimeout(20000);
     QNetworkReply *reply = m_nam->get(request);
     connect(reply, &QNetworkReply::finished, this, [this, reply] {
