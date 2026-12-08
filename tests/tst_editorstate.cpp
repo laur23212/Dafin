@@ -19276,7 +19276,9 @@ void EditorStateTest::worstCaseProjectBenchmark()
         const drift::HistoryCapture history = drift::recentHistory(
             drift::captureHistory(state.m_undoStack), ProjectFileController::kRecoveryHistorySteps);
         const auto peakRow = [&](const QString &label, const std::function<qint64()> &run) {
+#ifdef Q_OS_LINUX
             malloc_trim(0);
+#endif
             resetPeakMb();
             const qint64 base = residentMb();
             QElapsedTimer t;
