@@ -20055,6 +20055,15 @@ void EngineTest::segmentedExportRetryKeepsTheFinishedSegments()
 void EngineTest::encoderStrikeIsTestedAgainAtTheNextStart()
 {
     using namespace drift::encoderprobe;
+    // A settings file of its own instead of the platform store: the Windows registry gave this test
+    // back a probe that was not "complete" right after it wrote one (the machine's real settings are
+    // not touched either way).
+    QTemporaryDir settingsDir;
+    QVERIFY(settingsDir.isValid());
+    const QSettings::Format oldFormat = QSettings::defaultFormat();
+    QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, settingsDir.path());
+    QSettings::setDefaultFormat(QSettings::IniFormat);
+    const auto restoreFormat = qScopeGuard([oldFormat] { QSettings::setDefaultFormat(oldFormat); });
     QSettings s;
     const auto clear = [&s] {
         s.remove(QStringLiteral("export/encoderProbe"));
@@ -20069,7 +20078,12 @@ void EngineTest::encoderStrikeIsTestedAgainAtTheNextStart()
     s.setValue(QStringLiteral("export/encoderProbe/complete"), true);
     s.setValue(QStringLiteral("export/encoderProbe/results"),
                QVariantMap{{nv, QStringLiteral("ok")}, {amf, QStringLiteral("no device")}});
-    s.sync(); // the registry-backed QSettings on Windows only shows other objects what is flushed
+    s.sync();
+    QVERIFY2(machineSignature() == machineSignature(), "machineSignature() changes between calls");
+    QVERIFY2(s.value(QStringLiteral("export/encoderProbe/signature")).toString() == machineSignature(),
+             qPrintable(QStringLiteral("stored signature differs: [%1] vs [%2]")
+                            .arg(s.value(QStringLiteral("export/encoderProbe/signature")).toString(),
+                                 machineSignature())));
     QVERIFY(probeComplete());
 
     QStringList tested;
