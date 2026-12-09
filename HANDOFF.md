@@ -252,6 +252,46 @@ commit is NOT pushed. The user asked for files for a push chat.
 ## Next (same audit, not done)
 - B-04 (pressure trim closes playing decoders on the GUI thread), B-10, B-11, B-19 (caches),
   B-15 (open audio ahead), B-14 (preview snapshot copy per edit, measure first).
+# HANDOFF: Scene Title v2 engine (camera, nulls, parenting, motion blur), branch `day14-mg-engine`
+
+Base: `origin/dafin-edition` c5b4643 + K1's `day14-mg-spec` (f60ebef: spec v2, reference, goldens), which
+was not pushed yet: this branch carries f60ebef, so pushing it delivers K1 too. Three commits on top.
+NOT pushed: the deliverable is the git bundle (a push chat pushes).
+
+## Done (docs/scene-titles.md v2, M9 has the file map)
+- Loader: version 1 and 2; camera/null types; transform/parent/parentTimeOffsetFrames/depthPx/motionBlur
+  on top-level actors; scene motionBlur. Refuses what `scene_motion.check_scene` refuses (same messages).
+  The scene document embedded in the clip is the model, so saving, reopening and undo need nothing new;
+  v1 documents are never rewritten. Project format unchanged (an older Dafin would say "unsupported version 2").
+- `core/scene/SceneMotion`: binary64 evaluator (tracks, Mlocal, Mworld with offsets, camera basis, seeded
+  shake, H, near plane + fade, blur sample times, the per-sample plan, matrices.json dump). No FMA/fast-math.
+- ScenePainter: identity H = exact v1 path; other H under `SkCanvas::concat(H)`, linear sampling. Blur:
+  32-bit premultiplied accumulator, averaged once; static actors below/above every moving one drawn once.
+- FrameCompositor: export = scene's samples, paused preview = 4 samples at half size, playback/scrub = off.
+- CLI `--motion-blur`, `--motion-matrices`. API `core/scene/SceneMotionEdit.h` + `AppController::scene*`.
+
+## Checked here (cloud sandbox: no Skia build possible; googlesource and gn are blocked)
+- `tst_scenemotion` built and run against Qt 6.4.2 / GCC 13: 30 passed, 0 failed. Tier A on all 350 frames
+  of the 7 golden scenes to 1e-9; pinned noise values; loader refusals; edit API; presets.
+- Regression proof: a planted shake error (wrong seed on one knot) fails `noiseIsPinned` and tier A
+  (04_handheld), as the spec's calibration says tier B alone would not catch.
+- `-fsyntax-only` against Skia's own headers at the pinned commit e7c90ec (sparse fetch from GitHub):
+  ScenePainter.cpp, FrameCompositor.cpp, SceneTool.cpp, AppControllerScene.cpp, tst_scenetitle.cpp (with
+  moc). A planted error in ScenePainter.cpp was reported, so the check is real.
+
+## NOT run (honest statuses)
+- Anything that draws: tier B frames, flat-frame identity, preview blur, the CLI, the app. IMPLEMENTED_UNTESTED
+  until the Linux/macOS Tests run (tst_scenetitle's four new motion tests). Windows not compiled (MSVC pragmas
+  written blind).
+- Linking of the whole app: not done here. tst_linkedlibraries now also compiles SceneMotion.cpp (SceneTitle.cpp
+  calls `motion::buildRig`); every other target gets it through driftcore.
+- No UI, no MCP tools (as asked). Masks, mattes, expressions-lite, repeater: spec only.
+
+## Things to know
+- If tier B fails in CI, first suspects: the half-pixel convention (H is applied as-is: Skia pixel i spans
+  [i, i+1)), and float precision of H (it is normalised by H33 before becoming an SkMatrix).
+- MCP: the existing `add_camera` tool is the timeline's 3D camera. Name scene-title tools apart.
+- Preview blur costs 4 full composites of the moving actors per paused frame (half size); final 8/16.
 
 ---
 

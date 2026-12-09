@@ -14,7 +14,7 @@ read that file:
 | Part | Status |
 |---|---|
 | Format v1 (this document) | written |
-| Format v2: camera, nulls, parenting, depth, motion blur, shake (part "Camera and motion (v2)") | written; reference IMPLEMENTED, native MISSING |
+| Format v2: camera, nulls, parenting, depth, motion blur, shake (part "Camera and motion (v2)") | written; reference IMPLEMENTED; native core NATIVE_TESTED (tier A), drawing IMPLEMENTED_UNTESTED (tier B in CI) |
 | Reference renderer | IMPLEMENTED, checked against the approved scripts: identical bit for bit, every frame of the two ports (see Validation) |
 | Native renderer | NATIVE_TESTED headless: both ports pass the gate against their approved MP4s (see Native renderer) |
 | Dafin editor integration (clip type, library, drop, CLI) | IMPLEMENTED_UNTESTED (built and run only in CI) |
@@ -811,7 +811,8 @@ below says why.
 | Reference renderer: camera, nulls, parenting, depth, near plane, motion blur, shake (`render.py`, `scene_motion.py`) | IMPLEMENTED, self-tested (`test_scene_ref.py`, class `Motion`) |
 | Golden matrices and frames, 7 scenes (`tools/scene-ref/motion/`) | IMPLEMENTED (`compare.py motion check` passes on the reference) |
 | Masks, track mattes, expressions-lite, repeater (section M5) | SPEC ONLY: nothing implemented |
-| Native mirror (loader version 2, matrices, warp, blur, shake) | MISSING. `SceneTitle.cpp:1697` refuses any version other than 1 today |
+| Native mirror: loader version 2, matrices, shake, sample times, edit API (`core/scene/SceneMotion*`) | NATIVE_TESTED: `tst_scenemotion` (tier A, 350 frames of the 7 scenes, 1e-9), built and run on Qt 6.4 / GCC 13 |
+| Native mirror: drawing through H, motion blur, compositor blur mode, CLI (`ScenePainter.cpp`, `FrameCompositor.cpp`, `SceneTool.cpp`) | IMPLEMENTED_UNTESTED: compiled against Skia's headers (e7c90ec) only; `tst_scenetitle` tier A/B runs in CI, where Skia is built |
 | UI (Select / Reframe / Camera tools, pickwhip, blur panel) | MISSING; requirements in `docs/scene-titles-ui-notes.md` |
 | Creator approval | none |
 
@@ -1121,7 +1122,7 @@ Five gaps to close for a professional feel (unchanged from the proposal):
 - Flat v1 ports keep `test_parity.py` and the native SSIM ≥ 0.97 / ≤ 0.5 px gate unchanged.
   `test_scene_ref.py` checks that adding a default camera to a flat scene changes no pixel.
 
-### M9. Native mirror (to do, no C++ in this change)
+### M9. Native mirror (branch day14-mg-engine)
 
 1. The loader accepts version 2 (`SceneTitle.cpp:1697`), reads the M3 keys and refuses what
    `scene_motion.check_scene` refuses, with the same messages where practical.
@@ -1134,6 +1135,22 @@ Five gaps to close for a professional feel (unchanged from the proposal):
 4. Blur: N samples into a ≥ 16-bit (or F16) premultiplied accumulator, averaged and quantised
    once. Preview is Off or ≥ 4 samples at half resolution.
 5. CI: `tst_scenetitle` runs tier A on all seven scenes and tier B on the golden frames.
+
+Where it is:
+
+| Step | Where | Notes |
+|---|---|---|
+| 1 Loader | `SceneTitle.cpp` (`loadScene`: versions 1…2, `camera`/`null` types, `m_motionJson`), `SceneMotion.cpp` (`buildRig`) | Same refusals and messages as `check_scene`; also refuses shapes the reference would only trip on later (an anchor given as a number, keys mixing numbers and arrays, `shake.positionAmp` not 3 numbers) |
+| 2 Evaluator | `SceneMotion.{h,cpp}` (`Track`, `localMatrix`, `world`, `cameraAt`, `project`, `sampleTimes`, `plan`, `frameMatrices`, `hash01`, `noise`) | `-ffp-contract=off -fno-fast-math` on the file (CMake), pragmas for clang/MSVC. Same multiplication order as the reference |
+| 3 Drawing | `ScenePainter.cpp` (`drawPlanned`, `paintMotion`) | H is normalised by H33 and handed to Skia as floats (tier B) |
+| 4 Blur | `ScenePainter.cpp` (`paintMotion`) | Each sample is 8-bit premultiplied, summed in 32 bits, averaged once (rounded). Actors identical in every sample below/above every moving actor are drawn once, straight onto the canvas (exact: "over" is linear in its destination). Preview: the scene's samples ≥ 4 → 4 at half size; 2–3 → its own count at full size. Live playback and scrubbing: Off |
+| 5 Tests | `tests/tst_scenemotion.cpp` (core, any build), `tests/tst_scenetitle.cpp` (`motionMatricesMatchReference`, `motionFramesMatchReference`, `motionFlatFramesAreIdentical`, `motionPreviewBlurKeepsTheFrame`) | Tier B's shift is an alpha-weighted centroid in C++ (compare.py uses phase correlation, same 1 px gate). `tst_scenemotion` takes the reference's rest boxes (`tests/data/scene-motion/rest_boxes.json`); `tst_scenetitle` the painter's (ink boxes, not sprite boxes: they only matter for the near plane, which no golden scene reaches) |
+| CLI | `dafin --render-scene … --motion-blur final\|off\|preview --motion-matrices native.json` | One scene per run, merged by file stem; then `compare.py motion check --test-matrices native.json --test-frames dir/` |
+| API | `core/scene/SceneMotionEdit.h` (addCamera with the 5 presets, addNull, setKeyframe, removeKeyframe, setValue, setParent, setShutter, setActorMotionBlur, setDepth, convertToNull); `AppController::scene*` (one undo step each) | For the UI and MCP; no UI or MCP tool yet. MCP's existing `add_camera` is the timeline's 3D camera: name the scene tools apart (e.g. `scene_title_add_camera`) |
+
+Native-only behaviour, not in the reference: a v2 scene asked for by design time alone (library
+cards, hover previews: `makeScenePainter(renderer, designT, …)`) draws with clip time = design time
+and no blur.
 
 ### References
 
