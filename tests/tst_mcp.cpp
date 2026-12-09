@@ -345,6 +345,7 @@ private slots:
     void mgParitySaveToMedia();
     void mgParityInsertMotionGraphic();
     void mgParityUpdateAssetInstances();
+    void mgParityAddMotionGraphicLayer();
     void mgUndoInWorkspaceNeverReachesTheMainTimeline();
     void paritySceneAddPath();
     void paritySceneSetNode();
@@ -12113,4 +12114,17 @@ void McpTest::mgUndoInWorkspaceNeverReachesTheMainTimeline()
     p.a.undo();
     QCOMPARE(p.a.project()->tracks().at(where.at(0).toInt()).clips.at(where.at(1).toInt()).scene.document, original);
     QVERIFY(!p.ma->isOpen());
+}
+
+void McpTest::mgParityAddMotionGraphicLayer()
+{
+    MgParity p;
+    p.ma->newGraphic(QStringLiteral("blank"), 6.0, QStringLiteral("16:9"));
+    p.mb->newGraphic(QStringLiteral("blank"), 6.0, QStringLiteral("16:9"));
+    QVERIFY(p.call(QStringLiteral("add_motion_graphic_layer"), {{QStringLiteral("kind"), QStringLiteral("text")}, {QStringLiteral("text"), QStringLiteral("Hi")}})
+                .value(QStringLiteral("ok")).toBool());
+    QVERIFY(p.mb->run(QStringLiteral("add_motion_graphic_layer"), {{QStringLiteral("kind"), QStringLiteral("text")}, {QStringLiteral("text"), QStringLiteral("Hi")}})
+                .value(QStringLiteral("ok")).toBool());
+    QVERIFY(p.sameSession());
+    QCOMPARE(p.a.undoIndex(), 1);
 }

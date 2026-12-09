@@ -155,6 +155,21 @@ PanelFrame {
             currentIndex: Math.max(0, values.indexOf(EditorState.playback.previewQuality))
             onActivated: EditorState.playback.previewQuality = values[currentIndex]
         }
+        // Dafin: in the Motion Graphics workspace, what the preview draws at a glance ("Half · blur off").
+        // Scrubbing and playback are always fast and without motion blur; a click switches the paused
+        // preview's blur on or off. The export always uses the full quality and the scene's blur.
+        ThemedChip {
+            objectName: "mgPreviewQualityPill"
+            visible: !!EditorState.motionGraphics && EditorState.motionGraphics.open
+            anchors.right: qualityCombo.left
+            anchors.rightMargin: Theme.spacingSm
+            anchors.verticalCenter: parent.verticalCenter
+            variant: "outline"
+            text: ["Full", "Half", "Quarter", "1/8", "Auto"][qualityCombo.currentIndex] + " · "
+                  + (EditorState.motionGraphics && EditorState.motionGraphics.previewBlur ? qsTr("blur on") : qsTr("blur off"))
+            tooltip: qsTr("The preview while paused. Scrubbing and playing are always quick and without blur; the export always has the full quality and blur. Click to show the blur while paused.")
+            onClicked: EditorState.motionGraphics.previewBlur = !EditorState.motionGraphics.previewBlur
+        }
     }
 
     Item {

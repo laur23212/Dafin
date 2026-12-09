@@ -13,7 +13,18 @@ ColumnLayout {
     required property SceneContext ctx
     readonly property bool pro: EditorState.motionGraphics.mode === "pro"
 
-    property string move: "static"
+    // The move the camera has now (read from what it animates), until the person picks one.
+    property string picked: ""
+    readonly property string inferred: {
+        const a = ctx.camera.animated || []
+        const s = ctx.camera.shake || {}
+        if (a.indexOf("position") >= 0) return "dollyIn"
+        if (a.indexOf("zoom") >= 0) return "zoomIn"
+        if (a.indexOf("anchorWorld") >= 0) return "panRight"
+        if ((s.positionAmp || []).some(v => v !== 0) || (s.rotationAmpDeg || []).some(v => v !== 0)) return "handheld"
+        return "static"
+    }
+    readonly property string move: picked !== "" ? picked : inferred
     property real duration: 2.0
     property real intensity: 1.0
     property bool more: false
@@ -39,8 +50,8 @@ ColumnLayout {
                 objectName: "mgMove_" + modelData.id
                 text: modelData.label
                 selected: root.move === modelData.id
-                tooltip: modelData.summary + "  (" + modelData.parallax + ")"
-                onClicked: { root.move = modelData.id; root.apply() }
+                tooltip: modelData.summary + "  (" + modelData.parallaxLabel + ")"
+                onClicked: { root.picked = modelData.id; root.apply() }
             }
         }
     }
@@ -51,7 +62,7 @@ ColumnLayout {
         color: Theme.accent
         text: {
             const i = root.infos.find(x => x.id === root.move)
-            return i ? (i.parallax === "parallax changes"
+            return i ? (i.parallax === true
                         ? qsTr("Parallax changes: near things move more than far ones, so it feels 3D.")
                         : qsTr("No parallax: the whole picture moves as one flat image."))
                      : ""
@@ -119,7 +130,7 @@ ColumnLayout {
             text: qsTr("Reset camera")
             enabled: ctx.hasCamera
             tooltip: qsTr("Back to a camera that does not move.")
-            onClicked: { root.move = "static"; root.duration = 2.0; root.intensity = 1.0; ctx.run("apply_camera_preset", { preset: "static" }) }
+            onClicked: { root.picked = "static"; root.duration = 2.0; root.intensity = 1.0; ctx.run("apply_camera_preset", { preset: "static" }) }
         }
     }
     ThemedLabel {

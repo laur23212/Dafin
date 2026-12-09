@@ -252,6 +252,52 @@ commit is NOT pushed. The user asked for files for a push chat.
 ## Next (same audit, not done)
 - B-04 (pressure trim closes playing decoders on the GUI thread), B-10, B-11, B-19 (caches),
   B-15 (open audio ahead), B-14 (preview snapshot copy per edit, measure first).
+# HANDOFF: Motion Graphics workspace (K8), branch `day14-mg-workspace`
+
+Base: `origin/dafin-edition` 12a00cb plus the K1–K7 bundles from Google Drive, merged here:
+- `day14-mg-expressions` (carries spec, engine, camera UI, masks and expressions)
+- `day14-mg-shapes`
+- `day14-mg-graph`
+
+NOT pushed from here. The deliverable is the git bundle; a push chat pushes. Details, the Step 0 table and honest
+statuses are in `docs/motion-graphics-workspace.md`.
+
+## Done
+- **Core:** `core/scene/MotionGraphics.*` and `MotionGraphicsTools.*`.
+  - Presets, pins, compile/open, Media library, updating uses, layers, one `run()` for UI and MCP.
+  - `tst_motiongraphics`: 23/23 here, on Qt 6.4.
+- **App:**
+  - `MotionGraphicsController` (`EditorState.motionGraphics`): a graphic is edited on its own timeline workspace,
+    so it has its own undo.
+  - `AppController::addSceneDocumentClip`.
+  - The `motionGraphic` drag kind.
+  - The `motionGraphic` capability (reduced inspector).
+  - `setScenePreviewBlur` in FrameCompositor (paused-preview blur off by default).
+- **MCP:** toolbox `motiongraphics`, 8 tools. `tst_mcp` mgParity* has 8 tests, written but not run.
+- **QML:** `components/motiongraphics/*` (11 files) and the `motion-graphics` layout preset (`tst_workspacestore`
+  18/18). Smaller edits:
+  - AssetsPanel (Media categories)
+  - PropertiesPanel (Motion Graphic tab)
+  - PreviewPanel ("Half · blur off" pill)
+  - TimelineClipItem (MG badge, double-click)
+  - PanelPool (panels, layout switch)
+  - K panels (Simple mode, hide the floating tool bar in the workspace)
+- **Screenshots:** made with `tools/mg-ui-harness/shoot.sh`.
+- **Fixed in the K work:**
+  - a missing `)` in `McpCatalogCameraOps.inl`
+  - K6 shape `Q_INVOKABLE`s that were `protected`
+  - test targets missing `SceneShapes`/`SceneFx`/`SceneMaskKernel`
+
+## Next (CI first, bring the first errors; do not guess)
+1. The full app build and `tst_mcp` (mgParity*, mgUndoInWorkspaceNeverReachesTheMainTimeline). The Skia branch of
+   `MotionGraphicsController::renderThumbnails` has never been compiled.
+2. Run it in the real app:
+   - new → pin → Save to Media → drag in → double-click → Done → Save → "Update all N uses?"
+   - on a compatibility-mode (GL < 3.3) machine
+3. The creator approves the screenshots in `docs/screenshots/motion-graphics/`.
+
+---
+
 # HANDOFF: Scene Title motion expressions (K5), branch `day14-mg-expressions` -> for K6
 
 Base: the K4 bundle tip (`day14-mg-masks`, e0e14538), which sits on K3, K2 and K1. The task said "origin/dafin-edition with K2

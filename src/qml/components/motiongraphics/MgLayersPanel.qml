@@ -17,16 +17,16 @@ Rectangle {
     color: Theme.panelBackground
     implicitWidth: 260
 
-    SceneContext { id: ctx }
+    SceneContext { id: sceneCtx }
 
     function add(kind) {
         root.addOpen = false
         if (kind === "text" || kind === "shape")
             root.mg.run("add_motion_graphic_layer", { kind: kind })
         else if (kind === "null")
-            ctx.run("add_null", ({}))
+            sceneCtx.run("add_null", ({}))
         else if (kind === "camera")
-            ctx.run("add_scene_camera", { preset: "static" })
+            sceneCtx.run("add_scene_camera", { preset: "static" })
     }
 
     ColumnLayout {
@@ -62,7 +62,7 @@ Rectangle {
                     { id: "text", label: qsTr("Text"), glyph: Theme.icons.type, tip: qsTr("A line of text you can type over on the picture."), ok: true },
                     { id: "shape", label: qsTr("Shape"), glyph: Theme.icons.square, tip: qsTr("A rectangle. Draw other shapes with the Pen tool."), ok: true },
                     { id: "null", label: qsTr("Null"), glyph: Theme.icons.crosshair, tip: qsTr("Draws nothing. Make layers follow it to move them together."), ok: true },
-                    { id: "camera", label: qsTr("Camera"), glyph: Theme.icons.video, tip: ctx.hasCamera ? qsTr("This graphic already has its camera.") : qsTr("A camera that does not move yet."), ok: !ctx.hasCamera },
+                    { id: "camera", label: qsTr("Camera"), glyph: Theme.icons.video, tip: sceneCtx.hasCamera ? qsTr("This graphic already has its camera.") : qsTr("A camera that does not move yet."), ok: !sceneCtx.hasCamera },
                     { id: "media", label: qsTr("Media"), glyph: Theme.icons.image, tip: qsTr("Pictures and videos inside a graphic are not supported yet. Put them on the main timeline under the graphic."), ok: false }
                 ]
                 delegate: ThemedButton {
@@ -91,9 +91,9 @@ Rectangle {
                 id: listCol
                 width: parent.width
                 SceneLayersPanel {
-                    visible: root.mg.open && ctx.isScene
+                    visible: root.mg.open && sceneCtx.isScene
                     width: parent.width
-                    ctx: ctx
+                    ctx: sceneCtx
                 }
                 ThemedLabel {
                     objectName: "mgLayersEmpty"

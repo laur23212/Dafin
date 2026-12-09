@@ -1,0 +1,5 @@
+build/
+Drift/qmldir
+Drift/Mg*.qml
+Drift/MotionGraphics*.qml
+Drift/Scene*.qml

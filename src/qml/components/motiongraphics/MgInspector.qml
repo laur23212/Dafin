@@ -1,4 +1,3 @@
-pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Layouts
 import Drift
@@ -20,7 +19,7 @@ Rectangle {
     implicitWidth: 340
     color: Theme.panelBackground
 
-    SceneContext { id: ctx }
+    SceneContext { id: sceneCtx }
 
     ColumnLayout {
         anchors.fill: parent
@@ -71,7 +70,7 @@ Rectangle {
                     sourceComponent: Column {
                         spacing: Theme.spacingMd
                         SceneInspector { width: parent.width }
-                        SceneMaskPanel { width: parent.width; ctx: ctx }
+                        SceneMaskPanel { width: parent.width; ctx: sceneCtx }
                     }
                 }
                 // Motion
@@ -79,7 +78,7 @@ Rectangle {
                     active: root.mg.open && root.tab === "motion"
                     visible: active
                     width: parent.width
-                    sourceComponent: SceneMotionPanel { ctx: ctx; allowAdvanced: root.pro }
+                    sourceComponent: SceneMotionPanel { ctx: sceneCtx; allowAdvanced: root.pro }
                 }
                 // Camera
                 Loader {
@@ -88,8 +87,8 @@ Rectangle {
                     width: parent.width
                     sourceComponent: Column {
                         spacing: Theme.spacingMd
-                        MgCameraQuick { width: parent.width; ctx: ctx }
-                        SceneDepthPanel { visible: root.pro; width: parent.width; ctx: ctx }
+                        MgCameraQuick { width: parent.width; ctx: sceneCtx }
+                        SceneDepthPanel { visible: root.pro; width: parent.width; ctx: sceneCtx }
                     }
                 }
                 // Presets
