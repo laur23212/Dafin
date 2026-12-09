@@ -18,6 +18,8 @@
 #include <QString>
 #include <QStringList>
 
+#include <limits>
+
 namespace drift::scene::edit {
 
 QStringList maskShapes();      // rect, ellipse, path
@@ -57,7 +59,8 @@ Result removeMaskKeyframe(const QJsonObject &doc, const QString &actorId, const 
 // `index`, at x, y, or at the middle of the edge when x and y are NaN; inserted in every key) and
 // "delete" (point `index`, in every key; never below 3 points).
 Result editMaskPoint(const QJsonObject &doc, const QString &actorId, const QString &maskId, const QString &op, int index,
-                     double x, double y, double t = 0.0, bool key = false, const QJsonObject &params = {});
+                     double x = std::numeric_limits<double>::quiet_NaN(), double y = std::numeric_limits<double>::quiet_NaN(),
+                     double t = 0.0, bool key = false, const QJsonObject &params = {});
 
 Result removeMask(const QJsonObject &doc, const QString &actorId, const QString &maskId, const QJsonObject &params = {});
 // A copy right after the original, id "<id>2" (next free), nudged by 0 px: the copy is the same shape.

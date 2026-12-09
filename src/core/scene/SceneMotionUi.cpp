@@ -1040,6 +1040,22 @@ QJsonArray layerRows(const QJsonObject &doc, double t, const QHash<QString, QRec
                 }
             }
         }
+        if (rig && node != rig->nodes.constEnd()) {
+            // Masks and mattes (docs/scene-titles.md, "Masks and mattes"): how many masks the layer has
+            // and where its matte comes from, so the layer list can show the small badges.
+            if (!node->masks.isEmpty()) {
+                row.insert(QStringLiteral("maskCount"), int(node->masks.size()));
+                badges << (node->masks.size() == 1 ? QStringLiteral("1 mask") : QStringLiteral("%1 masks").arg(node->masks.size()));
+            }
+            if (node->matte) {
+                row.insert(QStringLiteral("matteSource"), node->matte->source);
+                badges << QStringLiteral("matte: %1").arg(node->matte->source);
+            }
+            if (motion::isHiddenMatteSource(*rig, id)) {
+                row.insert(QStringLiteral("isMatteSource"), true);
+                badges << QStringLiteral("used as a matte");
+            }
+        }
         row.insert(QStringLiteral("badges"), badges);
         row.insert(QStringLiteral("warnings"), warnings);
         rows << row;

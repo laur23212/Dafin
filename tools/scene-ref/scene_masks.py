@@ -120,7 +120,7 @@ def _num(v, where, lo=None, hi=None):
         raise SceneError(f'{where}: must be a finite number')
     f = float(v)
     if (lo is not None and f < lo) or (hi is not None and f > hi):
-        raise SceneError(f'{where}: must be in [{lo}, {hi}]')
+        raise SceneError(f'{where}: must be in [{lo:g}, {hi:g}]')
 
 
 def _vec(v, n, where):

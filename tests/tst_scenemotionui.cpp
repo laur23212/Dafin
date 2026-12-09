@@ -889,13 +889,25 @@ private slots:
     void toolDescribeScene()
     {
         const QJsonObject d = withCamera(QStringLiteral("zoomIn"));
-        QCOMPARE(tools::describe({{"t", 1.0}}, d), ui::describeScene(d, 1.0));
-        QCOMPARE(tools::describe({}, d), ui::describeScene(d, 0.0));
+        // describe_scene is describeScene plus each drawn actor's masks and matte (tst_scenemask checks those).
+        const auto plain = [](QJsonObject o) {
+            QJsonArray rows = o.value(QStringLiteral("actors")).toArray();
+            for (int i = 0; i < rows.size(); ++i) {
+                QJsonObject r = rows.at(i).toObject();
+                r.remove(QStringLiteral("masks"));
+                r.remove(QStringLiteral("matte"));
+                rows.replace(i, r);
+            }
+            o.insert(QStringLiteral("actors"), rows);
+            return o;
+        };
+        QCOMPARE(plain(tools::describe({{"t", 1.0}}, d)), ui::describeScene(d, 1.0));
+        QCOMPARE(plain(tools::describe({}, d)), ui::describeScene(d, 0.0));
         QVERIFY(!tools::describe({{"t", "soon"}}, d).value(QStringLiteral("ok")).toBool());
     }
     void everyToolIsListedAndUnknownOnesAreRefused()
     {
-        QCOMPARE(tools::toolNames().size(), 14);
+        QCOMPARE(tools::toolNames().size(), 24); // 12 camera tools, 10 mask and matte tools (tst_scenemask), describe_scene, render_frame
         for (const QString &n : tools::toolNames())
             QVERIFY(n == QLatin1String("describe_scene") || n == QLatin1String("render_frame") || tools::isEditTool(n));
         QVERIFY(!tools::isEditTool(QStringLiteral("describe_scene")));

@@ -393,8 +393,10 @@ Result removeMaskKeyframe(const QJsonObject &doc, const QString &actorId, const 
         if (std::abs(k.value(QStringLiteral("t")).toDouble() - t) >= 1e-6)
             continue;
         keys.removeAt(i);
-        // The last key removed leaves its value as a constant.
-        s.mask.insert(property, keys.isEmpty() ? k.value(QStringLiteral("v")) : QJsonValue(QJsonObject{{QStringLiteral("keys"), keys}}));
+        // One key left means nothing moves any more: the property becomes that constant.
+        s.mask.insert(property, keys.isEmpty() ? k.value(QStringLiteral("v"))
+                                : keys.size() == 1 ? keys.at(0).toObject().value(QStringLiteral("v"))
+                                                   : QJsonValue(QJsonObject{{QStringLiteral("keys"), keys}}));
         return finish(write(doc, s), params);
     }
     return failed(QStringLiteral("%1 of %2 has no key at %3 s").arg(property, maskId).arg(t));

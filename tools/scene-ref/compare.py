@@ -294,15 +294,18 @@ def masks_main(argv):
     names = [n for n in manifest if not o.scene or n in o.scene]
     if o.action == 'write':
         old = json.loads((gold_dir / 'contract.json').read_text()) if (gold_dir / 'contract.json').exists() else {}
+        par = json.loads((gold_dir / 'params.json').read_text()) if (gold_dir / 'params.json').exists() else {}
         for n in names:
             job = render.Job(core.load_scene(MASKS / 'scenes' / f'{n}.scene.json'))
-            old[n] = {}
+            old[n], par[n] = {}, {}
             (gold_dir / n).mkdir(parents=True, exist_ok=True)
             for i in manifest[n]:
                 old[n][str(i)] = job.mask_contract(i)
+                par[n][str(i)] = job.mask_params(i)
                 Image.fromarray(job.alpha_frame(i), 'RGBA').save(gold_dir / n / f'{i:04d}.png', compress_level=9)
             print(n, len(manifest[n]), 'golden frames')
         (gold_dir / 'contract.json').write_text(json.dumps(old, separators=(',', ':')) + '\n')
+        (gold_dir / 'params.json').write_text(json.dumps(par, separators=(',', ':'), default=float) + '\n')
         return 0
     gold_c = json.loads((gold_dir / 'contract.json').read_text())
     test_c = json.loads(Path(o.test_contract).read_text()) if o.test_contract else None

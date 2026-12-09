@@ -1567,6 +1567,30 @@ class Job:
             out.append(rec)
         return out
 
+    def mask_params(self, i):
+        """Per sample: {"t": design time, "actors": {id: {"H": 9 numbers, "masks": [evaluated mask]}}}: what the
+        native loader must evaluate to (compare.py masks, tier A of the native mask test)."""
+        samples, _ = self.sample_times(i)
+        out = []
+        for (td, ts), row in zip(samples, self.motion_matrices(i)):
+            acts = {}
+            for a in self.sc.actors:
+                if not a.get('masks') or a['id'] not in row['actors']:
+                    continue
+                ev = []
+                for m in a['masks']:
+                    e = {'id': m['id'], 'shape': m['shape'], 'mode': m.get('mode', 'add'),
+                         'enabled': bool(m.get('enabled', True))}
+                    for k in ('box', 'center', 'radii', 'points'):
+                        if k in m:
+                            e[k] = masks.value(m[k], td)
+                    for k in ('rotationDeg', 'feather', 'expansion', 'opacity', 'invert'):
+                        e[k] = masks._f(m, k, td)
+                    ev.append(e)
+                acts[a['id']] = {'H': row['actors'][a['id']]['H'], 'masks': ev}
+            out.append({'t': td, 'actors': acts})
+        return out
+
     def motion_matrices(self, i):
         """The matrix contract of frame i (compare.py motion): per sample, per drawn actor, H (row
         major, 9 numbers, not normalised) or None when hidden, and the opacity factor; plus every
