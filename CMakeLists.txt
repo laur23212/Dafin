@@ -3300,6 +3300,11 @@ qt_add_qml_module(drift
         src/qml/components/shell/EditorHeaderProjectsButton.qml
         src/qml/components/shell/EditorHeaderNotificationsButton.qml
         src/qml/components/shell/EditorHeaderShortcutsButton.qml
+        src/qml/components/shell/EditorHeaderMenuItem.qml
+        src/qml/components/shell/EditorHeaderMenuButton.qml
+        src/qml/components/shell/EditorHeaderFileButton.qml
+        src/qml/components/shell/EditorHeaderEditButton.qml
+        src/qml/components/shell/EditorHeaderToolsButton.qml
         src/qml/components/shell/ShortcutsPopup.qml
         src/qml/components/shell/EditorHeaderWorkspaceButton.qml
         src/qml/components/shell/WorkspacePopup.qml

@@ -427,13 +427,30 @@ Item {
     BarReorder {
         id: headerReorder
         defaults: ({
-            "left": ["projects", "save", "video", "workspace"],
+            "left": ["projects", "save", "file", "edit", "tools", "workspace"],
             "right": ["tutorial", "downloads", "settings", "separator1", "extras", "notifications", "separator2",
                       "agent", "shortcuts", "separator3", "exportQueue", "exportBadge", "export"]
         })
-        stored: root.withTutorialButton(root.withShortcutsButton(EditorState.preferences.barLayouts["header"]))
+        stored: root.withTutorialButton(root.withShortcutsButton(
+                    root.withMenuButtons(EditorState.preferences.barLayouts["header"])))
         layer: headerReorderLayer
         onSaveRequested: (layout) => EditorState.preferences.setBarLayout("header", layout)
+    }
+
+    // Dafin: File, Edit and Tools replaced the Video button; a header arranged before gets the
+    // three where its Video button was.
+    function withMenuButtons(saved) {
+        if (!saved)
+            return saved
+        const result = {}
+        for (const group in saved) {
+            const list = (saved[group] || []).slice()
+            const at = list.indexOf("video")
+            if (at >= 0)
+                list.splice(at, 1, "file", "edit", "tools")
+            result[group] = list
+        }
+        return result
     }
 
     // Dafin: a header arranged before the Shortcuts button existed gets it beside Agent rather
@@ -489,7 +506,9 @@ Item {
     readonly property var headerItems: ({
         "projects": projectsComponent,
         "save": saveComponent,
-        "video": videoComponent,
+        "file": fileComponent,
+        "edit": editComponent,
+        "tools": toolsComponent,
         "workspace": workspaceComponent,
         "tutorial": tutorialComponent,
         "downloads": downloadsComponent,
@@ -538,17 +557,17 @@ Item {
         }
     }
 
+    // Dafin: File, Edit and Tools menus.
     Component {
-        id: videoComponent
-        IconButton {
-            glyph: Theme.icons.ratio
-            variant: "ghost"
-            text: qsTr("Video")
-            active: videoSizeDialogLoader.shown || EditorState.preview.canvasCropMode
-            tooltip: qsTr("Video size and layout")
-            onClicked: videoSizeDialogLoader.ensure().openDialog()
+        id: fileComponent
+        EditorHeaderFileButton {
+            header: root
+            onVideoSizeRequested: videoSizeDialogLoader.ensure().openDialog()
+            onPropertiesRequested: projectPropertiesDialogLoader.ensure().openDialog()
         }
     }
+    Component { id: editComponent; EditorHeaderEditButton { } }
+    Component { id: toolsComponent; EditorHeaderToolsButton { } }
 
     Component { id: tutorialComponent; EditorHeaderTutorialButton { } }
     Component { id: downloadsComponent; EditorHeaderDownloadsButton { } }

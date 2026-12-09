@@ -17,6 +17,9 @@ MenuItem {
     property bool sectionHeader: false
     enabled: !sectionHeader
 
+    // Dafin: the entry's keyboard shortcut, drawn at the right edge. Empty draws nothing.
+    property string shortcutText: ""
+
     // A section header is a label, not a target: giving it the MenuItem role would have
     // assistive tooling and uiautomator offer it as something to activate.
     Accessible.role: sectionHeader ? Accessible.StaticText : Accessible.MenuItem
@@ -58,6 +61,18 @@ MenuItem {
             font.weight: root.sectionHeader ? Font.DemiBold : Font.Normal
             elide: Text.ElideRight
         }
+    }
+
+    Text {
+        visible: root.shortcutText.length > 0
+        anchors.right: parent.right
+        anchors.rightMargin: Theme.spacingLg + Theme.spacingSm
+        anchors.verticalCenter: parent.verticalCenter
+        text: root.shortcutText
+        color: Theme.c.themedMenuItem.sectionForeground
+        opacity: root.enabled ? 1 : 0.5
+        font.family: Theme.fontFamily
+        font.pixelSize: Theme.fontSizeXs
     }
 
     // The Basic style's submenu arrow is drawn in its own dark-on-dark colour.

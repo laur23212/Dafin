@@ -495,8 +495,8 @@
       "summary": "Video size and layout control the shape and dimensions of your project. Use these settings for landscape or portrait videos.",
       "tour": [
         {
-          "target": "bar.video",
-          "text": "Click Video to open the video size and layout settings."
+          "target": "bar.file",
+          "text": "Click File, then choose Video size and layout…"
         }
       ]
     },
