@@ -329,6 +329,32 @@ Core + tool layer NATIVE_TESTED. AppController, MCP dispatcher/catalog, PreviewC
 
 ## Next
 Add `tst_mcp.cpp` parity tests for the 14 tools; run in the real app; creator approval of the screenshots.
+# HANDOFF: Scene Title v2 shapes and operators, branch `day14-mg-shapes`
+
+Base: K2's tip ef34498d (`day14-mg-engine`), which carries K1's f60ebef; upstream c5b4643. K1 and K2 must be
+pushed first (their bundles are in Drive). Not pushed: the deliverable is the bundle `day14-mg-shapes.bundle`
+(prerequisite ef34498d).
+
+## What is real, what is not (honest status)
+- TESTED here: the Python reference (`tools/scene-ref/scene_shapes.py`, `test_shapes.py`, 24 tests, goldens
+  in `tools/scene-ref/shapes/golden`), and the native geometry core `core/scene/SceneShapes.cpp` compiled with
+  g++ against a test-only Qt stand-in (`shapes/standin/build.sh`): 35 actor-times equal the golden geometry to
+  1e-9, a planted rotation error fails it.
+- COMPILE-CHECKED only: `engine/render2d/scene/ScenePathDraw.cpp` (`-fsyntax-only` against Skia m148 headers).
+- WRITTEN, NEVER BUILT (no Qt, no Skia build, no GUI here): the loader branch and `Channels.t` (SceneTitle.*),
+  `drawPath` in ScenePainter.cpp, `SceneShapesEdit.*`, the AppController `scene*` calls and pen properties,
+  the 14 MCP tools (`scenetitle` toolbox), `ScenePathOverlay.qml`, `ScenePathsPanel.qml`, `tst_sceneshapes`,
+  the 14 `parity*` tests in `tst_mcp.cpp`. Expect compile errors and fix them first; run `tst_sceneshapes`,
+  `tst_mcp`, then `tst_scenetitle`.
+- NOT DONE: tier B frame comparison of the native painter against `shapes/golden/*.png` (needs a tst_scenetitle
+  row: render each golden scene natively, SSIM >= 0.97 per actor, shift <= 1 px); text on path (not cheap);
+  Lottie shape import; hover live-preview of presets (presets apply on click and the preview redraws, each is
+  one undo step); `render_frame` over MCP (the server never had `describe_scene` / `render_frame`; I added
+  `describe_scene` only); native screenshots of the UI (the images are reference-renderer frames:
+  `shapes/screenshots/reference_contact_sheet.png`).
+- Merge Paths is tier B only (reference traces a raster mask; native uses SkPathOps).
+- Spec findings: the shape library has 28 kinds / 33 catalogue ids, not 30; K1 and K2 were not on GitHub.
+- Where to look: docs/scene-titles.md "Shapes and operators (v2)" (spec, Step 0 audit table, test plan).
 
 ---
 
