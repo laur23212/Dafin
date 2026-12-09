@@ -61,6 +61,8 @@ extern "C" {
 #include <libavutil/opt.h>
 #include <libavutil/pixdesc.h>
 #include <libavutil/rational.h>
+#include <libavutil/spherical.h>
+#include <libavutil/stereo3d.h>
 #include <libswscale/swscale.h>
 
 #include <libavfilter/avfilter.h>
@@ -296,6 +298,8 @@ const char *const kLibvpxVp9[] = {"libvpx-vp9", nullptr};
 const char *const kDnxhd[] = {"dnxhd", nullptr};
 const char *const kProres[] = {"prores_ks", "prores", nullptr};
 const char *const kLibtheora[] = {"libtheora", nullptr};
+// Dafin: Windows Media Video 8, for .wmv files.
+const char *const kWmv2[] = {"wmv2", nullptr};
 
 const char *const kH264Nvenc[] = {"h264_nvenc", nullptr};
 const char *const kHevcNvenc[] = {"hevc_nvenc", nullptr};
@@ -384,6 +388,8 @@ const VideoCodecDef kVideoCodecs[] = {
     {"prores_4444", "ProRes 4444", kProres, AV_PIX_FMT_YUVA444P10LE, RateMode::Lossless, false, nullptr, nullptr,
      0, "mov", HwBackend::None, true},
     {"theora", "Theora", kLibtheora, AV_PIX_FMT_YUV420P, RateMode::Bitrate, false, nullptr, nullptr, 0, "mkv"},
+    {"wmv2", "WMV (Windows Media 8)", kWmv2, AV_PIX_FMT_YUV420P, RateMode::Bitrate, false, nullptr, nullptr, 0,
+     "mkv"},
 };
 
 const char *const kAacEnc[] = {"aac", nullptr};
@@ -391,6 +397,12 @@ const char *const kOpusEnc[] = {"libopus", "opus", nullptr};
 const char *const kMp3Enc[] = {"libmp3lame", "mp3", nullptr};
 const char *const kAc3Enc[] = {"ac3", nullptr};
 const char *const kFlacEnc[] = {"flac", nullptr};
+// Dafin: uncompressed audio for WAV / AIFF / MOV, MPEG-1 Layer II for .mpg, WMA for .wmv / .wma.
+const char *const kPcm16Enc[] = {"pcm_s16le", nullptr};
+const char *const kPcm24Enc[] = {"pcm_s24le", nullptr};
+const char *const kPcm16BeEnc[] = {"pcm_s16be", nullptr};
+const char *const kMp2Enc[] = {"mp2", "mp2fixed", nullptr};
+const char *const kWmaEnc[] = {"wmav2", nullptr};
 
 const AudioCodecDef kAudioCodecs[] = {
     {"aac", "AAC", kAacEnc, false, "mp4"},
@@ -398,6 +410,11 @@ const AudioCodecDef kAudioCodecs[] = {
     {"mp3", "MP3", kMp3Enc, false, "mp4"},
     {"ac3", "AC3", kAc3Enc, false, "mp4"},
     {"flac", "FLAC", kFlacEnc, true, "mkv"},
+    {"pcm16", "PCM 16-bit (uncompressed)", kPcm16Enc, true, "mkv"},
+    {"pcm24", "PCM 24-bit (uncompressed)", kPcm24Enc, true, "mkv"},
+    {"pcm16be", "PCM 16-bit big-endian (AIFF)", kPcm16BeEnc, true, "mkv"},
+    {"mp2", "MP2 (MPEG-1 Layer II)", kMp2Enc, false, "mp4"},
+    {"wmav2", "WMA (Windows Media Audio)", kWmaEnc, false, "mkv"},
 };
 
 const AVCodec *findEncoder(const char *const *names)
@@ -880,6 +897,22 @@ void fillAudioFrame(AVFrame *frame, AVSampleFormat fmt, const float *interleaved
             dst[i] = static_cast<int16_t>(qBound(-1.0f, interleaved[i], 1.0f) * 32767.0f);
         return;
     }
+    // Dafin: 24-bit PCM (pcm_s24le) takes 32-bit samples; the encoder keeps the top 24 bits.
+    if (fmt == AV_SAMPLE_FMT_S32) {
+        auto *dst = reinterpret_cast<int32_t *>(frame->data[0]);
+        for (int i = 0; i < samples * 2; ++i)
+            dst[i] = static_cast<int32_t>(double(qBound(-1.0f, interleaved[i], 1.0f)) * 2147483647.0);
+        return;
+    }
+    if (fmt == AV_SAMPLE_FMT_S32P) {
+        auto *left = reinterpret_cast<int32_t *>(frame->data[0]);
+        auto *right = reinterpret_cast<int32_t *>(frame->data[1]);
+        for (int i = 0; i < samples; ++i) {
+            left[i] = static_cast<int32_t>(double(qBound(-1.0f, interleaved[i * 2], 1.0f)) * 2147483647.0);
+            right[i] = static_cast<int32_t>(double(qBound(-1.0f, interleaved[i * 2 + 1], 1.0f)) * 2147483647.0);
+        }
+        return;
+    }
     // Fallback: treat as planar float.
     auto *left = reinterpret_cast<float *>(frame->data[0]);
     auto *right = reinterpret_cast<float *>(frame->data[1]);
@@ -1059,11 +1092,185 @@ void applyVideoPreset(AVCodecContext *vctx, const VideoCodecDef &def, const Expo
 }
 
 // libav muxer name for an audio-only container id (may differ from the file extension).
+// Dafin: the export dialog's Format drop-down. Codec lists are patterns: "h264*" is every H.264
+// row of kVideoCodecs (software first, then the GPU ones, then 10-bit) in table order; a plain id
+// matches that id only. The first available video and audio codec is the format's default.
+struct ContainerFormatDef {
+    const char *id;
+    const char *label;
+    const char *suffix;
+    const char *kind;   // "video" | "audio" | "gif"
+    const char *muxer;  // used when the file name gives none away
+    const char *const *videoCodecs;
+    const char *const *audioCodecs;
+    bool spatial;       // 360° / 180° / VR tags are written (sv3d/st3d in MP4, Projection in MKV)
+};
+
+const char *const kMp4Video[] = {"h264*", "h265*", "av1*", "mpeg4", nullptr};
+const char *const kMp4Audio[] = {"aac", "mp3", "ac3", nullptr};
+const char *const kMovVideo[] = {"h264*", "h265*", "prores*", "dnxhr*", "mpeg4", nullptr};
+const char *const kMovAudio[] = {"aac", "pcm16", "pcm24", "mp3", "ac3", nullptr};
+const char *const kMkvVideo[] = {"h264*", "h265*", "av1*", "vp9*", "vp8", "ffv1", "prores*", "dnxhr*",
+                                 "mpeg4", "mpeg2", "theora", nullptr};
+const char *const kMkvAudio[] = {"aac", "opus", "mp3", "ac3", "flac", "pcm16", "pcm24", "mp2", nullptr};
+const char *const kWebmVideo[] = {"vp9*", "vp8", "av1*", nullptr};
+const char *const kWebmAudio[] = {"opus", nullptr};
+// AVI is the old Windows format: MPEG-4 Part 2 (Xvid-like) + MP3 plays on DVD players and old
+// TVs; H.264 is offered too.
+const char *const kAviVideo[] = {"mpeg4", "h264", "h264_nvenc", "h264_qsv", "h264_amf", "h264_vaapi",
+                                 "mpeg2", nullptr};
+const char *const kAviAudio[] = {"mp3", "ac3", "pcm16", "aac", nullptr};
+// The ipod muxer (.m4v / .m4a) takes H.264 but not H.265.
+const char *const kM4vVideo[] = {"h264", "h264_nvenc", "h264_qsv", "h264_amf", "h264_vaapi",
+                                 "h264_videotoolbox", nullptr};
+const char *const kM4vAudio[] = {"aac", "ac3", nullptr};
+const char *const kWmvVideo[] = {"wmv2", nullptr};
+const char *const kWmvAudio[] = {"wmav2", nullptr};
+// MPEG-2 takes the standard rates only (23.976 ... 60 fps); another project rate fails to open.
+const char *const kMpgVideo[] = {"mpeg2", nullptr};
+const char *const kMpgAudio[] = {"mp2", "ac3", nullptr};
+const char *const kTsVideo[] = {"h264*", "h265*", "mpeg2", nullptr};
+const char *const kTsAudio[] = {"aac", "ac3", "mp2", "mp3", nullptr};
+const char *const k3gpVideo[] = {"h264", "h264_nvenc", "h264_qsv", "h264_amf", "h264_vaapi",
+                                 "h264_videotoolbox", "h264_mediacodec", nullptr};
+const char *const k3gpAudio[] = {"aac", nullptr};
+const char *const kOgvVideo[] = {"theora", nullptr};
+const char *const kOgvAudio[] = {"opus", nullptr};
+const char *const kNone[] = {nullptr};
+const char *const kMp3Only[] = {"mp3", nullptr};
+const char *const kWavAudio[] = {"pcm16", "pcm24", nullptr};
+const char *const kAacOnly[] = {"aac", nullptr};
+const char *const kFlacOnly[] = {"flac", nullptr};
+const char *const kOpusOnly[] = {"opus", nullptr};
+const char *const kAiffAudio[] = {"pcm16be", nullptr};
+const char *const kAc3Only[] = {"ac3", nullptr};
+const char *const kWmaOnly[] = {"wmav2", nullptr};
+
+const ContainerFormatDef kContainerFormats[] = {
+    {"mp4", "MP4", "mp4", "video", "mp4", kMp4Video, kMp4Audio, true},
+    {"mov", "MOV (QuickTime)", "mov", "video", "mov", kMovVideo, kMovAudio, false},
+    {"mkv", "MKV (Matroska)", "mkv", "video", "matroska", kMkvVideo, kMkvAudio, true},
+    {"webm", "WebM", "webm", "video", "webm", kWebmVideo, kWebmAudio, true},
+    {"avi", "AVI", "avi", "video", "avi", kAviVideo, kAviAudio, false},
+    {"m4v", "M4V (Apple)", "m4v", "video", "ipod", kM4vVideo, kM4vAudio, false},
+    {"wmv", "WMV (Windows Media)", "wmv", "video", "asf", kWmvVideo, kWmvAudio, false},
+    {"mpg", "MPG (MPEG-2)", "mpg", "video", "mpeg", kMpgVideo, kMpgAudio, false},
+    {"ts", "TS (MPEG transport stream)", "ts", "video", "mpegts", kTsVideo, kTsAudio, false},
+    {"3gp", "3GP (basic phones)", "3gp", "video", "3gp", k3gpVideo, k3gpAudio, false},
+    {"ogv", "OGV (Ogg Theora)", "ogv", "video", "ogg", kOgvVideo, kOgvAudio, false},
+    {"gif", "GIF (animated)", "gif", "gif", "gif", kNone, kNone, false},
+    {"mp3", "MP3 (audio)", "mp3", "audio", "mp3", kNone, kMp3Only, false},
+    {"wav", "WAV (audio)", "wav", "audio", "wav", kNone, kWavAudio, false},
+    {"m4a", "M4A / AAC (audio)", "m4a", "audio", "ipod", kNone, kAacOnly, false},
+    {"flac", "FLAC (audio)", "flac", "audio", "flac", kNone, kFlacOnly, false},
+    {"ogg", "OGG Opus (audio)", "ogg", "audio", "ogg", kNone, kOpusOnly, false},
+    {"aiff", "AIFF (audio)", "aiff", "audio", "aiff", kNone, kAiffAudio, false},
+    {"ac3", "AC3 (audio)", "ac3", "audio", "ac3", kNone, kAc3Only, false},
+    {"wma", "WMA (audio)", "wma", "audio", "asf", kNone, kWmaOnly, false},
+};
+
+const ContainerFormatDef *findContainerFormat(const QString &id)
+{
+    for (const ContainerFormatDef &def : kContainerFormats) {
+        if (id == QLatin1String(def.id))
+            return &def;
+    }
+    // Older ids the dialog and saved settings used: "opus" was the Opus-in-Ogg audio file.
+    if (id == QLatin1String("opus"))
+        return findContainerFormat(QStringLiteral("ogg"));
+    return nullptr;
+}
+
+bool codecMatchesPattern(const QString &codecId, const char *pattern)
+{
+    const QLatin1String p(pattern);
+    if (p.endsWith(QLatin1Char('*')))
+        return codecId.startsWith(p.chopped(1));
+    return codecId == p;
+}
+
+bool patternListAccepts(const char *const *patterns, const QString &codecId)
+{
+    for (int i = 0; patterns && patterns[i]; ++i) {
+        if (codecMatchesPattern(codecId, patterns[i]))
+            return true;
+    }
+    return false;
+}
+
 QByteArray audioOnlyMuxerName(const QString &container)
 {
-    if (container == QLatin1String("m4a"))
-        return QByteArrayLiteral("ipod");
+    // "opus" (the older Opus file) resolves to the Ogg muxer through findContainerFormat.
+    if (const ContainerFormatDef *def = findContainerFormat(container))
+        return QByteArray(def->muxer);
+    if (container == QLatin1String("mka"))
+        return QByteArrayLiteral("matroska");
     return container.toUtf8();
+}
+
+// Dafin: tags a video stream as 360° / 180° (equirectangular) and, for VR, as two eyes stacked
+// top/bottom or side by side. MP4 writes the Google spatial-media boxes (sv3d, st3d) only below
+// the normal compliance level, so that is lowered for these files; Matroska/WebM write their own
+// Projection and StereoMode elements. Nothing is attached for a flat, mono export.
+bool attachSpatialMetadata(AVFormatContext *fmt, AVStream *stream, const ExportSettings &settings,
+                           QString *errorOut)
+{
+    if (!Exporter::hasSpatialMetadata(settings) || !fmt || !stream)
+        return true;
+    if (fmt->oformat && fmt->oformat->name
+        && (std::strcmp(fmt->oformat->name, "mp4") == 0 || std::strcmp(fmt->oformat->name, "mov") == 0)) {
+        fmt->strict_std_compliance = FF_COMPLIANCE_UNOFFICIAL;
+    }
+    AVCodecParameters *par = stream->codecpar;
+
+    const bool spherical = settings.projection == QLatin1String("360")
+                           || settings.projection == QLatin1String("180");
+    if (spherical) {
+        size_t size = 0;
+        AVSphericalMapping *map = av_spherical_alloc(&size);
+        if (!map) {
+            if (errorOut)
+                *errorOut = QStringLiteral("Could not tag the video as 360°");
+            return false;
+        }
+        map->projection = AV_SPHERICAL_EQUIRECTANGULAR;
+        if (settings.projection == QLatin1String("180")) {
+            // VR180: the frame is the front half of the sphere, so a quarter of the full width is
+            // missing on each side (bounds are 0.32 fixed-point fractions of the whole sphere).
+            // The cropped kind is "tile": MP4's equi box carries the bounds either way, Matroska
+            // writes them only for this one.
+            map->projection = AV_SPHERICAL_EQUIRECTANGULAR_TILE;
+            map->bound_left = 0x40000000u;
+            map->bound_right = 0x40000000u;
+        }
+        if (!av_packet_side_data_add(&par->coded_side_data, &par->nb_coded_side_data,
+                                     AV_PKT_DATA_SPHERICAL, map, size, 0)) {
+            av_free(map);
+            if (errorOut)
+                *errorOut = QStringLiteral("Could not tag the video as 360°");
+            return false;
+        }
+    }
+
+    const bool topBottom = settings.stereoMode == QLatin1String("top-bottom");
+    const bool sideBySide = settings.stereoMode == QLatin1String("side-by-side");
+    if (topBottom || sideBySide) {
+        AVStereo3D *stereo = av_stereo3d_alloc();
+        if (!stereo) {
+            if (errorOut)
+                *errorOut = QStringLiteral("Could not tag the video as VR (stereo)");
+            return false;
+        }
+        stereo->type = topBottom ? AV_STEREO3D_TOPBOTTOM : AV_STEREO3D_SIDEBYSIDE;
+        if (!av_packet_side_data_add(&par->coded_side_data, &par->nb_coded_side_data,
+                                     AV_PKT_DATA_STEREO3D, stereo, sizeof(AVStereo3D), 0)) {
+            av_free(stereo);
+            if (errorOut)
+                *errorOut = QStringLiteral("Could not tag the video as VR (stereo)");
+            return false;
+        }
+    }
+    return true;
 }
 
 // Drift's SDR pipeline is BT.709 limited-range end-to-end (GPU NV12 decode + export).
@@ -1858,6 +2065,15 @@ QString Exporter::preferredAudioOnlyContainer(const QString &audioCodecId)
         return QStringLiteral("ac3");
     if (audioCodecId == QLatin1String("flac"))
         return QStringLiteral("flac");
+    // Dafin: the uncompressed and Windows/MPEG audio codecs.
+    if (audioCodecId == QLatin1String("pcm16") || audioCodecId == QLatin1String("pcm24"))
+        return QStringLiteral("wav");
+    if (audioCodecId == QLatin1String("pcm16be"))
+        return QStringLiteral("aiff");
+    if (audioCodecId == QLatin1String("wmav2"))
+        return QStringLiteral("wma");
+    if (audioCodecId == QLatin1String("mp2"))
+        return QStringLiteral("mka");
     return QStringLiteral("m4a");
 }
 
@@ -1874,6 +2090,10 @@ QStringList Exporter::saveFilters(const QString &container, bool audioOnly)
             return {QStringLiteral("AC3 audio (*.ac3)")};
         if (container == QLatin1String("flac"))
             return {QStringLiteral("FLAC audio (*.flac)")};
+        if (container == QLatin1String("mka"))
+            return {QStringLiteral("Matroska audio (*.mka)")};
+        if (const ContainerFormatDef *def = findContainerFormat(container))
+            return {QStringLiteral("%1 (*.%2)").arg(QString::fromUtf8(def->label), QString::fromUtf8(def->suffix))};
         return {QStringLiteral("Audio files (*.*)")};
     }
     if (container == QLatin1String("webm"))
@@ -1884,33 +2104,94 @@ QStringList Exporter::saveFilters(const QString &container, bool audioOnly)
         return {QStringLiteral("GIF image (*.gif)")};
     if (container == QLatin1String("mkv"))
         return {QStringLiteral("Matroska video (*.mkv)"), QStringLiteral("MP4 video (*.mp4)")};
+    if (container != QLatin1String("mp4")) {
+        if (const ContainerFormatDef *def = findContainerFormat(container))
+            return {QStringLiteral("%1 (*.%2)").arg(QString::fromUtf8(def->label), QString::fromUtf8(def->suffix))};
+    }
     return {QStringLiteral("MP4 video (*.mp4)"), QStringLiteral("Matroska video (*.mkv)")};
 }
 
 QString Exporter::defaultSuffix(const QString &container, bool audioOnly)
 {
     if (audioOnly) {
-        if (container == QLatin1String("m4a"))
-            return QStringLiteral("m4a");
-        if (container == QLatin1String("mp3"))
-            return QStringLiteral("mp3");
         if (container == QLatin1String("opus"))
             return QStringLiteral("opus");
-        if (container == QLatin1String("ac3"))
-            return QStringLiteral("ac3");
-        if (container == QLatin1String("flac"))
-            return QStringLiteral("flac");
+        if (container == QLatin1String("mka"))
+            return QStringLiteral("mka");
+        if (const ContainerFormatDef *def = findContainerFormat(container)) {
+            if (QLatin1String(def->kind) == QLatin1String("audio"))
+                return QString::fromUtf8(def->suffix);
+        }
         return QStringLiteral("m4a");
     }
-    if (container == QLatin1String("webm"))
-        return QStringLiteral("webm");
-    if (container == QLatin1String("mov"))
-        return QStringLiteral("mov");
-    if (container == QLatin1String("gif"))
-        return QStringLiteral("gif");
-    if (container == QLatin1String("mkv"))
-        return QStringLiteral("mkv");
+    if (const ContainerFormatDef *def = findContainerFormat(container)) {
+        if (QLatin1String(def->kind) != QLatin1String("audio"))
+            return QString::fromUtf8(def->suffix);
+    }
     return QStringLiteral("mp4");
+}
+
+QVariantList Exporter::containerFormats()
+{
+    // The catalogs once per call: videoCodecs() probes the GPU devices for its hardware rows.
+    const QVariantList videoList = videoCodecs();
+    const QVariantList audioList = audioCodecs();
+    const bool gifOk = gifAvailable();
+
+    const auto expand = [](const char *const *patterns, const QVariantList &catalog) {
+        QStringList ids;
+        for (int i = 0; patterns && patterns[i]; ++i) {
+            for (const QVariant &v : catalog) {
+                const QVariantMap m = v.toMap();
+                const QString id = m.value(QStringLiteral("id")).toString();
+                if (!m.value(QStringLiteral("available")).toBool() || ids.contains(id))
+                    continue;
+                if (codecMatchesPattern(id, patterns[i]))
+                    ids.append(id);
+            }
+        }
+        return ids;
+    };
+
+    QVariantList out;
+    for (const ContainerFormatDef &def : kContainerFormats) {
+        const QString kind = QString::fromUtf8(def.kind);
+        const QStringList video = expand(def.videoCodecs, videoList);
+        const QStringList audio = expand(def.audioCodecs, audioList);
+        bool available = false;
+        if (kind == QLatin1String("gif"))
+            available = gifOk;
+        else if (kind == QLatin1String("audio"))
+            available = !audio.isEmpty();
+        else
+            available = !video.isEmpty() && !audio.isEmpty();
+        out.append(QVariantMap{
+            {QStringLiteral("id"), QString::fromUtf8(def.id)},
+            {QStringLiteral("label"), QString::fromUtf8(def.label)},
+            {QStringLiteral("suffix"), QString::fromUtf8(def.suffix)},
+            {QStringLiteral("kind"), kind},
+            {QStringLiteral("videoCodecs"), video},
+            {QStringLiteral("audioCodecs"), audio},
+            {QStringLiteral("spatial"), def.spatial},
+            {QStringLiteral("available"), available},
+        });
+    }
+    return out;
+}
+
+bool Exporter::formatAccepts(const QString &formatId, const QString &codecId)
+{
+    const ContainerFormatDef *def = findContainerFormat(formatId);
+    if (!def)
+        return false;
+    return patternListAccepts(def->videoCodecs, codecId) || patternListAccepts(def->audioCodecs, codecId);
+}
+
+bool Exporter::hasSpatialMetadata(const ExportSettings &settings)
+{
+    return settings.projection == QLatin1String("360") || settings.projection == QLatin1String("180")
+           || settings.stereoMode == QLatin1String("top-bottom")
+           || settings.stereoMode == QLatin1String("side-by-side");
 }
 
 QVariantList Exporter::scaleOptions(int projectWidth, int projectHeight)
@@ -2258,6 +2539,16 @@ ExportSettings Exporter::settingsFromMap(const QVariantMap &map)
         s.audioOnly = map.value(QStringLiteral("audioOnly")).toBool();
     if (map.contains(QStringLiteral("gifExport")))
         s.gifExport = map.value(QStringLiteral("gifExport")).toBool();
+    // Dafin: 360° / 180° / VR tags. Anything unknown stays flat and mono.
+    if (map.contains(QStringLiteral("projection"))) {
+        const QString p = map.value(QStringLiteral("projection")).toString();
+        s.projection = (p == QLatin1String("360") || p == QLatin1String("180")) ? p : QStringLiteral("flat");
+    }
+    if (map.contains(QStringLiteral("stereoMode"))) {
+        const QString m = map.value(QStringLiteral("stereoMode")).toString();
+        s.stereoMode = (m == QLatin1String("top-bottom") || m == QLatin1String("side-by-side"))
+                           ? m : QStringLiteral("mono");
+    }
     if (map.contains(QStringLiteral("metadataTitle")))
         s.metadataTitle = map.value(QStringLiteral("metadataTitle")).toString();
     if (map.contains(QStringLiteral("metadataArtist")))
@@ -2714,6 +3005,8 @@ bool Exporter::runDirect(const drift::Project &project, const ExportSettings &se
             error = QStringLiteral("HDR export: could not attach the mastering metadata");
             goto cleanup;
         }
+        if (!attachSpatialMetadata(fmt, vstream, settings, &error))
+            goto cleanup;
         vstream->time_base = vctx->time_base;
         astream->time_base = actx->time_base;
 

@@ -12,19 +12,11 @@ Column {
 
     required property var dialog
 
-    width: parent.width
     spacing: Theme.spacingSm
-    visible: dialog.videoSupportsBitrate && !dialog.videoLossless
-    height: visible ? implicitHeight : 0
+    readonly property bool tiersAvailable: dialog.videoSupportsBitrate && !dialog.videoLossless
 
     // ---- inputs ------------------------------------------------------------------------------
-    readonly property var exportSize: {
-        var list = dialog.scaleOptions
-        for (var i = 0; i < list.length; ++i)
-            if (list[i].id === dialog.scaleId)
-                return { width: list[i].width, height: list[i].height }
-        return dialog.projectSize()
-    }
+    readonly property var exportSize: dialog.exportSize
     readonly property var autoStandard: Tiers.standardForSize(exportSize.width, exportSize.height)
     readonly property var standard: dialog.qualityStandardId === "auto"
                                     ? autoStandard : Tiers.standardById(dialog.qualityStandardId)
@@ -50,7 +42,10 @@ Column {
 
     // Combo rows: "Custom" first, then the tiers, each with its range for the current settings.
     readonly property var tierModel: {
-        var rows = [{ id: "", text: qsTr("Custom (set the bitrate yourself)") }]
+        // The first row is what Advanced holds: constant quality (RF) by default, or a typed bitrate.
+        var rows = [{ id: "", text: dialog.rateControl === "bitrate"
+                                    ? qsTr("Custom · %1 kbps").arg(dialog.videoBitrateKbps)
+                                    : qsTr("Auto · constant quality (RF %1)").arg(dialog.crf) }]
         for (var i = 0; i < Tiers.TIERS.length; ++i) {
             var t = Tiers.TIERS[i]
             var r = Tiers.resolve(standard, t.id, dialog.videoCodecId, fps, nativeKbps)
@@ -75,7 +70,7 @@ Column {
             return
         dialog.qualityAppliedKbps = tierKbps
         dialog.videoBitrateKbps = tierKbps
-        dialog.platformPresetId = ""
+        dialog.socialId = ""
         if (dialog.videoSupportsBitrate && !dialog.videoLossless)
             dialog.rateControl = "bitrate"
     }
@@ -88,44 +83,25 @@ Column {
     Component.onCompleted: refreshNative()
 
     // ---- UI ----------------------------------------------------------------------------------
-    ThemedLabel {
-        text: qsTr("Quality")
-    }
-
+    // Dafin: compact, for the Format grid. The standard (3GP ... 8K) follows the export size; the
+    // tiers' pros and cons are in the drop-down's tooltip instead of three lines of text.
     ThemedLabel {
         width: parent.width
+        visible: !root.tiersAvailable
+        height: visible ? implicitHeight : 0
         size: "sm"
-        text: qsTr("Video bitrates depend heavily on the codec used (H.264 vs. newer H.265/HEVC or AV1) and the frame rate (24/30fps vs. 60fps).")
-    }
-
-    ThemedLabel {
-        text: qsTr("Standard")
-        size: "sm"
-    }
-
-    Flow {
-        width: parent.width
-        spacing: Theme.spacingMd
-
-        Repeater {
-            model: root.standardChoices
-
-            delegate: ThemedChip {
-                required property var modelData
-                text: modelData.label
-                selected: dialog.qualityStandardId === modelData.id
-                tooltip: modelData.id === "auto"
-                         ? qsTr("Pick the standard from the export size (%1×%2)")
-                           .arg(root.exportSize.width).arg(root.exportSize.height)
-                         : qsTr("Show the tiers for this standard")
-                onClicked: dialog.qualityStandardId = modelData.id
-            }
-        }
+        tone: "default"
+        text: dialog.videoLossless ? qsTr("Lossless (no quality setting)")
+                                   : qsTr("Constant quality · RF %1 (in Advanced)").arg(dialog.crf)
     }
 
     ThemedComboBox {
         id: tierCombo
         width: parent.width
+        visible: root.tiersAvailable
+        tooltip: root.tierInfo ? qsTr(root.tierInfo.summary) + "\n+ " + qsTr(root.tierInfo.pros)
+                                 + "\n– " + qsTr(root.tierInfo.cons)
+                               : qsTr("Low, Medium, High, Excessive or Native set the bitrate for the export size, frame rate and codec")
         textRole: "text"
         valueRole: "id"
         model: root.tierModel
@@ -146,27 +122,8 @@ Column {
     Column {
         width: parent.width
         spacing: Theme.spacingSm
-        visible: !!root.tierInfo
+        visible: !!root.tierInfo && root.tiersAvailable
         height: visible ? implicitHeight : 0
-
-        ThemedLabel {
-            width: parent.width
-            size: "sm"
-            tone: "default"
-            text: root.tierInfo ? qsTr(root.tierInfo.summary) : ""
-        }
-
-        ThemedLabel {
-            width: parent.width
-            size: "sm"
-            text: root.tierInfo ? qsTr("+ %1").arg(qsTr(root.tierInfo.pros)) : ""
-        }
-
-        ThemedLabel {
-            width: parent.width
-            size: "sm"
-            text: root.tierInfo ? qsTr("– %1").arg(qsTr(root.tierInfo.cons)) : ""
-        }
 
         ThemedLabel {
             width: parent.width

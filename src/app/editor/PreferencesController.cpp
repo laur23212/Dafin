@@ -837,7 +837,9 @@ void PreferencesController::loadPerformanceSettings()
     t::readerHistoryMiB.store(qBound(0, read("readerHistoryMiB", t::Defaults::readerHistoryMiB), 1024), std::memory_order_relaxed);
     t::frameCacheMiB.store(normalizedFrameCacheMiB(read("frameCacheMiB", t::Defaults::frameCacheMiB)), std::memory_order_relaxed);
     t::continuousReadAhead.store(read("continuousReadAhead", t::Defaults::continuousReadAhead ? 1 : 0) != 0, std::memory_order_relaxed);
-    t::preferHardwareExport.store(read("preferHardwareExport", t::Defaults::preferHardwareExport ? 1 : 0) != 0, std::memory_order_relaxed);
+    // Dafin: a new key, so the old "Prefer hardware encoder" value (off by default, saved by
+    // builds that stored every setting) does not switch GPU Acceleration off for everyone.
+    t::preferHardwareExport.store(read("gpuAccelerationExports", t::Defaults::preferHardwareExport ? 1 : 0) != 0, std::memory_order_relaxed);
     t::cpuFallbackOnGpuEncodeFailure.store(read("cpuFallbackOnGpuEncodeFailure", t::Defaults::cpuFallbackOnGpuEncodeFailure ? 1 : 0) != 0, std::memory_order_relaxed);
 }
 
@@ -975,7 +977,7 @@ void PreferencesController::setPreferHardwareExport(bool enabled)
 {
     if (drift::tuning::preferHardwareExport.exchange(enabled, std::memory_order_relaxed) == enabled)
         return;
-    storePerformance("preferHardwareExport", enabled ? 1 : 0);
+    storePerformance("gpuAccelerationExports", enabled ? 1 : 0);
     emit performanceChanged();
 }
 

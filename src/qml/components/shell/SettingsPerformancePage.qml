@@ -378,10 +378,10 @@ SettingsPage {
     }
 
     SettingsRow {
-        title: qsTr("Prefer hardware encoder for new exports")
+        title: qsTr("GPU Acceleration for exports")
         searchId: "performance-hardware-encoder-exports"
-        description: qsTr("Start new exports on a GPU H.264 encoder when one is available. Faster, but quality per bitrate is usually lower than the default software encoder.")
-        keywords: "nvenc qsv amf vaapi videotoolbox mediacodec gpu encode h264 x264"
+        description: qsTr("On: exports encode on the graphics card (NVIDIA, AMD, Intel...) when it has an encoder for the format, which is much faster. Off: they start on the processor. The switch in the Export window changes one export only.")
+        keywords: "nvenc qsv amf vaapi videotoolbox mediacodec gpu acceleration hardware encode h264 x264"
         query: page.query
 
         ThemedSwitch {

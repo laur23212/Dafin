@@ -2076,6 +2076,9 @@ public:
     Q_INVOKABLE QVariantList exportVideoCodecs() const;
     Q_INVOKABLE QVariantList exportAudioCodecs() const;
     Q_INVOKABLE bool exportGifAvailable() const;
+    // Dafin: the Format drop-down (Exporter::containerFormats): MP4, MOV, MKV, AVI, WebM, WMV,
+    // MPG, TS, 3GP, OGV, GIF and the audio files, each with the codecs it takes on this computer.
+    Q_INVOKABLE QVariantList exportFormats() const;
     Q_INVOKABLE QVariantMap exportDefaultSettings() const;
     // Last dialog choices (scale + encode). Empty until the user has exported once.
     Q_INVOKABLE QVariantMap lastExportSettings() const;

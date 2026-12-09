@@ -6,7 +6,6 @@ Column {
     id: section
     required property var dialog
     property alias audioOnlyCodecCombo: audioOnlyCodecCombo
-    property alias audioOnlyBitrateCombo: audioOnlyBitrateCombo
     property alias tagTitleField: tagTitleField
     property alias tagArtistField: tagArtistField
     property alias tagAlbumField: tagAlbumField
@@ -14,22 +13,25 @@ Column {
 
     width: parent.width
     spacing: Theme.spacingXl
-    visible: dialog.isAudioOnly
+    visible: dialog.isAudioOnly && dialog.exportTab === "local"
     height: visible ? implicitHeight : 0
     clip: true
 
     ThemedLabel {
         width: parent.width
         size: "sm"
-        text: qsTr("Exports the timeline audio mix only — no video track.")
+        text: qsTr("Saves the timeline's sound only, with no picture.")
     }
 
+    // Only when the format has a choice (WAV: 16-bit or 24-bit).
     Column {
         width: parent.width
         spacing: Theme.spacingSm
+        visible: dialog.formatAudioCodecs.length > 1
+        height: visible ? implicitHeight : 0
 
         ThemedLabel {
-            text: qsTr("Audio encoder")
+            text: qsTr("Audio encoding")
             size: "sm"
         }
 
@@ -38,9 +40,9 @@ Column {
             width: parent.width
             textRole: "label"
             valueRole: "id"
-            model: dialog.audioCodecs
+            model: dialog.formatAudioCodecs
             onActivated: function (index) {
-                var item = dialog.audioCodecs[index]
+                var item = dialog.formatAudioCodecs[index]
                 if (!item || !item.available) {
                     currentIndex = Math.max(0, indexOfValue(dialog.audioCodecId))
                     return
@@ -48,46 +50,8 @@ Column {
                 dialog.audioCodecId = item.id
                 dialog.refreshCodecMeta()
                 if (dialog.audioCodecCombo)
-                    dialog.audioCodecCombo.currentIndex = currentIndex
+                    dialog.audioCodecCombo.currentIndex = Math.max(0, dialog.audioCodecCombo.indexOfValue(item.id))
             }
-        }
-    }
-
-    Column {
-        width: parent.width
-        spacing: Theme.spacingSm
-        visible: !dialog.audioLossless
-
-        ThemedLabel {
-            text: qsTr("Bitrate")
-            size: "sm"
-        }
-
-        ThemedComboBox {
-            id: audioOnlyBitrateCombo
-            width: parent.width
-            textRole: "label"
-            valueRole: "value"
-            model: dialog.audioBitrateModel
-            onActivated: function (index) {
-                var item = dialog.audioBitrateModel[index]
-                if (!item)
-                    return
-                dialog.applyAudioBitrateChoice(item.value)
-                if (audioBitrateCombo)
-                    audioBitrateCombo.currentIndex = currentIndex
-            }
-        }
-
-        ThemedNumberField {
-            width: parent.width
-            visible: dialog.audioBitrateChoice === "custom"
-            from: 32
-            to: 512
-            step: 16
-            unit: qsTr("kbps")
-            value: dialog.audioBitrateKbps
-            onEdited: function (v) { dialog.audioBitrateKbps = Math.round(v) }
         }
     }
 

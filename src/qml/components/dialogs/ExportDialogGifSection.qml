@@ -17,31 +17,7 @@ Column {
     ThemedLabel {
         width: parent.width
         size: "sm"
-        text: qsTr("Animated GIF — no audio. Mark a work area for short loops, or export up to 60 seconds.")
-    }
-
-    ThemedLabel {
-        text: qsTr("Downscale")
-    }
-
-    Flow {
-        width: parent.width
-        spacing: Theme.spacingMd
-
-        Repeater {
-            model: dialog.scaleOptions
-
-            delegate: ThemedChip {
-                required property var modelData
-                text: modelData.label
-                selected: dialog.scaleId === modelData.id
-                tooltip: qsTr("Export at %1×%2").arg(modelData.width).arg(modelData.height)
-                onClicked: {
-                    dialog.scaleId = modelData.id
-                    dialog.targetHeight = modelData.targetHeight
-                }
-            }
-        }
+        text: qsTr("Animated GIF, no sound. Pick a smaller resolution above for a smaller file; mark a work area for a short loop.")
     }
 
     Column {

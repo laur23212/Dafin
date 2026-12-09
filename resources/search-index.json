@@ -1353,10 +1353,10 @@
       "id": "performance-hardware-encoder-exports",
       "target": "settings:performance#performance-hardware-encoder-exports",
       "context": "SettingsPerformancePage",
-      "source": "Prefer hardware encoder for new exports",
-      "keywords": "nvenc qsv amf vaapi videotoolbox mediacodec gpu encode h264 x264",
+      "source": "GPU Acceleration for exports",
+      "keywords": "nvenc qsv amf vaapi videotoolbox mediacodec gpu acceleration hardware encode h264 x264",
       "needs": [],
-      "descriptionSource": "Start new exports on a GPU H.264 encoder when one is available. Faster, but quality per bitrate is usually lower than the default software encoder."
+      "descriptionSource": "On: exports encode on the graphics card (NVIDIA, AMD, Intel...) when it has an encoder for the format, which is much faster. Off: they start on the processor. The switch in the Export window changes one export only."
     },
     {
       "id": "general-export-sound",

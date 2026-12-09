@@ -161,6 +161,8 @@ extern "C" {
 #include <libavcodec/codec.h>
 #include <libavformat/avformat.h>
 #include <libavutil/hwcontext.h>
+#include <libavutil/spherical.h>
+#include <libavutil/stereo3d.h>
 #include <libavutil/pixfmt.h>
 #include <libswscale/swscale.h>
 }
@@ -472,6 +474,9 @@ private slots:
     void transformParentReachesEveryCoveredLayer();
     void exporterProducesPlayableFileWithBackground();
     void exporterProducesAudioOnlyMp3();
+    void containerFormatsListTheFormats();
+    void exporterWritesTheNewContainers();
+    void exporterTagsSphericalAndStereoVideo();
     void exporterTagsSdrBt709ColorMetadata();
     void gpuNv12MatchesSwsBt709();
     void exporterDefaultCrfIsNearLosslessForH264();
@@ -13688,6 +13693,207 @@ void EngineTest::exporterProducesAudioOnlyMp3()
     QVERIFY(reader.open(out));
     QVERIFY(reader.hasAudio());
     QVERIFY(!reader.hasVideo());
+}
+
+namespace {
+// A one-second red rectangle on a 160×80 canvas (2:1, the 360° picture shape).
+drift::Project smallExportProject(int w = 160, int h = 80, double seconds = 1.0)
+{
+    drift::Project project;
+    project.setResolution(w, h);
+    project.setFps(25);
+    project.tracks().clear();
+    project.tracks().append(drift::Track{.type = drift::TrackType::Shape});
+    drift::Clip clip;
+    clip.id = QStringLiteral("shape");
+    clip.type = drift::ClipType::Shape;
+    clip.timelineStart = 0;
+    clip.timelineDuration = drift::secondsToUs(seconds);
+    clip.shapeStyle.kind = drift::ShapeKind::Rectangle;
+    clip.shapeStyle.setSolidFill(Qt::red);
+    project.tracks()[0].clips.append(clip);
+    return project;
+}
+
+bool codecAvailable(const QString &id)
+{
+    return Exporter::videoCodecById(id).value(QStringLiteral("available")).toBool()
+           || Exporter::audioCodecById(id).value(QStringLiteral("available")).toBool();
+}
+} // namespace
+
+// Dafin: the Format drop-down's catalog. Every row has a suffix the muxer can be guessed from, the
+// codec lists hold only codecs the format takes, and the defaults the dialog picks are first.
+void EngineTest::containerFormatsListTheFormats()
+{
+    const QVariantList formats = Exporter::containerFormats();
+    QStringList ids;
+    for (const QVariant &v : formats) {
+        const QVariantMap f = v.toMap();
+        const QString id = f.value(QStringLiteral("id")).toString();
+        ids.append(id);
+        QVERIFY(!f.value(QStringLiteral("suffix")).toString().isEmpty());
+        const QString kind = f.value(QStringLiteral("kind")).toString();
+        QVERIFY(kind == QLatin1String("video") || kind == QLatin1String("audio") || kind == QLatin1String("gif"));
+        for (const QString &c : f.value(QStringLiteral("videoCodecs")).toStringList()) {
+            QVERIFY2(Exporter::formatAccepts(id, c), qPrintable(id + QLatin1Char(' ') + c));
+            QVERIFY(codecAvailable(c));
+        }
+        for (const QString &c : f.value(QStringLiteral("audioCodecs")).toStringList())
+            QVERIFY2(Exporter::formatAccepts(id, c), qPrintable(id + QLatin1Char(' ') + c));
+        if (kind == QLatin1String("audio"))
+            QVERIFY(f.value(QStringLiteral("videoCodecs")).toStringList().isEmpty());
+    }
+    for (const char *id : {"mp4", "mov", "mkv", "webm", "avi", "m4v", "wmv", "mpg", "ts", "3gp", "ogv",
+                           "gif", "mp3", "wav", "m4a", "flac", "ogg", "aiff", "ac3", "wma"})
+        QVERIFY2(ids.contains(QLatin1String(id)), id);
+
+    QVERIFY(Exporter::formatAccepts(QStringLiteral("mp4"), QStringLiteral("h264")));
+    QVERIFY(Exporter::formatAccepts(QStringLiteral("mp4"), QStringLiteral("h264_nvenc")));
+    QVERIFY(Exporter::formatAccepts(QStringLiteral("mp4"), QStringLiteral("aac")));
+    QVERIFY(!Exporter::formatAccepts(QStringLiteral("mp4"), QStringLiteral("prores")));
+    QVERIFY(!Exporter::formatAccepts(QStringLiteral("webm"), QStringLiteral("aac")));
+    QVERIFY(!Exporter::formatAccepts(QStringLiteral("m4v"), QStringLiteral("h265")));
+    QVERIFY(Exporter::formatAccepts(QStringLiteral("wav"), QStringLiteral("pcm24")));
+    QCOMPARE(Exporter::defaultSuffix(QStringLiteral("avi")), QStringLiteral("avi"));
+    QCOMPARE(Exporter::defaultSuffix(QStringLiteral("wav"), true), QStringLiteral("wav"));
+    QCOMPARE(Exporter::defaultSuffix(QStringLiteral("mkv")), QStringLiteral("mkv"));
+    QCOMPARE(Exporter::defaultSuffix(QStringLiteral("m4a"), true), QStringLiteral("m4a"));
+    QCOMPARE(Exporter::defaultSuffix(QStringLiteral("opus"), true), QStringLiteral("opus"));
+
+    // MP4 lists the software H.264 first: the dialog's default before GPU Acceleration.
+    for (const QVariant &v : formats) {
+        const QVariantMap f = v.toMap();
+        if (f.value(QStringLiteral("id")).toString() == QLatin1String("mp4") && codecAvailable(QStringLiteral("h264")))
+            QCOMPARE(f.value(QStringLiteral("videoCodecs")).toStringList().value(0), QStringLiteral("h264"));
+    }
+}
+
+// Dafin: AVI (MPEG-4 + MP3), WAV (PCM 16 and 24-bit) and MKV with PCM come out and read back.
+void EngineTest::exporterWritesTheNewContainers()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const drift::Project project = smallExportProject();
+
+    struct Case { const char *name; const char *video; const char *audio; bool audioOnly; };
+    const Case cases[] = {
+        {"out.avi", "mpeg4", "mp3", false},
+        {"out.mkv", "h264", "pcm16", false},
+        {"out16.wav", "h264", "pcm16", true},
+        {"out24.wav", "h264", "pcm24", true},
+        {"out.aiff", "h264", "pcm16be", true},
+    };
+    int ran = 0;
+    for (const Case &c : cases) {
+        ExportSettings settings = Exporter::defaultSettings();
+        settings.videoCodecId = QString::fromLatin1(c.video);
+        settings.audioCodecId = QString::fromLatin1(c.audio);
+        settings.audioOnly = c.audioOnly;
+        settings.rateControl = QStringLiteral("bitrate");
+        settings.videoBitrateKbps = 500;
+        if ((!c.audioOnly && !codecAvailable(settings.videoCodecId)) || !codecAvailable(settings.audioCodecId))
+            continue;
+        const QString out = dir.filePath(QString::fromLatin1(c.name));
+        QString error;
+        QVERIFY2(Exporter::run(project, settings, out, &error), qPrintable(QString::fromLatin1(c.name) + QStringLiteral(": ") + error));
+        QVERIFY(QFileInfo(out).size() > 0);
+        ClipReader reader;
+        QVERIFY2(reader.open(out), c.name);
+        QVERIFY(reader.hasAudio());
+        QCOMPARE(reader.hasVideo(), !c.audioOnly);
+        ++ran;
+    }
+    if (ran == 0)
+        QSKIP("None of the encoders are in this FFmpeg build");
+}
+
+// Dafin: 360° / 180° / VR. The tags come back from the file as the demuxer reads them, in MP4
+// (sv3d / st3d) and in MKV (Projection / StereoMode).
+void EngineTest::exporterTagsSphericalAndStereoVideo()
+{
+    if (!codecAvailable(QStringLiteral("h264")) || !codecAvailable(QStringLiteral("aac")))
+        QSKIP("H.264 / AAC not available in this FFmpeg build");
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+
+    const auto readTags = [](const QString &path, int *projection, uint32_t *boundLeft, int *stereo) {
+        *projection = -1;
+        *boundLeft = 0;
+        *stereo = -1;
+        AVFormatContext *fmt = nullptr;
+        if (avformat_open_input(&fmt, path.toUtf8().constData(), nullptr, nullptr) != 0)
+            return false;
+        avformat_find_stream_info(fmt, nullptr);
+        for (unsigned i = 0; i < fmt->nb_streams; ++i) {
+            const AVCodecParameters *par = fmt->streams[i]->codecpar;
+            if (par->codec_type != AVMEDIA_TYPE_VIDEO)
+                continue;
+            if (const AVPacketSideData *sd = av_packet_side_data_get(par->coded_side_data, par->nb_coded_side_data,
+                                                                     AV_PKT_DATA_SPHERICAL)) {
+                const auto *map = reinterpret_cast<const AVSphericalMapping *>(sd->data);
+                *projection = int(map->projection);
+                *boundLeft = map->bound_left;
+            }
+            if (const AVPacketSideData *sd = av_packet_side_data_get(par->coded_side_data, par->nb_coded_side_data,
+                                                                     AV_PKT_DATA_STEREO3D))
+                *stereo = int(reinterpret_cast<const AVStereo3D *>(sd->data)->type);
+        }
+        avformat_close_input(&fmt);
+        return true;
+    };
+
+    const drift::Project project = smallExportProject(160, 80, 0.5);
+    for (const char *suffix : {"mp4", "mkv"}) {
+        ExportSettings settings = Exporter::defaultSettings();
+        settings.videoCodecId = QStringLiteral("h264");
+        settings.audioCodecId = QStringLiteral("aac");
+        int projection = -1;
+        uint32_t boundLeft = 0;
+        int stereo = -1;
+
+        settings.projection = QStringLiteral("360");
+        const QString mono = dir.filePath(QStringLiteral("mono360.") + QLatin1String(suffix));
+        QString error;
+        QVERIFY2(Exporter::run(project, settings, mono, &error), qPrintable(error));
+        QVERIFY(readTags(mono, &projection, &boundLeft, &stereo));
+        QCOMPARE(projection, int(AV_SPHERICAL_EQUIRECTANGULAR));
+        QCOMPARE(boundLeft, 0u);
+        QCOMPARE(stereo, -1);
+
+        settings.projection = QStringLiteral("180");
+        settings.stereoMode = QStringLiteral("side-by-side");
+        const QString vr180 = dir.filePath(QStringLiteral("vr180.") + QLatin1String(suffix));
+        QVERIFY2(Exporter::run(project, settings, vr180, &error), qPrintable(error));
+        QVERIFY(readTags(vr180, &projection, &boundLeft, &stereo));
+        // The 180° crop comes back as bounds: a quarter of the sphere gone on the left.
+        QVERIFY(projection == int(AV_SPHERICAL_EQUIRECTANGULAR) || projection == int(AV_SPHERICAL_EQUIRECTANGULAR_TILE));
+        QCOMPARE(boundLeft, 0x40000000u);
+        QCOMPARE(stereo, int(AV_STEREO3D_SIDEBYSIDE));
+
+        // A flat export has neither.
+        ExportSettings flat = Exporter::defaultSettings();
+        flat.videoCodecId = QStringLiteral("h264");
+        flat.audioCodecId = QStringLiteral("aac");
+        const QString plain = dir.filePath(QStringLiteral("flat.") + QLatin1String(suffix));
+        QVERIFY2(Exporter::run(project, flat, plain, &error), qPrintable(error));
+        QVERIFY(readTags(plain, &projection, &boundLeft, &stereo));
+        QCOMPARE(projection, -1);
+        QCOMPARE(stereo, -1);
+    }
+
+    // Settings from the dialog: unknown values stay flat and mono; spatial exports skip segments.
+    QVariantMap map{{QStringLiteral("projection"), QStringLiteral("720")},
+                    {QStringLiteral("stereoMode"), QStringLiteral("anaglyph")}};
+    ExportSettings parsed = Exporter::settingsFromMap(map);
+    QCOMPARE(parsed.projection, QStringLiteral("flat"));
+    QCOMPARE(parsed.stereoMode, QStringLiteral("mono"));
+    QVERIFY(!Exporter::hasSpatialMetadata(parsed));
+    map.insert(QStringLiteral("projection"), QStringLiteral("360"));
+    parsed = Exporter::settingsFromMap(map);
+    QVERIFY(Exporter::hasSpatialMetadata(parsed));
+    QVERIFY(!SegmentedExport::supports(parsed, QStringLiteral("/tmp/a.mp4")));
+    QVERIFY(!SegmentedExport::supports(Exporter::defaultSettings(), QStringLiteral("/tmp/a.avi")));
 }
 
 void EngineTest::exporterTagsSdrBt709ColorMetadata()

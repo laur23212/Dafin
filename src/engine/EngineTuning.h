@@ -19,7 +19,8 @@ struct Defaults
     static constexpr int uploadCacheMiB = 0;
     static constexpr int readerHistoryMiB = 0;
     static constexpr int frameCacheMiB = 0;
-    static constexpr bool preferHardwareExport = false;
+    // Dafin: GPU Acceleration for exports is on unless switched off in Settings > Performance.
+    static constexpr bool preferHardwareExport = true;
     // Dafin: a failed GPU export runs once more on the matching CPU encoder (HwEncodeFallback.h).
     static constexpr bool cpuFallbackOnGpuEncodeFailure = true;
 };

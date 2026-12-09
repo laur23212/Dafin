@@ -48,6 +48,12 @@ struct ExportSettings
     int audioBitrateKbps = 192;
     bool audioOnly = false;
     bool gifExport = false;
+    // Dafin: 360° / 180° and VR. The picture is exported as it is (equirectangular frames); these
+    // only tag the file so players and sites (YouTube, headsets) show it as a sphere and, for VR,
+    // as two eyes. "flat" | "360" (full equirectangular) | "180" (front half, VR180).
+    QString projection = QStringLiteral("flat");
+    // "mono" | "top-bottom" (left eye on top) | "side-by-side" (left eye on the left).
+    QString stereoMode = QStringLiteral("mono");
     QString metadataTitle;
     QString metadataArtist;
     QString metadataAlbum;
@@ -88,6 +94,17 @@ public:
     static QString preferredAudioOnlyContainer(const QString &audioCodecId);
     static QStringList saveFilters(const QString &container, bool audioOnly = false);
     static QString defaultSuffix(const QString &container, bool audioOnly = false);
+
+    // Dafin: the file formats the export dialog's Format drop-down offers (MP4, MOV, MKV, AVI,
+    // WebM, WMV, MPEG-2, MPEG-TS, 3GP, OGV, GIF, MP3, WAV, M4A, FLAC, OGG, AIFF, AC3, WMA). Each
+    // entry: id, label, suffix (the muxer is picked from it), kind ("video" | "audio" | "gif"),
+    // videoCodecs / audioCodecs (the codec ids that container takes, best first, available ones
+    // only), spatial (360° / VR tags are written), available (it can be made with this build).
+    static QVariantList containerFormats();
+    // True when `codecId` (video or audio) can go into the format `formatId`.
+    static bool formatAccepts(const QString &formatId, const QString &codecId);
+    // True when the 360° / 180° / VR tags of `settings` ask for anything to be written.
+    static bool hasSpatialMetadata(const ExportSettings &settings);
 
     // Downscale chip options for the current project size (no upscale).
     static QVariantList scaleOptions(int projectWidth, int projectHeight);

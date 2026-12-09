@@ -2,20 +2,23 @@ import QtQuick
 import QtQuick.Controls.Basic
 import Drift
 import "ExportQualityTiers.js" as Tiers
+import "ExportFormats.js" as Fmt
 
 ThemedDialog {
     id: root
 
     // Combo and tag fields live in the section components. These aliases keep
     // syncComboIndices() and buildSettings() addressing them by the same names.
-    property alias frameRateCombo: videoSection.frameRateCombo
+    property alias frameRateCombo: formatGrid.frameRateCombo
     property alias gifFrameRateCombo: gifSection.gifFrameRateCombo
+    property alias formatCombo: formatGrid.formatCombo
+    property alias resolutionCombo: formatGrid.resolutionCombo
     property alias videoCodecCombo: videoSection.videoCodecCombo
     property alias audioCodecCombo: videoSection.audioCodecCombo
     property alias audioBitrateCombo: videoSection.audioBitrateCombo
     property alias presetCombo: videoSection.presetCombo
     property alias audioOnlyCodecCombo: audioSection.audioOnlyCodecCombo
-    property alias audioOnlyBitrateCombo: audioSection.audioOnlyBitrateCombo
+    property alias audioOnlyBitrateCombo: formatGrid.audioOnlyBitrateCombo
     property alias tagTitleField: audioSection.tagTitleField
     property alias tagArtistField: audioSection.tagArtistField
     property alias tagAlbumField: audioSection.tagAlbumField
@@ -25,14 +28,46 @@ ThemedDialog {
     acceptText: qsTr("Export")
     preferredWidth: Theme.dialogWidthLg
 
-    property string exportMode: "video" // "video" | "audio" | "gif"
+    // Dafin: two tabs, as in Filmora. "local" is the file the user describes (format, size, frame
+    // rate, quality); "platform" fits the export to a chat app or email limit, or a social site.
+    property string exportTab: "local" // "local" | "platform"
+    // The Format drop-down (Exporter::containerFormats). Its kind decides which settings show:
+    // video formats the picture settings, GIF its own, MP3 / WAV / ... only the audio settings.
+    property var formats: []
+    property string formatId: "mp4"
+    readonly property var currentFormat: {
+        for (var i = 0; i < formats.length; ++i)
+            if (formats[i].id === formatId)
+                return formats[i]
+        return null
+    }
+    readonly property string formatKind: currentFormat ? currentFormat.kind : "video"
+    readonly property string exportMode: exportTab === "platform" ? "video" : formatKind
+    // The codecs the chosen format takes on this computer, in the catalog's objects.
+    function codecsFor(list, ids) {
+        var out = []
+        if (!ids)
+            return out
+        for (var i = 0; i < ids.length; ++i) {
+            var c = codecById(list, ids[i])
+            if (c)
+                out.push(c)
+        }
+        return out
+    }
+    readonly property var formatVideoCodecs: codecsFor(videoCodecs, currentFormat ? currentFormat.videoCodecs : [])
+    readonly property var formatAudioCodecs: codecsFor(audioCodecs, currentFormat ? currentFormat.audioCodecs : [])
+    function formatTakes(codecId) {
+        if (!currentFormat)
+            return true
+        return currentFormat.videoCodecs.indexOf(codecId) >= 0 || currentFormat.audioCodecs.indexOf(codecId) >= 0
+    }
+
     property string scaleId: "source"
-    // Platform preset chip (YouTube, TikTok…). "" = none; every value stays editable afterwards.
-    property string platformPresetId: ""
     property int targetHeight: 0
     property int videoBitrateKbps: 12000
 
-    // Quality dropdown (ExportDialogQualitySection): "" = Custom, else low | medium | high |
+    // Quality dropdown (ExportDialogQualitySection): "" = Auto / Custom, else low | medium | high |
     // excessive | native. qualityStandardId "auto" follows the export size. qualityAppliedKbps is
     // the bitrate the tier last set, so a hand-typed bitrate can be told apart and returns to Custom.
     property string qualityTierId: ""
@@ -63,8 +98,9 @@ ThemedDialog {
 
     // Bitrate combo: preset kbps values, or "custom"
     property string audioBitrateChoice: "192"
-    readonly property var audioBitratePresets: [96, 128, 160, 192, 256, 320]
+    readonly property var audioBitratePresets: [64, 96, 128, 160, 192, 256, 320]
     readonly property var audioBitrateModel: [
+        { label: qsTr("64 kbps"), value: "64" },
         { label: qsTr("96 kbps"), value: "96" },
         { label: qsTr("128 kbps"), value: "128" },
         { label: qsTr("160 kbps"), value: "160" },
@@ -73,22 +109,6 @@ ThemedDialog {
         { label: qsTr("320 kbps"), value: "320" },
         { label: qsTr("Custom"), value: "custom" }
     ]
-
-    // Resolution + bitrate + aspect only. Heights are for a landscape / portrait project (the
-    // export keeps the project's picture shape, so only the height is set); bitrates are in kbps.
-    readonly property var platformPresets: [
-        { id: "youtube", label: qsTr("YouTube"), aspectW: 16, aspectH: 9, landscapeHeight: 1080, portraitHeight: 1920, videoBitrateKbps: 12000 },
-        { id: "tiktok", label: qsTr("TikTok"), aspectW: 9, aspectH: 16, landscapeHeight: 1080, portraitHeight: 1920, videoBitrateKbps: 8000 },
-        { id: "instagram", label: qsTr("Instagram"), aspectW: 9, aspectH: 16, landscapeHeight: 1080, portraitHeight: 1920, videoBitrateKbps: 8000 },
-        { id: "whatsapp", label: qsTr("WhatsApp"), aspectW: 16, aspectH: 9, landscapeHeight: 720, portraitHeight: 1280, videoBitrateKbps: 2500 }
-    ]
-    readonly property var platformPresetCurrent: {
-        for (var i = 0; i < platformPresets.length; ++i) {
-            if (platformPresets[i].id === platformPresetId)
-                return platformPresets[i]
-        }
-        return null
-    }
 
     // The project's own size, from the "same as project" scale entry.
     function projectSize() {
@@ -101,29 +121,143 @@ ThemedDialog {
                 : { width: 0, height: 0 }
     }
 
-    // True when the project's shape differs from what the preset is made for.
-    function platformAspectMismatch(preset) {
+    // ---- Resolution drop-down ------------------------------------------------------------------
+    // "source", "s1080", "s2160"... or "custom". The export keeps the project's picture shape, so
+    // a size is sent as a height and the width follows (Fmt.sizeForHeight mirrors the engine).
+    property int customHeight: 1080
+    readonly property var resolutionModel: {
+        var sz = projectSize()
+        return Fmt.resolutionRows(sz.width, sz.height, function (t) { return qsTr(t) })
+    }
+    readonly property var exportSize: {
+        var sz = projectSize()
+        return Fmt.sizeForHeight(sz.width, sz.height, targetHeight)
+    }
+    function applyResolution(id) {
+        socialId = ""
+        if (id === "custom") {
+            scaleId = "custom"
+            var sz = projectSize()
+            if (!(customHeight > 0))
+                customHeight = sz.height > 0 ? sz.height : 1080
+            targetHeight = customHeight
+            return
+        }
+        for (var i = 0; i < resolutionModel.length; ++i) {
+            if (resolutionModel[i].id === id) {
+                scaleId = id
+                targetHeight = resolutionModel[i].targetHeight
+                return
+            }
+        }
+    }
+    function setCustomHeight(h) {
+        customHeight = Math.max(16, Math.min(8640, Math.round(h / 2) * 2))
+        scaleId = "custom"
+        targetHeight = customHeight
+    }
+    // Picks the drop-down row for a height that came from saved settings or a preset.
+    function resolutionIdForHeight(h) {
+        for (var i = 0; i < resolutionModel.length; ++i)
+            if (resolutionModel[i].id !== "custom" && resolutionModel[i].targetHeight === h)
+                return resolutionModel[i].id
+        return "custom"
+    }
+
+    // ---- 360° / 180° / VR ----------------------------------------------------------------------
+    // Tags only: the frames are exported as they are (equirectangular, eyes stacked or side by
+    // side), and the file says so, so YouTube, players and headsets show it as a sphere.
+    property string projection: "flat"     // "flat" | "360" | "180"
+    property string stereoMode: "mono"     // "mono" | "top-bottom" | "side-by-side"
+    readonly property bool spatialOn: projection !== "flat" || stereoMode !== "mono"
+    readonly property bool formatKeepsSpatial: !!(currentFormat && currentFormat.spatial)
+
+    // ---- Platform specific tab -----------------------------------------------------------------
+    property string platformId: ""        // a capped platform (WhatsApp, Discord, email...)
+    property string platformVariantId: ""
+    property string socialId: ""          // YouTube / TikTok / Instagram
+    readonly property var platformCurrent: Fmt.cappedById(platformId)
+    readonly property var platformVariant: Fmt.variantById(platformCurrent, platformVariantId)
+    readonly property var platformPlan: {
+        if (!platformVariant)
+            return ({ ok: false })
+        var sz = projectSize()
+        return Fmt.planForLimit(platformVariant, exportSeconds, sz.width, sz.height,
+                                EditorState.projectFile.projectFps())
+    }
+    readonly property var socialCurrent: Fmt.socialById(socialId)
+    // The settings the platform tab sends: MP4 with H.264 (on the GPU when it is on) and AAC,
+    // the size, frame rate and bitrates from the plan.
+    function applyPlatformPlan() {
+        if (exportTab !== "platform")
+            return
+        if (formatId !== "mp4")
+            applyFormat("mp4")
+        // 8-bit H.264, which every app plays: on the GPU when GPU Acceleration is on.
+        var gpu = gpuWanted ? bestGpuCodec("h264") : null
+        var want = gpu ? gpu : codecById(formatVideoCodecs, "h264")
+        if (want && want.id !== videoCodecId) {
+            videoCodecId = want.id
+            applyVideoCodecDefaults(want)
+            refreshCodecMeta()
+        }
+        if (formatTakes("aac"))
+            audioCodecId = "aac"
+        projection = "flat"
+        stereoMode = "mono"
+        qualityTierId = ""
+        if (platformCurrent && platformPlan.ok) {
+            targetHeight = platformPlan.targetHeight
+            scaleId = resolutionIdForHeight(targetHeight)
+            if (scaleId === "custom")
+                customHeight = targetHeight
+            fpsNum = platformPlan.fps
+            fpsDen = 1
+            frameRateId = frameRateIdFor(fpsNum, fpsDen)
+            videoBitrateKbps = platformPlan.videoKbps
+            audioBitrateKbps = platformPlan.audioKbps
+            syncAudioBitrateChoice()
+            if (videoSupportsBitrate)
+                rateControl = "bitrate"
+        } else if (socialCurrent) {
+            var sz = projectSize()
+            var h = Fmt.heightForShortSide(sz.width, sz.height, socialCurrent.shortSide)
+            if (sz.height > 0 && h >= sz.height)
+                h = 0 // never upscale for a site
+            targetHeight = h
+            scaleId = resolutionIdForHeight(h)
+            videoBitrateKbps = socialCurrent.videoBitrateKbps
+            if (videoSupportsBitrate && !videoLossless)
+                rateControl = "bitrate"
+        }
+        syncComboIndices()
+    }
+    function pickPlatform(id) {
+        socialId = ""
+        platformId = id
+        var p = Fmt.cappedById(id)
+        platformVariantId = p ? p.variants[0].id : ""
+        applyPlatformPlan()
+    }
+    function pickPlatformVariant(id) {
+        platformVariantId = id
+        applyPlatformPlan()
+    }
+    function pickSocial(id) {
+        platformId = ""
+        platformVariantId = ""
+        socialId = id
+        applyPlatformPlan()
+    }
+    onExportSecondsChanged: if (exportTab === "platform" && platformId !== "") applyPlatformPlan()
+    // True when the project's shape differs from what a social site expects.
+    function socialAspectMismatch(preset) {
         var sz = projectSize()
         if (!preset || sz.width <= 0 || sz.height <= 0)
             return false
         var want = preset.aspectW / preset.aspectH
         var have = sz.width / sz.height
         return Math.abs(have - want) / want > 0.03
-    }
-
-    function applyPlatformPreset(preset) {
-        if (!preset)
-            return
-        var sz = projectSize()
-        var h = (sz.height > sz.width) ? preset.portraitHeight : preset.landscapeHeight
-        if (sz.height > 0 && h > sz.height)
-            h = sz.height // never upscale
-        platformPresetId = preset.id
-        scaleId = ""
-        targetHeight = (sz.height > 0 && h === sz.height) ? 0 : h
-        videoBitrateKbps = preset.videoBitrateKbps
-        if (videoSupportsBitrate && !videoLossless)
-            rateControl = "bitrate"
     }
 
     property var videoCodecs: []
@@ -142,6 +276,7 @@ ThemedDialog {
     readonly property bool audioLossless: !!(currentAudioCodec && currentAudioCodec.lossless)
     readonly property bool isAudioOnly: exportMode === "audio"
     readonly property bool isGifExport: exportMode === "gif"
+    readonly property bool isVideoExport: exportMode === "video"
 
     // ---- Dafin: title, destination, size estimate, GPU switch (Filmora-style) ------------------
     // The title is the file name; the folder is chosen here instead of in a second window. Phones
@@ -152,10 +287,13 @@ ThemedDialog {
     readonly property string effectiveTitle: exportTitle.trim().length > 0
                                              ? exportTitle : EditorState.projectFile.projectName
     readonly property bool exportFolderOk: !pathPickerAvailable || EditorState.exportFolderWritable(exportFolder)
-    readonly property string outputContainer: isGifExport ? "gif"
+    // The file's container is the format picked in the drop-down (the muxer follows its suffix).
+    readonly property string outputContainer: currentFormat ? currentFormat.id
+            : isGifExport ? "gif"
             : isAudioOnly ? EditorState.exportPreferredAudioOnlyContainer(audioCodecId)
                           : EditorState.exportPreferredContainer(videoCodecId, audioCodecId)
-    readonly property string outputSuffix: EditorState.exportDefaultSuffix(outputContainer, isAudioOnly)
+    readonly property string outputSuffix: currentFormat ? currentFormat.suffix
+            : EditorState.exportDefaultSuffix(outputContainer, isAudioOnly)
     // The file that would be written now; a taken name shows its " (1)".
     readonly property string exportTargetPath:
             EditorState.exportUniquePath(exportFolder, effectiveTitle, outputSuffix)
@@ -169,8 +307,8 @@ ThemedDialog {
         if (isGifExport || exportSeconds <= 0)
             return 0
         if (isAudioOnly) {
-            // Lossless audio is about CD-quality PCM.
-            var kbps = audioLossless ? 1411 : audioBitrateKbps
+            // Lossless audio is about CD-quality PCM (24-bit PCM half as much again).
+            var kbps = audioLossless ? (audioCodecId === "pcm24" ? 2117 : 1411) : audioBitrateKbps
             return kbps * 1000 / 8 * exportSeconds * 1.02
         }
         if (videoLossless)
@@ -196,14 +334,17 @@ ThemedDialog {
             return null
         var order = ["nvenc", "amf", "qsv", "vaapi", "videotoolbox", "mediacodec"]
         for (var o = 0; o < order.length; ++o) {
-            for (var i = 0; i < videoCodecs.length; ++i) {
-                var c = videoCodecs[i]
+            for (var i = 0; i < formatVideoCodecs.length; ++i) {
+                var c = formatVideoCodecs[i]
                 if (c.hardware && c.available && c.id === family + "_" + order[o])
                     return c
             }
         }
         return null
     }
+    // GPU Acceleration starts as Settings › Performance says (on unless switched off there); the
+    // switch in this window changes the current export only and is not remembered.
+    property bool gpuWanted: true
     readonly property string videoFamily: codecFamily(videoCodecId)
     readonly property string softwareCodecId: videoFamily === "h264" ? "h264"
             : videoFamily === "h265" ? "h265" : videoFamily === "av1" ? "av1_svt" : ""
@@ -213,7 +354,7 @@ ThemedDialog {
     readonly property bool gpuSwitchAvailable: gpuCodec !== null
             && (gpuActive || videoCodecId === softwareCodecId)
     function setGpuAcceleration(on) {
-        var target = on ? gpuCodec : codecById(videoCodecs, softwareCodecId)
+        var target = on ? gpuCodec : codecById(formatVideoCodecs, softwareCodecId)
         if (!target || !target.available || target.id === videoCodecId)
             return
         videoCodecId = target.id
@@ -334,23 +475,81 @@ ThemedDialog {
                + String(frac).padStart(2, "0")
     }
 
+    // Switches the Format drop-down: keeps the codecs when the new format takes them, else picks
+    // the format's own (software first; the GPU twin follows the GPU Acceleration wish).
+    property bool gifFpsApplied: false
+    function applyFormat(id) {
+        var prevKind = formatKind
+        formatId = id
+        var f = currentFormat
+        if (!f)
+            return
+        if (f.kind === "video") {
+            if (!formatTakes(videoCodecId) && f.videoCodecs.length > 0) {
+                videoCodecId = f.videoCodecs[0]
+                applyVideoCodecDefaults(codecById(videoCodecs, videoCodecId))
+            }
+            if (!formatTakes(audioCodecId) && f.audioCodecs.length > 0)
+                audioCodecId = f.audioCodecs[0]
+            refreshCodecMeta()
+            if (gpuSwitchAvailable && gpuActive !== gpuWanted)
+                setGpuAcceleration(gpuWanted)
+            // 360° / VR choices stay put; a format that cannot hold them simply does not get them
+            // (buildSettings), and they come back on switching to MP4 / MKV / WebM.
+        } else if (f.kind === "audio") {
+            if (!formatTakes(audioCodecId) && f.audioCodecs.length > 0)
+                audioCodecId = f.audioCodecs[0]
+            refreshCodecMeta()
+        } else if (f.kind === "gif") {
+            applyGifDefaults()
+        }
+        // Leaving GIF gives back the project's frame rate if GIF had set its 15 fps.
+        if (prevKind === "gif" && f.kind !== "gif" && gifFpsApplied) {
+            fpsNum = 0
+            fpsDen = 1
+            frameRateId = "project"
+        }
+        if (f.kind !== "gif")
+            gifFpsApplied = false
+        syncAudioBitrateChoice()
+        advancedOpen = false
+        syncComboIndices()
+    }
+
     function applyGifDefaults() {
         if (!(fpsNum > 0) || frameRateId === "project") {
             fpsNum = 15
             fpsDen = 1
             frameRateId = frameRateIdFor(15, 1)
+            gifFpsApplied = true
         }
         if (EditorState.workAreaActive)
             exportWorkAreaOnly = true
     }
 
-    function openDialog() {
+    function formatById(id) {
+        for (var i = 0; i < formats.length; ++i)
+            if (formats[i].id === id)
+                return formats[i]
+        return null
+    }
+
+    // Dafin: the window always opens on Local with a video format (MP4 unless the last export
+    // used another video format), never on GIF or audio. openAudioOnly() opens on an audio format.
+    function openDialog(startFormatKind) {
         qualityTierId = ""
         qualityStandardId = "auto"
         videoCodecs = EditorState.exportVideoCodecs()
         audioCodecs = EditorState.exportAudioCodecs()
         scaleOptions = EditorState.exportScaleOptions()
         frameRateOptions = EditorState.exportFrameRateOptions()
+        formats = EditorState.exportFormats()
+        gpuWanted = EditorState.preferences.preferHardwareExport
+        exportTab = "local"
+        platformId = ""
+        platformVariantId = ""
+        socialId = ""
+        gifFpsApplied = false
 
         var defaults = EditorState.exportDefaultSettings()
         var remembered = EditorState.lastExportSettings()
@@ -359,9 +558,22 @@ ThemedDialog {
                                    || remembered.audioCodecId || remembered.gifExport))
         var src = hasRemembered ? remembered : defaults
 
-        // Always open on Video unless the last export was audio-only or GIF.
-        exportMode = hasRemembered && src.gifExport ? "gif"
-                : hasRemembered && src.audioOnly ? "audio" : "video"
+        // The format to open on: the remembered one when it is of the kind wanted, else MP4 / MP3.
+        var wantKind = startFormatKind === "audio" ? "audio" : "video"
+        var startFormat = wantKind === "audio" ? "mp3" : "mp4"
+        var rememberedFormat = hasRemembered ? formatById(remembered.formatId || "") : null
+        if (rememberedFormat && rememberedFormat.kind === wantKind && rememberedFormat.available)
+            startFormat = rememberedFormat.id
+        if (!formatById(startFormat) || !formatById(startFormat).available) {
+            for (var fi = 0; fi < formats.length; ++fi) {
+                if (formats[fi].kind === wantKind && formats[fi].available) {
+                    startFormat = formats[fi].id
+                    break
+                }
+            }
+        }
+        formatId = startFormat
+
         videoCodecId = firstAvailableId(videoCodecs, src.videoCodecId || defaults.videoCodecId || "h264")
         audioCodecId = firstAvailableId(audioCodecs, src.audioCodecId || defaults.audioCodecId || "aac")
         rateControl = src.rateControl || defaults.rateControl || "crf"
@@ -382,10 +594,10 @@ ThemedDialog {
             videoCodecId = firstAvailableId(videoCodecs, defaults.videoCodecId)
             applyVideoCodecDefaults(codecById(videoCodecs, videoCodecId))
         }
-        syncAudioBitrateChoice()
 
-        var restoredNum = (src.fpsNum !== undefined && src.fpsNum !== null) ? src.fpsNum : 0
-        var restoredDen = (src.fpsDen !== undefined && src.fpsDen !== null) ? src.fpsDen : 1
+        // A GIF's 15 fps is not carried into the next video.
+        var restoredNum = (src.fpsNum !== undefined && src.fpsNum !== null && !src.gifExport) ? src.fpsNum : 0
+        var restoredDen = (src.fpsDen !== undefined && src.fpsDen !== null && !src.gifExport) ? src.fpsDen : 1
         if (!(restoredNum > 0) || !(restoredDen > 0)) {
             restoredNum = 0
             restoredDen = 1
@@ -393,10 +605,7 @@ ThemedDialog {
         fpsNum = restoredNum
         fpsDen = restoredDen
         frameRateId = frameRateIdFor(restoredNum, restoredDen)
-        if (exportMode === "gif")
-            applyGifDefaults()
 
-        platformPresetId = ""
         advancedOpen = false
         exportTitle = EditorState.projectFile.projectName
         exportFolder = EditorState.exportDestinationFolder()
@@ -409,62 +618,56 @@ ThemedDialog {
         tagAlbumField.text = ""
         tagCommentField.text = meta.description || ""
 
-        var restoredScale = false
-        if (hasRemembered && src.scaleId && scaleOptions.length > 0) {
-            for (var i = 0; i < scaleOptions.length; ++i) {
-                if (scaleOptions[i].id === src.scaleId) {
-                    scaleId = scaleOptions[i].id
-                    targetHeight = scaleOptions[i].targetHeight
-                    // Keep the remembered bitrate when Advanced was customized; otherwise use
-                    // the chip's suggested bitrate for that scale.
-                    if (src.videoBitrateKbps === undefined || src.videoBitrateKbps === null)
-                        videoBitrateKbps = scaleOptions[i].videoBitrateKbps || videoBitrateKbps
-                    restoredScale = true
-                    break
-                }
-            }
+        // Resolution: the remembered height (any of the drop-down's rows or a custom one).
+        if (hasRemembered && src.targetHeight !== undefined && src.targetHeight !== null
+                && !src.gifExport && !src.audioOnly) {
+            targetHeight = Math.max(0, Number(src.targetHeight) || 0)
+            scaleId = resolutionIdForHeight(targetHeight)
+            if (scaleId === "custom")
+                customHeight = targetHeight
+        } else {
+            targetHeight = 0
+            scaleId = "source"
+            if (!hasRemembered && scaleOptions.length > 0 && scaleOptions[0].videoBitrateKbps)
+                videoBitrateKbps = scaleOptions[0].videoBitrateKbps
         }
-        if (!restoredScale) {
-            if (scaleOptions.length > 0) {
-                scaleId = scaleOptions[0].id
-                targetHeight = scaleOptions[0].targetHeight
-                if (!hasRemembered && scaleOptions[0].videoBitrateKbps)
-                    videoBitrateKbps = scaleOptions[0].videoBitrateKbps
-            } else {
-                scaleId = "source"
-                targetHeight = 0
-            }
-        }
+
+        // 360° / VR tags are remembered with the rest (a 360 project is exported again and again).
+        projection = (hasRemembered && (remembered.projection === "360" || remembered.projection === "180"))
+                ? remembered.projection : "flat"
+        stereoMode = (hasRemembered && (remembered.stereoMode === "top-bottom" || remembered.stereoMode === "side-by-side"))
+                ? remembered.stereoMode : "mono"
+        // A project marked as 360° / 180° / VR (projectMetadata.projection / .stereoMode, set by the
+        // 360° editing work when it opens such a video) exports as one without asking.
+        if (meta.projection === "360" || meta.projection === "180" || meta.projection === "flat")
+            projection = meta.projection
+        if (meta.stereoMode === "mono" || meta.stereoMode === "top-bottom" || meta.stereoMode === "side-by-side")
+            stereoMode = meta.stereoMode
 
         // Codec catalog defaults only on a fresh dialog — otherwise they wipe the remembered CRF.
         if (!hasRemembered)
             applyVideoCodecDefaults(codecById(videoCodecs, videoCodecId))
         refreshCodecMeta()
+        // Fits the codecs to the format and sets GPU Acceleration from Settings › Performance:
+        // H.264 for the widest compatibility, on the GPU when it is on, on the processor when off.
+        // A format chosen by hand in Advanced (H.265, AV1, ProRes, 10-bit...) is kept as it was.
+        applyFormat(formatId)
+        syncAudioBitrateChoice()
         syncComboIndices()
-        // GPU Acceleration starts on whenever this computer has a GPU encoder for the format, unless
-        // the last export switched it off in this dialog (older saved settings have no choice yet).
-        // Dafin picks the encoder itself: H.264 for the widest compatibility, on the GPU when the
-        // switch is on, on the processor when it is off. Only a format chosen by hand in Advanced
-        // (H.265, AV1, ProRes, 10-bit...) is kept as it was.
-        var gpuWasOff = hasRemembered && src.gpuAcceleration === false
-        if (!isAudioOnly && !isGifExport && gpuSwitchAvailable) {
-            if (gpuWasOff && gpuActive)
-                setGpuAcceleration(false)
-            else if (!gpuWasOff && !gpuActive)
-                setGpuAcceleration(true)
-        }
         open()
     }
 
     function openAudioOnly() {
-        openDialog()
-        exportMode = "audio"
-        syncComboIndices()
+        openDialog("audio")
     }
 
     function syncComboIndices() {
         if (frameRateCombo)
             frameRateCombo.currentIndex = Math.max(0, frameRateCombo.indexOfValue(frameRateId))
+        if (formatCombo)
+            formatCombo.currentIndex = Math.max(0, formatCombo.indexOfValue(formatId))
+        if (resolutionCombo)
+            resolutionCombo.currentIndex = Math.max(0, resolutionCombo.indexOfValue(scaleId))
         if (gifFrameRateCombo)
             gifFrameRateCombo.currentIndex = Math.max(0, gifFrameRateCombo.indexOfValue(frameRateId))
         if (videoCodecCombo)
@@ -503,7 +706,15 @@ ThemedDialog {
             "audioOnly": isAudioOnly,
             "gifExport": isGifExport,
             "exportWorkAreaOnly": exportWorkAreaOnly && EditorState.workAreaActive,
-            "gpuAcceleration": gpuActive
+            "gpuAcceleration": gpuActive,
+            "formatId": formatId,
+            "projection": isVideoExport && formatKeepsSpatial ? projection : "flat",
+            "stereoMode": isVideoExport && formatKeepsSpatial ? stereoMode : "mono"
+        }
+        // A size-capped platform: the finished export warns when it still came out too big.
+        if (exportTab === "platform" && platformVariant) {
+            s.sizeLimitBytes = Math.round(platformVariant.capMB * 1000 * 1000)
+            s.sizeLimitName = platformCurrent.label
         }
         if (s.exportWorkAreaOnly) {
             s.startUs = Math.round(EditorState.workAreaInSeconds * 1000000)
@@ -617,6 +828,16 @@ ThemedDialog {
             ExportDialogDestination { dialog: root }
 
             ExportDialogWorkAreaCheck { dialog: root }
+
+            // Local: Format · Resolution · Frame rate · Quality in a Filmora-like grid.
+            ExportDialogFormatGrid {
+                id: formatGrid
+                dialog: root
+            }
+
+            ExportDialogPlatformSection {
+                dialog: root
+            }
 
             ExportDialogVideoSection {
                 id: videoSection

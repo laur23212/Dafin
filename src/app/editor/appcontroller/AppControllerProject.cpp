@@ -443,6 +443,11 @@ bool AppController::exportGifAvailable() const
     return Exporter::gifAvailable();
 }
 
+QVariantList AppController::exportFormats() const
+{
+    return Exporter::containerFormats();
+}
+
 QVariantMap AppController::exportDefaultSettings() const
 {
     const ExportSettings s = Exporter::defaultSettings();
@@ -507,6 +512,10 @@ QVariantMap AppController::lastExportSettings() const
     takeBool(QStringLiteral("exportWorkAreaOnly"));
     // Dafin: the dialog's GPU Acceleration switch. Absent in settings saved before it existed.
     takeBool(QStringLiteral("gpuAcceleration"));
+    // Dafin: the Format drop-down and the 360° / VR choice.
+    takeString(QStringLiteral("formatId"));
+    takeString(QStringLiteral("projection"));
+    takeString(QStringLiteral("stereoMode"));
     return out;
 }
 
@@ -610,6 +619,9 @@ void AppController::rememberExportChoice(const QString &outputPath, const QVaria
     put(QStringLiteral("gifExport"));
     put(QStringLiteral("exportWorkAreaOnly"));
     put(QStringLiteral("gpuAcceleration"));
+    put(QStringLiteral("formatId"));
+    put(QStringLiteral("projection"));
+    put(QStringLiteral("stereoMode"));
     store.endGroup();
 }
 
@@ -1329,7 +1341,9 @@ void AppController::startExportJob(const drift::Project &snapshot, const QVarian
 
         QMetaObject::invokeMethod(
             this,
-            [this, ok, workerBroke, finishedOnCpu, usedFallback = !fallbacks.isEmpty(), warningCount = int(warnings.size()), error, outputUrl, sizeBytes, thumbnail, durationSeconds]() {
+            [this, ok, workerBroke, finishedOnCpu, usedFallback = !fallbacks.isEmpty(), warningCount = int(warnings.size()), error, outputUrl, sizeBytes, thumbnail, durationSeconds,
+             sizeLimitBytes = settings.value(QStringLiteral("sizeLimitBytes")).toLongLong(),
+             sizeLimitName = settings.value(QStringLiteral("sizeLimitName")).toString()]() {
                 m_exportInProgress = false;
                 m_exportProgress = ok ? 1.0 : 0.0;
                 if (ok)
@@ -1348,6 +1362,17 @@ void AppController::startExportJob(const drift::Project &snapshot, const QVarian
                 const QString severity = ok          ? QStringLiteral("success")
                                          : cancelled ? QStringLiteral("info")
                                                      : QStringLiteral("error");
+                // Dafin: an export made for a size-capped platform (Export › Platform specific) that
+                // still came out too big says so, rather than failing later in WhatsApp or Gmail.
+                if (ok && sizeLimitBytes > 0 && sizeBytes > sizeLimitBytes) {
+                    setLastMessage(tr("The file is %1 MB, over the %2 MB limit of %3. Pick a smaller option or export a shorter part.")
+                                       .arg(QString::number(double(sizeBytes) / 1e6, 'f', 1),
+                                            QString::number(double(sizeLimitBytes) / 1e6, 'f', 0),
+                                            sizeLimitName),
+                                   QStringLiteral("warning"));
+                    emit exportFinished(ok);
+                    return;
+                }
                 // Dafin: frames patched over during the export (Exporter::run), detailed in the log.
                 if (ok && warningCount > 0) {
                     setLastMessage(tr("Export finished with %n warning(s). Details are in the log.", "", warningCount),

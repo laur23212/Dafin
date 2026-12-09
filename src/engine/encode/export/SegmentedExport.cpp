@@ -207,6 +207,19 @@ bool supports(const ExportSettings &settings, const QString &outputPath)
     // Dafin: HDR exports are verified as one pass only; joining HDR segments is not tested yet.
     if (!settings.colorProfile.isEmpty() && settings.colorProfile != QLatin1String("sdr"))
         return false;
+    // Dafin: 360° / VR tags are written by the one-pass muxer only; the join copies streams and
+    // is not checked to carry them. The joined containers are the ones tested with stream copy;
+    // AVI, WMV, MPEG and the other older formats export in one pass.
+    if (Exporter::hasSpatialMetadata(settings))
+        return false;
+    {
+        const QString suffix = QFileInfo(outputPath).suffix().toLower();
+        static const QStringList kJoinable = {QStringLiteral("mp4"), QStringLiteral("mov"),
+                                              QStringLiteral("m4v"), QStringLiteral("mkv"),
+                                              QStringLiteral("webm"), QString()};
+        if (!kJoinable.contains(suffix))
+            return false;
+    }
     // A URL scheme ("content:", "file:") is not a path the job can write segments beside. A
     // Windows drive letter ("C:") is one character long, so it never matches.
     const QUrl url(outputPath);

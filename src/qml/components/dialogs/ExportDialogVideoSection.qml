@@ -6,7 +6,6 @@ import QtQuick.Layouts
 Column {
     id: section
     required property var dialog
-    property alias frameRateCombo: frameRateCombo
     property alias videoCodecCombo: videoCodecCombo
     property alias audioCodecCombo: audioCodecCombo
     property alias audioBitrateCombo: audioBitrateCombo
@@ -18,126 +17,88 @@ Column {
     height: visible ? implicitHeight : 0
     clip: true
 
-    ThemedLabel {
+    // Filmora-style summary of what will be written, with "Advanced ›" at its right.
+    Rectangle {
         width: parent.width
-        size: "sm"
-        text: qsTr("Saves what you see in the preview. Pick a size — the picture shape stays the same.")
-    }
-
-    ThemedLabel {
-        text: qsTr("Platform preset")
-    }
-
-    Flow {
-        width: parent.width
-        spacing: Theme.spacingMd
-
-        Repeater {
-            model: dialog.platformPresets
-
-            delegate: ThemedChip {
-                required property var modelData
-                text: modelData.label
-                selected: dialog.platformPresetId === modelData.id
-                tooltip: qsTr("%1 · %2:%3 · %4 kbps").arg(modelData.label)
-                    .arg(modelData.aspectW).arg(modelData.aspectH).arg(modelData.videoBitrateKbps)
-                onClicked: dialog.applyPlatformPreset(modelData)
-            }
-        }
-    }
-
-    ThemedLabel {
-        width: parent.width
-        size: "sm"
-        visible: !!dialog.platformPresetCurrent && dialog.platformAspectMismatch(dialog.platformPresetCurrent)
-        height: visible ? implicitHeight : 0
-        text: dialog.platformPresetCurrent
-              ? qsTr("%1 videos are usually %2:%3. The export keeps your project's picture shape, so change the project size to match if you need that.")
-                    .arg(dialog.platformPresetCurrent.label)
-                    .arg(dialog.platformPresetCurrent.aspectW)
-                    .arg(dialog.platformPresetCurrent.aspectH)
-              : ""
-    }
-
-    ThemedLabel {
-        text: qsTr("Downscale")
-    }
-
-    Flow {
-        width: parent.width
-        spacing: Theme.spacingMd
-
-        Repeater {
-            model: dialog.scaleOptions
-
-            delegate: ThemedChip {
-                required property var modelData
-                text: modelData.label
-                selected: dialog.scaleId === modelData.id
-                tooltip: qsTr("Export at %1×%2").arg(modelData.width).arg(modelData.height)
-                onClicked: {
-                    dialog.platformPresetId = ""
-                    dialog.scaleId = modelData.id
-                    dialog.targetHeight = modelData.targetHeight
-                    // A chosen Quality tier keeps control of the bitrate (it re-adapts to the new size).
-                    if (modelData.videoBitrateKbps && dialog.qualityTierId === "")
-                        dialog.videoBitrateKbps = modelData.videoBitrateKbps
-                }
-            }
-        }
-    }
-
-    Column {
-        width: parent.width
-        spacing: Theme.spacingSm
-
-        ThemedLabel {
-            text: qsTr("Frame rate")
-        }
+        height: specRow.implicitHeight + Theme.spacingMd * 2
+        radius: Theme.radiusMd
+        color: "transparent"
+        border.width: 1
+        border.color: Theme.c.exportDialogVideoSection.icon
+        opacity: 0.9
 
         RowLayout {
-            width: parent.width
-            spacing: Theme.spacingMd
+            id: specRow
+            anchors.fill: parent
+            anchors.leftMargin: Theme.spacingLg
+            anchors.rightMargin: Theme.spacingLg
+            spacing: Theme.spacingLg
 
-            ThemedComboBox {
-                id: frameRateCombo
+            ThemedLabel {
                 Layout.fillWidth: true
-                textRole: "label"
-                valueRole: "id"
-                model: dialog.frameRateModel
-                onActivated: function (index) {
-                    dialog.applyFrameRateChoice(dialog.frameRateModel[index])
+                size: "sm"
+                tone: "default"
+                elide: Text.ElideRight
+                text: {
+                    var parts = []
+                    parts.push(dialog.exportSize.width + "×" + dialog.exportSize.height)
+                    var fps = dialog.fpsNum > 0 ? Math.round(dialog.fpsNum / Math.max(1, dialog.fpsDen) * 100) / 100
+                                                : EditorState.projectFile.projectFps()
+                    parts.push(qsTr("%1 fps").arg(fps))
+                    parts.push(dialog.currentVideoCodec.label || dialog.videoCodecId)
+                    if (dialog.videoLossless)
+                        parts.push(qsTr("lossless"))
+                    else if (dialog.rateControl === "bitrate")
+                        parts.push(qsTr("%1 kbps").arg(dialog.videoBitrateKbps))
+                    else
+                        parts.push(qsTr("RF %1").arg(dialog.crf))
+                    parts.push((dialog.currentAudioCodec.label || dialog.audioCodecId)
+                               + (dialog.audioLossless ? "" : " " + qsTr("%1 kbps").arg(dialog.audioBitrateKbps)))
+                    if (dialog.videoSupportsHdr && dialog.colorProfile !== "sdr")
+                        parts.push(dialog.colorProfile === "hdr10" ? "HDR10" : "HLG")
+                    else
+                        parts.push("SDR · Rec.709")
+                    if (dialog.spatialOn && dialog.formatKeepsSpatial)
+                        parts.push(dialog.projection === "180" ? qsTr("180°") : dialog.projection === "360" ? qsTr("360°") : qsTr("VR"))
+                    return parts.join("  |  ")
                 }
             }
 
-            ThemedNumberField {
-                Layout.preferredWidth: 120
-                visible: dialog.frameRateCustom
-                from: 1
-                to: 480
-                step: 1
-                unit: qsTr("fps")
-                value: dialog.fpsNum > 0 ? dialog.fpsNum : EditorState.projectFile.projectFps()
-                // Whole numbers only here; every fractional rate worth
-                // delivering (23.976 / 29.97 / 59.94) is already a preset.
-                onEdited: function (v) {
-                    dialog.fpsNum = Math.round(v)
-                    dialog.fpsDen = 1
+            Row {
+                id: advancedHeader
+                spacing: Theme.spacingXs
+
+                ThemedLabel {
+                    anchors.verticalCenter: parent.verticalCenter
+                    size: "sm"
+                    color: Theme.c.themedChip.primaryBackground
+                    text: qsTr("Advanced")
                 }
+
+                IconGlyph {
+                    anchors.verticalCenter: parent.verticalCenter
+                    glyph: Theme.icons.chevronRight
+                    iconSize: Theme.iconSizeSm
+                    iconColor: Theme.c.themedChip.primaryBackground
+                    rotation: dialog.advancedOpen ? 90 : 0
+                    Behavior on rotation {
+                        NumberAnimation { duration: Theme.durationFast; easing.type: Theme.easing }
+                    }
+                }
+
+                MouseArea {
+                    anchors.fill: parent
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: dialog.advancedOpen = !dialog.advancedOpen
+                }
+
+                Accessible.role: Accessible.Button
+                Accessible.name: qsTr("Advanced")
+                Accessible.checkable: true
+                Accessible.checked: dialog.advancedOpen
+                Accessible.onPressAction: dialog.advancedOpen = !dialog.advancedOpen
             }
         }
-
-        ThemedLabel {
-            width: parent.width
-            size: "sm"
-            visible: dialog.fpsNum > 0
-            height: visible ? implicitHeight : 0
-            text: qsTr("Exporting above the project rate pulls extra frames from the source footage where it has them — this is what makes slowed clips look smooth. Where it doesn't, frames repeat.")
-        }
-    }
-
-    ExportDialogQualitySection {
-        dialog: section.dialog
     }
 
     // Dafin: the GPU Acceleration switch replaces the one-line "Hardware-accelerated export" note.
@@ -153,43 +114,9 @@ Column {
         text: qsTr("Hardware-accelerated export: %1").arg(dialog.currentVideoCodec.label || "")
     }
 
-    Item {
-        width: parent.width
-        height: advancedHeader.implicitHeight
-
-        Row {
-            id: advancedHeader
-            spacing: Theme.spacingSm
-            anchors.left: parent.left
-
-            IconGlyph {
-                anchors.verticalCenter: parent.verticalCenter
-                glyph: Theme.icons.chevronRight
-                iconSize: Theme.iconSizeSm
-                iconColor: Theme.c.exportDialogVideoSection.icon
-                rotation: dialog.advancedOpen ? 90 : 0
-                Behavior on rotation {
-                    NumberAnimation { duration: Theme.durationFast; easing.type: Theme.easing }
-                }
-            }
-
-            ThemedLabel {
-                anchors.verticalCenter: parent.verticalCenter
-                text: qsTr("Advanced")
-            }
-        }
-
-        MouseArea {
-            anchors.fill: parent
-            cursorShape: Qt.PointingHandCursor
-            onClicked: dialog.advancedOpen = !dialog.advancedOpen
-        }
-
-        Accessible.role: Accessible.Button
-        Accessible.name: qsTr("Advanced")
-        Accessible.checkable: true
-        Accessible.checked: dialog.advancedOpen
-        Accessible.onPressAction: dialog.advancedOpen = !dialog.advancedOpen
+    // 360° / 180° / VR tags (Local tab).
+    ExportDialogSpatialSection {
+        dialog: section.dialog
     }
 
     Column {
@@ -212,7 +139,7 @@ Column {
                 width: parent.width
                 size: "sm"
                 wrapMode: Text.WordWrap
-                text: qsTr("Dafin chooses the encoder for you: H.264, on the GPU when GPU Acceleration is on. Change this only if you need another format.")
+                text: qsTr("Dafin chooses the encoder for the format: H.264 for MP4, on the GPU when GPU Acceleration is on. Change this only if you need another codec; the list shows what %1 can hold.").arg(dialog.currentFormat ? dialog.currentFormat.label : "")
             }
 
             ThemedComboBox {
@@ -220,9 +147,9 @@ Column {
                 width: parent.width
                 textRole: "label"
                 valueRole: "id"
-                model: dialog.videoCodecs
+                model: dialog.formatVideoCodecs
                 onActivated: function (index) {
-                    var item = dialog.videoCodecs[index]
+                    var item = dialog.formatVideoCodecs[index]
                     if (!item || !item.available) {
                         currentIndex = Math.max(0, indexOfValue(dialog.videoCodecId))
                         return
@@ -414,9 +341,9 @@ Column {
                 Layout.fillWidth: true
                 textRole: "label"
                 valueRole: "id"
-                model: dialog.audioCodecs
+                model: dialog.formatAudioCodecs
                 onActivated: function (index) {
-                    var item = dialog.audioCodecs[index]
+                    var item = dialog.formatAudioCodecs[index]
                     if (!item || !item.available) {
                         currentIndex = Math.max(0, indexOfValue(dialog.audioCodecId))
                         return
@@ -442,8 +369,8 @@ Column {
                         if (!item)
                             return
                         dialog.applyAudioBitrateChoice(item.value)
-                        if (audioOnlyBitrateCombo)
-                            audioOnlyBitrateCombo.currentIndex = currentIndex
+                        if (dialog.audioOnlyBitrateCombo)
+                            dialog.audioOnlyBitrateCombo.currentIndex = currentIndex
                     }
                 }
 
