@@ -813,6 +813,8 @@ below says why.
 | Masks and track mattes (section M7, branch `day14-mg-masks`) | reference IMPLEMENTED (`scene_masks.py`, `test_scene_masks.py` 32 tests, `compare.py masks check`, 5 golden scenes); native kernel, loader, edit API, panel logic and 10 MCP tools NATIVE_TESTED (`tst_scenemask`, `test_mask_kernel.py`); painter, `AppController`, MCP catalog and dispatcher, QML IMPLEMENTED_UNTESTED (see `docs/scene-mask-ui.md`) |
 | Motion expressions (section M10, branch `day14-mg-expressions`) | reference IMPLEMENTED (`scene_fx.py`, `test_scene_fx.py` 26 tests, `compare.py fx check`, 6 golden scenes); native evaluator, loader, edit API, panel logic and 11 MCP tools NATIVE_TESTED (`tst_scenefx` 35 tests); painter use through `Track::at`, `AppController`, MCP catalog and dispatcher, QML IMPLEMENTED_UNTESTED (see `docs/scene-fx-ui.md`) |
 | Repeater (section M7) | SPEC ONLY: nothing implemented |
+| Masks, track mattes, expressions-lite (section M7) | SPEC ONLY: nothing implemented |
+| Repeater, path actor, Offset Path, Merge Paths (part "Shapes and operators (v2)") | reference IMPLEMENTED; native geometry compared to the reference; native drawing IMPLEMENTED_UNTESTED |
 | Native mirror: loader version 2, matrices, shake, sample times, edit API (`core/scene/SceneMotion*`) | NATIVE_TESTED: `tst_scenemotion` (tier A, 350 frames of the 7 scenes, 1e-9), built and run on Qt 6.4 / GCC 13 |
 | Native mirror: drawing through H, motion blur, compositor blur mode, CLI (`ScenePainter.cpp`, `FrameCompositor.cpp`, `SceneTool.cpp`) | IMPLEMENTED_UNTESTED: compiled against Skia's headers (e7c90ec) only; `tst_scenetitle` tier A/B runs in CI, where Skia is built |
 | UI (Select / Reframe / Camera tools, pickwhip, blur panel) | MISSING; requirements in `docs/scene-titles-ui-notes.md` |
@@ -1296,6 +1298,131 @@ frames need Skia: IMPLEMENTED_UNTESTED). Analytic checks: `tools/scene-ref/test_
 
 Open points: sin and cos are radians (the file has degrees elsewhere); `noise()` keeps the M6 knots-per-second meaning;
 masks and the shake have no `target`; actors inside a group have no `target`; a stretched hold does not keep wiggling.
+## Shapes and operators (v2)
+
+Version 2 also carries the **path actor** and three operators on it: Offset Path, Merge Paths and
+Repeater (the spec's section 5 repeater, now implemented). It reuses nothing of `route`/`line`
+(polyline traced by `progress`, cv2 widths): a path has Bézier nodes, caps, joins, dashes, trim, an
+optional fill and operators. Reference: `tools/scene-ref/scene_shapes.py`. Native:
+`core/scene/SceneShapes.*` (geometry, binary64, no Skia) and `engine/render2d/scene/ScenePathDraw.*`
+(Skia strokes and SkPathOps). A version 1 file that uses a path actor or `operators` is refused
+("need version 2"). Like the rest of v2 it is defined for the `sprite2x` profile only.
+
+| Part | Status |
+|---|---|
+| This part of the spec | written |
+| Reference: path actor, trim/draw-on, caps, joins, dashes, Offset Path, Merge Paths, nested Repeater (`scene_shapes.py`) | IMPLEMENTED, self-tested (`test_shapes.py`, 24 tests) |
+| Golden geometry (tier A) and frames (tier B), 6 scenes (`tools/scene-ref/shapes/`) | IMPLEMENTED |
+| Native geometry mirror (`SceneShapes.cpp`) | compared with the golden geometry to 1e-9 against a test-only Qt stand-in (`shapes/standin/build.sh`: 35 actor-times, 0 failures; a planted rotation error fails it). `tst_sceneshapes` itself: written, NOT RUN (no Qt in the sandbox) |
+| Native drawing (`ScenePathDraw.cpp`, `ScenePainter.cpp` dispatch) | IMPLEMENTED_UNTESTED: `ScenePathDraw.cpp` passes `-fsyntax-only` against Skia m148 headers; `ScenePainter.cpp` not compiled here; no pixel has been drawn natively |
+
+### P1. The actor
+
+```json
+{ "id": "swoosh", "type": "path", "closed": false,
+  "nodes": [ {"p": [300, 760], "out": [140, -260]}, {"p": [760, 360], "in": [-160, 160]} ],
+  "fill": "AQUA",
+  "stroke": { "color": "WHITE", "width": 12, "cap": "round", "join": "round", "miterLimit": 4,
+              "dash": [1, 26], "dashOffset": 0 },
+  "trim": { "start": 0, "end": 1, "offset": 0 },
+  "operators": [ {"type": "offsetPath", "amount": 12, "join": "miter"},
+                 {"type": "repeater", "count": 8, "rotationStepDeg": 45} ],
+  "in": { "start": 0.2, "dur": 1.2, "from": {"progress": 0, "opacity": 1} } }
+```
+
+- **Nodes.** `{"p": [x, y], "in": [dx, dy], "out": [dx, dy]}`, handles relative to the node, default
+  `[0, 0]`. `points: [[x, y], ...]` is nodes with no handles. `contours: [ {nodes|points, closed,
+  mode}, ... ]` is a compound path; a plain actor is one contour. At least two nodes (three when
+  closed).
+- **Flattening.** A segment is a straight line when both of its handles are zero, otherwise a cubic
+  with **24** uniform steps in t (the end point of each step is kept; the start point once). A closed
+  contour does not repeat its first point. Consecutive points closer than 1e-12 are dropped.
+  This is part of the contract: both sides flatten the same way, so every number below matches.
+- **Stroke.** `cap` butt | round | square, `join` miter | round | bevel, `miterLimit` ≥ 1 (miter
+  length over width, as Skia), `width` ≥ 0. No `stroke` means no outline. `fill` (colour) fills
+  closed contours **even-odd**, so overlapping contours cut holes; no `fill` means no fill.
+- **Trim / draw-on.** `trim.start|end|offset` are fractions of each contour's length (numbers or
+  `{"keys": ...}` tracks, like camera values). The window is `[start, end]` (swapped when start >
+  end), whose end moves from start to end with the actor's `progress` channel, so
+  `"in": {"from": {"progress": 0, "opacity": 1}}` is a draw-on. On an open contour the window clamps to
+  [0, 1] and `offset` is ignored; on a closed one it wraps (the offset moves the window round the
+  loop) and the contour stays closed when the window covers all of it. Each contour is trimmed on its
+  own.
+- **Dashes.** `dash: [on, off, ...]` in px (an odd count is repeated), `dashOffset` shifts the
+  pattern (a track is allowed), starting at the first point of each (trimmed) contour. Every dash is
+  an open polyline with its own caps. A zero-length dash is dropped (use 1 px with round caps for
+  dots). More than 20000 dashes is an error.
+- **Opacity** is the actor's `opacity` channel times the copy's.
+
+### P2. Operators
+
+`operators` is an ordered list. Geometry operators run first, in the order written; **repeaters
+must come last**.
+
+- **`offsetPath`** `{amount, join, miterLimit}`: grows (positive) or shrinks (negative) each
+  **closed** contour, whatever its winding. Outer corners follow `join` (miter, falling back to
+  bevel past the limit; round arcs in steps of π/16; bevel); inner corners are the intersection of the
+  offset edges. There is no self-intersection cleanup (as After Effects): a large negative amount can
+  cross over itself. `amount` may be a track.
+- **`mergePaths`**: combines the contours of a compound path in order with their `mode` (`add` =
+  union, `subtract`, `intersect`, `exclude` = XOR); the first must be `add`; modes other than `add`
+  need a `mergePaths`. Each contour is a closed even-odd shape. The result is one set of outlines
+  that the fill, trim, dashes and stroke then use. Native: Skia's SkPathOps (exact). Reference: the
+  masks are combined on a 4× grid and the outline is traced with OpenCV, so merged outlines agree to
+  about a quarter pixel: **tier B only**.
+- **`repeater`** `{count 1..256, anchor, positionStep, rotationStepDeg, scaleStep, opacityStep}`: copy
+  i = 0 … count−1 draws the whole result with
+  `T(anchor)·T(i·positionStep)·Rz(i·rotationStepDeg)·S(max(0, 1 + i·scaleStep))·T(−anchor)` and
+  opacity `clamp(base·(1 + i·opacityStep), 0, 1)`, ascending (copy 0 first, so later copies paint
+  over it). `anchor` defaults to the centre of the geometry's bounds. The scale never goes below 0, so
+  copies never mirror. Steps may be tracks. **Repeaters nest**: a second one repeats the whole output
+  of the first (a row, then rows); copies are painted by the last repeater's index, then the
+  first's; the product of the counts is at most 256. This is how the Grid preset makes a 2-D grid.
+  (The older `repeat` actor, a load-time generator of separate actors, is unchanged.)
+
+Refusals (same words in both loaders where practical): version 1; unknown operator; `count` not an
+integer in 1..256; more than 256 copies in all; a repeater followed by another operator; `offsetPath` or
+`mergePaths` on an open contour; first contour not `add`; modes without `mergePaths`; fewer than two
+(three, closed) nodes; unknown cap/join/mode; `operators` on a non-path actor.
+
+### P3. Pixels and tests
+
+- **Tier A** (`tools/scene-ref/shapes/golden/geometry.json`): per golden actor and time, the
+  flattened, trimmed, dashed and offset polylines and every copy's `A` (2×2, row-major), `t` and
+  opacity, plus the `progress` and `opacity` channels, to 1e-9 relative. `test_shapes.py` (reference),
+  `shapes/standin/build.sh` and `tests/tst_sceneshapes.cpp` (native; the latter also takes the channels
+  from the native loader). Merge Paths outlines are not listed (tier B).
+- **Tier B** (`shapes/golden/<scene>/NNNN.png`): reference frames. The reference rasteriser samples
+  4×4 per pixel with the even-odd or non-zero rule; native draws with Skia. The gate is the v2 one:
+  per-actor SSIM ≥ 0.97 and a whole-frame shift ≤ 1 px (`tst_scenetitle` rows to add on a machine
+  with Skia: NOT yet run).
+- Scenes (2 s, 25 fps; golden frames in brackets): `01_pen_drawon` (draw-on, caps, joins, dashes, trim
+  offset; 0, 10, 25, 49), `02_radial_burst` (0, 10, 25), `03_grid` (0, 25), `04_trail` (0, 25),
+  `05_ripple` (animated `scaleStep`; 0, 25, 49), `06_offset_merge` (animated offset, miter and round,
+  Merge Paths with subtract and exclude; 0, 25, 49). Scenes 02–05 are the editor's four presets.
+
+### P4. Not done here
+
+Text on path (not cheap: it needs per-glyph placement along an arc-length parameterisation of a path
+under the text engine's sprite pipeline; left open), Lottie shape import (see the audit below), a
+second dash origin for closed contours (they are walked as open ones), stroke-aware Offset Path of
+open contours, expressions on the new fields (tracks only), and per-copy blend modes.
+
+### P5. Audit before this work (origin/dafin-edition c5b4643 + K1 + K2)
+
+| Item | Status | Where |
+|---|---|---|
+| The shape library (stickers panel) | EXISTS: 28 `ShapeKind`s, 33 catalogue entries (circle/ellipse and square/rectangle share kinds), as `ShapeStyle` on a `ClipType::Shape` clip. Not scene actors | `core/shapes/ShapeStyle.h:16`, `ShapeStyle.cpp:75`, `ShapePath.cpp` |
+| Stroke trim (write-on) | EXISTS for shape clips and text layers: `trimStart` / `trimEnd` via `SkTrimPathEffect`. MISSING on scene actors | `engine/render2d/skia/SkiaShading.cpp:114` |
+| Dashes, caps, joins | EXISTS for shape clips (`strokeDashIntervals`, `applyStrokeJoin`). Scene `line`/`route` have cv2 round ends only | `SkiaShading.cpp:95,116` |
+| Line / route / path actor in scenes | PARTIAL: `line`, `route` (polyline, `progress`). No Bézier, no caps/dashes, no fill | `core/scene/SceneTitle.cpp:1259,1288` |
+| Repeater | PARTIAL: `repeat` (load-time generator of separate actors, v1); the `repeater` field was SPEC ONLY | `scene_core.py:340-357` |
+| Offset Path | MISSING | – |
+| Merge Paths | MISSING (SkPathOps is in the Skia build, unused) | – |
+| Pen tool on the preview | MISSING (the mask editor has its own point editing) | – |
+| Text on path | MISSING | – |
+| Lottie shape import | PARTIAL: Lottie plays through Skottie (`engine/render2d/vector/VectorClipRenderer.cpp`), shapes are never converted to scene actors | `SkiaVectorResources.cpp` |
+| MCP `describe_scene` / `render_frame` | MISSING under those names. The server is `catalog` / `toolbox` / `inspect` / `apply` over ops; no scene-title op existed. `tools/renderframe.cpp` is a CLI | `app/mcp/tools/McpCatalog.cpp` |
 
 ### References
 

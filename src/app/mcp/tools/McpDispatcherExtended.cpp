@@ -1820,6 +1820,68 @@ QJsonObject McpDispatcher::applyOneExtended(const QString &tool, const QJsonObje
         return ok(clipFeedback(ref, {{QStringLiteral("changed"), changed}}));
     }
 
+    // --- Dafin: Scene Title v2 shapes and operators. Each tool is the AppController::scene* call the
+    // editor's pen tool and operator panel make, so UI and MCP edit through the same core. ---
+    if (tool.startsWith(QLatin1String("scene_")) || tool == QLatin1String("describe_scene")) {
+        const ClipRef ref = resolveClip(args);
+        if (!ref.valid())
+            return clipRefError(args);
+        if (tool == QLatin1String("describe_scene")) {
+            const QVariantMap r = m_controller->sceneDocument(ref.track, ref.clip);
+            if (!r.value(QStringLiteral("ok")).toBool())
+                return err("type_mismatch", r.value(QStringLiteral("error")).toString());
+            return ok(clipFeedback(ref, {{QStringLiteral("document"), QJsonObject::fromVariantMap(r.value(QStringLiteral("document")).toMap())}}));
+        }
+        const QString actor = args.value(QStringLiteral("actor")).toString();
+        const auto num = [&](const char *k, double def) { return args.contains(QLatin1String(k)) ? jsonNumber(args.value(QLatin1String(k)), def) : def; };
+        const auto pair = [&](const char *k, double &x, double &y) {
+            const QJsonArray a = args.value(QLatin1String(k)).toArray();
+            x = a.size() >= 1 ? a.at(0).toDouble() : 0.0;
+            y = a.size() >= 2 ? a.at(1).toDouble() : 0.0;
+        };
+        const QVariantMap values = args.value(QStringLiteral("values")).toObject().toVariantMap();
+        const int index = jsonInt(args.value(QStringLiteral("index")));
+        QVariantMap r;
+        if (tool == QLatin1String("scene_add_path")) {
+            r = m_controller->sceneAddPath(ref.track, ref.clip, args.value(QStringLiteral("points")).toArray().toVariantList(),
+                                           args.value(QStringLiteral("closed")).toBool(false), args.value(QStringLiteral("id")).toString());
+        } else if (tool == QLatin1String("scene_set_node")) {
+            double ix, iy, ox, oy;
+            pair("in", ix, iy);
+            pair("out", ox, oy);
+            r = m_controller->sceneSetNode(ref.track, ref.clip, actor, index, num("x", 0), num("y", 0), ix, iy, ox, oy);
+        } else if (tool == QLatin1String("scene_remove_node")) {
+            r = m_controller->sceneRemoveNode(ref.track, ref.clip, actor, index);
+        } else if (tool == QLatin1String("scene_set_closed")) {
+            r = m_controller->sceneSetPathClosed(ref.track, ref.clip, actor, args.value(QStringLiteral("closed")).toBool());
+        } else if (tool == QLatin1String("scene_set_stroke")) {
+            r = m_controller->sceneSetPathStroke(ref.track, ref.clip, actor, args.value(QStringLiteral("stroke")).toObject().toVariantMap());
+        } else if (tool == QLatin1String("scene_set_fill")) {
+            r = m_controller->sceneSetPathFill(ref.track, ref.clip, actor, args.value(QStringLiteral("fill")).toVariant());
+        } else if (tool == QLatin1String("scene_set_trim")) {
+            r = m_controller->sceneSetPathTrim(ref.track, ref.clip, actor, num("start", 0), num("end", 1), num("offset", 0));
+        } else if (tool == QLatin1String("scene_set_draw_on")) {
+            r = m_controller->sceneSetPathDrawOn(ref.track, ref.clip, actor, num("start", 0), num("duration", 1));
+        } else if (tool == QLatin1String("scene_add_operator")) {
+            r = m_controller->sceneAddOperator(ref.track, ref.clip, actor, args.value(QStringLiteral("type")).toString(), values);
+        } else if (tool == QLatin1String("scene_set_operator")) {
+            r = m_controller->sceneSetOperator(ref.track, ref.clip, actor, index, values);
+        } else if (tool == QLatin1String("scene_remove_operator")) {
+            r = m_controller->sceneRemoveOperator(ref.track, ref.clip, actor, index);
+        } else if (tool == QLatin1String("scene_clear_operators")) {
+            r = m_controller->sceneClearOperators(ref.track, ref.clip, actor);
+        } else if (tool == QLatin1String("scene_apply_preset")) {
+            r = m_controller->sceneApplyOperatorPreset(ref.track, ref.clip, actor, args.value(QStringLiteral("preset")).toString());
+        } else {
+            return err("unknown_tool", tool);
+        }
+        if (!r.value(QStringLiteral("ok")).toBool()) {
+            const QString e = r.value(QStringLiteral("error")).toString();
+            return err(e.contains(QLatin1String("not a scene title")) ? "type_mismatch" : "bad_args", e);
+        }
+        return ok(clipFeedback(ref, {{QStringLiteral("id"), r.value(QStringLiteral("id")).toString()}}));
+    }
+
     if (tool == QLatin1String("set_shape_style")) {
         const ClipRef ref = resolveClip(args);
         if (!ref.valid())

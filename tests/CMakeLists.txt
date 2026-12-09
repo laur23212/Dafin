@@ -956,6 +956,7 @@ qt_add_executable(tst_scenemotion
     ../src/core/scene/SceneFx.cpp
     ../src/core/scene/SceneMotionEdit.cpp
     ../src/core/scene/SceneMaskKernel.cpp
+    ../src/core/scene/SceneShapesEdit.cpp
     ../src/core/scene/SceneShapes.cpp
     ../src/core/scene/SceneKeycaps.cpp)
 target_include_directories(tst_scenemotion PRIVATE ../src)
@@ -1048,6 +1049,7 @@ qt_add_executable(tst_sceneshapes
     ../src/core/scene/SceneTitle.cpp
     ../src/core/scene/SceneMotion.cpp
     ../src/core/scene/SceneShapes.cpp
+    ../src/core/scene/SceneShapesEdit.cpp
     ../src/core/scene/SceneKeycaps.cpp)
 target_include_directories(tst_sceneshapes PRIVATE ../src)
 target_compile_definitions(tst_sceneshapes PRIVATE DAFIN_SOURCE_DIR="${CMAKE_SOURCE_DIR}")

@@ -9,6 +9,7 @@
 #include "core/scene/SceneMaskEdit.h"
 #include "core/scene/SceneFxUi.h"
 #include "core/scene/SceneMaskUi.h"
+#include "core/scene/SceneShapesEdit.h"
 #include "core/scene/SceneMotionEdit.h"
 #include "core/scene/SceneMotionTools.h"
 #include "core/scene/SceneMotionUi.h"
@@ -321,6 +322,105 @@ QVariantMap AppController::sceneAddCamera(int trackIndex, int clipIndex, const Q
 QVariantMap AppController::sceneAddNull(int trackIndex, int clipIndex, double x, double y)
 {
     DAFIN_SCENE_EDIT(addNull(clip->scene.document, QPointF(x, y), {}, clip->scene.params), tr("Scene null added"));
+}
+
+namespace {
+QPointF pointOf(const QVariant &v)
+{
+    const QVariantList l = v.toList();
+    return l.size() >= 2 ? QPointF(l.at(0).toDouble(), l.at(1).toDouble()) : QPointF();
+}
+} // namespace
+
+QVariantMap AppController::sceneAddPath(int trackIndex, int clipIndex, const QVariantList &points, bool closed, const QString &id)
+{
+    QList<QPointF> pts;
+    for (const QVariant &p : points)
+        pts << pointOf(p);
+    DAFIN_SCENE_EDIT(addPath(clip->scene.document, pts, closed, id, clip->scene.params), tr("Path added"));
+}
+
+QVariantMap AppController::sceneSetNode(int trackIndex, int clipIndex, const QString &actorId, int index, double x, double y,
+                                        double inX, double inY, double outX, double outY)
+{
+    DAFIN_SCENE_EDIT(setNode(clip->scene.document, actorId, index, QPointF(x, y), QPointF(inX, inY), QPointF(outX, outY),
+                             clip->scene.params),
+                     tr("Path point moved"));
+}
+
+QVariantMap AppController::sceneRemoveNode(int trackIndex, int clipIndex, const QString &actorId, int index)
+{
+    DAFIN_SCENE_EDIT(removeNode(clip->scene.document, actorId, index, clip->scene.params), tr("Path point removed"));
+}
+
+QVariantMap AppController::sceneSetPathClosed(int trackIndex, int clipIndex, const QString &actorId, bool closed)
+{
+    DAFIN_SCENE_EDIT(setClosed(clip->scene.document, actorId, closed, clip->scene.params), tr("Path opened or closed"));
+}
+
+QVariantMap AppController::sceneSetPathStroke(int trackIndex, int clipIndex, const QString &actorId, const QVariantMap &stroke)
+{
+    DAFIN_SCENE_EDIT(setStroke(clip->scene.document, actorId, QJsonObject::fromVariantMap(stroke), clip->scene.params),
+                     tr("Path outline changed"));
+}
+
+QVariantMap AppController::sceneSetPathFill(int trackIndex, int clipIndex, const QString &actorId, const QVariant &fill)
+{
+    DAFIN_SCENE_EDIT(setFill(clip->scene.document, actorId, QJsonValue::fromVariant(fill), clip->scene.params),
+                     tr("Path fill changed"));
+}
+
+QVariantMap AppController::sceneSetPathTrim(int trackIndex, int clipIndex, const QString &actorId, double start, double end,
+                                            double offset)
+{
+    DAFIN_SCENE_EDIT(setTrim(clip->scene.document, actorId, start, end, offset, clip->scene.params), tr("Path trim changed"));
+}
+
+QVariantMap AppController::sceneSetPathDrawOn(int trackIndex, int clipIndex, const QString &actorId, double start, double duration)
+{
+    DAFIN_SCENE_EDIT(setDrawOn(clip->scene.document, actorId, start, duration, clip->scene.params), tr("Path draw-on set"));
+}
+
+QVariantMap AppController::sceneAddOperator(int trackIndex, int clipIndex, const QString &actorId, const QString &type,
+                                            const QVariantMap &values)
+{
+    DAFIN_SCENE_EDIT(addOperator(clip->scene.document, actorId, type, QJsonObject::fromVariantMap(values), clip->scene.params),
+                     tr("Operator added"));
+}
+
+QVariantMap AppController::sceneSetOperator(int trackIndex, int clipIndex, const QString &actorId, int index,
+                                            const QVariantMap &values)
+{
+    DAFIN_SCENE_EDIT(setOperator(clip->scene.document, actorId, index, QJsonObject::fromVariantMap(values), clip->scene.params),
+                     tr("Operator changed"));
+}
+
+QVariantMap AppController::sceneRemoveOperator(int trackIndex, int clipIndex, const QString &actorId, int index)
+{
+    DAFIN_SCENE_EDIT(removeOperator(clip->scene.document, actorId, index, clip->scene.params), tr("Operator removed"));
+}
+
+QVariantMap AppController::sceneClearOperators(int trackIndex, int clipIndex, const QString &actorId)
+{
+    DAFIN_SCENE_EDIT(clearOperators(clip->scene.document, actorId, clip->scene.params), tr("Operators reset"));
+}
+
+QVariantMap AppController::sceneApplyOperatorPreset(int trackIndex, int clipIndex, const QString &actorId, const QString &preset)
+{
+    DAFIN_SCENE_EDIT(applyOperatorPreset(clip->scene.document, actorId, preset, clip->scene.params), tr("Operator preset applied"));
+}
+
+QStringList AppController::sceneOperatorPresets() const
+{
+    return drift::scene::edit::operatorPresets();
+}
+
+QVariantMap AppController::sceneDocument(int trackIndex, int clipIndex) const
+{
+    const drift::Clip *clip = sceneClipAt(m_project, trackIndex, clipIndex);
+    if (!clip)
+        return notASceneClip();
+    return {{QStringLiteral("ok"), true}, {QStringLiteral("document"), clip->scene.document.toVariantMap()}};
 }
 
 QVariantMap AppController::sceneSetKeyframe(int trackIndex, int clipIndex, const QString &actorId, const QString &property,

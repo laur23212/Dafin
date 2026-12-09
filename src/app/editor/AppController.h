@@ -2419,6 +2419,34 @@ protected:
     // edits). `doc` must already load (core/scene/SceneMotionEdit checks it).
     QVariantMap commitSceneDocument(int trackIndex, int clipIndex, bool ok, const QJsonObject &doc, const QString &error,
                                     const QString &id, const QString &undoText);
+
+    // Dafin: Scene Title v2 shapes (core in core/scene/SceneShapesEdit; docs/scene-titles.md "Shapes and
+    // operators (v2)"). The pen tool, the node and operator panels and the MCP scene_* tools call these;
+    // each is one undo step and returns {ok, error, id}. Points and handles are design px. Operators:
+    // repeater, offsetPath, mergePaths; presets: radialBurst, grid, trail, ripple.
+    Q_INVOKABLE QVariantMap sceneAddPath(int trackIndex, int clipIndex, const QVariantList &points, bool closed = false,
+                                         const QString &id = QString());
+    Q_INVOKABLE QVariantMap sceneSetNode(int trackIndex, int clipIndex, const QString &actorId, int index, double x, double y,
+                                         double inX = 0.0, double inY = 0.0, double outX = 0.0, double outY = 0.0);
+    Q_INVOKABLE QVariantMap sceneRemoveNode(int trackIndex, int clipIndex, const QString &actorId, int index);
+    Q_INVOKABLE QVariantMap sceneSetPathClosed(int trackIndex, int clipIndex, const QString &actorId, bool closed);
+    Q_INVOKABLE QVariantMap sceneSetPathStroke(int trackIndex, int clipIndex, const QString &actorId, const QVariantMap &stroke);
+    Q_INVOKABLE QVariantMap sceneSetPathFill(int trackIndex, int clipIndex, const QString &actorId, const QVariant &fill);
+    Q_INVOKABLE QVariantMap sceneSetPathTrim(int trackIndex, int clipIndex, const QString &actorId, double start, double end,
+                                             double offset = 0.0);
+    Q_INVOKABLE QVariantMap sceneSetPathDrawOn(int trackIndex, int clipIndex, const QString &actorId, double start,
+                                               double duration);
+    Q_INVOKABLE QVariantMap sceneAddOperator(int trackIndex, int clipIndex, const QString &actorId, const QString &type,
+                                             const QVariantMap &values = QVariantMap());
+    Q_INVOKABLE QVariantMap sceneSetOperator(int trackIndex, int clipIndex, const QString &actorId, int index,
+                                             const QVariantMap &values);
+    Q_INVOKABLE QVariantMap sceneRemoveOperator(int trackIndex, int clipIndex, const QString &actorId, int index);
+    Q_INVOKABLE QVariantMap sceneClearOperators(int trackIndex, int clipIndex, const QString &actorId);
+    Q_INVOKABLE QVariantMap sceneApplyOperatorPreset(int trackIndex, int clipIndex, const QString &actorId,
+                                                     const QString &preset);
+    Q_INVOKABLE QStringList sceneOperatorPresets() const;
+    // The clip's own scene document as {ok, document}, for the panels and describe_scene.
+    Q_INVOKABLE QVariantMap sceneDocument(int trackIndex, int clipIndex) const;
     // Dafin: the state the last undo step led to, for a new step to share unchanged clips with.
     const drift::HistoryState *lastHistoryState() const;
     void settleUndoRefresh();

@@ -85,7 +85,10 @@
 #include "app/online/marketplace/MarketplaceManifest.h"
 #include "app/online/marketplace/StockInstaller.h"
 
+#include "core/scene/SceneTitle.h"
+
 #include <cmath>
+#include <functional>
 #include <cstdio>
 
 class McpTest : public QObject
@@ -329,6 +332,20 @@ private slots:
     void pdfClipOptionsAndKeyframes();
     void model3dKeyframesAndOptions();
     void sceneCameraTools();
+    void paritySceneAddPath();
+    void paritySceneSetNode();
+    void paritySceneRemoveNode();
+    void paritySceneSetClosed();
+    void paritySceneSetStroke();
+    void paritySceneSetFill();
+    void paritySceneSetTrim();
+    void paritySceneSetDrawOn();
+    void paritySceneAddOperator();
+    void paritySceneSetOperator();
+    void paritySceneRemoveOperator();
+    void paritySceneClearOperators();
+    void paritySceneApplyPreset();
+    void parityDescribeScene();
     void lottieBatchUndoesAsOneStep();
     void setTextStyleAcceptsAnimation();
     void textKeyframesThroughSetKeyframe();
@@ -4185,6 +4202,213 @@ void McpTest::addShapeReturnsMintedId()
              qPrintable(QJsonDocument(added).toJson(QJsonDocument::Compact)));
     QVERIFY(!added.value(QStringLiteral("id")).toString().isEmpty());
     QCOMPARE(added.value(QStringLiteral("n")).toInt(), 1);
+}
+
+
+// Dafin: Scene Title v2 shapes. Parity: each MCP scene_* tool must leave the clip's document exactly as the
+// AppController call the editor's panels make (same core), as one undo step, and the document must load.
+namespace {
+struct SceneParity
+{
+    AssetLibrary libraryA, libraryB;
+    AppController a{&libraryA};
+    AppController b{&libraryB};
+    drift::mcp::McpDispatcher da{&a};
+    drift::mcp::McpDispatcher db{&b};
+    int ta = -1, ca = -1, tb = -1, cb = -1;
+    QString clipA;
+
+    bool open()
+    {
+        if (!a.addSceneTitleClip(QStringLiteral("dafin.golden.beyond"), 0.0).value(QStringLiteral("ok")).toBool()
+            || !b.addSceneTitleClip(QStringLiteral("dafin.golden.beyond"), 0.0).value(QStringLiteral("ok")).toBool())
+            return false;
+        ta = a.selectedTrack();
+        ca = a.selectedClip();
+        tb = b.selectedTrack();
+        cb = b.selectedClip();
+        clipA = a.clipAt(ta, ca).value(QStringLiteral("id")).toString();
+        return true;
+    }
+    QJsonObject docA() const { return a.project()->tracks().at(ta).clips.at(ca).scene.document; }
+    QJsonObject docB() const { return b.project()->tracks().at(tb).clips.at(cb).scene.document; }
+    // A path "p" with four points on both sides, through the controller.
+    void seedPath()
+    {
+        const QVariantList pts{QVariantList{300, 700}, QVariantList{700, 300}, QVariantList{1100, 700}, QVariantList{1500, 300}};
+        a.sceneAddPath(ta, ca, pts, false, QStringLiteral("p"));
+        b.sceneAddPath(tb, cb, pts, false, QStringLiteral("p"));
+    }
+    // Runs `tool` over MCP on A and `ui` on B; documents equal, one undo step, edit really happened.
+    void check(const QString &tool, QJsonObject args, const std::function<QVariantMap()> &ui, const QString &where)
+    {
+        const QJsonObject before = docA();
+        const int undoBefore = a.undoIndex();
+        args.insert(QStringLiteral("clip"), clipA);
+        const QJsonObject r = da.applyOne(tool, args);
+        QVERIFY2(r.value(QStringLiteral("ok")).toBool(), qPrintable(where + QStringLiteral(": ") + QJsonDocument(r).toJson(QJsonDocument::Compact)));
+        const QVariantMap u = ui();
+        QVERIFY2(u.value(QStringLiteral("ok")).toBool(), qPrintable(where + QStringLiteral(": ") + u.value(QStringLiteral("error")).toString()));
+        QVERIFY2(docA() != before, qPrintable(where + QStringLiteral(": nothing changed")));
+        QCOMPARE(docA(), docB());
+        QCOMPARE(a.undoIndex(), undoBefore + 1);
+        QVERIFY(drift::scene::loadScene(docA(), a.project()->tracks().at(ta).clips.at(ca).scene.params).has_value());
+    }
+};
+} // namespace
+
+#define SCENE_PARITY_OPEN(p) \
+    SceneParity p;           \
+    if (!p.open())           \
+        QSKIP("Beyond is not in this build's scene catalog")
+
+
+void McpTest::paritySceneAddPath()
+{
+    SCENE_PARITY_OPEN(p);
+    const QJsonArray pts{QJsonArray{100, 100}, QJsonArray{400, 300}, QJsonArray{800, 100}};
+    p.check(QStringLiteral("scene_add_path"), {{QStringLiteral("points"), pts}, {QStringLiteral("id"), QStringLiteral("p")}},
+            [&] { return p.b.sceneAddPath(p.tb, p.cb, pts.toVariantList(), false, QStringLiteral("p")); }, QStringLiteral("add_path"));
+    QCOMPARE(p.docA().value(QStringLiteral("version")).toInt(), 2);
+}
+
+void McpTest::paritySceneSetNode()
+{
+    SCENE_PARITY_OPEN(p);
+    p.seedPath();
+    p.check(QStringLiteral("scene_set_node"),
+            {{QStringLiteral("actor"), QStringLiteral("p")}, {QStringLiteral("index"), 1}, {QStringLiteral("x"), 720}, {QStringLiteral("y"), 260},
+             {QStringLiteral("in"), QJsonArray{-90, 0}}, {QStringLiteral("out"), QJsonArray{90, 0}}},
+            [&] { return p.b.sceneSetNode(p.tb, p.cb, QStringLiteral("p"), 1, 720, 260, -90, 0, 90, 0); }, QStringLiteral("set_node"));
+}
+
+void McpTest::paritySceneRemoveNode()
+{
+    SCENE_PARITY_OPEN(p);
+    p.seedPath();
+    p.check(QStringLiteral("scene_remove_node"), {{QStringLiteral("actor"), QStringLiteral("p")}, {QStringLiteral("index"), 3}},
+            [&] { return p.b.sceneRemoveNode(p.tb, p.cb, QStringLiteral("p"), 3); }, QStringLiteral("remove_node"));
+}
+
+void McpTest::paritySceneSetClosed()
+{
+    SCENE_PARITY_OPEN(p);
+    p.seedPath();
+    p.check(QStringLiteral("scene_set_closed"), {{QStringLiteral("actor"), QStringLiteral("p")}, {QStringLiteral("closed"), true}},
+            [&] { return p.b.sceneSetPathClosed(p.tb, p.cb, QStringLiteral("p"), true); }, QStringLiteral("set_closed"));
+}
+
+void McpTest::paritySceneSetStroke()
+{
+    SCENE_PARITY_OPEN(p);
+    p.seedPath();
+    const QJsonObject stroke{{QStringLiteral("width"), 14}, {QStringLiteral("cap"), QStringLiteral("round")}, {QStringLiteral("dash"), QJsonArray{1, 26}}};
+    p.check(QStringLiteral("scene_set_stroke"), {{QStringLiteral("actor"), QStringLiteral("p")}, {QStringLiteral("stroke"), stroke}},
+            [&] { return p.b.sceneSetPathStroke(p.tb, p.cb, QStringLiteral("p"), stroke.toVariantMap()); }, QStringLiteral("set_stroke"));
+    const QJsonObject s = p.docA().value(QStringLiteral("actors")).toArray().last().toObject().value(QStringLiteral("stroke")).toObject();
+    QCOMPARE(s.value(QStringLiteral("width")).toInt(), 14);
+}
+
+void McpTest::paritySceneSetFill()
+{
+    SCENE_PARITY_OPEN(p);
+    p.seedPath();
+    p.a.sceneSetPathClosed(p.ta, p.ca, QStringLiteral("p"), true);
+    p.b.sceneSetPathClosed(p.tb, p.cb, QStringLiteral("p"), true);
+    p.check(QStringLiteral("scene_set_fill"), {{QStringLiteral("actor"), QStringLiteral("p")}, {QStringLiteral("fill"), QStringLiteral("AQUA")}},
+            [&] { return p.b.sceneSetPathFill(p.tb, p.cb, QStringLiteral("p"), QStringLiteral("AQUA")); }, QStringLiteral("set_fill"));
+}
+
+void McpTest::paritySceneSetTrim()
+{
+    SCENE_PARITY_OPEN(p);
+    p.seedPath();
+    p.check(QStringLiteral("scene_set_trim"),
+            {{QStringLiteral("actor"), QStringLiteral("p")}, {QStringLiteral("start"), 0.1}, {QStringLiteral("end"), 0.8}},
+            [&] { return p.b.sceneSetPathTrim(p.tb, p.cb, QStringLiteral("p"), 0.1, 0.8, 0.0); }, QStringLiteral("set_trim"));
+}
+
+void McpTest::paritySceneSetDrawOn()
+{
+    SCENE_PARITY_OPEN(p);
+    p.seedPath();
+    p.check(QStringLiteral("scene_set_draw_on"),
+            {{QStringLiteral("actor"), QStringLiteral("p")}, {QStringLiteral("start"), 0.2}, {QStringLiteral("duration"), 1.2}},
+            [&] { return p.b.sceneSetPathDrawOn(p.tb, p.cb, QStringLiteral("p"), 0.2, 1.2); }, QStringLiteral("draw_on"));
+}
+
+void McpTest::paritySceneAddOperator()
+{
+    SCENE_PARITY_OPEN(p);
+    p.seedPath();
+    const QJsonObject values{{QStringLiteral("count"), 8}, {QStringLiteral("rotationStepDeg"), 45}};
+    p.check(QStringLiteral("scene_add_operator"),
+            {{QStringLiteral("actor"), QStringLiteral("p")}, {QStringLiteral("type"), QStringLiteral("repeater")}, {QStringLiteral("values"), values}},
+            [&] { return p.b.sceneAddOperator(p.tb, p.cb, QStringLiteral("p"), QStringLiteral("repeater"), values.toVariantMap()); },
+            QStringLiteral("add_operator"));
+    // more than 256 copies is refused with the loader's words, and nothing is stored
+    const QJsonObject bad = p.da.applyOne(QStringLiteral("scene_add_operator"),
+                                          {{QStringLiteral("clip"), p.clipA}, {QStringLiteral("actor"), QStringLiteral("p")},
+                                           {QStringLiteral("type"), QStringLiteral("repeater")},
+                                           {QStringLiteral("values"), QJsonObject{{QStringLiteral("count"), 300}}}});
+    QVERIFY(!bad.value(QStringLiteral("ok")).toBool());
+}
+
+void McpTest::paritySceneSetOperator()
+{
+    SCENE_PARITY_OPEN(p);
+    p.seedPath();
+    p.a.sceneApplyOperatorPreset(p.ta, p.ca, QStringLiteral("p"), QStringLiteral("radialBurst"));
+    p.b.sceneApplyOperatorPreset(p.tb, p.cb, QStringLiteral("p"), QStringLiteral("radialBurst"));
+    const QJsonObject values{{QStringLiteral("count"), 6}, {QStringLiteral("rotationStepDeg"), 60}};
+    p.check(QStringLiteral("scene_set_operator"), {{QStringLiteral("actor"), QStringLiteral("p")}, {QStringLiteral("index"), 0}, {QStringLiteral("values"), values}},
+            [&] { return p.b.sceneSetOperator(p.tb, p.cb, QStringLiteral("p"), 0, values.toVariantMap()); }, QStringLiteral("set_operator"));
+}
+
+void McpTest::paritySceneRemoveOperator()
+{
+    SCENE_PARITY_OPEN(p);
+    p.seedPath();
+    p.a.sceneApplyOperatorPreset(p.ta, p.ca, QStringLiteral("p"), QStringLiteral("grid"));
+    p.b.sceneApplyOperatorPreset(p.tb, p.cb, QStringLiteral("p"), QStringLiteral("grid"));
+    p.check(QStringLiteral("scene_remove_operator"), {{QStringLiteral("actor"), QStringLiteral("p")}, {QStringLiteral("index"), 1}},
+            [&] { return p.b.sceneRemoveOperator(p.tb, p.cb, QStringLiteral("p"), 1); }, QStringLiteral("remove_operator"));
+}
+
+void McpTest::paritySceneClearOperators()
+{
+    SCENE_PARITY_OPEN(p);
+    p.seedPath();
+    p.a.sceneApplyOperatorPreset(p.ta, p.ca, QStringLiteral("p"), QStringLiteral("trail"));
+    p.b.sceneApplyOperatorPreset(p.tb, p.cb, QStringLiteral("p"), QStringLiteral("trail"));
+    p.check(QStringLiteral("scene_clear_operators"), {{QStringLiteral("actor"), QStringLiteral("p")}},
+            [&] { return p.b.sceneClearOperators(p.tb, p.cb, QStringLiteral("p")); }, QStringLiteral("clear_operators"));
+    QVERIFY(!p.docA().value(QStringLiteral("actors")).toArray().last().toObject().contains(QStringLiteral("operators")));
+}
+
+void McpTest::paritySceneApplyPreset()
+{
+    SCENE_PARITY_OPEN(p);
+    p.seedPath();
+    for (const QString &preset : p.a.sceneOperatorPresets())
+        p.check(QStringLiteral("scene_apply_preset"), {{QStringLiteral("actor"), QStringLiteral("p")}, {QStringLiteral("preset"), preset}},
+                [&] { return p.b.sceneApplyOperatorPreset(p.tb, p.cb, QStringLiteral("p"), preset); }, preset);
+    const QJsonObject bad = p.da.applyOne(QStringLiteral("scene_apply_preset"),
+                                          {{QStringLiteral("clip"), p.clipA}, {QStringLiteral("actor"), QStringLiteral("p")}, {QStringLiteral("preset"), QStringLiteral("nope")}});
+    QVERIFY(!bad.value(QStringLiteral("ok")).toBool());
+}
+
+void McpTest::parityDescribeScene()
+{
+    SCENE_PARITY_OPEN(p);
+    p.seedPath();
+    const int undoBefore = p.a.undoIndex();
+    const QJsonObject r = p.da.applyOne(QStringLiteral("describe_scene"), {{QStringLiteral("clip"), p.clipA}});
+    QVERIFY(r.value(QStringLiteral("ok")).toBool());
+    QCOMPARE(r.value(QStringLiteral("document")).toObject(), p.docA()); // read-only: the same document, no edit
+    QCOMPARE(p.a.undoIndex(), undoBefore);
+    // the four presets the panel offers are the ones the agent can list
+    QVERIFY(p.a.sceneOperatorPresets().contains(QStringLiteral("ripple")));
 }
 
 // set_shape_style takes a layer patch, the whole stack or the legacy flat keys; the layer tools

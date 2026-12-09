@@ -847,6 +847,8 @@ add_library(driftcore STATIC
     src/core/scene/SceneFxEdit.cpp
     src/core/scene/SceneFxUi.h
     src/core/scene/SceneFxUi.cpp
+    src/core/scene/SceneShapesEdit.h
+    src/core/scene/SceneShapesEdit.cpp
     src/core/scene/SceneShapes.h
     src/core/scene/SceneShapes.cpp
     src/core/scene/SceneKeycaps.h

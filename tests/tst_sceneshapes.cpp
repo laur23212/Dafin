@@ -6,6 +6,7 @@
 // copies are compared here.
 
 #include "core/scene/SceneShapes.h"
+#include "core/scene/SceneShapesEdit.h"
 #include "core/scene/SceneTitle.h"
 
 #include <QFile>
@@ -92,6 +93,77 @@ class TstSceneShapes : public QObject
 {
     Q_OBJECT
 private slots:
+
+    // The edit API (what the pen tool, the operator panel and the MCP scene_* tools call): every edit
+    // loads, the four presets are exactly the operators of golden scenes 02-05 (anchor aside, which the
+    // editor leaves to default to the shape's centre), and the refusals are the loader's.
+    void editApi()
+    {
+        namespace e = drift::scene::edit;
+        QJsonObject doc = readJson(shapeScene(QStringLiteral("01_pen_drawon")));
+        doc.insert(QStringLiteral("version"), 2);
+        auto r = e::addPath(doc, {QPointF(100, 100), QPointF(400, 300), QPointF(800, 100)}, false, QStringLiteral("pen"));
+        QVERIFY2(r.ok, qPrintable(r.error));
+        QCOMPARE(r.id, QStringLiteral("pen"));
+        QVERIFY(!e::addPath(r.doc, {QPointF(0, 0)}).ok);                                  // one point
+        QVERIFY(!e::addPath(r.doc, {QPointF(0, 0), QPointF(1, 1)}, true).ok);             // closed needs 3
+        QVERIFY(!e::addPath(r.doc, {QPointF(0, 0), QPointF(1, 1)}, false, QStringLiteral("pen")).ok); // id taken
+        r = e::setNode(r.doc, QStringLiteral("pen"), 1, QPointF(420, 280), QPointF(-60, 0), QPointF(60, 0));
+        QVERIFY2(r.ok, qPrintable(r.error));
+        r = e::setNode(r.doc, QStringLiteral("pen"), -1, QPointF(900, 400));              // append
+        QVERIFY2(r.ok, qPrintable(r.error));
+        QVERIFY(!e::setNode(r.doc, QStringLiteral("pen"), 9, QPointF()).ok);
+        r = e::removeNode(r.doc, QStringLiteral("pen"), 3);
+        QVERIFY2(r.ok, qPrintable(r.error));
+        r = e::setClosed(r.doc, QStringLiteral("pen"), true);
+        r = e::setFill(r.doc, QStringLiteral("pen"), QStringLiteral("AQUA"));
+        QVERIFY2(r.ok, qPrintable(r.error));
+        r = e::setStroke(r.doc, QStringLiteral("pen"), {{QStringLiteral("width"), 14}, {QStringLiteral("dash"), QJsonArray{1, 26}}});
+        QVERIFY2(r.ok, qPrintable(r.error));
+        QVERIFY(!e::setStroke(r.doc, QStringLiteral("pen"), {{QStringLiteral("cap"), QStringLiteral("pointy")}}).ok);
+        r = e::setDrawOn(r.doc, QStringLiteral("pen"), 0.2, 1.2);
+        QVERIFY2(r.ok, qPrintable(r.error));
+        QVERIFY(!e::setDrawOn(r.doc, QStringLiteral("pen"), 0.0, 0.0).ok);
+        r = e::setTrim(r.doc, QStringLiteral("pen"), 0.1, 0.8, 0.0);
+        QVERIFY2(r.ok, qPrintable(r.error));
+        QVERIFY(!e::setNode(doc, QStringLiteral("nobody"), 0, QPointF()).ok);
+
+        // operators: geometry operators stay before repeaters whatever the order they are added in
+        r = e::addOperator(r.doc, QStringLiteral("pen"), QStringLiteral("repeater"));
+        r = e::addOperator(r.doc, QStringLiteral("pen"), QStringLiteral("offsetPath"), {{QStringLiteral("amount"), 10}});
+        QVERIFY2(r.ok, qPrintable(r.error));
+        QJsonArray ops;
+        for (const QJsonValue &a : r.doc.value(QStringLiteral("actors")).toArray())
+            if (a.toObject().value(QStringLiteral("id")).toString() == QLatin1String("pen"))
+                ops = a.toObject().value(QStringLiteral("operators")).toArray();
+        QCOMPARE(ops.at(0).toObject().value(QStringLiteral("type")).toString(), QStringLiteral("offsetPath"));
+        QCOMPARE(ops.at(1).toObject().value(QStringLiteral("type")).toString(), QStringLiteral("repeater"));
+        QVERIFY(!e::addOperator(r.doc, QStringLiteral("pen"), QStringLiteral("repeater"), {{QStringLiteral("count"), 300}}).ok);
+        QVERIFY(!e::addOperator(r.doc, QStringLiteral("pen"), QStringLiteral("wobble")).ok);
+        r = e::setOperator(r.doc, QStringLiteral("pen"), 1, {{QStringLiteral("count"), 7}});
+        QVERIFY2(r.ok, qPrintable(r.error));
+        r = e::removeOperator(r.doc, QStringLiteral("pen"), 0);
+        r = e::clearOperators(r.doc, QStringLiteral("pen"));
+        QVERIFY2(r.ok, qPrintable(r.error));
+
+        const QStringList presets = e::operatorPresets();
+        const QStringList scenes{QStringLiteral("02_radial_burst"), QStringLiteral("03_grid"), QStringLiteral("04_trail"),
+                                 QStringLiteral("05_ripple")};
+        QCOMPARE(presets.size(), scenes.size());
+        for (int i = 0; i < presets.size(); ++i) {
+            QJsonArray golden = readJson(shapeScene(scenes[i])).value(QStringLiteral("actors")).toArray().at(0).toObject()
+                                    .value(QStringLiteral("operators")).toArray();
+            for (int k = 0; k < golden.size(); ++k) {
+                QJsonObject o = golden.at(k).toObject();
+                o.remove(QStringLiteral("anchor"));
+                golden.replace(k, o);
+            }
+            QCOMPARE(e::presetOperators(presets[i]), golden);
+            const auto applied = e::applyOperatorPreset(r.doc, QStringLiteral("pen"), presets[i]);
+            QVERIFY2(applied.ok, qPrintable(presets[i] + QStringLiteral(": ") + applied.error));
+        }
+        QVERIFY(!e::applyOperatorPreset(r.doc, QStringLiteral("pen"), QStringLiteral("nope")).ok);
+    }
     void geometryMatchesReference()
     {
         const QJsonObject golden = readJson(QStringLiteral(DAFIN_SOURCE_DIR "/tools/scene-ref/shapes/golden/geometry.json"));
