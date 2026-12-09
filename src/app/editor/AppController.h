@@ -51,6 +51,7 @@ class MaskingController;
 class SubtitleController;
 class MogrtTitleController;
 class WorkspaceController;
+class MotionGraphicsController;
 class ColorController;
 class DenoiseController;
 class AudioAlignController;
@@ -117,6 +118,7 @@ class AppController : public QObject
     friend class SubtitleController;
     friend class MogrtTitleController;
     friend class WorkspaceController;
+    friend class MotionGraphicsController;
     friend class RestoreController;
     friend class FaceTrackingController;
     friend class StabilizeController;
@@ -138,6 +140,7 @@ class AppController : public QObject
     Q_MOC_INCLUDE("app/editor/sessions/SubtitleController.h")
     Q_MOC_INCLUDE("app/editor/sessions/MogrtTitleController.h")
     Q_MOC_INCLUDE("app/editor/sessions/WorkspaceController.h")
+    Q_MOC_INCLUDE("app/editor/sessions/MotionGraphicsController.h")
     Q_MOC_INCLUDE("app/color/ColorController.h")
     Q_MOC_INCLUDE("app/jobs/audio/DenoiseController.h")
     Q_MOC_INCLUDE("app/jobs/audio/AudioAlignController.h")
@@ -205,6 +208,8 @@ class AppController : public QObject
     Q_PROPERTY(MogrtTitleController *mogrt READ mogrt CONSTANT)
     // Dafin: separate timelines in one project (WorkspaceController).
     Q_PROPERTY(WorkspaceController *workspaces READ workspaces CONSTANT)
+    // Dafin: the Motion Graphics workspace (MotionGraphicsController, docs/motion-graphics-workspace.md).
+    Q_PROPERTY(MotionGraphicsController *motionGraphics READ motionGraphics CONSTANT)
     // Video restore and enhance (decompression, upscaling). QML: EditorState.restore.
     Q_PROPERTY(RestoreController *restore READ restore CONSTANT)
     // Face landmark tracking and Face Swap source ingest. QML: EditorState.faces.
@@ -454,6 +459,7 @@ public:
     SubtitleController *subtitles() const { return m_subtitles; }
     MogrtTitleController *mogrt() const { return m_mogrt; }
     WorkspaceController *workspaces() const { return m_workspaces; }
+    MotionGraphicsController *motionGraphics() const { return m_motionGraphics; }
     RestoreController *restore() const { return m_restore; }
     FaceTrackingController *faces() const { return m_faces; }
     StabilizeController *stabilize() const { return m_stabilize; }
@@ -1176,6 +1182,10 @@ public:
     Q_INVOKABLE QVariantMap installSceneTitle(const QUrl &fileUrl);
     Q_INVOKABLE bool uninstallSceneTitle(const QString &sceneId);
     Q_INVOKABLE QVariantMap addSceneTitleClip(const QString &sceneId, double atSeconds = -1.0, int trackIndex = -1);
+    // Dafin: a Scene clip from a document (Motion Graphics: an asset from Media, or the workspace's own
+    // graphic). lengthSeconds <= 0: the scene's own length. One undo step; {ok, error?, id, track, index}.
+    QVariantMap addSceneDocumentClip(const QJsonObject &doc, const QJsonObject &params, double atSeconds = -1.0,
+                                     int trackIndex = -1, const QString &name = {}, double lengthSeconds = -1.0);
     Q_INVOKABLE QVariantList sceneParams(int trackIndex, int clipIndex) const;
     Q_INVOKABLE QVariantMap setSceneParam(int trackIndex, int clipIndex, const QString &paramId, const QVariant &value);
     Q_INVOKABLE bool resetSceneParams(int trackIndex, int clipIndex);
@@ -2425,6 +2435,7 @@ protected:
     QVariantMap commitSceneDocument(int trackIndex, int clipIndex, bool ok, const QJsonObject &doc, const QString &error,
                                     const QString &id, const QString &undoText);
 
+public:
     // Dafin: Scene Title v2 shapes (core in core/scene/SceneShapesEdit; docs/scene-titles.md "Shapes and
     // operators (v2)"). The pen tool, the node and operator panels and the MCP scene_* tools call these;
     // each is one undo step and returns {ok, error, id}. Points and handles are design px. Operators:
@@ -2456,6 +2467,7 @@ protected:
     void setScenePathId(const QString &id);
     // The clip's own scene document as {ok, document}, for the panels and describe_scene.
     Q_INVOKABLE QVariantMap sceneDocument(int trackIndex, int clipIndex) const;
+protected:
     // Dafin: the state the last undo step led to, for a new step to share unchanged clips with.
     const drift::HistoryState *lastHistoryState() const;
     void settleUndoRefresh();
@@ -2999,6 +3011,7 @@ protected:
     SubtitleController *m_subtitles = nullptr;
     MogrtTitleController *m_mogrt = nullptr;
     WorkspaceController *m_workspaces = nullptr;
+    MotionGraphicsController *m_motionGraphics = nullptr;
     RestoreController *m_restore = nullptr;
     FaceTrackingController *m_faces = nullptr;
     StabilizeController *m_stabilize = nullptr;

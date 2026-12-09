@@ -1256,6 +1256,7 @@ const QList<Op> &ops()
           objectSchema({}), false, true }
 #include "app/mcp/tools/McpCatalogExtendedOps.inl"
 #include "app/mcp/tools/McpCatalogCameraOps.inl"
+#include "app/mcp/tools/McpCatalogMotionGraphicsOps.inl"
     };
     return k;
 }
@@ -1341,7 +1342,7 @@ QStringList toolboxNames()
             QStringLiteral("model3d"),   QStringLiteral("subtitles"), QStringLiteral("segmentation"), QStringLiteral("ai"),
             QStringLiteral("audio"),     QStringLiteral("scene"),    QStringLiteral("camera"),    QStringLiteral("multicam"),
             QStringLiteral("market"),    QStringLiteral("transcript"), QStringLiteral("voice"),
-            QStringLiteral("scenetitle")};
+            QStringLiteral("scenetitle"), QStringLiteral("motiongraphics")};
 }
 
 QStringList undoExemptOps()
@@ -1578,6 +1579,7 @@ QJsonObject catalogPayload(const QJsonObject &args)
         {"scene", "Detect shots, read what is in them, and cut or assemble against them."},
         {"camera", "Scene Title camera and masks: add a camera and give it a move, reframe it, nulls and parents, depth, motion blur; shape masks (rectangle, ellipse, freehand) with feather and keyframes; track mattes; read the title back, render a frame."},
         {"scenetitle", "Scene Title clips: read their document and edit vector paths (pen points, outline, fill, trim, draw-on) and operators (Repeater, Offset Path, Merge Paths, presets)."},
+        {"motiongraphics", "Motion Graphics workspace: make a graphic from a preset or open a Scene clip, pin the controls the timeline shows, save it to Media, insert it, update its uses."},
         {"multicam", "Multi-camera session: set up angles, switch at the playhead, save separate or combined."},
         {"market", "The Cutwire marketplace: stock media, Dafin assets, sound effects and community add-ons. Browse sources, preview, install (optionally onto the timeline), and manage Downloads. Stock installs spend a per-machine quota."},
         {"transcript", "Transcript-first editing: transcribe once, read phrases/words with times, cut by words or by source ranges, assemble takes, label speakers."},

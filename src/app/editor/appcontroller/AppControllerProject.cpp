@@ -7,6 +7,7 @@
 #include "app/mcp/McpController.h"
 #include "app/editor/sessions/MogrtTitleController.h"
 #include "app/editor/sessions/WorkspaceController.h"
+#include "app/editor/sessions/MotionGraphicsController.h"
 #include "app/editor/sessions/CurveEditorController.h"
 #include "app/jobs/vision/FaceTrackingController.h"
 #include "app/jobs/vision/SegmentationController.h"
@@ -131,6 +132,7 @@ void AppController::resetSessionState()
     endMulticamSession();
     if (m_workspaces)
         m_workspaces->forgetSession();
+        m_motionGraphics->forgetSession();
 
     m_clipboard.clear();
     emit clipClipboardChanged();

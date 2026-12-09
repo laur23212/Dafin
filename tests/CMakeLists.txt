@@ -565,6 +565,7 @@ qt_add_executable(tst_mcp
     ../src/app/editor/sessions/SubtitleController.cpp
     ../src/app/editor/sessions/MogrtTitleController.cpp
     ../src/app/editor/sessions/WorkspaceController.cpp
+    ../src/app/editor/sessions/MotionGraphicsController.cpp
     ../src/app/online/library/MogrtInfo.cpp
     ../src/app/online/library/MogrtRenderer.cpp
     ../src/app/editor/sessions/SubtitleCueModel.cpp
@@ -1048,6 +1049,32 @@ if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
 endif()
 target_link_libraries(tst_scenefx PRIVATE Qt6::Test Qt6::Core)
 add_test(NAME SceneFx COMMAND tst_scenefx)
+# Dafin: the Motion Graphics workspace's core, headless (docs/motion-graphics-workspace.md): starter presets,
+# pinned controls, authoring <-> clip documents, the Media library, updating an asset's uses, the
+# save -> insert -> edit round trip, and one parity test per MCP tool.
+qt_add_executable(tst_motiongraphics
+    tst_motiongraphics.cpp
+    ../src/core/scene/MotionGraphics.cpp
+    ../src/core/scene/MotionGraphicsTools.cpp
+    ../src/core/scene/SceneTitle.cpp
+    ../src/core/scene/SceneMotion.cpp
+    ../src/core/scene/SceneFx.cpp
+    ../src/core/scene/SceneFxEdit.cpp
+    ../src/core/scene/SceneFxUi.cpp
+    ../src/core/scene/SceneMotionEdit.cpp
+    ../src/core/scene/SceneMotionUi.cpp
+    ../src/core/scene/SceneMaskKernel.cpp
+    ../src/core/scene/SceneMaskEdit.cpp
+    ../src/core/scene/SceneShapes.cpp
+    ../src/core/scene/SceneShapesEdit.cpp
+    ../src/core/scene/SceneKeycaps.cpp)
+target_include_directories(tst_motiongraphics PRIVATE ../src)
+target_compile_definitions(tst_motiongraphics PRIVATE DAFIN_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
+if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+    target_compile_options(tst_motiongraphics PRIVATE -ffp-contract=off -fno-fast-math)
+endif()
+target_link_libraries(tst_motiongraphics PRIVATE Qt6::Test Qt6::Core)
+add_test(NAME MotionGraphics COMMAND tst_motiongraphics)
 # Dafin: Scene Title v2 shapes, core only: path actor loader rules and tier A (geometry of the six
 # golden scenes against tools/scene-ref/shapes/golden/geometry.json, 1e-9 relative).
 qt_add_executable(tst_sceneshapes

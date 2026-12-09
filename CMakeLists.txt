@@ -836,6 +836,10 @@ add_library(driftcore STATIC
     src/core/scene/SceneFx.cpp
     src/core/scene/SceneMotionEdit.h
     src/core/scene/SceneMotionEdit.cpp
+    src/core/scene/MotionGraphics.h
+    src/core/scene/MotionGraphics.cpp
+    src/core/scene/MotionGraphicsTools.h
+    src/core/scene/MotionGraphicsTools.cpp
     src/core/scene/SceneMotionUi.cpp
     src/core/scene/SceneMotionTools.h
     src/core/scene/SceneMotionTools.cpp
@@ -1778,6 +1782,8 @@ target_sources(driftapp PRIVATE
     src/app/editor/sessions/MogrtTitleController.cpp
     src/app/editor/sessions/WorkspaceController.h
     src/app/editor/sessions/WorkspaceController.cpp
+    src/app/editor/sessions/MotionGraphicsController.h
+    src/app/editor/sessions/MotionGraphicsController.cpp
     src/app/editor/sessions/SubtitleCueModel.h
     src/app/editor/sessions/SubtitleCueModel.cpp
     src/app/editor/sessions/SubtitleCueFilterModel.h

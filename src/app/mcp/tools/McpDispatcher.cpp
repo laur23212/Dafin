@@ -1,5 +1,7 @@
 #include "app/mcp/tools/McpDispatcher.h"
 #include "core/scene/SceneMotionTools.h"
+#include "core/scene/MotionGraphicsTools.h"
+#include "app/editor/sessions/MotionGraphicsController.h"
 #include "app/mcp/tools/McpReport.h"
 #include "app/editor/PreferencesController.h"
 #include "app/editor/sessions/SpeedCurveController.h"
@@ -993,6 +995,8 @@ QJsonObject McpDispatcher::applyOneUnchecked(const QString &tool, const QJsonObj
         return opResetShortcuts();
     if (drift::scene::tools::toolNames().contains(tool))
         return opSceneCamera(tool, args);
+    if (drift::scene::mg::tools::toolNames().contains(tool))
+        return opMotionGraphics(tool, args);
     const QJsonObject extended = applyOneExtended(tool, args);
     if (!extended.value(QStringLiteral("error")).toString().startsWith(QLatin1String("unknown_op")))
         return extended;
@@ -1265,6 +1269,23 @@ QJsonObject McpDispatcher::opMakeTransformLayer(const QJsonObject &args)
 
 // Dafin: the Scene Title camera tools. Every editing tool is one undo step on the scene clip; the reads
 // (describe_scene, render_frame) change nothing. Errors keep the core's plain sentence in `detail`.
+// The Motion Graphics workspace's tools: the controller runs the same core as its buttons.
+QJsonObject McpDispatcher::opMotionGraphics(const QString &tool, const QJsonObject &args)
+{
+    const QVariantMap r = m_controller->motionGraphics()->run(tool, args.toVariantMap());
+    if (!r.value(QStringLiteral("ok")).toBool()) {
+        const QString message = r.value(QStringLiteral("error")).toString();
+        const bool missing = message.contains(QLatin1String("no Scene clip")) || message.contains(QLatin1String("no motion graphic"))
+                             || message.contains(QLatin1String("no longer on the timeline"));
+        const bool refused = message.contains(QLatin1String("No graphic is open")) || message.contains(QLatin1String("cannot be pinned"))
+                             || message.contains(QLatin1String("already")) || message.contains(QLatin1String("at most"));
+        return err(missing ? "not_found" : refused ? "refused" : "bad_args", message);
+    }
+    QVariantMap out = r;
+    out.remove(QStringLiteral("ok"));
+    return ok(QJsonObject::fromVariantMap(out));
+}
+
 QJsonObject McpDispatcher::opSceneCamera(const QString &tool, const QJsonObject &args)
 {
     const ClipRef ref = resolveClip(args);

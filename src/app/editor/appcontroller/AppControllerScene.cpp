@@ -178,13 +178,20 @@ QVariantMap AppController::addSceneTitleClip(const QString &sceneId, double atSe
     const std::optional<drift::scene::SceneEntry> entry = drift::scene::SceneCatalog::instance().find(sceneId);
     if (!entry)
         return {{QStringLiteral("ok"), false}, {QStringLiteral("error"), QStringLiteral("unknown scene title")}};
+    return addSceneDocumentClip(entry->document, {}, atSeconds, trackIndex);
+}
+
+QVariantMap AppController::addSceneDocumentClip(const QJsonObject &document, const QJsonObject &params, double atSeconds,
+                                                int trackIndex, const QString &name, double lengthSeconds)
+{
     QString error;
-    const std::optional<drift::scene::Scene> sc = drift::scene::loadScene(entry->document, {}, &error);
+    const std::optional<drift::scene::Scene> sc = drift::scene::loadScene(document, params, &error);
     if (!sc)
         return {{QStringLiteral("ok"), false}, {QStringLiteral("error"), error}};
 
     const drift::Project before = m_project;
-    const drift::TimeUs duration = qMax(drift::secondsToUs(sc->duration), drift::minClipDurationUs(m_project.fps()));
+    const double seconds = lengthSeconds > 0.0 ? lengthSeconds : sc->duration;
+    const drift::TimeUs duration = qMax(drift::secondsToUs(seconds), drift::minClipDurationUs(m_project.fps()));
     const drift::TimeUs startUs = atSeconds < 0.0 ? m_playheadUs : drift::secondsToUs(atSeconds);
     int target = trackIndex;
     if (target < 0 || target >= m_project.tracks().size()
@@ -199,8 +206,9 @@ QVariantMap AppController::addSceneTitleClip(const QString &sceneId, double atSe
     drift::Clip clip;
     clip.id = QUuid::createUuid().toString(QUuid::WithoutBraces);
     clip.type = drift::ClipType::Scene;
-    clip.scene.document = entry->document;
-    clip.name = sc->label;
+    clip.scene.document = document;
+    clip.scene.params = params;
+    clip.name = name.isEmpty() ? sc->label : name;
     clip.timelineStart = start;
     clip.timelineDuration = duration;
     clip.srcIn = 0;
@@ -223,10 +231,11 @@ QVariantMap AppController::addSceneTitleClip(const QString &sceneId, double atSe
     // way and builds it on its own thread, so this only has to report a scene that cannot be
     // drawn — which it can do a turn later, once the clip is on the timeline. Both share one
     // cache, so whichever gets there first does the work.
-    const QJsonObject document = clip.scene.document;
-    const QString label = sc->label;
-    QTimer::singleShot(0, this, [this, document, label] {
-        const drift::skia::SceneBuild build = drift::skia::sceneRenderer(document);
+    const QJsonObject doc = clip.scene.document;
+    const QJsonObject values = clip.scene.params;
+    const QString label = clip.name;
+    QTimer::singleShot(0, this, [this, doc, values, label] {
+        const drift::skia::SceneBuild build = drift::skia::sceneRenderer(doc, values);
         if (!build.renderer)
             setLastMessage(tr("“%1” cannot be drawn: %2").arg(label, build.error), QStringLiteral("error"));
     });

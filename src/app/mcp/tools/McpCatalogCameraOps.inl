@@ -353,5 +353,5 @@
                                    {QStringLiteral("target"), stringProp(QStringLiteral("Property path for the menu and pick whip"))},
                                    {QStringLiteral("panel"), enumProp(QStringLiteral("Slider panel to include"), {QStringLiteral("wiggle"), QStringLiteral("loop"), QStringLiteral("link"), QStringLiteral("delay"), QStringLiteral("formula")})},
                                    {QStringLiteral("id"), stringProp(QStringLiteral("With panel: show this motion's current settings"))}},
-                                  clipRefProps()),
+                                  clipRefProps())),
           true, false, true }

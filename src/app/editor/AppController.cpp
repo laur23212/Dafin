@@ -12,6 +12,7 @@
 #include "app/editor/sessions/SubtitleController.h"
 #include "app/editor/sessions/MogrtTitleController.h"
 #include "app/editor/sessions/WorkspaceController.h"
+#include "app/editor/sessions/MotionGraphicsController.h"
 #include "app/color/ColorController.h"
 #include "app/jobs/audio/DenoiseController.h"
 #include "app/jobs/audio/AudioAlignController.h"
@@ -661,6 +662,7 @@ AppController::AppController(AssetLibrary *assetLibrary, QObject *parent)
     m_subtitles = new SubtitleController(this, this);
     m_mogrt = new MogrtTitleController(this, this);
     m_workspaces = new WorkspaceController(this, this);
+    m_motionGraphics = new MotionGraphicsController(this, this);
     m_restore = new RestoreController(this, this);
     m_faces = new FaceTrackingController(this, this);
     m_stabilize = new StabilizeController(this, this);
