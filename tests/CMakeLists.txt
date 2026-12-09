@@ -142,6 +142,12 @@ target_include_directories(tst_trackeroverlay PRIVATE ../src)
 target_link_libraries(tst_trackeroverlay PRIVATE Qt6::Test Qt6::Core Qt6::Gui)
 add_test(NAME TrackerOverlay COMMAND tst_trackeroverlay)
 
+# Qt-free: the graph editor's maths (exact easing, speed graph, snapping, multi-select, time remap).
+add_executable(tst_curvegraph tst_curvegraph.cpp ../src/core/animation/CurveGraph.cpp)
+target_include_directories(tst_curvegraph PRIVATE ../src)
+target_compile_features(tst_curvegraph PRIVATE cxx_std_20)
+add_test(NAME CurveGraph COMMAND tst_curvegraph)
+
 qt_add_executable(tst_curveedit
     tst_curveedit.cpp
     ../src/ui/color/CurveEdit.cpp)

@@ -766,6 +766,8 @@ add_library(driftcore STATIC
     src/core/animation/FadeShape.cpp
     src/core/animation/Easing.h
     src/core/animation/Easing.cpp
+    src/core/animation/CurveGraph.h
+    src/core/animation/CurveGraph.cpp
     src/core/animation/EasingPresetStore.h
     src/core/animation/EasingPresetStore.cpp
     src/core/animation/ClipAnimation.h

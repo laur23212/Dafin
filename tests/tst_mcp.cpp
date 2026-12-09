@@ -233,6 +233,10 @@ private slots:
     void writingAtAKeyframeReadbackTimeReusesTheKey();
     void keyframeWritesStayInsideTheClip();
     void keyframeEasingThroughMcp();
+    void setEasingThroughMcp();
+    void setBezierHandlesThroughMcp();
+    void setTimeRemapThroughMcp();
+    void describeCurveThroughMcp();
     void normalizeVolumeIsRelativeAndIdempotent();
     void duckUnderIsIdempotentAndKeepsTheEnvelope();
     void audioReadOpsAreNotUndoable();
@@ -3342,6 +3346,157 @@ void McpTest::keyframeEasingThroughMcp()
                                              {QStringLiteral("fn"), QStringLiteral("elasticIn")}});
     QVERIFY(!twoShapes.value(QStringLiteral("ok")).toBool());
     QCOMPARE(twoShapes.value(QStringLiteral("error")).toString(), QStringLiteral("bad_args"));
+}
+
+// --- Graph editor tools: one parity test per tool --------------------------------------------
+namespace {
+QString makeThreeKeyClip(drift::mcp::McpDispatcher &dispatcher)
+{
+    const QJsonObject text = dispatcher.applyOne(QStringLiteral("add_text"),
+                                                 {{QStringLiteral("text"), QStringLiteral("A")}, {QStringLiteral("at"), 0.0}});
+    const QString clip = text.value(QStringLiteral("id")).toString();
+    for (const double at : {0.0, 1.0, 2.0}) {
+        dispatcher.applyOne(QStringLiteral("set_keyframe"),
+                            {{QStringLiteral("clip"), clip}, {QStringLiteral("prop"), QStringLiteral("opacity")},
+                             {QStringLiteral("at"), at}, {QStringLiteral("value"), 0.2 * (at + 1.0)}});
+    }
+    return clip;
+}
+} // namespace
+
+void McpTest::setEasingThroughMcp()
+{
+    AssetLibrary library;
+    AppController state(&library);
+    drift::mcp::McpDispatcher dispatcher(&state);
+    const QString clip = makeThreeKeyClip(dispatcher);
+    auto keys = [&]() {
+        return dispatcher.applyOne(QStringLiteral("list_keyframes"),
+                                   {{QStringLiteral("clip"), clip}, {QStringLiteral("prop"), QStringLiteral("opacity")}})
+            .value(QStringLiteral("keys")).toArray();
+    };
+    auto ease = [&](const QString &preset, QJsonObject extra = {}) {
+        extra.insert(QStringLiteral("clip"), clip);
+        extra.insert(QStringLiteral("prop"), QStringLiteral("opacity"));
+        extra.insert(QStringLiteral("preset"), preset);
+        return dispatcher.applyOne(QStringLiteral("set_easing"), extra);
+    };
+
+    // Smooth is the engine's own Ease: handles a third of the span, flat.
+    QJsonObject result = ease(QStringLiteral("smooth"), {{QStringLiteral("at"), 0.0}});
+    QVERIFY(result.value(QStringLiteral("ok")).toBool());
+    QCOMPARE(result.value(QStringLiteral("preset")).toString(), QStringLiteral("smooth"));
+    const QJsonObject first = keys().at(0).toObject();
+    QVERIFY(qAbs(first.value(QStringLiteral("outDx")).toDouble() - 1.0 / 3.0) < 1e-5); // seconds; a third of the 1 s span
+    QCOMPARE(first.value(QStringLiteral("outDy")).toDouble(), 0.0);
+
+    QVERIFY(ease(QStringLiteral("bounce"), {{QStringLiteral("at"), 0.0}}).value(QStringLiteral("ok")).toBool());
+    QCOMPARE(keys().at(0).toObject().value(QStringLiteral("segmentEasing")).toString(), QStringLiteral("bounceOut"));
+    QVERIFY(ease(QStringLiteral("linear"), {{QStringLiteral("all"), true}}).value(QStringLiteral("ok")).toBool());
+    QCOMPARE(keys().at(1).toObject().value(QStringLiteral("segmentEasing")).toString(), QStringLiteral("linear"));
+    QVERIFY(ease(QStringLiteral("overshoot"), {{QStringLiteral("at"), 1.0}}).value(QStringLiteral("ok")).toBool());
+    QVERIFY(ease(QStringLiteral("easeOut"), {{QStringLiteral("at"), 1.0}}).value(QStringLiteral("ok")).toBool());
+
+    const QJsonObject bad = ease(QStringLiteral("wobbly"), {{QStringLiteral("at"), 0.0}});
+    QVERIFY(!bad.value(QStringLiteral("ok")).toBool());
+    QCOMPARE(bad.value(QStringLiteral("error")).toString(), QStringLiteral("bad_args"));
+}
+
+void McpTest::setBezierHandlesThroughMcp()
+{
+    AssetLibrary library;
+    AppController state(&library);
+    drift::mcp::McpDispatcher dispatcher(&state);
+    const QString clip = makeThreeKeyClip(dispatcher);
+    auto handles = [&](QJsonObject extra) {
+        extra.insert(QStringLiteral("clip"), clip);
+        extra.insert(QStringLiteral("prop"), QStringLiteral("opacity"));
+        return dispatcher.applyOne(QStringLiteral("set_bezier_handles"), extra);
+    };
+    const QJsonObject good = handles({{QStringLiteral("at"), 1.0}, {QStringLiteral("inDx"), -0.4}, {QStringLiteral("inDy"), -0.1},
+                                      {QStringLiteral("outDx"), 0.5}, {QStringLiteral("outDy"), 0.2},
+                                      {QStringLiteral("corner"), true}});
+    QVERIFY(good.value(QStringLiteral("ok")).toBool());
+    const QJsonObject key = dispatcher.applyOne(QStringLiteral("list_keyframes"),
+                                                {{QStringLiteral("clip"), clip}, {QStringLiteral("prop"), QStringLiteral("opacity")}})
+                                .value(QStringLiteral("keys")).toArray().at(1).toObject();
+    QVERIFY(key.value(QStringLiteral("corner")).toBool());
+    QVERIFY(key.value(QStringLiteral("outDx")).toDouble() > 0.0);
+    QVERIFY(key.value(QStringLiteral("inDx")).toDouble() < 0.0);
+
+    // Every handle field is required, wrong-way and too-long handles are refused.
+    QVERIFY(!handles({{QStringLiteral("at"), 1.0}, {QStringLiteral("outDx"), 0.5}}).value(QStringLiteral("ok")).toBool());
+    QVERIFY(!handles({{QStringLiteral("at"), 1.0}, {QStringLiteral("inDx"), 0.4}, {QStringLiteral("inDy"), 0.0},
+                      {QStringLiteral("outDx"), 0.5}, {QStringLiteral("outDy"), 0.0}}).value(QStringLiteral("ok")).toBool());
+    const QJsonObject tooLong = handles({{QStringLiteral("at"), 1.0}, {QStringLiteral("inDx"), -0.4}, {QStringLiteral("inDy"), 0.0},
+                                         {QStringLiteral("outDx"), 5.0}, {QStringLiteral("outDy"), 0.0}});
+    QVERIFY(!tooLong.value(QStringLiteral("ok")).toBool());
+    QCOMPARE(tooLong.value(QStringLiteral("error")).toString(), QStringLiteral("bad_args"));
+    QVERIFY(!handles({{QStringLiteral("at"), 1.5}, {QStringLiteral("inDx"), 0.0}, {QStringLiteral("inDy"), 0.0},
+                      {QStringLiteral("outDx"), 0.0}, {QStringLiteral("outDy"), 0.0}}).value(QStringLiteral("ok")).toBool());
+}
+
+void McpTest::setTimeRemapThroughMcp()
+{
+    AssetLibrary library;
+    AppController state(&library);
+    drift::mcp::McpDispatcher dispatcher(&state);
+    // The conversion of points to a ramp is covered exactly by tst_curvegraph; here: the tool's own
+    // checks. (A media-backed clip is needed to apply a ramp; text clips cannot carry one.)
+    const QString clip = makeThreeKeyClip(dispatcher);
+    auto remap = [&](const QJsonArray &points, QJsonObject extra = {}) {
+        extra.insert(QStringLiteral("clip"), clip);
+        extra.insert(QStringLiteral("points"), points);
+        return dispatcher.applyOne(QStringLiteral("set_time_remap"), extra);
+    };
+    auto point = [](double timeline, double source) {
+        return QJsonObject{{QStringLiteral("timeline"), timeline}, {QStringLiteral("source"), source}};
+    };
+    QCOMPARE(remap({point(0, 0)}).value(QStringLiteral("error")).toString(), QStringLiteral("bad_args"));
+    QCOMPARE(remap({point(0, 0), point(0, 1)}).value(QStringLiteral("error")).toString(), QStringLiteral("bad_args"));
+    QCOMPARE(remap({point(0, 1), point(1, 0)}).value(QStringLiteral("error")).toString(), QStringLiteral("bad_args"));
+    QCOMPARE(remap({point(0, 0), point(1, 1)}, {{QStringLiteral("interpolation"), QStringLiteral("magic")}})
+                 .value(QStringLiteral("error")).toString(),
+             QStringLiteral("bad_args"));
+    QCOMPARE(remap({QJsonObject{{QStringLiteral("timeline"), 0}}, point(1, 1)}).value(QStringLiteral("error")).toString(),
+             QStringLiteral("bad_args"));
+    // Valid points on a clip that cannot carry a ramp are refused the way set_speed_curve refuses.
+    const QJsonObject onText = remap({point(0, 0), point(2, 1), point(3, 2)});
+    QVERIFY(!onText.value(QStringLiteral("ok")).toBool());
+    QCOMPARE(onText.value(QStringLiteral("error")).toString(), QStringLiteral("bad_args"));
+}
+
+void McpTest::describeCurveThroughMcp()
+{
+    AssetLibrary library;
+    AppController state(&library);
+    drift::mcp::McpDispatcher dispatcher(&state);
+    const QString clip = makeThreeKeyClip(dispatcher);
+    QVERIFY(dispatcher.applyOne(QStringLiteral("set_easing"),
+                                {{QStringLiteral("clip"), clip}, {QStringLiteral("prop"), QStringLiteral("opacity")},
+                                 {QStringLiteral("preset"), QStringLiteral("smooth")}, {QStringLiteral("all"), true}})
+                .value(QStringLiteral("ok")).toBool());
+    const QJsonObject curve = dispatcher.applyOne(
+        QStringLiteral("describe_curve"),
+        {{QStringLiteral("clip"), clip}, {QStringLiteral("prop"), QStringLiteral("opacity")}, {QStringLiteral("samples"), 64}});
+    QVERIFY(curve.value(QStringLiteral("ok")).toBool());
+    QCOMPARE(curve.value(QStringLiteral("keys")).toArray().size(), 3);
+    const QJsonArray samples = curve.value(QStringLiteral("samples")).toArray();
+    QCOMPARE(samples.size(), 65);
+    QCOMPARE(samples.first().toObject().value(QStringLiteral("value")).toDouble(), 0.2);
+    QVERIFY(qAbs(samples.last().toObject().value(QStringLiteral("value")).toDouble() - 0.6) < 1e-9);
+    // Smooth over 0.2 in 1 s peaks at 1.5 * 0.2 = 0.3 per second, in the middle of a segment (not at a key).
+    QVERIFY(qAbs(curve.value(QStringLiteral("peakSpeed")).toDouble() - 0.3) < 5e-3);
+    QVERIFY(qAbs(curve.value(QStringLiteral("min")).toDouble() - 0.2) < 1e-9);
+    QVERIFY(qAbs(curve.value(QStringLiteral("max")).toDouble() - 0.6) < 1e-9);
+
+    QVERIFY(!dispatcher.applyOne(QStringLiteral("describe_curve"), {{QStringLiteral("clip"), clip}}).value(QStringLiteral("ok")).toBool());
+    QVERIFY(!dispatcher.applyOne(QStringLiteral("describe_curve"),
+                                 {{QStringLiteral("clip"), clip}, {QStringLiteral("what"), QStringLiteral("nope")}})
+                 .value(QStringLiteral("ok")).toBool());
+    QVERIFY(!dispatcher.applyOne(QStringLiteral("describe_curve"),
+                                 {{QStringLiteral("clip"), clip}, {QStringLiteral("prop"), QStringLiteral("volume")}})
+                 .value(QStringLiteral("ok")).toBool());
 }
 
 void McpTest::setVolumeRoundTrips()

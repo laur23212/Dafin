@@ -11,6 +11,8 @@
 #include "core/text/TextStyle.h"
 #include "core/base/Time.h"
 #include "core/animation/Easing.h"
+#include "core/animation/CurveGraph.h"
+#include "core/animation/SpeedCurve.h"
 #include "core/animation/EasingPresetStore.h"
 #include "app/editor/AppController.h"
 #include "app/editor/ProjectFileController.h"
@@ -961,6 +963,14 @@ QJsonObject McpDispatcher::applyOneUnchecked(const QString &tool, const QJsonObj
         return opSetKeyframeHold(args);
     if (tool == QLatin1String("set_keyframe_easing"))
         return opSetKeyframeEasing(args);
+    if (tool == QLatin1String("set_easing"))
+        return opSetEasing(args);
+    if (tool == QLatin1String("set_bezier_handles"))
+        return opSetBezierHandles(args);
+    if (tool == QLatin1String("set_time_remap"))
+        return opSetTimeRemap(args);
+    if (tool == QLatin1String("describe_curve"))
+        return opDescribeCurve(args);
     if (tool == QLatin1String("list_easing_presets"))
         return opListEasingPresets();
     if (tool == QLatin1String("set_property_keyframes_enabled"))
@@ -2363,6 +2373,186 @@ QJsonObject McpDispatcher::opSetKeyframeTangents(const QJsonObject &args)
                                     jsonNumber(args.value(QStringLiteral("outDy")), 0),
                                     jsonBool(args.value(QStringLiteral("corner"))));
     return ok({{QStringLiteral("prop"), prop}, {QStringLiteral("at"), at}});
+}
+
+QJsonObject McpDispatcher::opSetEasing(const QJsonObject &args)
+{
+    const QString name = args.value(QStringLiteral("preset")).toString().trimmed();
+    const drift::graph::PresetInfo *info = drift::graph::findPreset(name.toStdString());
+    if (!info) {
+        return err("bad_args",
+                   QStringLiteral("preset must be smooth, easeOut, bounce, overshoot or linear (got \"%1\")").arg(name));
+    }
+    // Hand the shape to set_keyframe_easing, which validates the clip, the keys and `at`/`all`.
+    QJsonObject forward = args;
+    forward.remove(QStringLiteral("preset"));
+    if (info->preset == drift::graph::Preset::Linear) {
+        forward.insert(QStringLiteral("preset"), QStringLiteral("linear"));
+    } else if (!info->bezier) {
+        forward.insert(QStringLiteral("fn"), QString::fromLatin1(info->engineFn));
+    } else {
+        forward.insert(QStringLiteral("bezier"), QJsonArray{info->x1, info->y1, info->x2, info->y2});
+    }
+    QJsonObject result = opSetKeyframeEasing(forward);
+    if (result.value(QStringLiteral("ok")).toBool())
+        result.insert(QStringLiteral("preset"), name);
+    return result;
+}
+
+QJsonObject McpDispatcher::opSetBezierHandles(const QJsonObject &args)
+{
+    for (const char *key : {"inDx", "inDy", "outDx", "outDy"}) {
+        if (!args.value(QLatin1String(key)).isDouble())
+            return err("bad_args", QStringLiteral("%1 is required and must be a number").arg(QLatin1String(key)));
+    }
+    const double inDx = args.value(QStringLiteral("inDx")).toDouble();
+    const double outDx = args.value(QStringLiteral("outDx")).toDouble();
+    if (inDx > 0.0 || outDx < 0.0)
+        return err("bad_args", QStringLiteral("inDx must be 0 or negative and outDx 0 or positive"));
+
+    const ClipRef ref = resolveClip(args);
+    if (!ref.valid())
+        return clipRefError(args);
+    const QString prop = args.value(QStringLiteral("prop")).toString().trimmed();
+    if (prop.isEmpty() || !args.contains(QStringLiteral("at")))
+        return err("bad_args", QStringLiteral("prop and at required"));
+    const QVariantList keys = m_controller->clipKeyframes(ref.track, ref.clip, prop);
+    if (keys.isEmpty())
+        return err("not_found", QStringLiteral("%1 has no keyframes on \"%2\"").arg(ref.id, prop));
+    // A handle may not reach past the neighbouring key: the curve would fold back on itself.
+    const double at = jsonNumber(args.value(QStringLiteral("at")), 0);
+    double prev = -1.0;
+    double next = -1.0;
+    bool found = false;
+    for (const QVariant &entry : keys) {
+        const double seconds = entry.toMap().value(QStringLiteral("seconds")).toDouble();
+        if (qAbs(seconds - at) < 1e-3) {
+            found = true;
+        } else if (seconds < at) {
+            prev = seconds;
+        } else if (next < 0.0) {
+            next = seconds;
+        }
+    }
+    if (!found)
+        return err("not_found", QStringLiteral("no key at %1 s on \"%2\"").arg(at).arg(prop));
+    if (next >= 0.0 && outDx > next - at + 1e-9)
+        return err("bad_args", QStringLiteral("outDx reaches past the next key (%1 s away)").arg(next - at));
+    if (prev >= 0.0 && -inDx > at - prev + 1e-9)
+        return err("bad_args", QStringLiteral("inDx reaches past the previous key (%1 s away)").arg(at - prev));
+    return opSetKeyframeTangents(args);
+}
+
+QJsonObject McpDispatcher::opSetTimeRemap(const QJsonObject &args)
+{
+    const QJsonArray pointArray = args.value(QStringLiteral("points")).toArray();
+    std::vector<drift::graph::RemapPoint> points;
+    for (const QJsonValue &entry : pointArray) {
+        const QJsonObject map = entry.toObject();
+        if (!map.value(QStringLiteral("timeline")).isDouble() || !map.value(QStringLiteral("source")).isDouble())
+            return err("bad_args", QStringLiteral("every point needs numeric timeline and source"));
+        points.push_back({map.value(QStringLiteral("timeline")).toDouble(), map.value(QStringLiteral("source")).toDouble()});
+    }
+    bool clamped = false;
+    const drift::graph::RemapResult remap =
+        drift::graph::remapToSpeedKnots(points, drift::kMinCurveSpeed, drift::kMaxCurveSpeed, &clamped);
+    if (!remap.ok)
+        return err("bad_args", QString::fromStdString(remap.error));
+    const QString interpolation = args.value(QStringLiteral("interpolation")).toString().trimmed();
+    if (!interpolation.isEmpty() && interpolation != QLatin1String("sampling") && interpolation != QLatin1String("blending")
+        && interpolation != QLatin1String("flow"))
+        return err("bad_args", QStringLiteral("interpolation must be sampling, blending or flow"));
+
+    QJsonArray speedPoints;
+    for (const drift::graph::SpeedKnot &knot : remap.knots)
+        speedPoints.append(QJsonObject{{QStringLiteral("pos"), knot.pos}, {QStringLiteral("speed"), knot.speed}});
+    QJsonObject forward = args;
+    forward.remove(QStringLiteral("interpolation"));
+    forward.insert(QStringLiteral("points"), speedPoints);
+    QJsonObject result = opSetSpeedCurve(forward);
+    if (!result.value(QStringLiteral("ok")).toBool())
+        return result;
+    result.insert(QStringLiteral("clamped"), clamped);
+    if (!interpolation.isEmpty()) {
+        const bool applied = m_controller->setClipFrameInterpolation(result.value(QStringLiteral("track")).toInt(),
+                                                                   result.value(QStringLiteral("index")).toInt(),
+                                                                   interpolation);
+        result.insert(QStringLiteral("interpolation"), applied ? interpolation : QStringLiteral("unchanged"));
+        if (!applied)
+            result.insert(QStringLiteral("note"), QStringLiteral("Only video clips have frames to blend."));
+    }
+    return result;
+}
+
+QJsonObject McpDispatcher::opDescribeCurve(const QJsonObject &args)
+{
+    const ClipRef ref = resolveClip(args);
+    if (!ref.valid())
+        return clipRefError(args);
+    const QString what = args.value(QStringLiteral("what")).toString(QStringLiteral("keyframes")).trimmed();
+    if (what == QLatin1String("timeRemap")) {
+        if (m_controller->speedCurve()->active())
+            m_controller->speedCurve()->end();
+        m_controller->speedCurve()->begin(ref.track, ref.clip, true);
+        if (!m_controller->speedCurve()->active())
+            return err("bad_args", QStringLiteral("Clip cannot use a speed curve"));
+        const double span = m_controller->speedCurve()->sourceDuration();
+        const QVariantList points = m_controller->speedCurve()->points();
+        m_controller->speedCurve()->end();
+        std::vector<drift::graph::SpeedKnot> knots;
+        for (const QVariant &entry : points) {
+            const QVariantMap map = entry.toMap();
+            knots.push_back({map.value(QStringLiteral("pos")).toDouble(), map.value(QStringLiteral("speed")).toDouble()});
+        }
+        QJsonArray remap;
+        for (const drift::graph::RemapPoint &point : drift::graph::speedKnotsToRemap(knots, span))
+            remap.append(QJsonObject{{QStringLiteral("timeline"), point.timeline}, {QStringLiteral("source"), point.source}});
+        return ok({{QStringLiteral("what"), what}, {QStringLiteral("hasCurve"), knots.size() >= 2},
+                   {QStringLiteral("sourceSeconds"), span}, {QStringLiteral("points"), remap}});
+    }
+    if (what != QLatin1String("keyframes"))
+        return err("bad_args", QStringLiteral("what must be keyframes or timeRemap"));
+
+    const QString prop = args.value(QStringLiteral("prop")).toString().trimmed();
+    if (prop.isEmpty())
+        return err("bad_args", QStringLiteral("prop required"));
+    const QVariantList keys = m_controller->clipKeyframes(ref.track, ref.clip, prop);
+    if (keys.isEmpty())
+        return err("not_found", QStringLiteral("%1 has no keyframes on \"%2\"").arg(ref.id, prop));
+    const int steps = qBound(1, int(jsonNumber(args.value(QStringLiteral("samples")), 32)), 512);
+
+    std::vector<drift::graph::Key> graphKeys;
+    QJsonArray keyArray;
+    for (const QVariant &entry : keys) {
+        const QVariantMap map = entry.toMap();
+        drift::graph::Key key;
+        key.t = map.value(QStringLiteral("seconds")).toDouble();
+        key.v = map.value(QStringLiteral("value")).toDouble();
+        key.inDx = map.value(QStringLiteral("inDx")).toDouble();
+        key.inDy = map.value(QStringLiteral("inDy")).toDouble();
+        key.outDx = map.value(QStringLiteral("outDx")).toDouble();
+        key.outDy = map.value(QStringLiteral("outDy")).toDouble();
+        key.corner = map.value(QStringLiteral("corner")).toBool();
+        key.hold = map.value(QStringLiteral("hold")).toBool();
+        graphKeys.push_back(key);
+        keyArray.append(QJsonObject{{QStringLiteral("seconds"), key.t}, {QStringLiteral("value"), key.v},
+                                    {QStringLiteral("inDx"), key.inDx}, {QStringLiteral("inDy"), key.inDy},
+                                    {QStringLiteral("outDx"), key.outDx}, {QStringLiteral("outDy"), key.outDy},
+                                    {QStringLiteral("corner"), key.corner}, {QStringLiteral("hold"), key.hold}});
+    }
+    QJsonArray samples;
+    double lo = graphKeys.front().v;
+    double hi = lo;
+    double peak = 0.0;
+    for (const drift::graph::Sample &s : drift::graph::sampleCurve(graphKeys, steps)) {
+        samples.append(QJsonObject{{QStringLiteral("t"), s.t}, {QStringLiteral("value"), s.value}, {QStringLiteral("speed"), s.speed}});
+        lo = qMin(lo, s.value);
+        hi = qMax(hi, s.value);
+        peak = qMax(peak, qAbs(s.speed));
+    }
+    return ok({{QStringLiteral("what"), what}, {QStringLiteral("prop"), prop}, {QStringLiteral("keys"), keyArray},
+               {QStringLiteral("samples"), samples}, {QStringLiteral("min"), lo}, {QStringLiteral("max"), hi},
+               {QStringLiteral("peakSpeed"), peak}});
 }
 
 QJsonObject McpDispatcher::opListEasingPresets() const

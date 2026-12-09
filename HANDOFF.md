@@ -355,6 +355,53 @@ pushed first (their bundles are in Drive). Not pushed: the deliverable is the bu
 - Merge Paths is tier B only (reference traces a raster mask; native uses SkPathOps).
 - Spec findings: the shape library has 28 kinds / 33 catalogue ids, not 30; K1 and K2 were not on GitHub.
 - Where to look: docs/scene-titles.md "Shapes and operators (v2)" (spec, Step 0 audit table, test plan).
+# HANDOFF: Graph editor maths + MCP tools, branch `day14-mg-graph`
+
+Base: K2 (`day14-mg-engine`, ef34498d) on `origin/dafin-edition` c5b4643 (K1's f60ebefe is inside K2). K3, K4 and K5 are
+NOT in this branch: it was made before they landed, so the files it touches (`McpCatalog.cpp`, `McpDispatcher.*`,
+`tst_mcp.cpp`, `CMakeLists.txt`, `tests/CMakeLists.txt`, `DAFIN.md`, `docs/MCP.md`) can conflict with K5 (expressions)
+on rebase. Resolve by keeping both sides. NOT pushed: the deliverable is the git bundle.
+
+## Step 0 (found by reading; line numbers are on K2)
+| Item | Status | Where |
+|---|---|---|
+| Curve / graph editor for keyframes | EXISTS | `src/qml/components/panels/KeyframesPanel.qml:16` (`mode: "lanes"|"curves"`, `:392` curvesMode), `components/keyframes/KeyframesCurvesView.qml`, `ui/keyframes/KeyframeCurvesItem.*`, `sessions/KeyframeCurvesModel.h`, `sessions/KeyframeCurves.*` |
+| Bezier handle editing for keyframes | EXISTS | `KeyframeCurves.h` (`tangentHandles`, `withHandle`, `deformSegment`), `KeyframeGraphTangentHandle.qml`, `AppController::setKeyframeTangents` (`AppControllerKeyframes.cpp:951`), MCP `set_keyframe_tangents` |
+| Easing presets | EXISTS | `core/animation/Easing.cpp:~330-362` (about 40: quad..circ, back, elastic, bounce), `EasingPresetStore`, `AppController::easingPresets()` returns `samples` for thumbnails, `EasingPicker.qml`, `EasingTile.qml`, MCP `list_easing_presets`, `set_keyframe_easing` |
+| Speed-curve view | PARTIAL | For clips: yes, `SpeedCurveWindow.qml` + `SpeedCurveController` (bezier points, 0.1x..8x). For keyframe values: MISSING (no speed graph = derivative of the value graph) |
+| Time remap, clips | EXISTS as a speed ramp | `core/animation/SpeedCurve.*`, `Clip::speedCurve` (`Clip.h:153`), MCP `set_speed_curve`; frame blend and optical flow EXIST (`core/animation/FrameInterpolation.h`: Sampling/Blending/Flow, `AppController::setClipFrameInterpolation`) |
+| Time remap, scenes | MISSING | Scene titles (`core/scene/SceneMotion*`) have no time map; adding a field would change the frozen v2 scene format, so it was not done |
+| Snapping inside the curves view | PARTIAL | key time snaps to the timeline (`KeyframesCurvesInteraction.qml:228`, `panel.snapKeyTime`); no value snapping |
+| Multi-select in the curves view | EXISTS | `KeyframeSelection`, used by `KeyframeCurvesModel.h:23`; move of a selection not checked |
+| Exact smoothstep / easeOutCubic | EXISTS, untouched | `SceneTitle.cpp:~1560` (`Ease::operator()`), `Keyframe.h:~153` (`setEasing`: handles a third of the span = smoothstep), `TextAnimator.cpp:103` (QEasingCurve::OutCubic) |
+| MCP tools wanted | `set_easing` MISSING, `set_bezier_handles` MISSING, `set_time_remap` MISSING, `describe_curve` MISSING; `render_frame` / `describe_scene`: not found in `src/app/mcp` on this branch, not touched |
+
+## Built
+- `core/animation/CurveGraph.{h,cpp}`: no Qt. `smoothstep`/`easeOutCubic` (same operation order as `SceneTitle.cpp`), the five presets
+  (Smooth = cubic 1/3,0,2/3,1 and Ease Out = 1/3,1,2/3,1 are those two curves exactly; Overshoot = 0.34,1.56,0.64,1; Bounce = the
+  engine's `bounceOut`; Linear), segment value + slope (the speed graph), sampling, step/neighbour snapping, `dragHandle`,
+  `moveKeys` (multi-select that stops at an unselected neighbour), time remap points <-> speed ramp.
+- MCP: `set_easing`, `set_bezier_handles`, `set_time_remap`, `describe_curve` (catalog, dispatcher, `docs/MCP.md` undo-exempt list).
+  Each forwards to the existing op (`set_keyframe_easing`, `set_keyframe_tangents`, `set_speed_curve`), so validation and undo are the old ones.
+
+## Status
+- `tst_curvegraph` (Qt-free, `tests/tst_curvegraph.cpp`): NATIVE_TESTED here with g++ at -O0 and -O2 -ffp-contract=off: smoothstep and
+  easeOutCubic bit-equal to the closed form on 1001 points; the two presets equal them to 1e-13; speed graph = numeric derivative;
+  folded handles held; snapping; handle drag; multi-select; remap incl. clamping and rejects.
+- MCP tools + `tst_mcp` slots (`setEasingThroughMcp`, `setBezierHandlesThroughMcp`, `setTimeRemapThroughMcp`, `describeCurveThroughMcp`):
+  IMPLEMENTED_UNTESTED. The authoring sandbox has no Qt, so none of it was compiled. First real run = CI. `setTimeRemapThroughMcp`
+  only covers the error paths: applying a ramp needs a media-backed clip and no fixture exists. Likely first CI errors: a typo in
+  the new `Op` entries or `std::vector` use in `McpDispatcher.cpp`.
+- `set_time_remap` maps each point to a speed knot (the average rate across its neighbours) and lets `SpeedCurve` smooth between;
+  the retimed length can therefore differ a little from the points' last `timeline` value. The tool returns the real
+  `retimedDuration`. Rates outside 0.1x..8x are clamped (`clamped: true`).
+
+## NOT built (do not read as done)
+- The Graph Editor panel: speed-graph toggle in the Keyframes curves view, value snapping, the five-name easing dropdown with
+  thumbnails (the data is ready: `easingPresets()` samples, `CurveGraph presets()`), Reset, "Time Remap" on the clip inspector.
+  No Qt/QML here, so no QML could be run and there are NO screenshots.
+- Time remap for scenes (needs a decision on the frozen scene format).
+- `render_frame` / `describe_scene` were not found in `src/app/mcp`; nothing was changed there.
 
 ---
 

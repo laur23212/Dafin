@@ -1119,6 +1119,69 @@ const QList<Op> &ops()
                 arrayProp(speedPointSchema(), QStringLiteral("Speed curve control points, at least two, ordered by pos"))}},
               clipRefProps()),
                        {QStringLiteral("points")}) },
+        { "set_easing", "keyframes", "Ease a segment with one of five named curves",
+          "The beginner's easing: `preset` is smooth, easeOut, bounce, overshoot or linear. Smooth is "
+          "exactly the smoothstep the editor's Ease mode writes and easeOut is exactly easeOutCubic. "
+          "Shapes the segment that leaves the key at `at` (on the last key, the one that arrives there), "
+          "or every segment with `all:true`. For anything else use set_keyframe_easing. Does NOT move "
+          "the playhead.",
+          objectSchema(mergeProps(
+              {{QStringLiteral("prop"), animPropProp()},
+               {QStringLiteral("at"), numberProp(QStringLiteral("Timeline seconds of the key whose outgoing segment is shaped"))},
+               {QStringLiteral("preset"), enumProp(QStringLiteral("Easing"),
+                                                   {QStringLiteral("smooth"), QStringLiteral("easeOut"),
+                                                    QStringLiteral("bounce"), QStringLiteral("overshoot"),
+                                                    QStringLiteral("linear")})},
+               {QStringLiteral("all"), boolProp(QStringLiteral("Apply to every segment of the property; at is ignored"))}},
+              clipRefProps()),
+                       {QStringLiteral("prop"), QStringLiteral("preset")}) },
+        { "set_bezier_handles", "keyframes", "Set both bezier handles of a key",
+          "Sets the handles of the key at `at`, relative to it: the incoming handle points back in time "
+          "(inDx <= 0) and the outgoing one forward (outDx >= 0). Unlike set_keyframe_tangents all four "
+          "numbers are required, so nothing is flattened by accident, and a handle longer than its "
+          "segment is refused rather than folded. Does NOT move the playhead.",
+          objectSchema(mergeProps(
+              {{QStringLiteral("prop"), animPropProp()},
+               {QStringLiteral("at"), numberProp(QStringLiteral("Timeline seconds of the key"))},
+               {QStringLiteral("inDx"), numberProp(QStringLiteral("Incoming handle dx in seconds, 0 or negative"))},
+               {QStringLiteral("inDy"), numberProp(QStringLiteral("Incoming handle dy in property units"))},
+               {QStringLiteral("outDx"), numberProp(QStringLiteral("Outgoing handle dx in seconds, 0 or positive"))},
+               {QStringLiteral("outDy"), numberProp(QStringLiteral("Outgoing handle dy in property units"))},
+               {QStringLiteral("corner"), boolProp(QStringLiteral("Let the two handles point different ways"))}},
+              clipRefProps()),
+                       {QStringLiteral("prop"), QStringLiteral("at"), QStringLiteral("inDx"), QStringLiteral("inDy"),
+                        QStringLiteral("outDx"), QStringLiteral("outDy")}) },
+        { "set_time_remap", "speed", "Remap a clip's time with points on a curve",
+          "Slow-mo and speed ramps as points of (timeline, source) seconds, both counted from the clip's "
+          "start, both strictly increasing, at least two. The first and last point are the clip's start "
+          "and end; the rates between them become the clip's speed ramp (clamped to 0.1x..8x; "
+          "`clamped` says so). `interpolation` (video clips) chooses what shows between frames: "
+          "sampling, blending (frame blend) or flow (optical flow). Replaces the clip with a retimed "
+          "copy, like set_speed_curve: the returned id is NEW and the old one is dead.",
+          objectSchema(mergeProps(
+              {{QStringLiteral("points"),
+                arrayProp(objectSchema({{QStringLiteral("timeline"), numberProp(QStringLiteral("Seconds on the retimed clip"))},
+                                        {QStringLiteral("source"), numberProp(QStringLiteral("Seconds into the source"))}},
+                                       {QStringLiteral("timeline"), QStringLiteral("source")}),
+                          QStringLiteral("Remap points, at least two"))},
+               {QStringLiteral("interpolation"), enumProp(QStringLiteral("What to show between frames"),
+                                                          {QStringLiteral("sampling"), QStringLiteral("blending"),
+                                                           QStringLiteral("flow")})}},
+              clipRefProps()),
+                       {QStringLiteral("points")}) },
+        { "describe_curve", "keyframes", "Read a curve back as numbers",
+          "What a property's value graph and speed graph look like, without drawing them. `what` is "
+          "keyframes (default; needs prop) or timeRemap (the clip's speed ramp as remap points). "
+          "Returns the keys with handles and `samples` of {t, value, speed} (speed = value per second), "
+          "plus min, max and peakSpeed. Read-only. timeRemap opens and closes a transient speed-curve "
+          "session, like list_speed_curve.",
+          objectSchema(mergeProps(
+              {{QStringLiteral("what"), enumProp(QStringLiteral("Which curve"),
+                                                 {QStringLiteral("keyframes"), QStringLiteral("timeRemap")})},
+               {QStringLiteral("prop"), animPropProp()},
+               {QStringLiteral("samples"), numberProp(QStringLiteral("Steps to sample, 1..512 (defaults to 32)"))}},
+              clipRefProps()),
+                       {}), true, false, true },
         { "clear_speed_curve", "speed", "Remove a speed ramp",
           "Clear the curve and restore the scalar-speed timeline duration.",
           objectSchema(clipRefProps()), false, true },
@@ -1303,6 +1366,7 @@ QStringList undoExemptOps()
         QStringLiteral("select_theme"),
         QStringLiteral("set_beat_layers"),     QStringLiteral("detect_beats"),
         QStringLiteral("list_speed_curve"),    QStringLiteral("list_fade_curve"),
+        QStringLiteral("describe_curve"),
         QStringLiteral("install_addon"),       QStringLiteral("cancel_addon_install"),
         QStringLiteral("install_addons"),
         QStringLiteral("create_effect"),       QStringLiteral("update_effect"),

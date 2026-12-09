@@ -115,6 +115,10 @@ private:
     QJsonObject opRemoveKeyframe(const QJsonObject &args);
     QJsonObject opSetKeyframeInterpolation(const QJsonObject &args);
     QJsonObject opSetKeyframeTangents(const QJsonObject &args);
+    QJsonObject opSetEasing(const QJsonObject &args);
+    QJsonObject opSetBezierHandles(const QJsonObject &args);
+    QJsonObject opSetTimeRemap(const QJsonObject &args);
+    QJsonObject opDescribeCurve(const QJsonObject &args);
     QJsonObject opSetKeyframeHold(const QJsonObject &args);
     QJsonObject opSetKeyframeEasing(const QJsonObject &args);
     QJsonObject opListEasingPresets() const;
