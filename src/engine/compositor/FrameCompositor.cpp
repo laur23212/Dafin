@@ -31,6 +31,7 @@
 #include "engine/render2d/vector/VectorClipRenderer.h"
 #include "engine/render2d/pdf/PdfClipRenderer.h"
 #include "core/project/clip/Clip.h"
+#include "core/scene/SceneMotion.h"
 #include "core/animation/ClipAnimation.h"
 #include "core/project/media/MediaAsset.h"
 #include "core/shapes/ShapePath.h"
@@ -1374,6 +1375,30 @@ GpuScene buildGpuScene(const drift::Project &project, drift::TimeUs timelineUs, 
                        double renderScale, const FrameCompositor::RenderOptions &options,
                        bool nested = false);
 
+// Dafin: the Scene Title v2 motion-blur mode of the frame being built (buildGpuLayer has no
+// RenderOptions). Export and every caller that is not the preview get the scene's own samples;
+// the paused preview gets preview blur (>= 4 samples at half size, or the scene's own count when
+// it has fewer); live playback and scrubbing get none (docs/scene-titles.md, decision 5).
+thread_local drift::scene::motion::BlurMode t_sceneBlur = drift::scene::motion::BlurMode::Final;
+
+drift::scene::motion::BlurMode sceneBlurFor(const FrameCompositor::RenderOptions &o)
+{
+    if (!o.deferAudioAnalysis) // only the preview sets it
+        return drift::scene::motion::BlurMode::Final;
+    if (o.allowProxies || o.approximateSeek) // live playback, scrubbing
+        return drift::scene::motion::BlurMode::Off;
+    return drift::scene::motion::BlurMode::Preview;
+}
+
+struct SceneBlurScope
+{
+    drift::scene::motion::BlurMode previous;
+    explicit SceneBlurScope(drift::scene::motion::BlurMode mode) : previous(t_sceneBlur) { t_sceneBlur = mode; }
+    ~SceneBlurScope() { t_sceneBlur = previous; }
+    SceneBlurScope(const SceneBlurScope &) = delete;
+    SceneBlurScope &operator=(const SceneBlurScope &) = delete;
+};
+
 GpuLayer buildGpuLayer(const drift::Project &project, const drift::Clip &clip,
                        drift::TimeUs timelineUs, int projectWidth,
                        int projectHeight, double renderScale, int canvasWidth, int canvasHeight,
@@ -1485,13 +1510,16 @@ GpuLayer buildGpuLayer(const drift::Project &project, const drift::Clip &clip,
         // Dafin: a Scene Title is one Skia pass per frame (engine/render2d/scene). Entrances keep to
         // the clip start and exits to its end; the hold stretches (scene::timeMap), and a scene that
         // steps at 25/30 fps samples its motion at that rate inside a faster project.
+        // A v2 scene (camera, parenting, motion blur) samples around the frame on clip time; its
+        // blur follows the render: full on export, preview blur when paused, none while playing.
         const drift::skia::SceneBuild build = drift::skia::sceneRenderer(clip.scene.document, clip.scene.params);
         if (build.renderer) {
-            const drift::scene::Scene &sc = drift::skia::sceneOf(*build.renderer);
-            const double designT = drift::scene::designTime(
-                sc, drift::usToSeconds(clip.timelineDuration), projectFps,
-                drift::usToSeconds(qMax<drift::TimeUs>(0, clipTimeUs)));
-            layer.vector = drift::skia::makeScenePainter(build.renderer, designT, QSize(layoutW, layoutH));
+            drift::skia::SceneFrameTime frameTime;
+            frameTime.clipT = drift::usToSeconds(qMax<drift::TimeUs>(0, clipTimeUs));
+            frameTime.clipDuration = drift::usToSeconds(clip.timelineDuration);
+            frameTime.fps = projectFps;
+            frameTime.blur = t_sceneBlur;
+            layer.vector = drift::skia::makeScenePainter(build.renderer, frameTime, QSize(layoutW, layoutH));
         } else {
             static QMutex warnedMutex;
             static QSet<QString> warned;
@@ -1728,6 +1756,7 @@ void liftNestedModels(GpuScene &scene, int compositeIndex, const QSizeF &canvas)
 GpuScene buildGpuScene(const drift::Project &project, drift::TimeUs timelineUs, int width, int height,
                        double renderScale, const FrameCompositor::RenderOptions &options, bool nested)
 {
+    const SceneBlurScope sceneBlur(sceneBlurFor(options));
     GpuScene scene;
     scene.canvasSize = QSize(width, height);
     // Dafin: the project sun, in this render's px. Inactive (and then free) unless it is on.

@@ -6,6 +6,7 @@
 #include "app/editor/appcontroller/AppControllerInternal.h"
 #include "core/edit/TimelineOps.h"
 #include "core/scene/SceneCatalog.h"
+#include "core/scene/SceneMotionEdit.h"
 #include "core/scene/SceneTextSlots.h"
 #include "core/scene/SceneTitle.h"
 #include "core/text/TitleIndex.h"
@@ -264,6 +265,99 @@ QVariantMap AppController::setSceneParam(int trackIndex, int clipIndex, const QS
     finishEdit(tr("Scene title changed"));
     return {{QStringLiteral("ok"), true}};
 }
+
+QVariantMap AppController::commitSceneDocument(int trackIndex, int clipIndex, bool ok, const QJsonObject &doc,
+                                               const QString &error, const QString &id, const QString &undoText)
+{
+    if (!ok)
+        return {{QStringLiteral("ok"), false}, {QStringLiteral("error"), error}};
+    if (doc == m_project.tracks().at(trackIndex).clips.at(clipIndex).scene.document)
+        return {{QStringLiteral("ok"), true}, {QStringLiteral("id"), id}};
+    // Copy first, then write: the tracks are implicitly shared with the copy until written.
+    const drift::Project before = m_project;
+    m_project.tracks()[trackIndex].clips[clipIndex].scene.document = doc;
+    pushProjectEdit(before, undoText);
+    finishEdit(undoText);
+    return {{QStringLiteral("ok"), true}, {QStringLiteral("id"), id}};
+}
+
+namespace {
+
+// The scene clip at (track, clip), or nullptr.
+const drift::Clip *sceneClipAt(const drift::Project &project, int trackIndex, int clipIndex)
+{
+    if (trackIndex < 0 || trackIndex >= project.tracks().size())
+        return nullptr;
+    const auto &clips = project.tracks().at(trackIndex).clips;
+    if (clipIndex < 0 || clipIndex >= clips.size() || clips.at(clipIndex).type != drift::ClipType::Scene)
+        return nullptr;
+    return &clips.at(clipIndex);
+}
+
+QVariantMap notASceneClip()
+{
+    return {{QStringLiteral("ok"), false}, {QStringLiteral("error"), QStringLiteral("not a scene title clip")}};
+}
+
+} // namespace
+
+#define DAFIN_SCENE_EDIT(call, undo)                                                                                   \
+    const drift::Clip *clip = sceneClipAt(m_project, trackIndex, clipIndex);                                           \
+    if (!clip)                                                                                                         \
+        return notASceneClip();                                                                                        \
+    const drift::scene::edit::Result r = drift::scene::edit::call;                                                     \
+    return commitSceneDocument(trackIndex, clipIndex, r.ok, r.doc, r.error, r.id, undo)
+
+QVariantMap AppController::sceneAddCamera(int trackIndex, int clipIndex, const QString &preset, double start, double duration)
+{
+    DAFIN_SCENE_EDIT(addCamera(clip->scene.document, preset, start, duration, clip->scene.params), tr("Scene camera added"));
+}
+
+QVariantMap AppController::sceneAddNull(int trackIndex, int clipIndex, double x, double y)
+{
+    DAFIN_SCENE_EDIT(addNull(clip->scene.document, QPointF(x, y), {}, clip->scene.params), tr("Scene null added"));
+}
+
+QVariantMap AppController::sceneSetKeyframe(int trackIndex, int clipIndex, const QString &actorId, const QString &property,
+                                            double t, const QVariant &value, const QString &ease)
+{
+    DAFIN_SCENE_EDIT(setKeyframe(clip->scene.document, actorId, property, t, QJsonValue::fromVariant(value), ease,
+                                 clip->scene.params),
+                     tr("Scene keyframe set"));
+}
+
+QVariantMap AppController::sceneRemoveKeyframe(int trackIndex, int clipIndex, const QString &actorId, const QString &property,
+                                               double t)
+{
+    DAFIN_SCENE_EDIT(removeKeyframe(clip->scene.document, actorId, property, t, clip->scene.params),
+                     tr("Scene keyframe removed"));
+}
+
+QVariantMap AppController::sceneSetParent(int trackIndex, int clipIndex, const QString &childId, const QString &parentId,
+                                          double offsetFrames)
+{
+    DAFIN_SCENE_EDIT(setParent(clip->scene.document, childId, parentId, offsetFrames, clip->scene.params),
+                     parentId.isEmpty() ? tr("Scene actor unparented") : tr("Scene actor parented"));
+}
+
+QVariantMap AppController::sceneSetShutter(int trackIndex, int clipIndex, bool enabled, double angleDeg, double phaseDeg,
+                                           int samples)
+{
+    DAFIN_SCENE_EDIT(setShutter(clip->scene.document, enabled, angleDeg, phaseDeg, samples, clip->scene.params),
+                     tr("Scene motion blur changed"));
+}
+
+QVariantMap AppController::sceneSetDepth(int trackIndex, int clipIndex, const QString &actorId, double depthPx)
+{
+    DAFIN_SCENE_EDIT(setDepth(clip->scene.document, actorId, depthPx, clip->scene.params), tr("Scene depth changed"));
+}
+
+QVariantMap AppController::sceneConvertToNull(int trackIndex, int clipIndex, const QString &actorId)
+{
+    DAFIN_SCENE_EDIT(convertToNull(clip->scene.document, actorId, clip->scene.params), tr("Scene actor converted to null"));
+}
+
+#undef DAFIN_SCENE_EDIT
 
 bool AppController::resetSceneParams(int trackIndex, int clipIndex)
 {

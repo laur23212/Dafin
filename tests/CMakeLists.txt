@@ -937,11 +937,29 @@ qt_add_executable(tst_linkedlibraries
     ../src/engine/packages/linked/FilmoraTitleConverter.cpp
     ../src/engine/packages/linked/FilmoraTextArt.cpp
     ../src/core/scene/SceneTitle.cpp
+    ../src/core/scene/SceneMotion.cpp
     ../src/core/scene/SceneKeycaps.cpp)
 target_include_directories(tst_linkedlibraries PRIVATE ../src)
 target_compile_definitions(tst_linkedlibraries PRIVATE DAFIN_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
 target_link_libraries(tst_linkedlibraries PRIVATE Qt6::Test Qt6::Core)
 add_test(NAME LinkedLibraries COMMAND tst_linkedlibraries)
+# Dafin: Scene Title v2 motion layer, core only (no Skia, no GL): loader rules, seeded noise, tier A
+# matrices of the seven golden scenes against tools/scene-ref/motion/golden/matrices.json, and the
+# edit API (docs/scene-titles.md, "Camera and motion (v2)"). tst_scenetitle adds tier B (frames).
+qt_add_executable(tst_scenemotion
+    tst_scenemotion.cpp
+    ../src/core/scene/SceneTitle.cpp
+    ../src/core/scene/SceneMotion.cpp
+    ../src/core/scene/SceneMotionEdit.cpp
+    ../src/core/scene/SceneKeycaps.cpp)
+target_include_directories(tst_scenemotion PRIVATE ../src)
+target_compile_definitions(tst_scenemotion PRIVATE DAFIN_SOURCE_DIR="${CMAKE_SOURCE_DIR}"
+    DRIFT_TEST_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/data")
+if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+    target_compile_options(tst_scenemotion PRIVATE -ffp-contract=off -fno-fast-math)
+endif()
+target_link_libraries(tst_scenemotion PRIVATE Qt6::Test Qt6::Core)
+add_test(NAME SceneMotion COMMAND tst_scenemotion)
 # Dafin: the strict .wfp reader and the Filmora importer's compatibility report — size, CRC,
 # deflate-end, duplicate-name, ZIP64 and path checks on archives built in the test and on the 14
 # synthetic fixtures of the Stage 21 Pass 4 research (carried as bytes in WfpFixtures.h; the six

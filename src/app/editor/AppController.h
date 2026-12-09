@@ -1175,6 +1175,26 @@ public:
     Q_INVOKABLE QVariantList sceneParams(int trackIndex, int clipIndex) const;
     Q_INVOKABLE QVariantMap setSceneParam(int trackIndex, int clipIndex, const QString &paramId, const QVariant &value);
     Q_INVOKABLE bool resetSceneParams(int trackIndex, int clipIndex);
+    // Dafin: Scene Title v2 motion layer (camera, nulls, parenting, depth, motion blur; core in
+    // core/scene/SceneMotionEdit). Each call is one undo step and returns {ok, error, id}; a v1 scene
+    // becomes version 2 on its first motion edit. No UI here: these are what the panels and the MCP
+    // tools call. Camera presets: static, zoomIn, dollyIn, panRight, handheld. Properties: camera
+    // position, anchorWorld, rotationDeg, focalLengthPx, zoom, principalPointPx, nearPlanePx,
+    // nearFadePx; any other top-level actor transform.anchor|position|rotationDeg|scale|opacity,
+    // depthPx. Times are design seconds.
+    Q_INVOKABLE QVariantMap sceneAddCamera(int trackIndex, int clipIndex, const QString &preset = QStringLiteral("static"),
+                                           double start = 0.0, double duration = 2.0);
+    Q_INVOKABLE QVariantMap sceneAddNull(int trackIndex, int clipIndex, double x = 960.0, double y = 540.0);
+    Q_INVOKABLE QVariantMap sceneSetKeyframe(int trackIndex, int clipIndex, const QString &actorId, const QString &property,
+                                             double t, const QVariant &value, const QString &ease = QStringLiteral("smoothstep"));
+    Q_INVOKABLE QVariantMap sceneRemoveKeyframe(int trackIndex, int clipIndex, const QString &actorId, const QString &property,
+                                                double t);
+    Q_INVOKABLE QVariantMap sceneSetParent(int trackIndex, int clipIndex, const QString &childId, const QString &parentId,
+                                           double offsetFrames = 0.0);
+    Q_INVOKABLE QVariantMap sceneSetShutter(int trackIndex, int clipIndex, bool enabled, double angleDeg = 180.0,
+                                            double phaseDeg = 0.0, int samples = 8);
+    Q_INVOKABLE QVariantMap sceneSetDepth(int trackIndex, int clipIndex, const QString &actorId, double depthPx);
+    Q_INVOKABLE QVariantMap sceneConvertToNull(int trackIndex, int clipIndex, const QString &actorId);
     // Dafin: every editable text of a Scene Title (core/scene/SceneTextSlots): its words, fixed words
     // such as "WINDOWS", each key of a keyboard shortcut. Rows: id, kind (param | literal | key), label,
     // value, paramId, direct, and where it is drawn in the scene's design px (box [x, y, w, h], caret
@@ -2384,6 +2404,10 @@ protected:
     // Records the edit for undo. The timeline and selection refresh is left to finishEdit; an
     // edit that does not call it calls settleUndoRefresh() instead.
     void pushProjectEdit(const drift::Project &before, const QString &text);
+    // Dafin: stores an edited Scene Title document in a scene clip as one undo step (the motion
+    // edits). `doc` must already load (core/scene/SceneMotionEdit checks it).
+    QVariantMap commitSceneDocument(int trackIndex, int clipIndex, bool ok, const QJsonObject &doc, const QString &error,
+                                    const QString &id, const QString &undoText);
     // Dafin: the state the last undo step led to, for a new step to share unchanged clips with.
     const drift::HistoryState *lastHistoryState() const;
     void settleUndoRefresh();

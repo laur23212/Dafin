@@ -15,6 +15,7 @@
 // lives in an immutable SceneRenderer built once per document + param values; painters only add
 // the frame's design time, so a static frame keeps one cache key. Skia-free header.
 
+#include "core/scene/SceneMotion.h"
 #include "core/scene/SceneTitle.h"
 #include "engine/render2d/skia/VectorPainter.h"
 
@@ -55,6 +56,26 @@ std::shared_ptr<const VectorPainter> makeScenePainter(std::shared_ptr<const Scen
 // CPU frame, premultiplied ARGB32 of `size` (the scene canvas when empty).
 QImage renderSceneFrame(const std::shared_ptr<const SceneRenderer> &renderer, double designT,
                         QSize size = {});
+
+// Where a frame sits on the clip, for any scene (v1 and v2). A v2 scene (camera, nulls, parenting,
+// motion blur: docs/scene-titles.md "Camera and motion (v2)") needs clip time, not only design
+// time: its shake runs on clip time and its blur samples sit around the frame time before the
+// stretch. A v1 scene draws designTime(scene, clipDuration, fps, clipT) exactly as before.
+struct SceneFrameTime
+{
+    double clipT = 0.0;        // seconds from the clip start (frame i at i / fps), before cadence
+    double clipDuration = 0.0; // the clip's length on the timeline; <= 0 means the scene's own
+    double fps = 0.0;          // the render (project) fps; <= 0 means the scene's own
+    scene::motion::BlurMode blur = scene::motion::BlurMode::Final;
+};
+std::shared_ptr<const VectorPainter> makeScenePainter(std::shared_ptr<const SceneRenderer> renderer,
+                                                      const SceneFrameTime &time, QSize size);
+QImage renderSceneFrame(const std::shared_ptr<const SceneRenderer> &renderer, const SceneFrameTime &time,
+                        QSize size = {});
+
+// The v2 matrix contract of one frame (motion::frameMatrices with this renderer's rest boxes), as
+// tools/scene-ref/motion/golden/matrices.json holds it. Empty for v1 scenes.
+QJsonArray sceneFrameMatrices(const SceneRenderer &renderer, const SceneFrameTime &time);
 
 // The BASE matte of the Stage13+ proofs (DARK + 7.2·x + 3.2·(1−y)), RGB32.
 QImage sceneBaseMatte(QSize size, scene::Rgba dark = {9, 12, 17, 255});

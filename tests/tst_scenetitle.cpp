@@ -271,6 +271,49 @@ double centroidShift(const QImage &a, const QImage &b, const QRect &r)
 }
 
 // The Smart Keycaps rows (core_values.py and core_values.py --geometry of each).
+// Scene Title v2 (docs/scene-titles.md M8)
+QString motionScenePath(const QString &name)
+{
+    return QStringLiteral(DAFIN_SOURCE_DIR "/tools/scene-ref/motion/scenes/%1.scene.json").arg(name);
+}
+
+QString jsonMismatch(const QJsonValue &a, const QJsonValue &b, const QString &path)
+{
+    if (a.isDouble() && b.isDouble())
+        return std::abs(a.toDouble() - b.toDouble()) <= 1e-9 * std::max(1.0, std::abs(a.toDouble()))
+                   ? QString()
+                   : QStringLiteral("%1: %2 vs %3").arg(path).arg(a.toDouble(), 0, 'g', 17).arg(b.toDouble(), 0, 'g', 17);
+    if (a.type() != b.type())
+        return QStringLiteral("%1: type differs").arg(path);
+    if (a.isArray()) {
+        const QJsonArray x = a.toArray(), y = b.toArray();
+        if (x.size() != y.size())
+            return QStringLiteral("%1: size differs").arg(path);
+        for (int i = 0; i < x.size(); ++i)
+            if (const QString d = jsonMismatch(x.at(i), y.at(i), QStringLiteral("%1[%2]").arg(path).arg(i)); !d.isEmpty())
+                return d;
+        return {};
+    }
+    if (a.isObject()) {
+        const QJsonObject x = a.toObject(), y = b.toObject();
+        if (x.keys() != y.keys())
+            return QStringLiteral("%1: keys differ").arg(path);
+        for (auto it = x.begin(); it != x.end(); ++it)
+            if (const QString d = jsonMismatch(it.value(), y.value(it.key()), path + QLatin1Char('.') + it.key()); !d.isEmpty())
+                return d;
+        return {};
+    }
+    return a == b ? QString() : QStringLiteral("%1: differs").arg(path);
+}
+
+void addMotionRows()
+{
+    QTest::addColumn<QString>("name");
+    for (const char *n : {"01_zoom_in", "02_dolly_in", "03_pan_right", "04_handheld", "05_parallax", "06_parent_chain",
+                          "07_blur_fast"})
+        QTest::newRow(n) << QString::fromLatin1(n);
+}
+
 void keycapRows()
 {
     QTest::newRow("13A default") << scenePath("13_A_Shortcut_Keys") << QString() << QStringLiteral("13_A_default");
@@ -1061,6 +1104,146 @@ private slots:
         const skia::SceneBuild build = skia::sceneRenderer(doc);
         QVERIFY(!build.renderer);
         QVERIFY(build.error.contains(QLatin1String("sha256")));
+    }
+
+    // ---- Scene Title v2: camera, nulls, parenting, motion blur (docs/scene-titles.md M8) ----------
+
+    // Tier A with the painter's own rest boxes (tst_scenemotion has it with the reference's).
+    void motionMatricesMatchReference_data() { addMotionRows(); }
+    void motionMatricesMatchReference()
+    {
+        QFETCH(QString, name);
+        static const QJsonObject golden = readJson(QStringLiteral(DAFIN_SOURCE_DIR "/tools/scene-ref/motion/golden/matrices.json"));
+        const skia::SceneBuild build = skia::sceneRenderer(readJson(motionScenePath(name)));
+        QVERIFY2(build.renderer, qPrintable(build.error));
+        const scene::Scene &sc = skia::sceneOf(*build.renderer);
+        const QJsonObject frames = golden.value(name).toObject();
+        const int count = int(std::lround(sc.duration * sc.fps));
+        QCOMPARE(frames.size(), count);
+        for (int i = 0; i < count; ++i) {
+            skia::SceneFrameTime ft;
+            ft.clipT = i / sc.fps;
+            const QString d = jsonMismatch(frames.value(QString::number(i)), skia::sceneFrameMatrices(*build.renderer, ft),
+                                           QStringLiteral("%1[%2]").arg(name).arg(i));
+            QVERIFY2(d.isEmpty(), qPrintable(d));
+        }
+    }
+
+    // Tier B: the golden frames (render.py, straight alpha). Each actor's region (its rest box
+    // through every sample's H, plus 20 px) and the whole visible area at SSIM >= 0.97 over the BASE
+    // matte, and the whole frame within 1 px (alpha-weighted centroid here; compare.py uses phase
+    // correlation on the same gate).
+    void motionFramesMatchReference_data() { addMotionRows(); }
+    void motionFramesMatchReference()
+    {
+        QFETCH(QString, name);
+        static const QJsonObject manifest =
+            readJson(QStringLiteral(DAFIN_SOURCE_DIR "/tools/scene-ref/motion/golden/manifest.json"));
+        const skia::SceneBuild build = skia::sceneRenderer(readJson(motionScenePath(name)));
+        QVERIFY2(build.renderer, qPrintable(build.error));
+        const scene::Scene &sc = skia::sceneOf(*build.renderer);
+        const QHash<QString, QRectF> boxes = skia::sceneRestBoxes(*build.renderer);
+        const QJsonArray frames = manifest.value(name).toArray();
+        QVERIFY(!frames.isEmpty());
+        for (const QJsonValue &fv : frames) {
+            const int frame = fv.toInt();
+            const QImage ref = QImage(QStringLiteral(DAFIN_SOURCE_DIR "/tools/scene-ref/motion/golden/%1/%2.png")
+                                          .arg(name)
+                                          .arg(frame, 4, 10, QLatin1Char('0')))
+                                   .convertToFormat(QImage::Format_ARGB32_Premultiplied);
+            QVERIFY(!ref.isNull());
+            skia::SceneFrameTime ft;
+            ft.clipT = frame / sc.fps;
+            const QImage got = skia::renderSceneFrame(build.renderer, ft);
+            QCOMPARE(got.size(), ref.size());
+            const QImage a = overBase(ref), b = overBase(got);
+            const scene::motion::FrameSamples fs = scene::motion::sampleTimes(sc, ft.clipT, sc.duration, sc.fps,
+                                                                              scene::motion::BlurMode::Final);
+            QHash<QString, QRectF> regions;
+            for (const scene::motion::SampleTime &st : fs.samples)
+                for (const scene::motion::ActorPlan &p : scene::motion::plan(sc, st, fs.center, boxes)) {
+                    const QString id = sc.actors.at(p.index).id;
+                    if (!p.proj.visible || p.skip || !boxes.contains(id)
+                        || p.channels.opacity * p.channels.wipe * p.channels.progress * p.proj.opacity <= 0.05)
+                        continue;
+                    const QRectF rb = boxes.value(id);
+                    QRectF mapped;
+                    for (const QPointF &c : {rb.topLeft(), rb.topRight(), rb.bottomRight(), rb.bottomLeft()}) {
+                        const auto &H = p.proj.H;
+                        const double w = H[6] * c.x() + H[7] * c.y() + H[8];
+                        const QPointF q((H[0] * c.x() + H[1] * c.y() + H[2]) / w, (H[3] * c.x() + H[4] * c.y() + H[5]) / w);
+                        mapped = mapped.isNull() ? QRectF(q, QSizeF(0, 0)) : mapped.united(QRectF(q, QSizeF(0, 0)));
+                    }
+                    regions[id] = regions.value(id).isNull() ? mapped : regions.value(id).united(mapped);
+                }
+            for (auto it = regions.begin(); it != regions.end(); ++it) {
+                const QRect r = it.value().toAlignedRect().adjusted(-20, -20, 20, 20).intersected(a.rect());
+                if (r.width() < 11 || r.height() < 11)
+                    continue;
+                const double s = ssim(luma(a, r), luma(b, r), r.width(), r.height());
+                QVERIFY2(s >= 0.97, qPrintable(QStringLiteral("%1 frame %2 %3: ssim %4").arg(name).arg(frame).arg(it.key()).arg(s)));
+            }
+            QRect visible;
+            for (const QImage *img : {&ref, &got})
+                for (int y = 0; y < img->height(); ++y) {
+                    const auto *row = reinterpret_cast<const QRgb *>(img->constScanLine(y));
+                    for (int x = 0; x < img->width(); ++x)
+                        if (qAlpha(row[x]))
+                            visible = visible.united(QRect(x, y, 1, 1));
+                }
+            const QRect v = visible.adjusted(-20, -20, 20, 20).intersected(a.rect());
+            const double whole = ssim(luma(a, v), luma(b, v), v.width(), v.height());
+            QVERIFY2(whole >= 0.97, qPrintable(QStringLiteral("%1 frame %2: whole ssim %3").arg(name).arg(frame).arg(whole)));
+            const double shift = centroidShift(ref, got, v);
+            QVERIFY2(shift <= 1.0, qPrintable(QStringLiteral("%1 frame %2: shift %3 px").arg(name).arg(frame).arg(shift)));
+        }
+    }
+
+    // Decision 8: adding the default camera (every actor at depth 0) changes no pixel, and one
+    // sample equals the unblurred frame; a v2 scene takes the v1 path when nothing moves it.
+    void motionFlatFramesAreIdentical()
+    {
+        QJsonObject flat = readJson(motionScenePath(QStringLiteral("01_zoom_in")));
+        QJsonArray actors;
+        for (const QJsonValue &v : flat.value(QStringLiteral("actors")).toArray())
+            if (v.toObject().value(QStringLiteral("type")).toString() != QLatin1String("camera"))
+                actors << v;
+        flat.insert(QStringLiteral("actors"), actors);
+        flat.remove(QStringLiteral("motionBlur"));
+        const skia::SceneBuild plain = skia::sceneRenderer(flat);
+        QVERIFY2(plain.renderer, qPrintable(plain.error));
+        QVERIFY(!skia::sceneOf(*plain.renderer).motion);
+        QJsonObject withCamera = flat;
+        actors.prepend(QJsonObject{{QStringLiteral("id"), QStringLiteral("camera")}, {QStringLiteral("type"), QStringLiteral("camera")}});
+        withCamera.insert(QStringLiteral("actors"), actors);
+        withCamera.insert(QStringLiteral("motionBlur"), QJsonObject{{QStringLiteral("enabled"), true}, {QStringLiteral("samples"), 8}});
+        const skia::SceneBuild cam = skia::sceneRenderer(withCamera);
+        QVERIFY2(cam.renderer, qPrintable(cam.error));
+        QVERIFY(skia::sceneOf(*cam.renderer).motion);
+        for (int frame : {0, 13, 30}) {
+            skia::SceneFrameTime ft;
+            ft.clipT = frame / 25.0;
+            const QImage a = skia::renderSceneFrame(plain.renderer, ft), b = skia::renderSceneFrame(cam.renderer, ft);
+            QVERIFY(!a.isNull());
+            QCOMPARE(b, a);
+            ft.blur = scene::motion::BlurMode::Off;
+            QCOMPARE(skia::renderSceneFrame(cam.renderer, ft), a);
+        }
+    }
+
+    // Preview blur (paused preview) renders at half size internally but returns the layer size;
+    // a moving scene's preview and final differ only by blur quality, not by position.
+    void motionPreviewBlurKeepsTheFrame()
+    {
+        const skia::SceneBuild build = skia::sceneRenderer(readJson(motionScenePath(QStringLiteral("07_blur_fast"))));
+        QVERIFY2(build.renderer, qPrintable(build.error));
+        skia::SceneFrameTime ft;
+        ft.clipT = 13 / 25.0;
+        const QImage fin = skia::renderSceneFrame(build.renderer, ft);
+        ft.blur = scene::motion::BlurMode::Preview;
+        const QImage pre = skia::renderSceneFrame(build.renderer, ft);
+        QCOMPARE(pre.size(), fin.size());
+        QVERIFY(centroidShift(fin, pre, fin.rect()) <= 1.0);
     }
 };
 

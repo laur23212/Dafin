@@ -2184,6 +2184,10 @@ public:
     double t = 0.0;
     QSize sz;
     quint64 key = 0;
+    // v2 motion layer (scene.motion set): one plan per sub-frame sample, in draw order, each with
+    // the same actors. Empty for v1 scenes, which take the v1 path below unchanged.
+    QList<QList<scene::motion::ActorPlan>> samples;
+    bool halfResolution = false; // preview blur: the samples are rendered at half size
 
     QSize size() const override { return sz; }
     quint64 cacheKey() const override { return key; }
@@ -2198,6 +2202,11 @@ public:
         c.scale(SkScalar(s), SkScalar(s));
         const bool exact = s == 1.0 && offX == std::floor(offX);
         const SkSamplingOptions sampling = exact ? SkSamplingOptions() : SkSamplingOptions(SkCubicResampler::Mitchell());
+        if (!samples.isEmpty()) {
+            paintMotion(c, sampling, s, offX);
+            c.restore();
+            return;
+        }
         if (sc.profile == Profile::Pil1x) {
             paintPil(c);
             c.restore();
@@ -2235,26 +2244,140 @@ public:
                 ch.dx = std::trunc(ch.dx);
                 ch.dy = std::trunc(ch.dy);
             }
-            if (a.type == QLatin1String("group")) {
-                if (a.flatten)
-                    drawFlatGroup(c, a, ch, sampling);
-                continue;
-            }
-            if (a.type == QLatin1String("text"))
-                sprite ? drawSpriteText(c, a, ch, sampling, 0, 0) : drawMaskText(c, a, ch);
-            else if (a.type == QLatin1String("line") || a.type == QLatin1String("route"))
-                drawLine(c, a, ch, sprite);
-            else if (a.type == QLatin1String("circle"))
-                drawCircle(c, a, ch, sprite);
-            else if (a.type == QLatin1String("rect"))
-                sprite ? drawSpriteRect(c, a, ch, 0, 0) : drawReplaceRect(c, a, ch);
-            else if (a.hasBox)
-                drawBoxShape(c, a, ch, sprite, 0, 0);
+            drawActor(c, a, ch, sampling, sprite);
         }
         c.restore();
     }
 
 private:
+    // One actor of the sprite2x / mask1x loop, in design px (v1, and v2 under its H).
+    void drawActor(SkCanvas &c, const Actor &a, const Channels &ch, const SkSamplingOptions &sampling, bool sprite) const
+    {
+        if (a.type == QLatin1String("group")) {
+            if (a.flatten)
+                drawFlatGroup(c, a, ch, sampling);
+            return;
+        }
+        if (a.type == QLatin1String("text"))
+            sprite ? drawSpriteText(c, a, ch, sampling, 0, 0) : drawMaskText(c, a, ch);
+        else if (a.type == QLatin1String("line") || a.type == QLatin1String("route"))
+            drawLine(c, a, ch, sprite);
+        else if (a.type == QLatin1String("circle"))
+            drawCircle(c, a, ch, sprite);
+        else if (a.type == QLatin1String("rect"))
+            sprite ? drawSpriteRect(c, a, ch, 0, 0) : drawReplaceRect(c, a, ch);
+        else if (a.hasBox)
+            drawBoxShape(c, a, ch, sprite, 0, 0);
+    }
+
+    // v2 (docs/scene-titles.md M9.3): an actor is its flat v1 drawing mapped by its homography H.
+    // An identity H draws exactly the v1 way (decision 8); any other H draws the same calls under
+    // SkCanvas::concat(H) (a perspective SkMatrix, H maps design px to design px, pixel i spans
+    // [i, i+1) as in Skia) with linear sampling and no mipmaps.
+    void drawPlanned(SkCanvas &c, const scene::motion::ActorPlan &p, const SkSamplingOptions &sampling) const
+    {
+        if (p.skip || !p.proj.visible || p.proj.opacity <= 0.0)
+            return;
+        const Actor &a = r->scene.actors.at(p.index);
+        Channels ch = p.channels;
+        if (a.snapTrunc) {
+            ch.dx = std::trunc(ch.dx);
+            ch.dy = std::trunc(ch.dy);
+        }
+        ch.opacity *= p.proj.opacity;
+        if (p.identity) {
+            drawActor(c, a, ch, sampling, true);
+            return;
+        }
+        const scene::motion::Mat3 &H = p.proj.H;
+        const double w = H[8];
+        c.save();
+        c.concat(SkMatrix::MakeAll(SkScalar(H[0] / w), SkScalar(H[1] / w), SkScalar(H[2] / w), SkScalar(H[3] / w),
+                                   SkScalar(H[4] / w), SkScalar(H[5] / w), SkScalar(H[6] / w), SkScalar(H[7] / w), 1.0f));
+        drawActor(c, a, ch, SkSamplingOptions(SkFilterMode::kLinear, SkMipmapMode::kNone), true);
+        c.restore();
+    }
+
+    static bool samePlan(const scene::motion::ActorPlan &x, const scene::motion::ActorPlan &y)
+    {
+        return x.channels == y.channels && x.skip == y.skip && x.proj.visible == y.proj.visible
+            && x.proj.opacity == y.proj.opacity && x.proj.H == y.proj.H;
+    }
+
+    // v2 frame: one sample draws straight onto the canvas. Several samples (motion blur, spec M6)
+    // are averaged with equal weight in a 32-bit-per-channel premultiplied accumulator and quantised
+    // once. Actors that are the same in every sample and sit below (or above) every moving one are
+    // drawn once, straight onto the canvas, under (over) the averaged middle: "over" is linear in
+    // its destination, so mean(M_i over B) = mean(M_i) over B. Only the moving middle is redrawn per
+    // sample. Preview blur renders the middle at half size (decision 5); final never does.
+    void paintMotion(SkCanvas &c, const SkSamplingOptions &sampling, double s, double offX) const
+    {
+        const QList<scene::motion::ActorPlan> &first = samples.first();
+        const int n = int(first.size());
+        if (samples.size() == 1) {
+            for (const auto &p : first)
+                drawPlanned(c, p, sampling);
+            return;
+        }
+        QVector<bool> still(n, true);
+        for (int k = 1; k < samples.size(); ++k)
+            for (int i = 0; i < n; ++i)
+                if (still[i] && !samePlan(first.at(i), samples.at(k).at(i)))
+                    still[i] = false;
+        int lo = 0, hi = n; // [lo, hi): the actors redrawn per sample
+        while (lo < n && still[lo])
+            ++lo;
+        while (hi > lo && still[hi - 1])
+            --hi;
+        for (int i = 0; i < lo; ++i)
+            drawPlanned(c, first.at(i), sampling);
+        if (lo < hi) {
+            const double scale = halfResolution ? 0.5 : 1.0;
+            const int w = qMax(1, int(std::ceil(sz.width() * scale))), h = qMax(1, int(std::ceil(sz.height() * scale)));
+            const SkImageInfo info = SkImageInfo::Make(w, h, kN32_SkColorType, kPremul_SkAlphaType);
+            SkBitmap layer;
+            if (!layer.tryAllocPixels(info))
+                return;
+            std::vector<quint32> acc(size_t(w) * size_t(h) * 4, 0u);
+            for (const QList<scene::motion::ActorPlan> &plan : samples) {
+                layer.eraseColor(SK_ColorTRANSPARENT);
+                SkCanvas sc(layer);
+                sc.scale(SkScalar(scale), SkScalar(scale));
+                sc.translate(SkScalar(offX), 0);
+                sc.scale(SkScalar(s), SkScalar(s));
+                for (int i = lo; i < hi; ++i)
+                    drawPlanned(sc, plan.at(i), halfResolution ? SkSamplingOptions(SkFilterMode::kLinear) : sampling);
+                const auto *px = static_cast<const quint8 *>(layer.getPixels());
+                const size_t rowBytes = layer.rowBytes();
+                for (int y = 0; y < h; ++y) {
+                    const quint8 *row = px + size_t(y) * rowBytes;
+                    quint32 *dst = acc.data() + size_t(y) * size_t(w) * 4;
+                    for (int x = 0; x < w * 4; ++x)
+                        dst[x] += row[x];
+                }
+            }
+            const quint32 count = quint32(samples.size()), half = count / 2;
+            auto *px = static_cast<quint8 *>(layer.getPixels());
+            const size_t rowBytes = layer.rowBytes();
+            for (int y = 0; y < h; ++y) {
+                quint8 *row = px + size_t(y) * rowBytes;
+                const quint32 *src = acc.data() + size_t(y) * size_t(w) * 4;
+                for (int x = 0; x < w * 4; ++x)
+                    row[x] = quint8((src[x] + half) / count); // a premultiplied mean stays premultiplied
+            }
+            layer.setImmutable();
+            // Laid in layer px, under the caller's own transform (a scaled painter keeps working).
+            c.save();
+            c.scale(SkScalar(1.0 / s), SkScalar(1.0 / s));
+            c.translate(SkScalar(-offX), 0);
+            c.drawImageRect(layer.asImage(), SkRect::MakeWH(SkScalar(sz.width()), SkScalar(sz.height())),
+                            SkSamplingOptions(SkFilterMode::kLinear), nullptr);
+            c.restore();
+        }
+        for (int i = hi; i < n; ++i)
+            drawPlanned(c, first.at(i), sampling);
+    }
+
     // draft1x: the scripts' straight-alpha RGBA frame, effect over effect.
     void paintDraft(SkCanvas &c, const SkSamplingOptions &sampling) const
     {
@@ -3125,6 +3248,16 @@ std::shared_ptr<const VectorPainter> makeScenePainter(std::shared_ptr<const Scen
 {
     if (!renderer)
         return {};
+    if (renderer->scene.motion) {
+        // A v2 scene asked by design time alone (library cards, hover previews): the clip is the
+        // scene at its own length, so clip time = design time; no blur (a card needs none).
+        SceneFrameTime ft;
+        ft.clipT = designT;
+        ft.clipDuration = renderer->scene.duration;
+        ft.fps = renderer->scene.fps;
+        ft.blur = scene::motion::BlurMode::Off;
+        return makeScenePainter(std::move(renderer), ft, size);
+    }
     if (size.isEmpty())
         size = QSize(renderer->scene.width, renderer->scene.height);
     auto p = std::make_shared<ScenePainterImpl>();
@@ -3157,6 +3290,92 @@ std::shared_ptr<const VectorPainter> makeScenePainter(std::shared_ptr<const Scen
     p->key = h ? h : 1;
     p->r = std::move(renderer);
     return p;
+}
+
+namespace {
+
+SceneFrameTime resolvedTime(const Scene &sc, SceneFrameTime t)
+{
+    if (t.clipDuration <= 0.0)
+        t.clipDuration = sc.duration;
+    if (t.fps <= 0.0)
+        t.fps = sc.fps;
+    return t;
+}
+
+} // namespace
+
+std::shared_ptr<const VectorPainter> makeScenePainter(std::shared_ptr<const SceneRenderer> renderer,
+                                                      const SceneFrameTime &time, QSize size)
+{
+    if (!renderer)
+        return {};
+    const Scene &sc = renderer->scene;
+    const SceneFrameTime ft = resolvedTime(sc, time);
+    if (!sc.motion) // v1: one design time, the painter as it always was
+        return makeScenePainter(std::move(renderer), scene::designTime(sc, ft.clipDuration, ft.fps, ft.clipT), size);
+    if (size.isEmpty())
+        size = QSize(sc.width, sc.height);
+    const scene::motion::FrameSamples fs = scene::motion::sampleTimes(sc, ft.clipT, ft.clipDuration, ft.fps, ft.blur);
+    const QHash<QString, QRectF> boxes = sceneRestBoxes(*renderer);
+    auto p = std::make_shared<ScenePainterImpl>();
+    p->t = fs.center.tDesign;
+    p->sz = size;
+    p->halfResolution = ft.blur == scene::motion::BlurMode::Preview && fs.samples.size() > 1
+                     && scene::motion::previewHalfResolution(*sc.motion);
+    for (const scene::motion::SampleTime &st : fs.samples)
+        p->samples << scene::motion::plan(sc, st, fs.center, boxes);
+    // The key covers everything that changes pixels (channels, H, opacity, visibility of every
+    // actor in every sample): a camera at rest over a resting title keeps one key, so the static
+    // frames of a v2 title are drawn once and served from the cache like v1's.
+    quint64 h = renderer->key ^ (quint64(size.width()) << 32) ^ quint64(size.height()) ^ 0x5ce2e2ull;
+    const auto mix = [&h](double v) {
+        quint64 bits;
+        std::memcpy(&bits, &v, sizeof bits);
+        h = (h ^ bits) * 1099511628211ULL;
+    };
+    mix(double(fs.samples.size()));
+    mix(p->halfResolution ? 1.0 : 0.0);
+    for (const auto &plan : std::as_const(p->samples))
+        for (const scene::motion::ActorPlan &a : plan) {
+            const Channels &ch = a.channels;
+            for (double v : {ch.opacity, ch.wipe, ch.progress, ch.scale, ch.dx, ch.dy, ch.vscale, a.proj.opacity,
+                             a.proj.visible ? 1.0 : 0.0, a.skip ? 1.0 : 0.0})
+                mix(v);
+            for (double v : a.proj.H)
+                mix(v);
+        }
+    for (const Actor &a : sc.actors) // a counter's value moves while its channels may rest
+        if (a.hasCounter)
+            mix(fs.center.tDesign);
+    p->key = h ? h : 1;
+    p->r = std::move(renderer);
+    return p;
+}
+
+QImage renderSceneFrame(const std::shared_ptr<const SceneRenderer> &renderer, const SceneFrameTime &time, QSize size)
+{
+    const std::shared_ptr<const VectorPainter> p = makeScenePainter(renderer, time, size);
+    if (!p)
+        return {};
+    QImage image(p->size(), QImage::Format_ARGB32_Premultiplied);
+    image.fill(Qt::transparent);
+    sk_sp<SkSurface> surface = SkSurfaces::WrapPixels(
+        SkImageInfo::Make(image.width(), image.height(), kBGRA_8888_SkColorType, kPremul_SkAlphaType),
+        image.bits(), size_t(image.bytesPerLine()));
+    if (!surface)
+        return {};
+    p->paint(*surface->getCanvas());
+    return image;
+}
+
+QJsonArray sceneFrameMatrices(const SceneRenderer &renderer, const SceneFrameTime &time)
+{
+    const Scene &sc = renderer.scene;
+    if (!sc.motion)
+        return {};
+    const SceneFrameTime ft = resolvedTime(sc, time);
+    return scene::motion::frameMatrices(sc, ft.clipT, ft.clipDuration, ft.fps, sceneRestBoxes(renderer), ft.blur);
 }
 
 QImage renderSceneFrame(const std::shared_ptr<const SceneRenderer> &renderer, double designT, QSize size)

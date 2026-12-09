@@ -829,6 +829,10 @@ add_library(driftcore STATIC
     src/core/project/sources/SceneSource.h
     src/core/scene/SceneTitle.h
     src/core/scene/SceneTitle.cpp
+    src/core/scene/SceneMotion.h
+    src/core/scene/SceneMotion.cpp
+    src/core/scene/SceneMotionEdit.h
+    src/core/scene/SceneMotionEdit.cpp
     src/core/scene/SceneKeycaps.h
     src/core/scene/SceneKeycaps.cpp
     src/core/scene/SceneCatalog.h
@@ -1026,6 +1030,9 @@ endif()
 # would round differently from the wasm build, and on ARM the compiler contracts by default.
 if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
     target_compile_options(driftaudiodsp PRIVATE -ffp-contract=off)
+    # Dafin: Scene Title v2 matrices and shake noise match tools/scene-ref to 1e-9 on every platform
+    # (docs/scene-titles.md M4, M6): no fused multiply-adds, no fast-math.
+    set_source_files_properties(src/core/scene/SceneMotion.cpp PROPERTIES COMPILE_OPTIONS "-ffp-contract=off;-fno-fast-math")
 endif()
 
 # --- engine: FFmpeg-facing code, no QML deps -------------------------------

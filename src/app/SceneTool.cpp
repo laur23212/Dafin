@@ -4,6 +4,7 @@
 #include "engine/render2d/scene/ScenePainter.h"
 
 #include <QDir>
+#include <QFileInfo>
 #include <QFile>
 #include <QGuiApplication>
 #include <QJsonArray>
@@ -21,7 +22,7 @@ int usage()
 {
     std::fputs("usage: dafin --render-scene <file.scene.json> --out <dir> [--frames 0,10,20|all] [--fps N] "
                "[--duration S] [--param name=value]... [--font-dir <dir>]... [--matte none|base|reference] "
-               "[--size WxH]\n",
+               "[--size WxH] [--motion-blur final|off|preview] [--motion-matrices <file.json>]\n",
                stderr);
     return 2;
 }
@@ -36,7 +37,7 @@ int runSceneTool(int argc, char *argv[])
     QGuiApplication app(argc, argv);
     const QStringList args = app.arguments();
 
-    QString path, out, frames, matte = QStringLiteral("none"), sizeText;
+    QString path, out, frames, matte = QStringLiteral("none"), sizeText, blurText = QStringLiteral("final"), matricesPath;
     double fps = 0.0, duration = 0.0;
     QJsonObject params;
     QStringList fontDirs;
@@ -57,6 +58,10 @@ int runSceneTool(int argc, char *argv[])
             matte = next();
         else if (a == QLatin1String("--size"))
             sizeText = next();
+        else if (a == QLatin1String("--motion-blur"))
+            blurText = next();
+        else if (a == QLatin1String("--motion-matrices"))
+            matricesPath = next();
         else if (a == QLatin1String("--font-dir"))
             fontDirs << next();
         else if (a == QLatin1String("--param")) {
@@ -74,6 +79,14 @@ int runSceneTool(int argc, char *argv[])
     }
     if (path.isEmpty() || out.isEmpty()
         || (matte != QLatin1String("none") && matte != QLatin1String("base") && matte != QLatin1String("reference")))
+        return usage();
+    // v2 scenes (docs/scene-titles.md "Camera and motion (v2)"): the blur of the rendered frames.
+    scene::motion::BlurMode blur = scene::motion::BlurMode::Final;
+    if (blurText == QLatin1String("off"))
+        blur = scene::motion::BlurMode::Off;
+    else if (blurText == QLatin1String("preview"))
+        blur = scene::motion::BlurMode::Preview;
+    else if (blurText != QLatin1String("final"))
         return usage();
 
     QFile file(path);
@@ -128,9 +141,16 @@ int runSceneTool(int argc, char *argv[])
     const QImage base = !baseMatte ? QImage()
                       : matte == QLatin1String("reference") ? skia::scenePreviewMatte(sc, size)
                                                             : skia::sceneBaseMatte(size, sc.mixColor);
+    QJsonObject matrices; // v2: frame -> the matrix contract (tools/scene-ref/compare.py motion check)
     for (int i : std::as_const(list)) {
-        const double t = scene::designTime(sc, duration, fps, i / fps);
-        const QImage frame = skia::renderSceneFrame(build.renderer, t, size);
+        skia::SceneFrameTime ft;
+        ft.clipT = i / fps;
+        ft.clipDuration = duration;
+        ft.fps = fps;
+        ft.blur = blur;
+        const QImage frame = skia::renderSceneFrame(build.renderer, ft, size);
+        if (sc.motion && !matricesPath.isEmpty())
+            matrices.insert(QString::number(i), skia::sceneFrameMatrices(*build.renderer, ft));
         const QString name = QStringLiteral("%1.png").arg(i, 4, 10, QLatin1Char('0'));
         if (!frame.convertToFormat(QImage::Format_ARGB32).save(dir.filePath(QStringLiteral("alpha/") + name))) {
             std::fprintf(stderr, "could not write frame %d\n", i);
@@ -138,6 +158,25 @@ int runSceneTool(int argc, char *argv[])
         }
         if (baseMatte)
             skia::compositeOverMatte(frame, base).convertToFormat(QImage::Format_RGB888).save(dir.filePath(QStringLiteral("matte/") + name));
+    }
+    if (!matricesPath.isEmpty()) {
+        if (!sc.motion) {
+            std::fprintf(stderr, "--motion-matrices: %s does not use the v2 motion layer\n", qPrintable(path));
+            return 1;
+        }
+        // Keyed by the file's stem, merged into an existing file, so the seven golden scenes can
+        // be written one run at a time into one native.json.
+        QFile mf(matricesPath);
+        QJsonObject all = mf.open(QIODevice::ReadOnly) ? QJsonDocument::fromJson(mf.readAll()).object() : QJsonObject();
+        mf.close();
+        QString stem = QFileInfo(path).fileName();
+        stem = stem.left(stem.indexOf(QLatin1Char('.')));
+        all.insert(stem, matrices);
+        if (!mf.open(QIODevice::WriteOnly | QIODevice::Truncate)
+            || mf.write(QJsonDocument(all).toJson(QJsonDocument::Compact)) < 0) {
+            std::fprintf(stderr, "could not write %s\n", qPrintable(matricesPath));
+            return 1;
+        }
     }
     QJsonObject summary{{QStringLiteral("scene"), sc.id},
                         {QStringLiteral("frames"), count},
