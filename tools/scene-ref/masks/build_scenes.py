@@ -82,7 +82,7 @@ def soft_ellipse(i, box):  # alpha edge: a SOFT plate under a feathered ellipse 
                                         'radii': [170, 80], 'feather': 24}])
 
 
-def halves(i, box):  # luma edge: white left half, dark right half, a feathered ellipse over both
+def halves(i, box):  # luma edge: a group of a white left half and a soft-grey right half
     mid = (box[0] + box[2]) // 2
     return {'id': i, 'type': 'group', 'children': [
         {'id': f'{i}_l', 'type': 'rect', 'box': [box[0], box[1], mid, box[3]], 'color': 'WHITE'},
