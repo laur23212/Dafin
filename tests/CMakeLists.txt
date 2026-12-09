@@ -938,6 +938,7 @@ qt_add_executable(tst_linkedlibraries
     ../src/engine/packages/linked/FilmoraTextArt.cpp
     ../src/core/scene/SceneTitle.cpp
     ../src/core/scene/SceneMotion.cpp
+    ../src/core/scene/SceneMaskKernel.cpp
     ../src/core/scene/SceneKeycaps.cpp)
 target_include_directories(tst_linkedlibraries PRIVATE ../src)
 target_compile_definitions(tst_linkedlibraries PRIVATE DAFIN_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
@@ -951,6 +952,7 @@ qt_add_executable(tst_scenemotion
     ../src/core/scene/SceneTitle.cpp
     ../src/core/scene/SceneMotion.cpp
     ../src/core/scene/SceneMotionEdit.cpp
+    ../src/core/scene/SceneMaskKernel.cpp
     ../src/core/scene/SceneKeycaps.cpp)
 target_include_directories(tst_scenemotion PRIVATE ../src)
 target_compile_definitions(tst_scenemotion PRIVATE DAFIN_SOURCE_DIR="${CMAKE_SOURCE_DIR}"
@@ -970,6 +972,9 @@ qt_add_executable(tst_scenemotionui
     ../src/core/scene/SceneMotionEdit.cpp
     ../src/core/scene/SceneMotionUi.cpp
     ../src/core/scene/SceneMotionTools.cpp
+    ../src/core/scene/SceneMaskKernel.cpp
+    ../src/core/scene/SceneMaskEdit.cpp
+    ../src/core/scene/SceneMaskUi.cpp
     ../src/core/scene/SceneKeycaps.cpp)
 target_include_directories(tst_scenemotionui PRIVATE ../src)
 target_compile_definitions(tst_scenemotionui PRIVATE DAFIN_SOURCE_DIR="${CMAKE_SOURCE_DIR}"
@@ -979,6 +984,28 @@ if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
 endif()
 target_link_libraries(tst_scenemotionui PRIVATE Qt6::Test Qt6::Core)
 add_test(NAME SceneMotionUi COMMAND tst_scenemotionui)
+# Dafin: Scene Title masks and track mattes, core only (no Skia, no GL): the loader's refusals, evaluated mask
+# numbers, projected outlines and plane sums against tools/scene-ref/masks/golden (tier A), the edit API, the
+# panel logic and one parity test per MCP tool (docs/scene-titles.md, "Masks and mattes (v2)").
+qt_add_executable(tst_scenemask
+    tst_scenemask.cpp
+    ../src/core/scene/SceneTitle.cpp
+    ../src/core/scene/SceneMotion.cpp
+    ../src/core/scene/SceneMotionEdit.cpp
+    ../src/core/scene/SceneMotionUi.cpp
+    ../src/core/scene/SceneMotionTools.cpp
+    ../src/core/scene/SceneMaskKernel.cpp
+    ../src/core/scene/SceneMaskEdit.cpp
+    ../src/core/scene/SceneMaskUi.cpp
+    ../src/core/scene/SceneKeycaps.cpp)
+target_include_directories(tst_scenemask PRIVATE ../src)
+target_compile_definitions(tst_scenemask PRIVATE DAFIN_SOURCE_DIR="${CMAKE_SOURCE_DIR}"
+    DRIFT_TEST_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/data")
+if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+    target_compile_options(tst_scenemask PRIVATE -ffp-contract=off -fno-fast-math)
+endif()
+target_link_libraries(tst_scenemask PRIVATE Qt6::Test Qt6::Core)
+add_test(NAME SceneMask COMMAND tst_scenemask)
 # Dafin: the strict .wfp reader and the Filmora importer's compatibility report — size, CRC,
 # deflate-end, duplicate-name, ZIP64 and path checks on archives built in the test and on the 14
 # synthetic fixtures of the Stage 21 Pass 4 research (carried as bytes in WfpFixtures.h; the six
