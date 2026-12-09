@@ -69,6 +69,7 @@
 #include "ui/imageproviders/clippreview/ClipPreviewImageProvider.h"
 #include "ui/imageproviders/color/ColorImageProvider.h"
 #include "ui/imageproviders/DriftImageProvider.h"
+#include "ui/imageproviders/EmojiImageProvider.h"
 #include "ui/imageproviders/multicam/MulticamImageProvider.h"
 #include "ui/imageproviders/segment/SegmentImageProvider.h"
 #include "ui/imageproviders/ShapePreviewImageProvider.h"
@@ -1168,6 +1169,7 @@ int main(int argc, char *argv[])
     QObject::connect(editorState.preferences(), &PreferencesController::uiLanguageChanged,
                      &engine, &QQmlEngine::retranslate);
     engine.addImageProvider(QStringLiteral("drift"), new DriftImageProvider());
+    engine.addImageProvider(QStringLiteral("emoji"), new EmojiImageProvider());
     engine.addImageProvider(QStringLiteral("segment"), new SegmentImageProvider());
     engine.addImageProvider(QStringLiteral("clippreview"), new ClipPreviewImageProvider());
     engine.addImageProvider(QStringLiteral("multicam"), new MulticamImageProvider());

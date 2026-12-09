@@ -15,6 +15,7 @@
 #include <QMutexLocker>
 #include <QPainter>
 #include <QRawFont>
+#include <QSaveFile>
 #include <QStandardPaths>
 
 namespace {
@@ -221,7 +222,17 @@ QString emojiImagePath(const QString &emoji)
         painter.drawText(centre - bounds.center(), emoji);
     }
 
-    if (!image.save(path, "PNG"))
+    // Dafin: the emoji picker's image provider and an emoji clip can ask for the same glyph at the
+    // same moment from two threads. QSaveFile writes beside the file and renames, so neither
+    // ever reads a half-written PNG, and the last to finish simply replaces an identical file.
+    QSaveFile out(path);
+    if (!out.open(QIODevice::WriteOnly))
+        return {};
+    if (!image.save(&out, "PNG")) {
+        out.cancelWriting();
+        return {};
+    }
+    if (!out.commit())
         return {};
     return path;
 }

@@ -1469,6 +1469,8 @@ qt_add_executable(drift
     src/app/diagnostics/DiagnosticsController.cpp
     src/ui/imageproviders/DriftImageProvider.h
     src/ui/imageproviders/DriftImageProvider.cpp
+    src/ui/imageproviders/EmojiImageProvider.h
+    src/ui/imageproviders/EmojiImageProvider.cpp
     src/ui/imageproviders/segment/SegmentImageProvider.h
     src/ui/imageproviders/segment/SegmentImageProvider.cpp
     src/ui/imageproviders/clippreview/ClipPreviewImageProvider.h

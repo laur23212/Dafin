@@ -1,9 +1,46 @@
 #include "ui/imageproviders/DriftImageProvider.h"
 
+#include "core/base/CacheRoot.h"
+
+#include <QCryptographicHash>
+#include <QDateTime>
+#include <QDir>
 #include <QFileInfo>
 #include <QImageReader>
+#include <QSaveFile>
 #include <QUrl>
 #include <QUrlQuery>
+
+namespace {
+
+// Dafin: a picture bigger than this is worth keeping a small copy of (see thumbCachePath). Smaller
+// files decode faster than the cache can be looked up.
+constexpr qint64 kThumbMinSourceBytes = 48 * 1024;
+
+// Where the small copy of `info` at `size` lives: <cache>/sticker-thumbs/<2 hex>/<sha1>.png. The
+// key holds the path, the file's size and modified time, and the size asked for, so an edited file
+// or another card size never finds a stale copy. Empty when there is no cache folder.
+QString thumbCachePath(const QFileInfo &info, const QSize &size)
+{
+    const QString root = drift::cacheRoot();
+    if (root.isEmpty())
+        return {};
+    QCryptographicHash hash(QCryptographicHash::Sha1);
+    hash.addData(info.absoluteFilePath().toUtf8());
+    hash.addData(QByteArrayLiteral("|"));
+    hash.addData(QByteArray::number(info.size()));
+    hash.addData(QByteArrayLiteral("|"));
+    hash.addData(QByteArray::number(info.lastModified().toMSecsSinceEpoch()));
+    hash.addData(QByteArrayLiteral("|"));
+    hash.addData(QByteArray::number(size.width()));
+    hash.addData(QByteArrayLiteral("x"));
+    hash.addData(QByteArray::number(size.height()));
+    const QString key = QString::fromLatin1(hash.result().toHex());
+    return root + QStringLiteral("/sticker-thumbs/") + key.left(2) + QLatin1Char('/') + key
+           + QStringLiteral(".png");
+}
+
+} // namespace
 
 DriftImageProvider::DriftImageProvider()
     : QQuickImageProvider(QQuickImageProvider::Image)
@@ -17,6 +54,8 @@ QImage DriftImageProvider::requestImage(const QString &id, QSize *size, const QS
     // frame). The path itself is percent-encoded, so a literal '?' only ever starts the query.
     int frame = -1;
     int frameCount = 0;
+    // Dafin: "?thumb=1" asks for the picture as a small cached copy (see thumbCachePath).
+    bool wantThumb = false;
     QString encodedPath = id;
     const int queryStart = id.indexOf(QLatin1Char('?'));
     if (queryStart >= 0) {
@@ -24,6 +63,7 @@ QImage DriftImageProvider::requestImage(const QString &id, QSize *size, const QS
         const QUrlQuery query(id.mid(queryStart + 1));
         frame = query.queryItemValue(QStringLiteral("frame")).toInt();
         frameCount = query.queryItemValue(QStringLiteral("count")).toInt();
+        wantThumb = query.queryItemValue(QStringLiteral("thumb")) == QLatin1String("1");
     }
 
     const QString path = QUrl::fromPercentEncoding(encodedPath.toUtf8());
@@ -53,6 +93,30 @@ QImage DriftImageProvider::requestImage(const QString &id, QSize *size, const QS
         if (size)
             *size = QSize();
         return {};
+    }
+
+    // Dafin: the Stickers grid shows hundreds of linked pictures, often far bigger than a card.
+    // Decoding them whole at every visit held the one image-reading thread for seconds, and
+    // every other picture in the app (clip thumbnails, filmstrips) waited behind them. A big
+    // picture is decoded once, and its card-sized copy kept as a small PNG; the next visit reads
+    // that instead.
+    const bool cacheable = wantThumb && !isResource && frameCount <= 0
+                           && requestedSize.width() > 0 && requestedSize.height() > 0;
+    QString thumbPath;
+    if (cacheable) {
+        const QFileInfo info(path);
+        if (info.size() >= kThumbMinSourceBytes) {
+            thumbPath = thumbCachePath(info, requestedSize);
+            if (!thumbPath.isEmpty()) {
+                QImage cached(thumbPath);
+                if (!cached.isNull()) {
+                    cached = cached.convertToFormat(QImage::Format_ARGB32_Premultiplied);
+                    if (size)
+                        *size = cached.size();
+                    return cached;
+                }
+            }
+        }
     }
 
     // Decode through QImageReader so a smaller requested size is decoded small (JPEG scales in
@@ -107,6 +171,17 @@ QImage DriftImageProvider::requestImage(const QString &id, QSize *size, const QS
     // transparent, so bin cards and filmstrips came up blank while the Image itself reported
     // Ready. convertToFormat is a no-op when the format already matches.
     image = image.convertToFormat(QImage::Format_ARGB32_Premultiplied);
+
+    // Keep the card-sized copy. A failed write only means the next visit decodes again.
+    if (!thumbPath.isEmpty() && QDir().mkpath(QFileInfo(thumbPath).absolutePath())) {
+        QSaveFile out(thumbPath);
+        if (out.open(QIODevice::WriteOnly)) {
+            if (image.save(&out, "PNG"))
+                out.commit();
+            else
+                out.cancelWriting();
+        }
+    }
 
     if (size)
         *size = image.size();

@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Window
 import Drift
 
 Item {
@@ -21,13 +22,28 @@ Item {
             ColorAnimation { duration: Theme.durationFast; easing.type: Theme.easing }
         }
 
-        Text {
+        // Dafin: a picture, not text in the 43 MB colour emoji font. ~1,900 cells of that text froze
+        // the window for seconds on opening the picker and kept it laggy after. The picture is the
+        // same 160 px glyph an emoji clip is made from, drawn off the GUI thread by the "emoji"
+        // image provider and kept on disk after the first time.
+        Image {
+            id: glyphPicture
             anchors.centerIn: parent
-            text: cell.modelData.emoji
-            // The addon face, not the system one, so the grid shows what the
-            // rasteriser will actually draw.
-            font.family: fontFamily
-            font.pixelSize: Math.round(cellWidth * 0.6)
+            width: Math.round(cell.cellWidth * 0.7)
+            height: width
+            visible: cell.fontFamily.length > 0
+            source: cell.fontFamily.length > 0
+                    ? "image://emoji/" + encodeURIComponent(cell.modelData.emoji) : ""
+            sourceSize: Qt.size(Math.ceil(width * Screen.devicePixelRatio),
+                                Math.ceil(width * Screen.devicePixelRatio))
+            fillMode: Image.PreserveAspectFit
+            asynchronous: true
+            smooth: true
+            opacity: status === Image.Ready ? 1 : 0
+
+            Behavior on opacity {
+                NumberAnimation { duration: Theme.durationFast; easing.type: Theme.easing }
+            }
         }
     }
 

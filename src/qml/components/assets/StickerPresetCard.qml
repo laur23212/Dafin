@@ -49,7 +49,10 @@ Column {
             id: stickerImage
             anchors.fill: parent
             anchors.margins: Theme.pagePadding
-            source: face.picture.length > 0 ? EditorState.imageUrl(face.picture) : ""
+            // "?thumb=1": a big picture is decoded once and kept as a card-sized PNG
+            // (DriftImageProvider), so a grid of hundreds of linked stickers stops decoding every
+            // one of them whole on each visit.
+            source: face.picture.length > 0 ? EditorState.imageUrl(face.picture) + "?thumb=1" : ""
             fillMode: Image.PreserveAspectFit
             asynchronous: true
             sourceSize: Qt.size(Math.ceil((cardSize - Theme.pagePadding * 2) * Screen.devicePixelRatio),
