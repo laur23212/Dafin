@@ -17,7 +17,7 @@ class ScopesController : public QObject
     Q_PROPERTY(bool active READ active NOTIFY activeChanged)
     // The Video Scopes under the preview: one map per scope shown, {kind, channels, skin}; slot i is
     // drawn as image://color/scope/slot<i>.
-    Q_PROPERTY(QVariantList slots READ slots WRITE setSlots NOTIFY slotsChanged)
+    Q_PROPERTY(QVariantList videoSlots READ videoSlots WRITE setVideoSlots NOTIFY videoSlotsChanged)
 
 public:
     explicit ScopesController(AppController *app, QObject *parent = nullptr);
@@ -26,8 +26,8 @@ public:
     bool parade() const { return m_parade; }
     void setParade(bool on);
     bool active() const { return m_count > 0; }
-    QVariantList slots() const { return m_slots; }
-    void setSlots(const QVariantList &slots);
+    QVariantList videoSlots() const { return m_slots; }
+    void setVideoSlots(const QVariantList &videoSlots);
 
     Q_INVOKABLE void acquire();
     Q_INVOKABLE void release();
@@ -40,7 +40,7 @@ signals:
     void serialChanged();
     void paradeChanged();
     void activeChanged();
-    void slotsChanged();
+    void videoSlotsChanged();
 
 private:
     void onScopeFrame(const QImage &frame);

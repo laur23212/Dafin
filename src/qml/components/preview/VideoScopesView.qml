@@ -73,7 +73,7 @@ Rectangle {
     }
     Binding {
         target: root.scopes
-        property: "slots"
+        property: "videoSlots"
         value: root.scopeState.slots.slice(0, root.scopeState.count)
         when: root.active
         restoreMode: Binding.RestoreNone

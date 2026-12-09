@@ -73,12 +73,12 @@ void ScopesController::releaseVideo()
     unhold();
 }
 
-void ScopesController::setSlots(const QVariantList &slots)
+void ScopesController::setVideoSlots(const QVariantList &videoSlots)
 {
-    if (m_slots == slots)
+    if (m_slots == videoSlots)
         return;
-    m_slots = slots;
-    emit slotsChanged();
+    m_slots = videoSlots;
+    emit videoSlotsChanged();
     // A paused preview sends no new frame, so redraw the last one with the new choice.
     if (m_videoHolders > 0 && !m_last.isNull())
         onScopeFrame(m_last);
@@ -104,16 +104,16 @@ void ScopesController::startJob(const QImage &frame)
     });
     const bool parade = m_parade;
     const bool panel = m_panelHolders > 0;
-    const QVariantList slots = m_videoHolders > 0 ? m_slots : QVariantList();
-    watcher->setFuture(QtConcurrent::run([frame, parade, panel, slots]() {
+    const QVariantList slotList = m_videoHolders > 0 ? m_slots : QVariantList();
+    watcher->setFuture(QtConcurrent::run([frame, parade, panel, slotList]() {
         if (panel) {
             publishColorImage(QStringLiteral("scope/histogram"),
                               drift::renderHistogram(drift::computeHistogram(frame)));
             publishColorImage(QStringLiteral("scope/waveform"), drift::renderWaveform(frame, parade));
             publishColorImage(QStringLiteral("scope/vectorscope"), drift::renderVectorscope(frame));
         }
-        for (int i = 0; i < slots.size(); ++i) {
-            const QVariantMap slot = slots.at(i).toMap();
+        for (int i = 0; i < slotList.size(); ++i) {
+            const QVariantMap slot = slotList.at(i).toMap();
             const QString kind = slot.value(QStringLiteral("kind")).toString();
             const QSize size = kind == QLatin1String("histogram") ? QSize(256, 128) : QSize(256, 256);
             publishColorImage(QStringLiteral("scope/slot%1").arg(i),
