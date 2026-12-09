@@ -1507,13 +1507,44 @@ PanelFrame {
                 }
             }
 
+            // Dafin: the Media tab's two categories, the project's own media and Motion Graphics (saved graphics
+            // from the Motion Graphics workspace, docs/motion-graphics-workspace.md). Remembered with the tab.
+            Row {
+                id: mediaCategories
+                readonly property string current: (root.tabState["media"] || {}).category || "project"
+                visible: root.kindsForTab(root.currentTabId).length > 0 && !root.locked
+                height: visible ? Theme.controlHeightSm + Theme.spacingSm : 0
+                leftPadding: Theme.spacingMd
+                spacing: Theme.spacingSm
+                Repeater {
+                    model: [{ id: "project", label: qsTr("Project media") }, { id: "motionGraphics", label: qsTr("Motion Graphics") }]
+                    delegate: ThemedChip {
+                        required property var modelData
+                        objectName: "mediaCategory_" + modelData.id
+                        text: modelData.label
+                        selected: mediaCategories.current === modelData.id
+                        onClicked: {
+                            root.rememberTab("media", "category", modelData.id)
+                            root.tabState = Object.assign({}, root.tabState)
+                        }
+                    }
+                }
+            }
+            Loader {
+                active: mediaCategories.visible && mediaCategories.current === "motionGraphics"
+                visible: active
+                width: parent.width
+                height: parent.height - assetsHeader.height - mediaCategories.height
+                sourceComponent: Component { MotionGraphicsMediaSection {} }
+            }
+
             // Shared media browser used by the Media tab.
             Loader {
                 id: mediaBrowser
                 active: root.kindsForTab(root.currentTabId).length > 0 || root.recentTabs.indexOf("media") >= 0
-                visible: root.kindsForTab(root.currentTabId).length > 0
+                visible: root.kindsForTab(root.currentTabId).length > 0 && mediaCategories.current !== "motionGraphics"
                 width: parent.width
-                height: parent.height - assetsHeader.height
+                height: parent.height - assetsHeader.height - mediaCategories.height
                 clip: true
                 opacity: root.tabOpacity
                 sourceComponent: Component {

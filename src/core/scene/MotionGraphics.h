@@ -40,6 +40,12 @@ bool aspectSize(const QString &aspect, int *width, int *height);
 Outcome newGraphic(const QString &presetId = {}, double durationSec = 6.0, const QString &aspect = QStringLiteral("16:9"),
                    const QString &name = {});
 
+// ---- layers ---------------------------------------------------------------------------------------
+// The Layers panel's "+ Add": "text" (a text layer reading `text`, default "New text") or "shape" (a
+// rectangle), centred on the canvas, on top. Null and Camera use the camera tools (add_null,
+// add_scene_camera). info: {id}.
+Outcome addLayer(const QJsonObject &doc, const QString &kind, const QString &text = {});
+
 // ---- pinned controls ------------------------------------------------------------------------------
 // A control path names one value of the document: "<actorId>.<key>[.<key>|.<index>]..." walked from
 // the actor's JSON object (e.g. "title.text", "bar.color", "title.font", "camera.zoom.keys.1.v",

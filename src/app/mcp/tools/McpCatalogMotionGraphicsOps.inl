@@ -53,6 +53,13 @@
           "Brings every Scene clip made from the asset up to its last saved revision. Each clip keeps the values set "
           "for controls that still exist. One undo step of the main timeline. Errors: not_found. Returns {updated, uses}.",
           objectSchema({{QStringLiteral("asset"), stringProp(QStringLiteral("Asset id"))}}, {QStringLiteral("asset")}) },
+        { "add_motion_graphic_layer", "motiongraphics", "Add a text or shape layer to the open graphic",
+          "The Layers panel's + Add: kind text (a text layer reading `text`, default \"New text\") or shape (a "
+          "rectangle), centred, on top. For a null use add_null, for the camera add_scene_camera, on the workspace's "
+          "clip. One undo step of the workspace. Errors: bad_args, refused (no graphic open). Returns {id}.",
+          objectSchema({{QStringLiteral("kind"), enumProp(QStringLiteral("Layer kind"), {QStringLiteral("text"), QStringLiteral("shape")})},
+                        {QStringLiteral("text"), stringProp(QStringLiteral("The text of a text layer"))}},
+                       {QStringLiteral("kind")}) },
         { "describe_motion_graphic", "motiongraphics", "Read the Motion Graphics workspace back",
           "Read-only. Whether a graphic is open; its name, asset, length, canvas, pinned controls and every property "
           "that can be pinned; the starter presets, the aspect ratios and the Media list. Use describe_scene and "

@@ -68,6 +68,7 @@ QStringList toolNames();
 //  save_to_media         {name?, as_new?}                       -> {assetId, revision, name, uses, justSaved}
 //  insert_motion_graphic {asset, time?, track?}                 -> {clip}
 //  update_asset_instances{asset}                                -> {updated}
+//  add_motion_graphic_layer {kind: text | shape, text?}         -> {id}
 //  describe_motion_graphic {}                                   -> the open graphic, its controls, pinnable list
 QVariantMap run(Host &host, const QString &tool, const QVariantMap &args);
 

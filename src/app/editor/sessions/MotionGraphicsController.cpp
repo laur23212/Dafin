@@ -4,6 +4,7 @@
 #include "app/editor/sessions/WorkspaceController.h"
 #include "core/project/Project.h"
 #include "core/project/clip/Clip.h"
+#include "engine/compositor/FrameCompositor.h"
 
 #include <QBuffer>
 #include <QDir>
@@ -27,6 +28,7 @@ QString libraryRoot()
 
 const QString kModeKey = QStringLiteral("motionGraphics/mode");
 const QString kTipsKey = QStringLiteral("motionGraphics/tipsDismissed");
+const QString kBlurKey = QStringLiteral("motionGraphics/previewBlur");
 
 // The Scene clip with this id on any timeline of the project (the open one first).
 const drift::Clip *findSceneClip(const drift::Project &project, const QString &clipId)
@@ -51,6 +53,7 @@ MotionGraphicsController::MotionGraphicsController(AppController *app, QObject *
     // The open graphic is a clip of the project: any edit, undo or redo may change `dirty`, the
     // controls and the pin list.
     connect(m_app, &AppController::tracksChanged, this, &MotionGraphicsController::changed);
+    setScenePreviewBlur(QSettings().value(kBlurKey, false).toBool());
 }
 
 // ---- state ---------------------------------------------------------------------------------------
@@ -132,6 +135,21 @@ void MotionGraphicsController::setMode(const QString &mode)
 bool MotionGraphicsController::showTips() const
 {
     return !QSettings().value(kTipsKey, false).toBool();
+}
+
+bool MotionGraphicsController::previewBlur() const
+{
+    return scenePreviewBlur();
+}
+
+void MotionGraphicsController::setPreviewBlur(bool on)
+{
+    if (on == previewBlur())
+        return;
+    QSettings().setValue(kBlurKey, on);
+    setScenePreviewBlur(on);
+    m_app->setPlayheadSeconds(m_app->playheadSeconds()); // draw the paused frame again
+    emit modeChanged();
 }
 
 void MotionGraphicsController::dismissTips()

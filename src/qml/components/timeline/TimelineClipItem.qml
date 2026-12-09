@@ -439,6 +439,39 @@ Item {
         owner: clipItem
     }
 
+    // Dafin: a motion graphic from Media (docs/motion-graphics-workspace.md) is marked "MG", and a double-click
+    // opens it in the Motion Graphics workspace (the inspector's "Edit in Motion Graphics" does the same).
+    readonly property bool isMotionGraphic: (void clipItem.clipData, EditorState.motionGraphics
+                                             && EditorState.motionGraphics.isMotionGraphicClip(clipItem.trackIndex, clipItem.clipIndex))
+    Rectangle {
+        objectName: "mgClipBadge"
+        visible: clipItem.isMotionGraphic
+        z: 4
+        x: 4
+        y: 3
+        width: 22
+        height: 14
+        radius: 3
+        color: Theme.accent
+        Text {
+            anchors.centerIn: parent
+            text: "MG"
+            color: Theme.accentForeground
+            font.family: Theme.fontFamily
+            font.pixelSize: 9
+            font.bold: true
+        }
+    }
+    TapHandler {
+        enabled: clipItem.isMotionGraphic
+        acceptedButtons: Qt.LeftButton
+        gesturePolicy: TapHandler.DragThreshold
+        onDoubleTapped: {
+            if (EditorState.motionGraphics.openClip(clipItem.trackIndex, clipItem.clipIndex).ok && Workspaces.activeId !== "motion-graphics")
+                Workspaces.activeId = "motion-graphics"
+        }
+    }
+
     // Dafin: a selected Scene Title's camera keys (docs/scene-camera-ui.md): drag a diamond to retime it.
     SceneCameraLane {
         anchors.left: parent.left

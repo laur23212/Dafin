@@ -1,0 +1,35 @@
+{
+  "id": "motion-graphics",
+  "name": "Motion Graphics",
+  "builtin": true,
+  "order": 9,
+  "windows": [
+    {
+      "id": "main",
+      "root": {
+        "split": "v",
+        "sizes": [0.09, 0.66, 0.25],
+        "children": [
+          { "panels": [ { "type": "mgTopBar" } ], "active": 0 },
+          {
+            "split": "h",
+            "sizes": [0.18, 0.584, 0.236],
+            "children": [
+              { "panels": [ { "type": "mgLayers" } ], "active": 0 },
+              {
+                "split": "v",
+                "sizes": [0.07, 0.93],
+                "children": [
+                  { "panels": [ { "type": "mgToolbar" } ], "active": 0 },
+                  { "panels": [ { "type": "preview" } ], "active": 0 }
+                ]
+              },
+              { "panels": [ { "type": "mgInspector" } ], "active": 0 }
+            ]
+          },
+          { "panels": [ { "type": "mgTimeline" } ], "active": 0 }
+        ]
+      }
+    }
+  ]
+}

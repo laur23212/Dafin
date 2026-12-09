@@ -518,6 +518,27 @@ private slots:
         QCOMPARE(mg::tools::countUses(h, e->id), 1);
     }
 
+    void parityAddMotionGraphicLayer()
+    {
+        QTemporaryDir dir;
+        FakeHost h(dir.path());
+        h.openSession(build(QStringLiteral("blank")), {});
+        const QJsonObject before = h.session;
+        QVariantMap r = mg::tools::run(h, QStringLiteral("add_motion_graphic_layer"), {{QStringLiteral("kind"), QStringLiteral("text")},
+                                                                                      {QStringLiteral("text"), QStringLiteral("Hi")}});
+        QVERIFY2(r.value(QStringLiteral("ok")).toBool(), qPrintable(r.value(QStringLiteral("error")).toString()));
+        QCOMPARE(r.value(QStringLiteral("id")).toString(), QStringLiteral("text"));
+        QCOMPARE(h.session, mg::addLayer(before, QStringLiteral("text"), QStringLiteral("Hi")).doc);
+        QCOMPARE(textOf(h.session, QStringLiteral("text")), QStringLiteral("Hi"));
+        r = mg::tools::run(h, QStringLiteral("add_motion_graphic_layer"), {{QStringLiteral("kind"), QStringLiteral("shape")}});
+        QVERIFY(r.value(QStringLiteral("ok")).toBool());
+        QCOMPARE(actor(h.session, QStringLiteral("shape")).value(QStringLiteral("type")).toString(), QStringLiteral("rect"));
+        QVERIFY(mg::tools::run(h, QStringLiteral("add_motion_graphic_layer"), {{QStringLiteral("kind"), QStringLiteral("null")}})
+                    .value(QStringLiteral("error")).toString().contains(QStringLiteral("add_null")));
+        // The new layers can be pinned like any other.
+        QVERIFY(mg::pinnableProperties(h.session).toVariantList().size() > 3);
+    }
+
     void parityDescribeAndRenderAreKept()
     {
         // describe_scene and render_frame stay the camera toolbox's (SceneMotionTools); this layer adds
@@ -533,6 +554,7 @@ private slots:
         QCOMPARE(d.value(QStringLiteral("controls")).toList().size(), 1);
         QVERIFY(d.value(QStringLiteral("pinnable")).toList().size() > 4);
         QVERIFY(d.value(QStringLiteral("presets")).toList().size() == 6);
+        QCOMPARE(mg::tools::toolNames().size(), 8);
     }
 
 private:

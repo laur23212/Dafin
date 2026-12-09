@@ -207,6 +207,8 @@ PanelFrame {
         { id: "scene", label: qsTr("Template"), icon: Theme.icons.type, group: 0, needs: ["scene"] },
         // Dafin: a Scene Title's camera, layers, depth and motion blur (SceneCameraInspector).
         { id: "sceneCamera", label: qsTr("Camera"), icon: Theme.icons.video, group: 0, needs: ["scene"] },
+        // Dafin: a motion graphic from Media: only its pinned controls and "Edit in Motion Graphics" (MgClipInspector).
+        { id: "motionGraphic", label: qsTr("Motion Graphic"), icon: Theme.icons.layers, group: 0, needs: ["motionGraphic"] },
         { id: "shape", label: qsTr("Shape"), icon: Theme.icons.shapes, group: 0, needs: ["shape"], keyframes: true },
         { id: "vector", label: qsTr("Motion"), icon: Theme.icons.layers, group: 0, needs: ["vector"], keyframes: true },
         { id: "model3d", label: qsTr("3D Model"), icon: Theme.icons.box, group: 0, needs: ["model3d"], keyframes: true },
@@ -291,6 +293,7 @@ PanelFrame {
         if (root.hasSelection && !root.tabVisible(root.currentTabId))
             // Dafin: a template title opens on its own controls.
             root.activeTab = root.tabVisible("template") ? Math.max(0, root.tabIndexOf("template"))
+                           : root.tabVisible("motionGraphic") ? Math.max(0, root.tabIndexOf("motionGraphic"))
                            : root.tabVisible("scene") ? Math.max(0, root.tabIndexOf("scene")) : 0
     }
 
@@ -306,7 +309,7 @@ PanelFrame {
         root._lastSelectedClipId = id
         if (root.locked || id.length === 0)
             return
-        for (const tabId of ["splitScreen", "template", "scene", "text", "vector", "video"]) {
+        for (const tabId of ["motionGraphic", "splitScreen", "template", "scene", "text", "vector", "video"]) {
             if (root.tabVisible(tabId)) {
                 root.activeTab = root.tabIndexOf(tabId)
                 return
@@ -726,6 +729,12 @@ PanelFrame {
                     active: root.currentTabId === "scene"
                     visible: active
                     sourceComponent: Component { SceneInspector { width: tabColumn.width } }
+                }
+
+                Loader {
+                    active: root.currentTabId === "motionGraphic"
+                    visible: active
+                    sourceComponent: Component { MgClipInspector { width: tabColumn.width } }
                 }
 
                 Loader {

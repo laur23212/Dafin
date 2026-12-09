@@ -170,6 +170,12 @@ QStringList inspectorCaps(const drift::Clip &clip, drift::TrackType trackType)
              << QStringLiteral("pdf");
         break;
     case ClipType::Scene:
+        // Dafin: a motion graphic from Media (docs/motion-graphics-workspace.md) shows only its pinned
+        // controls and "Edit in Motion Graphics"; everything else is edited in the workspace.
+        if (clip.scene.document.value(QStringLiteral("dafinMg")).toObject().value(QStringLiteral("compiled")).toBool()) {
+            caps << QStringLiteral("motionGraphic");
+            break;
+        }
         // Dafin: a Scene Title; "scene" is its Template tab (the scene's params).
         caps << QStringLiteral("transformable") << QStringLiteral("blendable") << QStringLiteral("animatable")
              << QStringLiteral("scene");

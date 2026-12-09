@@ -61,6 +61,12 @@ const PanelType kPanelTypes[] = {
     {"transform3d", QT_TRANSLATE_NOOP("WorkspaceStore", "3D Transform")},
     {"camera3d", QT_TRANSLATE_NOOP("WorkspaceStore", "Camera")},
     {"view3d", QT_TRANSLATE_NOOP("WorkspaceStore", "View & Lights")},
+    // Dafin: the Motion Graphics workspace (docs/motion-graphics-workspace.md).
+    {"mgTopBar", QT_TRANSLATE_NOOP("WorkspaceStore", "Motion Graphics bar")},
+    {"mgLayers", QT_TRANSLATE_NOOP("WorkspaceStore", "Layers")},
+    {"mgToolbar", QT_TRANSLATE_NOOP("WorkspaceStore", "Motion Graphics tools")},
+    {"mgInspector", QT_TRANSLATE_NOOP("WorkspaceStore", "Motion Graphics inspector")},
+    {"mgTimeline", QT_TRANSLATE_NOOP("WorkspaceStore", "Motion Graphics timeline")},
 };
 
 // Tab ids and labels mirror AssetsPanel.qml / PropertiesPanel.qml.

@@ -102,7 +102,13 @@ Item {
         "sourceLab.output": sourceLabOutputC,
         "agentLog": agentLogC,
         "agentViews": agentViewsC,
-        "audioSheet": audioSheetC
+        "audioSheet": audioSheetC,
+        // Dafin: the Motion Graphics workspace (docs/motion-graphics-workspace.md).
+        "mgTopBar": mgTopBarC,
+        "mgLayers": mgLayersC,
+        "mgToolbar": mgToolbarC,
+        "mgInspector": mgInspectorC,
+        "mgTimeline": mgTimelineC
     })
 
     Component { id: assetsC; LazyPanel { panel: AssetsPanel {} } }
@@ -138,7 +144,33 @@ Item {
     Component { id: agentLogC; LazyPanel { panel: AgentLogPanel {} } }
     Component { id: agentViewsC; LazyPanel { panel: AgentViewsPanel {} } }
     Component { id: audioSheetC; LazyPanel { panel: AudioSheetPanel {} } }
+    Component { id: mgTopBarC; LazyPanel { panel: MgTopBar {} } }
+    Component { id: mgLayersC; LazyPanel { panel: MgLayersPanel {} } }
+    Component { id: mgToolbarC; LazyPanel { panel: MgStageToolbar {} } }
+    Component { id: mgInspectorC; LazyPanel { panel: MgInspector {} } }
+    Component { id: mgTimelineC; LazyPanel { panel: MgMiniTimeline {} } }
     Component { id: placeholderC; WorkspacePlaceholderPanel {} }
+
+    // Dafin: opening a graphic shows the Motion Graphics layout and closing it goes back to the layout the
+    // person had; the layout itself (sizes, panels) is remembered per user by WorkspaceStore like any other.
+    Connections {
+        target: EditorState.motionGraphics
+        function onChanged() {
+            const mg = EditorState.motionGraphics
+            if (mg.open && Workspaces.activeId !== "motion-graphics") {
+                mg.previousLayout = Workspaces.activeId
+                Workspaces.activeId = "motion-graphics"
+            }
+        }
+    }
+    Connections {
+        target: Workspaces
+        function onActiveIdChanged() {
+            const mg = EditorState.motionGraphics
+            if (Workspaces.activeId === "motion-graphics" && !mg.previousLayout)
+                mg.previousLayout = "filmora"
+        }
+    }
 
     // Stays in the pool like any panel, but the panel inside only exists while shown (plus a
     // grace period): a parked or background-tab panel keeps no bindings alive.

@@ -37,6 +37,8 @@ Item {
     // ----- the toolbar -----
     Rectangle {
         id: bar
+        // Dafin: inside the Motion Graphics workspace its own tool bar (MgStageToolbar) is above the picture.
+        visible: !(EditorState.motionGraphics && EditorState.motionGraphics.open)
         x: root.canvas ? root.canvas.x + Theme.spacingMd : 0
         y: root.canvas ? root.canvas.y + Theme.spacingMd : 0
         z: 5

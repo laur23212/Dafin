@@ -751,6 +751,7 @@ qt_add_resources(tst_workspacestore "workspace_presets"
         ../resources/workspaces/keyframes.json
         ../resources/workspaces/masking-tracking.json
         ../resources/workspaces/3d.json
+        ../resources/workspaces/motion-graphics.json
 )
 add_test(NAME WorkspaceStore COMMAND tst_workspacestore)
 

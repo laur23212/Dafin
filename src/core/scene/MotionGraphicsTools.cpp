@@ -127,6 +127,20 @@ QVariantMap pin(Host &host, const QVariantMap &a)
                {QStringLiteral("controls"), controls(o.doc).toVariantList()}});
 }
 
+QVariantMap addLayerTool(Host &host, const QVariantMap &a)
+{
+    QString kind, text, error;
+    if (!str(a, "kind", &kind, &error, true) || !str(a, "text", &text, &error))
+        return fail(error);
+    if (!host.sessionOpen())
+        return noSession();
+    const Outcome o = addLayer(host.sessionDocument(), kind, text);
+    if (!o.ok)
+        return fail(o.error);
+    host.setSessionDocument(o.doc, kind == QLatin1String("text") ? QStringLiteral("Text layer added") : QStringLiteral("Shape layer added"));
+    return ok({{QStringLiteral("id"), o.info.value(QStringLiteral("id")).toString()}});
+}
+
 QVariantMap saveToMedia(Host &host, const QVariantMap &a)
 {
     QString name, error;
@@ -222,7 +236,7 @@ QStringList toolNames()
 {
     return {QStringLiteral("create_motion_graphic"), QStringLiteral("open_in_workspace"), QStringLiteral("pin_property"),
             QStringLiteral("save_to_media"),         QStringLiteral("insert_motion_graphic"), QStringLiteral("update_asset_instances"),
-            QStringLiteral("describe_motion_graphic")};
+            QStringLiteral("add_motion_graphic_layer"), QStringLiteral("describe_motion_graphic")};
 }
 
 QVariantMap run(Host &host, const QString &tool, const QVariantMap &args)
@@ -239,6 +253,8 @@ QVariantMap run(Host &host, const QString &tool, const QVariantMap &args)
         return insert(host, args);
     if (tool == QLatin1String("update_asset_instances"))
         return updateUses(host, args);
+    if (tool == QLatin1String("add_motion_graphic_layer"))
+        return addLayerTool(host, args);
     if (tool == QLatin1String("describe_motion_graphic"))
         return describe(host);
     return fail(QStringLiteral("'%1' is not a Motion Graphics tool.").arg(tool));

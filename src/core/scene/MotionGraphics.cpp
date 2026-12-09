@@ -530,6 +530,48 @@ Outcome newGraphic(const QString &presetIdIn, double durationSec, const QString 
     return checked(out, {{QStringLiteral("preset"), presetId}, {QStringLiteral("width"), w}, {QStringLiteral("height"), h}});
 }
 
+// ---- layers ---------------------------------------------------------------------------------------
+
+Outcome addLayer(const QJsonObject &doc, const QString &kind, const QString &textIn)
+{
+    if (kind != QLatin1String("text") && kind != QLatin1String("shape"))
+        return failed(QStringLiteral("A new layer is \"text\" or \"shape\". Use add_null for a null and add_scene_camera for the camera."));
+    QJsonArray actors = doc.value(QStringLiteral("actors")).toArray();
+    QSet<QString> ids;
+    for (const QJsonValue &a : actors)
+        ids.insert(a.toObject().value(QStringLiteral("id")).toString());
+    QString id = kind;
+    for (int n = 2; ids.contains(id); ++n)
+        id = kind + QString::number(n);
+    const QJsonObject canvas = doc.value(QStringLiteral("canvas")).toObject();
+    const double w = canvas.value(QStringLiteral("width")).toDouble(1920), h = canvas.value(QStringLiteral("height")).toDouble(1080);
+    const double s = std::min(w, h) / 1080.0;
+    const QStringList fonts = doc.value(QStringLiteral("fonts")).toObject().keys();
+    const QStringList colors = doc.value(QStringLiteral("palette")).toObject().keys();
+    const QJsonValue white = colors.contains(QStringLiteral("WHITE")) ? QJsonValue(QStringLiteral("WHITE")) : QJsonValue(QJsonArray{242, 243, 240});
+    QJsonObject a{{QStringLiteral("id"), id}};
+    if (kind == QLatin1String("text")) {
+        if (fonts.isEmpty())
+            return failed(QStringLiteral("This graphic has no fonts to write text with."));
+        const QString text = textIn.trimmed().isEmpty() ? QStringLiteral("New text") : textIn.trimmed().left(200);
+        a.insert(QStringLiteral("type"), QStringLiteral("text"));
+        a.insert(QStringLiteral("text"), text);
+        a.insert(QStringLiteral("font"), fonts.contains(QStringLiteral("semi")) ? QStringLiteral("semi") : fonts.first());
+        a.insert(QStringLiteral("size"), std::round(72 * s));
+        a.insert(QStringLiteral("color"), white);
+        a.insert(QStringLiteral("at"), QJsonObject{{QStringLiteral("baseline"), QJsonArray{std::round(w * 0.3), std::round(h / 2.0)}}});
+    } else {
+        a.insert(QStringLiteral("type"), QStringLiteral("rect"));
+        a.insert(QStringLiteral("box"), QJsonArray{std::round(w / 2 - 200 * s), std::round(h / 2 - 120 * s), std::round(w / 2 + 200 * s),
+                                                   std::round(h / 2 + 120 * s)});
+        a.insert(QStringLiteral("color"), colors.contains(QStringLiteral("AQUA")) ? QJsonValue(QStringLiteral("AQUA")) : white);
+    }
+    actors.append(a);
+    QJsonObject out = doc;
+    out.insert(QStringLiteral("actors"), actors);
+    return checked(out, {{QStringLiteral("id"), id}});
+}
+
 // ---- pinned controls ------------------------------------------------------------------------------
 
 QJsonArray pinnableProperties(const QJsonObject &doc)
@@ -645,7 +687,13 @@ Outcome compile(const QJsonObject &authoringDoc)
         const std::optional<QJsonValue> value = valueAt(doc, path);
         if (!value)
             return failed(QStringLiteral("The control “%1” points at '%2', which the graphic no longer has. Unpin it first.").arg(label, path));
-        QJsonObject p{{QStringLiteral("id"), id}, {QStringLiteral("default"), *value}, {QStringLiteral("label"), label}};
+        QJsonValue def = *value;
+        // A palette name becomes its colour, so the inspector's swatch shows it (and a value set there is a colour too).
+        if (type == QLatin1String("color") && def.isString())
+            def = doc.value(QStringLiteral("palette")).toObject().value(def.toString()).isArray()
+                      ? doc.value(QStringLiteral("palette")).toObject().value(def.toString())
+                      : def;
+        QJsonObject p{{QStringLiteral("id"), id}, {QStringLiteral("default"), def}, {QStringLiteral("label"), label}};
         if (type == QLatin1String("text")) {
             p.insert(QStringLiteral("type"), QStringLiteral("text"));
             doc = setValueAt(doc, path, QStringLiteral("{%1}").arg(id));

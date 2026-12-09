@@ -73,6 +73,8 @@
 #include "core/effects/EffectStackStore.h"
 #include "app/online/addons/AddonManager.h"
 #include "app/editor/AppController.h"
+#include "app/editor/sessions/MotionGraphicsController.h"
+#include "core/scene/MotionGraphics.h"
 #include "ui/preview/PreviewController.h"
 #include "TestZip.h"
 #include "app/bin/AssetLibrary.h"
@@ -336,6 +338,14 @@ private slots:
     void pdfClipOptionsAndKeyframes();
     void model3dKeyframesAndOptions();
     void sceneCameraTools();
+    // Dafin: Motion Graphics workspace (docs/motion-graphics-workspace.md): one parity test per tool, and undo isolation.
+    void mgParityCreateMotionGraphic();
+    void mgParityOpenInWorkspace();
+    void mgParityPinProperty();
+    void mgParitySaveToMedia();
+    void mgParityInsertMotionGraphic();
+    void mgParityUpdateAssetInstances();
+    void mgUndoInWorkspaceNeverReachesTheMainTimeline();
     void paritySceneAddPath();
     void paritySceneSetNode();
     void paritySceneRemoveNode();
@@ -11957,3 +11967,150 @@ void McpTest::failureLogKeepsArgumentNamesOnly()
 QTEST_MAIN(McpTest)
 
 #include "tst_mcp.moc"
+
+// ---- Motion Graphics workspace: the MCP tool and the workspace's button run the same core ----------------
+namespace {
+struct MgParity
+{
+    AssetLibrary libraryA, libraryB;
+    AppController a{&libraryA};
+    AppController b{&libraryB};
+    drift::mcp::McpDispatcher da{&a};
+    MotionGraphicsController *ma = a.motionGraphics();
+    MotionGraphicsController *mb = b.motionGraphics();
+
+    QJsonObject call(const QString &tool, const QJsonObject &args = {})
+    {
+        return da.applyOne(tool, args);
+    }
+    // The open graphics of A and B, minus the ids each one minted.
+    static QJsonObject strip(QJsonObject d)
+    {
+        d.remove(QStringLiteral("id"));
+        QJsonObject m = d.value(QStringLiteral("dafinMg")).toObject();
+        m.remove(QStringLiteral("assetId"));
+        d.insert(QStringLiteral("dafinMg"), m);
+        return d;
+    }
+    bool sameSession() const { return strip(ma->sessionDocument()) == strip(mb->sessionDocument()); }
+    // A motion graphic Scene clip on both main timelines; returns A's clip id.
+    QString seedClip(const QJsonObject &clipDoc, const QJsonObject &params = {})
+    {
+        b.addSceneDocumentClip(clipDoc, params, 0.0);
+        return a.addSceneDocumentClip(clipDoc, params, 0.0).value(QStringLiteral("id")).toString();
+    }
+};
+
+QJsonObject mgClipDoc()
+{
+    QJsonObject doc = drift::scene::mg::newGraphic(QStringLiteral("title-zoom")).doc;
+    doc = drift::scene::mg::pinProperty(doc, QStringLiteral("title.text")).doc;
+    return drift::scene::mg::compile(doc).doc;
+}
+} // namespace
+
+void McpTest::mgParityCreateMotionGraphic()
+{
+    MgParity p;
+    const QJsonObject r = p.call(QStringLiteral("create_motion_graphic"), {{QStringLiteral("preset"), QStringLiteral("badge-wiggle")},
+                                                                         {QStringLiteral("duration"), 4.0}});
+    QVERIFY2(r.value(QStringLiteral("ok")).toBool(), qPrintable(QJsonDocument(r).toJson()));
+    QVERIFY(p.mb->newGraphic(QStringLiteral("badge-wiggle"), 4.0, QStringLiteral("16:9")).value(QStringLiteral("ok")).toBool());
+    QVERIFY(p.ma->isOpen() && p.mb->isOpen());
+    QVERIFY(p.sameSession());
+    QCOMPARE(p.a.undoIndex(), 0); // the graphic is the workspace's starting point, not an undoable edit
+    QCOMPARE(p.call(QStringLiteral("create_motion_graphic"), {{QStringLiteral("aspect"), QStringLiteral("3:2")}})
+                 .value(QStringLiteral("error")).toString().left(8), QStringLiteral("bad_args"));
+}
+
+void McpTest::mgParityOpenInWorkspace()
+{
+    MgParity p;
+    const QString id = p.seedClip(mgClipDoc(), {{QStringLiteral("mg_title_text"), QStringLiteral("Hi")}});
+    QVERIFY(p.call(QStringLiteral("open_in_workspace"), {{QStringLiteral("clip"), id}}).value(QStringLiteral("ok")).toBool());
+    QVERIFY(p.mb->openClip(p.b.selectedTrack(), p.b.selectedClip()).value(QStringLiteral("ok")).toBool());
+    QVERIFY(p.sameSession());
+    QVERIFY(p.ma->editsClip());
+    QCOMPARE(p.call(QStringLiteral("open_in_workspace"), {{QStringLiteral("clip"), QStringLiteral("nope")}})
+                 .value(QStringLiteral("error")).toString().left(9), QStringLiteral("not_found"));
+}
+
+void McpTest::mgParityPinProperty()
+{
+    MgParity p;
+    p.ma->newGraphic(QStringLiteral("title-zoom"), 6.0, QStringLiteral("16:9"));
+    p.mb->newGraphic(QStringLiteral("title-zoom"), 6.0, QStringLiteral("16:9"));
+    QVERIFY(p.call(QStringLiteral("pin_property"), {{QStringLiteral("path"), QStringLiteral("accent.color")},
+                                                    {QStringLiteral("label"), QStringLiteral("Accent color")}})
+                .value(QStringLiteral("ok")).toBool());
+    QVERIFY(p.mb->pin(QStringLiteral("accent.color"), QStringLiteral("Accent color")).value(QStringLiteral("ok")).toBool());
+    QVERIFY(p.sameSession());
+    QCOMPARE(p.ma->controlsList().size(), 1);
+    QCOMPARE(p.a.undoIndex(), 1); // one undo step of the workspace's own history
+}
+
+void McpTest::mgParitySaveToMedia()
+{
+    MgParity p;
+    p.ma->newGraphic(QStringLiteral("title-zoom"), 6.0, QStringLiteral("16:9"));
+    p.mb->newGraphic(QStringLiteral("title-zoom"), 6.0, QStringLiteral("16:9"));
+    const QJsonObject r = p.call(QStringLiteral("save_to_media"), {{QStringLiteral("name"), QStringLiteral("Intro")}});
+    QVERIFY2(r.value(QStringLiteral("ok")).toBool(), qPrintable(QJsonDocument(r).toJson()));
+    QVERIFY(p.mb->saveToMedia(QStringLiteral("Intro")).value(QStringLiteral("ok")).toBool());
+    QVERIFY(p.sameSession());
+    QVERIFY(!p.ma->dirty());
+    QCOMPARE(p.ma->justSavedId(), r.value(QStringLiteral("assetId")).toString());
+}
+
+void McpTest::mgParityInsertMotionGraphic()
+{
+    MgParity p;
+    const auto e = p.ma->library().save(drift::scene::mg::newGraphic().doc, QStringLiteral("I"));
+    QVERIFY(e);
+    QVERIFY(p.call(QStringLiteral("insert_motion_graphic"), {{QStringLiteral("asset"), e->id}, {QStringLiteral("time"), 1.0}})
+                .value(QStringLiteral("ok")).toBool());
+    QVERIFY(p.mb->insertAsset(e->id, 1.0).value(QStringLiteral("ok")).toBool());
+    QCOMPARE(p.a.clipAt(p.a.selectedTrack(), p.a.selectedClip()).value(QStringLiteral("start")),
+             p.b.clipAt(p.b.selectedTrack(), p.b.selectedClip()).value(QStringLiteral("start")));
+    QVERIFY(p.ma->isMotionGraphicClip(p.a.selectedTrack(), p.a.selectedClip()));
+    QCOMPARE(p.a.undoIndex(), 1);
+}
+
+void McpTest::mgParityUpdateAssetInstances()
+{
+    MgParity p;
+    QJsonObject doc = drift::scene::mg::pinProperty(drift::scene::mg::newGraphic().doc, QStringLiteral("title.text")).doc;
+    const auto e = p.ma->library().save(doc, QStringLiteral("U"));
+    p.seedClip(*p.ma->library().load(e->id), {{QStringLiteral("mg_title_text"), QStringLiteral("Keep")}});
+    doc = drift::scene::mg::pinProperty(doc, QStringLiteral("accent.color")).doc;
+    p.ma->library().save(doc, QStringLiteral("U"), e->id);
+    const QJsonObject r = p.call(QStringLiteral("update_asset_instances"), {{QStringLiteral("asset"), e->id}});
+    QCOMPARE(r.value(QStringLiteral("updated")).toInt(), 1);
+    const drift::Clip &c = p.a.project()->tracks().at(p.a.selectedTrack()).clips.at(p.a.selectedClip());
+    QCOMPARE(c.scene.document, *p.ma->library().load(e->id));
+    QCOMPARE(c.scene.params.value(QStringLiteral("mg_title_text")).toString(), QStringLiteral("Keep"));
+}
+
+void McpTest::mgUndoInWorkspaceNeverReachesTheMainTimeline()
+{
+    MgParity p;
+    const QString id = p.seedClip(mgClipDoc());
+    const QJsonObject original = p.a.project()->tracks().at(p.a.selectedTrack()).clips.at(p.a.selectedClip()).scene.document;
+    const int mainUndo = p.a.undoIndex();
+    QVERIFY(p.ma->openClip(p.a.selectedTrack(), p.a.selectedClip()).value(QStringLiteral("ok")).toBool());
+    QCOMPARE(p.a.undoIndex(), 0);
+    QVERIFY(p.ma->pin(QStringLiteral("accent.color")).value(QStringLiteral("ok")).toBool());
+    p.a.undo();
+    p.a.undo(); // nothing left in the workspace: the graphic stays
+    QVERIFY(p.ma->isOpen());
+    QVERIFY(p.ma->pin(QStringLiteral("accent.color")).value(QStringLiteral("ok")).toBool());
+    QVERIFY(p.ma->close(true).value(QStringLiteral("ok")).toBool());
+    // Back on the main timeline: its history is as it was plus one "Motion graphic edited" step.
+    QCOMPARE(p.a.undoIndex(), mainUndo + 1);
+    const QVariantList where = p.a.locateClip(id);
+    QCOMPARE(where.size(), 2);
+    QVERIFY(p.a.project()->tracks().at(where.at(0).toInt()).clips.at(where.at(1).toInt()).scene.document != original);
+    p.a.undo();
+    QCOMPARE(p.a.project()->tracks().at(where.at(0).toInt()).clips.at(where.at(1).toInt()).scene.document, original);
+    QVERIFY(!p.ma->isOpen());
+}

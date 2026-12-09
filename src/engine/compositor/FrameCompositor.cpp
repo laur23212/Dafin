@@ -1,4 +1,6 @@
 #include "engine/compositor/FrameCompositor.h"
+
+#include <atomic>
 #include "core/base/ResourceBudget.h"
 #include "core/base/FileStamp.h"
 
@@ -1381,11 +1383,13 @@ GpuScene buildGpuScene(const drift::Project &project, drift::TimeUs timelineUs, 
 // it has fewer); live playback and scrubbing get none (docs/scene-titles.md, decision 5).
 thread_local drift::scene::motion::BlurMode t_sceneBlur = drift::scene::motion::BlurMode::Final;
 
+std::atomic_bool g_scenePreviewBlur{false};
+
 drift::scene::motion::BlurMode sceneBlurFor(const FrameCompositor::RenderOptions &o)
 {
     if (!o.deferAudioAnalysis) // only the preview sets it
         return drift::scene::motion::BlurMode::Final;
-    if (o.allowProxies || o.approximateSeek) // live playback, scrubbing
+    if (o.allowProxies || o.approximateSeek || !g_scenePreviewBlur.load(std::memory_order_relaxed)) // live playback, scrubbing, preview blur off
         return drift::scene::motion::BlurMode::Off;
     return drift::scene::motion::BlurMode::Preview;
 }
@@ -2365,3 +2369,12 @@ bool FrameCompositor::buildSceneAt(drift::TimeUs timelineUs, const RenderOptions
     return prepare(timelineUs, options, sceneOut, &width, &height, &renderScale);
 }
 
+void setScenePreviewBlur(bool on)
+{
+    g_scenePreviewBlur.store(on, std::memory_order_relaxed);
+}
+
+bool scenePreviewBlur()
+{
+    return g_scenePreviewBlur.load(std::memory_order_relaxed);
+}

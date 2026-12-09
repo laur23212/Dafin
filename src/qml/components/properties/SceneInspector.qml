@@ -17,9 +17,13 @@ Item {
         void clipDataRevision
         return EditorState.sceneParams(root.track, root.clip)
     }
+    // Dafin: a motion graphic's clip (MgClipInspector) shows its pinned controls only: no fixed words, no shapes.
+    property bool paramsOnly: false
     // Fixed words of the design, which have no param until their first edit.
     readonly property var literals: {
         void clipDataRevision
+        if (root.paramsOnly)
+            return []
         return EditorState.sceneTextSlots(root.track, root.clip).filter(s => s.kind === "literal")
     }
     readonly property var textParams: params.filter(p => p.type === "text")
@@ -223,7 +227,7 @@ Item {
         }
 
         // Dafin: the shapes of the title (Pen tool, presets, operators).
-        ScenePathsPanel { width: parent.width }
+        ScenePathsPanel { visible: !root.paramsOnly; width: parent.width }
 
         ThemedButton {
             visible: root.changed

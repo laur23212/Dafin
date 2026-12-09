@@ -44,6 +44,9 @@ class MotionGraphicsController : public QObject, public drift::scene::mg::tools:
     Q_PROPERTY(QString mode READ mode WRITE setMode NOTIFY modeChanged)
     // The first-run tip strip (Add camera move, Add motion, Pin controls, Save to Media).
     Q_PROPERTY(bool showTips READ showTips NOTIFY modeChanged)
+    // Whether the paused preview draws Scene Title motion blur (half size). Off by default: blur off in the
+    // preview, on in export. Remembered per user.
+    Q_PROPERTY(bool previewBlur READ previewBlur WRITE setPreviewBlur NOTIFY modeChanged)
     // The panel layout to go back to on close.
     Q_PROPERTY(QString previousLayout READ previousLayout WRITE setPreviousLayout NOTIFY changed)
 
@@ -66,6 +69,8 @@ public:
     QString mode() const;
     void setMode(const QString &mode);
     bool showTips() const;
+    bool previewBlur() const;
+    void setPreviewBlur(bool on);
     QString previousLayout() const { return m_previousLayout; }
     void setPreviousLayout(const QString &id);
 
@@ -90,7 +95,7 @@ public:
     Q_INVOKABLE bool isMotionGraphicClip(int trackIndex, int clipIndex) const;
 
     // MCP: the same functions as the buttons.
-    QVariantMap run(const QString &tool, const QVariantMap &args);
+    Q_INVOKABLE QVariantMap run(const QString &tool, const QVariantMap &args);
 
     // Host (core/scene/MotionGraphicsTools.h).
     drift::scene::mg::AssetLibrary &library() override { return m_library; }

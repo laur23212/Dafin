@@ -1,6 +1,7 @@
 #include "playback/stats/PerfLog.h"
 #include "core/scene/SceneCatalog.h"
 #include "app/editor/appcontroller/AppControllerInternal.h"
+#include "app/editor/sessions/MotionGraphicsController.h"
 #include "app/editor/sessions/MogrtTitleController.h"
 #include "engine/packages/effects/EffectCatalog.h"
 #include "app/editor/sessions/MaskingController.h"
@@ -974,7 +975,7 @@ std::optional<drift::ClipType> placeableClipType(const QString &kind)
     if (kind == QLatin1String("splitScreen"))
         return drift::ClipType::Composite;
     // Dafin: a Scene Title from Titles › Scenes; the payload is the scene id.
-    if (kind == QLatin1String("sceneTitle"))
+    if (kind == QLatin1String("sceneTitle") || kind == QLatin1String("motionGraphic"))
         return drift::ClipType::Scene;
     return std::nullopt;
 }
@@ -1095,6 +1096,11 @@ QVariantMap AppController::planAssetDrop(const QString &kind, const QString &pay
                                     ? m_mogrt->templateDurationSeconds(payload)
                                 : sceneEntry ? sceneEntry->document.value(QStringLiteral("timing")).toObject()
                                                    .value(QStringLiteral("duration")).toDouble(6.0)
+                                : kind == QLatin1String("motionGraphic")
+                                    ? [&] {
+                                          const auto e = m_motionGraphics->library().find(payload);
+                                          return e ? e->duration : 6.0;
+                                      }()
                                     : drift::usToSeconds(*type == drift::ClipType::Text
                                                              ? drift::kTextClipDurationUs
                                                              : drift::imageClipDurationUs());
@@ -1218,6 +1224,8 @@ QVariantMap AppController::dropAsset(const QString &kind, const QString &payload
             insertSplitScreen(payload, target, at);
         else if (kind == QLatin1String("sceneTitle"))
             addSceneTitleClip(payload, at, target);
+        else if (kind == QLatin1String("motionGraphic"))
+            m_motionGraphics->insertAsset(payload, at, target);
         if (newTrack)
             m_mcpController->endBatch(tr("Add to new track"), true);
         return plan;

@@ -33,7 +33,9 @@ QtObject {
         // Dafin: a split screen card from Templates; the payload is the layout id.
         "splitScreen": "application/x-dafin-split-screen",
         // Dafin: a Scene Title from Titles › Scenes; the payload is the scene id.
-        "sceneTitle": "application/x-dafin-scene-title"
+        "sceneTitle": "application/x-dafin-scene-title",
+        // Dafin: a motion graphic from Media › Motion Graphics; the payload is the asset id.
+        "motionGraphic": "application/x-dafin-motion-graphic"
     })
     readonly property string labelKey: "application/x-drift-asset-label"
     // Dafin: an online card not downloaded yet (stock video, music, a sound effect). The mime data

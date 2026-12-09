@@ -2140,6 +2140,7 @@ qt_add_resources(drift "drift_workspaces"
         resources/workspaces/keyframes.json
         resources/workspaces/masking-tracking.json
         resources/workspaces/3d.json
+        resources/workspaces/motion-graphics.json
 )
 
 # Dafin tutorial content (feature list + guided-tour steps), compiled into the app so it ships in
@@ -2383,6 +2384,17 @@ qt_add_qml_module(drift
         src/qml/components/preview/InlineTextEditor.qml
         src/qml/components/preview/VectorTextEditPopup.qml
         src/qml/components/preview/SceneTextEditor.qml
+        src/qml/components/motiongraphics/MgTopBar.qml
+        src/qml/components/motiongraphics/MgTipStrip.qml
+        src/qml/components/motiongraphics/MgLayersPanel.qml
+        src/qml/components/motiongraphics/MgStageToolbar.qml
+        src/qml/components/motiongraphics/MgInspector.qml
+        src/qml/components/motiongraphics/MgCameraQuick.qml
+        src/qml/components/motiongraphics/MgControlsBox.qml
+        src/qml/components/motiongraphics/MgNewGraphicCard.qml
+        src/qml/components/motiongraphics/MgMiniTimeline.qml
+        src/qml/components/motiongraphics/MgClipInspector.qml
+        src/qml/components/motiongraphics/MotionGraphicsMediaSection.qml
         src/qml/components/scenecamera/SceneContext.qml
         src/qml/components/scenecamera/SceneField.qml
         src/qml/components/scenecamera/SceneCameraPresets.qml

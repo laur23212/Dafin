@@ -16,6 +16,12 @@
 inline constexpr double kMinPreviewScale = 0.02;
 inline constexpr int kMinPreviewScalePercent = 2;
 
+// Dafin: whether the paused preview draws Scene Title motion blur (half size, >= 4 samples). Off by default
+// (docs/motion-graphics-workspace.md: blur off in preview, on in export); playback and scrubbing never
+// draw it, export always does. The Motion Graphics transport and its MCP mirror switch it.
+void setScenePreviewBlur(bool on);
+bool scenePreviewBlur();
+
 // Composites all visible tracks into a single RGBA frame at timeline time T.
 class FrameCompositor
 {

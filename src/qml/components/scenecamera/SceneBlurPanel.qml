@@ -83,7 +83,7 @@ Column {
         wrapMode: Text.WordWrap
         visible: root.on
         text: (root.quality ? root.quality.text : "")
-              + (root.state.samples > 4 ? "\n" + qsTr("While paused, the preview shows a quick 4-picture blur (none while playing). The final render uses %1.").arg(root.state.samples) : "")
+              + (root.state.samples > 4 ? "\n" + (EditorState.motionGraphics && EditorState.motionGraphics.previewBlur ? qsTr("While paused, the preview shows a quick 4-picture blur (none while playing). The final render uses %1.") : qsTr("The preview shows no blur, to stay fast. The final render uses %1.")).arg(root.state.samples) : "")
     }
 
     ThemedButton {

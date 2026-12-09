@@ -28,6 +28,8 @@ Column {
     readonly property var menu: { void ctx.rev; return target ? (ctx.ask("motionMenu", { target: target }) || ({ entries: [] })) : ({ entries: [] }) }
     readonly property var panel: sel ? (ctx.ask("motionPanel", { kind: sel.kind, target: sel.target, id: sel.id }) || null) : null
     property bool more: false
+    // Dafin: the Motion Graphics workspace's Simple mode hides "More" (delay, key feel); Pro and the Camera tab show it.
+    property bool allowAdvanced: true
 
     function entry(kind) { return (menu.entries || []).find(e => e.kind === kind) || ({ enabled: false, reason: "" }) }
     function add(kind) {
@@ -216,13 +218,14 @@ Column {
 
     // ----- more: delay -----
     ThemedButton {
+        visible: root.allowAdvanced
         variant: "ghost"
         text: root.more ? qsTr("Fewer options") : qsTr("More")
         tooltip: qsTr("Delay a property's animation.")
         onClicked: root.more = !root.more
     }
     Row {
-        visible: root.more
+        visible: root.more && root.allowAdvanced
         spacing: Theme.spacingSm
         ThemedButton {
             objectName: "addDelay"
