@@ -252,6 +252,24 @@ commit is NOT pushed. The user asked for files for a push chat.
 ## Next (same audit, not done)
 - B-04 (pressure trim closes playing decoders on the GUI thread), B-10, B-11, B-19 (caches),
   B-15 (open audio ahead), B-14 (preview snapshot copy per edit, measure first).
+# HANDOFF: Scene Title camera UI and MCP tools (K3), branch `day14-mg-camera-ui`
+
+Base: K2 bundle (`day14-mg-engine`). Never pushed from here; push chat takes the bundle.
+
+## Done
+- Core: `core/scene/SceneMotionUi.*`, `SceneMotionTools.*` (14 tools), 46 headless tests passing.
+- App glue: `AppController::sceneTool/sceneQuery`, MCP toolbox "camera" (catalog + dispatcher), `PreviewController` tool/hover props.
+- QML: `src/qml/components/scenecamera/` (toolbar, presets with hover ghost, Reframe/Camera overlays, Camera panel, layers/parent, depth, blur, timeline lane), mounted in PreviewPanel, PreviewViewport, PropertiesPanel, TimelineClipItem.
+- Offscreen harness run: all components load; screenshots in `docs/screenshots/scene-camera-ui/` (stand-in picture, see `docs/scene-camera-ui.md`).
+
+## Status
+Core + tool layer NATIVE_TESTED. AppController, MCP dispatcher/catalog, PreviewController, QML: IMPLEMENTED_UNTESTED (full app needs Qt 6.10 + Skia). `render_frame` needs DRIFT_WITH_SKIA. CI first, bring the first errors, do not guess.
+
+## Next
+Add `tst_mcp.cpp` parity tests for the 14 tools; run in the real app; creator approval of the screenshots.
+
+---
+
 # HANDOFF: Scene Title v2 engine (camera, nulls, parenting, motion blur), branch `day14-mg-engine`
 
 Base: `origin/dafin-edition` c5b4643 + K1's `day14-mg-spec` (f60ebef: spec v2, reference, goldens), which

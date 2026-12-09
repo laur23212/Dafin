@@ -165,6 +165,13 @@ Item {
         visible: !textEditor.active && !sceneTextEditor.active
     }
 
+    // Dafin: the Scene Title toolbar (Select / Reframe / Camera, Add Camera) and the preview of a camera move.
+    SceneToolbar {
+        anchors.fill: parent
+        z: 120
+        canvas: canvasRect
+    }
+
     InlineTextEditor {
         id: textEditor
         z: 150

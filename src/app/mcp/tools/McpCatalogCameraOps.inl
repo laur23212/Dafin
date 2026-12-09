@@ -64,6 +64,14 @@
                                    {QStringLiteral("seed"), propWithDefault(integerProp(QStringLiteral("Which wobble")), 1)}},
                                   clipRefProps()),
                        {QStringLiteral("amount_px")}) },
+        { "retime_camera_keys", "camera", "Move the camera's keyframes in time",
+          "Moves every camera key at title second `from` to `to` (all properties at once), keeping their values "
+          "and order; what dragging a key on the timeline's camera lane does. Errors: not_found, bad_args "
+          "(no key there, `to` already has one, out of range), refused (no camera).",
+          objectSchema(mergeProps({{QStringLiteral("from"), numberProp(QStringLiteral("Title second of the keys to move"))},
+                                   {QStringLiteral("to"), numberProp(QStringLiteral("Title second to move them to"))}},
+                                  clipRefProps()),
+                       {QStringLiteral("from"), QStringLiteral("to")}) },
         { "remove_scene_camera", "camera", "Take the camera out of a Scene Title",
           "Removes the title's camera and its keys. Everything else stays. Errors: not_found, refused (no camera).",
           objectSchema(clipRefProps()), false, true },

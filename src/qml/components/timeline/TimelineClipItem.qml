@@ -439,6 +439,15 @@ Item {
         owner: clipItem
     }
 
+    // Dafin: a selected Scene Title's camera keys (docs/scene-camera-ui.md): drag a diamond to retime it.
+    SceneCameraLane {
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.bottom: parent.bottom
+        active: clipItem.selected
+        pixelsPerSecond: panel.pxPerSecond
+    }
+
     // Fade dots sit above trim handles so they stay
     // grabable at the corners (zero fade). Trim the
     // edge below the dots; grab the dots to fade.

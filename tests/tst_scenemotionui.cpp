@@ -812,6 +812,25 @@ private slots:
         QVERIFY(tools::run(QStringLiteral("set_camera_shake"), {{"amount_px", 1.0}, {"seed", 1.5}}, d).error.contains(QStringLiteral("whole")));
         QVERIFY(!tools::run(QStringLiteral("set_camera_shake"), {{"amount_px", 1.0}}, flat()).ok);
     }
+    void toolRetimeCameraKeys()
+    {
+        const QJsonObject d = withCamera(QStringLiteral("zoomIn")); // zoom keyed at 0 and 2
+        const ui::Outcome t = tools::run(QStringLiteral("retime_camera_keys"), {{"from", 2.0}, {"to", 1.5}}, d);
+        QVERIFY2(t.ok, qPrintable(t.error));
+        QCOMPARE(t.doc, ui::retimeCameraKeys(d, 2.0, 1.5).doc);
+        QCOMPARE(ui::cameraLane(t.doc).value(QStringLiteral("times")).toArray(), (QJsonArray{0.0, 1.5}));
+        QVERIFY(near(ui::cameraSummary(t.doc, 1.5).value(QStringLiteral("zoom")).toDouble(), 1.12));
+        // A pan keys anchorWorld, the dolly keys position: both keys at one time move together.
+        QJsonObject both = ui::applyCameraPreset(withCamera(), QStringLiteral("panRight"), 0, 2).doc;
+        both = edit::setKeyframe(both, QStringLiteral("camera"), QStringLiteral("zoom"), 0.0, 1.0).doc;
+        both = edit::setKeyframe(both, QStringLiteral("camera"), QStringLiteral("zoom"), 2.0, 1.2).doc;
+        const ui::Outcome m = ui::retimeCameraKeys(both, 2.0, 1.0);
+        QVERIFY(m.ok && m.info.value(QStringLiteral("moved")).toInt() == 2);
+        QVERIFY(tools::run(QStringLiteral("retime_camera_keys"), {{"from", 0.7}, {"to", 1.0}}, d).error.contains(QStringLiteral("no camera key")));
+        QVERIFY(!tools::run(QStringLiteral("retime_camera_keys"), {{"from", 2.0}, {"to", 0.0}}, d).ok); // a key is there
+        QVERIFY(tools::run(QStringLiteral("retime_camera_keys"), {{"from", 2.0}}, d).error.contains(QStringLiteral("'to'")));
+        QVERIFY(!tools::run(QStringLiteral("retime_camera_keys"), {{"from", 0.0}, {"to", 1.0}}, flat()).ok);
+    }
     void toolRemoveSceneCamera()
     {
         const ui::Outcome t = tools::run(QStringLiteral("remove_scene_camera"), {}, withCamera());
@@ -876,7 +895,7 @@ private slots:
     }
     void everyToolIsListedAndUnknownOnesAreRefused()
     {
-        QCOMPARE(tools::toolNames().size(), 13);
+        QCOMPARE(tools::toolNames().size(), 14);
         for (const QString &n : tools::toolNames())
             QVERIFY(n == QLatin1String("describe_scene") || n == QLatin1String("render_frame") || tools::isEditTool(n));
         QVERIFY(!tools::isEditTool(QStringLiteral("describe_scene")));

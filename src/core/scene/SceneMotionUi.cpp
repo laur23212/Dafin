@@ -396,6 +396,8 @@ Outcome setCameraShake(const QJsonObject &doc, int seed, double positionPx, doub
     return validated(out, params, {{QStringLiteral("shake"), positionPx > 0.0 || rollDeg > 0.0}});
 }
 
+// (retimeCameraKeys is below retimeKeyframe)
+
 // ================================================================================================
 // camera values, keys, recording
 // ================================================================================================
@@ -1484,6 +1486,34 @@ QJsonObject describeScene(const QJsonObject &doc, double t, const QHash<QString,
     if (sc.motion && !restBoxes.isEmpty())
         out.insert(QStringLiteral("matrices"),
                    motion::frameMatrices(sc, t, sc.duration, sc.fps, restBoxes, motion::BlurMode::Off));
+    return out;
+}
+
+Outcome retimeCameraKeys(const QJsonObject &doc, double from, double to, const QJsonObject &params)
+{
+    const QString id = cameraId(doc);
+    if (id.isEmpty())
+        return fail(QStringLiteral("this scene has no camera"));
+    const QJsonObject lane = cameraLane(doc, params);
+    QStringList props;
+    for (const QJsonValue &k : lane.value(QStringLiteral("keys")).toArray()) {
+        const QJsonObject o = k.toObject();
+        if (std::abs(o.value(QStringLiteral("t")).toDouble() - from) < 1e-6)
+            props << o.value(QStringLiteral("property")).toString();
+    }
+    if (props.isEmpty())
+        return fail(QStringLiteral("no camera key at %1 s").arg(from, 0, 'f', 2));
+    QJsonObject cur = doc;
+    for (const QString &p : std::as_const(props)) {
+        const Outcome o = retimeKeyframe(cur, id, p, from, to, params);
+        if (!o.ok)
+            return o;
+        cur = o.doc;
+    }
+    Outcome out;
+    out.ok = true;
+    out.doc = cur;
+    out.info = {{QStringLiteral("moved"), int(props.size())}};
     return out;
 }
 

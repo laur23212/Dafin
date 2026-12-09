@@ -376,6 +376,8 @@ QString sceneToolUndoText(const QString &tool)
         return T::translate("AppController", "Scene camera removed");
     if (tool == QLatin1String("set_camera_shake"))
         return T::translate("AppController", "Scene camera shake changed");
+    if (tool == QLatin1String("retime_camera_keys"))
+        return T::translate("AppController", "Scene camera keys moved");
     if (tool == QLatin1String("set_parent"))
         return T::translate("AppController", "Scene parent changed");
     if (tool == QLatin1String("add_null"))

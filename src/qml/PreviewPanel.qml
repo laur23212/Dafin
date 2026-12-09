@@ -183,7 +183,9 @@ PanelFrame {
                 maskDraw: maskDrawTool,
                 maskBrush: maskBrushTool,
                 maskAi: maskAiTool,
-                tracker: trackerTool
+                tracker: trackerTool,
+                sceneReframe: sceneReframeTool,
+                sceneCamera: sceneCameraTool
             })
             toolHost.companion: transformCompanion
 
@@ -394,6 +396,10 @@ PanelFrame {
                                           panelViewport.sceneTextEditor.start(track, clip, scenePos)
         }
     }
+
+    // Dafin: the Scene Title camera tools (SceneReframeOverlay): Reframe drags a subject, Camera has the handles.
+    Component { id: sceneReframeTool; SceneReframeOverlay { } }
+    Component { id: sceneCameraTool; SceneReframeOverlay { cameraMode: true } }
 
     Component {
         id: maskTool

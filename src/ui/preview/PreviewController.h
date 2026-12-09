@@ -92,6 +92,11 @@ class PreviewController : public QObject
     // of the last two is picked and the selected clip is a Scene Title, activeTool is "sceneReframe" or
     // "sceneCamera". Falls back to "select" when the selection is not a Scene Title.
     Q_PROPERTY(QString sceneTool READ sceneTool WRITE setSceneTool NOTIFY sceneToolChanged)
+    // Dafin: the camera preset the pointer is over in the preset picker (toolbar or Camera tab), "" for none,
+    // and the intensity it would apply with. The preview draws a ghost of where the picture would end up;
+    // nothing is changed until the preset is clicked.
+    Q_PROPERTY(QString sceneHoverPreset READ sceneHoverPreset WRITE setSceneHoverPreset NOTIFY sceneHoverChanged)
+    Q_PROPERTY(double sceneHoverIntensity READ sceneHoverIntensity WRITE setSceneHoverIntensity NOTIFY sceneHoverChanged)
     // Grips are drawn only while the picture holds still and there is a canvas to put them on.
     Q_PROPERTY(bool handlesVisible READ handlesVisible NOTIFY handlesVisibleChanged)
 
@@ -168,6 +173,22 @@ public:
     QString maskingTool() const { return m_maskingTool; }
     QString sceneTool() const { return m_sceneTool; }
     void setSceneTool(const QString &tool);
+    QString sceneHoverPreset() const { return m_sceneHoverPreset; }
+    void setSceneHoverPreset(const QString &preset)
+    {
+        if (preset == m_sceneHoverPreset)
+            return;
+        m_sceneHoverPreset = preset;
+        emit sceneHoverChanged();
+    }
+    double sceneHoverIntensity() const { return m_sceneHoverIntensity; }
+    void setSceneHoverIntensity(double intensity)
+    {
+        if (qFuzzyCompare(intensity, m_sceneHoverIntensity))
+            return;
+        m_sceneHoverIntensity = intensity;
+        emit sceneHoverChanged();
+    }
     void setMaskingTool(const QString &tool);
     bool maskEditActive() const;
     QString activeTool() const { return m_activeTool; }
@@ -395,6 +416,7 @@ signals:
     void maskEditActiveChanged();
     void activeToolChanged();
     void sceneToolChanged();
+    void sceneHoverChanged();
     void handlesVisibleChanged();
     void objectToolsChanged();
     void poseChanged();
@@ -485,6 +507,8 @@ private:
     QString m_maskingTool;
     QString m_activeTool = QStringLiteral("transform");
     QString m_sceneTool = QStringLiteral("select");
+    QString m_sceneHoverPreset;
+    double m_sceneHoverIntensity = 1.0;
     bool selectedIsSceneTitle() const;
     bool m_handlesVisible = false;
     bool m_objectTools = true;

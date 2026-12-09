@@ -80,6 +80,10 @@ Outcome setCameraProperty(const QJsonObject &doc, const QString &property, doubl
 Outcome setCameraShake(const QJsonObject &doc, int seed, double positionPx, double rollDeg, double rateHz = 7.0,
                        const QJsonObject &params = {});
 
+// Moves every camera key at `from` (title seconds) to `to`, all properties at once, which is what dragging
+// a key on the camera lane or editing Start/End does. Fails when no camera key is at `from`.
+Outcome retimeCameraKeys(const QJsonObject &doc, double from, double to, const QJsonObject &params = {});
+
 Outcome retimeKeyframe(const QJsonObject &doc, const QString &actorId, const QString &property, double from,
                        double to, const QJsonObject &params = {});
 

@@ -205,6 +205,8 @@ PanelFrame {
         { id: "template", label: qsTr("Template"), icon: Theme.icons.type, group: 0, needs: ["mogrt"] },
         // Dafin: a Scene Title's texts and settings (SceneInspector), keyboard shortcut titles included.
         { id: "scene", label: qsTr("Template"), icon: Theme.icons.type, group: 0, needs: ["scene"] },
+        // Dafin: a Scene Title's camera, layers, depth and motion blur (SceneCameraInspector).
+        { id: "sceneCamera", label: qsTr("Camera"), icon: Theme.icons.video, group: 0, needs: ["scene"] },
         { id: "shape", label: qsTr("Shape"), icon: Theme.icons.shapes, group: 0, needs: ["shape"], keyframes: true },
         { id: "vector", label: qsTr("Motion"), icon: Theme.icons.layers, group: 0, needs: ["vector"], keyframes: true },
         { id: "model3d", label: qsTr("3D Model"), icon: Theme.icons.box, group: 0, needs: ["model3d"], keyframes: true },
@@ -724,6 +726,12 @@ PanelFrame {
                     active: root.currentTabId === "scene"
                     visible: active
                     sourceComponent: Component { SceneInspector { width: tabColumn.width } }
+                }
+
+                Loader {
+                    active: root.currentTabId === "sceneCamera"
+                    visible: active
+                    sourceComponent: Component { SceneCameraInspector { width: tabColumn.width } }
                 }
 
                 Loader {

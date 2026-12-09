@@ -2358,6 +2358,17 @@ qt_add_qml_module(drift
         src/qml/components/preview/InlineTextEditor.qml
         src/qml/components/preview/VectorTextEditPopup.qml
         src/qml/components/preview/SceneTextEditor.qml
+        src/qml/components/scenecamera/SceneContext.qml
+        src/qml/components/scenecamera/SceneField.qml
+        src/qml/components/scenecamera/SceneCameraPresets.qml
+        src/qml/components/scenecamera/SceneCameraPanel.qml
+        src/qml/components/scenecamera/SceneLayersPanel.qml
+        src/qml/components/scenecamera/SceneDepthPanel.qml
+        src/qml/components/scenecamera/SceneBlurPanel.qml
+        src/qml/components/scenecamera/SceneCameraInspector.qml
+        src/qml/components/scenecamera/SceneToolbar.qml
+        src/qml/components/scenecamera/SceneReframeOverlay.qml
+        src/qml/components/scenecamera/SceneCameraLane.qml
         src/qml/components/preview/PreviewOsd.qml
         src/qml/components/preview/PreviewOptionsMenu.qml
         src/qml/components/preview/PreviewTransportBar.qml

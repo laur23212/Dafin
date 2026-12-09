@@ -224,6 +224,15 @@ Outcome setShake(const QJsonObject &args, const QJsonObject &doc, const QJsonObj
     return ui::setCameraShake(doc, int(seed), amp, roll, rate, params);
 }
 
+Outcome retimeKeys(const QJsonObject &args, const QJsonObject &doc, const QJsonObject &params)
+{
+    Args in{args, {}};
+    double from = 0.0, to = 0.0;
+    NEED(in.num(QStringLiteral("from"), from, true));
+    NEED(in.num(QStringLiteral("to"), to, true));
+    return ui::retimeCameraKeys(doc, from, to, params);
+}
+
 Outcome reframe(const QJsonObject &args, const QJsonObject &doc, const QJsonObject &params)
 {
     Args in{args, {}};
@@ -259,7 +268,7 @@ Outcome deleteTool(const QJsonObject &args, const QJsonObject &doc, const QJsonO
 QStringList toolNames()
 {
     return {QStringLiteral("add_scene_camera"),   QStringLiteral("apply_camera_preset"), QStringLiteral("set_camera_keyframe"),
-            QStringLiteral("reframe_camera"),     QStringLiteral("set_camera_shake"),    QStringLiteral("remove_scene_camera"), QStringLiteral("set_parent"),
+            QStringLiteral("reframe_camera"),     QStringLiteral("set_camera_shake"),    QStringLiteral("retime_camera_keys"), QStringLiteral("remove_scene_camera"), QStringLiteral("set_parent"),
             QStringLiteral("add_null"),           QStringLiteral("delete_scene_actor"),  QStringLiteral("set_motion_blur"),
             QStringLiteral("set_depth"),          QStringLiteral("describe_scene"),      QStringLiteral("render_frame")};
 }
@@ -279,6 +288,8 @@ Outcome run(const QString &tool, const QJsonObject &args, const QJsonObject &doc
         return setCameraKeyframe(args, doc, params);
     if (tool == QLatin1String("reframe_camera"))
         return reframe(args, doc, params);
+    if (tool == QLatin1String("retime_camera_keys"))
+        return retimeKeys(args, doc, params);
     if (tool == QLatin1String("set_camera_shake"))
         return setShake(args, doc, params);
     if (tool == QLatin1String("remove_scene_camera"))
