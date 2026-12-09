@@ -37,6 +37,7 @@ Tracks work done on `main` **since the last public release**. Use this to see wh
 
 ## ✨ Added
 
+- Start screen: under the **Dafin** title there is now a random message, like the splash text in Minecraft, and a shuffle button next to it for another one. It says **Check for updates** when an update is waiting, and wishes you a Merry Christmas on 25–27 December.
 - Updates on Windows: once Dafin closes to install an update, a window shows the install's progress, then fireworks and an **Open Dafin** button. Opening Dafin during the install brings that window forward instead of asking you to wait.
 - Funny face effects: **Big Mouth**, **Crying Face**, **Eyes & Mouth Cutout**, **Long Nose**, **Anime Eyes**, **Mewing**, **Tiny Face**, **Jelly Face** and **Heart Eyes**, plus **Moustache & Beard** (five styles) in Face Props and **Makeup** (lipstick, eyeshadow, winged eyeliner, blush) in Beauty & Makeup. They follow the tracked face and need the AI engine's face tracking.
 - Camera effects: **Retro Digicam** (flash, colour cast, noise, orange date stamp) and **Camera Flash**.

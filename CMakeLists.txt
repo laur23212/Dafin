@@ -3205,6 +3205,7 @@ qt_add_qml_module(drift
         src/qml/components/controls/ThemedColorDialogThumb.qml
         src/qml/components/shell/LabelledProgressRing.qml
         src/qml/components/shell/StartScreenTitle.qml
+        src/qml/components/shell/StartScreenMessages.js
         src/qml/components/shell/StartScreenRecents.qml
         src/qml/components/shell/StartScreenProjectRow.qml
         src/qml/components/shell/StartScreenProjectCard.qml
