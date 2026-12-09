@@ -1,0 +1,281 @@
+{
+ "format": "dafin.scene-title",
+ "version": 2,
+ "id": "dafin.shapes-golden.pen_drawon",
+ "label": "Pen: draw-on, caps, dashes",
+ "category": "Shape goldens (tests only)",
+ "canvas": {
+  "width": 1920,
+  "height": 1080
+ },
+ "timing": {
+  "duration": 2.0,
+  "fps": 25,
+  "cadence": "match"
+ },
+ "render": {
+  "profile": "sprite2x",
+  "mixColor": "DARK"
+ },
+ "preview": {
+  "background": {
+   "kind": "base"
+  },
+  "encode": {
+   "preset": "veryfast",
+   "crf": 18
+  }
+ },
+ "palette": {
+  "DARK": [
+   9,
+   12,
+   17
+  ],
+  "WHITE": [
+   242,
+   243,
+   240
+  ],
+  "AQUA": [
+   123,
+   209,
+   192
+  ],
+  "GOLD": [
+   236,
+   190,
+   96
+  ],
+  "CORAL": [
+   240,
+   120,
+   104
+  ],
+  "SOFT": [
+   165,
+   177,
+   187
+  ]
+ },
+ "actors": [
+  {
+   "id": "curve",
+   "type": "path",
+   "nodes": [
+    {
+     "p": [
+      300,
+      760
+     ],
+     "out": [
+      140,
+      -260
+     ]
+    },
+    {
+     "p": [
+      760,
+      360
+     ],
+     "in": [
+      -160,
+      160
+     ],
+     "out": [
+      160,
+      -160
+     ]
+    },
+    {
+     "p": [
+      1180,
+      700
+     ],
+     "in": [
+      -150,
+      -170
+     ],
+     "out": [
+      150,
+      170
+     ]
+    },
+    {
+     "p": [
+      1620,
+      320
+     ],
+     "in": [
+      -170,
+      150
+     ]
+    }
+   ],
+   "stroke": {
+    "color": "AQUA",
+    "width": 22,
+    "cap": "round",
+    "join": "round"
+   },
+   "in": {
+    "start": 0.2,
+    "dur": 1.2,
+    "ease": "smoothstep",
+    "from": {
+     "progress": 0,
+     "opacity": 1
+    }
+   }
+  },
+  {
+   "id": "dots",
+   "type": "path",
+   "closed": true,
+   "nodes": [
+    {
+     "p": [
+      960,
+      240
+     ],
+     "in": [
+      -165.68542494923807,
+      0
+     ],
+     "out": [
+      165.68542494923807,
+      0
+     ]
+    },
+    {
+     "p": [
+      1260,
+      540
+     ],
+     "in": [
+      0,
+      -165.68542494923807
+     ],
+     "out": [
+      0,
+      165.68542494923807
+     ]
+    },
+    {
+     "p": [
+      960,
+      840
+     ],
+     "in": [
+      165.68542494923807,
+      0
+     ],
+     "out": [
+      -165.68542494923807,
+      0
+     ]
+    },
+    {
+     "p": [
+      660,
+      540
+     ],
+     "in": [
+      0,
+      165.68542494923807
+     ],
+     "out": [
+      0,
+      -165.68542494923807
+     ]
+    }
+   ],
+   "stroke": {
+    "color": "GOLD",
+    "width": 10,
+    "cap": "round",
+    "join": "round",
+    "dash": [
+     1,
+     26
+    ],
+    "dashOffset": {
+     "keys": [
+      {
+       "t": 0,
+       "v": 0
+      },
+      {
+       "t": 2,
+       "v": 78
+      }
+     ]
+    }
+   },
+   "trim": {
+    "start": 0.0,
+    "end": 0.75,
+    "offset": {
+     "keys": [
+      {
+       "t": 0,
+       "v": 0.0
+      },
+      {
+       "t": 2,
+       "v": 0.25
+      }
+     ]
+    }
+   }
+  },
+  {
+   "id": "butt",
+   "type": "path",
+   "points": [
+    [
+     300,
+     900
+    ],
+    [
+     900,
+     900
+    ],
+    [
+     900,
+     960
+    ]
+   ],
+   "stroke": {
+    "color": "CORAL",
+    "width": 30,
+    "cap": "butt",
+    "join": "miter"
+   }
+  },
+  {
+   "id": "square",
+   "type": "path",
+   "points": [
+    [
+     1020,
+     900
+    ],
+    [
+     1620,
+     900
+    ],
+    [
+     1620,
+     960
+    ]
+   ],
+   "stroke": {
+    "color": "WHITE",
+    "width": 30,
+    "cap": "square",
+    "join": "bevel"
+   }
+  }
+ ]
+}

@@ -1,0 +1,156 @@
+{
+ "format": "dafin.scene-title",
+ "version": 2,
+ "id": "dafin.shapes-golden.ripple",
+ "label": "Ripple",
+ "category": "Shape goldens (tests only)",
+ "canvas": {
+  "width": 1920,
+  "height": 1080
+ },
+ "timing": {
+  "duration": 2.0,
+  "fps": 25,
+  "cadence": "match"
+ },
+ "render": {
+  "profile": "sprite2x",
+  "mixColor": "DARK"
+ },
+ "preview": {
+  "background": {
+   "kind": "base"
+  },
+  "encode": {
+   "preset": "veryfast",
+   "crf": 18
+  }
+ },
+ "palette": {
+  "DARK": [
+   9,
+   12,
+   17
+  ],
+  "WHITE": [
+   242,
+   243,
+   240
+  ],
+  "AQUA": [
+   123,
+   209,
+   192
+  ],
+  "GOLD": [
+   236,
+   190,
+   96
+  ],
+  "CORAL": [
+   240,
+   120,
+   104
+  ],
+  "SOFT": [
+   165,
+   177,
+   187
+  ]
+ },
+ "actors": [
+  {
+   "id": "ring",
+   "type": "path",
+   "closed": true,
+   "nodes": [
+    {
+     "p": [
+      960,
+      450
+     ],
+     "in": [
+      -49.70562748477142,
+      0
+     ],
+     "out": [
+      49.70562748477142,
+      0
+     ]
+    },
+    {
+     "p": [
+      1050,
+      540
+     ],
+     "in": [
+      0,
+      -49.70562748477142
+     ],
+     "out": [
+      0,
+      49.70562748477142
+     ]
+    },
+    {
+     "p": [
+      960,
+      630
+     ],
+     "in": [
+      49.70562748477142,
+      0
+     ],
+     "out": [
+      -49.70562748477142,
+      0
+     ]
+    },
+    {
+     "p": [
+      870,
+      540
+     ],
+     "in": [
+      0,
+      49.70562748477142
+     ],
+     "out": [
+      0,
+      -49.70562748477142
+     ]
+    }
+   ],
+   "stroke": {
+    "color": "AQUA",
+    "width": 8,
+    "cap": "round",
+    "join": "round"
+   },
+   "operators": [
+    {
+     "type": "repeater",
+     "count": 5,
+     "anchor": [
+      960,
+      540
+     ],
+     "scaleStep": {
+      "keys": [
+       {
+        "t": 0,
+        "v": 0.0
+       },
+       {
+        "t": 2,
+        "v": 0.7,
+        "ease": "easeOutCubic"
+       }
+      ]
+     },
+     "opacityStep": -0.2
+    }
+   ]
+  }
+ ]
+}

@@ -1,0 +1,139 @@
+{
+ "format": "dafin.scene-title",
+ "version": 2,
+ "id": "dafin.shapes-golden.trail",
+ "label": "Trail",
+ "category": "Shape goldens (tests only)",
+ "canvas": {
+  "width": 1920,
+  "height": 1080
+ },
+ "timing": {
+  "duration": 2.0,
+  "fps": 25,
+  "cadence": "match"
+ },
+ "render": {
+  "profile": "sprite2x",
+  "mixColor": "DARK"
+ },
+ "preview": {
+  "background": {
+   "kind": "base"
+  },
+  "encode": {
+   "preset": "veryfast",
+   "crf": 18
+  }
+ },
+ "palette": {
+  "DARK": [
+   9,
+   12,
+   17
+  ],
+  "WHITE": [
+   242,
+   243,
+   240
+  ],
+  "AQUA": [
+   123,
+   209,
+   192
+  ],
+  "GOLD": [
+   236,
+   190,
+   96
+  ],
+  "CORAL": [
+   240,
+   120,
+   104
+  ],
+  "SOFT": [
+   165,
+   177,
+   187
+  ]
+ },
+ "actors": [
+  {
+   "id": "head",
+   "type": "path",
+   "closed": true,
+   "nodes": [
+    {
+     "p": [
+      1500,
+      470
+     ],
+     "in": [
+      -38.65993248815555,
+      0
+     ],
+     "out": [
+      38.65993248815555,
+      0
+     ]
+    },
+    {
+     "p": [
+      1570,
+      540
+     ],
+     "in": [
+      0,
+      -38.65993248815555
+     ],
+     "out": [
+      0,
+      38.65993248815555
+     ]
+    },
+    {
+     "p": [
+      1500,
+      610
+     ],
+     "in": [
+      38.65993248815555,
+      0
+     ],
+     "out": [
+      -38.65993248815555,
+      0
+     ]
+    },
+    {
+     "p": [
+      1430,
+      540
+     ],
+     "in": [
+      0,
+      38.65993248815555
+     ],
+     "out": [
+      0,
+      -38.65993248815555
+     ]
+    }
+   ],
+   "fill": "CORAL",
+   "operators": [
+    {
+     "type": "repeater",
+     "count": 10,
+     "positionStep": [
+      -110,
+      40
+     ],
+     "scaleStep": -0.08,
+     "opacityStep": -0.09
+    }
+   ]
+  }
+ ]
+}

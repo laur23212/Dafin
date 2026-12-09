@@ -1,0 +1,153 @@
+{
+ "format": "dafin.scene-title",
+ "version": 2,
+ "id": "dafin.shapes-golden.grid",
+ "label": "Grid",
+ "category": "Shape goldens (tests only)",
+ "canvas": {
+  "width": 1920,
+  "height": 1080
+ },
+ "timing": {
+  "duration": 2.0,
+  "fps": 25,
+  "cadence": "match"
+ },
+ "render": {
+  "profile": "sprite2x",
+  "mixColor": "DARK"
+ },
+ "preview": {
+  "background": {
+   "kind": "base"
+  },
+  "encode": {
+   "preset": "veryfast",
+   "crf": 18
+  }
+ },
+ "palette": {
+  "DARK": [
+   9,
+   12,
+   17
+  ],
+  "WHITE": [
+   242,
+   243,
+   240
+  ],
+  "AQUA": [
+   123,
+   209,
+   192
+  ],
+  "GOLD": [
+   236,
+   190,
+   96
+  ],
+  "CORAL": [
+   240,
+   120,
+   104
+  ],
+  "SOFT": [
+   165,
+   177,
+   187
+  ]
+ },
+ "actors": [
+  {
+   "id": "cell",
+   "type": "path",
+   "closed": true,
+   "nodes": [
+    {
+     "p": [
+      560,
+      246
+     ],
+     "in": [
+      -29.823376490862852,
+      0
+     ],
+     "out": [
+      29.823376490862852,
+      0
+     ]
+    },
+    {
+     "p": [
+      614,
+      300
+     ],
+     "in": [
+      0,
+      -29.823376490862852
+     ],
+     "out": [
+      0,
+      29.823376490862852
+     ]
+    },
+    {
+     "p": [
+      560,
+      354
+     ],
+     "in": [
+      29.823376490862852,
+      0
+     ],
+     "out": [
+      -29.823376490862852,
+      0
+     ]
+    },
+    {
+     "p": [
+      506,
+      300
+     ],
+     "in": [
+      0,
+      29.823376490862852
+     ],
+     "out": [
+      0,
+      -29.823376490862852
+     ]
+    }
+   ],
+   "fill": "AQUA",
+   "stroke": {
+    "color": "WHITE",
+    "width": 6,
+    "cap": "round",
+    "join": "round"
+   },
+   "operators": [
+    {
+     "type": "repeater",
+     "count": 6,
+     "positionStep": [
+      160,
+      0
+     ],
+     "opacityStep": -0.05
+    },
+    {
+     "type": "repeater",
+     "count": 4,
+     "positionStep": [
+      0,
+      160
+     ],
+     "scaleStep": -0.06
+    }
+   ]
+  }
+ ]
+}

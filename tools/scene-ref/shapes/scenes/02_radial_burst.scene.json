@@ -1,0 +1,104 @@
+{
+ "format": "dafin.scene-title",
+ "version": 2,
+ "id": "dafin.shapes-golden.radial_burst",
+ "label": "Radial Burst",
+ "category": "Shape goldens (tests only)",
+ "canvas": {
+  "width": 1920,
+  "height": 1080
+ },
+ "timing": {
+  "duration": 2.0,
+  "fps": 25,
+  "cadence": "match"
+ },
+ "render": {
+  "profile": "sprite2x",
+  "mixColor": "DARK"
+ },
+ "preview": {
+  "background": {
+   "kind": "base"
+  },
+  "encode": {
+   "preset": "veryfast",
+   "crf": 18
+  }
+ },
+ "palette": {
+  "DARK": [
+   9,
+   12,
+   17
+  ],
+  "WHITE": [
+   242,
+   243,
+   240
+  ],
+  "AQUA": [
+   123,
+   209,
+   192
+  ],
+  "GOLD": [
+   236,
+   190,
+   96
+  ],
+  "CORAL": [
+   240,
+   120,
+   104
+  ],
+  "SOFT": [
+   165,
+   177,
+   187
+  ]
+ },
+ "actors": [
+  {
+   "id": "burst",
+   "type": "path",
+   "points": [
+    [
+     960,
+     300
+    ],
+    [
+     960,
+     180
+    ]
+   ],
+   "stroke": {
+    "color": "GOLD",
+    "width": 16,
+    "cap": "round",
+    "join": "round"
+   },
+   "operators": [
+    {
+     "type": "repeater",
+     "count": 12,
+     "anchor": [
+      960,
+      540
+     ],
+     "rotationStepDeg": 30,
+     "opacityStep": -0.04
+    }
+   ],
+   "in": {
+    "start": 0.1,
+    "dur": 0.8,
+    "ease": "easeOutCubic",
+    "from": {
+     "progress": 0,
+     "opacity": 1
+    }
+   }
+  }
+ ]
+}

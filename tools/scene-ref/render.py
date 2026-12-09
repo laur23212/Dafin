@@ -401,6 +401,7 @@ class Sprite2x:
             if a.get('_hidden') or a['type'] in motion.MOTION_TYPES:  # camera / null draw nothing
                 continue
             ch = core.channels(a, t)
+            ch['t'] = t  # design time, for tracks inside the actor (path trim, operators)
             p = a.get('_parent')
             skip = False
             while p:
@@ -601,6 +602,9 @@ class Sprite2x:
         if t == 'circle':
             self._draw_circle(a, ch, dx, dy, canvas, acc)
             return
+        if t == 'path':
+            self._draw_path(a, ch, dx, dy, canvas, acc)
+            return
         if t in ('line', 'route'):
             op, prog = ch['opacity'], ch['progress']
             if op <= 0 or prog <= 0:
@@ -648,6 +652,29 @@ class Sprite2x:
             src = np.concatenate([np.array(color[:3], np.float32) / 255. * al, al], axis=2)
             acc[:] = src + acc * (1 - al)
 
+    def _draw_path(self, a, ch, dx, dy, canvas, acc):
+        """v2 path actor: fill and stroke coverage of every repeater copy (scene_shapes, tier B
+        raster), laid over in copy order. Premultiplied float acc, or an opaque uint8 canvas."""
+        import scene_shapes as shapes
+        op = ch['opacity']
+        if op <= 0:
+            return
+        H, W = (acc.shape[:2] if acc is not None else canvas.shape[:2])
+        st = shapes.stroke_of(a)
+        for fills, strokes, cop in shapes.coverage(a, ch.get('t', 0.0), ch['progress']):
+            layers = []
+            if fills and a.get('fill') is not None:
+                layers.append((core.parse_color(a['fill'], self.sc.palette), shapes.fill_raster([f + [dx, dy] for f in fills], W, H)))
+            if strokes and st is not None:
+                layers.append((core.parse_color(st['color'], self.sc.palette), shapes.raster([p + [dx, dy] for p in strokes], W, H)))
+            for color, cov in layers:
+                al = cov * np.float32(min(1.0, op * cop) * (color[3] / 255.0 if len(color) > 3 else 1.0))
+                if acc is not None:
+                    src = np.concatenate([np.array(color[:3], np.float32) / 255. * al[:, :, None], al[:, :, None]], axis=2)
+                    acc[:] = src + acc * (1 - al[:, :, None])
+                else:
+                    canvas[:] = np.uint8(np.clip(canvas * (1 - al[:, :, None]) + np.array(color[:3], np.float32) * al[:, :, None], 0, 255))
+
     # -- geometry for compare.py --------------------------------------------------------------
     def rest_boxes(self, t):
         by_id = {a['id']: a for a in self.sc.actors}
@@ -664,6 +691,9 @@ class Sprite2x:
             if tp == 'text':
                 spr = self.text_sprite(a)[0]; x, y = self.text_origin(a)
                 b = (x, y, x + spr.w, y + spr.h)
+            elif tp == 'path':
+                import scene_shapes as shapes
+                b = shapes.rest_box(a)
             elif tp in ('line', 'route'):
                 pts = [a['from'], a['to']] if tp == 'line' else a['points']
                 w = a.get('width', 1) + 2
