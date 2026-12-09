@@ -969,6 +969,7 @@ qt_add_executable(tst_scenemotionui
     ../src/core/scene/SceneMotion.cpp
     ../src/core/scene/SceneMotionEdit.cpp
     ../src/core/scene/SceneMotionUi.cpp
+    ../src/core/scene/SceneMotionTools.cpp
     ../src/core/scene/SceneKeycaps.cpp)
 target_include_directories(tst_scenemotionui PRIVATE ../src)
 target_compile_definitions(tst_scenemotionui PRIVATE DAFIN_SOURCE_DIR="${CMAKE_SOURCE_DIR}"

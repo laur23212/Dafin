@@ -4,6 +4,7 @@
 
 #include "core/scene/SceneMotion.h"
 #include "core/scene/SceneMotionEdit.h"
+#include "core/scene/SceneMotionTools.h"
 #include "core/scene/SceneMotionUi.h"
 #include "core/scene/SceneTitle.h"
 
@@ -17,6 +18,7 @@
 using namespace drift;
 namespace ui = drift::scene::ui;
 namespace edit = drift::scene::edit;
+namespace tools = drift::scene::tools;
 
 namespace {
 
@@ -728,6 +730,124 @@ private slots:
         QVERIFY(o.ok);
         QCOMPARE(o.doc.value(QStringLiteral("version")).toInt(), 2);
         QVERIFY(scene::loadScene(o.doc));
+    }
+    // ---- MCP tools: one parity test per tool (the tool = the UI call, same document, same errors) ----
+    void toolAddSceneCamera()
+    {
+        const QJsonObject args{{"preset", "dollyIn"}, {"start", 0.25}, {"duration", 1.5}};
+        const ui::Outcome o = tools::run(QStringLiteral("add_scene_camera"), args, flat());
+        QVERIFY2(o.ok, qPrintable(o.error));
+        const QJsonObject viaAdd = edit::addCamera(flat(), QStringLiteral("dollyIn"), 0.25, 1.5).doc;
+        QCOMPARE(o.doc, viaAdd);
+        QCOMPARE(o.info.value(QStringLiteral("camera")).toString(), QStringLiteral("camera"));
+        QVERIFY(tools::run(QStringLiteral("add_scene_camera"), {}, o.doc).error.contains(QStringLiteral("already has a camera")));
+        QVERIFY(tools::run(QStringLiteral("add_scene_camera"), {{"preset", "swoop"}}, flat()).error.contains(QStringLiteral("zoomIn")));
+        QVERIFY(tools::run(QStringLiteral("add_scene_camera"), {{"start", "now"}}, flat()).error.contains(QStringLiteral("'start'")));
+        QVERIFY(tools::run(QStringLiteral("add_scene_camera"), {}, flat()).ok); // all defaults: a resting camera
+    }
+    void toolApplyCameraPreset()
+    {
+        const QJsonObject d = withCamera();
+        const ui::Outcome t = tools::run(QStringLiteral("apply_camera_preset"), {{"preset", "zoomIn"}, {"intensity", 2.0}}, d);
+        const ui::Outcome u = ui::applyCameraPreset(d, QStringLiteral("zoomIn"), 0.0, 2.0, 2.0);
+        QVERIFY(t.ok); QCOMPARE(t.doc, u.doc);
+        QVERIFY(tools::run(QStringLiteral("apply_camera_preset"), {}, d).error.contains(QStringLiteral("'preset' is required")));
+        QVERIFY(!tools::run(QStringLiteral("apply_camera_preset"), {{"preset", "zoomIn"}, {"intensity", 9.0}}, d).ok);
+        QVERIFY(!tools::run(QStringLiteral("apply_camera_preset"), {{"preset", 7}}, d).ok);
+    }
+    void toolSetCameraKeyframe()
+    {
+        const QJsonObject d = withCamera();
+        const ui::Outcome t = tools::run(QStringLiteral("set_camera_keyframe"), {{"property", "zoom"}, {"t", 1.0}, {"value", 1.3}}, d);
+        const ui::Outcome u = ui::setCameraProperty(d, QStringLiteral("zoom"), 1.0, 1.3, true);
+        QVERIFY(t.ok); QCOMPARE(t.doc, u.doc);
+        const ui::Outcome c = tools::run(QStringLiteral("set_camera_keyframe"), {{"property", "zoom"}, {"t", 0.0}, {"value", 1.5}, {"key", false}}, d);
+        QVERIFY(c.ok && !ui::cameraSummary(c.doc, 0.0).value(QStringLiteral("recording")).toBool());
+        QVERIFY(tools::run(QStringLiteral("set_camera_keyframe"), {{"property", "zoom"}, {"t", 1.0}}, d).error.contains(QStringLiteral("'value'")));
+        QVERIFY(tools::run(QStringLiteral("set_camera_keyframe"), {{"t", 1.0}, {"value", 1}}, d).error.contains(QStringLiteral("'property'")));
+        QVERIFY(tools::run(QStringLiteral("set_camera_keyframe"), {{"property", "zoom"}, {"t", 1.0}, {"value", 1}, {"key", "yes"}}, d).error.contains(QStringLiteral("true or false")));
+        QVERIFY(!tools::run(QStringLiteral("set_camera_keyframe"), {{"property", "zoom"}, {"t", 1.0}, {"value", 1}}, flat()).ok);
+    }
+    void toolReframeCamera()
+    {
+        const QJsonObject d = withCamera();
+        const QJsonObject a{{"subject", "title"}, {"center_x", 600.0}, {"center_y", 500.0}, {"dx", 80.0}, {"dy", -20.0}, {"t", 0.0}};
+        const ui::Outcome t = tools::run(QStringLiteral("reframe_camera"), a, d);
+        const ui::Outcome u = ui::reframeCamera(d, 0.0, QStringLiteral("title"), QPointF(600, 500), 80.0, -20.0, false);
+        QVERIFY(t.ok); QCOMPARE(t.doc, u.doc);
+        QVERIFY(tools::run(QStringLiteral("reframe_camera"), {{"subject", "title"}}, d).error.contains(QStringLiteral("'center_x'")));
+        QVERIFY(!tools::run(QStringLiteral("reframe_camera"), QJsonObject{{"subject", "ghost"}, {"center_x", 1}, {"center_y", 1}, {"dx", 1}, {"dy", 1}}, d).ok);
+    }
+    void toolRemoveSceneCamera()
+    {
+        const ui::Outcome t = tools::run(QStringLiteral("remove_scene_camera"), {}, withCamera());
+        QVERIFY(t.ok && !ui::hasCamera(t.doc));
+        QVERIFY(!tools::run(QStringLiteral("remove_scene_camera"), {}, flat()).ok);
+    }
+    void toolSetParent()
+    {
+        const QJsonObject d = fixture(QStringLiteral("06_parent_chain"));
+        const ui::Outcome link = tools::run(QStringLiteral("set_parent"), {{"child", "bar"}, {"parent", "rig"}, {"offset_frames", 3.0}}, d);
+        QVERIFY(link.ok); QCOMPARE(link.doc, ui::setParentChecked(d, QStringLiteral("bar"), QStringLiteral("rig"), 3.0).doc);
+        QVERIFY(tools::run(QStringLiteral("set_parent"), {{"child", "bar"}, {"mode", "unparent"}}, link.doc).ok);
+        const ui::Outcome bake = tools::run(QStringLiteral("set_parent"), {{"child", "title"}, {"mode", "bake"}}, d);
+        QVERIFY(bake.ok); QCOMPARE(bake.doc, ui::unparentAndBake(d, QStringLiteral("title")).doc);
+        QVERIFY(tools::run(QStringLiteral("set_parent"), {{"child", "rig"}, {"parent", "subtitle"}}, d).error.contains(QStringLiteral("loop")));
+        QVERIFY(tools::run(QStringLiteral("set_parent"), {{"child", "bar"}, {"mode", "weld"}}, d).error.contains(QStringLiteral("'mode'")));
+        QVERIFY(tools::run(QStringLiteral("set_parent"), {{"parent", "rig"}}, d).error.contains(QStringLiteral("'child'")));
+    }
+    void toolAddNull()
+    {
+        const ui::Outcome t = tools::run(QStringLiteral("add_null"), {{"x", 100.0}, {"y", 200.0}, {"id", "rig2"}}, flat());
+        QVERIFY2(t.ok, qPrintable(t.error));
+        QCOMPARE(t.doc, edit::addNull(flat(), QPointF(100, 200), QStringLiteral("rig2")).doc);
+        QCOMPARE(t.info.value(QStringLiteral("id")).toString(), QStringLiteral("rig2"));
+        QCOMPARE(tools::run(QStringLiteral("add_null"), {}, flat()).info.value(QStringLiteral("id")).toString(), QStringLiteral("null"));
+        QVERIFY(!tools::run(QStringLiteral("add_null"), {{"x", "left"}}, flat()).ok);
+    }
+    void toolDeleteSceneActor()
+    {
+        const QJsonObject d = fixture(QStringLiteral("06_parent_chain"));
+        const ui::Outcome t = tools::run(QStringLiteral("delete_scene_actor"), {{"actor", "title"}}, d);
+        QVERIFY(t.ok && t.info.value(QStringLiteral("converted")).toBool());
+        QCOMPARE(t.doc, ui::deleteActor(d, QStringLiteral("title")).doc);
+        const ui::Outcome b = tools::run(QStringLiteral("delete_scene_actor"), {{"actor", "title"}, {"children", "unparent"}}, d);
+        QVERIFY(b.ok); QCOMPARE(b.doc, ui::deleteActor(d, QStringLiteral("title"), QStringLiteral("unparent")).doc);
+        QVERIFY(!tools::run(QStringLiteral("delete_scene_actor"), {}, d).ok);
+    }
+    void toolSetMotionBlur()
+    {
+        const ui::Outcome t = tools::run(QStringLiteral("set_motion_blur"), {{"preset", "long"}, {"quality", "high"}, {"phase_deg", 10.0}}, flat());
+        QVERIFY(t.ok); QCOMPARE(t.doc, ui::setBlurPreset(flat(), QStringLiteral("long"), QStringLiteral("high"), 10.0).doc);
+        const ui::Outcome sharp = tools::run(QStringLiteral("set_motion_blur"), {{"actor", "bar"}, {"sharp", true}}, t.doc);
+        QVERIFY(sharp.ok); QCOMPARE(ui::blurState(sharp.doc).value(QStringLiteral("sharpActors")).toArray(), (QJsonArray{"bar"}));
+        QVERIFY(tools::run(QStringLiteral("set_motion_blur"), {}, flat()).error.contains(QStringLiteral("'preset'")));
+        QVERIFY(!tools::run(QStringLiteral("set_motion_blur"), {{"preset", "natural"}, {"quality", "ultra"}}, flat()).ok);
+    }
+    void toolSetDepth()
+    {
+        const ui::Outcome t = tools::run(QStringLiteral("set_depth"), {{"actor", "plate"}, {"depth_px", 700.0}}, flat());
+        QVERIFY(t.ok); QCOMPARE(t.doc, edit::setDepth(flat(), QStringLiteral("plate"), 700.0).doc);
+        const ui::Outcome st = tools::run(QStringLiteral("set_depth"), {{"stage", true}}, flat());
+        QVERIFY(st.ok); QCOMPARE(st.doc, ui::stageDepth(flat()).doc);
+        QVERIFY(tools::run(QStringLiteral("set_depth"), {{"actor", "plate"}}, flat()).error.contains(QStringLiteral("'depth_px'")));
+        QVERIFY(!tools::run(QStringLiteral("set_depth"), {{"stage", true}, {"roles", "all"}}, flat()).ok);
+    }
+    void toolDescribeScene()
+    {
+        const QJsonObject d = withCamera(QStringLiteral("zoomIn"));
+        QCOMPARE(tools::describe({{"t", 1.0}}, d), ui::describeScene(d, 1.0));
+        QCOMPARE(tools::describe({}, d), ui::describeScene(d, 0.0));
+        QVERIFY(!tools::describe({{"t", "soon"}}, d).value(QStringLiteral("ok")).toBool());
+    }
+    void everyToolIsListedAndUnknownOnesAreRefused()
+    {
+        QCOMPARE(tools::toolNames().size(), 12);
+        for (const QString &n : tools::toolNames())
+            QVERIFY(n == QLatin1String("describe_scene") || n == QLatin1String("render_frame") || tools::isEditTool(n));
+        QVERIFY(!tools::isEditTool(QStringLiteral("describe_scene")));
+        QVERIFY(!tools::run(QStringLiteral("teleport"), {}, flat()).ok);
+        QVERIFY(!tools::run(QStringLiteral("describe_scene"), {}, flat()).ok); // read only: not an edit
     }
 };
 
