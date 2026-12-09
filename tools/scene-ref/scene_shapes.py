@@ -641,7 +641,8 @@ def dump_scene(sc, times):
                 continue
             ch = core.channels(a, t)
             g = geometry(a, t, ch['progress'], ch['opacity'])
-            ent = {'copies': [{'A': [float(x) for x in A.ravel()], 't': [float(x) for x in tv], 'opacity': float(o)}
+            ent = {'progress': float(ch['progress']), 'opacity': float(ch['opacity']),
+                   'copies': [{'A': [float(x) for x in A.ravel()], 't': [float(x) for x in tv], 'opacity': float(o)}
                               for A, tv, o in g['copies']],
                    'merged': g['merged']}
             if not g['merged']:

@@ -940,6 +940,7 @@ qt_add_executable(tst_linkedlibraries
     ../src/core/scene/SceneMotion.cpp
     ../src/core/scene/SceneFx.cpp
     ../src/core/scene/SceneMaskKernel.cpp
+    ../src/core/scene/SceneShapes.cpp
     ../src/core/scene/SceneKeycaps.cpp)
 target_include_directories(tst_linkedlibraries PRIVATE ../src)
 target_compile_definitions(tst_linkedlibraries PRIVATE DAFIN_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
@@ -955,6 +956,7 @@ qt_add_executable(tst_scenemotion
     ../src/core/scene/SceneFx.cpp
     ../src/core/scene/SceneMotionEdit.cpp
     ../src/core/scene/SceneMaskKernel.cpp
+    ../src/core/scene/SceneShapes.cpp
     ../src/core/scene/SceneKeycaps.cpp)
 target_include_directories(tst_scenemotion PRIVATE ../src)
 target_compile_definitions(tst_scenemotion PRIVATE DAFIN_SOURCE_DIR="${CMAKE_SOURCE_DIR}"
@@ -1039,6 +1041,21 @@ if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
 endif()
 target_link_libraries(tst_scenefx PRIVATE Qt6::Test Qt6::Core)
 add_test(NAME SceneFx COMMAND tst_scenefx)
+# Dafin: Scene Title v2 shapes, core only: path actor loader rules and tier A (geometry of the six
+# golden scenes against tools/scene-ref/shapes/golden/geometry.json, 1e-9 relative).
+qt_add_executable(tst_sceneshapes
+    tst_sceneshapes.cpp
+    ../src/core/scene/SceneTitle.cpp
+    ../src/core/scene/SceneMotion.cpp
+    ../src/core/scene/SceneShapes.cpp
+    ../src/core/scene/SceneKeycaps.cpp)
+target_include_directories(tst_sceneshapes PRIVATE ../src)
+target_compile_definitions(tst_sceneshapes PRIVATE DAFIN_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
+if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+    target_compile_options(tst_sceneshapes PRIVATE -ffp-contract=off -fno-fast-math)
+endif()
+target_link_libraries(tst_sceneshapes PRIVATE Qt6::Test Qt6::Core)
+add_test(NAME SceneShapes COMMAND tst_sceneshapes)
 # Dafin: the strict .wfp reader and the Filmora importer's compatibility report — size, CRC,
 # deflate-end, duplicate-name, ZIP64 and path checks on archives built in the test and on the 14
 # synthetic fixtures of the Stage 21 Pass 4 research (carried as bytes in WfpFixtures.h; the six

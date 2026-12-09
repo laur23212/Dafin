@@ -66,6 +66,10 @@ struct Channels
     }
 };
 
+namespace shapes {
+struct PathSpec;
+}
+
 struct Actor
 {
     QString id, role, type; // type: text rect roundRect line route ellipse ring circle group
@@ -129,6 +133,9 @@ struct Actor
     // pin (Stage06 Location): ring (radius·scale), dot, stem (stem·scale) below the ring
     double pinStem = 0.0, pinDot = 4.0;
     Rgba ringColor, dotColor, stemColor;
+
+    // v2 path actor (core/scene/SceneShapes.h): contours, stroke, trim, operators
+    std::shared_ptr<const shapes::PathSpec> path;
 
     // text
     QString text, font;

@@ -1,4 +1,5 @@
 #include "core/scene/SceneTitle.h"
+#include "core/scene/SceneShapes.h"
 
 #include "core/scene/SceneKeycaps.h"
 #include "core/scene/SceneMotion.h"
@@ -1289,6 +1290,13 @@ struct Loader
             a.color = colorOf(r.value(QStringLiteral("color")), palette, a.id);
             a.mixWith = r.value(QStringLiteral("opacityMode")).toString() == QLatin1String("mixWith");
             a.mixTrunc = r.value(QStringLiteral("mix")).toString() == QLatin1String("trunc");
+        } else if (t == QLatin1String("path")) {
+            // v2: contours, stroke, trim and operators (SceneShapes.h); evaluated per frame by the painter
+            QString shapeError;
+            const auto spec = shapes::parsePath(r, m_version, &shapeError);
+            if (!spec)
+                fail(shapeError);
+            a.path = std::make_shared<const shapes::PathSpec>(*spec);
         } else if (t == QLatin1String("route")) {
             for (const QJsonValue &p : r.value(QStringLiteral("points")).toArray())
                 a.points << pointOf(p, a.id + QStringLiteral(": points"));
@@ -1352,7 +1360,8 @@ struct Loader
                                          QStringLiteral("line"),   QStringLiteral("route"),  QStringLiteral("ellipse"),
                                          QStringLiteral("ring"),   QStringLiteral("circle"), QStringLiteral("group"),
                                          QStringLiteral("repeat"), QStringLiteral("keycaps"), QStringLiteral("pin"),
-                                         QStringLiteral("camera"), QStringLiteral("null")}; // v2: camera, null
+                                         QStringLiteral("camera"), QStringLiteral("null"),
+                                         QStringLiteral("path")}; // v2: camera, null, path
         for (const QJsonValue &value : actors) {
             const QJsonObject a = value.toObject();
             const QString type = a.value(QStringLiteral("type")).toString();
@@ -1542,6 +1551,7 @@ struct Loader
     QHash<QString, QString> m_sync;
     std::shared_ptr<KeycapsPlan> m_keycaps;
     QHash<QString, QJsonObject> m_motionJson; // v2: substituted JSON of camera/null/motion-keyed actors
+    int m_version = 1;                        // the file's version (path actors need 2)
 };
 
 double phase(double t, const TimedBlock &b)
@@ -1859,6 +1869,7 @@ std::optional<Scene> loadScene(const QJsonObject &doc, const QJsonObject &overri
         }
 
         Loader loader{sc, {}};
+        loader.m_version = int(version.toLongLong());
         const QJsonObject palette = doc.value(QStringLiteral("palette")).toObject();
         for (auto it = palette.begin(); it != palette.end(); ++it)
             loader.palette.insert(it.key(), jsonToValue(it.value()));
