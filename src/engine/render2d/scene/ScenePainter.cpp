@@ -1,6 +1,7 @@
 #include "engine/render2d/scene/ScenePainter.h"
 
 #include "core/scene/SceneKeycaps.h"
+#include "core/scene/SceneMaskKernel.h"
 #include "engine/render2d/scene/SceneDraftEffects.h"
 #include "engine/render2d/scene/SceneGoldEffects.h"
 #include "engine/render2d/text/fonts/SkiaFonts.h"
@@ -35,6 +36,7 @@
 #include <QHash>
 #include <QJsonArray>
 #include <QMutex>
+#include <QSet>
 #include <QStandardPaths>
 
 #include <array>
@@ -2188,6 +2190,14 @@ public:
     // the same actors. Empty for v1 scenes, which take the v1 path below unchanged.
     QList<QList<scene::motion::ActorPlan>> samples;
     bool halfResolution = false; // preview blur: the samples are rendered at half size
+    // Masks and track mattes (docs/scene-titles.md "Masks and mattes (v2)"): the top-level actors painted as
+    // one isolated unit (masks, a matte, or read by a matte), those a matte hides, and each sample's design
+    // time (masks and mattes are evaluated at the sample's own time, so blur lines up). `cut` is false for
+    // every scene without them: those take paintMotion exactly as before.
+    bool cut = false;
+    QSet<QString> special, hiddenSources;
+    QList<double> sampleT;
+    double centerT = 0.0;
 
     QSize size() const override { return sz; }
     quint64 cacheKey() const override { return key; }
@@ -2203,7 +2213,10 @@ public:
         const bool exact = s == 1.0 && offX == std::floor(offX);
         const SkSamplingOptions sampling = exact ? SkSamplingOptions() : SkSamplingOptions(SkCubicResampler::Mitchell());
         if (!samples.isEmpty()) {
-            paintMotion(c, sampling, s, offX);
+            if (cut)
+                paintMotionCut(c, sampling, s, offX);
+            else
+                paintMotion(c, sampling, s, offX);
             c.restore();
             return;
         }
@@ -2376,6 +2389,170 @@ private:
         }
         for (int i = hi; i < n; ++i)
             drawPlanned(c, first.at(i), sampling);
+    }
+
+    // ---- masks and track mattes (spec M7), as tools/scene-ref render.py motion_sample does it -------------
+    // One isolated unit per special root: its members drawn under its H on a transparent layer, multiplied by
+    // the combined mask plane, then by the matte plane of its source (itself an isolated unit of the same
+    // sample). A source that hides is not composed. Planes come from the Qt-free maskkernel (checked against
+    // the reference by test_mask_kernel.py), computed straight in layer px: H gets the canvas scale and
+    // offset, feather and expansion the scale. Every other actor keeps the path of paintMotion.
+    static void scaleLayerBy(SkBitmap &bm, const std::vector<double> &plane)
+    {
+        const int w = bm.width(), h = bm.height();
+        for (int y = 0; y < h; ++y) {
+            auto *row = static_cast<quint8 *>(bm.getAddr(0, y));
+            for (int x = 0; x < w; ++x) {
+                const double f = std::min(1.0, std::max(0.0, plane[size_t(y) * size_t(w) + size_t(x)]));
+                for (int k = 0; k < 4; ++k)
+                    row[x * 4 + k] = quint8(std::lround(double(row[x * 4 + k]) * f));
+            }
+        }
+    }
+
+    void cutByMasks(SkBitmap &bm, const scene::motion::Node &node, const scene::motion::ActorPlan &first, double td,
+                    double s, double offX) const
+    {
+        namespace mk = scene::maskkernel;
+        if (node.masks.isEmpty())
+            return;
+        const scene::motion::Mat3 &H = first.proj.H;
+        const scene::motion::Mat3 M{s, 0.0, offX, 0.0, s, 0.0, 0.0, 0.0, 1.0};
+        mk::Mat3 Hs{};
+        for (int i = 0; i < 3; ++i)
+            for (int j = 0; j < 3; ++j)
+                Hs[size_t(i * 3 + j)] = M[size_t(i * 3)] * H[size_t(j)] + M[size_t(i * 3 + 1)] * H[size_t(3 + j)]
+                                        + M[size_t(i * 3 + 2)] * H[size_t(6 + j)];
+        std::vector<mk::Plane> planes;
+        for (const scene::motion::MaskDef &d : node.masks) {
+            if (!d.enabled)
+                continue;
+            mk::Mask m = scene::motion::maskAt(d, td);
+            m.feather *= s;
+            m.expansion *= s;
+            planes.push_back({m.mode, mk::maskPlane(m, Hs, bm.width(), bm.height()), m.opacity});
+        }
+        std::vector<double> plane;
+        if (mk::combine(planes, &plane))
+            scaleLayerBy(bm, plane);
+    }
+
+    static void cutByMatte(SkBitmap &bm, const SkBitmap &source, const scene::motion::MatteDef &matte)
+    {
+        namespace mk = scene::maskkernel;
+        const int w = bm.width(), h = bm.height();
+        std::vector<float> rgba(size_t(w) * size_t(h) * 4);
+        for (int y = 0; y < h; ++y) {
+            const auto *row = static_cast<const quint8 *>(source.getAddr(0, y));
+            for (int x = 0; x < w * 4; ++x)
+                rgba[size_t(y) * size_t(w) * 4 + size_t(x)] = float(row[x]) / 255.0f;
+        }
+        scaleLayerBy(bm, mk::mattePlane(rgba.data(), w, h, matte.mode, matte.invert));
+    }
+
+    bool isolate(int k, const QString &rid, QHash<QString, SkBitmap> &made, double s, double offX,
+                 const SkSamplingOptions &sampling) const
+    {
+        if (made.contains(rid))
+            return true;
+        SkBitmap bm;
+        if (!bm.tryAllocPixels(SkImageInfo::Make(sz.width(), sz.height(), kRGBA_8888_SkColorType, kPremul_SkAlphaType)))
+            return false;
+        bm.eraseColor(SK_ColorTRANSPARENT);
+        const scene::motion::ActorPlan *first = nullptr;
+        {
+            SkCanvas cv(bm);
+            cv.translate(SkScalar(offX), 0);
+            cv.scale(SkScalar(s), SkScalar(s));
+            for (const scene::motion::ActorPlan &p : samples.at(k)) {
+                if (p.root != rid)
+                    continue;
+                if (!first)
+                    first = &p;
+                drawPlanned(cv, p, sampling);
+            }
+        }
+        const auto node = r->scene.motion->nodes.constFind(rid);
+        if (first && first->proj.visible && first->proj.opacity > 0.0 && node != r->scene.motion->nodes.constEnd()) {
+            cutByMasks(bm, *node, *first, node->motionBlur ? sampleT.at(k) : centerT, s, offX);
+            if (node->matte && node->matte->enabled) {
+                if (!isolate(k, node->matte->source, made, s, offX, sampling))
+                    return false;
+                cutByMatte(bm, made.value(node->matte->source), *node->matte);
+            }
+        }
+        made.insert(rid, bm);
+        return true;
+    }
+
+    // Lays a full-canvas layer over `cv`, whose transform is the painter's own (translate(offX) then scale(s)).
+    void layerOver(SkCanvas &cv, SkBitmap bm, double s, double offX) const
+    {
+        bm.setImmutable();
+        cv.save();
+        cv.scale(SkScalar(1.0 / s), SkScalar(1.0 / s));
+        cv.translate(SkScalar(-offX), 0);
+        cv.drawImageRect(bm.asImage(), SkRect::MakeWH(SkScalar(sz.width()), SkScalar(sz.height())),
+                         SkSamplingOptions(SkFilterMode::kLinear), nullptr);
+        cv.restore();
+    }
+
+    void composeCut(SkCanvas &cv, int k, const SkSamplingOptions &sampling, double s, double offX) const
+    {
+        QHash<QString, SkBitmap> made;
+        QSet<QString> composed;
+        for (const scene::motion::ActorPlan &p : samples.at(k)) {
+            if (!special.contains(p.root)) {
+                drawPlanned(cv, p, sampling);
+                continue;
+            }
+            if (composed.contains(p.root))
+                continue;
+            composed.insert(p.root);
+            if (hiddenSources.contains(p.root))
+                continue;
+            if (isolate(k, p.root, made, s, offX, sampling))
+                layerOver(cv, made.value(p.root), s, offX);
+        }
+    }
+
+    // A frame with masks or mattes: one sample draws straight onto the canvas; several (motion blur) are drawn
+    // whole into a layer each and averaged like paintMotion's middle. Preview blur does not render at half size
+    // here: the planes are made at the layer's own size.
+    void paintMotionCut(SkCanvas &c, const SkSamplingOptions &sampling, double s, double offX) const
+    {
+        if (samples.size() == 1) {
+            composeCut(c, 0, sampling, s, offX);
+            return;
+        }
+        const int w = sz.width(), h = sz.height();
+        SkBitmap frame;
+        if (!frame.tryAllocPixels(SkImageInfo::Make(w, h, kRGBA_8888_SkColorType, kPremul_SkAlphaType)))
+            return;
+        std::vector<quint32> acc(size_t(w) * size_t(h) * 4, 0u);
+        for (int k = 0; k < int(samples.size()); ++k) {
+            frame.eraseColor(SK_ColorTRANSPARENT);
+            {
+                SkCanvas cv(frame);
+                cv.translate(SkScalar(offX), 0);
+                cv.scale(SkScalar(s), SkScalar(s));
+                composeCut(cv, k, sampling, s, offX);
+            }
+            for (int y = 0; y < h; ++y) {
+                const auto *row = static_cast<const quint8 *>(frame.getAddr(0, y));
+                quint32 *dst = acc.data() + size_t(y) * size_t(w) * 4;
+                for (int x = 0; x < w * 4; ++x)
+                    dst[x] += row[x];
+            }
+        }
+        const quint32 count = quint32(samples.size()), half = count / 2;
+        for (int y = 0; y < h; ++y) {
+            auto *row = static_cast<quint8 *>(frame.getAddr(0, y));
+            const quint32 *src = acc.data() + size_t(y) * size_t(w) * 4;
+            for (int x = 0; x < w * 4; ++x)
+                row[x] = quint8((src[x] + half) / count);
+        }
+        layerOver(c, frame, s, offX);
     }
 
     // draft1x: the scripts' straight-alpha RGBA frame, effect over effect.
@@ -3323,8 +3500,20 @@ std::shared_ptr<const VectorPainter> makeScenePainter(std::shared_ptr<const Scen
     p->sz = size;
     p->halfResolution = ft.blur == scene::motion::BlurMode::Preview && fs.samples.size() > 1
                      && scene::motion::previewHalfResolution(*sc.motion);
-    for (const scene::motion::SampleTime &st : fs.samples)
+    for (const scene::motion::SampleTime &st : fs.samples) {
         p->samples << scene::motion::plan(sc, st, fs.center, boxes);
+        p->sampleT << st.tDesign;
+    }
+    p->centerT = fs.center.tDesign;
+    for (auto it = sc.motion->nodes.cbegin(); it != sc.motion->nodes.cend(); ++it) {
+        if (scene::motion::isCutRoot(*sc.motion, it.key()))
+            p->special.insert(it.key());
+        if (scene::motion::isHiddenMatteSource(*sc.motion, it.key()))
+            p->hiddenSources.insert(it.key());
+    }
+    p->cut = !p->special.isEmpty();
+    if (p->cut)
+        p->halfResolution = false; // see paintMotionCut
     // The key covers everything that changes pixels (channels, H, opacity, visibility of every
     // actor in every sample): a camera at rest over a resting title keeps one key, so the static
     // frames of a v2 title are drawn once and served from the cache like v1's.
@@ -3336,6 +3525,12 @@ std::shared_ptr<const VectorPainter> makeScenePainter(std::shared_ptr<const Scen
     };
     mix(double(fs.samples.size()));
     mix(p->halfResolution ? 1.0 : 0.0);
+    if (p->cut) { // masks and mattes are evaluated at the sample times: they belong in the key
+        mix(2.0);
+        mix(p->centerT);
+        for (double v : std::as_const(p->sampleT))
+            mix(v);
+    }
     for (const auto &plan : std::as_const(p->samples))
         for (const scene::motion::ActorPlan &a : plan) {
             const Channels &ch = a.channels;

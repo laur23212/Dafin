@@ -314,6 +314,14 @@ void addMotionRows()
         QTest::newRow(n) << QString::fromLatin1(n);
 }
 
+// Masks and track mattes (docs/scene-titles.md "Masks and mattes (v2)"): the five golden scenes of tools/scene-ref/masks.
+void addMaskRows()
+{
+    QTest::addColumn<QString>("name");
+    for (const char *n : {"01_iris_feather", "02_combine_modes", "03_matte_modes", "04_matte_camera_blur", "05_mask_perspective"})
+        QTest::newRow(n) << QString::fromLatin1(n);
+}
+
 void keycapRows()
 {
     QTest::newRow("13A default") << scenePath("13_A_Shortcut_Keys") << QString() << QStringLiteral("13_A_default");
@@ -1183,6 +1191,49 @@ private slots:
                 const double s = ssim(luma(a, r), luma(b, r), r.width(), r.height());
                 QVERIFY2(s >= 0.97, qPrintable(QStringLiteral("%1 frame %2 %3: ssim %4").arg(name).arg(frame).arg(it.key()).arg(s)));
             }
+            QRect visible;
+            for (const QImage *img : {&ref, &got})
+                for (int y = 0; y < img->height(); ++y) {
+                    const auto *row = reinterpret_cast<const QRgb *>(img->constScanLine(y));
+                    for (int x = 0; x < img->width(); ++x)
+                        if (qAlpha(row[x]))
+                            visible = visible.united(QRect(x, y, 1, 1));
+                }
+            const QRect v = visible.adjusted(-20, -20, 20, 20).intersected(a.rect());
+            const double whole = ssim(luma(a, v), luma(b, v), v.width(), v.height());
+            QVERIFY2(whole >= 0.97, qPrintable(QStringLiteral("%1 frame %2: whole ssim %3").arg(name).arg(frame).arg(whole)));
+            const double shift = centroidShift(ref, got, v);
+            QVERIFY2(shift <= 1.0, qPrintable(QStringLiteral("%1 frame %2: shift %3 px").arg(name).arg(frame).arg(shift)));
+        }
+    }
+
+    // Tier B of masks and mattes: the reference's golden frames (straight alpha) against the Skia painter's
+    // isolated-unit path (ScenePainterImpl::paintMotionCut): whole visible area SSIM >= 0.97 over the BASE matte
+    // and the alpha-weighted centroid within 1 px, as for the motion goldens. Needs Skia (IMPLEMENTED_UNTESTED
+    // in the sandbox this was written in: the numbers of tier A are tested by tst_scenemask).
+    void maskFramesMatchReference_data() { addMaskRows(); }
+    void maskFramesMatchReference()
+    {
+        QFETCH(QString, name);
+        static const QJsonObject manifest = readJson(QStringLiteral(DAFIN_SOURCE_DIR "/tools/scene-ref/masks/golden/manifest.json"));
+        const skia::SceneBuild build = skia::sceneRenderer(
+            readJson(QStringLiteral(DAFIN_SOURCE_DIR "/tools/scene-ref/masks/scenes/%1.scene.json").arg(name)));
+        QVERIFY2(build.renderer, qPrintable(build.error));
+        const scene::Scene &sc = skia::sceneOf(*build.renderer);
+        const QJsonArray frames = manifest.value(name).toArray();
+        QVERIFY(!frames.isEmpty());
+        for (const QJsonValue &fv : frames) {
+            const int frame = fv.toInt();
+            const QImage ref = QImage(QStringLiteral(DAFIN_SOURCE_DIR "/tools/scene-ref/masks/golden/%1/%2.png")
+                                          .arg(name)
+                                          .arg(frame, 4, 10, QLatin1Char('0')))
+                                   .convertToFormat(QImage::Format_ARGB32_Premultiplied);
+            QVERIFY(!ref.isNull());
+            skia::SceneFrameTime ft;
+            ft.clipT = frame / sc.fps;
+            const QImage got = skia::renderSceneFrame(build.renderer, ft);
+            QCOMPARE(got.size(), ref.size());
+            const QImage a = overBase(ref), b = overBase(got);
             QRect visible;
             for (const QImage *img : {&ref, &got})
                 for (int y = 0; y < img->height(); ++y) {
