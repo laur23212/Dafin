@@ -10532,6 +10532,37 @@ void McpTest::localAiResolvesTheEngineFromGitHub()
     }
     QVERIFY(direct::resolveFiles(*engine, QJsonDocument(QJsonObject{{QStringLiteral("assets"), noDigest}}).toJson(), &error).isEmpty());
     Q_UNUSED(bare)
+
+    // The latest release can be only a marker file: the recent-releases list is then searched,
+    // newest first, for one that has a build for this computer.
+    QVERIFY(direct::resolveUrl(*engine, false, true).toString().endsWith(QStringLiteral("/releases?per_page=30")));
+    const auto release = [&](const QString &tag, const QStringList &names) {
+        QJsonArray list;
+        for (const QString &name : names)
+            list.append(QJsonObject{{QStringLiteral("name"), name},
+                                    {QStringLiteral("size"), 1234},
+                                    {QStringLiteral("browser_download_url"),
+                                     QStringLiteral("https://github.com/x/%1/").arg(tag) + name},
+                                    {QStringLiteral("digest"), QStringLiteral("sha256:") + sha}});
+        return QJsonObject{{QStringLiteral("tag_name"), tag}, {QStringLiteral("assets"), list}};
+    };
+    const QJsonArray releases{
+        release(QStringLiteral("nightly"), {QStringLiteral("nightly-tag.txt")}),
+        release(QStringLiteral("b2"), {QStringLiteral("llama-b2-bin-win-cpu-x64.zip"),
+                                       QStringLiteral("llama-b2-bin-win-vulkan-x64.zip"),
+                                       QStringLiteral("llama-b2-bin-ubuntu-x64.tar.gz"),
+                                       QStringLiteral("llama-b2-bin-ubuntu-arm64.tar.gz"),
+                                       QStringLiteral("llama-b2-bin-win-cpu-arm64.zip")}),
+        release(QStringLiteral("b1"), {QStringLiteral("llama-b1-bin-win-cpu-x64.zip"),
+                                       QStringLiteral("llama-b1-bin-ubuntu-x64.tar.gz"),
+                                       QStringLiteral("llama-b1-bin-ubuntu-arm64.tar.gz"),
+                                       QStringLiteral("llama-b1-bin-win-cpu-arm64.zip")})};
+    const QList<direct::File> fromList = direct::resolveFiles(*engine, QJsonDocument(releases).toJson(), &error);
+    QCOMPARE(fromList.size(), 1);
+    QVERIFY(fromList.first().url.contains(QStringLiteral("/b2/")));
+    // Marker-only releases give "no download", not a crash or an unreadable answer.
+    QVERIFY(direct::resolveFiles(*engine, QJsonDocument(QJsonArray{releases.at(0)}).toJson(), &error).isEmpty());
+    QCOMPARE(error, QStringLiteral("No download for this computer was found."));
 }
 
 void McpTest::localAiFitSaysWhatThisPcCanRun()

@@ -1154,7 +1154,7 @@ void AddonManager::startDownload(const QString &id)
         emit catalogChanged();
         // Dafin local AI: which file to fetch, and its checksum, is looked up first.
         if (source->needsResolve()) {
-            resolveDirect(transfer, false);
+            resolveDirect(transfer, 0);
             return;
         }
         startDirectFile(transfer);
@@ -1355,7 +1355,7 @@ void AddonManager::beginExtract(const QString &id, const QString &packagePath)
     }));
 }
 
-void AddonManager::resolveDirect(const std::shared_ptr<Transfer> &transfer, bool latest)
+void AddonManager::resolveDirect(const std::shared_ptr<Transfer> &transfer, int stage)
 {
     const QString id = transfer->id;
     const direct::Addon *source = direct::find(id);
@@ -1363,7 +1363,7 @@ void AddonManager::resolveDirect(const std::shared_ptr<Transfer> &transfer, bool
         failTransfer(id, QStringLiteral("Unknown add-on"));
         return;
     }
-    QNetworkRequest request{direct::resolveUrl(*source, latest)};
+    QNetworkRequest request{direct::resolveUrl(*source, stage == 1, stage >= 2)};
     request.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::NoLessSafeRedirectPolicy);
     request.setRawHeader("User-Agent", QByteArrayLiteral("Dafin/" DRIFT_VERSION));
     request.setRawHeader("Accept", QByteArrayLiteral("application/json"));
@@ -1371,7 +1371,7 @@ void AddonManager::resolveDirect(const std::shared_ptr<Transfer> &transfer, bool
     transfer->reply = m_network->get(request);
     emit progressChanged(id, 0.0, QStringLiteral("Finding the download"));
     QNetworkReply *reply = transfer->reply;
-    connect(reply, &QNetworkReply::finished, this, [this, transfer, reply, latest] {
+    connect(reply, &QNetworkReply::finished, this, [this, transfer, reply, stage] {
         reply->deleteLater();
         const QString id = transfer->id;
         transfer->reply = nullptr;
@@ -1396,9 +1396,10 @@ void AddonManager::resolveDirect(const std::shared_ptr<Transfer> &transfer, bool
             error = QStringLiteral("The download server is busy (too many requests). Try again in a few minutes.");
         else
             error = QStringLiteral("Could not reach the download server: %1").arg(reply->errorString());
-        // The pinned llama.cpp release has no build for this computer (or is gone): the latest one.
-        if (files.isEmpty() && github && !latest && status != 403 && status != 429) {
-            resolveDirect(transfer, true);
+        // The pinned llama.cpp release has no build for this computer (or is gone): the latest one,
+        // then the newest recent one that has a build, so installing never waits on the user.
+        if (files.isEmpty() && github && stage < 2 && status != 403 && status != 429) {
+            resolveDirect(transfer, stage + 1);
             return;
         }
         if (files.isEmpty()) {

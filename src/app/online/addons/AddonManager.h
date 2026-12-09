@@ -212,7 +212,8 @@ private:
     void addDirectCatalogEntries();
     void startDirectFile(const std::shared_ptr<Transfer> &transfer);
     // Dafin local AI: looks up a Resolve add-on's file and checksum, then downloads it.
-    void resolveDirect(const std::shared_ptr<Transfer> &transfer, bool latest);
+    // stage 0: the pinned release, 1: the latest release, 2: the newest of the recent releases that has a build.
+    void resolveDirect(const std::shared_ptr<Transfer> &transfer, int stage);
     void finishDirectFile(const QString &id);
     void beginExtract(const QString &id, const QString &packagePath);
     void failTransfer(const QString &id, const QString &message);

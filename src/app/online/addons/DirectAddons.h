@@ -93,8 +93,10 @@ QList<File> filesOf(const Addon &addon);
 void setResolvedFiles(const QString &id, const QList<File> &files);
 
 // The API request that finds a Resolve add-on's files. `latest`: GitHub's latest release instead of
-// the pinned tag (used when the tag has no matching asset).
-QUrl resolveUrl(const Addon &addon, bool latest = false);
+// the pinned tag (used when the tag has no matching asset). `recent`: GitHub's last 30 releases,
+// for when even the latest release has no build for this computer (some releases are only a
+// marker file); resolveFiles() then takes the newest release that does.
+QUrl resolveUrl(const Addon &addon, bool latest = false, bool recent = false);
 // Picks the add-on's files from that request's answer: the first pattern with a match wins, mmproj
 // (vision) files are skipped, and a model split into parts (-00001-of-00003.gguf) brings all of
 // its parts. Empty, with `error`, when nothing matches or a match has no checksum.

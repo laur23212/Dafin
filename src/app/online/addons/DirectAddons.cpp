@@ -117,9 +117,14 @@ constexpr char kLlamaCppTag[] = "v1.1.1";
 QStringList llamaAssetPatterns(bool vulkan)
 {
     const QString platform = currentPlatform();
+    // llama.cpp has renamed its Windows CPU builds over time (cpu, then avx2/avx/noavx); the first
+    // pattern that matches wins, so the newest naming comes first and older ones still work.
     if (platform == QLatin1String("win-x64"))
-        return {vulkan ? QStringLiteral("^llama-.+-bin-win-vulkan-x64\\.zip$")
-                       : QStringLiteral("^llama-.+-bin-win-cpu-x64\\.zip$")};
+        return vulkan ? QStringList{QStringLiteral("^llama-.+-bin-win-vulkan-x64\\.zip$")}
+                      : QStringList{QStringLiteral("^llama-.+-bin-win-cpu-x64\\.zip$"),
+                                    QStringLiteral("^llama-.+-bin-win-avx2-x64\\.zip$"),
+                                    QStringLiteral("^llama-.+-bin-win-avx-x64\\.zip$"),
+                                    QStringLiteral("^llama-.+-bin-win-noavx-x64\\.zip$")};
     if (platform == QLatin1String("win-arm64"))
         return {vulkan ? QStringLiteral("^llama-.+-bin-win-vulkan-arm64\\.zip$")
                        : QStringLiteral("^llama-.+-bin-win-cpu-arm64\\.zip$")};
@@ -503,7 +508,7 @@ void setResolvedFiles(const QString &id, const QList<File> &files)
     resolvedFiles().insert(id, files);
 }
 
-QUrl resolveUrl(const Addon &addon, bool latest)
+QUrl resolveUrl(const Addon &addon, bool latest, bool recent)
 {
     switch (addon.resolve.source) {
     case Resolve::Source::HuggingFace:
@@ -511,6 +516,8 @@ QUrl resolveUrl(const Addon &addon, bool latest)
         return QUrl(QStringLiteral("https://huggingface.co/api/models/%1/revision/main?blobs=true")
                         .arg(addon.resolve.repo));
     case Resolve::Source::GitHubRelease:
+        if (recent)
+            return QUrl(QStringLiteral("https://api.github.com/repos/%1/releases?per_page=30").arg(addon.resolve.repo));
         return latest || addon.resolve.tag.isEmpty()
                    ? QUrl(QStringLiteral("https://api.github.com/repos/%1/releases/latest").arg(addon.resolve.repo))
                    : QUrl(QStringLiteral("https://api.github.com/repos/%1/releases/tags/%2")
@@ -521,53 +528,27 @@ QUrl resolveUrl(const Addon &addon, bool latest)
     return {};
 }
 
-QList<File> resolveFiles(const Addon &addon, const QByteArray &json, QString *error)
+namespace {
+
+struct Candidate
+{
+    QString name; // repository path or asset name
+    QString url;
+    qint64 size = 0;
+    QByteArray sha256;
+};
+
+// The add-on's files among `candidates`: the first pattern with a match wins. `matched` says
+// whether any file matched at all (a match can still fail, without a checksum).
+QList<File> pickFiles(const Addon &addon, const QList<Candidate> &candidates, QString *error, bool *matched)
 {
     const auto fail = [error](const QString &message) {
         if (error)
             *error = message;
         return QList<File>();
     };
-    const QJsonObject root = QJsonDocument::fromJson(json).object();
-    if (root.isEmpty())
-        return fail(QStringLiteral("The download server gave an answer Dafin could not read. Try again later."));
-
-    struct Candidate
-    {
-        QString name; // repository path or asset name
-        QString url;
-        qint64 size = 0;
-        QByteArray sha256;
-    };
-    QList<Candidate> candidates;
-    if (addon.resolve.source == Resolve::Source::HuggingFace) {
-        const QString commit = root.value(QStringLiteral("sha")).toString();
-        if (commit.isEmpty())
-            return fail(QStringLiteral("Hugging Face did not say which version of the model to download."));
-        for (const QJsonValue &value : root.value(QStringLiteral("siblings")).toArray()) {
-            const QJsonObject sibling = value.toObject();
-            const QJsonObject lfs = sibling.value(QStringLiteral("lfs")).toObject();
-            const QString name = sibling.value(QStringLiteral("rfilename")).toString();
-            if (name.isEmpty() || lfs.isEmpty())
-                continue;
-            candidates.append({name,
-                               QStringLiteral("https://huggingface.co/%1/resolve/%2/%3")
-                                   .arg(addon.resolve.repo, commit, name),
-                               qint64(lfs.value(QStringLiteral("size")).toDouble()),
-                               lfs.value(QStringLiteral("sha256")).toString().toLatin1().toLower()});
-        }
-    } else if (addon.resolve.source == Resolve::Source::GitHubRelease) {
-        for (const QJsonValue &value : root.value(QStringLiteral("assets")).toArray()) {
-            const QJsonObject asset = value.toObject();
-            const QString digest = asset.value(QStringLiteral("digest")).toString();
-            candidates.append({asset.value(QStringLiteral("name")).toString(),
-                               asset.value(QStringLiteral("browser_download_url")).toString(),
-                               qint64(asset.value(QStringLiteral("size")).toDouble()),
-                               digest.startsWith(QLatin1String("sha256:")) ? digest.mid(7).toLatin1().toLower()
-                                                                           : QByteArray()});
-        }
-    }
-
+    if (matched)
+        *matched = false;
     static const QRegularExpression split(QStringLiteral("-(\\d{5})-of-(\\d{5})\\.gguf$"));
     for (const QString &pattern : addon.resolve.patterns) {
         const QRegularExpression re(pattern, QRegularExpression::CaseInsensitiveOption);
@@ -575,6 +556,8 @@ QList<File> resolveFiles(const Addon &addon, const QByteArray &json, QString *er
             if (candidate.name.contains(QLatin1String("mmproj"), Qt::CaseInsensitive)
                 || !re.match(candidate.name).hasMatch())
                 continue;
+            if (matched)
+                *matched = true;
             // A model in parts: every part, in order.
             QList<Candidate> picked{candidate};
             const QRegularExpressionMatch part = split.match(candidate.name);
@@ -605,6 +588,78 @@ QList<File> resolveFiles(const Addon &addon, const QByteArray &json, QString *er
         }
     }
     return fail(QStringLiteral("No download for this computer was found."));
+}
+
+QList<Candidate> releaseCandidates(const QJsonObject &release)
+{
+    QList<Candidate> out;
+    for (const QJsonValue &value : release.value(QStringLiteral("assets")).toArray()) {
+        const QJsonObject asset = value.toObject();
+        const QString digest = asset.value(QStringLiteral("digest")).toString();
+        out.append({asset.value(QStringLiteral("name")).toString(),
+                    asset.value(QStringLiteral("browser_download_url")).toString(),
+                    qint64(asset.value(QStringLiteral("size")).toDouble()),
+                    digest.startsWith(QLatin1String("sha256:")) ? digest.mid(7).toLatin1().toLower()
+                                                                : QByteArray()});
+    }
+    return out;
+}
+
+} // namespace
+
+QList<File> resolveFiles(const Addon &addon, const QByteArray &json, QString *error)
+{
+    const auto fail = [error](const QString &message) {
+        if (error)
+            *error = message;
+        return QList<File>();
+    };
+    const QJsonDocument doc = QJsonDocument::fromJson(json);
+
+    // GitHub's list of releases (newest first): the first release that has a build for this
+    // computer, with a checksum. Releases that only carry source or a marker file are skipped.
+    if (addon.resolve.source == Resolve::Source::GitHubRelease && doc.isArray()) {
+        QString lastError = QStringLiteral("No download for this computer was found.");
+        for (const QJsonValue &value : doc.array()) {
+            const QJsonObject release = value.toObject();
+            if (release.value(QStringLiteral("draft")).toBool())
+                continue;
+            QString releaseError;
+            bool matched = false;
+            const QList<File> files = pickFiles(addon, releaseCandidates(release), &releaseError, &matched);
+            if (!files.isEmpty())
+                return files;
+            if (matched)
+                lastError = releaseError;
+        }
+        return fail(lastError);
+    }
+
+    const QJsonObject root = doc.object();
+    if (root.isEmpty())
+        return fail(QStringLiteral("The download server gave an answer Dafin could not read. Try again later."));
+
+    QList<Candidate> candidates;
+    if (addon.resolve.source == Resolve::Source::HuggingFace) {
+        const QString commit = root.value(QStringLiteral("sha")).toString();
+        if (commit.isEmpty())
+            return fail(QStringLiteral("Hugging Face did not say which version of the model to download."));
+        for (const QJsonValue &value : root.value(QStringLiteral("siblings")).toArray()) {
+            const QJsonObject sibling = value.toObject();
+            const QJsonObject lfs = sibling.value(QStringLiteral("lfs")).toObject();
+            const QString name = sibling.value(QStringLiteral("rfilename")).toString();
+            if (name.isEmpty() || lfs.isEmpty())
+                continue;
+            candidates.append({name,
+                               QStringLiteral("https://huggingface.co/%1/resolve/%2/%3")
+                                   .arg(addon.resolve.repo, commit, name),
+                               qint64(lfs.value(QStringLiteral("size")).toDouble()),
+                               lfs.value(QStringLiteral("sha256")).toString().toLatin1().toLower()});
+        }
+    } else if (addon.resolve.source == Resolve::Source::GitHubRelease) {
+        candidates = releaseCandidates(root);
+    }
+    return pickFiles(addon, candidates, error, nullptr);
 }
 
 namespace {
