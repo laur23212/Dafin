@@ -421,11 +421,11 @@ Item {
         id: headerReorder
         defaults: ({
             "left": ["projects", "save", "file", "edit", "tools", "workspace"],
-            "right": ["tutorial", "downloads", "settings", "separator1", "extras", "notifications", "separator2",
+            "right": ["learnStyle", "tutorial", "downloads", "settings", "separator1", "extras", "notifications", "separator2",
                       "agent", "shortcuts", "separator3", "exportQueue", "exportBadge", "export"]
         })
-        stored: root.withTutorialButton(root.withShortcutsButton(
-                    root.withMenuButtons(EditorState.preferences.barLayouts["header"])))
+        stored: root.withLearnStyleButton(root.withTutorialButton(root.withShortcutsButton(
+                    root.withMenuButtons(EditorState.preferences.barLayouts["header"]))))
         layer: headerReorderLayer
         onSaveRequested: (layout) => EditorState.preferences.setBarLayout("header", layout)
     }
@@ -496,6 +496,35 @@ Item {
         return result
     }
 
+    // Dafin: a header arranged before the Learn my style button existed gets it left of the
+    // Tutorial button (else left of Marketplace or Settings).
+    function withLearnStyleButton(saved) {
+        if (!saved)
+            return saved
+        for (const group in saved) {
+            if ((saved[group] || []).indexOf("learnStyle") >= 0)
+                return saved
+        }
+        const result = {}
+        let placed = false
+        for (const group in saved) {
+            const list = (saved[group] || []).slice()
+            if (!placed) {
+                let at = list.indexOf("tutorial")
+                if (at < 0)
+                    at = list.indexOf("downloads")
+                if (at < 0)
+                    at = list.indexOf("settings")
+                if (at >= 0) {
+                    list.splice(at, 0, "learnStyle")
+                    placed = true
+                }
+            }
+            result[group] = list
+        }
+        return result
+    }
+
     readonly property var headerItems: ({
         "projects": projectsComponent,
         "save": saveComponent,
@@ -503,6 +532,7 @@ Item {
         "edit": editComponent,
         "tools": toolsComponent,
         "workspace": workspaceComponent,
+        "learnStyle": learnStyleComponent,
         "tutorial": tutorialComponent,
         "downloads": downloadsComponent,
         "settings": settingsComponent,
@@ -561,6 +591,21 @@ Item {
     }
     Component { id: editComponent; EditorHeaderEditButton { } }
     Component { id: toolsComponent; EditorHeaderToolsButton { } }
+
+    // Dafin: switches Learn my style on and off (same switch as Settings > Style). Lit while learning.
+    Component {
+        id: learnStyleComponent
+        IconButton {
+            glyph: Theme.icons.wand
+            variant: "ghost"
+            text: qsTr("Learn my style")
+            active: StyleLearner.learning
+            tooltip: StyleLearner.learning
+                     ? qsTr("Learning your %1 style — click to stop and save it").arg(StyleLearner.category)
+                     : qsTr("Learn my style — click to start: Dafin notes how you edit, in the category chosen in Settings › Style. Click again to stop and save it. Nothing leaves this computer")
+            onClicked: StyleLearner.toggle()
+        }
+    }
 
     Component { id: tutorialComponent; EditorHeaderTutorialButton { } }
     Component { id: downloadsComponent; EditorHeaderDownloadsButton { } }
