@@ -74,6 +74,37 @@ EASES = {
     # Stage03b C revision's ease5: x*x*x*(x*(6*x-15)+10), evaluated in that order
     'smootherstep': lambda u: (lambda x: x * x * x * (x * (6 * x - 15) + 10))(clamp01(u)),
 }
+def _ease_overshoot(u):
+    # easeOutBack: runs past 1 and settles back (c1 = 1.70158). Explicit products, no pow().
+    u = clamp01(u)
+    if u in (0.0, 1.0):
+        return u  # exact endpoints
+    x = u - 1.0
+    c1 = 1.70158
+    return 1.0 + (c1 + 1.0) * x * x * x + c1 * x * x
+
+
+def _ease_bounce(u):
+    # easeOutBounce (n1 = 7.5625, d1 = 2.75): lands on 1 and bounces back three times.
+    x = clamp01(u)
+    if x in (0.0, 1.0):
+        return x  # exact endpoints
+    n1, d1 = 7.5625, 2.75
+    if x < 1.0 / d1:
+        return n1 * x * x
+    if x < 2.0 / d1:
+        x = x - 1.5 / d1
+        return n1 * x * x + 0.75
+    if x < 2.5 / d1:
+        x = x - 2.25 / d1
+        return n1 * x * x + 0.9375
+    x = x - 2.625 / d1
+    return n1 * x * x + 0.984375
+
+
+# v2 motion keys (docs/scene-titles.md M10): these two leave [0, 1] on purpose.
+EASES['overshoot'] = _ease_overshoot
+EASES['bounce'] = _ease_bounce
 EASE_BEZIER = {'smoothstep': (1 / 3, 0, 2 / 3, 1), 'easeOutCubic': (1 / 3, 1, 2 / 3, 1)}
 
 

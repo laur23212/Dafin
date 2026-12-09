@@ -88,6 +88,8 @@ def check_track(v, where):
 
 
 def value(v, t):
+    if hasattr(v, 'fx_at'):  # a property with motion modifiers (scene_fx.FxTrack)
+        return v.fx_at(t)
     if not _is_track(v):
         return v
     keys = v['keys']
@@ -150,7 +152,7 @@ def rz4(deg):
 # Scene checks (called by scene_core.load_scene for version 2 files).
 
 def uses_motion(sc) -> bool:
-    if sc.raw.get('motionBlur'):
+    if sc.raw.get('motionBlur') or sc.raw.get('motionFx'):
         return True
     return any(a['type'] in MOTION_TYPES or any(k in a for k in V2_ACTOR_KEYS) for a in sc.actors)
 
@@ -160,6 +162,8 @@ def check_scene(sc):
     version = sc.raw.get('version')
     by_id = {a['id']: a for a in sc.actors}
     cams = [a for a in sc.actors if a['type'] == 'camera']
+    if version == 1 and sc.raw.get('motionFx'):
+        raise SceneError('motionFx needs "version": 2')
     if version == 1 and uses_motion(sc):
         raise SceneError('camera, null, transform, parent, depthPx, motionBlur, masks and matte need "version": 2')
     if not uses_motion(sc):
@@ -226,6 +230,8 @@ def check_scene(sc):
             raise SceneError('motionBlur.shutterPhaseDeg must be in [-180, 180]')
         if int(b['samples']) != b['samples'] or not 1 <= b['samples'] <= 64:
             raise SceneError('motionBlur.samples must be an integer 1..64')
+    import scene_fx  # motion expressions: replaces the targeted properties by modified tracks
+    scene_fx.apply(sc, by_id)
 
 
 def _key_times(a):

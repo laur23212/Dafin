@@ -21,6 +21,7 @@
 #include <QVector>
 
 #include <array>
+#include <memory>
 #include <optional>
 
 namespace drift::scene {
@@ -28,6 +29,8 @@ namespace drift::scene {
 namespace motion {
 
 using Vec = QVector<double>;
+struct FxChain; // SceneFx.h: wiggle, loop, link, time offset, expressions
+struct FxGraph;
 using Mat3 = std::array<double, 9>;  // row-major
 using Mat4 = std::array<double, 16>; // row-major, column vectors
 
@@ -46,13 +49,18 @@ struct Track
     Vec constant;     // when keys is empty
     QList<Key> keys;
     bool scalar = true; // written as a number (not [x, y(, z)])
+    // Motion modifiers of this property (SceneFx.h); null for the vast majority of tracks.
+    std::shared_ptr<const FxChain> fx;
 
     Track() = default;
     Track(std::initializer_list<double> c, bool isScalar) : constant(c), scalar(isScalar) {}
     bool isKeyed() const { return !keys.isEmpty(); }
     // True when the value can change over time (two or more keys with different values).
     bool moves() const;
+    // The value at design time t: the keyframes, then the modifiers (spec M10).
     Vec at(double t) const;
+    // The keyframes (or the constant) only.
+    Vec rawAt(double t) const;
     double num(double t) const { const Vec v = at(t); return v.isEmpty() ? 0.0 : v.first(); }
     // As a 3-vector (the reference's _vec3): [x, y] gets z = `z`, [x, y, z] stays.
     std::array<double, 3> vec3(double t, double z = 0.0) const;
@@ -149,6 +157,7 @@ struct MotionRig
     std::optional<motion::Camera> camera;
     QHash<QString, motion::Node> nodes; // every top-level actor, nulls included (not the camera)
     QStringList nullIds;                // in actor order
+    std::shared_ptr<const motion::FxGraph> fxGraph; // what link and prop() read (null without motionFx)
     motion::Blur blur;
     double designFps = 25.0;
 };

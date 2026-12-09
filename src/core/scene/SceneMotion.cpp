@@ -1,5 +1,7 @@
 #include "core/scene/SceneMotion.h"
 
+#include "core/scene/SceneFx.h"
+
 // Binary64 without FMA contraction or fast-math (spec M4, M6). GCC takes -ffp-contract=off from
 // CMakeLists.txt (set on this file only); clang and MSVC also get it from here.
 #if defined(__clang__)
@@ -220,30 +222,12 @@ bool truthy(const QJsonValue &v)
 
 bool Track::moves() const
 {
+    if (fx)
+        return true; // modifiers can change it over time even when its keys do not
     for (int i = 1; i < keys.size(); ++i)
         if (keys.at(i).v != keys.at(0).v)
             return true;
     return false;
-}
-
-Vec Track::at(double t) const
-{
-    if (keys.isEmpty())
-        return constant;
-    if (t <= keys.first().t)
-        return keys.first().v;
-    for (int i = 0; i + 1 < keys.size(); ++i) {
-        const Key &a = keys.at(i), &b = keys.at(i + 1);
-        if (t < b.t) {
-            const double e = a.ease((t - a.t) / (b.t - a.t));
-            const int n = int(qMin(a.v.size(), b.v.size()));
-            Vec out(n);
-            for (int c = 0; c < n; ++c)
-                out[c] = a.v.at(c) + (b.v.at(c) - a.v.at(c)) * e;
-            return out;
-        }
-    }
-    return keys.last().v;
 }
 
 std::array<double, 3> Track::vec3(double t, double z) const
@@ -593,7 +577,9 @@ bool buildRig(Scene &sc, const QHash<QString, QJsonObject> &actorJson, QString *
 {
     try {
         const QJsonValue version = sc.raw.value(QStringLiteral("version"));
-        bool uses = truthy(sc.raw.value(QStringLiteral("motionBlur")));
+        bool uses = truthy(sc.raw.value(QStringLiteral("motionBlur"))) || truthy(sc.raw.value(QStringLiteral("motionFx")));
+        if (version.toInt() == 1 && truthy(sc.raw.value(QStringLiteral("motionFx"))))
+            bad(QStringLiteral("motionFx needs \"version\": 2"));
         for (const Actor &a : std::as_const(sc.actors))
             if (a.type == QLatin1String("camera") || a.type == QLatin1String("null")
                 || hasMotionKeys(actorJson.value(a.id)))
@@ -783,6 +769,11 @@ bool buildRig(Scene &sc, const QHash<QString, QJsonObject> &actorJson, QString *
             if (samples != std::floor(samples) || samples < 1.0 || samples > 64.0)
                 bad(QStringLiteral("motionBlur.samples must be an integer 1..64"));
             rig->blur.samples = int(samples);
+        }
+        try { // motion expressions (spec M10): attach the modifiers to the tracks, then check every result
+            fx::apply(sc, *rig);
+        } catch (const fx::Error &e) {
+            bad(e.message);
         }
         sc.motion = std::move(rig);
         return true;

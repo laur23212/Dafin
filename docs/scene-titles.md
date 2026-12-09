@@ -811,7 +811,8 @@ below says why.
 | Reference renderer: camera, nulls, parenting, depth, near plane, motion blur, shake (`render.py`, `scene_motion.py`) | IMPLEMENTED, self-tested (`test_scene_ref.py`, class `Motion`) |
 | Golden matrices and frames, 7 scenes (`tools/scene-ref/motion/`) | IMPLEMENTED (`compare.py motion check` passes on the reference) |
 | Masks and track mattes (section M7, branch `day14-mg-masks`) | reference IMPLEMENTED (`scene_masks.py`, `test_scene_masks.py` 32 tests, `compare.py masks check`, 5 golden scenes); native kernel, loader, edit API, panel logic and 10 MCP tools NATIVE_TESTED (`tst_scenemask`, `test_mask_kernel.py`); painter, `AppController`, MCP catalog and dispatcher, QML IMPLEMENTED_UNTESTED (see `docs/scene-mask-ui.md`) |
-| Expressions-lite and repeater (section M7) | SPEC ONLY: nothing implemented |
+| Motion expressions (section M10, branch `day14-mg-expressions`) | reference IMPLEMENTED (`scene_fx.py`, `test_scene_fx.py` 26 tests, `compare.py fx check`, 6 golden scenes); native evaluator, loader, edit API, panel logic and 11 MCP tools NATIVE_TESTED (`tst_scenefx` 35 tests); painter use through `Track::at`, `AppController`, MCP catalog and dispatcher, QML IMPLEMENTED_UNTESTED (see `docs/scene-fx-ui.md`) |
+| Repeater (section M7) | SPEC ONLY: nothing implemented |
 | Native mirror: loader version 2, matrices, shake, sample times, edit API (`core/scene/SceneMotion*`) | NATIVE_TESTED: `tst_scenemotion` (tier A, 350 frames of the 7 scenes, 1e-9), built and run on Qt 6.4 / GCC 13 |
 | Native mirror: drawing through H, motion blur, compositor blur mode, CLI (`ScenePainter.cpp`, `FrameCompositor.cpp`, `SceneTool.cpp`) | IMPLEMENTED_UNTESTED: compiled against Skia's headers (e7c90ec) only; `tst_scenetitle` tier A/B runs in CI, where Skia is built |
 | UI (Select / Reframe / Camera tools, pickwhip, blur panel) | MISSING; requirements in `docs/scene-titles-ui-notes.md` |
@@ -1228,6 +1229,73 @@ Where it is:
 Native-only behaviour, not in the reference: a v2 scene asked for by design time alone (library
 cards, hover previews: `makeScenePainter(renderer, designT, …)`) draws with clip time = design time
 and no blur.
+
+### M10. Motion expressions (IMPLEMENTED; branch `day14-mg-expressions`)
+
+Version 2 files may carry a top-level array `motionFx` of **modifiers** on the animated properties of M3 (a
+`version: 1` file with `motionFx` is refused: `motionFx needs "version": 2`). A scene without `motionFx` is
+read, evaluated and drawn exactly as before. Reference: `tools/scene-ref/scene_fx.py`; native:
+`src/core/scene/SceneFx.{h,cpp}`. Binary64 everywhere, no FMA contraction (`-ffp-contract=off`), so the two
+agree to 1e-9 relative (tier A).
+
+**Decision, flagged:** K1 (the authority) wants `expr` strings in the v1 grammar; the original spec wanted a "JSON AST
+whitelist". Both are accepted: an `expr` is a string in a subset of the v1 grammar, **or** the same tree as JSON
+(`{"op": "+", "args": [...]}`, `{"fn": "clamp", "args": [...]}`, `{"var": "time"}`, `{"prop": "title.transform.position.x"}`,
+numbers as numbers). `describe_scene` and `list_scene_motion` return the JSON tree. The sliders (wiggle, loop,
+link, time offset) are typed modifiers, not expressions.
+
+```json
+"motionFx": [
+  {"id": "w1", "type": "wiggle",     "target": "title.transform.position", "freqHz": 3, "amp": [8, 8], "seed": 2},
+  {"id": "l1", "type": "loop",       "target": "bar.transform.scale", "mode": "pingpong"},
+  {"id": "k1", "type": "link",       "target": "subtitle.transform.opacity", "source": "bar.transform.scale.x", "scale": 0.5, "offset": 0.25, "mode": "replace"},
+  {"id": "t1", "type": "timeOffset", "target": "subtitle.transform.position", "seconds": -0.2},
+  {"id": "e1", "type": "expr",       "target": "plate.transform.scale", "expr": "value + 0.05 * sin(time * 4)"}
+]
+```
+
+Every item has `id` (unique), `type`, `target` and optionally `enabled` (default true; a disabled item is ignored by
+everything, including the dependency graph).
+
+| type | fields | meaning |
+|---|---|---|
+| `wiggle` | `freqHz` (0 < f <= 120, default 2), `amp` (number, or one per component; abs <= 1e6), `seed` (uint32, default 1) | adds `amp * noise(t, freqHz, seed, channel)` (the M6 noise, in -1..1) to each component, so it never strays more than `amp` |
+| `loop` | `mode`: `cycle` (default), `pingpong`, `offset` | after the last key the keys play again; `offset` adds each finished round's change (last key minus first key). Needs two or more keys; whole property only |
+| `link` | `source` (a property path, a component allowed), `scale` (default 1), `offset` (default 0), `mode`: `replace` (default) or `add` | `value = source * scale + offset` (`add`: plus the property's own value) |
+| `timeOffset` | `seconds` (abs <= 3600) | the keys are read at `t + seconds`: negative starts later (a delay), positive earlier; whole property only |
+| `expr` | `expr` (string or JSON tree) | the property's value is the expression's result |
+
+**Targets** are `<actor>.transform.{anchor, position, rotationDeg, scale, opacity}`, `<actor>.depthPx` (top-level
+actors, longest actor-id prefix wins) and `camera.{position, anchorWorld, rotationDeg, focalLengthPx, zoom,
+principalPointPx, nearPlanePx, nearFadePx}`. A vector may end in `.x`, `.y` or `.z` for one component (wiggle, link,
+expr only). Masks and the camera shake are not addressable.
+
+**Expressions** have no scripting and no eval. The whitelist is: numbers, `time` (design seconds), `value` (the property
+before this item), `index` (the component), `+ - * /` and unary minus, `min`, `max`, `clamp(x, lo, hi)`, `lerp(a, b, t)`,
+`mapRange(x, inLo, inHi, outLo, outHi)`, `sin`, `cos` (radians), `noise(t, rateHz, seed, channel)` and `prop("path")` (a
+scalar property or one component, read at the same time). At most 400 characters, depth 24.
+
+**Evaluation order** of one property at design time t: (1) time stage: `timeOffset`, then `loop`; (2) the keyframes (or
+the constant), with the eases of M3 plus `overshoot` (goes a little past, settles) and `bounce`; (3) value stage in list
+order: `wiggle`, `link`, `expr`; (4) constraints: every result must be a finite number, then the camera checks (zoom,
+focal length, position differs from the anchor) run on the resolved values; (5) parenting and projection read the
+resolved values. At most 64 items, 8 per property.
+
+**Dependency graph.** Links and `prop()` reads form a graph over properties. A cycle is refused with its chain
+(`motionFx: dependency cycle a -> b -> a`); an item that reads a disabled one is fine. At load, every result is
+checked at every frame time and every key time: a NaN, an infinity or a division by zero there refuses the scene
+(`... gives a division by zero at t=0.4 s (finite numbers only)`). **Between** those times the native and reference
+evaluators fall back to the plain keyframe value and count it (`FxChain::hits`), so a stray frame cannot crash a render.
+
+**Time.** Modifiers use *design* time, like keys, so a wiggle pauses in a stretched hold (open point below).
+
+**Tests.** Tier A: `compare.py fx check` (values at every frame time and a third of a frame later, every matrix) and
+`tst_scenefx` (same numbers natively, 64 refusal sentences equal to the reference's). Tier B: golden frames 0, 13, 25, 49
+of six scenes (`tools/scene-ref/fx/`), SSIM >= 0.97, <= 1 px centroid shift (`compare.py fx check --test-frames`; native
+frames need Skia: IMPLEMENTED_UNTESTED). Analytic checks: `tools/scene-ref/test_scene_fx.py`.
+
+Open points: sin and cos are radians (the file has degrees elsewhere); `noise()` keeps the M6 knots-per-second meaning;
+masks and the shake have no `target`; actors inside a group have no `target`; a stretched hold does not keep wiggling.
 
 ### References
 

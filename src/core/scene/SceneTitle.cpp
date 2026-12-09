@@ -812,6 +812,10 @@ Ease easeOf(const QJsonValue &v, const QString &what)
         e.kind = Ease::Smootherstep;
     else if (s == QLatin1String("easeInCubic"))
         e.kind = Ease::InCubic;
+    else if (s == QLatin1String("overshoot"))
+        e.kind = Ease::Overshoot;
+    else if (s == QLatin1String("bounce"))
+        e.kind = Ease::Bounce;
     else {
         static const QRegularExpression re(QStringLiteral(R"(^cubic-bezier\(([^)]*)\)$)"));
         const QRegularExpressionMatch m = re.match(QString(s).remove(QLatin1Char(' ')));
@@ -1577,6 +1581,30 @@ double Ease::operator()(double u) const
         if (u == 0.0 || u == 1.0)
             return u;
         return cubicBezier(0.0, y1, y2, 1.0, bezierParameterForX(x1, x2, u));
+    case Overshoot: { // easeOutBack (c1 = 1.70158): runs past 1 and settles back; v2 motion keys (spec M10)
+        if (u == 0.0 || u == 1.0)
+            return u;
+        const double x = u - 1.0, c1 = 1.70158;
+        return 1.0 + (c1 + 1.0) * x * x * x + c1 * x * x;
+    }
+    case Bounce: { // easeOutBounce (n1 = 7.5625, d1 = 2.75): lands on 1 and bounces back
+        if (u == 0.0 || u == 1.0)
+            return u;
+        const double n1 = 7.5625, d1 = 2.75;
+        double x = u;
+        if (x < 1.0 / d1)
+            return n1 * x * x;
+        if (x < 2.0 / d1) {
+            x = x - 1.5 / d1;
+            return n1 * x * x + 0.75;
+        }
+        if (x < 2.5 / d1) {
+            x = x - 2.25 / d1;
+            return n1 * x * x + 0.9375;
+        }
+        x = x - 2.625 / d1;
+        return n1 * x * x + 0.984375;
+    }
     }
     return u;
 }

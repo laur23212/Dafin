@@ -1275,6 +1275,14 @@ QJsonObject McpDispatcher::opSceneCamera(const QString &tool, const QJsonObject 
         return d.value(QStringLiteral("ok")).toBool(true) ? ok(d) : err("bad_args", d.value(QStringLiteral("error")).toString());
     }
 
+    if (tool == QLatin1String("list_scene_motion")) {
+        const QVariantMap q = m_controller->sceneQuery(ref.track, ref.clip, QStringLiteral("motionList"), own.toVariantMap());
+        if (!q.value(QStringLiteral("ok")).toBool())
+            return err("bad_args", q.value(QStringLiteral("error")).toString());
+        const QJsonObject d = QJsonValue::fromVariant(q.value(QStringLiteral("value"))).toObject();
+        return d.value(QStringLiteral("ok")).toBool(true) ? ok(d) : err("bad_args", d.value(QStringLiteral("error")).toString());
+    }
+
     if (tool == QLatin1String("render_frame")) {
         const double t = args.contains(QStringLiteral("t")) ? jsonNumber(args.value(QStringLiteral("t")), 0.0) : 0.0;
         const drift::Clip &clip = m_controller->project()->tracks().at(ref.track).clips.at(ref.clip);
@@ -1294,10 +1302,13 @@ QJsonObject McpDispatcher::opSceneCamera(const QString &tool, const QJsonObject 
                              || message.contains(QLatin1String("no camera")) || message.contains(QLatin1String("group"))
                              || message.contains(QLatin1String("animated")) || message.contains(QLatin1String("first mask must be"))
                              || message.contains(QLatin1String("no layer above")) || message.contains(QLatin1String("cannot be its own matte"))
-                             || message.contains(QLatin1String("at most 32 masks")) || message.contains(QLatin1String("matte cycle"));
+                             || message.contains(QLatin1String("at most 32 masks")) || message.contains(QLatin1String("matte cycle"))
+                             || message.contains(QLatin1String("dependency cycle")) || message.contains(QLatin1String("needs movement"))
+                             || message.contains(QLatin1String("nothing to loop"));
         const bool missing = message.contains(QLatin1String("no actor")) || message.contains(QLatin1String("no top-level"))
                              || message.contains(QLatin1String("not found")) || message.contains(QLatin1String("unknown actor"))
-                             || message.contains(QLatin1String("no mask ")) || message.contains(QLatin1String("to use as a matte"));
+                             || message.contains(QLatin1String("no mask ")) || message.contains(QLatin1String("to use as a matte"))
+                             || message.contains(QLatin1String("no motion '")) || message.contains(QLatin1String("nothing to remove"));
         return err(missing ? "not_found" : refused ? "refused" : "bad_args", message);
     }
     QJsonObject out = QJsonObject::fromVariantMap(r.value(QStringLiteral("info")).toMap());

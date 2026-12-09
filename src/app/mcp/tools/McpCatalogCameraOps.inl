@@ -256,3 +256,102 @@
           "The layer shows as it is, and the source is drawn again unless another layer still uses it. Errors: not_found, bad_args (no matte).",
           objectSchema(mergeProps({{QStringLiteral("actor"), stringProp(QStringLiteral("The layer"))}}, clipRefProps()),
                        {QStringLiteral("actor")}), false, true }
+        // --- motion expressions of a Scene Title (docs/scene-fx-ui.md): wiggle, loop, link, delay, formula. Each is one undo step. ---
+        ,
+        { "add_scene_wiggle", "camera", "Make a property of a Scene Title wiggle",
+          "Right-click > Add Motion > Wiggle. `target` is a property path: <actor>.transform.position | rotationDeg | scale | "
+          "opacity | anchor, <actor>.depthPx, or camera.position | anchorWorld | rotationDeg | focalLengthPx | zoom | "
+          "principalPointPx; end with .x, .y or .z for one part. freq_hz is how many times a second it picks a new direction "
+          "(0.1..20, default 2), `amount` how far it wanders, in the property's own unit: one number, or a list per part "
+          "(default: 12 px for a position, 3 degrees for a rotation, 0.04 for a size, 0.1 for opacity ...), seed the pattern "
+          "(default: the next free one; the same seed always wiggles the same way, so renders repeat). The wiggle uses the "
+          "title's own time, so it keeps going while a clip is stretched. Errors: not_found, bad_args. Returns {id, target, kind}.",
+          objectSchema(mergeProps({{QStringLiteral("target"), stringProp(QStringLiteral("Property path, e.g. title.transform.position"))},
+                                   {QStringLiteral("freq_hz"), propWithDefault(numberProp(QStringLiteral("Speed: new directions per second"), 0.1, 20.0), 2.0)},
+                                   {QStringLiteral("amount"), QJsonObject{{QStringLiteral("description"), QStringLiteral("How far it wanders: a number, or one number per part")}}},
+                                   {QStringLiteral("seed"), integerProp(QStringLiteral("Which random pattern (1 and up)"))}},
+                                  clipRefProps()),
+                       {QStringLiteral("target")}) },
+        { "add_scene_loop", "camera", "Repeat a property's animation forever",
+          "Right-click > Add Motion > Loop. After its last key the property plays again: mode cycle (repeat from the first key, "
+          "default), pingpong (forwards, then backwards, no jump) or offset (repeat and add each round's change, so it keeps "
+          "travelling). Needs a property with two or more keys on the whole property (not .x/.y/.z). Adding a loop to a property "
+          "that has one changes its mode. Errors: not_found, bad_args, refused (nothing to loop). Returns {id}.",
+          objectSchema(mergeProps({{QStringLiteral("target"), stringProp(QStringLiteral("Keyed property path"))},
+                                   {QStringLiteral("mode"), propWithDefault(enumProp(QStringLiteral("After the last key"), {QStringLiteral("cycle"), QStringLiteral("pingpong"), QStringLiteral("offset")}), QStringLiteral("cycle"))}},
+                                  clipRefProps()),
+                       {QStringLiteral("target")}) },
+        { "add_scene_link", "camera", "Make one property follow another",
+          "The pick whip: `target` follows `source` (another property path, or one part such as bar.transform.scale.x), times "
+          "`scale` (default 1) plus `offset` (default 0). mode replace (default: its own keys are ignored) or add (its own keys "
+          "still play and the source's movement is added on top). A loop (A follows B follows A) is refused with the chain. "
+          "Errors: not_found, bad_args, refused (cycle). Returns {id}.",
+          objectSchema(mergeProps({{QStringLiteral("target"), stringProp(QStringLiteral("The property that follows"))},
+                                   {QStringLiteral("source"), stringProp(QStringLiteral("The property to follow"))},
+                                   {QStringLiteral("scale"), propWithDefault(numberProp(QStringLiteral("How strongly it copies"), -1000000.0, 1000000.0), 1.0)},
+                                   {QStringLiteral("offset"), propWithDefault(numberProp(QStringLiteral("Added after copying"), -1000000.0, 1000000.0), 0.0)},
+                                   {QStringLiteral("mode"), propWithDefault(enumProp(QStringLiteral("With its own animation"), {QStringLiteral("replace"), QStringLiteral("add")}), QStringLiteral("replace"))}},
+                                  clipRefProps()),
+                       {QStringLiteral("target"), QStringLiteral("source")}) },
+        { "set_scene_time_offset", "camera", "Play a property's animation earlier or later",
+          "Add Motion > More > Delay. The keys are read `seconds` ahead (-3600..3600): negative starts the animation later (a delay, "
+          "the UI default is -0.5), positive earlier; the keys stay where they are. 0 removes it. Whole property only. Errors: not_found, bad_args. Returns {id}.",
+          objectSchema(mergeProps({{QStringLiteral("target"), stringProp(QStringLiteral("Keyed property path"))},
+                                   {QStringLiteral("seconds"), numberProp(QStringLiteral("Time shift in seconds (negative = later); 0 removes it"), -3600.0, 3600.0)}},
+                                  clipRefProps()),
+                       {QStringLiteral("target"), QStringLiteral("seconds")}) },
+        { "add_scene_expression", "camera", "Set a property with a small formula",
+          "Add Motion > More > Formula, for what the presets cannot do. No scripting: `expr` is text such as "
+          "\"value + 10 * sin(time * 2)\" or the same as a JSON tree {op:\"+\", args:[{var:\"value\"}, 10]} ({fn, args} for functions, "
+          "{prop:\"actor.transform.prop\"} to read a property). Allowed: numbers, time (title seconds), value (the property "
+          "before this formula), index (the part), + - * /, min, max, clamp, lerp, mapRange, sin, cos (radians), noise(time, "
+          "rateHz, seed, channel) and prop(\"path\"). Anything else, a division by zero, a loop between properties or a result "
+          "that is not a finite number is refused with the reason. Errors: not_found, bad_args, refused. Returns {id}.",
+          objectSchema(mergeProps({{QStringLiteral("target"), stringProp(QStringLiteral("Property path"))},
+                                   {QStringLiteral("expr"), QJsonObject{{QStringLiteral("description"), QStringLiteral("Formula text, or its JSON tree")}}}},
+                                  clipRefProps()),
+                       {QStringLiteral("target"), QStringLiteral("expr")}) },
+        { "set_scene_motion", "camera", "Change one setting of a motion",
+          "`id` is the motion (see list_scene_motion). field: enabled (the eye), freqHz, amp, seed (wiggle), mode (loop or link), "
+          "source, scale, offset (link), seconds (delay), expr (formula). `value` is checked by the same loader as a file. "
+          "Errors: not_found (id), bad_args (field or value). Returns {id}.",
+          objectSchema(mergeProps({{QStringLiteral("id"), stringProp(QStringLiteral("Motion id"))},
+                                   {QStringLiteral("field"), stringProp(QStringLiteral("enabled, freqHz, amp, seed, mode, source, scale, offset, seconds or expr"))},
+                                   {QStringLiteral("value"), QJsonObject{{QStringLiteral("description"), QStringLiteral("The new value")}}}},
+                                  clipRefProps()),
+                       {QStringLiteral("id"), QStringLiteral("field"), QStringLiteral("value")}) },
+        { "reroll_scene_wiggle", "camera", "Try another wiggle pattern",
+          "The Shuffle button: the next seed, everything else stays. Errors: not_found, bad_args (not a wiggle). Returns {id}.",
+          objectSchema(mergeProps({{QStringLiteral("id"), stringProp(QStringLiteral("Wiggle id"))}}, clipRefProps()), {QStringLiteral("id")}) },
+        { "reset_scene_motion", "camera", "Put a motion's settings back to their defaults",
+          "The panel's Reset: a wiggle goes back to 2 times a second, pattern 1 and the property's usual amount; a loop to repeat; "
+          "a link to strength 1, shift 0, follow only; a delay to 0. The motion, its property and its eye stay. A formula has "
+          "no defaults: remove it. Errors: not_found, bad_args. Returns {id}.",
+          objectSchema(mergeProps({{QStringLiteral("id"), stringProp(QStringLiteral("Motion id"))}}, clipRefProps()), {QStringLiteral("id")}) },
+        { "remove_scene_motion", "camera", "Remove a motion",
+          "The one-click remove. `id` is a motion id, or a property path (every motion on it, its parts included), or an actor id "
+          "(every motion on it). The property goes back to what its keys say. Errors: not_found (nothing to remove). Returns {id}.",
+          objectSchema(mergeProps({{QStringLiteral("id"), stringProp(QStringLiteral("Motion id, property path or actor id"))}}, clipRefProps()), {QStringLiteral("id")}),
+          false, true },
+        { "set_scene_key_feel", "camera", "Choose how a move between two keys feels",
+          "Sets the ease of the segment that starts at the key at title second `t` of a keyed property: linear, smoothstep, easeIn, "
+          "easeOut, easeInOut, a cubic-bezier(...), or the springy overshoot (goes a little past, then settles) and bounce "
+          "(lands and bounces). The last key has no segment after it. Errors: not_found, bad_args (no key there, unknown ease). "
+          "Returns {target, ease}.",
+          objectSchema(mergeProps({{QStringLiteral("target"), stringProp(QStringLiteral("Keyed property path"))},
+                                   {QStringLiteral("t"), numberProp(QStringLiteral("Title second of the key"))},
+                                   {QStringLiteral("ease"), stringProp(QStringLiteral("Ease name, e.g. overshoot or bounce"))}},
+                                  clipRefProps()),
+                       {QStringLiteral("target"), QStringLiteral("t"), QStringLiteral("ease")}) },
+        { "list_scene_motion", "camera", "List the motion of a Scene Title",
+          "Read-only. Every motion with its plain-sentence label, settings, the value the property gives at second `t` and without "
+          "the motion, formulas as JSON trees, the badges per property and every property that can be animated. With `target` "
+          "(a property path) also its Add Motion menu (which entries are off and why), the pick-whip candidates (which are "
+          "refused and why) and, with `panel` (wiggle | loop | link | delay | formula), the slider panel with ranges, defaults "
+          "and tooltips. Errors: not_found, bad_args.",
+          objectSchema(mergeProps({{QStringLiteral("t"), propWithDefault(numberProp(QStringLiteral("Title second")), 0.0)},
+                                   {QStringLiteral("target"), stringProp(QStringLiteral("Property path for the menu and pick whip"))},
+                                   {QStringLiteral("panel"), enumProp(QStringLiteral("Slider panel to include"), {QStringLiteral("wiggle"), QStringLiteral("loop"), QStringLiteral("link"), QStringLiteral("delay"), QStringLiteral("formula")})},
+                                   {QStringLiteral("id"), stringProp(QStringLiteral("With panel: show this motion's current settings"))}},
+                                  clipRefProps()),
+          true, false, true }

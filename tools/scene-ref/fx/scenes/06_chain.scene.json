@@ -1,0 +1,278 @@
+{
+ "format": "dafin.scene-title",
+ "version": 2,
+ "id": "dafin.fx-golden.06_chain",
+ "label": "All of it: camera, parents, blur",
+ "category": "Motion expression goldens (tests only)",
+ "canvas": {
+  "width": 1920,
+  "height": 1080
+ },
+ "timing": {
+  "duration": 2.0,
+  "fps": 25,
+  "cadence": "match"
+ },
+ "render": {
+  "profile": "sprite2x",
+  "mixColor": "DARK"
+ },
+ "preview": {
+  "background": {
+   "kind": "base"
+  },
+  "encode": {
+   "preset": "veryfast",
+   "crf": 18
+  }
+ },
+ "palette": {
+  "DARK": [
+   9,
+   12,
+   17
+  ],
+  "WHITE": [
+   242,
+   243,
+   240
+  ],
+  "SOFT": [
+   165,
+   177,
+   187
+  ],
+  "AQUA": [
+   123,
+   209,
+   192
+  ],
+  "PLATE": [
+   20,
+   38,
+   48,
+   230
+  ]
+ },
+ "fonts": {
+  "semi": {
+   "family": "Noto Sans Display",
+   "weight": 600,
+   "file": "NotoSansDisplay-SemiBold.ttf",
+   "package": "fonts-noto-extra 20201225-2",
+   "sha256": "9fa1f6b9fc7d95e0aa49ec75a90ce858e0a4c55b839811eb64abb7798afc94fd"
+  },
+  "regular": {
+   "family": "Noto Sans Display",
+   "weight": 400,
+   "file": "NotoSansDisplay-Regular.ttf",
+   "package": "fonts-noto-core 20201225-2",
+   "sha256": "3dd456595e9226472ab8adaf9408400c671b97dbba241d883d05e2ab70ceadac"
+  }
+ },
+ "actors": [
+  {
+   "id": "camera",
+   "type": "camera",
+   "active": true,
+   "position": {
+    "keys": [
+     {
+      "t": 0,
+      "v": [
+       960,
+       540,
+       -1920
+      ],
+      "ease": "smoothstep"
+     },
+     {
+      "t": 2,
+      "v": [
+       960,
+       540,
+       -1745.45
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "rig",
+   "type": "null",
+   "transform": {
+    "anchor": [
+     960,
+     540
+    ],
+    "rotationDeg": 0
+   }
+  },
+  {
+   "id": "plate",
+   "role": "carrier",
+   "type": "rect",
+   "box": [
+    400,
+    330,
+    1519,
+    749
+   ],
+   "color": "PLATE",
+   "parent": "rig",
+   "transform": {
+    "depthPx": 300
+   }
+  },
+  {
+   "id": "title",
+   "role": "title",
+   "type": "text",
+   "text": "Motion Expressions",
+   "font": "semi",
+   "size": 96,
+   "color": "WHITE",
+   "at": {
+    "baseline": [
+     480,
+     560
+    ]
+   },
+   "parent": "rig",
+   "parentTimeOffsetFrames": -3,
+   "transform": {
+    "anchor": [
+     480,
+     560
+    ],
+    "position": [
+     480,
+     560
+    ],
+    "rotationDeg": {
+     "keys": [
+      {
+       "t": 0,
+       "v": -4,
+       "ease": "smoothstep"
+      },
+      {
+       "t": 1,
+       "v": 4
+      }
+     ]
+    }
+   }
+  },
+  {
+   "id": "subtitle",
+   "role": "subtitle",
+   "type": "text",
+   "text": "Dafin fx golden",
+   "font": "regular",
+   "size": 36,
+   "color": "SOFT",
+   "at": {
+    "baseline": [
+     484,
+     628
+    ]
+   },
+   "parent": "title",
+   "transform": {
+    "anchor": [
+     484,
+     628
+    ],
+    "position": [
+     484,
+     628
+    ]
+   }
+  },
+  {
+   "id": "bar",
+   "role": "accent",
+   "type": "rect",
+   "box": [
+    480,
+    664,
+    899,
+    671
+   ],
+   "color": "AQUA",
+   "transform": {
+    "anchor": [
+     480,
+     664
+    ],
+    "scale": {
+     "keys": [
+      {
+       "t": 0.25,
+       "v": 1.0,
+       "ease": "smoothstep"
+      },
+      {
+       "t": 1.0,
+       "v": 1.3
+      }
+     ]
+    }
+   }
+  }
+ ],
+ "motionFx": [
+  {
+   "id": "rig-w",
+   "type": "wiggle",
+   "target": "rig.transform.rotationDeg",
+   "freqHz": 4,
+   "amp": 3,
+   "seed": 21
+  },
+  {
+   "id": "title-pp",
+   "type": "loop",
+   "target": "title.transform.rotationDeg",
+   "mode": "pingpong"
+  },
+  {
+   "id": "sub-link",
+   "type": "link",
+   "target": "subtitle.transform.rotationDeg",
+   "source": "title.transform.rotationDeg",
+   "scale": -0.5
+  },
+  {
+   "id": "bar-cy",
+   "type": "loop",
+   "target": "bar.transform.scale",
+   "mode": "cycle"
+  },
+  {
+   "id": "cam-pos",
+   "type": "wiggle",
+   "target": "camera.position",
+   "freqHz": 7,
+   "amp": [
+    2,
+    1.5,
+    0
+   ],
+   "seed": 1
+  },
+  {
+   "id": "bar-ex",
+   "type": "expr",
+   "target": "bar.transform.rotationDeg",
+   "expr": "2 * sin(time * 6)"
+  }
+ ],
+ "motionBlur": {
+  "enabled": true,
+  "shutterAngleDeg": 180,
+  "shutterPhaseDeg": 0,
+  "samples": 4
+ }
+}

@@ -831,6 +831,7 @@ add_library(driftcore STATIC
     src/core/scene/SceneTitle.cpp
     src/core/scene/SceneMotion.h
     src/core/scene/SceneMotion.cpp
+    src/core/scene/SceneFx.cpp
     src/core/scene/SceneMotionEdit.h
     src/core/scene/SceneMotionEdit.cpp
     src/core/scene/SceneMotionUi.cpp
@@ -842,6 +843,10 @@ add_library(driftcore STATIC
     src/core/scene/SceneMaskEdit.cpp
     src/core/scene/SceneMaskUi.h
     src/core/scene/SceneMaskUi.cpp
+    src/core/scene/SceneFxEdit.h
+    src/core/scene/SceneFxEdit.cpp
+    src/core/scene/SceneFxUi.h
+    src/core/scene/SceneFxUi.cpp
     src/core/scene/SceneKeycaps.h
     src/core/scene/SceneKeycaps.cpp
     src/core/scene/SceneCatalog.h
@@ -1041,7 +1046,7 @@ if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
     target_compile_options(driftaudiodsp PRIVATE -ffp-contract=off)
     # Dafin: Scene Title v2 matrices and shake noise match tools/scene-ref to 1e-9 on every platform
     # (docs/scene-titles.md M4, M6): no fused multiply-adds, no fast-math.
-    set_source_files_properties(src/core/scene/SceneMotion.cpp src/core/scene/SceneMaskKernel.cpp PROPERTIES COMPILE_OPTIONS "-ffp-contract=off;-fno-fast-math")
+    set_source_files_properties(src/core/scene/SceneMotion.cpp src/core/scene/SceneFx.cpp src/core/scene/SceneMaskKernel.cpp PROPERTIES COMPILE_OPTIONS "-ffp-contract=off;-fno-fast-math")
 endif()
 
 # --- engine: FFmpeg-facing code, no QML deps -------------------------------
@@ -2377,6 +2382,9 @@ qt_add_qml_module(drift
         src/qml/components/scenecamera/SceneCameraLane.qml
         src/qml/components/scenemask/SceneMaskPanel.qml
         src/qml/components/scenemask/SceneMaskOverlay.qml
+        src/qml/components/scenefx/ScenePropertyMenu.qml
+        src/qml/components/scenefx/ScenePickwhip.qml
+        src/qml/components/scenefx/SceneMotionPanel.qml
         src/qml/components/preview/PreviewOsd.qml
         src/qml/components/preview/PreviewOptionsMenu.qml
         src/qml/components/preview/PreviewTransportBar.qml

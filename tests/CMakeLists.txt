@@ -938,6 +938,7 @@ qt_add_executable(tst_linkedlibraries
     ../src/engine/packages/linked/FilmoraTextArt.cpp
     ../src/core/scene/SceneTitle.cpp
     ../src/core/scene/SceneMotion.cpp
+    ../src/core/scene/SceneFx.cpp
     ../src/core/scene/SceneMaskKernel.cpp
     ../src/core/scene/SceneKeycaps.cpp)
 target_include_directories(tst_linkedlibraries PRIVATE ../src)
@@ -951,6 +952,7 @@ qt_add_executable(tst_scenemotion
     tst_scenemotion.cpp
     ../src/core/scene/SceneTitle.cpp
     ../src/core/scene/SceneMotion.cpp
+    ../src/core/scene/SceneFx.cpp
     ../src/core/scene/SceneMotionEdit.cpp
     ../src/core/scene/SceneMaskKernel.cpp
     ../src/core/scene/SceneKeycaps.cpp)
@@ -969,9 +971,12 @@ qt_add_executable(tst_scenemotionui
     tst_scenemotionui.cpp
     ../src/core/scene/SceneTitle.cpp
     ../src/core/scene/SceneMotion.cpp
+    ../src/core/scene/SceneFx.cpp
     ../src/core/scene/SceneMotionEdit.cpp
     ../src/core/scene/SceneMotionUi.cpp
     ../src/core/scene/SceneMotionTools.cpp
+    ../src/core/scene/SceneFxEdit.cpp
+    ../src/core/scene/SceneFxUi.cpp
     ../src/core/scene/SceneMaskKernel.cpp
     ../src/core/scene/SceneMaskEdit.cpp
     ../src/core/scene/SceneMaskUi.cpp
@@ -991,9 +996,12 @@ qt_add_executable(tst_scenemask
     tst_scenemask.cpp
     ../src/core/scene/SceneTitle.cpp
     ../src/core/scene/SceneMotion.cpp
+    ../src/core/scene/SceneFx.cpp
     ../src/core/scene/SceneMotionEdit.cpp
     ../src/core/scene/SceneMotionUi.cpp
     ../src/core/scene/SceneMotionTools.cpp
+    ../src/core/scene/SceneFxEdit.cpp
+    ../src/core/scene/SceneFxUi.cpp
     ../src/core/scene/SceneMaskKernel.cpp
     ../src/core/scene/SceneMaskEdit.cpp
     ../src/core/scene/SceneMaskUi.cpp
@@ -1006,6 +1014,31 @@ if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
 endif()
 target_link_libraries(tst_scenemask PRIVATE Qt6::Test Qt6::Core)
 add_test(NAME SceneMask COMMAND tst_scenemask)
+# Dafin: Scene Title motion expressions (wiggle, loop, link, time offset, formulas), core only: the reference
+# values and matrices of 6 golden scenes at 1e-9 (tier A), the 64 refusal sentences, the edit API, the panel
+# logic and one parity test per MCP tool (docs/scene-titles.md, "Motion expressions (v2)").
+qt_add_executable(tst_scenefx
+    tst_scenefx.cpp
+    ../src/core/scene/SceneTitle.cpp
+    ../src/core/scene/SceneMotion.cpp
+    ../src/core/scene/SceneFx.cpp
+    ../src/core/scene/SceneFxEdit.cpp
+    ../src/core/scene/SceneFxUi.cpp
+    ../src/core/scene/SceneMotionEdit.cpp
+    ../src/core/scene/SceneMotionUi.cpp
+    ../src/core/scene/SceneMotionTools.cpp
+    ../src/core/scene/SceneMaskKernel.cpp
+    ../src/core/scene/SceneMaskEdit.cpp
+    ../src/core/scene/SceneMaskUi.cpp
+    ../src/core/scene/SceneKeycaps.cpp)
+target_include_directories(tst_scenefx PRIVATE ../src)
+target_compile_definitions(tst_scenefx PRIVATE DAFIN_SOURCE_DIR="${CMAKE_SOURCE_DIR}"
+    DRIFT_TEST_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/data")
+if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+    target_compile_options(tst_scenefx PRIVATE -ffp-contract=off -fno-fast-math)
+endif()
+target_link_libraries(tst_scenefx PRIVATE Qt6::Test Qt6::Core)
+add_test(NAME SceneFx COMMAND tst_scenefx)
 # Dafin: the strict .wfp reader and the Filmora importer's compatibility report — size, CRC,
 # deflate-end, duplicate-name, ZIP64 and path checks on archives built in the test and on the 14
 # synthetic fixtures of the Stage 21 Pass 4 research (carried as bytes in WfpFixtures.h; the six

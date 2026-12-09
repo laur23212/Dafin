@@ -2,7 +2,7 @@ import QtQuick
 import Drift
 
 // Dafin: the Camera tab of a Scene Title (docs/scene-camera-ui.md, docs/scene-mask-ui.md): camera, layers,
-// masks and mattes, depth and motion blur as five sections. Nothing here is modal; every change is one undo step (Ctrl+Z).
+// masks and mattes, motion (wiggle, loop, link), depth and motion blur as six sections. Nothing here is modal; every change is one undo step (Ctrl+Z).
 Item {
     id: root
 
@@ -48,6 +48,15 @@ Item {
             tooltip: qsTr("Show only part of a layer: cut it to a shape, or to the shape of another layer.")
             expanded: false
             SceneMaskPanel { objectName: "maskPanel"; width: parent.width; ctx: ctx }
+        }
+        CollapsibleSection {
+            width: parent.width
+            visible: ctx.isScene
+            objectName: "motionSection"
+            title: qsTr("Motion")
+            tooltip: qsTr("Make any property wiggle, loop, or follow another one.")
+            expanded: false
+            SceneMotionPanel { objectName: "motionPanel"; width: parent.width; ctx: ctx }
         }
         CollapsibleSection {
             width: parent.width

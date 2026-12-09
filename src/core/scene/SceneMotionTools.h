@@ -26,4 +26,9 @@ ui::Outcome run(const QString &tool, const QJsonObject &args, const QJsonObject 
 QJsonObject describe(const QJsonObject &args, const QJsonObject &doc, const QHash<QString, QRectF> &restBoxes = {},
                      const QJsonObject &params = {});
 
+// list_scene_motion: every motion modifier with the value it gives at `args.t`, the badges, and what can be animated;
+// with `args.target` (a property path) also the Add Motion menu of that property, its pickwhip candidates and, with
+// `args.panel` (wiggle | loop | link | delay | formula), the slider panel. Read only.
+QJsonObject listMotion(const QJsonObject &args, const QJsonObject &doc, const QJsonObject &params = {});
+
 } // namespace drift::scene::tools

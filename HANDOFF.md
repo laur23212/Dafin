@@ -252,6 +252,41 @@ commit is NOT pushed. The user asked for files for a push chat.
 ## Next (same audit, not done)
 - B-04 (pressure trim closes playing decoders on the GUI thread), B-10, B-11, B-19 (caches),
   B-15 (open audio ahead), B-14 (preview snapshot copy per edit, measure first).
+# HANDOFF: Scene Title motion expressions (K5), branch `day14-mg-expressions` -> for K6
+
+Base: the K4 bundle tip (`day14-mg-masks`, e0e14538), which sits on K3, K2 and K1. The task said "origin/dafin-edition with K2
+pushed"; K2 was not in the repo, so (as for K4) this branch carries K1..K4 as they came out of Google Drive. NOT pushed from here:
+the deliverable is the git bundle (a push chat pushes). Details and honest statuses: `docs/scene-fx-ui.md`; format:
+`docs/scene-titles.md` M10.
+
+## Done
+- Reference: `tools/scene-ref/scene_fx.py` (wiggle, loop cycle / pingpong / offset, link scale + offset + replace / add, time offset,
+  whitelist expressions as string or JSON tree, dependency graph, non-finite rejection), overshoot and bounce eases in `scene_core.py`,
+  `compare.py fx write|check`, 6 golden scenes in `tools/scene-ref/fx/` (values, matrices, frames, 64 refusals),
+  `test_scene_fx.py` (26 tests).
+- Native core (NATIVE_TESTED, Qt 6.4.2 / GCC 13 built from source here, `-ffp-contract=off`): `SceneFx.*` (equal to the reference to 1e-9
+  on every value and matrix of the 6 scenes, 64 refusal sentences identical), hooks in `SceneMotion.*` / `SceneTitle.*`, `SceneFxEdit.*`,
+  `SceneFxUi.*`, 10 edit tools + `list_scene_motion` in `SceneMotionTools.*`, `tst_scenefx` (35 tests, one parity test per tool).
+  K3 / K4 suites still pass (`tst_scenemotion` 30, `tst_scenemask` 31, `tst_scenemotionui` 46; its tool count test was updated to 35).
+- Written but NEVER COMPILED OR RUN (no Skia, no Qt Quick here): `AppControllerScene.cpp` (queries, undo texts), MCP catalog / dispatcher
+  (`McpCatalogCameraOps.inl`, `McpDispatcher.cpp`), QML `src/qml/components/scenefx/*`, the `SceneField` right-click hook, the Motion
+  section in `SceneCameraInspector.qml`, the CMake source lists. The painter needed no change (modifiers act through `Track::at`),
+  but tier B native frames were NOT run.
+- Screenshots are DRAWN (PIL) from the core's real answers (`tests/tools/fxui_cli.cpp` + `tools/scene-ref/fx/ui_shots.py`), not captured from QML.
+
+## Decisions to confirm
+1. K1 (authority) wants v1-grammar strings, the task wants a JSON AST: both accepted, same expression (see M10).
+2. Modifiers use design time (a wiggle pauses in a stretched hold). 3. sin / cos in radians. 4. `timeOffset.seconds` negative = delay.
+5. Runtime non-finite between frame and key times falls back to the keyframe value and is counted (`FxChain::hits`).
+6. No code field in the UI; formulas through MCP only (`add_scene_expression`).
+
+## Next
+CI first, bring the first errors, do not guess: full app build (QML load errors in `scenefx/*`, icon names, `ThemedToolTip` inside a
+`MenuItem`), `compare.py fx check --test-frames` on native frames, `tst_mcp` cases for the 11 tools through the real dispatcher, real
+screenshots, creator approval. Then: a stretched-hold decision (clip time vs design time), masks and shake as targets, repeater.
+
+---
+
 # HANDOFF: Scene Title masks and track mattes, branch `day14-mg-masks`
 
 Base: the K3 bundle tip (`day14-mg-camera-ui`, d93f485), which sits on K2 (`day14-mg-engine`) and K1 (`day14-mg-spec`).

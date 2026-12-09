@@ -899,6 +899,7 @@ private slots:
                 rows.replace(i, r);
             }
             o.insert(QStringLiteral("actors"), rows);
+            o.remove(QStringLiteral("motion")); // the motion expressions section (tst_scenefx checks it)
             return o;
         };
         QCOMPARE(plain(tools::describe({{"t", 1.0}}, d)), ui::describeScene(d, 1.0));
@@ -907,9 +908,9 @@ private slots:
     }
     void everyToolIsListedAndUnknownOnesAreRefused()
     {
-        QCOMPARE(tools::toolNames().size(), 24); // 12 camera tools, 10 mask and matte tools (tst_scenemask), describe_scene, render_frame
+        QCOMPARE(tools::toolNames().size(), 35); // 12 camera tools, 10 mask and matte tools (tst_scenemask), 10 motion expression tools (tst_scenefx), describe_scene, list_scene_motion, render_frame
         for (const QString &n : tools::toolNames())
-            QVERIFY(n == QLatin1String("describe_scene") || n == QLatin1String("render_frame") || tools::isEditTool(n));
+            QVERIFY(n == QLatin1String("describe_scene") || n == QLatin1String("list_scene_motion") || n == QLatin1String("render_frame") || tools::isEditTool(n));
         QVERIFY(!tools::isEditTool(QStringLiteral("describe_scene")));
         QVERIFY(!tools::run(QStringLiteral("teleport"), {}, flat()).ok);
         QVERIFY(!tools::run(QStringLiteral("describe_scene"), {}, flat()).ok); // read only: not an edit

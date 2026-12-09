@@ -15,6 +15,7 @@ the short guide for title authors is `docs/scene-titles-chatgpt.md`.
 | `test_scene_ref.py` | Headless self-tests; pixel tests skip when the proofs' fonts are missing |
 | `test_parity.py` | Bit-exact check of the ports against the original scripts (needs the design archive) |
 | `scenes/` | Ports: `15_A_Step_Focus`, `03b_LT_B_25` |
+| `scene_fx.py`, `fx/`, `test_scene_fx.py` | Motion expressions (wiggle, loop, link, time offset, formulas): the reference, 6 golden scenes + values + matrices + 64 refusals (`compare.py fx write\|check`), the analytic tests, and `fx/ui_shots.py` (UI pictures drawn from the core's answers) |
 | `motion/` | v2 golden scenes (`scenes/`), `golden/manifest.json`, `golden/matrices.json` and golden alpha frames |
 
 Requirements: Python 3.10+, Pillow with RAQM, numpy and opencv-python, plus ffmpeg on PATH. For

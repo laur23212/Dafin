@@ -132,8 +132,8 @@ def _close(a, b):
     return a == b
 
 
-def _motion_scenes():
-    manifest = json.loads((MOTION / 'golden' / 'manifest.json').read_text())
+def _motion_scenes(root=None):
+    manifest = json.loads(((root or MOTION) / 'golden' / 'manifest.json').read_text())
     return manifest
 
 
@@ -200,38 +200,52 @@ def _exact_tier(rows):
                                   for v in rows[0]['actors'].values())
 
 
-def motion_main(argv):
-    ap = argparse.ArgumentParser(prog='compare.py motion')
+def motion_main(argv, root=None, prog='motion'):
+    root = root or MOTION
+    ap = argparse.ArgumentParser(prog=f'compare.py {prog}')
     ap.add_argument('action', choices=('check', 'write'))
     ap.add_argument('--test-matrices', help='JSON in the matrices.json layout (from the native mirror)')
     ap.add_argument('--test-frames', help='folder with <scene>/NNNN.png alpha frames (from the native mirror)')
     ap.add_argument('--scene', action='append', help='limit to these scene names')
     ap.add_argument('--out', help='folder for report.json')
+    if prog == 'fx':
+        ap.add_argument('--test-values', help='JSON in the values.json layout (from the native mirror)')
     o = ap.parse_args(argv)
-    gold_dir = MOTION / 'golden'
-    manifest = _motion_scenes()
+    gold_dir = root / 'golden'
+    manifest = _motion_scenes(root)
     names = [n for n in manifest if not o.scene or n in o.scene]
     if o.action == 'write':
         mats = {}
         for n in names:
-            job = render.Job(core.load_scene(MOTION / 'scenes' / f'{n}.scene.json'))
+            job = render.Job(core.load_scene(root / 'scenes' / f'{n}.scene.json'))
             mats[n] = {str(i): job.motion_matrices(i) for i in range(job.count)}
             (gold_dir / n).mkdir(parents=True, exist_ok=True)
             for i in manifest[n]:
                 Image.fromarray(job.alpha_frame(i), 'RGBA').save(gold_dir / n / f'{i:04d}.png', compress_level=9)
             print(n, job.count, 'frames of matrices,', len(manifest[n]), 'golden frames')
+        if prog == 'fx':
+            vals = json.loads((gold_dir / 'values.json').read_text()) if (gold_dir / 'values.json').exists() else {}
+            for n in names:
+                vals[n] = fx_values(core.load_scene(root / 'scenes' / f'{n}.scene.json'))
+            (gold_dir / 'values.json').write_text(json.dumps(vals, separators=(',', ':')) + '\n')
         old = json.loads((gold_dir / 'matrices.json').read_text()) if (gold_dir / 'matrices.json').exists() else {}
         old.update(mats)
         (gold_dir / 'matrices.json').write_text(json.dumps(old, indent=None, separators=(',', ':')) + '\n')
         return 0
     gold_m = json.loads((gold_dir / 'matrices.json').read_text())
+    gold_v = json.loads((gold_dir / 'values.json').read_text()) if prog == 'fx' else None
+    test_v = json.loads(Path(o.test_values).read_text()) if getattr(o, 'test_values', None) else None
     test_m = json.loads(Path(o.test_matrices).read_text()) if o.test_matrices else None
     report, fails = {}, 0
     for n in names:
-        job = render.Job(core.load_scene(MOTION / 'scenes' / f'{n}.scene.json'))
+        job = render.Job(core.load_scene(root / 'scenes' / f'{n}.scene.json'))
         frames = test_m[n] if test_m else {str(i): job.motion_matrices(i) for i in range(job.count)}
         rest = job.r.rest_boxes(0.0)
         bad = [f for f in gold_m[n] if f not in frames or not _close(gold_m[n][f], frames[f])]
+        if gold_v is not None:
+            tv = test_v[n] if test_v else fx_values(job.sc)
+            if not _close(gold_v[n], tv):
+                bad.append('values')
         r = {'matrices': {'frames': len(gold_m[n]), 'mismatched': bad[:10], 'ok': not bad}, 'frames': {}}
         for i in manifest[n]:
             gold = np.array(Image.open(gold_dir / n / f'{i:04d}.png').convert('RGBA'))
@@ -252,6 +266,19 @@ def motion_main(argv):
         Path(o.out).mkdir(parents=True, exist_ok=True)
         (Path(o.out) / 'report.json').write_text(json.dumps(report, indent=1, default=float))
     return 1 if fails else 0
+
+
+FX_TIMES = 'every frame of the scene plus 0.3 of a frame, so the sub-frame samples of a blur are covered'
+
+
+def fx_values(sc):
+    """{path: [[value at t] ...]} of every modified property at every frame time and a time a third of a frame
+    later (what the native mirror must evaluate to, tier A of compare.py fx)."""
+    import scene_fx
+    fps = sc.design_fps
+    n = int(round(sc.design_duration * fps))
+    times = [i / fps for i in range(n + 1)] + [(i + 0.3) / fps for i in range(n)]
+    return {'times': times, 'values': scene_fx.contract(sc, times)}
 
 
 MASKS = HERE / 'masks'
@@ -336,6 +363,8 @@ def main(argv=None):
         return motion_main(argv[1:])
     if argv and argv[0] == 'masks':
         return masks_main(argv[1:])
+    if argv and argv[0] == 'fx':
+        return motion_main(argv[1:], HERE / 'fx', 'fx')
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('--ref', required=True); ap.add_argument('--test', required=True)
     ap.add_argument('--scene', required=True); ap.add_argument('--out', required=True)

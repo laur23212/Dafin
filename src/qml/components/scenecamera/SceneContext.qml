@@ -43,6 +43,10 @@ Item {
     // is not at the start of the title. The red "Recording" indicator shows exactly this.
     readonly property bool keying: ctx.recording || ctx.t > 0.001
 
+    // The motion (Add Motion) the panel shows in detail, and the property the next one is added to.
+    property string motionId: ""
+    property string motionTarget: ""
+
     // The last refusal, as a sentence for the person; cleared by the next edit that works.
     property string lastError: ""
     // What the last edit reported (warnings, ids, key counts).

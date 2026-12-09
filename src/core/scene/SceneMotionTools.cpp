@@ -1,6 +1,8 @@
 #include "core/scene/SceneMotionTools.h"
 
 #include "core/scene/SceneMaskEdit.h"
+#include "core/scene/SceneFxEdit.h"
+#include "core/scene/SceneFxUi.h"
 #include "core/scene/SceneMaskUi.h"
 #include "core/scene/SceneMotionEdit.h"
 
@@ -470,7 +472,129 @@ Outcome clearMatteTool(const QJsonObject &args, const QJsonObject &doc, const QJ
     return fromResult(edit::clearMatte(doc, actor, params));
 }
 
+// ---- motion expressions (docs/scene-fx-ui.md) ----------------------------------------------------------
+Outcome addWiggleTool(const QJsonObject &args, const QJsonObject &doc, const QJsonObject &params)
+{
+    Args in{args, {}};
+    QString target;
+    double freq = 2.0, seed = -1.0;
+    NEED(in.str(QStringLiteral("target"), target, true));
+    NEED(in.num(QStringLiteral("freq_hz"), freq, false));
+    NEED(in.num(QStringLiteral("seed"), seed, false));
+    if (seed != std::floor(seed))
+        return fail(QStringLiteral("'seed' must be a whole number"));
+    QJsonObject values{{QStringLiteral("freq_hz"), freq}};
+    if (in.has(QStringLiteral("seed")))
+        values.insert(QStringLiteral("seed"), seed);
+    if (in.has(QStringLiteral("amount"))) {
+        const QJsonValue a = args.value(QStringLiteral("amount"));
+        if (!a.isDouble() && !a.isArray())
+            return fail(QStringLiteral("'amount' must be a number, or a list with one number per part"));
+        values.insert(QStringLiteral("amount"), a);
+    }
+    return ui::addMotion(doc, QStringLiteral("wiggle"), target, values, params);
+}
+
+Outcome addLoopTool(const QJsonObject &args, const QJsonObject &doc, const QJsonObject &params)
+{
+    Args in{args, {}};
+    QString target, mode = QStringLiteral("cycle");
+    NEED(in.str(QStringLiteral("target"), target, true));
+    NEED(in.str(QStringLiteral("mode"), mode, false));
+    return ui::addMotion(doc, QStringLiteral("loop"), target, {{QStringLiteral("mode"), mode}}, params);
+}
+
+Outcome addLinkTool(const QJsonObject &args, const QJsonObject &doc, const QJsonObject &params)
+{
+    Args in{args, {}};
+    QString target, source, mode = QStringLiteral("replace");
+    double scale = 1.0, offset = 0.0;
+    NEED(in.str(QStringLiteral("target"), target, true));
+    NEED(in.str(QStringLiteral("source"), source, true));
+    NEED(in.num(QStringLiteral("scale"), scale, false));
+    NEED(in.num(QStringLiteral("offset"), offset, false));
+    NEED(in.str(QStringLiteral("mode"), mode, false));
+    return ui::addMotion(doc, QStringLiteral("link"), target,
+                         {{QStringLiteral("source"), source}, {QStringLiteral("scale"), scale}, {QStringLiteral("offset"), offset}, {QStringLiteral("mode"), mode}},
+                         params);
+}
+
+Outcome setTimeOffsetTool(const QJsonObject &args, const QJsonObject &doc, const QJsonObject &params)
+{
+    Args in{args, {}};
+    QString target;
+    double seconds = 0.0;
+    NEED(in.str(QStringLiteral("target"), target, true));
+    NEED(in.num(QStringLiteral("seconds"), seconds, true));
+    return ui::addMotion(doc, QStringLiteral("delay"), target, {{QStringLiteral("seconds"), seconds}}, params);
+}
+
+Outcome addExpressionTool(const QJsonObject &args, const QJsonObject &doc, const QJsonObject &params)
+{
+    Args in{args, {}};
+    QString target;
+    NEED(in.str(QStringLiteral("target"), target, true));
+    const QJsonValue e = args.value(QStringLiteral("expr"));
+    if (!e.isString() && !e.isObject())
+        return fail(QStringLiteral("'expr' is required: a formula as text, or as the JSON form {\"op\": ..., \"args\": [...]}"));
+    return ui::addMotion(doc, QStringLiteral("formula"), target, {{QStringLiteral("expr"), e}}, params);
+}
+
+Outcome setMotionTool(const QJsonObject &args, const QJsonObject &doc, const QJsonObject &params)
+{
+    Args in{args, {}};
+    QString id, field;
+    NEED(in.str(QStringLiteral("id"), id, true));
+    NEED(in.str(QStringLiteral("field"), field, true));
+    if (!in.has(QStringLiteral("value")))
+        return fail(QStringLiteral("'value' is required"));
+    return ui::setMotion(doc, id, field, args.value(QStringLiteral("value")), params);
+}
+
+Outcome rerollMotionTool(const QJsonObject &args, const QJsonObject &doc, const QJsonObject &params)
+{
+    Args in{args, {}};
+    QString id;
+    NEED(in.str(QStringLiteral("id"), id, true));
+    return ui::rerollMotion(doc, id, params);
+}
+
+Outcome resetMotionTool(const QJsonObject &args, const QJsonObject &doc, const QJsonObject &params)
+{
+    Args in{args, {}};
+    QString id;
+    NEED(in.str(QStringLiteral("id"), id, true));
+    return ui::resetMotion(doc, id, params);
+}
+
+Outcome removeMotionTool(const QJsonObject &args, const QJsonObject &doc, const QJsonObject &params)
+{
+    Args in{args, {}};
+    QString id;
+    NEED(in.str(QStringLiteral("id"), id, true));
+    return ui::removeMotion(doc, id, params);
+}
+
+Outcome setKeyFeelTool(const QJsonObject &args, const QJsonObject &doc, const QJsonObject &params)
+{
+    Args in{args, {}};
+    QString target, ease;
+    double t = 0.0;
+    NEED(in.str(QStringLiteral("target"), target, true));
+    NEED(in.num(QStringLiteral("t"), t, true));
+    NEED(in.str(QStringLiteral("ease"), ease, true));
+    return ui::setKeyFeel(doc, target, t, ease, params);
+}
+
 } // namespace
+
+static QStringList fxToolNames()
+{
+    return {QStringLiteral("add_scene_wiggle"), QStringLiteral("add_scene_loop"),       QStringLiteral("add_scene_link"),
+            QStringLiteral("set_scene_time_offset"), QStringLiteral("add_scene_expression"), QStringLiteral("set_scene_motion"),
+            QStringLiteral("reroll_scene_wiggle"),   QStringLiteral("reset_scene_motion"),   QStringLiteral("remove_scene_motion"),
+            QStringLiteral("set_scene_key_feel")};
+}
 
 static QStringList maskToolNames()
 {
@@ -486,13 +610,14 @@ QStringList toolNames()
             QStringLiteral("reframe_camera"),     QStringLiteral("set_camera_shake"),    QStringLiteral("retime_camera_keys"), QStringLiteral("remove_scene_camera"), QStringLiteral("set_parent"),
             QStringLiteral("add_null"),           QStringLiteral("delete_scene_actor"),  QStringLiteral("set_motion_blur"),
             QStringLiteral("set_depth")};
-    names << maskToolNames() << QStringLiteral("describe_scene") << QStringLiteral("render_frame");
+    names << maskToolNames() << fxToolNames() << QStringLiteral("describe_scene") << QStringLiteral("list_scene_motion") << QStringLiteral("render_frame");
     return names;
 }
 
 bool isEditTool(const QString &tool)
 {
-    return toolNames().contains(tool) && tool != QLatin1String("describe_scene") && tool != QLatin1String("render_frame");
+    return toolNames().contains(tool) && tool != QLatin1String("describe_scene") && tool != QLatin1String("render_frame")
+           && tool != QLatin1String("list_scene_motion");
 }
 
 Outcome run(const QString &tool, const QJsonObject &args, const QJsonObject &doc, const QJsonObject &params)
@@ -541,6 +666,26 @@ Outcome run(const QString &tool, const QJsonObject &args, const QJsonObject &doc
         return setMatteTool(args, doc, params);
     if (tool == QLatin1String("clear_scene_matte"))
         return clearMatteTool(args, doc, params);
+    if (tool == QLatin1String("add_scene_wiggle"))
+        return addWiggleTool(args, doc, params);
+    if (tool == QLatin1String("add_scene_loop"))
+        return addLoopTool(args, doc, params);
+    if (tool == QLatin1String("add_scene_link"))
+        return addLinkTool(args, doc, params);
+    if (tool == QLatin1String("set_scene_time_offset"))
+        return setTimeOffsetTool(args, doc, params);
+    if (tool == QLatin1String("add_scene_expression"))
+        return addExpressionTool(args, doc, params);
+    if (tool == QLatin1String("set_scene_motion"))
+        return setMotionTool(args, doc, params);
+    if (tool == QLatin1String("reroll_scene_wiggle"))
+        return rerollMotionTool(args, doc, params);
+    if (tool == QLatin1String("reset_scene_motion"))
+        return resetMotionTool(args, doc, params);
+    if (tool == QLatin1String("remove_scene_motion"))
+        return removeMotionTool(args, doc, params);
+    if (tool == QLatin1String("set_scene_key_feel"))
+        return setKeyFeelTool(args, doc, params);
     return fail(QStringLiteral("'%1' is not a scene tool").arg(tool));
 }
 
@@ -568,7 +713,36 @@ QJsonObject describe(const QJsonObject &args, const QJsonObject &doc, const QHas
         rows.replace(i, row);
     }
     d.insert(QStringLiteral("actors"), rows);
+    // Motion expressions (docs/scene-fx-ui.md): every modifier, the badges and what can be animated.
+    d.insert(QStringLiteral("motion"), ui::motionState(doc, t, params));
     return d;
+}
+
+QJsonObject listMotion(const QJsonObject &args, const QJsonObject &doc, const QJsonObject &params)
+{
+    double t = 0.0;
+    if (args.contains(QStringLiteral("t"))) {
+        if (!args.value(QStringLiteral("t")).isDouble())
+            return {{QStringLiteral("ok"), false}, {QStringLiteral("error"), QStringLiteral("'t' must be a number of seconds")}};
+        t = args.value(QStringLiteral("t")).toDouble();
+    }
+    QJsonObject out = ui::motionState(doc, t, params);
+    out.insert(QStringLiteral("ok"), true);
+    out.insert(QStringLiteral("t"), t);
+    if (args.contains(QStringLiteral("target"))) {
+        if (!args.value(QStringLiteral("target")).isString())
+            return {{QStringLiteral("ok"), false}, {QStringLiteral("error"), QStringLiteral("'target' must be a property path such as title.transform.position")}};
+        const QString target = args.value(QStringLiteral("target")).toString();
+        const QJsonObject menu = ui::addMotionMenu(doc, target, params);
+        if (!menu.value(QStringLiteral("ok")).toBool())
+            return menu;
+        out.insert(QStringLiteral("menu"), menu);
+        out.insert(QStringLiteral("pickwhip"), ui::pickwhipTargets(doc, target, params));
+        const QString kind = args.value(QStringLiteral("panel")).toString();
+        if (!kind.isEmpty())
+            out.insert(QStringLiteral("panel"), ui::motionPanel(doc, kind, target, args.value(QStringLiteral("id")).toString(), params));
+    }
+    return out;
 }
 
 } // namespace drift::scene::tools

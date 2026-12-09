@@ -98,6 +98,7 @@ Column {
         SceneField {
             width: parent.width
             label: qsTr("Zoom")
+            motionTarget: "camera.zoom"; motionCtx: ctx
             tooltip: qsTr("Closer (above 1) or farther (below 1) without moving the camera: the whole picture scales, so there is no parallax.")
             value: root.num("zoom", 1)
             from: 0.1; to: 20; step: 0.05; decimals: 2
@@ -109,6 +110,7 @@ Column {
             SceneField {
                 width: (parent.width - Theme.spacingSm) / 2
                 label: qsTr("Pan X")
+            motionTarget: "camera.anchorWorld.x"; motionCtx: ctx
                 tooltip: qsTr("Slide the view left or right. Everything slides together, so there is no parallax.")
                 value: root.v3("anchorWorld")[0] - ctx.canvasW / 2
                 from: -5000; to: 5000; step: 5; decimals: 0; unit: " px"
@@ -117,6 +119,7 @@ Column {
             SceneField {
                 width: (parent.width - Theme.spacingSm) / 2
                 label: qsTr("Pan Y")
+            motionTarget: "camera.anchorWorld.y"; motionCtx: ctx
                 tooltip: qsTr("Slide the view up or down.")
                 value: root.v3("anchorWorld")[1] - ctx.canvasH / 2
                 from: -5000; to: 5000; step: 5; decimals: 0; unit: " px"
@@ -126,6 +129,7 @@ Column {
         SceneField {
             width: parent.width
             label: qsTr("Dolly (distance)")
+            motionTarget: "camera.position.z"; motionCtx: ctx
             tooltip: qsTr("Move the camera itself closer (a smaller number) or farther. Things near the camera grow faster than far ones: that is parallax.")
             value: -root.v3("position")[2]
             from: 10; to: 20000; step: 10; decimals: 0; unit: " px"

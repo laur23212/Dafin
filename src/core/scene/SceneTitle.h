@@ -36,7 +36,7 @@ struct Rgba
 
 struct Ease
 {
-    enum Kind { Linear, Smoothstep, OutCubic, OutQuart, Smootherstep, InCubic, Bezier };
+    enum Kind { Linear, Smoothstep, OutCubic, OutQuart, Smootherstep, InCubic, Bezier, Overshoot, Bounce };
     Kind kind = Smoothstep;
     double x1 = 0, y1 = 0, x2 = 1, y2 = 1;
     double operator()(double u) const;

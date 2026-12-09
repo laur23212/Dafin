@@ -7,6 +7,7 @@
 #include "core/edit/TimelineOps.h"
 #include "core/scene/SceneCatalog.h"
 #include "core/scene/SceneMaskEdit.h"
+#include "core/scene/SceneFxUi.h"
 #include "core/scene/SceneMaskUi.h"
 #include "core/scene/SceneMotionEdit.h"
 #include "core/scene/SceneMotionTools.h"
@@ -405,6 +406,24 @@ QString sceneToolUndoText(const QString &tool)
         return T::translate("AppController", "Scene matte set");
     if (tool == QLatin1String("clear_scene_matte"))
         return T::translate("AppController", "Scene matte removed");
+    if (tool == QLatin1String("add_scene_wiggle"))
+        return T::translate("AppController", "Scene wiggle added");
+    if (tool == QLatin1String("add_scene_loop"))
+        return T::translate("AppController", "Scene loop added");
+    if (tool == QLatin1String("add_scene_link"))
+        return T::translate("AppController", "Scene link added");
+    if (tool == QLatin1String("set_scene_time_offset"))
+        return T::translate("AppController", "Scene delay changed");
+    if (tool == QLatin1String("add_scene_expression"))
+        return T::translate("AppController", "Scene formula added");
+    if (tool == QLatin1String("remove_scene_motion"))
+        return T::translate("AppController", "Scene motion removed");
+    if (tool == QLatin1String("reset_scene_motion"))
+        return T::translate("AppController", "Scene motion reset");
+    if (tool == QLatin1String("set_scene_motion") || tool == QLatin1String("reroll_scene_wiggle"))
+        return T::translate("AppController", "Scene motion changed");
+    if (tool == QLatin1String("set_scene_key_feel"))
+        return T::translate("AppController", "Scene key feel changed");
     return T::translate("AppController", "Scene depth changed");
 }
 
@@ -454,6 +473,20 @@ QVariantMap AppController::sceneQuery(int trackIndex, int clipIndex, const QStri
     };
     if (query == QLatin1String("describe"))
         return done(drift::scene::tools::describe(a, doc, sceneRestBoxesOf(*clip), params));
+    // Motion expressions (docs/scene-fx-ui.md): what the Add Motion menu, the panels, the badges and the pick whip ask.
+    if (query == QLatin1String("motionList"))
+        return done(drift::scene::tools::listMotion(a, doc, params));
+    if (query == QLatin1String("motionMenu"))
+        return done(ui::addMotionMenu(doc, a.value(QStringLiteral("target")).toString(), params));
+    if (query == QLatin1String("motionPanel"))
+        return done(ui::motionPanel(doc, a.value(QStringLiteral("kind")).toString(), a.value(QStringLiteral("target")).toString(),
+                                    a.value(QStringLiteral("id")).toString(), params));
+    if (query == QLatin1String("motionRows"))
+        return done(ui::motionRows(doc, t, params));
+    if (query == QLatin1String("motionBadges"))
+        return done(ui::motionBadges(doc));
+    if (query == QLatin1String("pickwhipTargets"))
+        return done(ui::pickwhipTargets(doc, a.value(QStringLiteral("target")).toString(), params));
     if (query == QLatin1String("layerRows"))
         return done(ui::layerRows(doc, t, sceneRestBoxesOf(*clip), params));
     if (query == QLatin1String("presetInfos"))
