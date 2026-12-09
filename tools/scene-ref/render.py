@@ -29,6 +29,7 @@ from PIL import Image, ImageChops, ImageDraw, ImageFont
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import scene_core as core
 import scene_motion as motion  # noqa: E402
+import scene_masks as masks  # noqa: E402
 from scene_core import SceneError, legacy_round, pil_pen_px  # noqa: E402
 
 HERE = Path(__file__).resolve().parent
@@ -467,13 +468,74 @@ class Sprite2x:
             H, f = cache[key]
             yield a, dict(moving[a['id']] if blur else still[a['id']]), H, f
 
-    def motion_sample(self, td_sample, ts_sample, td_center, ts_center):
-        """One composited sample: float32 premultiplied RGBA."""
+    def motion_sample(self, td_sample, ts_sample, td_center, ts_center, rec=None):
+        """One composited sample: float32 premultiplied RGBA. rec (a dict) collects the mask contract."""
         sc = self.sc
         acc = np.zeros((sc.height, sc.width, 4), np.float32)
         S = np.array([[1, 0, -0.5], [0, 1, -0.5], [0, 0, 1]], np.float64)  # Skia px [i, i+1) -> cv2 centres
         Sinv = np.array([[1, 0, 0.5], [0, 1, 0.5], [0, 0, 1]], np.float64)
-        for a, ch, H, f in self.motion_plan(td_sample, ts_sample, td_center, ts_center):
+        plan = list(self.motion_plan(td_sample, ts_sample, td_center, ts_center))
+        by_id = {a['id']: a for a in sc.actors}
+        special = self._cut_roots(by_id)  # roots with masks or a matte, or used as a matte source
+        hidden_src = {r['matte']['source'] for r in by_id.values()
+                      if isinstance(r.get('matte'), dict) and r['matte'].get('enabled', True)
+                      and r['matte'].get('hideSource', True)}
+        members = {}
+        for a, ch, H, f in plan:
+            members.setdefault(self._root(a, by_id)['id'], []).append((a, ch, H, f))
+        isolated = {}  # root id -> (h, w, 4) float32 premultiplied: its own drawing, cut by masks and matte
+
+        def warp(layer, H):
+            if motion.is_identity(H):
+                return layer
+            return cv2.warpPerspective(layer, S @ H @ Sinv, (sc.width, sc.height), flags=cv2.INTER_LINEAR,
+                                       borderMode=cv2.BORDER_CONSTANT, borderValue=(0, 0, 0, 0))
+
+        def iso(rid):
+            if rid in isolated:
+                return isolated[rid]
+            root = by_id[rid]
+            out = np.zeros_like(acc)
+            ms = members.get(rid, [])
+            if ms and ms[0][2] is not None and ms[0][3] > 0:
+                H = ms[0][2]
+                for a, ch, _, f in ms:
+                    ch['opacity'] *= f
+                    layer = np.zeros_like(acc)
+                    self._draw(a, ch, None, layer)
+                    w = warp(layer, H)
+                    out[:] = w + out * (1 - w[:, :, 3:4])
+                blur = root.get('motionBlur', True) is not False
+                td = td_sample if blur else td_center
+                if root.get('masks'):
+                    r = [] if rec is not None else None
+                    plane = masks.evaluate(root['masks'], td, H, sc.width, sc.height, r)
+                    if rec is not None:
+                        rec.setdefault(rid, {})['masks'] = r
+                        rec[rid]['sum'] = None if plane is None else float(plane.sum())
+                    if plane is not None:
+                        out *= plane.astype(np.float32)[:, :, None]
+                mt = root.get('matte')
+                if isinstance(mt, dict) and mt.get('enabled', True):
+                    mp = masks.matte_plane(iso(mt['source']), mt.get('mode', 'alpha'), bool(mt.get('invert', False)))
+                    if rec is not None:
+                        rec.setdefault(rid, {})['matte'] = float(mp.sum())
+                    out *= mp.astype(np.float32)[:, :, None]
+            isolated[rid] = out
+            return out
+
+        done = set()
+        for a, ch, H, f in plan:
+            rid = self._root(a, by_id)['id']
+            if rid in special:
+                if rid in done:
+                    continue
+                done.add(rid)
+                if rid in hidden_src:
+                    continue
+                layer = iso(rid)
+                acc[:] = layer + acc * (1 - layer[:, :, 3:4])
+                continue
             if H is None or f <= 0:
                 continue
             ch['opacity'] *= f
@@ -486,6 +548,18 @@ class Sprite2x:
                                          borderMode=cv2.BORDER_CONSTANT, borderValue=(0, 0, 0, 0))
             acc[:] = warped + acc * (1 - warped[:, :, 3:4])
         return acc
+
+    def _cut_roots(self, by_id):
+        """Ids of the top-level actors that are painted as one isolated unit: those with masks or a
+        matte, and those a matte reads. Everything else keeps the exact v1/v2 path."""
+        out = set()
+        for a in by_id.values():
+            if a.get('masks') or isinstance(a.get('matte'), dict):
+                out.add(a['id'])
+            mt = a.get('matte')
+            if isinstance(mt, dict) and mt.get('enabled', True):
+                out.add(mt['source'])
+        return out
 
     def _group_box(self, g):
         """Rest box of a top-level group: the union of its drawn children's boxes."""
@@ -1481,6 +1555,17 @@ class Job:
                 total += self.r.motion_sample(td, ts, tdc, tsc)
             acc = (total / len(samples)).astype(np.float32)
         return self.r.to_straight(acc)
+
+    def mask_contract(self, i):
+        """Per sample: {actor id: {"masks": [{id, poly, sum}], "sum": combined plane sum, "matte": matte plane sum}}
+        (compare.py masks). The projected outlines are tier A (1e-9); the sums are the raster check."""
+        samples, (tdc, tsc) = self.sample_times(i)
+        out = []
+        for td, ts in samples:
+            rec = {}
+            self.r.motion_sample(td, ts, tdc, tsc, rec)
+            out.append(rec)
+        return out
 
     def motion_matrices(self, i):
         """The matrix contract of frame i (compare.py motion): per sample, per drawn actor, H (row

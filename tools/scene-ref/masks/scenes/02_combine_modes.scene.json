@@ -1,0 +1,290 @@
+{
+ "format": "dafin.scene-title",
+ "version": 2,
+ "id": "dafin.mask-golden.combine_modes",
+ "label": "Add, subtract, intersect, invert, disabled, keyed path",
+ "category": "Mask goldens (tests only)",
+ "canvas": {
+  "width": 1920,
+  "height": 1080
+ },
+ "timing": {
+  "duration": 2.0,
+  "fps": 25,
+  "cadence": "match"
+ },
+ "render": {
+  "profile": "sprite2x",
+  "mixColor": "DARK"
+ },
+ "preview": {
+  "background": {
+   "kind": "base"
+  },
+  "encode": {
+   "preset": "veryfast",
+   "crf": 18
+  }
+ },
+ "palette": {
+  "DARK": [
+   9,
+   12,
+   17
+  ],
+  "WHITE": [
+   242,
+   243,
+   240
+  ],
+  "SOFT": [
+   165,
+   177,
+   187
+  ],
+  "AQUA": [
+   123,
+   209,
+   192
+  ],
+  "PLATE": [
+   20,
+   38,
+   48,
+   230
+  ]
+ },
+ "fonts": {
+  "semi": {
+   "family": "Noto Sans Display",
+   "weight": 600,
+   "file": "NotoSansDisplay-SemiBold.ttf",
+   "package": "fonts-noto-extra 20201225-2",
+   "sha256": "9fa1f6b9fc7d95e0aa49ec75a90ce858e0a4c55b839811eb64abb7798afc94fd"
+  },
+  "regular": {
+   "family": "Noto Sans Display",
+   "weight": 400,
+   "file": "NotoSansDisplay-Regular.ttf",
+   "package": "fonts-noto-core 20201225-2",
+   "sha256": "3dd456595e9226472ab8adaf9408400c671b97dbba241d883d05e2ab70ceadac"
+  }
+ },
+ "actors": [
+  {
+   "id": "camera",
+   "type": "camera",
+   "active": true
+  },
+  {
+   "id": "plate",
+   "type": "rect",
+   "box": [
+    400,
+    330,
+    1519,
+    749
+   ],
+   "color": "PLATE",
+   "masks": [
+    {
+     "id": "a",
+     "shape": "rect",
+     "box": [
+      420,
+      350,
+      1500,
+      730
+     ]
+    },
+    {
+     "id": "b",
+     "shape": "ellipse",
+     "center": [
+      960,
+      540
+     ],
+     "radii": [
+      260,
+      140
+     ],
+     "mode": "subtract",
+     "feather": 20
+    },
+    {
+     "id": "c",
+     "shape": "path",
+     "mode": "intersect",
+     "points": {
+      "keys": [
+       {
+        "t": 0,
+        "v": [
+         [
+          400,
+          330
+         ],
+         [
+          1500,
+          360
+         ],
+         [
+          1519,
+          740
+         ],
+         [
+          1100,
+          749
+         ],
+         [
+          700,
+          700
+         ],
+         [
+          420,
+          600
+         ]
+        ],
+        "ease": "smoothstep"
+       },
+       {
+        "t": 1.6,
+        "v": [
+         [
+          560,
+          330
+         ],
+         [
+          1519,
+          330
+         ],
+         [
+          1480,
+          749
+         ],
+         [
+          900,
+          749
+         ],
+         [
+          600,
+          640
+         ],
+         [
+          400,
+          520
+         ]
+        ]
+       }
+      ]
+     }
+    },
+    {
+     "id": "d",
+     "shape": "ellipse",
+     "center": [
+      700,
+      400
+     ],
+     "radii": [
+      200,
+      200
+     ],
+     "enabled": false
+    }
+   ]
+  },
+  {
+   "id": "title",
+   "role": "title",
+   "type": "text",
+   "text": "Masks and mattes",
+   "font": "semi",
+   "size": 96,
+   "color": "WHITE",
+   "at": {
+    "baseline": [
+     480,
+     560
+    ]
+   },
+   "masks": [
+    {
+     "id": "cut",
+     "shape": "path",
+     "invert": true,
+     "feather": 4,
+     "points": [
+      [
+       560,
+       470
+      ],
+      [
+       900,
+       470
+      ],
+      [
+       820,
+       570
+      ],
+      [
+       600,
+       570
+      ]
+     ]
+    },
+    {
+     "id": "rim",
+     "shape": "ellipse",
+     "center": [
+      700,
+      520
+     ],
+     "radii": [
+      60,
+      40
+     ],
+     "mode": "add",
+     "opacity": 0.5
+    }
+   ]
+  },
+  {
+   "id": "bar",
+   "type": "rect",
+   "box": [
+    480,
+    664,
+    899,
+    671
+   ],
+   "color": "AQUA",
+   "masks": [
+    {
+     "id": "tilt",
+     "shape": "rect",
+     "box": [
+      480,
+      650,
+      900,
+      690
+     ],
+     "rotationDeg": {
+      "keys": [
+       {
+        "t": 0,
+        "v": 0,
+        "ease": "smoothstep"
+       },
+       {
+        "t": 1.6,
+        "v": 12
+       }
+      ]
+     },
+     "expansion": 3
+    }
+   ]
+  }
+ ]
+}

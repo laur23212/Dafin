@@ -1,0 +1,263 @@
+{
+ "format": "dafin.scene-title",
+ "version": 2,
+ "id": "dafin.mask-golden.matte_modes",
+ "label": "Alpha, inverted alpha, luma and inverted luma mattes",
+ "category": "Mask goldens (tests only)",
+ "canvas": {
+  "width": 1920,
+  "height": 1080
+ },
+ "timing": {
+  "duration": 2.0,
+  "fps": 25,
+  "cadence": "match"
+ },
+ "render": {
+  "profile": "sprite2x",
+  "mixColor": "DARK"
+ },
+ "preview": {
+  "background": {
+   "kind": "base"
+  },
+  "encode": {
+   "preset": "veryfast",
+   "crf": 18
+  }
+ },
+ "palette": {
+  "DARK": [
+   9,
+   12,
+   17
+  ],
+  "WHITE": [
+   242,
+   243,
+   240
+  ],
+  "SOFT": [
+   165,
+   177,
+   187
+  ],
+  "AQUA": [
+   123,
+   209,
+   192
+  ],
+  "PLATE": [
+   20,
+   38,
+   48,
+   230
+  ]
+ },
+ "fonts": {
+  "semi": {
+   "family": "Noto Sans Display",
+   "weight": 600,
+   "file": "NotoSansDisplay-SemiBold.ttf",
+   "package": "fonts-noto-extra 20201225-2",
+   "sha256": "9fa1f6b9fc7d95e0aa49ec75a90ce858e0a4c55b839811eb64abb7798afc94fd"
+  },
+  "regular": {
+   "family": "Noto Sans Display",
+   "weight": 400,
+   "file": "NotoSansDisplay-Regular.ttf",
+   "package": "fonts-noto-core 20201225-2",
+   "sha256": "3dd456595e9226472ab8adaf9408400c671b97dbba241d883d05e2ab70ceadac"
+  }
+ },
+ "actors": [
+  {
+   "id": "camera",
+   "type": "camera",
+   "active": true
+  },
+  {
+   "id": "back",
+   "type": "rect",
+   "box": [
+    300,
+    200,
+    1620,
+    880
+   ],
+   "color": "DARK"
+  },
+  {
+   "id": "src1",
+   "type": "rect",
+   "box": [
+    360,
+    240,
+    760,
+    440
+   ],
+   "color": "SOFT",
+   "masks": [
+    {
+     "id": "e",
+     "shape": "ellipse",
+     "center": [
+      560.0,
+      340.0
+     ],
+     "radii": [
+      170,
+      80
+     ],
+     "feather": 24
+    }
+   ]
+  },
+  {
+   "id": "tgt1",
+   "type": "rect",
+   "box": [
+    360,
+    240,
+    760,
+    440
+   ],
+   "color": "AQUA",
+   "matte": {
+    "source": "src1",
+    "mode": "alpha",
+    "invert": false
+   }
+  },
+  {
+   "id": "src2",
+   "type": "rect",
+   "box": [
+    1160,
+    240,
+    1560,
+    440
+   ],
+   "color": "SOFT",
+   "masks": [
+    {
+     "id": "e",
+     "shape": "ellipse",
+     "center": [
+      1360.0,
+      340.0
+     ],
+     "radii": [
+      170,
+      80
+     ],
+     "feather": 24
+    }
+   ]
+  },
+  {
+   "id": "tgt2",
+   "type": "rect",
+   "box": [
+    1160,
+    240,
+    1560,
+    440
+   ],
+   "color": "AQUA",
+   "matte": {
+    "source": "src2",
+    "mode": "alpha",
+    "invert": true
+   }
+  },
+  {
+   "id": "src3",
+   "type": "group",
+   "children": [
+    {
+     "id": "src3_l",
+     "type": "rect",
+     "box": [
+      360,
+      560,
+      560,
+      760
+     ],
+     "color": "WHITE"
+    },
+    {
+     "id": "src3_r",
+     "type": "rect",
+     "box": [
+      560,
+      560,
+      760,
+      760
+     ],
+     "color": "SOFT"
+    }
+   ]
+  },
+  {
+   "id": "tgt3",
+   "type": "rect",
+   "box": [
+    360,
+    560,
+    760,
+    760
+   ],
+   "color": "AQUA",
+   "matte": {
+    "source": "src3",
+    "mode": "luma",
+    "invert": false
+   }
+  },
+  {
+   "id": "src4",
+   "type": "group",
+   "children": [
+    {
+     "id": "src4_l",
+     "type": "rect",
+     "box": [
+      1160,
+      560,
+      1360,
+      760
+     ],
+     "color": "WHITE"
+    },
+    {
+     "id": "src4_r",
+     "type": "rect",
+     "box": [
+      1360,
+      560,
+      1560,
+      760
+     ],
+     "color": "SOFT"
+    }
+   ]
+  },
+  {
+   "id": "tgt4",
+   "type": "rect",
+   "box": [
+    1160,
+    560,
+    1560,
+    760
+   ],
+   "color": "AQUA",
+   "matte": {
+    "source": "src4",
+    "mode": "luma",
+    "invert": true
+   }
+  }
+ ]
+}

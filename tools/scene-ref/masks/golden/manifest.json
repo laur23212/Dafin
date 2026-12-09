@@ -1,0 +1,30 @@
+{
+ "01_iris_feather": [
+  0,
+  12,
+  25,
+  49
+ ],
+ "02_combine_modes": [
+  0,
+  13,
+  25,
+  49
+ ],
+ "03_matte_modes": [
+  0,
+  25
+ ],
+ "04_matte_camera_blur": [
+  0,
+  13,
+  25,
+  49
+ ],
+ "05_mask_perspective": [
+  0,
+  13,
+  25,
+  49
+ ]
+}

@@ -14,6 +14,15 @@ Scene Title v2 motion (camera, nulls, parenting, motion blur), docs/scene-titles
   python3 compare.py motion check  [--test-matrices native.json] [--test-frames native_dir/] [--out report/]
   python3 compare.py motion write  (regenerates motion/golden/ from the reference; review the diff)
 
+Scene Title v2 masks and mattes (docs/scene-titles.md, "Masks and mattes (v2)"):
+
+  python3 compare.py masks check  [--test-contract native.json] [--test-frames native_dir/] [--out report/]
+  python3 compare.py masks write  (regenerates masks/golden/ from the reference; review the diff)
+
+Tier A: the contract (per golden frame, per sample, per masked actor: every mask's projected and
+expanded outline, the plane sums, the matte sums) matches masks/golden/contract.json: outlines to
+1e-9 (relative), sums to 1e-7. Tier B: the golden frames, by the same SSIM / shift gate as motion.
+
 Tier A: every matrix (per frame, per sample, per drawn actor: H; per null: Mworld; opacities)
 matches motion/golden/matrices.json to 1e-9 (relative, |a-b| <= 1e-9 * max(1, |a|)).
 Tier B: the golden frames. A frame where every actor's H is the identity and there is one sample
@@ -245,10 +254,85 @@ def motion_main(argv):
     return 1 if fails else 0
 
 
+MASKS = HERE / 'masks'
+SUM_TOL = 1e-7
+
+
+def _close_tol(a, b, tol):
+    if a is None or b is None:
+        return a is b
+    if isinstance(a, dict):
+        return a.keys() == b.keys() and all(_close_tol(a[k], b[k], tol) for k in a)
+    if isinstance(a, list):
+        return len(a) == len(b) and all(_close_tol(x, y, tol) for x, y in zip(a, b))
+    if isinstance(a, (int, float)):
+        return abs(float(a) - float(b)) <= tol * max(1.0, abs(float(a)))
+    return a == b
+
+
+def _contract_close(gold, test):
+    """Outlines (key "poly") to REL_TOL, everything else (the sums) to SUM_TOL."""
+    if isinstance(gold, dict):
+        if not isinstance(test, dict) or gold.keys() != test.keys():
+            return False
+        return all(_close_tol(gold[k], test[k], REL_TOL) if k == 'poly' else _contract_close(gold[k], test[k]) for k in gold)
+    if isinstance(gold, list):
+        return isinstance(test, list) and len(gold) == len(test) and all(_contract_close(x, y) for x, y in zip(gold, test))
+    return _close_tol(gold, test, SUM_TOL)
+
+
+def masks_main(argv):
+    ap = argparse.ArgumentParser(prog='compare.py masks')
+    ap.add_argument('action', choices=('check', 'write'))
+    ap.add_argument('--test-contract', help='JSON in the contract.json layout (from the native mirror)')
+    ap.add_argument('--test-frames', help='folder with <scene>/NNNN.png alpha frames (from the native mirror)')
+    ap.add_argument('--scene', action='append', help='limit to these scene names')
+    ap.add_argument('--out', help='folder for report.json')
+    o = ap.parse_args(argv)
+    gold_dir = MASKS / 'golden'
+    manifest = json.loads((gold_dir / 'manifest.json').read_text())
+    names = [n for n in manifest if not o.scene or n in o.scene]
+    if o.action == 'write':
+        old = json.loads((gold_dir / 'contract.json').read_text()) if (gold_dir / 'contract.json').exists() else {}
+        for n in names:
+            job = render.Job(core.load_scene(MASKS / 'scenes' / f'{n}.scene.json'))
+            old[n] = {}
+            (gold_dir / n).mkdir(parents=True, exist_ok=True)
+            for i in manifest[n]:
+                old[n][str(i)] = job.mask_contract(i)
+                Image.fromarray(job.alpha_frame(i), 'RGBA').save(gold_dir / n / f'{i:04d}.png', compress_level=9)
+            print(n, len(manifest[n]), 'golden frames')
+        (gold_dir / 'contract.json').write_text(json.dumps(old, separators=(',', ':')) + '\n')
+        return 0
+    gold_c = json.loads((gold_dir / 'contract.json').read_text())
+    test_c = json.loads(Path(o.test_contract).read_text()) if o.test_contract else None
+    report, fails = {}, 0
+    for n in names:
+        job = render.Job(core.load_scene(MASKS / 'scenes' / f'{n}.scene.json'))
+        bad = [f for f in gold_c[n] if not _contract_close(gold_c[n][f], (test_c[n].get(f) if test_c else job.mask_contract(int(f))))]
+        r = {'contract': {'frames': len(gold_c[n]), 'mismatched': bad, 'ok': not bad}, 'frames': {}}
+        for i in manifest[n]:
+            gold = np.array(Image.open(gold_dir / n / f'{i:04d}.png').convert('RGBA'))
+            test = (np.array(Image.open(Path(o.test_frames) / n / f'{i:04d}.png').convert('RGBA')) if o.test_frames
+                    else job.alpha_frame(i))
+            r['frames'][i] = raster_check(gold, test, False, None)
+        ok = r['contract']['ok'] and all(v['ok'] for v in r['frames'].values())
+        fails += not ok
+        report[n] = r
+        print(f"{'PASS' if ok else 'FAIL'} {n}: contract {'ok' if not bad else 'differs at frames ' + ','.join(bad)}; " +
+              ', '.join(f"{i}:{'' if v['ok'] else '!'}ssim {v['ssim']:.4f}" for i, v in r['frames'].items()))
+    if o.out:
+        Path(o.out).mkdir(parents=True, exist_ok=True)
+        (Path(o.out) / 'report.json').write_text(json.dumps(report, indent=1, default=float))
+    return 1 if fails else 0
+
+
 def main(argv=None):
     argv = sys.argv[1:] if argv is None else argv
     if argv and argv[0] == 'motion':
         return motion_main(argv[1:])
+    if argv and argv[0] == 'masks':
+        return masks_main(argv[1:])
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('--ref', required=True); ap.add_argument('--test', required=True)
     ap.add_argument('--scene', required=True); ap.add_argument('--out', required=True)

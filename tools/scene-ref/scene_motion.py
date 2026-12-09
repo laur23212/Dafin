@@ -19,9 +19,10 @@ import math
 import numpy as np
 
 import scene_core as core
+import scene_masks as masks
 from scene_core import SceneError
 
-V2_ACTOR_KEYS = ('transform', 'parent', 'parentTimeOffsetFrames', 'depthPx', 'motionBlur')
+V2_ACTOR_KEYS = ('transform', 'parent', 'parentTimeOffsetFrames', 'depthPx', 'motionBlur', 'masks', 'matte')
 MOTION_TYPES = ('camera', 'null')
 CAMERA_DEFAULTS = {
     'position': [960.0, 540.0, -1920.0],
@@ -160,7 +161,7 @@ def check_scene(sc):
     by_id = {a['id']: a for a in sc.actors}
     cams = [a for a in sc.actors if a['type'] == 'camera']
     if version == 1 and uses_motion(sc):
-        raise SceneError('camera, null, transform, parent, depthPx and motionBlur need "version": 2')
+        raise SceneError('camera, null, transform, parent, depthPx, motionBlur, masks and matte need "version": 2')
     if not uses_motion(sc):
         return
     if sc.profile != 'sprite2x':
@@ -170,7 +171,7 @@ def check_scene(sc):
     for a in sc.actors:
         top = a.get('_parent') is None
         if not top and any(k in a for k in V2_ACTOR_KEYS):
-            raise SceneError(f'{a["id"]}: transform/parent/depthPx/motionBlur belong on top-level actors only '
+            raise SceneError(f'{a["id"]}: transform/parent/depthPx/motionBlur/masks/matte belong on top-level actors only '
                              '(children of a group follow their group)')
         if a['type'] in MOTION_TYPES:
             if not top:
@@ -198,6 +199,9 @@ def check_scene(sc):
                 raise SceneError(f'{a["id"]}: the camera cannot be a parent')
             if tgt.get('_parent') is not None:
                 raise SceneError(f'{a["id"]}: parent {p!r} sits inside a group; parent to the group instead')
+    for a in sc.actors:
+        masks.check_actor(a, by_id)
+    masks.check_cycles(sc, by_id)
     for a in sc.actors:  # cycles
         seen, cur = set(), a
         while cur.get('parent') is not None:
@@ -230,6 +234,7 @@ def _key_times(a):
     for v in [*a.values(), *a.get('transform', {}).values()]:
         if _is_track(v):
             ts.update(float(x['t']) for x in v['keys'])
+    ts.update(masks.key_times(a))
     return sorted(ts)
 
 
