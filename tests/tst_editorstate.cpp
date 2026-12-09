@@ -10550,6 +10550,19 @@ void EditorStateTest::audioMixerTrackControlsAndMetering()
     QCOMPARE(state.preferences()->exportWhenDone(), QStringLiteral("soundfolder"));
     state.preferences()->setExportWhenDone(QStringLiteral("bogus"));
     QCOMPARE(state.preferences()->exportWhenDone(), QStringLiteral("sound"));
+    // The screenshot button: PNG by default, "jpg" accepted (also "JPEG" in any case), anything else
+    // is PNG; the Snapshot window is asked every time until "Remember my choice" is switched on.
+    QCOMPARE(state.preferences()->screenshotFormat(), QStringLiteral("png"));
+    state.preferences()->setScreenshotFormat(QStringLiteral("JPEG"));
+    QCOMPARE(state.preferences()->screenshotFormat(), QStringLiteral("jpg"));
+    state.preferences()->setScreenshotFormat(QStringLiteral("bmp"));
+    QCOMPARE(state.preferences()->screenshotFormat(), QStringLiteral("png"));
+    QCOMPARE(state.preferences()->screenshotRemember(), false);
+    QCOMPARE(state.preferences()->screenshotSetThumbnail(), false);
+    state.preferences()->setScreenshotRemember(true);
+    QCOMPARE(state.preferences()->screenshotRemember(), true);
+    state.preferences()->setScreenshotRemember(false);
+    QCOMPARE(state.preferences()->screenshotRemember(), false);
     // The finished sound defaults to "Success"; unknown ids fall back to it, "custom" is accepted.
     QCOMPARE(state.preferences()->exportSound(), QStringLiteral("success"));
     state.preferences()->setExportSound(QStringLiteral("pop"));

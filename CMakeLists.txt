@@ -3147,6 +3147,7 @@ qt_add_qml_module(drift
         src/qml/components/dialogs/ProjectLoadDialog.qml
         src/qml/components/dialogs/ExportDialog.qml
         src/qml/components/dialogs/ExportProgressDialog.qml
+        src/qml/components/dialogs/SnapshotDialog.qml
         src/qml/components/dialogs/ExportQueuePanel.qml
         src/qml/components/dialogs/CollectMediaDialog.qml
         src/qml/components/dialogs/ImageSequenceDialog.qml
@@ -3232,6 +3233,7 @@ qt_add_qml_module(drift
         src/qml/components/shell/SettingsKeymapPage.qml
         src/qml/components/shell/SettingsNetworkPage.qml
         src/qml/components/shell/SettingsStylePage.qml
+        src/qml/components/shell/SettingsScreenshotPage.qml
         src/qml/components/shell/SettingsAssetProvidersPage.qml
         src/qml/components/shell/AssetProviderSettingsCard.qml
         src/qml/components/shell/SettingsPage.qml

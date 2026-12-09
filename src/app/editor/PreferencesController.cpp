@@ -303,6 +303,11 @@ PreferencesController::PreferencesController(QObject *parent)
     if (m_exportWhenDone != QLatin1String("none") && m_exportWhenDone != QLatin1String("folder")
         && m_exportWhenDone != QLatin1String("soundfolder"))
         m_exportWhenDone = QStringLiteral("sound");
+    m_screenshotFormat = settings.value(QStringLiteral("screenshot/format"), QStringLiteral("png")).toString();
+    if (m_screenshotFormat != QLatin1String("jpg"))
+        m_screenshotFormat = QStringLiteral("png");
+    m_screenshotRemember = settings.value(QStringLiteral("screenshot/remember"), false).toBool();
+    m_screenshotSetThumbnail = settings.value(QStringLiteral("screenshot/setThumbnail"), false).toBool();
     m_exportSound = normalisedExportSound(
         settings.value(QStringLiteral("export/sound"), QStringLiteral("success")).toString());
     m_exportSoundCustomPath = settings.value(QStringLiteral("export/soundCustom")).toString();
@@ -487,6 +492,39 @@ void PreferencesController::setExportWhenDone(const QString &action)
     QSettings settings;
     settings.setValue(QStringLiteral("export/whenDone"), m_exportWhenDone);
     emit exportWhenDoneChanged();
+}
+
+void PreferencesController::setScreenshotFormat(const QString &format)
+{
+    const QString value = format.compare(QLatin1String("jpg"), Qt::CaseInsensitive) == 0
+                                  || format.compare(QLatin1String("jpeg"), Qt::CaseInsensitive) == 0
+                              ? QStringLiteral("jpg") : QStringLiteral("png");
+    if (m_screenshotFormat == value)
+        return;
+    m_screenshotFormat = value;
+    QSettings settings;
+    settings.setValue(QStringLiteral("screenshot/format"), m_screenshotFormat);
+    emit screenshotFormatChanged();
+}
+
+void PreferencesController::setScreenshotRemember(bool remember)
+{
+    if (m_screenshotRemember == remember)
+        return;
+    m_screenshotRemember = remember;
+    QSettings settings;
+    settings.setValue(QStringLiteral("screenshot/remember"), m_screenshotRemember);
+    emit screenshotRememberChanged();
+}
+
+void PreferencesController::setScreenshotSetThumbnail(bool on)
+{
+    if (m_screenshotSetThumbnail == on)
+        return;
+    m_screenshotSetThumbnail = on;
+    QSettings settings;
+    settings.setValue(QStringLiteral("screenshot/setThumbnail"), m_screenshotSetThumbnail);
+    emit screenshotSetThumbnailChanged();
 }
 
 void PreferencesController::setMasterMeterVisible(bool visible)

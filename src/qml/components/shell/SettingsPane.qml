@@ -31,6 +31,7 @@ Item {
         { id: "toolbar", title: qsTr("Toolbars"), keywords: "toolbar buttons customize move drag rearrange order reset" },
         { id: "keymap", title: qsTr("Keyboard shortcuts"), keywords: "keymap keys hotkeys bindings" },
         { id: "preview", title: qsTr("Preview"), keywords: "quality resolution decode proxies guides background graphics gpu" },
+        { id: "screenshot", title: qsTr("Screenshot"), keywords: "screenshot snapshot picture capture image png jpg folder thumbnail remember choice" },
         { id: "performance", title: qsTr("Performance"), keywords: "advanced tuning cache memory ram vram read-ahead buffer drop frames hardware encoder export pool" },
         { id: "audio", title: qsTr("Audio"), keywords: "sound speakers microphone output input" },
         { id: "ai", title: qsTr("AI & Cloud"), keywords: "agent mcp claude cursor api key elevenlabs voice scene detection" },
@@ -47,7 +48,7 @@ Item {
 
     readonly property bool searchHasMatches: {
         for (const slot of [generalSlot, appearanceSlot, workspacesSlot, timelineSlot, toolbarSlot, keymapSlot,
-                            previewSlot, performanceSlot, audioSlot, aiSlot, assetProvidersSlot, styleSlot, networkSlot,
+                            previewSlot, screenshotSlot, performanceSlot, audioSlot, aiSlot, assetProvidersSlot, styleSlot, networkSlot,
                             updatesSlot, aboutSlot]) {
             if (slot.hasMatches)
                 return true
@@ -240,6 +241,12 @@ Item {
                 id: previewSlot
                 pageId: "preview"
                 sourceComponent: SettingsPreviewPage { query: root.query }
+            }
+
+            PageSlot {
+                id: screenshotSlot
+                pageId: "screenshot"
+                sourceComponent: SettingsScreenshotPage { query: root.query }
             }
 
             PageSlot {

@@ -2109,7 +2109,11 @@ public:
     // Dafin: saves the picture the preview shows at the playhead as a PNG at the project's full
     // resolution (not the preview's reduced quality), into Pictures/Dafin Screenshots. Only the
     // picture: no guides, handles or transport. Reports the file through the toast.
-    Q_INVOKABLE void savePreviewScreenshot();
+    // `format` "png" or "jpg" (empty = the saved choice in Settings > Screenshot), `folder` empty =
+    // screenshotFolder, `setAsThumbnail` also makes the picture the project's thumbnail on the
+    // start screen (kept across saves until another screenshot replaces it).
+    Q_INVOKABLE void savePreviewScreenshot(const QString &format = QString(), const QString &folder = QString(),
+                                           bool setAsThumbnail = false);
     Q_INVOKABLE void exportProject(const QUrl &outputUrl);
     Q_INVOKABLE void exportWithPreset(const QUrl &outputUrl, const QString &presetId);
     // `rememberChoice` is what keeps an agent export out of the export dialog's memory: the GUI

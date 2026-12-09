@@ -31,6 +31,7 @@ FILE_TARGETS = {
     "SettingsToolbarPage.qml": "settings:toolbar",
     "SettingsKeymapPage.qml": "settings:keymap",
     "SettingsPreviewPage.qml": "settings:preview",
+    "SettingsScreenshotPage.qml": "settings:screenshot",
     "SettingsPerformancePage.qml": "settings:performance",
     "SettingsAudioPage.qml": "settings:audio",
     "SettingsAiPage.qml": "settings:ai",

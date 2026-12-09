@@ -2440,6 +2440,10 @@ void ProjectFileController::queueSaveThumbnail(const QString &location)
         QVariantMap ids = settings.value(QStringLiteral("recentProjectIds")).toMap();
         ids.insert(location, projectId);
         settings.setValue(QStringLiteral("recentProjectIds"), ids);
+        // Dafin: a thumbnail the user picked with a screenshot ("Set the snapshot as thumbnail")
+        // stays; saving does not draw a new one over it.
+        if (settings.value(QStringLiteral("pinnedThumbnails/%1").arg(projectId), false).toBool())
+            return;
     }
 
     const drift::TimeUs playheadUs = m_app->m_playheadUs;

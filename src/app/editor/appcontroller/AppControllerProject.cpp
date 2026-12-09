@@ -13,6 +13,7 @@
 #include "app/bin/MediaBinController.h"
 #include "app/jobs/vision/StabilizeController.h"
 #include "app/editor/sessions/SpeedCurveController.h"
+#include "app/editor/PreferencesController.h"
 #include "app/editor/ProjectFileController.h"
 #include "ui/preview/PreviewController.h"
 
@@ -689,7 +690,7 @@ void AppController::setScreenshotFolder(const QString &folder)
     emit screenshotFolderChanged();
 }
 
-void AppController::savePreviewScreenshot()
+void AppController::savePreviewScreenshot(const QString &formatArg, const QString &folderArg, bool setAsThumbnail)
 {
     if (m_project.width() <= 0 || m_project.height() <= 0) {
         setLastMessage(tr("Nothing to capture yet."), QStringLiteral("warning"));
@@ -697,17 +698,23 @@ void AppController::savePreviewScreenshot()
     }
     const drift::Project snapshot = m_project;
     const drift::TimeUs at = m_playheadUs;
-    const QString dir = screenshotFolder();
+    QString dir = folderArg.trimmed().isEmpty() ? screenshotFolder() : QDir::fromNativeSeparators(folderArg.trimmed());
+    if (dir.startsWith(QStringLiteral("file:")))
+        dir = QUrl(dir).toLocalFile();
+    const QString format = formatArg.isEmpty() ? preferences()->screenshotFormat() : formatArg.toLower();
+    const bool jpg = format == QLatin1String("jpg") || format == QLatin1String("jpeg");
+    const QString projectId = setAsThumbnail ? m_project.id() : QString();
     QString base = snapshot.name().trimmed();
     base.replace(QRegularExpression(QStringLiteral("[\\\\/:*?\"<>|]")), QStringLiteral("_"));
     if (base.isEmpty())
         base = QStringLiteral("Dafin");
-    const QString file = QStringLiteral("%1 %2.png")
-                             .arg(base, QDateTime::currentDateTime().toString(QStringLiteral("yyyy-MM-dd HH.mm.ss.zzz")));
+    const QString file = QStringLiteral("%1 %2.%3")
+                             .arg(base, QDateTime::currentDateTime().toString(QStringLiteral("yyyy-MM-dd HH.mm.ss.zzz")),
+                                  jpg ? QStringLiteral("jpg") : QStringLiteral("png"));
     const QString path = QDir(dir).filePath(file);
     QPointer<AppController> self(this);
     // Off the GUI thread: compositing a 4K frame takes a moment and must not stall playback.
-    (void)QtConcurrent::run([self, snapshot, at, dir, path]() {
+    (void)QtConcurrent::run([self, snapshot, at, dir, path, jpg, projectId]() {
         FrameCompositor compositor;
         compositor.setProject(&snapshot);
         // Default options: scale 1 = the project's own pixels, and no proxies, so the picture is
@@ -718,17 +725,40 @@ void AppController::savePreviewScreenshot()
         if (frame.isNull()) {
             message = QCoreApplication::translate("AppController", "Could not capture the preview.");
             severity = QStringLiteral("error");
-        } else if (!QDir().mkpath(dir) || !frame.save(path, "PNG")) {
+        } else if (!QDir().mkpath(dir)
+                   || !(jpg ? frame.convertToFormat(QImage::Format_RGB32).save(path, "JPEG", 95)
+                            : frame.save(path, "PNG"))) {
             message = QCoreApplication::translate("AppController", "Could not save the screenshot to %1.").arg(dir);
             severity = QStringLiteral("error");
         } else {
             message = QCoreApplication::translate("AppController", "Screenshot saved: %1 (%2×%3)")
                           .arg(QDir::toNativeSeparators(path)).arg(frame.width()).arg(frame.height());
         }
+        // Dafin: "Set the snapshot as thumbnail": the start screen's picture for this project, in
+        // the file the save normally writes. Pinned, so the next save does not replace it.
+        bool thumbnailSet = false;
+        if (!frame.isNull() && !projectId.isEmpty()) {
+            const QString appData = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
+            if (!appData.isEmpty()) {
+                const QString thumbPath = QDir(appData).filePath(QStringLiteral("thumbs/%1.jpg").arg(projectId));
+                QDir().mkpath(QFileInfo(thumbPath).absolutePath());
+                const QImage small = frame.width() > 320 ? frame.scaledToWidth(320, Qt::SmoothTransformation) : frame;
+                if (small.convertToFormat(QImage::Format_RGB32).save(thumbPath, "JPEG", 85)) {
+                    QSettings settings;
+                    settings.setValue(QStringLiteral("pinnedThumbnails/%1").arg(projectId), true);
+                    thumbnailSet = true;
+                }
+            }
+        }
+        if (thumbnailSet)
+            message += QCoreApplication::translate("AppController", " It is now the project's thumbnail.");
         if (self)
-            QMetaObject::invokeMethod(self.data(), [self, message, severity]() {
-                if (self)
+            QMetaObject::invokeMethod(self.data(), [self, message, severity, thumbnailSet]() {
+                if (self) {
                     self->setLastMessage(message, severity);
+                    if (thumbnailSet && self->projectFile())
+                        emit self->projectFile()->recentProjectsChanged();
+                }
             }, Qt::QueuedConnection);
     });
 }

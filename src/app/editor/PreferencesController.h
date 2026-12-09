@@ -49,6 +49,16 @@ class PreferencesController : public QObject
     Q_PROPERTY(QString exportSound READ exportSound WRITE setExportSound NOTIFY exportSoundChanged)
     Q_PROPERTY(QString exportSoundCustomPath READ exportSoundCustomPath
                    WRITE setExportSoundCustomPath NOTIFY exportSoundCustomPathChanged)
+    // Dafin: the preview's screenshot button. The Snapshot window asks for the format ("png" default,
+    // or "jpg"), the folder (AppController::screenshotFolder) and whether the picture also becomes
+    // the project's thumbnail; "Remember my choice" (screenshotRemember) saves those answers and
+    // the window is then skipped until it is switched off again in Settings > Screenshot.
+    Q_PROPERTY(QString screenshotFormat READ screenshotFormat WRITE setScreenshotFormat
+                   NOTIFY screenshotFormatChanged)
+    Q_PROPERTY(bool screenshotRemember READ screenshotRemember WRITE setScreenshotRemember
+                   NOTIFY screenshotRememberChanged)
+    Q_PROPERTY(bool screenshotSetThumbnail READ screenshotSetThumbnail WRITE setScreenshotSetThumbnail
+                   NOTIFY screenshotSetThumbnailChanged)
     Q_PROPERTY(bool masterMeterVisible READ masterMeterVisible
                    WRITE setMasterMeterVisible NOTIFY masterMeterVisibleChanged)
     Q_PROPERTY(bool audioMixerVisible READ audioMixerVisible
@@ -208,6 +218,12 @@ public:
     int timelineSpareRows() const { return m_timelineSpareRows; }
     void setTimelineSpareRows(int rows);
     QString exportWhenDone() const { return m_exportWhenDone; }
+    QString screenshotFormat() const { return m_screenshotFormat; }
+    bool screenshotRemember() const { return m_screenshotRemember; }
+    bool screenshotSetThumbnail() const { return m_screenshotSetThumbnail; }
+    void setScreenshotFormat(const QString &format);
+    void setScreenshotRemember(bool remember);
+    void setScreenshotSetThumbnail(bool on);
     QString exportSound() const { return m_exportSound; }
     QString exportSoundCustomPath() const { return m_exportSoundCustomPath; }
     bool masterMeterVisible() const { return m_masterMeterVisible; }
@@ -377,6 +393,9 @@ signals:
     void cutToolHintVisibleChanged();
     void timelineSpareRowsChanged();
     void exportWhenDoneChanged();
+    void screenshotFormatChanged();
+    void screenshotRememberChanged();
+    void screenshotSetThumbnailChanged();
     void exportSoundChanged();
     void exportSoundCustomPathChanged();
     void masterMeterVisibleChanged();
@@ -419,6 +438,9 @@ private:
     bool m_cutToolHintVisible = true;
     int m_timelineSpareRows = 2;
     QString m_exportWhenDone = QStringLiteral("sound");
+    QString m_screenshotFormat = QStringLiteral("png");
+    bool m_screenshotRemember = false;
+    bool m_screenshotSetThumbnail = false;
     QString m_exportSound = QStringLiteral("success");
     QString m_exportSoundCustomPath;
     bool m_masterMeterVisible = true;
