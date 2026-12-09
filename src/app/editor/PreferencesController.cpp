@@ -300,7 +300,8 @@ PreferencesController::PreferencesController(QObject *parent)
     m_timelineSpareRows =
         qBound(0, settings.value(QStringLiteral("ui/timelineSpareRows"), 2).toInt(), 8);
     m_exportWhenDone = settings.value(QStringLiteral("export/whenDone"), QStringLiteral("sound")).toString();
-    if (m_exportWhenDone != QLatin1String("none") && m_exportWhenDone != QLatin1String("folder"))
+    if (m_exportWhenDone != QLatin1String("none") && m_exportWhenDone != QLatin1String("folder")
+        && m_exportWhenDone != QLatin1String("soundfolder"))
         m_exportWhenDone = QStringLiteral("sound");
     m_exportSound = normalisedExportSound(
         settings.value(QStringLiteral("export/sound"), QStringLiteral("success")).toString());
@@ -478,6 +479,7 @@ void PreferencesController::setExportSoundCustomPath(const QString &path)
 void PreferencesController::setExportWhenDone(const QString &action)
 {
     const QString value = action == QLatin1String("none") || action == QLatin1String("folder")
+                                  || action == QLatin1String("soundfolder")
                               ? action : QStringLiteral("sound");
     if (m_exportWhenDone == value)
         return;

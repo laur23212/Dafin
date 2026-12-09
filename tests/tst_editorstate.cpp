@@ -10546,6 +10546,8 @@ void EditorStateTest::audioMixerTrackControlsAndMetering()
     QCOMPARE(state.preferences()->exportWhenDone(), QStringLiteral("sound"));
     state.preferences()->setExportWhenDone(QStringLiteral("none"));
     QCOMPARE(state.preferences()->exportWhenDone(), QStringLiteral("none"));
+    state.preferences()->setExportWhenDone(QStringLiteral("soundfolder"));
+    QCOMPARE(state.preferences()->exportWhenDone(), QStringLiteral("soundfolder"));
     state.preferences()->setExportWhenDone(QStringLiteral("bogus"));
     QCOMPARE(state.preferences()->exportWhenDone(), QStringLiteral("sound"));
     // The finished sound defaults to "Success"; unknown ids fall back to it, "custom" is accepted.

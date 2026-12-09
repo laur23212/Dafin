@@ -142,7 +142,8 @@ ThemedDialog {
                           { id: "sound", label: qsTr("Sound reminder") }]
                        : [{ id: "none", label: qsTr("Do nothing") },
                           { id: "sound", label: qsTr("Sound reminder") },
-                          { id: "folder", label: qsTr("Open the folder") }]
+                          { id: "folder", label: qsTr("Open the folder") },
+                          { id: "soundfolder", label: qsTr("Sound reminder and open the folder") }]
                 currentIndex: Math.max(0, indexOfValue(EditorState.preferences.exportWhenDone))
                 onActivated: EditorState.preferences.exportWhenDone = currentValue
             }

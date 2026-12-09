@@ -2,8 +2,8 @@ import QtQuick
 import Drift
 
 // Dafin: what happens when an export finishes, chosen in the progress dialog's "When Done"
-// drop-down (EditorState.preferences.exportWhenDone): nothing, a short sound of the user's choice, or opening the
-// folder with the file. Lives once in Main.qml so it works whether or not the progress dialog is
+// drop-down (EditorState.preferences.exportWhenDone): nothing, a short sound of the user's choice, opening the
+// folder with the file, or both. Lives once in Main.qml so it works whether or not the progress dialog is
 // open, and covers both the direct export and jobs finished from the export queue. Only a finished
 // export counts; a cancelled or failed one stays quiet.
 Item {
@@ -15,9 +15,9 @@ Item {
 
     function finished(openFolder) {
         const action = EditorState.preferences.exportWhenDone
-        if (action === "sound")
+        if (action === "sound" || action === "soundfolder")
             chime.play()
-        else if (action === "folder")
+        if (action === "folder" || action === "soundfolder")
             openFolder()
     }
 
