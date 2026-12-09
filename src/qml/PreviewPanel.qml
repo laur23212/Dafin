@@ -185,7 +185,8 @@ PanelFrame {
                 maskAi: maskAiTool,
                 tracker: trackerTool,
                 sceneReframe: sceneReframeTool,
-                sceneCamera: sceneCameraTool
+                sceneCamera: sceneCameraTool,
+                sceneMask: sceneMaskTool
             })
             toolHost.companion: transformCompanion
 
@@ -400,6 +401,8 @@ PanelFrame {
     // Dafin: the Scene Title camera tools (SceneReframeOverlay): Reframe drags a subject, Camera has the handles.
     Component { id: sceneReframeTool; SceneReframeOverlay { } }
     Component { id: sceneCameraTool; SceneReframeOverlay { cameraMode: true } }
+    // Dafin: the Scene Title mask tools (SceneMaskOverlay): draw a rectangle, ellipse or freehand shape; edit points and feather.
+    Component { id: sceneMaskTool; SceneMaskOverlay { } }
 
     Component {
         id: maskTool

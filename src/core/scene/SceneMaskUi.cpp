@@ -240,7 +240,19 @@ QJsonObject maskGizmo(const QJsonObject &doc, const QString &actorId, const QStr
             handles.append(QJsonObject{{QStringLiteral("kind"), QStringLiteral("feather")}, {QStringLiteral("x"), x1 + m.feather},
                                        {QStringLiteral("y"), hy}, {QStringLiteral("edgeX"), x1}});
         }
+        // The geometry as the file keeps it at t, for a drag that moves the whole shape.
+        QJsonObject geometry{{QStringLiteral("shape"), QLatin1String(shapeName(m.shape))}, {QStringLiteral("rotationDeg"), m.rotationDeg}};
+        if (m.shape == mk::Shape::Rect)
+            geometry.insert(QStringLiteral("box"), QJsonArray{m.box[0], m.box[1], m.box[2], m.box[3]});
+        else if (m.shape == mk::Shape::Ellipse) {
+            geometry.insert(QStringLiteral("center"), pt(m.center[0], m.center[1]));
+            geometry.insert(QStringLiteral("radii"), pt(m.radii[0], m.radii[1]));
+        } else {
+            geometry.insert(QStringLiteral("points"), toArray(m.points));
+        }
         return {{QStringLiteral("ok"), true},
+                {QStringLiteral("geometry"), geometry},
+                {QStringLiteral("feather"), m.feather},
                 {QStringLiteral("outline"), toArray(shape)},
                 {QStringLiteral("edge"), toArray(edge)},
                 {QStringLiteral("featherOutline"), toArray(soft)},

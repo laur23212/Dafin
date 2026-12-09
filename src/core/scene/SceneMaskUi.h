@@ -28,7 +28,8 @@ QJsonObject mattePanel(const QJsonObject &doc, const QString &actorId, const QHa
 // What the preview draws for one mask at `t`, in the actor's own design px: outline (the shape), edge
 // (the shape grown by `expansion`, what the mask really cuts at), featherOutline (the dotted outline,
 // `feather` px outside the edge; empty without feather), handles[{kind, index, x, y}] (corners / radii /
-// path points, the move handle, the feather handle at the right of the edge) and bounds [x, y, w, h].
+// path points, the move handle, the feather handle at the right of the edge), bounds [x, y, w, h], feather, and
+// geometry (shape, rotationDeg and box | center + radii | points as at `t`, what a drag that moves the shape changes).
 QJsonObject maskGizmo(const QJsonObject &doc, const QString &actorId, const QString &maskId, double t,
                       const QJsonObject &params = {});
 

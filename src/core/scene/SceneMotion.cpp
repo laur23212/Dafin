@@ -745,12 +745,13 @@ bool buildRig(Scene &sc, const QHash<QString, QJsonObject> &actorJson, QString *
                 bad(QStringLiteral("%1: source '%2' sits inside a group; use the group as the matte").arg(where, src));
         }
         for (const Actor &a : std::as_const(sc.actors)) { // matte cycles
-            QSet<QString> seen;
+            QStringList seen;
             QString cur = a.id;
             while (rig->nodes.contains(cur) && rig->nodes.value(cur).matte) {
                 if (seen.contains(cur))
-                    bad(QStringLiteral("%1: matte cycle").arg(a.id));
-                seen.insert(cur);
+                    bad(QStringLiteral("%1: matte cycle (%2): each layer would be cut by the next, so use a different matte layer")
+                            .arg(a.id, (seen + QStringList{cur}).join(QStringLiteral(" -> "))));
+                seen << cur;
                 cur = rig->nodes.value(cur).matte->source;
             }
         }

@@ -76,6 +76,35 @@ Item {
                                        : qsTr("Use Add Camera first.")
                 onClicked: EditorState.preview.sceneTool = "camera"
             }
+            Rectangle { width: 1; height: 20; color: Theme.panelBorder; anchors.verticalCenter: parent.verticalCenter }
+            IconButton {
+                objectName: "toolMaskRect"
+                glyph: Theme.icons.square
+                active: root.tool === "maskRect"
+                tooltip: qsTr("Rectangle mask: drag to show only a box of the layer. Alt draws from the centre, Shift keeps it square.")
+                onClicked: EditorState.preview.sceneTool = root.tool === "maskRect" ? "select" : "maskRect"
+            }
+            IconButton {
+                objectName: "toolMaskEllipse"
+                glyph: Theme.icons.circle
+                active: root.tool === "maskEllipse"
+                tooltip: qsTr("Ellipse mask: drag to show only an oval of the layer.")
+                onClicked: EditorState.preview.sceneTool = root.tool === "maskEllipse" ? "select" : "maskEllipse"
+            }
+            IconButton {
+                objectName: "toolMaskPath"
+                glyph: Theme.icons.pencil
+                active: root.tool === "maskPath"
+                tooltip: qsTr("Free-shape mask: draw around what should stay visible.")
+                onClicked: EditorState.preview.sceneTool = root.tool === "maskPath" ? "select" : "maskPath"
+            }
+            IconButton {
+                objectName: "toolMaskEdit"
+                glyph: Theme.icons.mask
+                active: root.tool === "maskEdit"
+                tooltip: qsTr("Edit mask: move its points, drag its soft edge. The dotted line shows how far the softness reaches.")
+                onClicked: EditorState.preview.sceneTool = root.tool === "maskEdit" ? "select" : "maskEdit"
+            }
             ThemedButton {
                 objectName: "addCameraButton"
                 visible: !ctx.hasCamera
@@ -95,7 +124,7 @@ Item {
                 onClicked: root.presetsOpen = !root.presetsOpen
             }
             Row {
-                visible: ctx.hasCamera && root.tool !== "select" && ctx.keying
+                visible: (ctx.hasCamera || root.tool.indexOf("mask") === 0) && root.tool !== "select" && ctx.keying
                 spacing: 4
                 anchors.verticalCenter: parent.verticalCenter
                 Rectangle { width: 8; height: 8; radius: 4; color: Theme.destructive; anchors.verticalCenter: parent.verticalCenter }

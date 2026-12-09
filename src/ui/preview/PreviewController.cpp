@@ -264,7 +264,9 @@ void PreviewController::updateActiveTool()
         else
             tool = QStringLiteral("maskDraw");
     } else if (m_sceneTool != QLatin1String("select") && selectedIsSceneTitle())
-        tool = m_sceneTool == QLatin1String("camera") ? QStringLiteral("sceneCamera") : QStringLiteral("sceneReframe");
+        tool = m_sceneTool == QLatin1String("camera") ? QStringLiteral("sceneCamera")
+               : m_sceneTool.startsWith(QLatin1String("mask")) ? QStringLiteral("sceneMask")
+                                                                : QStringLiteral("sceneReframe");
     else if (maskEditActive())
         tool = QStringLiteral("mask");
     if (tool == m_activeTool)
@@ -284,11 +286,30 @@ bool PreviewController::selectedIsSceneTitle() const
 
 void PreviewController::setSceneTool(const QString &tool)
 {
-    const QString next = tool == QLatin1String("reframe") || tool == QLatin1String("camera") ? tool : QStringLiteral("select");
+    static const QStringList known = {QStringLiteral("reframe"), QStringLiteral("camera"), QStringLiteral("maskRect"),
+                                      QStringLiteral("maskEllipse"), QStringLiteral("maskPath"), QStringLiteral("maskEdit")};
+    const QString next = known.contains(tool) ? tool : QStringLiteral("select");
     if (next == m_sceneTool)
         return;
     m_sceneTool = next;
     emit sceneToolChanged();
+}
+
+void PreviewController::setSceneMaskActor(const QString &id)
+{
+    if (id == m_sceneMaskActor)
+        return;
+    m_sceneMaskActor = id;
+    m_sceneMaskId.clear(); // a mask id only means something on its own layer
+    emit sceneMaskChanged();
+}
+
+void PreviewController::setSceneMaskId(const QString &id)
+{
+    if (id == m_sceneMaskId)
+        return;
+    m_sceneMaskId = id;
+    emit sceneMaskChanged();
 }
 
 void PreviewController::updateHandlesVisible()

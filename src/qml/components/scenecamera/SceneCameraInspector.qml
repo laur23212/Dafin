@@ -1,8 +1,8 @@
 import QtQuick
 import Drift
 
-// Dafin: the Camera tab of a Scene Title (docs/scene-camera-ui.md): camera, layers, depth and motion
-// blur as four sections. Nothing here is modal; every change is one undo step (Ctrl+Z).
+// Dafin: the Camera tab of a Scene Title (docs/scene-camera-ui.md, docs/scene-mask-ui.md): camera, layers,
+// masks and mattes, depth and motion blur as five sections. Nothing here is modal; every change is one undo step (Ctrl+Z).
 Item {
     id: root
 
@@ -39,6 +39,15 @@ Item {
             tooltip: qsTr("Link layers to a parent so they move together.")
             expanded: false
             SceneLayersPanel { objectName: "layersPanel"; width: parent.width; ctx: ctx }
+        }
+        CollapsibleSection {
+            width: parent.width
+            visible: ctx.isScene
+            objectName: "masksSection"
+            title: qsTr("Masks and mattes")
+            tooltip: qsTr("Show only part of a layer: cut it to a shape, or to the shape of another layer.")
+            expanded: false
+            SceneMaskPanel { objectName: "maskPanel"; width: parent.width; ctx: ctx }
         }
         CollapsibleSection {
             width: parent.width

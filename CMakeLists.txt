@@ -2375,6 +2375,8 @@ qt_add_qml_module(drift
         src/qml/components/scenecamera/SceneToolbar.qml
         src/qml/components/scenecamera/SceneReframeOverlay.qml
         src/qml/components/scenecamera/SceneCameraLane.qml
+        src/qml/components/scenemask/SceneMaskPanel.qml
+        src/qml/components/scenemask/SceneMaskOverlay.qml
         src/qml/components/preview/PreviewOsd.qml
         src/qml/components/preview/PreviewOptionsMenu.qml
         src/qml/components/preview/PreviewTransportBar.qml

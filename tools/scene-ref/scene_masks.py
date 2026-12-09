@@ -232,11 +232,12 @@ def check_actor(a, by_id):
 
 def check_cycles(sc, by_id):
     for a in sc.actors:
-        seen, cur = set(), a
+        seen, cur = [], a
         while isinstance(cur.get('matte'), dict) and cur['matte'].get('source') in by_id:
             if cur['id'] in seen:
-                raise SceneError(f'{a["id"]}: matte cycle')
-            seen.add(cur['id'])
+                raise SceneError(f'{a["id"]}: matte cycle ({" -> ".join(seen + [cur["id"]])}): '
+                                 'each layer would be cut by the next, so use a different matte layer')
+            seen.append(cur['id'])
             cur = by_id[cur['matte']['source']]
 
 

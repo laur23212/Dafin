@@ -92,6 +92,11 @@ class PreviewController : public QObject
     // of the last two is picked and the selected clip is a Scene Title, activeTool is "sceneReframe" or
     // "sceneCamera". Falls back to "select" when the selection is not a Scene Title.
     Q_PROPERTY(QString sceneTool READ sceneTool WRITE setSceneTool NOTIFY sceneToolChanged)
+    // Dafin: the mask the preview and the Masks panel both work on (docs/scene-mask-ui.md): a Scene Title layer
+    // and one of its masks. Empty when none is picked. sceneTool also takes maskRect, maskEllipse, maskPath
+    // (draw a new mask) and maskEdit (move its points, drag its feather).
+    Q_PROPERTY(QString sceneMaskActor READ sceneMaskActor WRITE setSceneMaskActor NOTIFY sceneMaskChanged)
+    Q_PROPERTY(QString sceneMaskId READ sceneMaskId WRITE setSceneMaskId NOTIFY sceneMaskChanged)
     // Dafin: the camera preset the pointer is over in the preset picker (toolbar or Camera tab), "" for none,
     // and the intensity it would apply with. The preview draws a ghost of where the picture would end up;
     // nothing is changed until the preset is clicked.
@@ -173,6 +178,10 @@ public:
     QString maskingTool() const { return m_maskingTool; }
     QString sceneTool() const { return m_sceneTool; }
     void setSceneTool(const QString &tool);
+    QString sceneMaskActor() const { return m_sceneMaskActor; }
+    QString sceneMaskId() const { return m_sceneMaskId; }
+    void setSceneMaskActor(const QString &id);
+    void setSceneMaskId(const QString &id);
     QString sceneHoverPreset() const { return m_sceneHoverPreset; }
     void setSceneHoverPreset(const QString &preset)
     {
@@ -416,6 +425,7 @@ signals:
     void maskEditActiveChanged();
     void activeToolChanged();
     void sceneToolChanged();
+    void sceneMaskChanged();
     void sceneHoverChanged();
     void handlesVisibleChanged();
     void objectToolsChanged();
@@ -507,6 +517,7 @@ private:
     QString m_maskingTool;
     QString m_activeTool = QStringLiteral("transform");
     QString m_sceneTool = QStringLiteral("select");
+    QString m_sceneMaskActor, m_sceneMaskId;
     QString m_sceneHoverPreset;
     double m_sceneHoverIntensity = 1.0;
     bool selectedIsSceneTitle() const;
