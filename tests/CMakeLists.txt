@@ -185,6 +185,7 @@ qt_add_executable(tst_editorstate
     # Dafin: the export queue and its editor hookup, which the test drives for a queued render timeline.
     ../src/app/editor/export/ExportQueue.cpp
     ../src/app/editor/export/ExportQueueEditor.cpp
+    ../src/app/platform/OsNotifier.cpp
 )
 target_include_directories(tst_editorstate PRIVATE ../src)
 # driftapp holds the multicam provider too, not just the store: the id QML addresses a tile by is
