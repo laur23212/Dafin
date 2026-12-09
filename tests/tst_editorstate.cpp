@@ -18539,7 +18539,6 @@ void EditorStateTest::queuedExportKeepsRenderTimeline()
     track.clips.append(clip);
     project.tracks().append(track);
     WorkspaceController *workspaces = state.workspaces();
-    const QString mainId = workspaces->activeId();
     QCOMPARE(workspaces->count(), 1);
 
     QTemporaryDir dir;
@@ -18561,7 +18560,9 @@ void EditorStateTest::queuedExportKeepsRenderTimeline()
     QCOMPARE(queue.data(queue.index(0), ExportQueue::WorkspaceIdRole).toString(), renderId);
     QCOMPARE(workspaces->count(), 2);
     QVERIFY(workspaces->exists(renderId));
-    QCOMPARE(workspaces->activeId(), mainId);
+    // The main timeline gets its own id the first time a second one is added, so it is read now.
+    const QString mainId = workspaces->activeId();
+    QVERIFY(!mainId.isEmpty() && mainId != renderId);
     const drift::TimelineWorkspace &kept = project.workspaces().at(project.workspaceIndex(renderId));
     QCOMPARE(kept.name, QStringLiteral("Render timeline 1"));
     QCOMPARE(kept.tracks.size(), 1);

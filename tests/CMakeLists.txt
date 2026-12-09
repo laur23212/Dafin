@@ -725,6 +725,7 @@ qt_add_resources(tst_workspacestore "workspace_presets"
     BASE ../resources/workspaces
     FILES
         ../resources/workspaces/filmora.json
+        ../resources/workspaces/filmora-classic.json
         ../resources/workspaces/edit.json
         ../resources/workspaces/edit-portrait.json
         ../resources/workspaces/source-lab.json
