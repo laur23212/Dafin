@@ -1341,7 +1341,7 @@ void AppController::startExportJob(const drift::Project &snapshot, const QVarian
 
         QMetaObject::invokeMethod(
             this,
-            [this, ok, workerBroke, finishedOnCpu, usedFallback = !fallbacks.isEmpty(), warningCount = int(warnings.size()), error, outputUrl, sizeBytes, thumbnail, durationSeconds,
+            [this, ok, workerBroke, finishedOnCpu, usedFallback = !fallbacks.isEmpty(), warningCount = int(warnings.size()), error, outputUrl, outputPath, sizeBytes, thumbnail, durationSeconds,
              sizeLimitBytes = settings.value(QStringLiteral("sizeLimitBytes")).toLongLong(),
              sizeLimitName = settings.value(QStringLiteral("sizeLimitName")).toString()]() {
                 m_exportInProgress = false;
@@ -1354,6 +1354,9 @@ void AppController::startExportJob(const drift::Project &snapshot, const QVarian
                 emit canShareExportChanged();
 #else
                 Q_UNUSED(outputUrl);
+                // Dafin: remembered on computers too, so "Open the folder" (the When Done choice and
+                // the button in the finished export window) can show the file that was just written.
+                m_lastExportUrl = ok ? QUrl::fromLocalFile(outputPath) : QUrl();
 #endif
                 emit exportProgressChanged();
                 emit exportInProgressChanged();

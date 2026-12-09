@@ -23,6 +23,17 @@ ThemedDialog {
     rejectText: qsTr("Close")
     rejectVariant: "secondary"
 
+    // Dafin: true once the last export finished successfully; cleared when the next one starts.
+    property bool exportSucceeded: false
+    Connections {
+        target: EditorState
+        function onExportFinished(success) { root.exportSucceeded = success }
+        function onExportInProgressChanged() {
+            if (EditorState.exportInProgress)
+                root.exportSucceeded = false
+        }
+    }
+
     function openDialog() {
         open()
     }
@@ -147,6 +158,19 @@ ThemedDialog {
                 currentIndex: Math.max(0, indexOfValue(EditorState.preferences.exportWhenDone))
                 onActivated: EditorState.preferences.exportWhenDone = currentValue
             }
+        }
+
+        // Dafin: after a finished export, a button to open the folder with the file, for anyone who
+        // forgot where it was saved. Computers only; a phone has no folder to open.
+        ThemedButton {
+            width: parent.width
+            variant: "secondary"
+            glyph: Theme.icons.folder
+            text: qsTr("Open the folder")
+            visible: root.exportSucceeded && !EditorState.exportInProgress
+                     && root.workerProblem.length === 0
+                     && Qt.platform.os !== "android" && Qt.platform.os !== "ios"
+            onClicked: EditorState.revealLastExport()
         }
 
         // The finished state used to be that sentence and nothing else — the file was on the
