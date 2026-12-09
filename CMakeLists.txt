@@ -833,6 +833,7 @@ add_library(driftcore STATIC
     src/core/scene/SceneMotion.cpp
     src/core/scene/SceneMotionEdit.h
     src/core/scene/SceneMotionEdit.cpp
+    src/core/scene/SceneMotionUi.cpp
     src/core/scene/SceneKeycaps.h
     src/core/scene/SceneKeycaps.cpp
     src/core/scene/SceneCatalog.h
