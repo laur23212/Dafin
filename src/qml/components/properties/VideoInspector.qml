@@ -631,7 +631,7 @@ Item {
                 ThemedButton {
                     text: qsTr("Reset chroma key")
                     variant: "secondary"
-                    tooltip: qsTr("Back to the default settings, keeping the selected colour")
+                    tooltip: qsTr("Back to the default settings, including the colour")
                     onClicked: EditorState.resetChromaKey(root.trackIndex, root.clipIndex)
                 }
             }

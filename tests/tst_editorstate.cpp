@@ -208,7 +208,7 @@ private slots:
     void slowerClipMovesWhatItRunsInto();
     void speedStripShowsOnRetimedClipsAndWithSpeedControl();
     void frameInterpolationIsSetPerVideoClipAndUndoes();
-    void chromaKeyResetKeepsTheColourAndSwitchesInPlace();
+    void chromaKeyResetAndSwitchesInPlace();
     void workspacesKeepTimelinesAndUndoApart();
     void queuedExportKeepsRenderTimeline();
     void copiedClipsPasteIntoAnotherWorkspace();
@@ -12195,8 +12195,8 @@ void EditorStateTest::frameInterpolationIsSetPerVideoClipAndUndoes()
 }
 
 // Dafin: the Video tab's chroma key — its switch keeps the media clip selected, and Reset puts the
-// settings back but keeps the colour that was picked.
-void EditorStateTest::chromaKeyResetKeepsTheColourAndSwitchesInPlace()
+// settings back, the picked colour included.
+void EditorStateTest::chromaKeyResetAndSwitchesInPlace()
 {
     AssetLibrary library;
     AppController state(&library);
@@ -12215,7 +12215,7 @@ void EditorStateTest::chromaKeyResetKeepsTheColourAndSwitchesInPlace()
     QVERIFY(state.setEffectParam(track, 0, index, QStringLiteral("u_pedestal"), 0.4));
     state.resetChromaKey(track, 0);
     QList<drift::Effect> stack = videoEffectsOf(*state.project(), mediaClip(*state.project(), 0, 0));
-    QCOMPARE(stack.at(index).parameters.value(QStringLiteral("u_keyHue")).toDouble(), 240.0);
+    QCOMPARE(stack.at(index).parameters.value(QStringLiteral("u_keyHue")).toDouble(), 120.0);
     QCOMPARE(stack.at(index).parameters.value(QStringLiteral("u_tolerance")).toDouble(), 0.5);
     QCOMPARE(stack.at(index).parameters.value(QStringLiteral("u_pedestal")).toDouble(), 0.0);
     state.undo();

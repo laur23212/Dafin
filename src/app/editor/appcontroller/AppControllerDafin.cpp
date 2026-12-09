@@ -798,10 +798,9 @@ void AppController::resetChromaKey(int trackIndex, int clipIndex)
     if (effectIndex < 0 || effectIndex >= host.effects.size())
         return;
     drift::Effect &effect = host.effects[effectIndex];
-    // Everything but the picked colour, which is what the key is for.
+    // Everything, the picked colour included: it used to keep the colour, so on a key whose sliders
+    // were already at their defaults the button looked like it did nothing.
     for (const drift::EffectParamSpec &p : def->meta.parameters) {
-        if (p.key == QLatin1String("u_keyHue"))
-            continue;
         p.insertDefault(effect.parameters);
         effect.paramKeyframes.remove(p.key);
     }
