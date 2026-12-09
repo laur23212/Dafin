@@ -20069,6 +20069,7 @@ void EngineTest::encoderStrikeIsTestedAgainAtTheNextStart()
     s.setValue(QStringLiteral("export/encoderProbe/complete"), true);
     s.setValue(QStringLiteral("export/encoderProbe/results"),
                QVariantMap{{nv, QStringLiteral("ok")}, {amf, QStringLiteral("no device")}});
+    s.sync(); // the registry-backed QSettings on Windows only shows other objects what is flushed
     QVERIFY(probeComplete());
 
     QStringList tested;
