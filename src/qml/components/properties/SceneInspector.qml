@@ -222,6 +222,9 @@ Item {
             }
         }
 
+        // Dafin: the shapes of the title (Pen tool, presets, operators).
+        ScenePathsPanel { width: parent.width }
+
         ThemedButton {
             visible: root.changed
             variant: "ghost"

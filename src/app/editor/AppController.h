@@ -316,6 +316,10 @@ class AppController : public QObject
     Q_PROPERTY(bool redoAvailable READ redoAvailable NOTIFY undoStackChanged)
     Q_PROPERTY(QStringList undoHistory READ undoHistory NOTIFY undoHistoryChanged)
     Q_PROPERTY(int undoIndex READ undoIndex NOTIFY undoHistoryChanged)
+    // Dafin: the pen tool on the preview is armed, and the path actor of the selected scene title the shape
+    // panel and the on-preview handles act on (docs/scene-titles.md "Shapes and operators (v2)").
+    Q_PROPERTY(bool scenePenActive READ scenePenActive WRITE setScenePenActive NOTIFY scenePenChanged)
+    Q_PROPERTY(QString scenePathId READ scenePathId WRITE setScenePathId NOTIFY scenePenChanged)
     // Dafin: where the user stands in the whole session's history, counting steps the undo limit
     // has since dropped from the bottom. undoIndex stays put once the history is full (each new
     // step drops the oldest), so anything that remembers a position to come back to, or counts
@@ -2198,6 +2202,7 @@ public:
                                          int rotationCorrection = 0) const;
 
 signals:
+    void scenePenChanged();
     void userTextAnimationPresetsChanged();
     void easingPresetsChanged();
 
@@ -2445,6 +2450,10 @@ protected:
     Q_INVOKABLE QVariantMap sceneApplyOperatorPreset(int trackIndex, int clipIndex, const QString &actorId,
                                                      const QString &preset);
     Q_INVOKABLE QStringList sceneOperatorPresets() const;
+    bool scenePenActive() const { return m_scenePenActive; }
+    void setScenePenActive(bool on);
+    QString scenePathId() const { return m_scenePathId; }
+    void setScenePathId(const QString &id);
     // The clip's own scene document as {ok, document}, for the panels and describe_scene.
     Q_INVOKABLE QVariantMap sceneDocument(int trackIndex, int clipIndex) const;
     // Dafin: the state the last undo step led to, for a new step to share unchanged clips with.
@@ -2758,6 +2767,8 @@ protected:
     // pointer into whichever one is live and may still be mid-composite at
     // teardown. During a multicam session that is m_multicamStaged, otherwise
     // m_project. Members are destroyed in reverse declaration order.
+    bool m_scenePenActive = false;
+    QString m_scenePathId;
     drift::Project m_project;
     drift::Project m_multicamBase;
     drift::Project m_multicamStaged;

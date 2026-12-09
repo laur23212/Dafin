@@ -2405,6 +2405,7 @@ qt_add_qml_module(drift
         src/qml/components/preview/Model3dToolbarBox.qml
         src/qml/components/preview/PoseJointsOverlay.qml
         src/qml/components/preview/TransformOverlay.qml
+        src/qml/components/preview/ScenePathOverlay.qml
         src/qml/components/preview/PreviewDropOverlay.qml
         src/qml/components/preview/SplitScreenPreviewOverlay.qml
         src/qml/components/preview/CropOverlay.qml
@@ -2466,6 +2467,7 @@ qt_add_qml_module(drift
         src/qml/components/properties/PdfInspector.qml
         src/qml/components/properties/MogrtInspector.qml
         src/qml/components/properties/SceneInspector.qml
+        src/qml/components/properties/ScenePathsPanel.qml
         src/qml/components/properties/SplitScreenInspector.qml
         src/qml/components/properties/MasksInspector.qml
         src/qml/components/properties/VideoInspector.qml

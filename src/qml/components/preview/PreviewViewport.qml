@@ -190,4 +190,11 @@ Item {
         z: 150
         canvas: canvasRect
     }
+
+    // Dafin: the Pen tool and the handles of a Scene Title's path shapes (points, curves, repeat spacing and turn).
+    ScenePathOverlay {
+        id: scenePathOverlay
+        z: 149
+        canvas: canvasRect
+    }
 }

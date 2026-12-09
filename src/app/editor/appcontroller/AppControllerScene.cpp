@@ -410,6 +410,22 @@ QVariantMap AppController::sceneApplyOperatorPreset(int trackIndex, int clipInde
     DAFIN_SCENE_EDIT(applyOperatorPreset(clip->scene.document, actorId, preset, clip->scene.params), tr("Operator preset applied"));
 }
 
+void AppController::setScenePenActive(bool on)
+{
+    if (m_scenePenActive == on)
+        return;
+    m_scenePenActive = on;
+    emit scenePenChanged();
+}
+
+void AppController::setScenePathId(const QString &id)
+{
+    if (m_scenePathId == id)
+        return;
+    m_scenePathId = id;
+    emit scenePenChanged();
+}
+
 QStringList AppController::sceneOperatorPresets() const
 {
     return drift::scene::edit::operatorPresets();
