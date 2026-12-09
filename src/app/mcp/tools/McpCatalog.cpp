@@ -1511,7 +1511,7 @@ QJsonObject catalogPayload(const QJsonObject &args)
         {"ai", "Denoise, face detection, auto-reframe, model add-ons (list/install), acceleration."},
         {"audio", "Waveforms, silence, loudness (LUFS, LRA, true peak, gaps), sound events and cut sync, the audio sheet image, sound tags, sound search and speech/music detection (audio.clap / audio.ast addons), ducking, beat detection, beat-synced cuts, clip volume."},
         {"scene", "Detect shots, read what is in them, and cut or assemble against them."},
-        {"camera", "Scene Title camera: add one and give it a move, reframe it, nulls and parents, depth, motion blur, read the title back, render a frame."},
+        {"camera", "Scene Title camera and masks: add a camera and give it a move, reframe it, nulls and parents, depth, motion blur; shape masks (rectangle, ellipse, freehand) with feather and keyframes; track mattes; read the title back, render a frame."},
         {"multicam", "Multi-camera session: set up angles, switch at the playhead, save separate or combined."},
         {"market", "The Cutwire marketplace: stock media, Dafin assets, sound effects and community add-ons. Browse sources, preview, install (optionally onto the timeline), and manage Downloads. Stock installs spend a per-machine quota."},
         {"transcript", "Transcript-first editing: transcribe once, read phrases/words with times, cut by words or by source ranges, assemble takes, label speakers."},

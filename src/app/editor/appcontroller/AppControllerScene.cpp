@@ -6,6 +6,8 @@
 #include "app/editor/appcontroller/AppControllerInternal.h"
 #include "core/edit/TimelineOps.h"
 #include "core/scene/SceneCatalog.h"
+#include "core/scene/SceneMaskEdit.h"
+#include "core/scene/SceneMaskUi.h"
 #include "core/scene/SceneMotionEdit.h"
 #include "core/scene/SceneMotionTools.h"
 #include "core/scene/SceneMotionUi.h"
@@ -386,6 +388,23 @@ QString sceneToolUndoText(const QString &tool)
         return T::translate("AppController", "Scene layer deleted");
     if (tool == QLatin1String("set_motion_blur"))
         return T::translate("AppController", "Scene motion blur changed");
+    if (tool == QLatin1String("add_scene_mask"))
+        return T::translate("AppController", "Scene mask added");
+    if (tool == QLatin1String("remove_scene_mask"))
+        return T::translate("AppController", "Scene mask removed");
+    if (tool == QLatin1String("duplicate_scene_mask"))
+        return T::translate("AppController", "Scene mask duplicated");
+    if (tool == QLatin1String("reorder_scene_mask"))
+        return T::translate("AppController", "Scene mask moved");
+    if (tool == QLatin1String("reset_scene_mask"))
+        return T::translate("AppController", "Scene mask reset");
+    if (tool == QLatin1String("set_scene_mask") || tool == QLatin1String("remove_scene_mask_key")
+        || tool == QLatin1String("edit_scene_mask_point"))
+        return T::translate("AppController", "Scene mask changed");
+    if (tool == QLatin1String("set_scene_matte"))
+        return T::translate("AppController", "Scene matte set");
+    if (tool == QLatin1String("clear_scene_matte"))
+        return T::translate("AppController", "Scene matte removed");
     return T::translate("AppController", "Scene depth changed");
 }
 
@@ -460,6 +479,21 @@ QVariantMap AppController::sceneQuery(int trackIndex, int clipIndex, const QStri
             boxes.insert(it.key(), QJsonArray{it.value().x(), it.value().y(), it.value().width(), it.value().height()});
         return done(boxes);
     }
+    // Masks and mattes (docs/scene-mask-ui.md): what the mask list, the matte section and the preview gizmo ask.
+    if (query == QLatin1String("maskRows"))
+        return done(ui::maskRows(doc, a.value(QStringLiteral("actor")).toString(), t, params));
+    if (query == QLatin1String("mattePanel"))
+        return done(ui::mattePanel(doc, a.value(QStringLiteral("actor")).toString(), sceneRestBoxesOf(*clip), params));
+    if (query == QLatin1String("maskGizmo"))
+        return done(ui::maskGizmo(doc, a.value(QStringLiteral("actor")).toString(), a.value(QStringLiteral("mask")).toString(), t, params));
+    if (query == QLatin1String("featherFromDrag"))
+        return done(ui::featherFromDrag(a.value(QStringLiteral("start")).toDouble(0.0), a.value(QStringLiteral("drag")).toDouble(0.0)));
+    if (query == QLatin1String("shapeFromDrag"))
+        return done(ui::shapeFromDrag(a.value(QStringLiteral("shape")).toString(), a.value(QStringLiteral("x0")).toDouble(), a.value(QStringLiteral("y0")).toDouble(),
+                                      a.value(QStringLiteral("x1")).toDouble(), a.value(QStringLiteral("y1")).toDouble(),
+                                      a.value(QStringLiteral("fromCenter")).toBool(), a.value(QStringLiteral("square")).toBool()));
+    if (query == QLatin1String("simplifyStroke"))
+        return done(drift::scene::edit::simplifyStroke(a.value(QStringLiteral("points")).toArray(), a.value(QStringLiteral("tolerance")).toDouble(1.5)));
     if (query == QLatin1String("blurState"))
         return done(ui::blurState(doc));
     if (query == QLatin1String("blurPresets"))

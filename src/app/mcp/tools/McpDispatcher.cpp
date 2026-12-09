@@ -1292,9 +1292,12 @@ QJsonObject McpDispatcher::opSceneCamera(const QString &tool, const QJsonObject 
         // "refused": the request was understood but the scene cannot take it (a loop, a second camera).
         const bool refused = message.contains(QLatin1String("already has")) || message.contains(QLatin1String("loop"))
                              || message.contains(QLatin1String("no camera")) || message.contains(QLatin1String("group"))
-                             || message.contains(QLatin1String("animated"));
+                             || message.contains(QLatin1String("animated")) || message.contains(QLatin1String("first mask must be"))
+                             || message.contains(QLatin1String("no layer above")) || message.contains(QLatin1String("cannot be its own matte"))
+                             || message.contains(QLatin1String("at most 32 masks"));
         const bool missing = message.contains(QLatin1String("no actor")) || message.contains(QLatin1String("no top-level"))
-                             || message.contains(QLatin1String("not found")) || message.contains(QLatin1String("unknown actor"));
+                             || message.contains(QLatin1String("not found")) || message.contains(QLatin1String("unknown actor"))
+                             || message.contains(QLatin1String("no mask ")) || message.contains(QLatin1String("to use as a matte"));
         return err(missing ? "not_found" : refused ? "refused" : "bad_args", message);
     }
     QJsonObject out = QJsonObject::fromVariantMap(r.value(QStringLiteral("info")).toMap());

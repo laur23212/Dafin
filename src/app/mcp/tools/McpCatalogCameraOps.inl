@@ -141,3 +141,118 @@
                                    {QStringLiteral("full"), boolProp(QStringLiteral("Full-res PNG on disk instead of inline JPEG"))}},
                                   clipRefProps())),
           true, false, true }
+
+        // --- masks and track mattes of a Scene Title (docs/scene-mask-ui.md). Each one is one undo step. ---
+        ,
+        { "add_scene_mask", "camera", "Add a mask to a layer of a Scene Title",
+          "Cuts a layer to a shape. shape rect, ellipse or path. Where: `drag` [x0, y0, x1, y1] in design px (a "
+          "rectangle or ellipse dragged out on the preview; from_center/square like Alt/Shift), `stroke` [[x, y], ...] "
+          "(a freehand line, simplified to at most 512 points, closed automatically; shape path), `geometry` (the "
+          "file's own fields: box | center + radii | points), or nothing for a default shape inset in the layer's box. "
+          "mode add (default) | subtract | intersect (the first mask must be add); feather and expansion in px, "
+          "opacity 0..1, invert, enabled. Masks combine top to bottom. Errors: not_found, bad_args (shape, numbers, "
+          "a drag that is too small), refused (first mask not add). Returns {mask, points?}.",
+          objectSchema(mergeProps({{QStringLiteral("actor"), stringProp(QStringLiteral("Top-level drawn actor id"))},
+                                   {QStringLiteral("shape"), enumProp(QStringLiteral("Shape"), {QStringLiteral("rect"), QStringLiteral("ellipse"), QStringLiteral("path")})},
+                                   {QStringLiteral("id"), stringProp(QStringLiteral("Name for the mask (mask1, mask2 ... by default)"))},
+                                   {QStringLiteral("drag"), arrayProp({{QStringLiteral("type"), QStringLiteral("number")}}, QStringLiteral("[x0, y0, x1, y1] corner to corner, design px"))},
+                                   {QStringLiteral("from_center"), boolProp(QStringLiteral("With drag: x0, y0 is the centre"))},
+                                   {QStringLiteral("square"), boolProp(QStringLiteral("With drag: keep it square or round"))},
+                                   {QStringLiteral("stroke"), arrayProp({{QStringLiteral("type"), QStringLiteral("array")}}, QStringLiteral("[[x, y], ...] a freehand line, design px"))},
+                                   {QStringLiteral("tolerance_px"), propWithDefault(numberProp(QStringLiteral("How closely the path follows the stroke"), 0.0, 50.0), 1.5)},
+                                   {QStringLiteral("geometry"), QJsonObject{{QStringLiteral("type"), QStringLiteral("object")}, {QStringLiteral("description"), QStringLiteral("{box:[x0,y0,x1,y1]} | {center:[x,y], radii:[rx,ry]} | {points:[[x,y],...]}, optional rotationDeg; each may be {keys:[{t,v,ease}]}")}}},
+                                   {QStringLiteral("mode"), propWithDefault(enumProp(QStringLiteral("How it combines with the masks above"), {QStringLiteral("add"), QStringLiteral("subtract"), QStringLiteral("intersect")}), QStringLiteral("add"))},
+                                   {QStringLiteral("feather"), propWithDefault(numberProp(QStringLiteral("Soft edge in px"), 0.0, 1000.0), 0.0)},
+                                   {QStringLiteral("expansion"), propWithDefault(numberProp(QStringLiteral("Grow (+) or shrink (-) the edge in px"), -2000.0, 2000.0), 0.0)},
+                                   {QStringLiteral("opacity"), propWithDefault(numberProp(QStringLiteral("Strength of this mask"), 0.0, 1.0), 1.0)},
+                                   {QStringLiteral("invert"), propWithDefault(boolProp(QStringLiteral("Show everything except the shape")), false)},
+                                   {QStringLiteral("enabled"), propWithDefault(boolProp(QStringLiteral("The eye: off keeps the mask but does not cut")), true)}},
+                                  clipRefProps()),
+                       {QStringLiteral("actor"), QStringLiteral("shape")}) },
+        { "set_scene_mask", "camera", "Change one property of a mask, or key it at a time",
+          "property: box, center, radii, points, rotationDeg, feather, expansion, opacity (animatable) or mode, "
+          "enabled, invert (never animated). key:true records a keyframe at title second `t` (the first key keeps "
+          "the old value at 0 s, so earlier frames do not change); key:false writes one constant, refused while the "
+          "property is animated (remove its keys or use key:true). This is also what dragging the feather handle or "
+          "the shape on the preview does. ease: linear, smoothstep (default), easeIn, easeOut. "
+          "Errors: not_found (actor, mask), bad_args (value out of range), refused. Returns {mask}.",
+          objectSchema(mergeProps({{QStringLiteral("actor"), stringProp(QStringLiteral("Actor id"))},
+                                   {QStringLiteral("mask"), stringProp(QStringLiteral("Mask id"))},
+                                   {QStringLiteral("property"), stringProp(QStringLiteral("box, center, radii, points, rotationDeg, feather, expansion, opacity, mode, enabled, invert"))},
+                                   {QStringLiteral("value"), QJsonObject{{QStringLiteral("description"), QStringLiteral("A number, [x, y], [x0, y0, x1, y1], [[x, y], ...], a mode name or true/false")}}},
+                                   {QStringLiteral("t"), propWithDefault(numberProp(QStringLiteral("Title second of the key")), 0.0)},
+                                   {QStringLiteral("key"), propWithDefault(boolProp(QStringLiteral("Record a keyframe (true) or write a constant (false)")), false)},
+                                   {QStringLiteral("ease"), propWithDefault(stringProp(QStringLiteral("Easing of the segment that starts here")), QStringLiteral("smoothstep"))}},
+                                  clipRefProps()),
+                       {QStringLiteral("actor"), QStringLiteral("mask"), QStringLiteral("property"), QStringLiteral("value")}) },
+        { "remove_scene_mask_key", "camera", "Delete one keyframe of a mask property",
+          "Removes the key of `property` at title second `t`. One key left means a constant again. "
+          "Errors: not_found, bad_args (no key there, not animatable).",
+          objectSchema(mergeProps({{QStringLiteral("actor"), stringProp(QStringLiteral("Actor id"))},
+                                   {QStringLiteral("mask"), stringProp(QStringLiteral("Mask id"))},
+                                   {QStringLiteral("property"), stringProp(QStringLiteral("An animatable mask property"))},
+                                   {QStringLiteral("t"), numberProp(QStringLiteral("Title second of the key"))}},
+                                  clipRefProps()),
+                       {QStringLiteral("actor"), QStringLiteral("mask"), QStringLiteral("property"), QStringLiteral("t")}) },
+        { "edit_scene_mask_point", "camera", "Move, add or delete a point of a path mask",
+          "op move: point `index` goes to x, y (at second `t`; key:true records a key, a path that is already "
+          "animated always does). op insert: a new point after `index`, at x, y or in the middle of the edge when "
+          "they are left out (every key gets it). op delete: point `index` goes, in every key; a path keeps at "
+          "least 3 points. Errors: not_found, bad_args (index, numbers), refused (not a path).",
+          objectSchema(mergeProps({{QStringLiteral("actor"), stringProp(QStringLiteral("Actor id"))},
+                                   {QStringLiteral("mask"), stringProp(QStringLiteral("Mask id"))},
+                                   {QStringLiteral("op"), enumProp(QStringLiteral("What to do"), {QStringLiteral("move"), QStringLiteral("insert"), QStringLiteral("delete")})},
+                                   {QStringLiteral("index"), integerProp(QStringLiteral("Point number, from 0"))},
+                                   {QStringLiteral("x"), numberProp(QStringLiteral("New x, design px"))},
+                                   {QStringLiteral("y"), numberProp(QStringLiteral("New y, design px"))},
+                                   {QStringLiteral("t"), propWithDefault(numberProp(QStringLiteral("Title second")), 0.0)},
+                                   {QStringLiteral("key"), propWithDefault(boolProp(QStringLiteral("Record a keyframe")), false)}},
+                                  clipRefProps()),
+                       {QStringLiteral("actor"), QStringLiteral("mask"), QStringLiteral("op"), QStringLiteral("index")}) },
+        { "remove_scene_mask", "camera", "Delete a mask",
+          "The next mask becomes the first (and so add). Errors: not_found.",
+          objectSchema(mergeProps({{QStringLiteral("actor"), stringProp(QStringLiteral("Actor id"))},
+                                   {QStringLiteral("mask"), stringProp(QStringLiteral("Mask id"))}},
+                                  clipRefProps()),
+                       {QStringLiteral("actor"), QStringLiteral("mask")}), false, true },
+        { "duplicate_scene_mask", "camera", "Copy a mask right after itself",
+          "The copy has the same shape, keys and settings and a new id. Errors: not_found, refused (32 masks). Returns {mask}.",
+          objectSchema(mergeProps({{QStringLiteral("actor"), stringProp(QStringLiteral("Actor id"))},
+                                   {QStringLiteral("mask"), stringProp(QStringLiteral("Mask id"))}},
+                                  clipRefProps()),
+                       {QStringLiteral("actor"), QStringLiteral("mask")}) },
+        { "reorder_scene_mask", "camera", "Move a mask up or down the list",
+          "to_index 0 is the first (it seeds the others and must be add; a move that would put another mode first "
+          "is refused with that reason). Errors: not_found, bad_args, refused.",
+          objectSchema(mergeProps({{QStringLiteral("actor"), stringProp(QStringLiteral("Actor id"))},
+                                   {QStringLiteral("mask"), stringProp(QStringLiteral("Mask id"))},
+                                   {QStringLiteral("to_index"), integerProp(QStringLiteral("New position, from 0"))}},
+                                  clipRefProps()),
+                       {QStringLiteral("actor"), QStringLiteral("mask"), QStringLiteral("to_index")}) },
+        { "reset_scene_mask", "camera", "Reset one group of a mask to its defaults",
+          "group edge (feather 0, expansion 0, their keys removed), blend (mode add, opacity 1, not inverted, on) or "
+          "shape (a default shape in the layer's box again). The other groups stay. Errors: not_found, bad_args.",
+          objectSchema(mergeProps({{QStringLiteral("actor"), stringProp(QStringLiteral("Actor id"))},
+                                   {QStringLiteral("mask"), stringProp(QStringLiteral("Mask id"))},
+                                   {QStringLiteral("group"), enumProp(QStringLiteral("Which settings"), {QStringLiteral("edge"), QStringLiteral("blend"), QStringLiteral("shape")})}},
+                                  clipRefProps()),
+                       {QStringLiteral("actor"), QStringLiteral("mask"), QStringLiteral("group")}) },
+        { "set_scene_matte", "camera", "Cut a layer with another layer (a track matte)",
+          "`source` is another top-level drawn actor (a group works too, and is rendered whole) or \"above\" for the "
+          "layer drawn right above this one ('Use layer above as matte'). mode alpha (shown where the source is drawn) "
+          "or luma (shown where it is bright); invert flips either. hide_source (default true) stops the source being "
+          "drawn itself. The source is rendered at the same sub-frame time as the layer, so motion blur lines up. "
+          "A loop, the camera or an actor inside a group is refused with the reason. "
+          "Errors: not_found, bad_args, refused. Returns {source}.",
+          objectSchema(mergeProps({{QStringLiteral("actor"), stringProp(QStringLiteral("The layer to cut"))},
+                                   {QStringLiteral("source"), stringProp(QStringLiteral("Matte actor id, or \"above\""))},
+                                   {QStringLiteral("mode"), propWithDefault(enumProp(QStringLiteral("What the source decides"), {QStringLiteral("alpha"), QStringLiteral("luma")}), QStringLiteral("alpha"))},
+                                   {QStringLiteral("invert"), propWithDefault(boolProp(QStringLiteral("Show where the source is NOT")), false)},
+                                   {QStringLiteral("hide_source"), propWithDefault(boolProp(QStringLiteral("Do not draw the source itself")), true)},
+                                   {QStringLiteral("enabled"), propWithDefault(boolProp(QStringLiteral("Off keeps the matte but ignores it")), true)}},
+                                  clipRefProps()),
+                       {QStringLiteral("actor"), QStringLiteral("source")}) },
+        { "clear_scene_matte", "camera", "Stop cutting a layer with a matte",
+          "The layer shows as it is, and the source is drawn again unless another layer still uses it. Errors: not_found, bad_args (no matte).",
+          objectSchema(mergeProps({{QStringLiteral("actor"), stringProp(QStringLiteral("The layer"))}}, clipRefProps()),
+                       {QStringLiteral("actor")}), false, true }

@@ -1201,7 +1201,8 @@ public:
     // set_depth) as one undo step; returns {ok, error | info}. sceneQuery answers the read-only questions
     // the panels ask (describe, layerRows, presetInfos, presetPreview, cameraPath, cameraLane,
     // visibleRegion, depthRuler, blurState, blurPresets, blurQualities, parentChoices, cameraSummary,
-    // actorBoxes):
+    // actorBoxes, and for masks and mattes maskRows, mattePanel, maskGizmo, featherFromDrag, shapeFromDrag,
+    // simplifyStroke; the mask editing tools are add_scene_mask ... clear_scene_matte, docs/scene-mask-ui.md):
     // {ok, value | error}. Neither touches the project when it fails.
     Q_INVOKABLE QVariantMap sceneTool(int trackIndex, int clipIndex, const QString &tool, const QVariantMap &args);
     Q_INVOKABLE QVariantMap sceneQuery(int trackIndex, int clipIndex, const QString &query, const QVariantMap &args = {}) const;
