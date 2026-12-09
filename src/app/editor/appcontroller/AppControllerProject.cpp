@@ -39,7 +39,9 @@
 #include <QDesktopServices>
 #include <QGuiApplication>
 
+#include <QDir>
 #include <QFileInfo>
+#include <QProcess>
 #include <QLocale>
 #include <QStorageInfo>
 #include <QMimeDatabase>
@@ -1540,8 +1542,19 @@ void AppController::saveToGallery(const QString &filePath, const QString &displa
 void AppController::revealLastExport()
 {
 #if !defined(Q_OS_ANDROID) && !defined(Q_OS_IOS)
-    if (m_lastExportUrl.isLocalFile())
-        ExportQueue::openFolderOf(m_lastExportUrl.toLocalFile());
+    // Not ExportQueue::openFolderOf: that class is compiled into the app executable, not driftapp,
+    // so calling it from here leaves every test that links driftapp with an unresolved symbol.
+    if (m_lastExportUrl.isLocalFile()) {
+        const QFileInfo info(m_lastExportUrl.toLocalFile());
+#ifdef Q_OS_WIN
+        if (info.exists()) {
+            QProcess::startDetached(QStringLiteral("explorer.exe"),
+                                    {QStringLiteral("/select,"), QDir::toNativeSeparators(info.absoluteFilePath())});
+            return;
+        }
+#endif
+        QDesktopServices::openUrl(QUrl::fromLocalFile(info.absolutePath()));
+    }
 #endif
 }
 
