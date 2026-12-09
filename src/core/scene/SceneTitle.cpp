@@ -1,6 +1,7 @@
 #include "core/scene/SceneTitle.h"
 
 #include "core/scene/SceneKeycaps.h"
+#include "core/scene/SceneMotion.h"
 
 #include <QCryptographicHash>
 #include <QJsonArray>
@@ -1346,7 +1347,8 @@ struct Loader
         static const QSet<QString> types{QStringLiteral("text"),   QStringLiteral("rect"),   QStringLiteral("roundRect"),
                                          QStringLiteral("line"),   QStringLiteral("route"),  QStringLiteral("ellipse"),
                                          QStringLiteral("ring"),   QStringLiteral("circle"), QStringLiteral("group"),
-                                         QStringLiteral("repeat"), QStringLiteral("keycaps"), QStringLiteral("pin")};
+                                         QStringLiteral("repeat"), QStringLiteral("keycaps"), QStringLiteral("pin"),
+                                         QStringLiteral("camera"), QStringLiteral("null")}; // v2: camera, null
         for (const QJsonValue &value : actors) {
             const QJsonObject a = value.toObject();
             const QString type = a.value(QStringLiteral("type")).toString();
@@ -1431,6 +1433,8 @@ struct Loader
                 continue;
             }
             const QJsonObject r = subst(a, env).toObject();
+            if (type == QLatin1String("camera") || type == QLatin1String("null") || motion::hasMotionKeys(r))
+                m_motionJson.insert(id, r); // v2: read by motion::buildRig once every actor is known
             parseActor(r, parent, env);
             if (type == QLatin1String("group"))
                 expand(a.value(QStringLiteral("children")).toArray(), local, id);
@@ -1533,6 +1537,7 @@ struct Loader
     QHash<QString, QJsonObject> m_align;
     QHash<QString, QString> m_sync;
     std::shared_ptr<KeycapsPlan> m_keycaps;
+    QHash<QString, QJsonObject> m_motionJson; // v2: substituted JSON of camera/null/motion-keyed actors
 };
 
 double phase(double t, const TimedBlock &b)
@@ -1682,6 +1687,18 @@ QString formatValue(const QVariant &value, const QString &spec, QString *error)
     }
 }
 
+bool easeFromJson(const QJsonValue &v, Ease *out, QString *error)
+{
+    try {
+        *out = easeOf(v, QStringLiteral("ease"));
+        return true;
+    } catch (const Fail &f) {
+        if (error)
+            *error = f.message;
+        return false;
+    }
+}
+
 bool isSceneDocument(const QJsonObject &doc)
 {
     return doc.value(QStringLiteral("format")).toString() == QLatin1String(kFormat);
@@ -1694,7 +1711,7 @@ std::optional<Scene> loadScene(const QJsonObject &doc, const QJsonObject &overri
         if (!isSceneDocument(doc))
             fail(QStringLiteral("not a scene title (format must be '%1')").arg(QLatin1String(kFormat)));
         const QVariant version = jsonToValue(doc.value(QStringLiteral("version")));
-        if (kindOf(version) != VK::Int || version.toLongLong() != kVersion)
+        if (kindOf(version) != VK::Int || version.toLongLong() < 1 || version.toLongLong() > kVersion)
             fail(QStringLiteral("unsupported version %1").arg(pyStr(version)));
         for (const char *key : {"id", "canvas", "timing", "actors"})
             if (!doc.contains(QLatin1String(key)))
@@ -1950,6 +1967,10 @@ std::optional<Scene> loadScene(const QJsonObject &doc, const QJsonObject &overri
         // the timeline has to be stretched (timeMap then scales it uniformly).
         sc.holdStart = hs;
         sc.holdEnd = he;
+        // v2: camera, nulls, parenting, depth and motion blur (refused in version 1 files).
+        QString motionError;
+        if (!motion::buildRig(sc, loader.m_motionJson, &motionError))
+            fail(motionError);
     } catch (const Fail &f) {
         if (error)
             *error = f.message;

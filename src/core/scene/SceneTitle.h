@@ -20,9 +20,11 @@
 namespace drift::scene {
 
 struct KeycapsPlan; // core/scene/SceneKeycaps.h
+struct MotionRig;   // core/scene/SceneMotion.h (format v2: camera, nulls, parenting, motion blur)
 
 inline constexpr const char *kFormat = "dafin.scene-title";
-inline constexpr int kVersion = 1;
+// The newest format version this build reads (1 and 2 load; 2 = 1 plus the camera/motion layer).
+inline constexpr int kVersion = 2;
 
 enum class Profile { Sprite2x, Mask1x, Pil1x, Cov1x, Fx1x, Gold1x, Draft1x };
 
@@ -225,6 +227,9 @@ struct Scene
     double holdStart = 0.0, holdEnd = 0.0;
     // Smart Keycaps: what phase A expanded, for phase B (layoutKeycaps). Null without keycaps actors.
     std::shared_ptr<const KeycapsPlan> keycaps;
+    // Format v2 motion layer (camera, nulls, parenting, depth, motion blur, shake). Null when the
+    // scene does not use it: it then draws exactly as v1.
+    std::shared_ptr<const MotionRig> motion;
     // exitWipe: the whole title is cut from the right as it closes (pil1x Stage05)
     TimedBlock exitWipe;
     double exitWipeLeft = 0.0, exitWipeRight = 0.0;
@@ -248,6 +253,9 @@ struct Scene
 // top-level keys are ignored; every error the spec names stops the load with a message.
 std::optional<Scene> loadScene(const QJsonObject &doc, const QJsonObject &overrides = {},
                                QString *error = nullptr);
+
+// An "ease" value (a name or cubic-bezier(...)); absent/null gives the default (smoothstep).
+bool easeFromJson(const QJsonValue &v, Ease *out, QString *error = nullptr);
 
 // True when `doc` declares itself a Scene Title (what install and drop routing check first).
 bool isSceneDocument(const QJsonObject &doc);
