@@ -59,6 +59,7 @@ struct Channels
 {
     double opacity = 1.0, wipe = 1.0, progress = 1.0, scale = 1.0, dx = 0.0, dy = 0.0;
     double vscale = 1.0; // collapse to the vertical centre (pil1x accents and rules)
+    double t = 0.0;      // design time these channels were evaluated at (path actors read their tracks at it); not compared
     bool operator==(const Channels &o) const
     {
         return opacity == o.opacity && wipe == o.wipe && progress == o.progress && scale == o.scale

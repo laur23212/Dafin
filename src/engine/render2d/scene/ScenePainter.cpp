@@ -1,4 +1,6 @@
 #include "engine/render2d/scene/ScenePainter.h"
+#include "engine/render2d/scene/ScenePathDraw.h"
+#include "core/scene/SceneShapes.h"
 
 #include "core/scene/SceneKeycaps.h"
 #include "core/scene/SceneMaskKernel.h"
@@ -2179,6 +2181,25 @@ void drawCircle(SkCanvas &c, const Actor &a, const Channels &ch, bool snap)
     c.drawCircle(cx, cy, SkScalar(a.radius), paint);
 }
 
+// v2 path actor (docs/scene-titles.md "Shapes and operators (v2)"): the geometry at the actor's design
+// time (trim by the draw-on channel, dashes, Offset Path, Merge Paths via SkPathOps, nested repeaters),
+// drawn by ScenePathDraw under each copy's matrix. Offsets are not snapped: a path is a vector.
+void drawPath(SkCanvas &c, const Actor &a, const Channels &ch)
+{
+    const double op = qMin(1.0, ch.opacity);
+    if (op <= 0.0 || !a.path)
+        return;
+    QString err;
+    const auto g = scene::shapes::geometry(*a.path, ch.t, ch.progress, op, scene::pathdraw::mergeContours, &err);
+    if (!g)
+        return;
+    scene::pathdraw::Paints paints;
+    paints.hasFill = a.hasFill;
+    paints.fill = SkColorSetARGB(U8CPU(a.fill.a), U8CPU(a.fill.r), U8CPU(a.fill.g), U8CPU(a.fill.b));
+    paints.stroke = SkColorSetARGB(U8CPU(a.color.a), U8CPU(a.color.r), U8CPU(a.color.g), U8CPU(a.color.b));
+    scene::pathdraw::draw(c, *g, a.path->stroke, paints, ch.dx, ch.dy);
+}
+
 class ScenePainterImpl final : public VectorPainter
 {
 public:
@@ -2277,6 +2298,8 @@ private:
             drawLine(c, a, ch, sprite);
         else if (a.type == QLatin1String("circle"))
             drawCircle(c, a, ch, sprite);
+        else if (a.type == QLatin1String("path"))
+            drawPath(c, a, ch);
         else if (a.type == QLatin1String("rect"))
             sprite ? drawSpriteRect(c, a, ch, 0, 0) : drawReplaceRect(c, a, ch);
         else if (a.hasBox)
@@ -3687,6 +3710,8 @@ QHash<QString, QRectF> sceneRestBoxes(const SceneRenderer &renderer)
             for (const QPointF &p : pts)
                 r = r.united(QRectF(p, QSizeF(0, 0)));
             boxes.insert(a.id, r.adjusted(-a.width, -a.width, a.width + 1, a.width + 1).translated(off));
+        } else if (a.type == QLatin1String("path") && a.path) {
+            boxes.insert(a.id, scene::shapes::restBox(*a.path).translated(off));
         } else if (a.type == QLatin1String("circle")) {
             const double r = a.radius + 2;
             boxes.insert(a.id, QRectF(a.center + off - QPointF(r, r), QSizeF(2 * r + 1, 2 * r + 1)));

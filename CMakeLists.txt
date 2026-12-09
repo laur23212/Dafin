@@ -1403,6 +1403,8 @@ if(DRIFT_WITH_SKIA)
         src/engine/render2d/shapes/SkiaShapePainter.cpp
         src/engine/render2d/scene/ScenePainter.h
         src/engine/render2d/scene/ScenePainter.cpp
+        src/engine/render2d/scene/ScenePathDraw.h
+        src/engine/render2d/scene/ScenePathDraw.cpp
         src/engine/render2d/text/fonts/SkiaFonts.h
         src/engine/render2d/text/fonts/SkiaFonts.cpp
         src/engine/render2d/text/fonts/SkiaFontCollection.h

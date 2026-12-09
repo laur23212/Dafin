@@ -1297,6 +1297,12 @@ struct Loader
             if (!spec)
                 fail(shapeError);
             a.path = std::make_shared<const shapes::PathSpec>(*spec);
+            if (spec->stroke.present)
+                a.color = colorOf(r.value(QStringLiteral("stroke")).toObject().value(QStringLiteral("color")), palette, a.id);
+            if (spec->hasFill) {
+                a.hasFill = true;
+                a.fill = colorOf(r.value(QStringLiteral("fill")), palette, a.id);
+            }
         } else if (t == QLatin1String("route")) {
             for (const QJsonValue &p : r.value(QStringLiteral("points")).toArray())
                 a.points << pointOf(p, a.id + QStringLiteral(": points"));
@@ -2022,6 +2028,7 @@ namespace {
 Channels channelsWith(const Actor &actor, double t, const std::function<double(const QString &, const QString &)> &clock)
 {
     Channels ch;
+    ch.t = t;
     const auto apply = [&](const TimedBlock &b, bool isIn) {
         if (!b.present)
             return;
