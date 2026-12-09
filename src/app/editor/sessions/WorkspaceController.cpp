@@ -124,6 +124,8 @@ QVariantList WorkspaceController::workspaces() const
         return list;
     }
     for (const drift::TimelineWorkspace &workspace : project.workspaces()) {
+        if (workspace.transient) // a Motion Graphics session: reached from its own workspace, not this menu
+            continue;
         list.append(QVariantMap{{QStringLiteral("id"), workspace.id},
                                 {QStringLiteral("name"), workspace.name},
                                 {QStringLiteral("active"), workspace.id == project.activeWorkspaceId()},
@@ -149,7 +151,10 @@ QString WorkspaceController::activeName() const
 
 int WorkspaceController::count() const
 {
-    return qMax(1, int(m_app->m_project.workspaces().size()));
+    int n = 0;
+    for (const drift::TimelineWorkspace &w : m_app->m_project.workspaces())
+        n += w.transient ? 0 : 1;
+    return qMax(1, n);
 }
 
 bool WorkspaceController::exists(const QString &id) const
@@ -303,10 +308,16 @@ bool WorkspaceController::switchTo(const QString &id)
 
 bool WorkspaceController::switchBy(int step)
 {
-    const QList<drift::TimelineWorkspace> &list = m_app->m_project.workspaces();
+    QList<drift::TimelineWorkspace> list;
+    for (const drift::TimelineWorkspace &w : m_app->m_project.workspaces())
+        if (!w.transient || w.id == activeId())
+            list.append(w);
     if (list.size() < 2 || step == 0)
         return false;
-    const int at = qMax(0, m_app->m_project.workspaceIndex(activeId()));
+    int at = 0;
+    for (int i = 0; i < list.size(); ++i)
+        if (list.at(i).id == activeId())
+            at = i;
     const int n = int(list.size());
     return switchTo(list.at(((at + step) % n + n) % n).id);
 }

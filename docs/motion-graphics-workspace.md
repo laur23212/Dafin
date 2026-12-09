@@ -79,7 +79,7 @@ The tools are:
 - `save_to_media`
 - `insert_motion_graphic(asset, time, track)`
 - `update_asset_instances`
-- `add_motion_graphic_layer` (the Layers panel's "+ Add")
+- `add_motion_graphic_layer` (the Layers panel's "+ Add": text, shape, or a picture file)
 - `describe_motion_graphic`
 
 `describe_scene` and `render_frame` are unchanged. They work on the workspace's clip like any Scene clip.
@@ -92,7 +92,7 @@ All of them go through `core/scene/MotionGraphicsTools::run`, which the buttons 
 
 | Part | Status |
 |---|---|
-| `core/scene/MotionGraphics.*`, `MotionGraphicsTools.*` (presets, pins, compile/open, library, uses, layers) | NATIVE_TESTED: `tst_motiongraphics`, 23/23 on Qt 6.4 / GCC 13 here, including the save → insert → edit → update → project-JSON round trip and old projects unchanged |
+| `core/scene/MotionGraphics.*`, `MotionGraphicsTools.*` (presets, pins incl. full Speed, compile/open, library, uses, layers incl. pictures, graph-editor curves) | NATIVE_TESTED: `tst_motiongraphics`, 26/26 on Qt 6.4 / GCC 13 here, including the save → insert → edit → update → project-JSON round trip and old projects unchanged |
 | `motion-graphics` layout preset and panel types | NATIVE_TESTED: `tst_workspacestore`, 18/18 (counts updated to 14 presets) |
 | K1–K7 merged base | NATIVE_TESTED: scene tests 30 + 46 + 31 + 35, plus `tst_curvegraph`. `tst_sceneshapes` was not built here because Qt 6.4's moc cannot parse nested `{}` in that file; CI's Qt 6.10 can |
 | Controller, AppController hooks, MCP catalog/dispatcher, drop routing, MG capability, preview blur switch | COMPILED syntax-only against Qt 6.4 + FFmpeg headers without Skia. Never run. The Skia thumbnail branch was not compiled |
@@ -105,6 +105,7 @@ Screenshots for approval, in `docs/screenshots/motion-graphics/`:
 - `02-workspace-camera.png`
 - `03-media-motion-graphics.png`
 - `04-clip-reduced-inspector.png`
+- `05-pro-graph-editor-picture-layer.png`
 
 They are drawn in the harness: the stand-in picture shows flat boxes through the real camera zoom, and the controls
 are stand-ins. Every row, label, preset, control and key in them comes from the real core.
@@ -117,16 +118,16 @@ are stand-ins. Every row, label, preset, control and key in them comes from the 
 - `tests/CMakeLists.txt`: test targets that compile `SceneTitle.cpp` also need `SceneShapes`, `SceneFx` and
   `SceneMaskKernel` after the merge.
 
-## Known limits / for the creator to decide
+## The limits of the first pass, and what was done about them
 
-- **Media layers.** "+ Add › Media" is disabled with a tooltip: the scene format has no image or video actor.
-- **Graph editor (Pro).** The toggle shows the key feel of the camera move's first segment. A full curve editor for
-  scene keys is not built: K7 shipped its maths and MCP only.
-- **Speed** scales keyframe times (camera, transforms, mask keys). Wiggle rates and the v1 in/out entrance blocks keep
-  their speed.
-- **Update all uses** also reaches clips in other timeline workspaces. Those changes are not undoable, because Dafin's
-  workspaces never are.
-- **The session timeline is visible.** While a graphic is open, its timeline workspace appears in the Workspace menu
-  as "Motion Graphics: <name>". If the project is saved mid-session, it is saved too.
-- **MG clips show only the Motion Graphic tab** (as specified), so no Transform/Blending tabs. Edit those in the
-  workspace.
+| Limit | Now |
+|---|---|
+| No pictures inside a graphic | **Fixed.** "+ Add › Picture" (and MCP `add_motion_graphic_layer` kind `image`, `path`) embeds a PNG, JPEG or WebP. It is scaled down to at most 1920 px, kept PNG when it has transparency and JPEG q90 when not, at most 8 MB. It becomes a new v2 `image` actor: `box`, `src` (a `data:image/...;base64` address), `fit` cover / contain / fill. The camera, depth, parenting, masks and motion reach it like any layer. The loader is NATIVE_TESTED. The painter (`ScenePainter::drawImageActor`: decoded once by Qt, drawn with `drawImageRect`) is IMPLEMENTED_UNTESTED, because there is no Skia here. The Python reference (`tools/scene-ref`) does not know `image` yet |
+| Video inside a graphic | **Not done.** It needs a frame decoder running inside the scene renderer, synchronised with the stretch rule and the blur's sub-frames: a separate piece of work. A video still goes on the main timeline, under or over the graphic |
+| Graph editor only set the camera's first segment | **Fixed (Pro).** `MgGraphEditor` lists every animated property (camera, layers' position / scale / rotation / opacity / depth) with its keys. It draws each segment's curve over time, and the picked segment's curve has two Bézier handles; letting go writes `cubic-bezier(...)` through `set_scene_key_feel`. Smooth, Ease out, Linear, Overshoot and Bounce are one click. Core: `keyCurves()`, `bezierEase()` (NATIVE_TESTED); `describe_motion_graphic` returns `keyCurves` |
+| Speed only scaled keyframes | **Fixed.** Speed now also scales the entrances (start, length, delay), the exits (kept anchored to the end), wiggle rates and time offsets. Wiggle rates needed motion-expression numbers to accept a param expression (`SceneFx.cpp`, the same `{"expr": ...}` as everywhere else in a scene). Speed's slowest value is set so entrances always end before exits. NATIVE_TESTED |
+| "Update all uses" on other timelines was not undoable | **Fixed.** One undo step per timeline: the open one (with its composites) at once; each other timeline workspace is switched to, edited as one step in its own history, and switched back from (`MotionGraphicsController::replaceSceneClips`). App code: IMPLEMENTED_UNTESTED |
+| The session's timeline showed in the Workspace menu and was saved | **Fixed.** It is a *transient* workspace (`TimelineWorkspace::transient`, `returnTo`). The menu, the count and Ctrl+Alt+PageUp/Down skip it, and `Project::toJson` writes the project as if the timeline it came from were open (`withoutTransientWorkspaces`). That covers save, recovery snapshots and every other writer. Test `tst_workspaces::transientSessionIsNeverSaved` is written but not run here |
+| MG clips had no Transform/Blending | **Fixed (Pro).** Simple shows only the pinned controls, as specified; Pro (the top bar's switch) also shows Transform, Blending and Animation. The reduced inspector says so in a line |
+
+Still for the creator: the picture `fit` has no button yet; a picture is added with "cover".

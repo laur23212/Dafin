@@ -909,7 +909,17 @@ void apply(const Scene &sc, MotionRig &rig)
             s += {QStringLiteral("expr")};
         return s;
     };
-    const auto num = [&](const QJsonValue &v, const QString &where, double lo, double hi, const QString &rng) {
+    const auto num = [&](const QJsonValue &raw, const QString &where, double lo, double hi, const QString &rng) {
+        // Dafin: a number may be a v1 param expression ({"expr": "..."}, docs/scene-titles.md "Params and
+        // bindings"), as everywhere else in a scene; the Motion Graphics Speed control binds a wiggle's rate so.
+        QJsonValue v = raw;
+        if (raw.isObject() && raw.toObject().size() == 1 && raw.toObject().contains(QStringLiteral("expr"))) {
+            QString err;
+            const QVariant r = evalExpression(raw.toObject().value(QStringLiteral("expr")).toString(), sc.values, &err);
+            if (!err.isEmpty())
+                fail(QStringLiteral("%1: %2").arg(where, err));
+            v = r.toDouble();
+        }
         if (!v.isDouble() || !std::isfinite(v.toDouble()))
             fail(QStringLiteral("%1: must be a finite number").arg(where));
         if (v.toDouble() < lo || v.toDouble() > hi)

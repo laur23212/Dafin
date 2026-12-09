@@ -222,6 +222,36 @@ void workspacesFromJson(Project &project, const QJsonObject &object,
     }
 }
 
+Project Project::withoutTransientWorkspaces() const
+{
+    Project copy = *this;
+    const TimelineWorkspace *open = nullptr;
+    for (const TimelineWorkspace &w : copy.m_workspaces)
+        if (w.id == copy.m_activeWorkspaceId)
+            open = &w;
+    if (open && open->transient) {
+        QString back = open->returnTo;
+        if (copy.workspaceIndex(back) < 0 || back == copy.m_activeWorkspaceId) {
+            back.clear();
+            for (const TimelineWorkspace &w : copy.m_workspaces)
+                if (!w.transient && back.isEmpty())
+                    back = w.id;
+        }
+        if (!back.isEmpty()) {
+            if (!copy.m_activeSequenceId.isEmpty())
+                copy.m_activeSequenceId.clear(); // a composite opened inside the session: its edits stay in the session
+            copy.activateWorkspace(back);
+        }
+    }
+    QStringList drop;
+    for (const TimelineWorkspace &w : copy.m_workspaces)
+        if (w.transient && w.id != copy.m_activeWorkspaceId)
+            drop.append(w.id);
+    for (const QString &id : drop)
+        copy.removeWorkspace(id);
+    return copy;
+}
+
 void workspacesToJson(const Project &project, QJsonObject &root,
                       const std::function<QJsonArray(const QList<Track> &)> &tracksToJson)
 {

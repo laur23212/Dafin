@@ -1057,6 +1057,8 @@ qt_add_executable(tst_motiongraphics
     tst_motiongraphics.cpp
     ../src/core/scene/MotionGraphics.cpp
     ../src/core/scene/MotionGraphicsTools.cpp
+    ../src/core/scene/SceneMotionTools.cpp
+    ../src/core/scene/SceneMaskUi.cpp
     ../src/core/scene/SceneTitle.cpp
     ../src/core/scene/SceneMotion.cpp
     ../src/core/scene/SceneFx.cpp

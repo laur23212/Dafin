@@ -254,6 +254,24 @@ commit is NOT pushed. The user asked for files for a push chat.
   B-15 (open audio ahead), B-14 (preview snapshot copy per edit, measure first).
 # HANDOFF: Motion Graphics workspace (K8), branch `day14-mg-workspace`
 
+## Update: the first pass's limits
+See `docs/motion-graphics-workspace.md`, "The limits of the first pass". What changed:
+- Picture layers: a v2 `image` actor and "+ Add › Picture".
+- The Pro graph editor, with Bézier handles on every animated property.
+- Speed now also scales fades, delays, wiggles and time offsets.
+- "Update all uses" is one undo step per timeline.
+- The session timeline is never listed or saved.
+- MG clips show Transform/Blending in Pro.
+
+Video inside a graphic is not done (it needs a decoder in the scene renderer).
+
+Tests: `tst_motiongraphics` 26/26 here. New and unrun here:
+- `tst_workspaces::transientSessionIsNeverSaved`
+- the painter's `drawImageActor` (needs Skia)
+
+Check in CI first.
+
+
 Base: `origin/dafin-edition` 12a00cb plus the K1–K7 bundles from Google Drive, merged here:
 - `day14-mg-expressions` (carries spec, engine, camera UI, masks and expressions)
 - `day14-mg-shapes`

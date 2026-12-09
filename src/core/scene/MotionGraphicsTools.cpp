@@ -129,15 +129,25 @@ QVariantMap pin(Host &host, const QVariantMap &a)
 
 QVariantMap addLayerTool(Host &host, const QVariantMap &a)
 {
-    QString kind, text, error;
-    if (!str(a, "kind", &kind, &error, true) || !str(a, "text", &text, &error))
+    QString kind, text, path, error;
+    if (!str(a, "kind", &kind, &error, true) || !str(a, "text", &text, &error) || !str(a, "path", &path, &error))
         return fail(error);
     if (!host.sessionOpen())
         return noSession();
-    const Outcome o = addLayer(host.sessionDocument(), kind, text);
+    Outcome o;
+    if (kind == QLatin1String("image")) {
+        if (path.isEmpty())
+            return fail(QStringLiteral("'path' is required for an image layer (an absolute path to a PNG, JPEG or WebP)."));
+        const Host::EncodedImage img = host.loadImage(path);
+        if (!img.error.isEmpty())
+            return fail(img.error);
+        o = addImageLayer(host.sessionDocument(), img.dataUri, img.width, img.height);
+    } else {
+        o = addLayer(host.sessionDocument(), kind, text);
+    }
     if (!o.ok)
         return fail(o.error);
-    host.setSessionDocument(o.doc, kind == QLatin1String("text") ? QStringLiteral("Text layer added") : QStringLiteral("Shape layer added"));
+    host.setSessionDocument(o.doc, kind == QLatin1String("text") ? QStringLiteral("Text layer added") : kind == QLatin1String("image") ? QStringLiteral("Image layer added") : QStringLiteral("Shape layer added"));
     return ok({{QStringLiteral("id"), o.info.value(QStringLiteral("id")).toString()}});
 }
 
@@ -193,7 +203,7 @@ QVariantMap updateUses(Host &host, const QVariantMap &a)
     const std::optional<QJsonObject> doc = host.library().load(asset, &error);
     if (!doc)
         return fail(error);
-    int updated = 0;
+    QList<Host::ClipChange> changes;
     for (const QString &id : host.sceneClipIds()) {
         const std::optional<ClipDoc> cd = host.clipDocument(id);
         if (!cd || !isInstanceOf(cd->doc, asset))
@@ -201,9 +211,9 @@ QVariantMap updateUses(Host &host, const QVariantMap &a)
         const InstanceUpdate u = updateInstance(*doc, cd->params);
         if (u.doc == cd->doc && u.params == cd->params)
             continue;
-        if (host.replaceSceneClip(id, u.doc, u.params, QStringLiteral("Motion graphic updated")))
-            ++updated;
+        changes.append({id, u.doc, u.params});
     }
+    const int updated = changes.isEmpty() ? 0 : host.replaceSceneClips(changes, QStringLiteral("Motion graphic updated"));
     return ok({{QStringLiteral("updated"), updated}, {QStringLiteral("uses"), countUses(host, asset)}});
 }
 
@@ -226,6 +236,7 @@ QVariantMap describe(Host &host)
         out.insert(QStringLiteral("canvas"), doc.value(QStringLiteral("canvas")).toObject().toVariantMap());
         out.insert(QStringLiteral("controls"), controls(doc).toVariantList());
         out.insert(QStringLiteral("pinnable"), pinnableProperties(doc).toVariantList());
+        out.insert(QStringLiteral("keyCurves"), keyCurves(doc).toVariantList());
     }
     return ok(out);
 }

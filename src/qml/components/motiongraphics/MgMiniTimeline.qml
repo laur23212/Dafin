@@ -19,7 +19,8 @@ Rectangle {
 
     color: Theme.panelBackground
 
-    SceneContext { id: ctx }
+    SceneContext { id: sceneCtx }
+    readonly property alias ctx: sceneCtx
 
     readonly property real dur: Math.max(0.1, ctx.duration)
     readonly property var rows: ctx.isScene ? (ctx.ask("layerRows", { t: ctx.t }) || []) : []
@@ -55,7 +56,15 @@ Rectangle {
             }
         }
 
+        MgGraphEditor {
+            visible: root.pro && root.graph && root.mg.open
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            ctx: sceneCtx
+        }
+
         Item {
+            visible: !(root.pro && root.graph && root.mg.open)
             Layout.fillWidth: true
             Layout.fillHeight: true
             clip: true
@@ -140,29 +149,5 @@ Rectangle {
             }
         }
 
-        // Pro: the key feel of the camera's segments (the graph editor's beginner face).
-        Row {
-            visible: root.pro && root.graph && ctx.hasCamera
-            Layout.leftMargin: Theme.spacingMd
-            Layout.bottomMargin: Theme.spacingSm
-            spacing: Theme.spacingSm
-            ThemedLabel { anchors.verticalCenter: parent.verticalCenter; text: qsTr("Camera key feel:") }
-            Repeater {
-                model: [{ id: "smoothstep", label: qsTr("Smooth") }, { id: "easeOutCubic", label: qsTr("Ease out") },
-                        { id: "linear", label: qsTr("Linear") }, { id: "overshoot", label: qsTr("Overshoot") },
-                        { id: "bounce", label: qsTr("Bounce") }]
-                delegate: ThemedChip {
-                    required property var modelData
-                    text: modelData.label
-                    tooltip: qsTr("The camera move's first segment, from its first keyframe.")
-                    onClicked: {
-                        const animated = (ctx.camera.animated || [])
-                        const prop = animated.length ? animated[0] : "zoom"
-                        const keys = ctx.camera.keyTimes || [0]
-                        ctx.run("set_scene_key_feel", { target: "camera." + prop, t: Number(keys[0]) || 0, ease: modelData.id })
-                    }
-                }
-            }
-        }
     }
 }

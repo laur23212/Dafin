@@ -173,7 +173,9 @@ QStringList inspectorCaps(const drift::Clip &clip, drift::TrackType trackType)
         // Dafin: a motion graphic from Media (docs/motion-graphics-workspace.md) shows only its pinned
         // controls and "Edit in Motion Graphics"; everything else is edited in the workspace.
         if (clip.scene.document.value(QStringLiteral("dafinMg")).toObject().value(QStringLiteral("compiled")).toBool()) {
-            caps << QStringLiteral("motionGraphic");
+            // Simple mode shows only that tab; Pro also shows Transform, Blending and Animation (PropertiesPanel).
+            caps << QStringLiteral("motionGraphic") << QStringLiteral("transformable") << QStringLiteral("blendable")
+                 << QStringLiteral("animatable");
             break;
         }
         // Dafin: a Scene Title; "scene" is its Template tab (the scene's params).

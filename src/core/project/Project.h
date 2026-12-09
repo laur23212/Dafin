@@ -180,6 +180,10 @@ struct TimelineWorkspace
     // edited in; empty = whatever is on screen. A view setting like zoom: not undoable, and
     // changing it does not mark the project as having unsaved changes.
     QString layoutId;
+    // Dafin: a Motion Graphics session's own timeline (docs/motion-graphics-workspace.md). Never saved and
+    // never listed: a save writes the project as if `returnTo` (the timeline it came from) were open.
+    bool transient = false;
+    QString returnTo;
 };
 
 // Root project document: tracks, assets, output settings.
@@ -321,6 +325,9 @@ public:
     // Stores the open main timeline into the active entry and loads `id`'s. Refused (false) while
     // a composite is open or for an unknown id. View fields (playhead…) are the caller's to fill.
     bool activateWorkspace(const QString &id);
+    // Dafin: the project without its transient workspaces (Motion Graphics sessions), with the timeline a
+    // transient one came from open again. What toJson writes when any is present.
+    Project withoutTransientWorkspaces() const;
     // The active entry, to record its view before switching away; null when there is none.
     TimelineWorkspace *activeWorkspace();
     // Dafin: the editor layout a timeline is edited in (TimelineWorkspace::layoutId). Empty for an

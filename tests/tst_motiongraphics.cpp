@@ -4,6 +4,7 @@
 #include "core/project/sources/SceneSource.h"
 #include "core/scene/MotionGraphics.h"
 #include "core/scene/MotionGraphicsTools.h"
+#include "core/scene/SceneMotionTools.h"
 #include "core/scene/SceneMotionUi.h"
 #include "core/scene/SceneTitle.h"
 
@@ -264,6 +265,68 @@ private slots:
         QVERIFY(std::abs(zoomAt(c.doc, 3.0, {{QStringLiteral("mg_scene_speed"), 2.0}}) - end) < 1e-9); // twice as fast: done at 3 s
         QVERIFY(std::abs(zoomAt(c.doc, 3.0) - zoomAt(authoring, 3.0)) < 1e-9);                         // speed 1 = unchanged
         QVERIFY(zoomAt(c.doc, 6.0, {{QStringLiteral("mg_scene_speed"), 0.5}}) <= end + 1e-9);          // slower: clamped to the length
+    }
+
+    void speedScalesEntrancesExitsAndWiggles()
+    {
+        const QJsonObject authoring = pinned(build(QStringLiteral("badge-wiggle")), {QStringLiteral("scene.speed")});
+        const mg::Outcome c = mg::compile(authoring);
+        QVERIFY2(c.ok, qPrintable(c.error));
+        const auto opacityAt = [&](double t, double speed) {
+            const auto sc = loadScene(c.doc, {{QStringLiteral("mg_scene_speed"), speed}});
+            return sc ? channels(*sc->actor(QStringLiteral("title")), t).opacity : -1.0;
+        };
+        // The title fades in over 0.25..0.75 s: at speed 2 it is done by 0.4 s, at speed 1 it is not.
+        QVERIFY(opacityAt(0.4, 1.0) < 0.999);
+        QCOMPARE(opacityAt(0.4, 2.0), 1.0);
+        // The exit stays anchored to the end: fully visible a moment before it, gone at the end.
+        QCOMPARE(opacityAt(5.3, 2.0), 1.0);
+        QVERIFY(opacityAt(6.0, 2.0) < 0.01);
+        // The wiggle's rate is bound to Speed too.
+        QVERIFY(c.doc.value(QStringLiteral("motionFx")).toArray().first().toObject().value(QStringLiteral("freqHz")).isObject());
+        QVERIFY(loadScene(c.doc, {{QStringLiteral("mg_scene_speed"), 0.5}}));
+        // Open for editing at speed 2 writes the faster numbers in.
+        const mg::Outcome back = mg::openForEditing(c.doc, {{QStringLiteral("mg_scene_speed"), 2.0}});
+        QVERIFY2(back.ok, qPrintable(back.error));
+        QCOMPARE(back.doc.value(QStringLiteral("motionFx")).toArray().first().toObject().value(QStringLiteral("freqHz")).toDouble(), 4.0);
+        QCOMPARE(actor(back.doc, QStringLiteral("title")).value(QStringLiteral("in")).toObject().value(QStringLiteral("dur")).toDouble(), 0.25);
+        // Speed 1: exactly the authoring document again.
+        QCOMPARE(mg::openForEditing(c.doc).doc, authoring);
+        // Never slower than keeps the entrances before the exits.
+        double minS = 0;
+        for (const QJsonValue &p : c.doc.value(QStringLiteral("params")).toArray())
+            if (p.toObject().value(QStringLiteral("id")).toString() == QLatin1String("mg_scene_speed"))
+                minS = p.toObject().value(QStringLiteral("min")).toDouble();
+        QVERIFY(minS >= 0.5 && minS <= 1.0);
+    }
+
+    void graphEditorReadsAndWritesCurves()
+    {
+        QJsonObject doc = build(QStringLiteral("title-dolly"));
+        QJsonArray curves = mg::keyCurves(doc);
+        QJsonObject cam;
+        for (const QJsonValue &c : curves)
+            if (c.toObject().value(QStringLiteral("target")).toString() == QLatin1String("camera.position"))
+                cam = c.toObject();
+        QVERIFY(!cam.isEmpty());
+        const QJsonObject seg = cam.value(QStringLiteral("segments")).toArray().first().toObject();
+        QCOMPARE(seg.value(QStringLiteral("curve")).toArray().size(), 25);
+        QCOMPARE(seg.value(QStringLiteral("bezier")).toArray().at(1).toDouble(), 0.0); // smoothstep = cubic-bezier(1/3, 0, 2/3, 1)
+        // A handle drag writes a cubic-bezier through the existing key-feel tool, and reads back.
+        const QString ease = mg::bezierEase(0.1, 0.9, 0.2, 1.4);
+        QCOMPARE(ease, QStringLiteral("cubic-bezier(0.1, 0.9, 0.2, 1.4)"));
+        const auto o = tools::run(QStringLiteral("set_scene_key_feel"),
+                                  {{QStringLiteral("target"), QStringLiteral("camera.position")}, {QStringLiteral("t"), seg.value(QStringLiteral("t0"))},
+                                   {QStringLiteral("ease"), ease}}, doc);
+        QVERIFY2(o.ok, qPrintable(o.error));
+        for (const QJsonValue &c : mg::keyCurves(o.doc))
+            if (c.toObject().value(QStringLiteral("target")).toString() == QLatin1String("camera.position")) {
+                const QJsonObject s = c.toObject().value(QStringLiteral("segments")).toArray().first().toObject();
+                QCOMPARE(s.value(QStringLiteral("bezier")).toArray().at(3).toDouble(), 1.4);
+                QVERIFY(s.value(QStringLiteral("curve")).toArray().at(18).toArray().at(1).toDouble() > 1.0); // overshoots
+            }
+        // Overshoot has no cubic, so no handles; the curve is still drawn.
+        QVERIFY(mg::bezierEase(-1, 5, 2, -3) == QStringLiteral("cubic-bezier(0, 2, 1, -1)"));
     }
 
     void openForEditingGoesBack()
@@ -537,6 +600,45 @@ private slots:
                     .value(QStringLiteral("error")).toString().contains(QStringLiteral("add_null")));
         // The new layers can be pinned like any other.
         QVERIFY(mg::pinnableProperties(h.session).toVariantList().size() > 3);
+    }
+
+    void imageLayersLoadAndRefuseInWords()
+    {
+        // A 2x1 PNG (red, transparent), as the app would embed it.
+        const QString png = QStringLiteral("data:image/png;base64,"
+                                           "iVBORw0KGgoAAAANSUhEUgAAAAIAAAABCAYAAAD0In+KAAAAEUlEQVR4nGP4z8DwH4QZYAwAR8oH+Rq28akAAAAASUVORK5CYII=");
+        mg::Outcome o = mg::addImageLayer(build(QStringLiteral("blank")), png, 200, 100);
+        QVERIFY2(o.ok, qPrintable(o.error));
+        const QJsonObject img = actor(o.doc, QStringLiteral("image"));
+        QCOMPARE(img.value(QStringLiteral("type")).toString(), QStringLiteral("image"));
+        const QJsonArray box = img.value(QStringLiteral("box")).toArray();
+        QCOMPARE(box.at(2).toDouble() - box.at(0).toDouble(), 2.0 * (box.at(3).toDouble() - box.at(1).toDouble())); // keeps 2:1
+        const auto sc = loadScene(o.doc);
+        QVERIFY(sc);
+        QVERIFY(!sc->actor(QStringLiteral("image"))->imageBytes.isEmpty());
+        QCOMPARE(sc->actor(QStringLiteral("image"))->imageFit, QStringLiteral("cover"));
+        // The camera and masks reach it like any layer.
+        QVERIFY(tools::run(QStringLiteral("set_depth"), {{QStringLiteral("actor"), QStringLiteral("image")}, {QStringLiteral("depth_px"), 300}}, o.doc).ok);
+        // Refusals in words.
+        QJsonObject bad = o.doc;
+        QJsonArray actors = bad.value(QStringLiteral("actors")).toArray();
+        for (int i = 0; i < actors.size(); ++i)
+            if (actors[i].toObject().value(QStringLiteral("id")).toString() == QLatin1String("image")) {
+                QJsonObject a = actors[i].toObject();
+                a.insert(QStringLiteral("src"), QStringLiteral("http://example.com/x.png"));
+                actors[i] = a;
+            }
+        bad.insert(QStringLiteral("actors"), actors);
+        QString err;
+        QVERIFY(!loadScene(bad, {}, &err));
+        QVERIFY(err.contains(QStringLiteral("data:image")));
+        QVERIFY(!mg::addImageLayer(build(QStringLiteral("blank")), png, 0, 0).ok);
+        // Through the tool: the Host reads the file (the stand-in host cannot).
+        QTemporaryDir dir;
+        FakeHost h(dir.path());
+        h.openSession(build(QStringLiteral("blank")), {});
+        QVERIFY(mg::tools::run(h, QStringLiteral("add_motion_graphic_layer"), {{QStringLiteral("kind"), QStringLiteral("image")}})
+                    .value(QStringLiteral("error")).toString().contains(QStringLiteral("'path' is required")));
     }
 
     void parityDescribeAndRenderAreKept()

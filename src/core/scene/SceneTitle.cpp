@@ -1290,6 +1290,31 @@ struct Loader
             a.color = colorOf(r.value(QStringLiteral("color")), palette, a.id);
             a.mixWith = r.value(QStringLiteral("opacityMode")).toString() == QLatin1String("mixWith");
             a.mixTrunc = r.value(QStringLiteral("mix")).toString() == QLatin1String("trunc");
+        } else if (t == QLatin1String("image")) {
+            // Dafin (v2): a picture embedded as a data address, drawn into `box` (docs/motion-graphics-workspace.md).
+            if (m_version < 2)
+                fail(QStringLiteral("%1: an image layer needs \"version\": 2").arg(a.id));
+            const QJsonArray box = r.value(QStringLiteral("box")).toArray();
+            if (box.size() != 4)
+                fail(QStringLiteral("%1: box must be [x0, y0, x1, y1]").arg(a.id));
+            for (int i = 0; i < 4; ++i)
+                a.box[i] = numberOf(box.at(i), a.id + QStringLiteral(": box"));
+            if (!(a.box[2] > a.box[0] && a.box[3] > a.box[1]))
+                fail(QStringLiteral("%1: box needs x1 > x0 and y1 > y0").arg(a.id));
+            a.hasBox = true;
+            static const QRegularExpression dataRe(QStringLiteral("^data:image/(png|jpeg|webp);base64,([A-Za-z0-9+/=]+)$"));
+            const QString src = r.value(QStringLiteral("src")).toString();
+            if (src.size() > 16 * 1024 * 1024)
+                fail(QStringLiteral("%1: the picture is too big (at most 12 MB)").arg(a.id));
+            const QRegularExpressionMatch dm = dataRe.match(src);
+            if (!dm.hasMatch())
+                fail(QStringLiteral("%1: src must be a data:image/png, jpeg or webp;base64 address").arg(a.id));
+            a.imageBytes = QByteArray::fromBase64(dm.captured(2).toLatin1());
+            if (a.imageBytes.isEmpty())
+                fail(QStringLiteral("%1: the picture is empty").arg(a.id));
+            a.imageFit = r.value(QStringLiteral("fit")).toString(QStringLiteral("cover"));
+            if (a.imageFit != QLatin1String("cover") && a.imageFit != QLatin1String("contain") && a.imageFit != QLatin1String("fill"))
+                fail(QStringLiteral("%1: fit must be cover, contain or fill").arg(a.id));
         } else if (t == QLatin1String("path")) {
             // v2: contours, stroke, trim and operators (SceneShapes.h); evaluated per frame by the painter
             QString shapeError;
@@ -1367,7 +1392,7 @@ struct Loader
                                          QStringLiteral("ring"),   QStringLiteral("circle"), QStringLiteral("group"),
                                          QStringLiteral("repeat"), QStringLiteral("keycaps"), QStringLiteral("pin"),
                                          QStringLiteral("camera"), QStringLiteral("null"),
-                                         QStringLiteral("path")}; // v2: camera, null, path
+                                         QStringLiteral("path"), QStringLiteral("image")}; // v2: camera, null, path, image
         for (const QJsonValue &value : actors) {
             const QJsonObject a = value.toObject();
             const QString type = a.value(QStringLiteral("type")).toString();

@@ -362,6 +362,17 @@ public:
     Q_INVOKABLE bool removeAsset(const QString &id) { return lib.remove(id); }
     Q_INVOKABLE int usesOf(const QString &id) const { return mg::tools::countUses(*this, id); }
     Q_INVOKABLE QVariantMap close(bool) { s->inSession = false; emit changed(); return {{QStringLiteral("ok"), true}}; }
+    Q_INVOKABLE QVariantList keyCurves() const { return isOpen() ? mg::keyCurves(s->session.doc).toVariantList() : QVariantList{}; }
+    Q_INVOKABLE QString bezierEase(double a, double b, double c, double d) const { return mg::bezierEase(a, b, c, d); }
+    EncodedImage loadImage(const QString &path) const override
+    {
+        QImage img(path);
+        QByteArray bytes;
+        QBuffer b(&bytes);
+        b.open(QIODevice::WriteOnly);
+        img.save(&b, "PNG");
+        return {QStringLiteral("data:image/png;base64,") + QString::fromLatin1(bytes.toBase64()), {}, img.width(), img.height()};
+    }
     Q_INVOKABLE void dismissTips() { showTips = false; emit changed(); }
     Q_INVOKABLE bool isMotionGraphicClip(int, int c) const { return mg::assetInfo(s->main.value(c).doc).value(QStringLiteral("assetId")).toString().size() > 0; }
 
@@ -436,8 +447,23 @@ int main(int argc, char **argv)
         state.sceneTool(0, 0, QStringLiteral("set_parent"), {{QStringLiteral("child"), QStringLiteral("subtitle")}, {QStringLiteral("parent"), QStringLiteral("rig")}});
         state.preview.sceneTool = QStringLiteral("reframe");
         state.playhead = 2.4;
-        if (shot == QLatin1String("workspace-pro"))
+        if (shot == QLatin1String("workspace-graph")) {
             mgc.mode = QStringLiteral("pro");
+            QImage pic(480, 320, QImage::Format_ARGB32);
+            QPainter pp(&pic);
+            QLinearGradient g(0, 0, 480, 320);
+            g.setColorAt(0, QColor(255, 140, 60));
+            g.setColorAt(1, QColor(90, 60, 200));
+            pp.fillRect(pic.rect(), g);
+            pp.setPen(Qt::white);
+            pp.setFont(QFont(QStringLiteral("DejaVu Sans"), 40, QFont::Bold));
+            pp.drawText(pic.rect(), Qt::AlignCenter, QStringLiteral("LOGO"));
+            pp.end();
+            pic.save(QDir::temp().filePath(QStringLiteral("mg_logo.png")));
+            mgc.run(QStringLiteral("add_motion_graphic_layer"), {{QStringLiteral("kind"), QStringLiteral("image")}, {QStringLiteral("path"), QDir::temp().filePath(QStringLiteral("mg_logo.png"))}});
+            state.sceneTool(0, 0, QStringLiteral("set_scene_key_feel"), {{QStringLiteral("target"), QStringLiteral("camera.position")}, {QStringLiteral("t"), 0},
+                                                                         {QStringLiteral("ease"), mg::bezierEase(0.2, 0.0, 0.1, 1.25)}});
+        }
     } else if (shot == QLatin1String("media")) {
         for (const char *p : {"lower-third-wipe", "title-zoom"}) {
             mgc.newGraphic(QString::fromLatin1(p), 6.0, QStringLiteral("16:9"), {});

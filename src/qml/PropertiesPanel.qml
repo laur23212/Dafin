@@ -239,6 +239,11 @@ PanelFrame {
 
     function tabVisible(tabId) {
         const tab = root.tabs[tabIndexOf(tabId)]
+        // Dafin: a motion graphic's clip shows only its pinned controls in Simple mode; Pro (the Motion Graphics
+        // top bar's switch) also shows Transform, Blending and Animation (docs/motion-graphics-workspace.md).
+        if (tabId !== "motionGraphic" && root.caps.indexOf("motionGraphic") >= 0
+            && !(EditorState.motionGraphics && EditorState.motionGraphics.mode === "pro"))
+            return false
         return !!tab && tab.needs.every(cap => root.caps.indexOf(cap) >= 0)
     }
 

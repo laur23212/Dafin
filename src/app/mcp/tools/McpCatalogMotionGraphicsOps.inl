@@ -53,12 +53,14 @@
           "Brings every Scene clip made from the asset up to its last saved revision. Each clip keeps the values set "
           "for controls that still exist. One undo step of the main timeline. Errors: not_found. Returns {updated, uses}.",
           objectSchema({{QStringLiteral("asset"), stringProp(QStringLiteral("Asset id"))}}, {QStringLiteral("asset")}) },
-        { "add_motion_graphic_layer", "motiongraphics", "Add a text or shape layer to the open graphic",
-          "The Layers panel's + Add: kind text (a text layer reading `text`, default \"New text\") or shape (a "
-          "rectangle), centred, on top. For a null use add_null, for the camera add_scene_camera, on the workspace's "
+        { "add_motion_graphic_layer", "motiongraphics", "Add a text, shape or picture layer to the open graphic",
+          "The Layers panel's + Add: kind text (a text layer reading `text`, default \"New text\"), shape (a "
+          "rectangle) or image (the picture at the absolute `path`: PNG, JPEG or WebP, embedded in the graphic, at "
+          "most 1920 px), centred, on top. For a null use add_null, for the camera add_scene_camera, on the workspace's "
           "clip. One undo step of the workspace. Errors: bad_args, refused (no graphic open). Returns {id}.",
-          objectSchema({{QStringLiteral("kind"), enumProp(QStringLiteral("Layer kind"), {QStringLiteral("text"), QStringLiteral("shape")})},
-                        {QStringLiteral("text"), stringProp(QStringLiteral("The text of a text layer"))}},
+          objectSchema({{QStringLiteral("kind"), enumProp(QStringLiteral("Layer kind"), {QStringLiteral("text"), QStringLiteral("shape"), QStringLiteral("image")})},
+                        {QStringLiteral("text"), stringProp(QStringLiteral("The text of a text layer"))},
+                        {QStringLiteral("path"), stringProp(QStringLiteral("An image layer's picture file (absolute path)"))}},
                        {QStringLiteral("kind")}) },
         { "describe_motion_graphic", "motiongraphics", "Read the Motion Graphics workspace back",
           "Read-only. Whether a graphic is open; its name, asset, length, canvas, pinned controls and every property "

@@ -2393,6 +2393,7 @@ qt_add_qml_module(drift
         src/qml/components/motiongraphics/MgControlsBox.qml
         src/qml/components/motiongraphics/MgNewGraphicCard.qml
         src/qml/components/motiongraphics/MgMiniTimeline.qml
+        src/qml/components/motiongraphics/MgGraphEditor.qml
         src/qml/components/motiongraphics/MgClipInspector.qml
         src/qml/components/motiongraphics/MotionGraphicsMediaSection.qml
         src/qml/components/scenecamera/SceneContext.qml

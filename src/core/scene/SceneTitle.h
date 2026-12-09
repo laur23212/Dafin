@@ -163,6 +163,10 @@ struct Actor
     // box shapes
     bool hasBox = false;
     double box[4] = {0, 0, 0, 0}; // PIL inclusive corners
+    // Dafin: an "image" actor (v2, Motion Graphics' + Add › Image): the encoded picture (PNG, JPEG or WebP) and
+    // how it fills its box ("cover", "contain" or "fill"). Embedded, so the scene opens anywhere.
+    QByteArray imageBytes;
+    QString imageFit;
     double radius = 0.0;
     bool hasFill = false, hasStroke = false;
     Rgba fill, strokeColor;

@@ -47,7 +47,7 @@ Window {
             }
             MgInspector { Layout.preferredWidth: 340; Layout.fillHeight: true; tab: harnessShot === "workspace-camera" ? "camera" : "style" }
         }
-        MgMiniTimeline { Layout.fillWidth: true; Layout.preferredHeight: 190 }
+        MgMiniTimeline { Layout.fillWidth: true; Layout.preferredHeight: 190; graph: harnessShot === "workspace-graph" }
     }
 
     // ---------- Media > Motion Graphics ----------
@@ -119,6 +119,13 @@ Window {
                     x: pv.px(modelData.box[0]) - pv.ox; y: pv.py(modelData.box[1]) - pv.oy
                     width: (modelData.box[2] - modelData.box[0]) * pv.k * pv.zoom; height: (modelData.box[3] - modelData.box[1]) * pv.k * pv.zoom
                     color: pv.col(modelData.color) }
+            }
+            Repeater {
+                model: (pv.docv.actors || []).filter(a => a.type === "image")
+                delegate: Image { required property var modelData
+                    x: pv.px(modelData.box[0]) - pv.ox; y: pv.py(modelData.box[1]) - pv.oy
+                    width: (modelData.box[2] - modelData.box[0]) * pv.k * pv.zoom; height: (modelData.box[3] - modelData.box[1]) * pv.k * pv.zoom
+                    source: modelData.src; fillMode: Image.PreserveAspectCrop }
             }
             Repeater {
                 model: (pv.docv.actors || []).filter(a => a.type === "text")

@@ -54,6 +54,30 @@ public:
     // One undo step of the main timeline.
     virtual bool replaceSceneClip(const QString &clipId, const QJsonObject &doc, const QJsonObject &params, const QString &undoText) = 0;
 
+    // Several clips at once (update_asset_instances). The app makes one undo step per timeline they are on;
+    // this default replaces them one by one. Returns how many were replaced.
+    struct ClipChange
+    {
+        QString clipId;
+        QJsonObject doc, params;
+    };
+    virtual int replaceSceneClips(const QList<ClipChange> &changes, const QString &undoText)
+    {
+        int n = 0;
+        for (const ClipChange &c : changes)
+            n += replaceSceneClip(c.clipId, c.doc, c.params, undoText) ? 1 : 0;
+        return n;
+    }
+
+    // A picture file for an image layer: a data:image/...;base64 address (scaled down to at most 1920 px and
+    // about 8 MB by the app), its size in px, or an error sentence. The default reads nothing.
+    struct EncodedImage
+    {
+        QString dataUri, error;
+        int width = 0, height = 0;
+    };
+    virtual EncodedImage loadImage(const QString &) const { return {{}, QStringLiteral("Pictures cannot be read here."), 0, 0}; }
+
     // Thumbnail and hover strip of a clip document; empty without a renderer (tests, no Skia).
     virtual Thumbnails renderThumbnails(const QJsonObject &) const { return {}; }
 };
@@ -68,7 +92,7 @@ QStringList toolNames();
 //  save_to_media         {name?, as_new?}                       -> {assetId, revision, name, uses, justSaved}
 //  insert_motion_graphic {asset, time?, track?}                 -> {clip}
 //  update_asset_instances{asset}                                -> {updated}
-//  add_motion_graphic_layer {kind: text | shape, text?}         -> {id}
+//  add_motion_graphic_layer {kind: text | shape | image, text?, path?} -> {id}
 //  describe_motion_graphic {}                                   -> the open graphic, its controls, pinnable list
 QVariantMap run(Host &host, const QString &tool, const QVariantMap &args);
 

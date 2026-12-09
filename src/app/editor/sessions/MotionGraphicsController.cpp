@@ -7,6 +7,8 @@
 #include "engine/compositor/FrameCompositor.h"
 
 #include <QBuffer>
+#include <QUrl>
+#include <QFileInfo>
 #include <QDir>
 #include <QImage>
 #include <QPainter>
@@ -224,6 +226,11 @@ QString MotionGraphicsController::openSession(const QJsonObject &doc, const QStr
     const QString id = ws->addEmpty(); // opens it, with an empty history of its own
     const QString name = mg::assetInfo(doc).value(QStringLiteral("name")).toString();
     ws->rename(id, tr("Motion Graphics: %1").arg(name));
+    // Never listed in the Workspace menu and never saved (Project::withoutTransientWorkspaces).
+    if (drift::TimelineWorkspace *open = m_app->m_project.activeWorkspace()) {
+        open->transient = true;
+        open->returnTo = m_originWorkspace;
+    }
     const QVariantMap placed = m_app->addSceneDocumentClip(doc, {}, 0.0, -1, name, clipLength);
     if (!placed.value(QStringLiteral("ok")).toBool()) {
         m_lastError = placed.value(QStringLiteral("error")).toString();
@@ -304,6 +311,82 @@ bool MotionGraphicsController::replaceSceneClip(const QString &clipId, const QJs
         m_app->finishEdit(undoText);
     }
     return done;
+}
+
+int MotionGraphicsController::replaceSceneClips(const QList<ClipChange> &changes, const QString &undoText)
+{
+    WorkspaceController *ws = m_app->workspaces();
+    const QString start = ws->activeId();
+    // Which timeline workspace holds each clip: a stored (not open) one, or the open project.
+    QHash<QString, QString> where; // clip id -> workspace id ("" = the open timeline)
+    for (const drift::TimelineWorkspace &w : m_app->m_project.workspaces()) {
+        if (w.id == m_app->m_project.activeWorkspaceId())
+            continue;
+        for (const drift::Track &t : w.tracks)
+            for (const drift::Clip &c : t.clips)
+                where.insert(c.id, w.id);
+    }
+    QMap<QString, QList<ClipChange>> byTimeline;
+    for (const ClipChange &c : changes)
+        byTimeline[where.value(c.clipId)].append(c);
+    const auto applyOpen = [&](const QList<ClipChange> &list) {
+        const drift::Project before = m_app->m_project;
+        int n = 0;
+        m_app->m_project.forEachTrackList([&](QList<drift::Track> &tracks) {
+            for (drift::Track &t : tracks)
+                for (drift::Clip &c : t.clips)
+                    for (const ClipChange &ch : list)
+                        if (c.id == ch.clipId) {
+                            c.scene.document = ch.doc;
+                            c.scene.params = ch.params;
+                            ++n;
+                        }
+        });
+        if (n > 0) {
+            m_app->pushProjectEdit(before, undoText);
+            m_app->finishEdit(undoText);
+        }
+        return n;
+    };
+    int done = 0;
+    if (byTimeline.contains(QString()))
+        done += applyOpen(byTimeline.take(QString()));
+    for (auto it = byTimeline.begin(); it != byTimeline.end(); ++it)
+        if (ws->switchTo(it.key()))
+            done += applyOpen(it.value()); // one undo step in that timeline's own history
+    if (ws->activeId() != start)
+        ws->switchTo(start);
+    emit changed();
+    return done;
+}
+
+mg::tools::Host::EncodedImage MotionGraphicsController::loadImage(const QString &pathOrUrl) const
+{
+    EncodedImage out;
+    const QString path = pathOrUrl.startsWith(QLatin1String("file:")) ? QUrl(pathOrUrl).toLocalFile() : pathOrUrl;
+    QImage img(path);
+    if (img.isNull()) {
+        out.error = tr("“%1” is not a picture Dafin can read (PNG, JPEG or WebP).").arg(QFileInfo(path).fileName());
+        return out;
+    }
+    // Embedded in the graphic, so kept small: at most 1920 px on the long side, PNG with transparency,
+    // JPEG (quality 90) without.
+    if (std::max(img.width(), img.height()) > 1920)
+        img = img.scaled(1920, 1920, Qt::KeepAspectRatio, Qt::SmoothTransformation);
+    const bool alpha = img.hasAlphaChannel();
+    QByteArray bytes;
+    QBuffer buf(&bytes);
+    buf.open(QIODevice::WriteOnly);
+    img.save(&buf, alpha ? "PNG" : "JPEG", alpha ? -1 : 90);
+    if (bytes.size() > 8 * 1024 * 1024) {
+        out.error = tr("This picture is too big to put inside a graphic, even made smaller. Try a smaller picture.");
+        return out;
+    }
+    out.dataUri = QStringLiteral("data:image/%1;base64,").arg(alpha ? QStringLiteral("png") : QStringLiteral("jpeg"))
+                  + QString::fromLatin1(bytes.toBase64());
+    out.width = img.width();
+    out.height = img.height();
+    return out;
 }
 
 mg::tools::Thumbnails MotionGraphicsController::renderThumbnails(const QJsonObject &doc) const
@@ -447,6 +530,16 @@ bool MotionGraphicsController::removeAsset(const QString &assetId)
     const bool ok = m_library.remove(assetId);
     emit assetsChanged();
     return ok;
+}
+
+QVariantList MotionGraphicsController::keyCurves() const
+{
+    return isOpen() ? mg::keyCurves(sessionDocument()).toVariantList() : QVariantList{};
+}
+
+QString MotionGraphicsController::bezierEase(double x1, double y1, double x2, double y2) const
+{
+    return mg::bezierEase(x1, y1, x2, y2);
 }
 
 int MotionGraphicsController::usesOf(const QString &assetId) const

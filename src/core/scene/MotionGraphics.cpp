@@ -264,9 +264,9 @@ QList<QJsonObject> pinnableRows(const QJsonObject &doc)
                             QStringLiteral("%1 %2").arg(name, prop.endsWith(QLatin1Char(')')) ? prop : prop + QStringLiteral(" at the end")),
                             name, QStringLiteral("number"), k.second.at(last).toObject().value(QStringLiteral("v"))));
         }
-        anyKeys = anyKeys || hasKeys(a);
+        anyKeys = anyKeys || hasKeys(a) || a.contains(QStringLiteral("in")) || a.contains(QStringLiteral("out"));
     }
-    if (anyKeys)
+    if (anyKeys || !doc.value(QStringLiteral("motionFx")).toArray().isEmpty())
         rows.append(row(QStringLiteral("scene.speed"), QStringLiteral("Speed"), QStringLiteral("Scene"), QStringLiteral("speed"), 1.0));
     return rows;
 }
@@ -282,14 +282,6 @@ std::optional<QJsonObject> pinnableRow(const QJsonObject &doc, const QString &pa
 QString fmt(double v)
 {
     return QString::number(v, 'g', 17);
-}
-
-// Speed: every key time T > 0 of the actors (masks and operators included) becomes
-// min(T / speed, duration); compile writes it, openForEditing reads it back.
-const QRegularExpression &speedExprRe()
-{
-    static const QRegularExpression re(QStringLiteral("^min\\(([-0-9.eE+]+) / (\\w+), ([-0-9.eE+]+)\\)$"));
-    return re;
 }
 
 QJsonValue mapKeyTimes(const QJsonValue &node, const std::function<QJsonValue(const QJsonValue &)> &fn)
@@ -393,6 +385,136 @@ QJsonArray titleCard(int w, int h, double dur, bool lowerThird)
                          {QStringLiteral("color"), QStringLiteral("AQUA")}},
                         0.25));
     return actors;
+}
+
+// ---- Speed -------------------------------------------------------------------------------------------
+// Speed plays every timed thing of the graphic faster or slower: key times, the entrances (start, length,
+// delay), the exits (kept anchored to the end), wiggle rates and time offsets. compile() writes them as v1
+// param expressions on the speed param; unspeedify() evaluates them back with the clip's value.
+
+QJsonValue speedExpr(const QJsonValue &v, const QString &fmtStr)
+{
+    if (!v.isDouble())
+        return v;
+    return QJsonObject{{QStringLiteral("expr"), fmtStr.arg(fmt(v.toDouble()))}};
+}
+
+QJsonValue speedBlocks(const QJsonValue &v, bool isIn, const QString &id, double D)
+{
+    const auto one = [&](const QJsonObject &b) {
+        QJsonObject o = b;
+        if (isIn) {
+            if (o.value(QStringLiteral("start")).toDouble() > 0)
+                o.insert(QStringLiteral("start"), speedExpr(o.value(QStringLiteral("start")), QStringLiteral("%1 / ") + id));
+        } else {
+            o.insert(QStringLiteral("start"),
+                     speedExpr(o.value(QStringLiteral("start")), QStringLiteral("%1 - (%1 - %2) / %3").arg(fmt(D), QStringLiteral("%1"), id)));
+        }
+        if (o.contains(QStringLiteral("dur")))
+            o.insert(QStringLiteral("dur"), speedExpr(o.value(QStringLiteral("dur")), QStringLiteral("%1 / ") + id));
+        if (o.value(QStringLiteral("delay")).toDouble() != 0)
+            o.insert(QStringLiteral("delay"), speedExpr(o.value(QStringLiteral("delay")), QStringLiteral("%1 / ") + id));
+        return o;
+    };
+    if (v.isArray()) {
+        QJsonArray a;
+        for (const QJsonValue &b : v.toArray())
+            a.append(b.isObject() ? QJsonValue(one(b.toObject())) : b);
+        return a;
+    }
+    return v.isObject() ? QJsonValue(one(v.toObject())) : v;
+}
+
+QJsonObject speedify(QJsonObject doc, const QString &id, double D)
+{
+    const auto keyFn = [&](const QJsonValue &t) -> QJsonValue {
+        if (!t.isDouble() || t.toDouble() <= 0.0)
+            return t;
+        return QJsonObject{{QStringLiteral("expr"), QStringLiteral("min(%1 / %2, %3)").arg(fmt(t.toDouble()), id, fmt(D))}};
+    };
+    QJsonArray actors = mapKeyTimes(doc.value(QStringLiteral("actors")), keyFn).toArray();
+    for (int i = 0; i < actors.size(); ++i) {
+        QJsonObject a = actors.at(i).toObject();
+        if (a.contains(QStringLiteral("in")))
+            a.insert(QStringLiteral("in"), speedBlocks(a.value(QStringLiteral("in")), true, id, D));
+        if (a.contains(QStringLiteral("out")))
+            a.insert(QStringLiteral("out"), speedBlocks(a.value(QStringLiteral("out")), false, id, D));
+        actors[i] = a;
+    }
+    doc.insert(QStringLiteral("actors"), actors);
+    if (doc.contains(QStringLiteral("motionFx"))) {
+        QJsonArray fx = doc.value(QStringLiteral("motionFx")).toArray();
+        for (int i = 0; i < fx.size(); ++i) {
+            QJsonObject m = fx.at(i).toObject();
+            if (m.value(QStringLiteral("type")).toString() == QLatin1String("wiggle"))
+                m.insert(QStringLiteral("freqHz"), speedExpr(m.contains(QStringLiteral("freqHz")) ? m.value(QStringLiteral("freqHz")) : QJsonValue(2.0),
+                                                             QStringLiteral("%1 * ") + id));
+            if (m.value(QStringLiteral("type")).toString() == QLatin1String("timeOffset"))
+                m.insert(QStringLiteral("seconds"), speedExpr(m.value(QStringLiteral("seconds")), QStringLiteral("%1 / ") + id));
+            fx[i] = m;
+        }
+        doc.insert(QStringLiteral("motionFx"), fx);
+    }
+    return doc;
+}
+
+QJsonValue evalSpeed(const QJsonValue &node, const QString &id, double speed)
+{
+    if (node.isArray()) {
+        QJsonArray a = node.toArray();
+        for (int i = 0; i < a.size(); ++i)
+            a[i] = evalSpeed(a.at(i), id, speed);
+        return a;
+    }
+    if (!node.isObject())
+        return node;
+    QJsonObject o = node.toObject();
+    if (o.size() == 1 && o.contains(QStringLiteral("expr"))) {
+        const QString e = o.value(QStringLiteral("expr")).toString();
+        if (!QRegularExpression(QStringLiteral("\\b%1\\b").arg(id)).match(e).hasMatch())
+            return node;
+        QString err;
+        const QVariant v = evalExpression(e, {{id, speed}}, &err);
+        return err.isEmpty() ? QJsonValue(std::round(v.toDouble() * 1e6) / 1e6) : node;
+    }
+    for (auto it = o.begin(); it != o.end(); ++it)
+        it.value() = evalSpeed(it.value(), id, speed);
+    return o;
+}
+
+QJsonObject unspeedify(QJsonObject doc, const QString &id, double speed)
+{
+    doc.insert(QStringLiteral("actors"), evalSpeed(doc.value(QStringLiteral("actors")), id, speed));
+    if (doc.contains(QStringLiteral("motionFx")))
+        doc.insert(QStringLiteral("motionFx"), evalSpeed(doc.value(QStringLiteral("motionFx")), id, speed));
+    return doc;
+}
+
+// The slowest speed that keeps every entrance before every exit (the stretch rule needs hold start <= hold end).
+double minSpeed(const QJsonObject &doc)
+{
+    const double D = doc.value(QStringLiteral("timing")).toObject().value(QStringLiteral("duration")).toDouble();
+    double hs = 0.0, he = D;
+    const auto blocks = [](const QJsonValue &v) {
+        QJsonArray a;
+        if (v.isArray())
+            a = v.toArray();
+        else if (v.isObject())
+            a.append(v);
+        return a;
+    };
+    for (const QJsonValue &av : doc.value(QStringLiteral("actors")).toArray()) {
+        const QJsonObject a = av.toObject();
+        for (const QJsonValue &b : blocks(a.value(QStringLiteral("in"))))
+            hs = std::max(hs, b.toObject().value(QStringLiteral("start")).toDouble() + b.toObject().value(QStringLiteral("dur")).toDouble()
+                                  + b.toObject().value(QStringLiteral("delay")).toDouble());
+        for (const QJsonValue &b : blocks(a.value(QStringLiteral("out"))))
+            he = std::min(he, b.toObject().value(QStringLiteral("start")).toDouble());
+    }
+    if (D <= 0)
+        return 0.5;
+    const double need = (hs + D - he) / D;
+    return std::clamp(std::ceil(std::max(0.5, need) * 20.0) / 20.0, 0.5, 1.0);
 }
 
 using edit::Result;
@@ -535,7 +657,7 @@ Outcome newGraphic(const QString &presetIdIn, double durationSec, const QString 
 Outcome addLayer(const QJsonObject &doc, const QString &kind, const QString &textIn)
 {
     if (kind != QLatin1String("text") && kind != QLatin1String("shape"))
-        return failed(QStringLiteral("A new layer is \"text\" or \"shape\". Use add_null for a null and add_scene_camera for the camera."));
+        return failed(QStringLiteral("A new layer is \"text\", \"shape\" or \"image\" (with a picture). Use add_null for a null and add_scene_camera for the camera."));
     QJsonArray actors = doc.value(QStringLiteral("actors")).toArray();
     QSet<QString> ids;
     for (const QJsonValue &a : actors)
@@ -570,6 +692,122 @@ Outcome addLayer(const QJsonObject &doc, const QString &kind, const QString &tex
     QJsonObject out = doc;
     out.insert(QStringLiteral("actors"), actors);
     return checked(out, {{QStringLiteral("id"), id}});
+}
+
+Outcome addImageLayer(const QJsonObject &doc, const QString &dataUri, int width, int height)
+{
+    if (width <= 0 || height <= 0)
+        return failed(QStringLiteral("The picture could not be read."));
+    if (doc.value(QStringLiteral("version")).toInt() < 2)
+        return failed(QStringLiteral("Pictures need a version 2 graphic. Open it in Motion Graphics and change anything first."));
+    QJsonArray actors = doc.value(QStringLiteral("actors")).toArray();
+    QSet<QString> ids;
+    for (const QJsonValue &a : actors)
+        ids.insert(a.toObject().value(QStringLiteral("id")).toString());
+    QString id = QStringLiteral("image");
+    for (int n = 2; ids.contains(id); ++n)
+        id = QStringLiteral("image") + QString::number(n);
+    const QJsonObject canvas = doc.value(QStringLiteral("canvas")).toObject();
+    const double cw = canvas.value(QStringLiteral("width")).toDouble(1920), ch = canvas.value(QStringLiteral("height")).toDouble(1080);
+    const double s = std::min(cw * 0.6 / width, ch * 0.6 / height);
+    const double w = std::round(width * s), h = std::round(height * s);
+    const double x0 = std::round((cw - w) / 2.0), y0 = std::round((ch - h) / 2.0);
+    actors.append(QJsonObject{{QStringLiteral("id"), id}, {QStringLiteral("type"), QStringLiteral("image")},
+                              {QStringLiteral("box"), QJsonArray{x0, y0, x0 + w, y0 + h}}, {QStringLiteral("fit"), QStringLiteral("cover")},
+                              {QStringLiteral("src"), dataUri}});
+    QJsonObject out = doc;
+    out.insert(QStringLiteral("actors"), actors);
+    return checked(out, {{QStringLiteral("id"), id}});
+}
+
+// ---- graph editor --------------------------------------------------------------------------------
+
+namespace {
+
+void keyedTracks(const QJsonValue &node, const QString &prefix, QList<QPair<QString, QJsonArray>> *out)
+{
+    if (!node.isObject())
+        return;
+    const QJsonObject o = node.toObject();
+    if (o.value(QStringLiteral("keys")).isArray()) {
+        out->append({prefix, o.value(QStringLiteral("keys")).toArray()});
+        return;
+    }
+    for (auto it = o.begin(); it != o.end(); ++it)
+        if (it.key() != QLatin1String("masks") && it.key() != QLatin1String("operators") && it.key() != QLatin1String("in")
+            && it.key() != QLatin1String("out"))
+            keyedTracks(it.value(), prefix.isEmpty() ? it.key() : prefix + QLatin1Char('.') + it.key(), out);
+}
+
+QJsonValue exactBezier(const QString &ease)
+{
+    if (ease.isEmpty() || ease == QLatin1String("smoothstep"))
+        return QJsonArray{1.0 / 3.0, 0.0, 2.0 / 3.0, 1.0};
+    if (ease == QLatin1String("easeOutCubic"))
+        return QJsonArray{1.0 / 3.0, 1.0, 2.0 / 3.0, 1.0};
+    if (ease == QLatin1String("linear"))
+        return QJsonArray{1.0 / 3.0, 1.0 / 3.0, 2.0 / 3.0, 2.0 / 3.0};
+    static const QRegularExpression re(QStringLiteral("^cubic-bezier\\(([^,]+),([^,]+),([^,]+),([^)]+)\\)$"));
+    const QRegularExpressionMatch m = re.match(QString(ease).remove(QLatin1Char(' ')));
+    if (m.hasMatch())
+        return QJsonArray{m.captured(1).toDouble(), m.captured(2).toDouble(), m.captured(3).toDouble(), m.captured(4).toDouble()};
+    return QJsonValue::Null; // overshoot, bounce, ...: no cubic shows them
+}
+
+} // namespace
+
+QString bezierEase(double x1, double y1, double x2, double y2)
+{
+    const auto r = [](double v) { return QString::number(std::round(v * 1000.0) / 1000.0, 'g', 6); };
+    return QStringLiteral("cubic-bezier(%1, %2, %3, %4)")
+        .arg(r(std::clamp(x1, 0.0, 1.0)), r(std::clamp(y1, -1.0, 2.0)), r(std::clamp(x2, 0.0, 1.0)), r(std::clamp(y2, -1.0, 2.0)));
+}
+
+QJsonArray keyCurves(const QJsonObject &doc)
+{
+    QJsonArray out;
+    for (const QJsonValue &av : doc.value(QStringLiteral("actors")).toArray()) {
+        const QJsonObject a = av.toObject();
+        const QString id = a.value(QStringLiteral("id")).toString();
+        const bool camera = a.value(QStringLiteral("type")).toString() == QLatin1String("camera");
+        QList<QPair<QString, QJsonArray>> tracks;
+        keyedTracks(a, {}, &tracks);
+        for (const auto &tr : tracks) {
+            if (!camera && !tr.first.startsWith(QLatin1String("transform.")) && tr.first != QLatin1String("depthPx"))
+                continue;
+            const QJsonArray keys = tr.second;
+            QJsonArray ks, segs;
+            for (int i = 0; i < keys.size(); ++i) {
+                const QJsonObject k = keys.at(i).toObject();
+                if (!k.value(QStringLiteral("t")).isDouble())
+                    continue;
+                const QString easeName = k.value(QStringLiteral("ease")).toString(QStringLiteral("smoothstep"));
+                ks.append(QJsonObject{{QStringLiteral("t"), k.value(QStringLiteral("t"))}, {QStringLiteral("v"), k.value(QStringLiteral("v"))},
+                                      {QStringLiteral("ease"), easeName}});
+                if (i + 1 >= keys.size() || !keys.at(i + 1).toObject().value(QStringLiteral("t")).isDouble())
+                    continue;
+                Ease e;
+                QJsonArray curve;
+                if (easeFromJson(QJsonValue(easeName), &e))
+                    for (int s = 0; s <= 24; ++s)
+                        curve.append(QJsonArray{s / 24.0, e(s / 24.0)});
+                segs.append(QJsonObject{{QStringLiteral("t0"), k.value(QStringLiteral("t"))},
+                                        {QStringLiteral("t1"), keys.at(i + 1).toObject().value(QStringLiteral("t"))},
+                                        {QStringLiteral("ease"), easeName},
+                                        {QStringLiteral("bezier"), exactBezier(easeName)},
+                                        {QStringLiteral("curve"), curve}});
+            }
+            if (segs.isEmpty())
+                continue;
+            QString prop = tr.first;
+            prop.replace(QStringLiteral("transform."), QString());
+            out.append(QJsonObject{{QStringLiteral("target"), id + QLatin1Char('.') + tr.first},
+                                   {QStringLiteral("label"), (camera ? QStringLiteral("Camera") : pretty(id)) + QLatin1Char(' ') + prop},
+                                   {QStringLiteral("keys"), ks},
+                                   {QStringLiteral("segments"), segs}});
+        }
+    }
+    return out;
 }
 
 // ---- pinned controls ------------------------------------------------------------------------------
@@ -673,15 +911,9 @@ Outcome compile(const QJsonObject &authoringDoc)
         taken.insert(id);
         if (type == QLatin1String("speed")) {
             params.append(QJsonObject{{QStringLiteral("id"), id}, {QStringLiteral("type"), QStringLiteral("number")},
-                                      {QStringLiteral("default"), 1.0}, {QStringLiteral("min"), 0.5}, {QStringLiteral("max"), 2.0},
-                                      {QStringLiteral("clamp"), true}, {QStringLiteral("label"), label}});
-            const auto fn = [&](const QJsonValue &t) -> QJsonValue {
-                if (!t.isDouble() || t.toDouble() <= 0.0)
-                    return t;
-                return QJsonObject{{QStringLiteral("expr"),
-                                    QStringLiteral("min(%1 / %2, %3)").arg(fmt(t.toDouble()), id, fmt(duration))}};
-            };
-            doc.insert(QStringLiteral("actors"), mapKeyTimes(doc.value(QStringLiteral("actors")), fn));
+                                      {QStringLiteral("default"), 1.0}, {QStringLiteral("min"), minSpeed(doc)},
+                                      {QStringLiteral("max"), 2.0}, {QStringLiteral("clamp"), true}, {QStringLiteral("label"), label}});
+            doc = speedify(doc, id, duration);
             continue;
         }
         const std::optional<QJsonValue> value = valueAt(doc, path);
@@ -730,15 +962,7 @@ Outcome openForEditing(const QJsonObject &clipDoc, const QJsonObject &clipParams
         ids.insert(id);
         const QJsonValue value = clipParams.contains(id) ? clipParams.value(id) : defaults.value(id);
         if (c.value(QStringLiteral("type")).toString() == QLatin1String("speed")) {
-            const double speed = std::clamp(value.toDouble(1.0), 0.5, 2.0);
-            const auto fn = [&](const QJsonValue &t) -> QJsonValue {
-                const QRegularExpressionMatch m = speedExprRe().match(t.toObject().value(QStringLiteral("expr")).toString());
-                if (!t.isObject() || !m.hasMatch() || m.captured(2) != id)
-                    return t;
-                const double v = std::min(m.captured(1).toDouble() / speed, m.captured(3).toDouble());
-                return std::round(v * 1e6) / 1e6;
-            };
-            doc.insert(QStringLiteral("actors"), mapKeyTimes(doc.value(QStringLiteral("actors")), fn));
+            doc = unspeedify(doc, id, std::clamp(value.toDouble(1.0), 0.5, 2.0));
         } else {
             doc = setValueAt(doc, c.value(QStringLiteral("path")).toString(), value);
         }

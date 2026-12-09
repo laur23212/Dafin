@@ -8,6 +8,7 @@
 #include "engine/render2d/scene/SceneGoldEffects.h"
 #include "engine/render2d/text/fonts/SkiaFonts.h"
 
+#include <QImage>
 #include "include/core/SkBitmap.h"
 #include "include/core/SkCanvas.h"
 #include "include/core/SkFont.h"
@@ -2302,8 +2303,53 @@ private:
             drawPath(c, a, ch);
         else if (a.type == QLatin1String("rect"))
             sprite ? drawSpriteRect(c, a, ch, 0, 0) : drawReplaceRect(c, a, ch);
+        else if (a.type == QLatin1String("image"))
+            drawImageActor(c, a, ch, sampling);
         else if (a.hasBox)
             drawBoxShape(c, a, ch, sprite, 0, 0);
+    }
+
+    // Dafin: an "image" actor (docs/motion-graphics-workspace.md): decoded once by Qt (no Skia codecs needed)
+    // and kept, then drawn into the box: cover crops to fill it, contain fits inside it, fill stretches.
+    // Its opacity is the actor's; the v2 H, masks and blur apply around it like any actor.
+    void drawImageActor(SkCanvas &c, const Actor &a, const Channels &ch, const SkSamplingOptions &sampling) const
+    {
+        static QMutex cacheMutex;
+        static QHash<QByteArray, std::shared_ptr<QImage>> cache; // by content hash; a few pictures at most
+        const QByteArray key = QCryptographicHash::hash(a.imageBytes, QCryptographicHash::Sha1);
+        std::shared_ptr<QImage> img;
+        {
+            QMutexLocker lock(&cacheMutex);
+            img = cache.value(key);
+            if (!img) {
+                QImage decoded = QImage::fromData(a.imageBytes);
+                if (decoded.isNull())
+                    return;
+                img = std::make_shared<QImage>(decoded.convertToFormat(QImage::Format_ARGB32_Premultiplied));
+                if (cache.size() > 16)
+                    cache.clear();
+                cache.insert(key, img);
+            }
+        }
+        SkBitmap bm;
+        bm.installPixels(SkImageInfo::MakeN32Premul(img->width(), img->height()), const_cast<uchar *>(img->constBits()),
+                         size_t(img->bytesPerLine()));
+        const double bx = a.box[0], by = a.box[1], bw = a.box[2] - a.box[0], bh = a.box[3] - a.box[1];
+        const double iw = img->width(), ih = img->height();
+        SkRect src = SkRect::MakeWH(SkScalar(iw), SkScalar(ih));
+        SkRect dst = SkRect::MakeXYWH(SkScalar(bx), SkScalar(by), SkScalar(bw), SkScalar(bh));
+        if (a.imageFit == QLatin1String("cover")) {
+            const double s = std::max(bw / iw, bh / ih);
+            const double cw = bw / s, chh = bh / s;
+            src = SkRect::MakeXYWH(SkScalar((iw - cw) / 2.0), SkScalar((ih - chh) / 2.0), SkScalar(cw), SkScalar(chh));
+        } else if (a.imageFit == QLatin1String("contain")) {
+            const double s = std::min(bw / iw, bh / ih);
+            dst = SkRect::MakeXYWH(SkScalar(bx + (bw - iw * s) / 2.0), SkScalar(by + (bh - ih * s) / 2.0), SkScalar(iw * s), SkScalar(ih * s));
+        }
+        SkPaint paint;
+        paint.setAntiAlias(true);
+        paint.setAlphaf(SkScalar(std::clamp(ch.opacity, 0.0, 1.0)));
+        c.drawImageRect(bm.asImage(), src, dst, sampling, &paint, SkCanvas::kStrict_SrcRectConstraint);
     }
 
     // v2 (docs/scene-titles.md M9.3): an actor is its flat v1 drawing mapped by its homography H.

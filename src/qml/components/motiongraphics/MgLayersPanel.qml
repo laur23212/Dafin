@@ -1,10 +1,11 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Layouts
+import QtQuick.Dialogs
 import Drift
 
 // Dafin: the Layers panel of the Motion Graphics workspace. "+ Add" (Text, Shape, Null, Camera, Media) on
-// top, then the layer list of the Scene Title camera UI (SceneLayersPanel: visibility, type badge, name,
+// top (a picture is embedded, at most 1920 px), then the layer list of the Scene Title camera UI (SceneLayersPanel: visibility, type badge, name,
 // children indented under their parent with a link, the pickwhip and its refusals in words) and a one-line
 // tip. Empty states say what to do next. Every add is one undo step of the workspace and an MCP tool.
 Rectangle {
@@ -27,6 +28,15 @@ Rectangle {
             sceneCtx.run("add_null", ({}))
         else if (kind === "camera")
             sceneCtx.run("add_scene_camera", { preset: "static" })
+        else if (kind === "media")
+            pictureDialog.open()
+    }
+
+    FileDialog {
+        id: pictureDialog
+        title: qsTr("Add a picture to the graphic")
+        nameFilters: [qsTr("Pictures (*.png *.jpg *.jpeg *.webp)")]
+        onAccepted: root.mg.run("add_motion_graphic_layer", { kind: "image", path: selectedFile.toString() })
     }
 
     ColumnLayout {
@@ -63,7 +73,7 @@ Rectangle {
                     { id: "shape", label: qsTr("Shape"), glyph: Theme.icons.square, tip: qsTr("A rectangle. Draw other shapes with the Pen tool."), ok: true },
                     { id: "null", label: qsTr("Null"), glyph: Theme.icons.crosshair, tip: qsTr("Draws nothing. Make layers follow it to move them together."), ok: true },
                     { id: "camera", label: qsTr("Camera"), glyph: Theme.icons.video, tip: sceneCtx.hasCamera ? qsTr("This graphic already has its camera.") : qsTr("A camera that does not move yet."), ok: !sceneCtx.hasCamera },
-                    { id: "media", label: qsTr("Media"), glyph: Theme.icons.image, tip: qsTr("Pictures and videos inside a graphic are not supported yet. Put them on the main timeline under the graphic."), ok: false }
+                    { id: "media", label: qsTr("Picture"), glyph: Theme.icons.image, tip: qsTr("A picture (PNG, JPEG or WebP) inside the graphic: the camera, masks and motion reach it like any layer. Videos go on the main timeline, under the graphic."), ok: true }
                 ]
                 delegate: ThemedButton {
                     required property var modelData

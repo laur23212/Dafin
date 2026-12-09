@@ -45,6 +45,18 @@ Outcome newGraphic(const QString &presetId = {}, double durationSec = 6.0, const
 // rectangle), centred on the canvas, on top. Null and Camera use the camera tools (add_null,
 // add_scene_camera). info: {id}.
 Outcome addLayer(const QJsonObject &doc, const QString &kind, const QString &text = {});
+// "+ Add › Image": an image layer from an encoded picture (`dataUri` = data:image/png|jpeg|webp;base64,...) of
+// width x height px, fitted inside 60 % of the canvas, centred, on top. info: {id}.
+Outcome addImageLayer(const QJsonObject &doc, const QString &dataUri, int width, int height);
+
+// ---- graph editor --------------------------------------------------------------------------------
+// Every animated property the key-feel tool can reach (camera properties, top-level actors'
+// transform.* and depthPx), for the Pro graph editor: {target, label, keys: [{t, v, ease}],
+// segments: [{t0, t1, ease, bezier: [x1, y1, x2, y2] or null, curve: [[u, e(u)] x 25]}]}. A segment's
+// ease is the one of its first key; set it with set_scene_key_feel (any name or "cubic-bezier(...)").
+QJsonArray keyCurves(const QJsonObject &doc);
+// The ease string of a handle drag: "cubic-bezier(x1, y1, x2, y2)" with x clamped to 0..1, y to -1..2.
+QString bezierEase(double x1, double y1, double x2, double y2);
 
 // ---- pinned controls ------------------------------------------------------------------------------
 // A control path names one value of the document: "<actorId>.<key>[.<key>|.<index>]..." walked from

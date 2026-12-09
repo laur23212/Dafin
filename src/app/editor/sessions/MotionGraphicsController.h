@@ -94,6 +94,11 @@ public:
     // True when the clip at (track, clip) is a motion graphic (the "MG" badge, the reduced inspector).
     Q_INVOKABLE bool isMotionGraphicClip(int trackIndex, int clipIndex) const;
 
+    // The Pro graph editor: every animated property's keys and segment curves (core keyCurves), and the
+    // ease string a handle drag writes (set with sceneTool set_scene_key_feel).
+    Q_INVOKABLE QVariantList keyCurves() const;
+    Q_INVOKABLE QString bezierEase(double x1, double y1, double x2, double y2) const;
+
     // MCP: the same functions as the buttons.
     Q_INVOKABLE QVariantMap run(const QString &tool, const QVariantMap &args);
 
@@ -109,6 +114,10 @@ public:
     QString addSceneClip(const QJsonObject &doc, const QJsonObject &params, double at, int track, QString *error) override;
     bool replaceSceneClip(const QString &clipId, const QJsonObject &doc, const QJsonObject &params, const QString &undoText) override;
     drift::scene::mg::tools::Thumbnails renderThumbnails(const QJsonObject &doc) const override;
+    EncodedImage loadImage(const QString &pathOrUrl) const override;
+    // One undo step per timeline: the open one (with its composites) at once, each other timeline workspace
+    // in its own history (switched to, edited, switched back).
+    int replaceSceneClips(const QList<ClipChange> &changes, const QString &undoText) override;
 
     // A project was opened or a new one made: any open session belonged to the old one.
     void forgetSession();

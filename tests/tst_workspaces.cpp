@@ -53,6 +53,8 @@ private slots:
     void savedAndReopened();
     void undoNeverReachesAnotherWorkspace();
     void activeWorkspaceCannotBeRemoved();
+    // Dafin: a Motion Graphics session's timeline is never saved or listed (docs/motion-graphics-workspace.md).
+    void transientSessionIsNeverSaved();
 };
 
 void WorkspacesTest::switchingSwapsOnlyTheTimeline()
@@ -191,6 +193,26 @@ void WorkspacesTest::activeWorkspaceCannotBeRemoved()
     QVERIFY(project.removeWorkspace(otherId));
     QCOMPARE(project.workspaces().size(), 1);
     QVERIFY(!project.activateWorkspace(otherId));
+}
+
+void WorkspacesTest::transientSessionIsNeverSaved()
+{
+    drift::Project p;
+    p.ensureWorkspaces(QStringLiteral("Main timeline"));
+    const QString main = p.activeWorkspaceId();
+    const QJsonObject before = p.toJson();
+    drift::TimelineWorkspace session;
+    session.name = QStringLiteral("Motion Graphics: Intro");
+    session.transient = true;
+    session.returnTo = main;
+    const QString id = p.addWorkspace(session);
+    QVERIFY(p.activateWorkspace(id));
+    // Saved while the session is open: exactly the project as it was, the main timeline open.
+    const QJsonObject saved = p.toJson();
+    QCOMPARE(saved.value(QStringLiteral("activeWorkspaceId")).toString(), main);
+    for (const QJsonValue &w : saved.value(QStringLiteral("workspaces")).toArray())
+        QVERIFY(w.toObject().value(QStringLiteral("id")).toString() != id);
+    QCOMPARE(saved, before);
 }
 
 QTEST_GUILESS_MAIN(WorkspacesTest)

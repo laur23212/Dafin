@@ -57,6 +57,12 @@ ColumnLayout {
         }
     }
     ThemedLabel {
+        visible: root.mg.mode !== "pro"
+        Layout.fillWidth: true
+        wrapMode: Text.WordWrap
+        text: qsTr("Position, size and blending of the whole graphic are in Pro mode (the switch in the Motion Graphics top bar).")
+    }
+    ThemedLabel {
         visible: root.mg.lastError !== ""
         Layout.fillWidth: true
         wrapMode: Text.WordWrap

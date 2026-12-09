@@ -1721,6 +1721,11 @@ QJsonObject Project::toJson(bool includeTranscripts) const
 
 QJsonObject Project::toJson(bool includeTranscripts, ClipsJsonCache *clipsCache) const
 {
+    // Dafin: a Motion Graphics session's timeline is never saved (ProjectWorkspaces.cpp). The copy
+    // without it is a different Project, so it is written without the per-clips cache.
+    for (const TimelineWorkspace &w : m_workspaces)
+        if (w.transient)
+            return withoutTransientWorkspaces().toJson(includeTranscripts, nullptr);
     QJsonArray assetsArray;
     for (const QString &id : m_assetOrder) {
         const MediaAsset *assetPtr = asset(id);
