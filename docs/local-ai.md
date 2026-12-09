@@ -72,7 +72,7 @@ checks every file against its published SHA-256.
 
 - **The search box**: it takes turns saying *Search* and *Chat with AI*. A sentence or a question goes to the AI, which can also edit your project. Click away to hide the chat, and click the box again to bring it back.
 - **AI Fill**: mark a space on the timeline, then describe what goes there. You can also **Mark area** or **Pick in video** on the preview, for example to pick a face and ask "blur this face".
-- **AI Assist** (the Agent button): the service called *On this computer*.
+- **Settings › AI & Cloud › AI service for chat and AI Fill**: the service called *On this computer*.
 - **Text-based editing**: the **Ask AI** box, for example "cut the part about lunch".
 
 ## The Taste Engine with local models

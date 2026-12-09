@@ -38,18 +38,55 @@ Column {
         text: qsTr("Let an AI assistant edit this project for you. Press the one you use.")
     }
 
-    // ---- ChatGPT ----
+    // ---- Claude Code ----
 
-    ThemedButton {
+    CopyButton {
+        id: claudeButton
         width: parent.width
         variant: "primary"
-        glyph: Theme.icons.linkTwo
-        visible: root.chatState === "idle"
-        text: qsTr("Connect ChatGPT")
-        tooltip: qsTr("Dafin sets everything up, then gives you a prompt to paste into ChatGPT")
-        onClicked: root.chat.start()
+        glyph: claudeButton.result === 1 ? Theme.icons.check : Theme.icons.linkTwo
+        label: qsTr("Connect Claude Code")
+        copiedText: qsTr("Copied, now paste it into Claude Code")
+        tooltip: qsTr("Copies a command to paste into Claude Code")
+        copy: function () { return root.ensureOn() && EditorState.mcp.copyClaudeCommand() }
     }
 
+    // ---- Other assistants ----
+
+    ThemedLabel {
+        width: parent.width
+        size: "sm"
+        wrapMode: Text.WordWrap
+        text: qsTr("Using another assistant? Press it to connect or copy its setup:")
+    }
+
+    Flow {
+        width: parent.width
+        spacing: Theme.spacingMd
+
+        ThemedButton {
+            variant: "secondary"
+            glyph: Theme.icons.linkTwo
+            enabled: !!root.chat && root.chatState === "idle"
+            text: qsTr("ChatGPT")
+            tooltip: qsTr("Dafin sets everything up, then gives you a prompt to paste into ChatGPT. Not every ChatGPT plan can connect.")
+            onClicked: root.chat.start()
+        }
+        CopyButton {
+            variant: "secondary"
+            label: qsTr("Cursor")
+            tooltip: qsTr("A setup to paste into Cursor's MCP settings")
+            copy: function () { return root.ensureOn() && EditorState.mcp.copyCursorSnippet() }
+        }
+        CopyButton {
+            variant: "secondary"
+            label: qsTr("Codex")
+            tooltip: qsTr("A block to add to ~/.codex/config.toml")
+            copy: function () { return root.ensureOn() && EditorState.mcp.copyCodexSnippet() }
+        }
+    }
+
+    // The ChatGPT connection, once its button was pressed.
     Column {
         width: parent.width
         spacing: Theme.spacingMd
@@ -174,39 +211,6 @@ Column {
                                                         : Theme.c.agentAccessControls.foreground
                 text: root.chat.testMessage
             }
-        }
-    }
-
-    // ---- Assistants on this computer ----
-
-    ThemedLabel {
-        width: parent.width
-        size: "sm"
-        wrapMode: Text.WordWrap
-        text: qsTr("Using an assistant on this computer? Copy its setup and paste it there:")
-    }
-
-    Flow {
-        width: parent.width
-        spacing: Theme.spacingMd
-
-        CopyButton {
-            variant: "secondary"
-            label: qsTr("Claude")
-            tooltip: qsTr("A command to paste into Claude Code")
-            copy: function () { return root.ensureOn() && EditorState.mcp.copyClaudeCommand() }
-        }
-        CopyButton {
-            variant: "secondary"
-            label: qsTr("Cursor")
-            tooltip: qsTr("A setup to paste into Cursor's MCP settings")
-            copy: function () { return root.ensureOn() && EditorState.mcp.copyCursorSnippet() }
-        }
-        CopyButton {
-            variant: "secondary"
-            label: qsTr("Codex")
-            tooltip: qsTr("A block to add to ~/.codex/config.toml")
-            copy: function () { return root.ensureOn() && EditorState.mcp.copyCodexSnippet() }
         }
     }
 

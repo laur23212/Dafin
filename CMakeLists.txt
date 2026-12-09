@@ -2919,7 +2919,6 @@ qt_add_qml_module(drift
         src/qml/components/dialogs/DebugInfoDialog.qml
         src/qml/components/dialogs/LogViewerDialog.qml
         src/qml/components/dialogs/AgentConfirmDialog.qml
-        src/qml/components/panels/AiAssistPanel.qml
         src/qml/components/dialogs/ThemeTrustDialog.qml
         src/qml/components/preview/PlaybackStatsOverlay.qml
         src/qml/components/preview/transport/PreviewTransportTimecode.qml
@@ -3222,6 +3221,7 @@ qt_add_qml_module(drift
         src/qml/components/shell/SettingsUpdatesPage.qml
         src/qml/components/shell/SettingsAiPage.qml
         src/qml/components/shell/SettingsAiModelsSection.qml
+        src/qml/components/shell/SettingsAiServiceSection.qml
         src/qml/components/shell/SettingsAppearanceActions.qml
         src/qml/components/shell/SettingsAppearancePage.qml
         src/qml/components/shell/SettingsAppearanceTranslucency.qml

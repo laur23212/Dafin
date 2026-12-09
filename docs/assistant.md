@@ -1,22 +1,22 @@
 # AI Assist (Dafin)
 
-A chat panel inside the editor: type what you want ("cut the pauses longer than a second", "add
+A chat inside the editor (the header search box): type what you want ("cut the pauses longer than a second", "add
 bold captions"), and a model edits the open project through Dafin's own MCP tools. It is the
 same tool set Claude or Cursor use from outside (see [MCP.md](MCP.md)), called in-process.
 
 ## Opening it
 
-The **Agent** button in the header opens the panel with the message box ready. Enter sends,
-Shift+Enter starts a new line, **Stop** cancels the request in flight. **New chat** (+) clears
-the conversation. The gear opens the settings, which also hold **Connect Claude or Cursor
-instead…** (the old Agent access dialog, still in Settings › Agent access too).
+Type a sentence or a question in the header search box. Enter sends, **Stop** cancels the request
+in flight, **New chat** (+) clears the conversation. The service is set up in **Settings › AI &
+Cloud › AI service for chat and AI Fill**. The header's **Agent** button is something else: it
+opens **Agent access**, which connects Claude Code, ChatGPT, Cursor or Codex to Dafin.
 
 ## Setting it up
 
 | Setting | Notes |
 |---|---|
 | AI service | **Anthropic (Claude)** or **OpenAI-compatible**: OpenAI itself, or a local server such as Ollama or LM Studio (`http://localhost:11434/v1`). |
-| Model | A dropdown (`ModelPicker`). With a key and consent, opening it loads the service's own list (Anthropic `/v1/models`, OpenAI-compatible `/models`, Ollama and LM Studio included; embedding, speech, image and moderation models are left out); before that, or when loading fails, a built-in list (Claude Sonnet 5.5 recommended, Opus 5.5, Haiku 5.5; OpenAI gpt-5-mini, gpt-5; none for a local server). **Other…** types a name. The saved model always shows, even when the list lacks it. Default `claude-sonnet-5-5`. The OpenAI choice notes that an API key is billed apart from a ChatGPT subscription and points to Connect ChatGPT. |
+| Model | A dropdown (`ModelPicker`). With a key and consent, opening it loads the service's own list (Anthropic `/v1/models`, OpenAI-compatible `/models`, Ollama and LM Studio included; embedding, speech, image and moderation models are left out); before that, or when loading fails, a built-in list (Claude Sonnet 5.5 recommended, Opus 5.5, Haiku 5.5; OpenAI gpt-5-mini, gpt-5; none for a local server). **Other…** types a name. The saved model always shows, even when the list lacks it. Default `claude-sonnet-5-5`. The OpenAI choice notes that an API key is billed apart from a ChatGPT subscription and points to ChatGPT in Agent access. |
 | API key | Saved in the same credential store as the asset-provider sign-ins (DPAPI on Windows, the Secret Service keyring on Linux, otherwise a file only your account can read; the panel says when it is not encrypted). `ANTHROPIC_API_KEY` / `OPENAI_API_KEY` in the environment win. A local server needs no key. The key is never put in the conversation, the logs, the usage file or MCP replies. |
 | Allow the assistant to see frames | **Off** by default. Off, the model is not offered `frames`/`capture`, and is refused if it asks anyway. On, the pictures go to the AI service and are listed in the Agent images log. |
 | Editing knowledge folder | Optional. **Empty = Dafin's built-in editing skill** (Taste Engine knowledge 0.9.3: 14 Skills including production-director and acquisition-director, 10 styles, 22 creator-selected reference notes REF001–REF022, the native contract and research protocol, plus the private Creator Style v6 cards, used only when you ask for that style; source in `assistant-skill/`, compiled into the app, text only, no frames; the package's docs and research logs are in `docs/taste-engine/v0.9.3/`). A folder with your own `SKILL.md` replaces it. Its `SKILL.md` (up to 24,000 characters) is added to the instructions; the model opens other files of it one at a time with the read-only `read_skill_file` tool (`{path, offset}`, 12,000-character pages; a longer file ends with the offset of its next page, so it is read whole instead of cut; only inside the skill, and a symlink in your folder cannot lead outside it — the same reader as MCP `skill_read`). Your own folder is read from disk on each request. |
@@ -91,8 +91,7 @@ a workspace; a running render or transcription started by the model keeps runnin
 `src/app/assistant/` — `LlmProtocol.*` (request/reply formats of both services, pure),
 `LlmTransport.*` (network, swappable for tests), `AssistantController.*` (conversation, tool
 loop, settings, keys, usage). Tools run through `drift::mcp::runTool` (`McpServer.cpp`), shared
-with the MCP server. UI: `src/qml/components/panels/AiAssistPanel.qml`, opened from
-`EditorHeader.qml`. AI Fill: `TimelineAiFillOverlay.qml` and `TimelineAiFillCard.qml` (timeline),
+with the MCP server. UI: `src/qml/components/shell/SearchChatPanel.qml` (chat) and `SettingsAiServiceSection.qml` (settings). AI Fill: `TimelineAiFillOverlay.qml` and `TimelineAiFillCard.qml` (timeline),
 `AiFillTargetOverlay.qml` (the area and point on the preview, state in `ShellBridge.aiFillTarget` /
 `aiFillMarkMode`), `AppController::commitAiFill` / `aiFillVersions`, `GeneratedVersion` (`area`,
 `point`) in `VectorSource.*`. Tests: `tst_mcp` `assistant*` and `aiFill*`, `tst_core`

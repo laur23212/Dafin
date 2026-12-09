@@ -41,7 +41,7 @@ The key persists between sessions, so the block keeps working until **New key** 
 ### ChatGPT (web)
 
 ChatGPT runs on a website and only reaches public https addresses, with OAuth or no
-authentication, so it cannot use the bearer token. **Connect ChatGPT** does the setup itself
+authentication, so it cannot use the bearer token. **ChatGPT** (in Agent access) does the setup itself
 (`ChatGptConnector`, `EditorState.mcp.chatGpt`):
 
 1. Turns agent access and **web access** on. While web access is on, `POST /w/<secret>/mcp` is the

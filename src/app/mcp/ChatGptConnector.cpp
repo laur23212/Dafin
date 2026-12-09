@@ -157,7 +157,7 @@ ChatGptConnector::ChatGptConnector(McpController *mcp, QObject *parent)
     connect(m_startTimeout, &QTimer::timeout, this, [this] {
         if (m_state == QLatin1String("starting"))
             fail(tr("The helper did not give an address in time. Check that this computer is "
-                    "online, then press Connect ChatGPT again."));
+                    "online, then press ChatGPT again."));
     });
     // Access turned off elsewhere (the switch, quitting): close the tunnel too. A new key
     // changes the secret part of the address, so the ChatGPT address is rebuilt.
@@ -267,7 +267,7 @@ void ChatGptConnector::start()
     }
     if (!canDownload()) {
         fail(tr("Dafin cannot download the helper on this computer. Install cloudflared "
-                "(on a Mac: brew install cloudflared), then press Connect ChatGPT again, or use "
+                "(on a Mac: brew install cloudflared), then press ChatGPT again, or use "
                 "the manual setup under Details & security."));
         return;
     }
@@ -358,7 +358,7 @@ void ChatGptConnector::downloadAsset(const QJsonObject &asset, const QByteArray 
         }
         if (reply->error() != QNetworkReply::NoError) {
             QFile::remove(partPath);
-            fail(tr("The helper download stopped (%1). Press Connect ChatGPT to try again.")
+            fail(tr("The helper download stopped (%1). Press ChatGPT to try again.")
                      .arg(reply->errorString()));
             return;
         }
@@ -549,7 +549,7 @@ void ChatGptConnector::test()
             m_testState = QStringLiteral("failed");
             m_testMessage = tr("Could not reach Dafin through the helper (%1). Wait a few "
                                "seconds and test again; if it keeps failing, press Stop and "
-                               "Connect ChatGPT again.")
+                               "ChatGPT again.")
                                 .arg(status > 0 ? QStringLiteral("HTTP %1").arg(status)
                                                 : reply->errorString());
         }

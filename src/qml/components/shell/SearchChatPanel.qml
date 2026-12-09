@@ -5,8 +5,8 @@ import QtQuick.Layouts
 import Drift
 
 // Dafin: the header search box's chat. When the user types a sentence or a question, the search
-// results give way to this: the AI Assist conversation (the same one as the Agent panel), with
-// the header field as its text box (Enter sends). Clicking away hides it; clicking the box again
+// results give way to this: the AI Assist conversation, with the
+// header field as its text box (Enter sends). Clicking away hides it; clicking the box again
 // brings it back. Without an AI set up it offers the local model picker.
 Item {
     id: root

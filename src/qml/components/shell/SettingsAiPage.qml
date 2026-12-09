@@ -114,7 +114,7 @@ SettingsPage {
     SettingsRow {
         title: qsTr("Agent access")
         searchId: "ai-agent-access"
-        description: qsTr("Let ChatGPT, Claude, Cursor or Codex edit this project for you.")
+        description: qsTr("Let Claude Code, ChatGPT, Cursor or Codex edit this project for you.")
         keywords: "mcp claude cursor codex chatgpt openai agent server tunnel cloudflared"
         stacked: true
         query: page.query
@@ -166,5 +166,18 @@ SettingsPage {
         query: page.query
 
         SettingsCloudProvidersSection { }
+    }
+
+    SettingsRow {
+        title: qsTr("AI service for chat and AI Fill")
+        searchId: "ai-service"
+        description: qsTr("The AI that answers in the search bar and makes AI Fill animations. Use one on this computer, or your own API key.")
+        keywords: "assist api key anthropic claude openai ollama lm studio model local frames consent"
+        stacked: true
+        query: page.query
+
+        SettingsAiServiceSection {
+            width: parent.width
+        }
     }
 }

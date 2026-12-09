@@ -1027,6 +1027,15 @@
       "descriptionSource": "Turn agent access on automatically the next time you open Drift. Turning access off resets this."
     },
     {
+      "id": "ai-service",
+      "target": "settings:ai#ai-service",
+      "context": "SettingsAiPage",
+      "source": "AI service for chat and AI Fill",
+      "keywords": "assist api key anthropic claude openai ollama lm studio model local frames consent",
+      "needs": [],
+      "descriptionSource": "The AI that answers in the search bar and makes AI Fill animations. Use one on this computer, or your own API key."
+    },
+    {
       "id": "ai-cloud-services",
       "target": "settings:ai#ai-cloud-services",
       "context": "SettingsAiPage",

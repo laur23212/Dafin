@@ -40,7 +40,7 @@ QtObject {
     property var motionPick: null
     // The button (or its shortcut) was pressed; the desktop shell's MotionTrackingFlow answers.
     signal motionTrackingRequested()
-    // Dafin AI Fill needs AI Assist set up; the header opens its settings.
+    // Dafin: the search-bar chat or AI Fill needs an AI service; the header opens Settings › AI & Cloud.
     signal aiAssistSetupRequested()
     // Dafin AI Fill "Mark area in preview", shared by the timeline card and the preview overlay
     // (AiFillTargetOverlay). aiFillTarget: { area: {x, y, w, h} | null, point: {x, y} | null } in

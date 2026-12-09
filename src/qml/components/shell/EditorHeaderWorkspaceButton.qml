@@ -1,7 +1,7 @@
 import QtQuick
 import Drift
 
-// Dafin: the header's Workspace button. Lists the project's workspaces (separate timelines, each
+// Dafin: the header's Change timeline button. Lists the project's workspaces (separate timelines, each
 // with its own undo history), switches between them, opens a new empty one and closes them
 // (WorkspacePopup, EditorState.workspaces).
 Item {
@@ -18,8 +18,8 @@ Item {
         glyph: Theme.icons.layers
         variant: "ghost"
         text: EditorState.workspaces.count > 1
-              ? qsTr("Workspace (%1)").arg(EditorState.workspaces.count)
-              : qsTr("Workspace")
+              ? qsTr("Change timeline (%1)").arg(EditorState.workspaces.count)
+              : qsTr("Change timeline")
         active: popup.opened
         tooltip: qsTr("Workspaces — now in “%1”").arg(EditorState.workspaces.activeName)
         onClicked: popup.opened ? popup.close() : popup.open()

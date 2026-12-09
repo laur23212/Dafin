@@ -61,6 +61,8 @@ Tracks work done on `main` **since the last public release**. Use this to see wh
 
 ## 🎨 Improved
 
+- The Agent button opens one simple menu, Agent access, with Connect Claude Code as the big button and ChatGPT, Cursor and Codex below it. The AI Assist panel at the right is gone; its API-key settings are in Settings › AI & Cloud.
+- The Workspace button in the top bar is now called Change timeline.
 - Timeline commands (move, trim, split, delete, undo…) no longer stutter more the more media a project holds: an edit stopped rebuilding the whole Media panel and checking every file on disk, stopped rebuilding every bookmark and beat marker on the ruler, autosave no longer re-saves the whole undo history every minute while nothing changes, and the timeline toolbar no longer rebuilds the selected clip's data on every frame during playback.
 - Timeline: a clip's edge trims as soon as you point at it, like Filmora: the trim cursor shows on any clip and dragging trims it, without selecting it first. Clips that touch share their boundary fairly (each end is as easy to grab as the next clip's start), the cursor no longer flickers while you hover an edge, and the top corner of a selected clip trims too. The fade dot now needs a deliberate grab: it only takes a press on the dot itself, grows when you point at it, and a click that does not move changes nothing.
 - Timeline: with several clips selected, dragging a trim edge of one of them trims every selected clip by the same step on the same edge, with a live preview and one undo step. A clip that can't take the step stays as it was.

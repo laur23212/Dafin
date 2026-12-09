@@ -380,18 +380,11 @@ Item {
         id: agentAccessDialog
     }
 
-    AiAssistPanel {
-        id: aiAssistPanel
-        headerInset: root.mapToItem(null, 0, root.height).y
-        onOpenAgentAccess: agentAccessDialog.openDialog()
-    }
-
-    // Dafin AI Fill: its card sends the user here when no AI service is set up yet.
+    // Dafin: the search-bar chat and AI Fill send the user here to set up their own AI service.
     Connections {
         target: ShellBridge
         function onAiAssistSetupRequested() {
-            aiAssistPanel.showSettings = true
-            aiAssistPanel.open()
+            ShellBridge.navigate("settings:ai#ai-service")
         }
     }
 
@@ -582,13 +575,9 @@ Item {
             glyph: Theme.icons.bot
             variant: "ghost"
             text: qsTr("Agent")
-            // Dafin: opens the AI Assist chat; connecting Claude/Cursor from outside is in its
-            // settings (and in Settings > Agent access, as before).
-            active: EditorState.mcp.running || aiAssistPanel.opened
-            tooltip: EditorState.mcp.running
-                     ? qsTr("AI Assist (agent access is on)")
-                     : qsTr("AI Assist")
-            onClicked: aiAssistPanel.toggle()
+            active: EditorState.mcp.running || agentAccessDialog.opened
+            tooltip: EditorState.mcp.running ? qsTr("Agent access is on") : qsTr("Agent access")
+            onClicked: root.openAgentAccess()
         }
     }
 
@@ -653,7 +642,7 @@ Item {
             id: searchField
             Layout.alignment: Qt.AlignVCenter
             Layout.fillWidth: true
-            Layout.minimumWidth: 260
+            Layout.minimumWidth: 220
             Layout.maximumWidth: 520
             onExportRequested: root.exportVideo()
             onDownloadsRequested: root.downloadsRequested()
