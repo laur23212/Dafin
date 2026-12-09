@@ -256,6 +256,7 @@ All return `{started:true}` immediately. Every field below except `export` lives
 | `ai` | Denoise, face detection, auto-reframe, depth estimation for the depth effects (`estimate_depth`, `sample_depth`, `clear_depth`) — see [Depth effects](#depth-effects), add-on install |
 | `audio` | Waveforms, silence, loudness, ducking, beat detection, beat-synced cuts, clip volume |
 | `scene` | Shot detection, what is in each shot, scene-synced cuts |
+| `camera` | Scene Title camera and masks (docs/scene-camera-ui.md, docs/scene-mask-ui.md): `add_scene_camera`, `apply_camera_preset`, `set_camera_keyframe`, `reframe_camera`, `set_camera_shake`, `retime_camera_keys`, `remove_scene_camera`, `set_parent`, `add_null`, `delete_scene_actor`, `set_motion_blur`, `set_depth`; masks and track mattes `add_scene_mask` (drag, freehand stroke or geometry), `set_scene_mask` (constant or keyframe), `remove_scene_mask_key`, `edit_scene_mask_point`, `remove_scene_mask`, `duplicate_scene_mask`, `reorder_scene_mask`, `reset_scene_mask`, `set_scene_matte` (source or `"above"`), `clear_scene_matte`; read with `describe_scene` (masks and matte per layer), `render_frame`. Each edit is one undo step on the Scene Title clip |
 | `ui` | Theme, shortcuts, editor preferences, guides |
 | `multicam` | Multi-camera session: set up, switch at the playhead, save |
 | `market` | The Cutwire marketplace: stock media, Dafin assets, sound effects and community add-ons; browse, preview, install (optionally onto the timeline), manage downloads |

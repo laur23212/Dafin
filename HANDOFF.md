@@ -252,6 +252,33 @@ commit is NOT pushed. The user asked for files for a push chat.
 ## Next (same audit, not done)
 - B-04 (pressure trim closes playing decoders on the GUI thread), B-10, B-11, B-19 (caches),
   B-15 (open audio ahead), B-14 (preview snapshot copy per edit, measure first).
+# HANDOFF: Scene Title masks and track mattes, branch `day14-mg-masks`
+
+Base: the K3 bundle tip (`day14-mg-camera-ui`, d93f485), which sits on K2 (`day14-mg-engine`) and K1 (`day14-mg-spec`).
+The task said "origin/dafin-edition with K2 pushed", then "K2 and K3 is in the Google Drive", so this branch
+carries K1+K2+K3 as they came out of Drive; pushing it delivers all three. NOT pushed from here: the deliverable
+is the git bundle (a push chat pushes). Details and honest statuses: `docs/scene-mask-ui.md`; format:
+`docs/scene-titles.md` M7 / M8b.
+
+## Done
+- Reference: `tools/scene-ref/scene_masks.py` + `render.py` (isolated units, matte at the same sub-frame time),
+  `compare.py masks check|write`, 5 golden scenes + frames + `contract.json` / `params.json` / `refusals.json`,
+  `test_scene_masks.py` (32 tests), `test_mask_kernel.py` (7).
+- Native core (NATIVE_TESTED, Qt 6.4 / GCC 13 built from source here): `SceneMaskKernel.*` (Qt-free, equal to the reference
+  to 1e-9), loader in `SceneMotion.*`, `SceneMaskEdit.*`, `SceneMaskUi.*`, 10 tools in `SceneMotionTools.cpp`,
+  `tst_scenemask` (31 tests, one parity test per tool), K3 suites still pass (46 + 30).
+- Written but NEVER COMPILED OR RUN (no Skia, no Qt Quick here): `ScenePainter.cpp` (`paintMotionCut`),
+  `AppControllerScene.cpp`, `AppController.h`, MCP catalog / dispatcher, `PreviewController`, QML
+  `src/qml/components/scenemask/` and its mounts, `tst_scenetitle maskFramesMatchReference`.
+- Screenshots are DRAWN (PIL) from the core's real answers, not captured from QML (see the doc).
+
+## Next
+CI first, bring the first errors, do not guess: Skia compile of `paintMotionCut`, QML load errors (icon names, property
+names), then `compare.py masks check --test-frames` on native output and `tst_scenetitle`. Then `tst_mcp` parity tests for the
+10 tools through the real dispatcher, real QML screenshots, creator approval.
+
+---
+
 # HANDOFF: Scene Title camera UI and MCP tools (K3), branch `day14-mg-camera-ui`
 
 Base: K2 bundle (`day14-mg-engine`). Never pushed from here; push chat takes the bundle.

@@ -810,7 +810,8 @@ below says why.
 | This part of the spec | written (v2) |
 | Reference renderer: camera, nulls, parenting, depth, near plane, motion blur, shake (`render.py`, `scene_motion.py`) | IMPLEMENTED, self-tested (`test_scene_ref.py`, class `Motion`) |
 | Golden matrices and frames, 7 scenes (`tools/scene-ref/motion/`) | IMPLEMENTED (`compare.py motion check` passes on the reference) |
-| Masks, track mattes, expressions-lite, repeater (section M5) | SPEC ONLY: nothing implemented |
+| Masks and track mattes (section M7, branch `day14-mg-masks`) | reference IMPLEMENTED (`scene_masks.py`, `test_scene_masks.py` 32 tests, `compare.py masks check`, 5 golden scenes); native kernel, loader, edit API, panel logic and 10 MCP tools NATIVE_TESTED (`tst_scenemask`, `test_mask_kernel.py`); painter, `AppController`, MCP catalog and dispatcher, QML IMPLEMENTED_UNTESTED (see `docs/scene-mask-ui.md`) |
+| Expressions-lite and repeater (section M7) | SPEC ONLY: nothing implemented |
 | Native mirror: loader version 2, matrices, shake, sample times, edit API (`core/scene/SceneMotion*`) | NATIVE_TESTED: `tst_scenemotion` (tier A, 350 frames of the 7 scenes, 1e-9), built and run on Qt 6.4 / GCC 13 |
 | Native mirror: drawing through H, motion blur, compositor blur mode, CLI (`ScenePainter.cpp`, `FrameCompositor.cpp`, `SceneTool.cpp`) | IMPLEMENTED_UNTESTED: compiled against Skia's headers (e7c90ec) only; `tst_scenetitle` tier A/B runs in CI, where Skia is built |
 | UI (Select / Reframe / Camera tools, pickwhip, blur panel) | MISSING; requirements in `docs/scene-titles-ui-notes.md` |
@@ -1042,27 +1043,82 @@ other profiles refuse it.
   - `rateHz` is the number of knots per second, not a sine frequency.
   - Seeds are explicit integers, never a string hash.
 
-### M7. Masks, mattes, expressions, repeater (SPEC ONLY)
+### M7. Masks and track mattes (IMPLEMENTED), expressions, repeater (SPEC ONLY)
 
-Kept from the proposal, with the conflicts above applied. Nothing here is implemented, and the
-loaders do not read these keys yet.
+Masks and track mattes are implemented in format v2 (`"version": 2`, profile `sprite2x` only: a `mask1x`
+or v1 scene that uses them is refused). Expressions-lite and the repeater are still spec only; the
+loaders do not read them. Reference: `tools/scene-ref/scene_masks.py` (+ `render.py`). Native kernel
+(Qt-free): `src/core/scene/SceneMaskKernel.*`. Loader: `SceneMotion.*`. Edit API: `SceneMaskEdit.*`.
+Panel logic: `SceneMaskUi.*`. UI and MCP: `docs/scene-mask-ui.md`.
 
-- **Masks.** A path in actor-local coordinates, evaluated before projection. Masks combine in order
-  with `add` (union), `subtract` and `intersect`, and the first must be `add`. Each path is
-  feathered in output pixels before combining.
-- **Track matte.** References a source actor or group, with modes `alpha` and `luma`, optionally
-  inverted (`1 − matte`). The source and the target are rendered at the same sample time.
-  - Luma is `alpha·(0.2126R + 0.7152G + 0.0722B)` on unpremultiplied source RGB (zero alpha gives
-    zero).
-  - The luma is computed on the compositor's gamma-encoded values (C2), so it is a Rec.709-weighted
-    luma, not linear luminance.
-  - The target's premultiplied RGBA is multiplied by the matte.
-- **Expressions-lite.** The v1 string grammar plus:
+**Format.** A top-level drawn actor (not a camera or a null, not a child of a group) may carry:
+
+```json
+"masks": [
+  { "id": "iris", "shape": "ellipse", "mode": "add",
+    "center": [960, 540], "radii": {"keys": [{"t": 0, "v": [10, 10]}, {"t": 1.6, "v": [420, 260]}]},
+    "rotationDeg": 0, "feather": 30, "expansion": 0, "opacity": 1, "invert": false, "enabled": true } ],
+"matte": { "source": "title", "mode": "alpha", "invert": false, "hideSource": true, "enabled": true }
+```
+
+- `shape`: `rect` (`box` [x0, y0, x1, y1]), `ellipse` (`center`, `radii`), `path` (`points`, 3 to 512,
+  closed). `rect` and `ellipse` may carry `rotationDeg` about their centre. Coordinates are the
+  actor's own design px (the same space its box is in), so a camera or parent that moves the layer
+  moves its masks.
+- Any of `box`, `center`, `radii`, `points`, `rotationDeg`, `feather` (0..1000 px), `expansion`
+  (−2000..2000 px, outward positive) and `opacity` (0..1) may be a number or an array, or a
+  keyframed track `{"keys": [{"t", "v", "ease"}]}` (same easing as the camera; `t` in title seconds;
+  a path's keys must all have the same number of points). `mode`, `invert` and `enabled` are never
+  animated. At most 32 masks per actor.
+- `mode`: `add` (default), `subtract`, `intersect`; the first **enabled-or-not** mask must be `add`.
+  `enabled: false` (the eye) leaves the mask in the list but out of the result.
+- `matte.source` is another **top-level drawn actor or group** (never a camera, a null, itself, or a
+  child inside a group; a loop is refused naming the layers). `mode` `alpha` or `luma`; `invert`;
+  `hideSource` (default true: the source is not drawn itself, as in After Effects).
+- Every refusal has one sentence, identical in Python and C++ (`tools/scene-ref/masks/golden/refusals.json`
+  holds 21 of them, and `tst_scenemask` checks the loader against them).
+
+**Pipeline (per mask, in output px).** flatten (an ellipse is a 256-gon, a rotated rect four corners) →
+project through the actor's H (homogeneous clip at W ≥ 0.5, so a layer past the near plane cannot
+fold over) → mitred expansion by `expansion` (miter limit 4; an outline that collapses or turns over
+gives an empty mask) → rasterise (non-zero winding; exact coverage in x, 8 sub-scanlines in y) →
+Gaussian feather, σ = feather / 2, radius ⌈3σ⌉, border clamped → invert (`1 − c`). Masks fold in
+list order with their `opacity` o: the first enabled mask seeds the accumulator `acc = c·o` whatever
+its mode says; then `add`: `acc + c·o − acc·c·o`; `subtract`: `acc·(1 − c·o)`; `intersect`:
+`acc·(1 − o + o·c)`. No enabled mask means the actor is not cut. The target's premultiplied RGBA is
+multiplied by the combined plane.
+
+**Matte.** `alpha`: the source's alpha. `luma`: `alpha·(0.2126R + 0.7152G + 0.0722B)` of the
+unpremultiplied source colour (zero alpha gives zero), on the gamma-encoded values of the compositor
+(C2), so a Rec.709-weighted luma, not linear luminance. `invert`: `1 − m`. The source is painted as an
+isolated unit (its own masks and matte apply first) **at the same sub-frame sample time** as the
+target, so motion blur lines up; with several samples each sample is cut and then averaged. The
+target's RGBA is multiplied by the matte. A source with `hideSource` is not composed on its own.
+
+**Isolation.** An actor with masks, a matte, or one a matte reads is painted as one isolated unit
+(its members drawn under its H on a transparent layer, then cut, then composed over). Every other
+actor keeps the exact old path, so scenes without masks render bit for bit as before.
+
+**Decisions** (each one is a choice the creator can overrule):
+1. A mask is evaluated at the owning actor's own sample time (its `motionBlur: false` opt-out keeps the
+   centre time), so masks blur with their layer.
+2. Feather is in output px, and with a scaled preview the painter scales feather and expansion with
+   the canvas, so the preview matches the final.
+3. Preview blur with masks or mattes renders the samples at full size (no half-size shortcut), because
+   the planes are built at the layer's own size.
+4. A matte's source must be a top-level actor or a group; nesting a matte source inside a group is
+   refused rather than guessed at.
+5. Matte and mask live on the actor (not a separate layer type), so the existing layer list, undo and
+   parenting keep working.
+6. Not in this step (still gap 2 of the list below): blend modes between layers, matte order across
+   groups of groups, precomps.
+
+- **Expressions-lite.** The v1 string grammar plus (spec only):
   - inputs: `time`, `value` (the animated value), and numeric properties by actor-id path;
   - functions: `clamp`, `lerp`, `mapRange` and the seeded `noise` above.
   The order is keys → expression → constraints → parenting/projection. Dependency cycles and
   non-finite results are errors. Nothing is ever executed as script.
-- **Repeater** (`repeater` field, C4). `count` is 1–256. Copy i applies
+- **Repeater** (`repeater` field, C4; spec only). `count` is 1–256. Copy i applies
   `T(anchor)·T(i·positionStep)·Rz(i·rotationStep)·S(max(0, 1 + i·scaleStep))·T(−anchor)` after the
   actor's own local geometry. Its opacity is `clamp(baseOpacity·(1 + i·opacityStep), 0, 1)`.
   Copies are painted in ascending index order.
@@ -1121,6 +1177,27 @@ Five gaps to close for a professional feel (unchanged from the proposal):
   wrong number, however small its pixel effect.
 - Flat v1 ports keep `test_parity.py` and the native SSIM ≥ 0.97 / ≤ 0.5 px gate unchanged.
   `test_scene_ref.py` checks that adding a default camera to a flat scene changes no pixel.
+
+#### M8b. Masks and mattes tests
+
+`tools/scene-ref/masks/` has five scenes (2 s, 25 fps, canvas 1920×1080, built by `build_scenes.py`):
+
+| Scene | What it covers | Golden frames |
+|---|---|---|
+| `01_iris_feather` | animated ellipse, feather and expansion keys | 0, 12, 25, 49 |
+| `02_combine_modes` | add, subtract, intersect and a rotated rect, a path, on three layers | 0, 13, 25, 49 |
+| `03_matte_modes` | alpha, inverted alpha, luma, inverted luma, from a layer and from a group | 0, 25 |
+| `04_matte_camera_blur` | a group matte, a dolly and 8-sample motion blur (same sub-frame time) | 0, 13, 25, 49 |
+| `05_mask_perspective` | masks under a perspective H (camera yaw) | 0, 13, 25, 49 |
+
+- **Tier A** (`golden/contract.json`, `golden/params.json`, `golden/refusals.json`): projected outline of every
+  enabled mask (1e-9 relative), plane sums (1e-7), the evaluated mask numbers of every sample and the
+  homographies, and the refusal sentences. `compare.py masks check [--test-contract native.json]`;
+  natively `tst_scenemask` (loader numbers → kernel → outlines and sums) and `test_mask_kernel.py`
+  (the kernel built with g++ `-ffp-contract=off` against the reference, 1e-9).
+- **Tier B** (`golden/<scene>/NNNN.png`, straight alpha): SSIM ≥ 0.97 and centroid shift ≤ 1 px, the same
+  gate as the motion goldens. `compare.py masks check [--test-frames dir/]`; natively
+  `tst_scenetitle` `maskFramesMatchReference` (needs Skia: IMPLEMENTED_UNTESTED here).
 
 ### M9. Native mirror (branch day14-mg-engine)
 
