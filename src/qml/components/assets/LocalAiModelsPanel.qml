@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls.Basic
 import QtQuick.Layouts
+import QtQuick.Dialogs
 import Drift
 
 // Dafin local AI: pick a chat model that runs on this computer (LocalAi), see which ones this PC
@@ -15,6 +16,8 @@ Flickable {
     // Confirmation for a model this PC is too small for.
     property string confirmId: ""
     property bool triedDetect: false
+    // Why the folder picked for the models was refused ("" when it was accepted).
+    property string folderError: ""
 
     contentWidth: width
     contentHeight: column.implicitHeight + Theme.spacing3xl
@@ -36,6 +39,18 @@ Flickable {
         }
         root.confirmId = ""
         LocalAi.install(model.id)
+    }
+
+    function folderFromUrl(url) {
+        // file:///D:/AI (Windows) -> D:/AI, file:///mnt/ssd (Linux/macOS) -> /mnt/ssd
+        const text = decodeURIComponent(String(url))
+        return text.replace(/^file:\/\/\/(?=[A-Za-z]:)/, "").replace(/^file:\/\//, "")
+    }
+
+    FolderDialog {
+        id: modelFolderDialog
+        title: qsTr("Where should new AI models be installed?")
+        onAccepted: root.folderError = LocalAi.setModelFolder(root.folderFromUrl(selectedFolder))
     }
 
     Connections {
@@ -91,6 +106,67 @@ Flickable {
             wrapMode: Text.WordWrap
             color: Theme.destructive
             text: qsTr("Compatibility mode is on, so local AI is off. Settings › Performance › Low-spec mode turns it back on.")
+        }
+
+        // ---- Where new models are installed ----
+        Rectangle {
+            Layout.fillWidth: true
+            implicitHeight: folderColumn.implicitHeight + Theme.spacingMd * 2
+            radius: Theme.radiusMd
+            color: Theme.panelSecondaryBg
+
+            ColumnLayout {
+                id: folderColumn
+                x: Theme.spacingMd
+                y: Theme.spacingMd
+                width: parent.width - Theme.spacingMd * 2
+                spacing: Theme.spacingXs
+
+                ThemedLabel {
+                    text: qsTr("Install models in")
+                    tone: "default"
+                    size: "base"
+                    font.weight: Font.DemiBold
+                }
+                ThemedLabel {
+                    Layout.fillWidth: true
+                    wrapMode: Text.WrapAnywhere
+                    tone: "default"
+                    size: "sm"
+                    text: LocalAi.modelFolder.length > 0
+                          ? LocalAi.modelFolderShown
+                          : qsTr("Dafin's own folder (%1)").arg(LocalAi.modelFolderShown)
+                }
+                ThemedLabel {
+                    Layout.fillWidth: true
+                    wrapMode: Text.WordWrap
+                    color: Theme.mutedForeground
+                    size: "xs"
+                    text: qsTr("%1 GB free there. The model, and its download while it is in progress, go in this folder, so a full drive is not used. Models you already installed stay where they are.")
+                              .arg(LocalAi.modelFolderFreeGb.toFixed(0))
+                }
+                ThemedLabel {
+                    visible: root.folderError.length > 0
+                    Layout.fillWidth: true
+                    wrapMode: Text.WordWrap
+                    color: Theme.destructive
+                    text: root.folderError
+                }
+                RowLayout {
+                    spacing: Theme.spacingSm
+                    ThemedButton {
+                        variant: "secondary"
+                        text: qsTr("Choose folder…")
+                        onClicked: modelFolderDialog.open()
+                    }
+                    ThemedButton {
+                        visible: LocalAi.modelFolder.length > 0
+                        variant: "ghost"
+                        text: qsTr("Use Dafin's own folder")
+                        onClicked: root.folderError = LocalAi.setModelFolder("")
+                    }
+                }
+            }
         }
 
         // ---- The models ----
@@ -182,6 +258,14 @@ Flickable {
                         wrapMode: Text.WordWrap
                         color: Theme.destructive
                         text: qsTr("This model is too big for this PC: it may not start at all, or make the computer crawl. Press Install anyway to try it.")
+                    }
+                    ThemedLabel {
+                        visible: !card.modelData.installed && !card.busy
+                                 && LocalAi.modelFolderFreeGb >= 0 && LocalAi.spaceLeftAfter(card.modelData.id) < 0
+                        Layout.fillWidth: true
+                        wrapMode: Text.WordWrap
+                        color: Theme.destructive
+                        text: qsTr("Not enough free space in the install folder for this model. Choose another folder above.")
                     }
                     RowLayout {
                         Layout.fillWidth: true

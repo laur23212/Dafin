@@ -62,6 +62,13 @@ class LocalLlm : public QObject
     // it is installed or skipped (the bell keeps a row for it); "Not now" hides it until next start.
     Q_PROPERTY(QVariantMap pendingUpdate READ pendingUpdate NOTIFY updatesChanged)
     Q_PROPERTY(QString lastCheckText READ lastCheckText NOTIFY updatesChanged)
+    // Where new models are installed: a folder the user picked (e.g. on a second drive), or "" for
+    // Dafin's own data folder. Models go into "<folder>/Dafin AI models/<model>". The engine is small
+    // and stays in Dafin's data folder.
+    Q_PROPERTY(QString modelFolder READ modelFolder NOTIFY modelFolderChanged)
+    // The folder new models really go to (the picked one, or Dafin's data folder), and its free space.
+    Q_PROPERTY(QString modelFolderShown READ modelFolderShown NOTIFY modelFolderChanged)
+    Q_PROPERTY(double modelFolderFreeGb READ modelFolderFreeGb NOTIFY modelFolderChanged)
 
 public:
     static constexpr int kIdleStopMs = 10 * 60 * 1000;
@@ -130,6 +137,16 @@ public:
     Q_INVOKABLE bool introPending() const;
     Q_INVOKABLE void markIntroShown();
 
+    QString modelFolder() const;
+    QString modelFolderShown() const;
+    double modelFolderFreeGb() const;
+    // Chooses where new models are installed ("" = Dafin's data folder). Returns "" when it is
+    // set, otherwise why not (not a folder, cannot write there). Models already installed stay
+    // where they are.
+    Q_INVOKABLE QString setModelFolder(const QString &path);
+    // Free space in the model folder minus what installing `id` needs, in GB; negative = too little.
+    Q_INVOKABLE double spaceLeftAfter(const QString &id) const;
+
     QString updateCheck() const;
     void setUpdateCheck(const QString &mode);
     bool askBeforeDownload() const;
@@ -163,6 +180,7 @@ public:
 
 signals:
     void modelsChanged();
+    void modelFolderChanged();
     void stateChanged();
     void hardwareChanged();
     void externalChanged();

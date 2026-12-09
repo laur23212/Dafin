@@ -293,6 +293,7 @@ private slots:
     void modelCatalogParsesAndFilters();
     void localAiResolvesAModelFromHuggingFace();
     void localAiResolvesTheEngineFromGitHub();
+    void localAiModelCanBeInstalledInAnotherFolder();
     void localAiFitSaysWhatThisPcCanRun();
     void localAiProviderNeedsNoKeyAndAsksNoThinking();
     void localAiFindsOllamaAndLmStudioModels();
@@ -10443,6 +10444,36 @@ void McpTest::chatGptConnectorStartsIdleAndStopIsSafe()
     chat->stop();
     QCOMPARE(chat->state(), QStringLiteral("idle"));
     QVERIFY(!state.mcp()->webAccess());
+}
+
+void McpTest::localAiModelCanBeInstalledInAnotherFolder()
+{
+    namespace direct = drift::addon::direct;
+    const direct::Addon *model = direct::find(QStringLiteral("dafin.llm.qwen35-4b"));
+    if (!model)
+        QSKIP("No llama.cpp build for this platform, so no local AI models");
+    const QString id = model->id;
+    const QString usual = drift::addon::addonInstallDir(id);
+    QCOMPARE(usual, QDir(drift::addon::addonsDir()).filePath(id));
+    QCOMPARE(drift::addon::addonDownloadCacheDir(id), drift::addon::addonDownloadCacheDir());
+
+    // On another drive: the install folder and the download cache both move, so the download
+    // never touches the full drive; other add-ons are not affected.
+    QTemporaryDir other;
+    QVERIFY(other.isValid());
+    const QString target = QDir(other.path()).filePath(QStringLiteral("Dafin AI models/") + id);
+    drift::addon::setAddonInstallDir(id, target);
+    QCOMPARE(drift::addon::addonInstallDir(id), QDir::cleanPath(target));
+    QCOMPARE(drift::addon::addonDownloadCacheDir(id), QDir(other.path()).filePath(QStringLiteral("Dafin AI models/cache")));
+    QVERIFY(direct::cachePath(*model, 0).startsWith(other.path()));
+    QCOMPARE(drift::addon::addonInstallDir(QStringLiteral("some.other.addon")),
+             QDir(drift::addon::addonsDir()).filePath(QStringLiteral("some.other.addon")));
+
+    // Back to the usual place; a relative path is ignored.
+    drift::addon::setAddonInstallDir(id, QString());
+    QCOMPARE(drift::addon::addonInstallDir(id), usual);
+    drift::addon::setAddonInstallDir(id, QStringLiteral("relative/path"));
+    QCOMPARE(drift::addon::addonInstallDir(id), usual);
 }
 
 void McpTest::localAiResolvesAModelFromHuggingFace()

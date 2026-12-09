@@ -5,6 +5,7 @@
 #include <QDebug>
 #include <QDir>
 #include <QFileInfo>
+#include <QHash>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -21,6 +22,21 @@ constexpr int kRegistrySchema = 1;
 QMutex g_mutex;
 QList<InstalledAddon> g_addons;
 bool g_initialized = false;
+
+// Dafin: an add-on can live outside <AppData>/addons (a model on a second drive). The folder is
+// kept per id, saved in installed.json ("dir") once the add-on is recorded. Own mutex: it is read
+// from addonInstallDir(), which runs while g_mutex is held.
+QMutex g_dirMutex;
+QHash<QString, QString> g_dirOverrides;
+// installed.json entries whose folder is not there right now (a drive that is unplugged). They are
+// kept and written back unchanged, so the record is not lost while the drive is away.
+QJsonArray g_offline;
+
+QString overrideDirFor(const QString &id)
+{
+    QMutexLocker lock(&g_dirMutex);
+    return g_dirOverrides.value(id);
+}
 
 QString registryFilePath()
 {
@@ -73,6 +89,8 @@ QJsonObject serializeEntry(const InstalledAddon &addon)
     };
     if (addon.unofficial)
         entry.insert(QStringLiteral("unofficial"), true);
+    if (const QString dir = overrideDirFor(addon.id); !dir.isEmpty())
+        entry.insert(QStringLiteral("dir"), dir);
     return entry;
 }
 
@@ -130,16 +148,26 @@ void readRegistryLocked()
 
     const QJsonArray addons = root.value(QStringLiteral("addons")).toArray();
     for (const QJsonValue &value : addons) {
-        const InstalledAddon addon = parseEntry(value.toObject());
+        const QJsonObject object = value.toObject();
+        const QString id = object.value(QStringLiteral("id")).toString();
+        const QString dir = object.value(QStringLiteral("dir")).toString();
+        if (!id.isEmpty() && !dir.isEmpty() && QDir::isAbsolutePath(dir)) {
+            QMutexLocker dirLock(&g_dirMutex);
+            g_dirOverrides.insert(id, QDir::cleanPath(dir));
+        }
+        const InstalledAddon addon = parseEntry(object);
         // An entry whose directory was deleted behind our back is stale, not fatal.
         if (!addon.id.isEmpty() && QDir(addonInstallDir(addon.id)).exists())
             g_addons.append(addon);
+        else if (!id.isEmpty() && !dir.isEmpty())
+            g_offline.append(object); // on another drive that is not connected: keep the record
     }
 }
 
 void rebuildLocked()
 {
     g_addons.clear();
+    g_offline = QJsonArray();
     g_initialized = true;
     // Safe mode: no add-ons (they can bring their own effects and code paths). Nothing is
     // deleted, and writeRegistryLocked refuses so the empty list is never saved over the real one.
@@ -173,6 +201,8 @@ bool writeRegistryLocked(QString *error)
         if (!addon.custom)
             addons.append(serializeEntry(addon));
     }
+    for (const QJsonValue &offline : std::as_const(g_offline))
+        addons.append(offline);
 
     const QJsonDocument doc(QJsonObject{
         {QStringLiteral("schema"), kRegistrySchema},
@@ -199,12 +229,30 @@ QString addonsDir()
 
 QString addonInstallDir(const QString &id)
 {
+    if (const QString custom = overrideDirFor(id); !custom.isEmpty())
+        return custom;
     return QDir(addonsDir()).filePath(id);
+}
+
+void setAddonInstallDir(const QString &id, const QString &dir)
+{
+    QMutexLocker lock(&g_dirMutex);
+    if (dir.isEmpty() || !QDir::isAbsolutePath(dir))
+        g_dirOverrides.remove(id);
+    else
+        g_dirOverrides.insert(id, QDir::cleanPath(dir));
 }
 
 QString addonDownloadCacheDir()
 {
     return QDir(addonsDir()).filePath(QStringLiteral("cache"));
+}
+
+QString addonDownloadCacheDir(const QString &id)
+{
+    // Beside the install folder, so finishing an install is a rename on the same drive. For an
+    // add-on in the usual place this is <addonsDir>/cache, as before.
+    return QDir(QFileInfo(addonInstallDir(id)).absolutePath()).filePath(QStringLiteral("cache"));
 }
 
 QString customAddonsDir()
@@ -303,7 +351,11 @@ bool forgetInstalledAddon(const QString &id, QString *error)
     ensureLoadedLocked();
 
     g_addons.removeIf([&](const InstalledAddon &addon) { return addon.id == id; });
-    return writeRegistryLocked(error);
+    g_offline.removeIf([&](const QJsonValue &v) { return v.toObject().value(QStringLiteral("id")).toString() == id; });
+    const bool ok = writeRegistryLocked(error);
+    if (ok)
+        setAddonInstallDir(id, QString());
+    return ok;
 }
 
 } // namespace drift::addon

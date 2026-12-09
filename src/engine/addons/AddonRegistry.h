@@ -38,8 +38,14 @@ struct InstalledAddon
 };
 
 QString addonsDir();                              // <AppDataLocation>/addons
-QString addonInstallDir(const QString &id);       // <addonsDir>/<id>
+QString addonInstallDir(const QString &id);       // <addonsDir>/<id>, or the folder set below
+// Dafin: install this add-on in `dir` (an absolute path; "" back to <addonsDir>/<id>) instead of
+// under AppData, e.g. a local AI model on a second drive. Set it before the download starts: the
+// download cache follows it. It is saved in installed.json when the add-on is recorded, and
+// dropped when it is forgotten. A record whose folder is missing (drive unplugged) is kept.
+void setAddonInstallDir(const QString &id, const QString &dir);
 QString addonDownloadCacheDir();                  // <addonsDir>/cache
+QString addonDownloadCacheDir(const QString &id); // beside addonInstallDir(id): <parent>/cache
 // <addonsDir>/custom: one folder per addon, each with a manifest.json (see parseFolderManifest).
 // Scanned on every registry rebuild, so dropping a folder in and rebuilding is the whole install.
 QString customAddonsDir();

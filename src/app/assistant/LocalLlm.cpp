@@ -21,6 +21,7 @@
 #include <QNetworkReply>
 #include <QNetworkRequest>
 #include <QSettings>
+#include <QStorageInfo>
 #include <QStandardPaths>
 #include <QTcpServer>
 #include <QUrl>
@@ -419,10 +420,87 @@ bool LocalLlm::gpuEngineAvailable() const
 
 // ---- Install ----------------------------------------------------------------------------------
 
+// ---- Where models are installed ----------------------------------------------------------------
+
+QString LocalLlm::modelFolder() const
+{
+    const QString folder = QSettings().value(settingKey("modelFolder")).toString();
+    return QDir::isAbsolutePath(folder) ? QDir::cleanPath(folder) : QString();
+}
+
+QString LocalLlm::modelFolderShown() const
+{
+    const QString folder = modelFolder();
+    return QDir::toNativeSeparators(folder.isEmpty() ? drift::addon::addonsDir() : folder);
+}
+
+double LocalLlm::modelFolderFreeGb() const
+{
+    // The folder may not exist yet (it is made when the download starts): ask its nearest parent.
+    QDir dir(modelFolder().isEmpty() ? drift::addon::addonsDir() : modelFolder());
+    while (!dir.exists() && dir.cdUp()) {
+    }
+    const QStorageInfo disk(dir.absolutePath());
+    return disk.isValid() ? double(disk.bytesAvailable()) / (1024.0 * 1024.0 * 1024.0) : 0.0;
+}
+
+double LocalLlm::spaceLeftAfter(const QString &id) const
+{
+    const drift::addon::direct::Addon *a = modelAddon(id);
+    // The download and the finished file are on the disk together only for a moment (the file is
+    // renamed into place), so the model's own size, plus a little for the checksum files, is enough.
+    const double need = a ? double(a->downloadSize()) * 1.02 / (1024.0 * 1024.0 * 1024.0) : 0.0;
+    return modelFolderFreeGb() - need;
+}
+
+QString LocalLlm::setModelFolder(const QString &path)
+{
+    const QString trimmed = path.trimmed();
+    if (trimmed.isEmpty()) {
+        QSettings().remove(settingKey("modelFolder"));
+        emit modelFolderChanged();
+        return {};
+    }
+    const QString folder = QDir::cleanPath(QDir::fromNativeSeparators(trimmed));
+    if (!QDir::isAbsolutePath(folder))
+        return tr("Pick a full folder path, such as D:/AI or /mnt/ssd2.");
+    const QFileInfo info(folder);
+    if (info.exists() && !info.isDir())
+        return tr("That is a file, not a folder.");
+    if (!QDir().mkpath(folder))
+        return tr("Dafin cannot create that folder. Is the drive connected?");
+    // A real write, since a read-only drive or a folder without permission only shows when writing.
+    QFile probe(QDir(folder).filePath(QStringLiteral(".dafin-write-test")));
+    if (!probe.open(QIODevice::WriteOnly))
+        return tr("Dafin cannot write to that folder. Pick another one.");
+    probe.close();
+    probe.remove();
+    QSettings().setValue(settingKey("modelFolder"), folder);
+    emit modelFolderChanged();
+    return {};
+}
+
+// Points a model that is about to download at the chosen folder. A model that is already installed
+// (a re-download) stays where it is, so no copy is left behind in the old place.
+static void applyModelFolder(const QString &folder, const QString &id)
+{
+    if (drift::addon::installedAddon(id))
+        return;
+    drift::addon::setAddonInstallDir(
+        id, folder.isEmpty() ? QString() : QDir(folder).filePath(QStringLiteral("Dafin AI models/") + id));
+}
+
 void LocalLlm::install(const QString &id)
 {
     if (!m_addons || !modelAddon(id))
         return;
+    if (spaceLeftAfter(id) < 0) {
+        setState(QStringLiteral("error"),
+                 tr("Not enough free space in %1 for this model. Pick another folder under Install models in.")
+                     .arg(modelFolderShown()));
+        return;
+    }
+    applyModelFolder(modelFolder(), id);
     QStringList ids;
     // The graphics-card engine when the card can hold the model; it also runs on the processor.
     const bool gpu = useGpu() && gpuEngineAvailable() && fitFor(id).value(QStringLiteral("onGpu")).toBool()

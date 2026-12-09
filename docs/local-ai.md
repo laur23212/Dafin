@@ -25,6 +25,19 @@ Each card shows a verdict for **this** PC: **Runs well**, **Will be slow** (answ
 minute) or **Too big for this PC**. Dafin works it out from your RAM and your graphics card's own
 memory. It asks before you install a model that is too big.
 
+## Install a model on another drive
+
+Under **Install models in** in the Local AI panel, press **Choose folder…** and pick any folder, such
+as one on a second SSD. New models are installed in `<folder>/Dafin AI models/<model>`, and the
+download itself happens there too, so the drive Dafin is installed on is not used for it. The panel
+shows how much space is free in the folder and warns before a model that will not fit. **Use Dafin's
+own folder** switches back.
+
+- Models you already installed stay where they are; to move one, **Remove** it and install it again.
+- **Remove** deletes a model from wherever it is.
+- If the drive is not connected when Dafin starts, the model is not offered until it is back; Dafin keeps its record, so it works again once the drive returns.
+- The small engine (llama.cpp) always stays in Dafin's own folder.
+
 ## Good to know
 
 - **The smarter the model, the stronger the computer it needs.** A big model on a low-spec PC may not start at all, or may take minutes for each answer.

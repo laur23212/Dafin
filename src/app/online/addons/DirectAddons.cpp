@@ -790,7 +790,7 @@ QString cachePath(const Addon &addon, int index)
     const QString tag = addon.needsResolve() && index >= 0 && index < list.size()
                             ? QString::fromLatin1(list.at(index).sha256.left(8)) + QLatin1Char('-')
                             : QString();
-    return QDir(addonDownloadCacheDir())
+    return QDir(addonDownloadCacheDir(addon.id))
         .filePath(QStringLiteral("%1-%2-%3-%4%5").arg(addon.id, addon.version).arg(index).arg(tag, name));
 }
 
@@ -866,7 +866,7 @@ bool installDownloaded(const Addon &addon, const std::function<bool()> &keepGoin
         }
         const QString target = QDir(staging).filePath(file.path);
         QDir().mkpath(QFileInfo(target).absolutePath());
-        // Same volume (addons/cache and addons/<id>), so this is a rename, not a 300 MB copy.
+        // Same volume (the cache sits beside the install folder), so this is a rename, not a copy.
         if (!QFile::rename(cachePath(addon, i), target) && !QFile::copy(cachePath(addon, i), target)) {
             QDir(staging).removeRecursively();
             return fail(QStringLiteral("Could not move the download into place"));
