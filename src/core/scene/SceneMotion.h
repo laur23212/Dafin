@@ -9,6 +9,7 @@
 // the file cover clang and MSVC), so the matrices match the reference to 1e-9 (tier A, compare.py
 // motion check) and the shake noise is the same function on every platform.
 
+#include "core/scene/SceneMaskKernel.h"
 #include "core/scene/SceneTitle.h"
 
 #include <QHash>
@@ -67,9 +68,38 @@ struct Transform
     Track opacity{{1.0}, true};
 };
 
+// One mask of an actor (docs/scene-titles.md, "Masks and mattes (v2)"), as written: every number may be
+// a track. `points` is the outline as one flat track [x0, y0, x1, y1, ...] (every key has the same count).
+struct MaskDef
+{
+    QString id;
+    maskkernel::Shape shape = maskkernel::Shape::Rect;
+    maskkernel::Mode mode = maskkernel::Mode::Add;
+    Track box, center, radii, points;
+    Track rotationDeg{{0.0}, true};
+    Track feather{{0.0}, true};
+    Track expansion{{0.0}, true};
+    Track opacity{{1.0}, true};
+    bool invert = false;
+    bool enabled = true;
+};
+
+// "matte": another top-level actor or group whose alpha (or luma) cuts this actor. It is drawn at the
+// same sample time; hidden itself unless hideSource is false.
+struct MatteDef
+{
+    QString source;
+    maskkernel::MatteMode mode = maskkernel::MatteMode::Alpha;
+    bool invert = false;
+    bool hideSource = true;
+    bool enabled = true;
+};
+
 // A top-level actor of a v2 scene (drawn, null or the camera), with what the motion layer reads.
 struct Node
 {
+    QList<MaskDef> masks;
+    std::optional<MatteDef> matte;
     QString id, type;
     Transform transform;
     bool hasTransform = false;
@@ -124,6 +154,16 @@ struct MotionRig
 };
 
 namespace motion {
+
+// ---- masks and mattes (spec M7) ---------------------------------------------------------------------
+// The mask evaluated at design time t, ready for maskkernel::maskPlane.
+maskkernel::Mask maskAt(const MaskDef &mask, double t);
+// Every key time of the actor's mask tracks.
+QList<double> maskKeyTimes(const Node &node);
+// True when the actor must be painted as one isolated unit: it has masks or a matte, or a matte reads it.
+bool isCutRoot(const MotionRig &rig, const QString &id);
+// True when another actor's enabled matte reads this one and hides it.
+bool isHiddenMatteSource(const MotionRig &rig, const QString &id);
 
 // ---- seeded noise (spec M6), exactly the reference's uint32 hash and binary64 mix -----------------
 double hash01(quint32 seed, int channel, qint64 k);

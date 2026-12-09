@@ -13,6 +13,7 @@
 #include <QSet>
 
 #include <cmath>
+#include <functional>
 #include <limits>
 
 namespace drift::scene {
@@ -290,7 +291,7 @@ double noise(double tSeconds, double rateHz, quint32 seed, int channel)
 
 bool hasMotionKeys(const QJsonObject &actor)
 {
-    for (const char *k : {"transform", "parent", "parentTimeOffsetFrames", "depthPx", "motionBlur"})
+    for (const char *k : {"transform", "parent", "parentTimeOffsetFrames", "depthPx", "motionBlur", "masks", "matte"})
         if (actor.contains(QLatin1String(k)))
             return true;
     return false;
@@ -307,6 +308,287 @@ std::optional<Track> parseTrack(const QJsonValue &v, const QString &where, QStri
     }
 }
 
+// ---- masks and mattes (spec M7; mirror of scene_masks.check_mask / check_matte) -----------------------
+
+namespace {
+
+// A path outline as one flat track [x0, y0, x1, y1, ...]; every key must have the same point count.
+Track pointsTrack(const QJsonValue &v, const QString &where)
+{
+    const auto flat = [&](const QJsonValue &arr) {
+        const QJsonArray a = arr.toArray();
+        if (!arr.isArray() || a.size() < 3 || a.size() > maskkernel::kMaxPoints)
+            bad(QStringLiteral("%1: 3 to %2 points are needed").arg(where).arg(maskkernel::kMaxPoints));
+        Vec out;
+        for (const QJsonValue &p : a) {
+            const QJsonArray q = p.toArray();
+            if (!p.isArray() || q.size() != 2 || !q.at(0).isDouble() || !q.at(1).isDouble())
+                bad(QStringLiteral("%1: must be 2 numbers").arg(where));
+            out << q.at(0).toDouble() << q.at(1).toDouble();
+        }
+        return out;
+    };
+    Track tr;
+    tr.scalar = false;
+    if (v.isObject() && v.toObject().contains(QStringLiteral("keys"))) {
+        const QJsonArray keys = v.toObject().value(QStringLiteral("keys")).toArray();
+        if (keys.isEmpty())
+            bad(QStringLiteral("%1: \"keys\" must be a non-empty list").arg(where));
+        double last = -std::numeric_limits<double>::infinity();
+        for (const QJsonValue &kv : keys) {
+            const QJsonObject k = kv.toObject();
+            if (!k.contains(QStringLiteral("t")) || !k.contains(QStringLiteral("v")))
+                bad(QStringLiteral("%1: every key needs \"t\" and \"v\"").arg(where));
+            Key key;
+            key.t = k.value(QStringLiteral("t")).toDouble();
+            if (!(key.t > last))
+                bad(QStringLiteral("%1: key times must increase strictly").arg(where));
+            last = key.t;
+            key.v = flat(k.value(QStringLiteral("v")));
+            if (!tr.keys.isEmpty() && tr.keys.first().v.size() != key.v.size())
+                bad(QStringLiteral("%1: every key needs the same number of points").arg(where));
+            QString err;
+            if (!easeFromJson(k.value(QStringLiteral("ease")), &key.ease, &err))
+                bad(QStringLiteral("%1: %2").arg(where, err));
+            tr.keys << key;
+        }
+        return tr;
+    }
+    tr.constant = flat(v);
+    return tr;
+}
+
+void checkRange(const Track &t, const QString &where, double lo, double hi)
+{
+    const auto one = [&](const Vec &v) {
+        if (v.isEmpty() || v.first() < lo || v.first() > hi)
+            bad(QStringLiteral("%1: must be in [%2, %3]").arg(where).arg(lo).arg(hi));
+    };
+    if (t.isKeyed())
+        for (const Key &k : t.keys)
+            one(k.v);
+    else
+        one(t.constant);
+}
+
+QList<MaskDef> parseMasks(const QJsonObject &j, const QString &actorId)
+{
+    QList<MaskDef> out;
+    if (!j.contains(QStringLiteral("masks")))
+        return out;
+    const QJsonValue mv = j.value(QStringLiteral("masks"));
+    if (!mv.isArray() || mv.toArray().size() > maskkernel::kMaxMasks)
+        bad(QStringLiteral("%1.masks: a list of at most %2 masks").arg(actorId).arg(maskkernel::kMaxMasks));
+    static const QSet<QString> known{QStringLiteral("id"),     QStringLiteral("shape"),      QStringLiteral("mode"),
+                                     QStringLiteral("box"),    QStringLiteral("center"),     QStringLiteral("radii"),
+                                     QStringLiteral("rotationDeg"), QStringLiteral("points"), QStringLiteral("feather"),
+                                     QStringLiteral("expansion"),   QStringLiteral("opacity"), QStringLiteral("invert"),
+                                     QStringLiteral("enabled")};
+    QSet<QString> ids;
+    int i = 0;
+    for (const QJsonValue &v : mv.toArray()) {
+        const QString where = QStringLiteral("%1.masks[%2]").arg(actorId).arg(i++);
+        if (!v.isObject())
+            bad(QStringLiteral("%1: a mask is an object").arg(where));
+        const QJsonObject m = v.toObject();
+        QStringList extra;
+        for (const QString &k : m.keys())
+            if (!known.contains(k))
+                extra << k;
+        if (!extra.isEmpty()) {
+            extra.sort();
+            bad(QStringLiteral("%1: unknown mask key '%2'").arg(where, extra.first()));
+        }
+        MaskDef d;
+        d.id = m.value(QStringLiteral("id")).toString();
+        if (!m.value(QStringLiteral("id")).isString() || d.id.isEmpty())
+            bad(QStringLiteral("%1: a mask needs a non-empty \"id\"").arg(where));
+        const QString shape = m.value(QStringLiteral("shape")).toString();
+        if (shape == QLatin1String("rect"))
+            d.shape = maskkernel::Shape::Rect;
+        else if (shape == QLatin1String("ellipse"))
+            d.shape = maskkernel::Shape::Ellipse;
+        else if (shape == QLatin1String("path"))
+            d.shape = maskkernel::Shape::Path;
+        else
+            bad(QStringLiteral("%1: shape must be one of rect, ellipse, path").arg(where));
+        const QString mode = m.value(QStringLiteral("mode")).toString(QStringLiteral("add"));
+        if (mode == QLatin1String("add"))
+            d.mode = maskkernel::Mode::Add;
+        else if (mode == QLatin1String("subtract"))
+            d.mode = maskkernel::Mode::Subtract;
+        else if (mode == QLatin1String("intersect"))
+            d.mode = maskkernel::Mode::Intersect;
+        else
+            bad(QStringLiteral("%1: mode must be one of add, subtract, intersect").arg(where));
+        for (const char *k : {"invert", "enabled"})
+            if (m.contains(QLatin1String(k)) && !m.value(QLatin1String(k)).isBool())
+                bad(QStringLiteral("%1.%2: must be true or false").arg(where, QLatin1String(k)));
+        d.invert = m.value(QStringLiteral("invert")).toBool(false);
+        d.enabled = m.value(QStringLiteral("enabled")).toBool(true);
+        const auto w = [&](const char *k) { return QStringLiteral("%1.%2").arg(where, QLatin1String(k)); };
+        d.feather = field(m, "feather", d.feather, w("feather"), 1, 1, true, false);
+        d.expansion = field(m, "expansion", d.expansion, w("expansion"), 1, 1, true, false);
+        d.opacity = field(m, "opacity", d.opacity, w("opacity"), 1, 1, true, false);
+        checkRange(d.feather, w("feather"), 0.0, maskkernel::kMaxFeather);
+        checkRange(d.expansion, w("expansion"), -maskkernel::kMaxExpansion, maskkernel::kMaxExpansion);
+        checkRange(d.opacity, w("opacity"), 0.0, 1.0);
+        const char *need[3] = {nullptr, nullptr, nullptr};
+        if (d.shape == maskkernel::Shape::Rect)
+            need[0] = "box";
+        else if (d.shape == maskkernel::Shape::Ellipse) {
+            need[0] = "center";
+            need[1] = "radii";
+        } else
+            need[0] = "points";
+        for (const char *k : {"box", "center", "radii", "points"}) {
+            bool wanted = false;
+            for (const char *n : need)
+                wanted = wanted || (n && qstrcmp(n, k) == 0);
+            if (m.contains(QLatin1String(k)) && !wanted)
+                bad(QStringLiteral("%1: a %2 mask has no \"%3\"").arg(where, shape, QLatin1String(k)));
+        }
+        for (const char *n : need)
+            if (n && !m.contains(QLatin1String(n)))
+                bad(QStringLiteral("%1: a %2 mask needs \"%3\"").arg(where, shape, QLatin1String(n)));
+        if (d.shape == maskkernel::Shape::Path && m.contains(QStringLiteral("rotationDeg")))
+            bad(QStringLiteral("%1: a path mask has no \"rotationDeg\"; move its points").arg(where));
+        if (d.shape != maskkernel::Shape::Path)
+            d.rotationDeg = field(m, "rotationDeg", d.rotationDeg, w("rotationDeg"), 1, 1, true, false);
+        const auto each = [&](const Track &t, const std::function<void(const Vec &)> &f) {
+            if (t.isKeyed())
+                for (const Key &k : t.keys)
+                    f(k.v);
+            else
+                f(t.constant);
+        };
+        if (d.shape == maskkernel::Shape::Rect) {
+            d.box = field(m, "box", {}, w("box"), 4, 4, false, true);
+            each(d.box, [&](const Vec &v) {
+                if (v.size() != 4)
+                    bad(QStringLiteral("%1: must be 4 numbers").arg(w("box")));
+                if (!(v[2] > v[0] && v[3] > v[1]))
+                    bad(QStringLiteral("%1: x1 > x0 and y1 > y0 are needed").arg(w("box")));
+            });
+        } else if (d.shape == maskkernel::Shape::Ellipse) {
+            d.center = field(m, "center", {}, w("center"), 2, 2, false, true);
+            d.radii = field(m, "radii", {}, w("radii"), 2, 2, false, true);
+            each(d.center, [&](const Vec &v) {
+                if (v.size() != 2)
+                    bad(QStringLiteral("%1: must be 2 numbers").arg(w("center")));
+            });
+            each(d.radii, [&](const Vec &v) {
+                if (v.size() != 2)
+                    bad(QStringLiteral("%1: must be 2 numbers").arg(w("radii")));
+                if (!(v[0] > 0 && v[1] > 0))
+                    bad(QStringLiteral("%1: both radii must be above 0").arg(w("radii")));
+            });
+        } else {
+            d.points = pointsTrack(m.value(QStringLiteral("points")), w("points"));
+        }
+        if (ids.contains(d.id))
+            bad(QStringLiteral("%1: duplicate mask id '%2'").arg(where, d.id));
+        ids.insert(d.id);
+        out << d;
+    }
+    if (!out.isEmpty() && out.first().mode != maskkernel::Mode::Add)
+        bad(QStringLiteral("%1.masks[0]: the first mask must be \"add\"").arg(actorId));
+    return out;
+}
+
+std::optional<MatteDef> parseMatte(const QJsonObject &j, const QString &actorId)
+{
+    if (!j.contains(QStringLiteral("matte")))
+        return std::nullopt;
+    const QString where = QStringLiteral("%1.matte").arg(actorId);
+    if (!j.value(QStringLiteral("matte")).isObject())
+        bad(QStringLiteral("%1: a matte is an object").arg(where));
+    const QJsonObject m = j.value(QStringLiteral("matte")).toObject();
+    static const QSet<QString> known{QStringLiteral("source"), QStringLiteral("mode"), QStringLiteral("invert"),
+                                     QStringLiteral("hideSource"), QStringLiteral("enabled")};
+    QStringList extra;
+    for (const QString &k : m.keys())
+        if (!known.contains(k))
+            extra << k;
+    if (!extra.isEmpty()) {
+        extra.sort();
+        bad(QStringLiteral("%1: unknown matte key '%2'").arg(where, extra.first()));
+    }
+    MatteDef d;
+    d.source = m.value(QStringLiteral("source")).toString();
+    const QString mode = m.value(QStringLiteral("mode")).toString(QStringLiteral("alpha"));
+    if (mode == QLatin1String("alpha"))
+        d.mode = maskkernel::MatteMode::Alpha;
+    else if (mode == QLatin1String("luma"))
+        d.mode = maskkernel::MatteMode::Luma;
+    else
+        bad(QStringLiteral("%1: mode must be one of alpha, luma").arg(where));
+    for (const char *k : {"invert", "hideSource", "enabled"})
+        if (m.contains(QLatin1String(k)) && !m.value(QLatin1String(k)).isBool())
+            bad(QStringLiteral("%1.%2: must be true or false").arg(where, QLatin1String(k)));
+    d.invert = m.value(QStringLiteral("invert")).toBool(false);
+    d.hideSource = m.value(QStringLiteral("hideSource")).toBool(true);
+    d.enabled = m.value(QStringLiteral("enabled")).toBool(true);
+    return d;
+}
+
+} // namespace
+
+maskkernel::Mask maskAt(const MaskDef &d, double t)
+{
+    maskkernel::Mask m;
+    m.shape = d.shape;
+    m.mode = d.mode;
+    m.invert = d.invert;
+    m.feather = d.feather.num(t);
+    m.expansion = d.expansion.num(t);
+    m.opacity = d.opacity.num(t);
+    if (d.shape == maskkernel::Shape::Rect) {
+        const Vec v = d.box.at(t);
+        for (int i = 0; i < 4; ++i)
+            m.box[size_t(i)] = v.value(i);
+        m.rotationDeg = d.rotationDeg.num(t);
+    } else if (d.shape == maskkernel::Shape::Ellipse) {
+        const Vec c = d.center.at(t), r = d.radii.at(t);
+        m.center = {c.value(0), c.value(1)};
+        m.radii = {r.value(0), r.value(1)};
+        m.rotationDeg = d.rotationDeg.num(t);
+    } else {
+        const Vec p = d.points.at(t);
+        for (int i = 0; i + 1 < p.size(); i += 2)
+            m.points.push_back({p[i], p[i + 1]});
+    }
+    return m;
+}
+
+QList<double> maskKeyTimes(const Node &n)
+{
+    QList<double> out;
+    for (const MaskDef &m : n.masks)
+        for (const Track *t : {&m.box, &m.center, &m.radii, &m.points, &m.rotationDeg, &m.feather, &m.expansion, &m.opacity})
+            out << keyTimes(*t);
+    return out;
+}
+
+bool isCutRoot(const MotionRig &rig, const QString &id)
+{
+    const auto self = rig.nodes.constFind(id);
+    if (self != rig.nodes.constEnd() && (!self->masks.isEmpty() || self->matte))
+        return true;
+    for (const Node &n : rig.nodes)
+        if (n.matte && n.matte->enabled && n.matte->source == id)
+            return true;
+    return false;
+}
+
+bool isHiddenMatteSource(const MotionRig &rig, const QString &id)
+{
+    for (const Node &n : rig.nodes)
+        if (n.matte && n.matte->enabled && n.matte->hideSource && n.matte->source == id)
+            return true;
+    return false;
+}
+
 bool buildRig(Scene &sc, const QHash<QString, QJsonObject> &actorJson, QString *error)
 {
     try {
@@ -317,7 +599,7 @@ bool buildRig(Scene &sc, const QHash<QString, QJsonObject> &actorJson, QString *
                 || hasMotionKeys(actorJson.value(a.id)))
                 uses = true;
         if (version.toInt() == 1 && uses)
-            bad(QStringLiteral("camera, null, transform, parent, depthPx and motionBlur need \"version\": 2"));
+            bad(QStringLiteral("camera, null, transform, parent, depthPx, motionBlur, masks and matte need \"version\": 2"));
         sc.motion.reset();
         if (!uses)
             return true;
@@ -340,7 +622,7 @@ bool buildRig(Scene &sc, const QHash<QString, QJsonObject> &actorJson, QString *
             const bool top = a.parent.isEmpty();
             const bool isMotionType = a.type == QLatin1String("camera") || a.type == QLatin1String("null");
             if (!top && hasMotionKeys(j))
-                bad(QStringLiteral("%1: transform/parent/depthPx/motionBlur belong on top-level actors only "
+                bad(QStringLiteral("%1: transform/parent/depthPx/motionBlur/masks/matte belong on top-level actors only "
                                    "(children of a group follow their group)")
                         .arg(a.id));
             if (isMotionType) {
@@ -352,6 +634,8 @@ bool buildRig(Scene &sc, const QHash<QString, QJsonObject> &actorJson, QString *
             if (!top)
                 continue;
             if (a.type == QLatin1String("camera")) {
+                if (j.contains(QStringLiteral("masks")) || j.contains(QStringLiteral("matte")))
+                    bad(QStringLiteral("%1: a camera draws nothing; masks and mattes need a drawing actor").arg(a.id));
                 if (j.contains(QStringLiteral("parent")))
                     bad(QStringLiteral("%1: the camera cannot have a parent in v2").arg(a.id));
                 Camera cam;
@@ -423,6 +707,10 @@ bool buildRig(Scene &sc, const QHash<QString, QJsonObject> &actorJson, QString *
             n.parent = j.value(QStringLiteral("parent")).toString();
             n.parentTimeOffsetFrames = j.value(QStringLiteral("parentTimeOffsetFrames")).toDouble(0.0);
             n.motionBlur = !(j.value(QStringLiteral("motionBlur")).isBool() && !j.value(QStringLiteral("motionBlur")).toBool());
+            if (isMotionType && (j.contains(QStringLiteral("masks")) || j.contains(QStringLiteral("matte"))))
+                bad(QStringLiteral("%1: a %2 draws nothing; masks and mattes need a drawing actor").arg(a.id, a.type));
+            n.masks = parseMasks(j, a.id);
+            n.matte = parseMatte(j, a.id);
             rig->nodes.insert(n.id, n);
             if (a.type == QLatin1String("null"))
                 rig->nullIds << a.id;
@@ -439,6 +727,32 @@ bool buildRig(Scene &sc, const QHash<QString, QJsonObject> &actorJson, QString *
                 bad(QStringLiteral("%1: the camera cannot be a parent").arg(it->id));
             if (!tgt->parent.isEmpty())
                 bad(QStringLiteral("%1: parent '%2' sits inside a group; parent to the group instead").arg(it->id, p));
+        }
+        for (const Actor &a : std::as_const(sc.actors)) {
+            const auto it = rig->nodes.constFind(a.id);
+            if (it == rig->nodes.constEnd() || !it->matte)
+                continue;
+            const QString &src = it->matte->source;
+            const QString where = QStringLiteral("%1.matte").arg(a.id);
+            const Actor *tgt = sc.actor(src);
+            if (src.isEmpty() || !tgt)
+                bad(QStringLiteral("%1: source '%2' does not exist").arg(where, src));
+            if (src == a.id)
+                bad(QStringLiteral("%1: an actor cannot be its own matte").arg(where));
+            if (tgt->type == QLatin1String("camera") || tgt->type == QLatin1String("null"))
+                bad(QStringLiteral("%1: a %2 draws nothing and cannot be a matte").arg(where, tgt->type));
+            if (!tgt->parent.isEmpty())
+                bad(QStringLiteral("%1: source '%2' sits inside a group; use the group as the matte").arg(where, src));
+        }
+        for (const Actor &a : std::as_const(sc.actors)) { // matte cycles
+            QSet<QString> seen;
+            QString cur = a.id;
+            while (rig->nodes.contains(cur) && rig->nodes.value(cur).matte) {
+                if (seen.contains(cur))
+                    bad(QStringLiteral("%1: matte cycle").arg(a.id));
+                seen.insert(cur);
+                cur = rig->nodes.value(cur).matte->source;
+            }
         }
         for (const Actor &a : std::as_const(sc.actors)) {
             if (!rig->nodes.contains(a.id))
