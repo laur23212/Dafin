@@ -1115,12 +1115,26 @@ int main(int argc, char *argv[])
     // the override in place. select() is what ends it.
     if (const QString themeOverride = qEnvironmentVariable("DRIFT_THEME"); !themeOverride.isEmpty())
         ThemeManager::shared()->applySessionOverride(themeOverride);
-    // First launch: start in the Filmora-style theme. Only when no theme was ever chosen, so a
-    // later pick in Settings > Appearance (including "System") is never overridden.
+    // Dafin Premium is the default look. First launch: start in it. Only when no theme was ever
+    // chosen, so a later pick in Settings > Appearance (including "System") is never overridden.
+    // Once, for people who were already on the old default (the Filmora-style theme, now called
+    // Legacy in Appearance): they move to Premium on the first start of this version and can
+    // pick Legacy again; any other choice they made stays. `Theme/premiumDefault` records that
+    // this has happened, so Legacy chosen afterwards is kept.
     {
         QSettings themeSettings;
-        if (!themeSettings.contains(QStringLiteral("Theme/selection")))
-            ThemeManager::shared()->select(QStringLiteral("filmora"));
+        const QString premium = QStringLiteral("dafin-premium");
+        const QString premiumFlag = QStringLiteral("Theme/premiumDefault");
+        if (!themeSettings.contains(QStringLiteral("Theme/selection"))) {
+            ThemeManager::shared()->select(premium);
+            themeSettings.setValue(premiumFlag, true);
+        } else if (!themeSettings.value(premiumFlag).toBool()) {
+            if (themeSettings.value(QStringLiteral("Theme/selection")).toString()
+                    == QLatin1String("filmora")
+                && qEnvironmentVariable("DRIFT_THEME").isEmpty())
+                ThemeManager::shared()->select(premium);
+            themeSettings.setValue(premiumFlag, true);
+        }
     }
 
     app.installEventFilter(new FileOpenFilter(&editorState, &app));

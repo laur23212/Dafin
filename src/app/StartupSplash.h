@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QColor>
+#include <QElapsedTimer>
 #include <QFont>
 #include <QPixmap>
 #include <QSplashScreen>
@@ -30,6 +31,11 @@ protected:
 
 private:
     static QString versionLine();
+    void drawPremium(QPainter *painter);
+    // Dafin Premium look (rounded navy card, green-to-blue bar with a moving shine) or, for the
+    // Legacy theme and the plain built-ins, the flat original.
+    bool m_premium = false;
+    QElapsedTimer m_clock;
     QString m_status;
     double m_progress = 0.0;
     QPixmap m_logo;

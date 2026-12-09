@@ -2,7 +2,7 @@
 
 Dafin paints from a JSON theme. `ThemeManager` (a C++ singleton) loads the document, resolves references, and exposes the result as `QQmlPropertyMap`s. `Theme.qml` is the facade the rest of the QML already binds to (`Theme.appBackground`, `Theme.c.themedButton.background`, and so on).
 
-Built-in themes (`dark`, `light`, `graphite`, `frost`) live in `resources/themes/<id>.json`. `graphite` and `frost` extend `dark` and `light` and use a translucent window. The shape is `resources/themes/theme.schema.json`. User themes live in `QStandardPaths::AppDataLocation + "/themes"`.
+Built-in themes (`dark`, `light`, `graphite`, `frost`, and `filmora`, shown as **Legacy**: set `label` in a built-in's JSON to change its display name) live in `resources/themes/<id>.json`. `graphite` and `frost` extend `dark` and `light` and use a translucent window. The shape is `resources/themes/theme.schema.json`. User themes live in `QStandardPaths::AppDataLocation + "/themes"`.
 
 ## Themes that ship with Dafin
 
@@ -78,6 +78,7 @@ A theme with only one side is single-variant. `effectiveVariant` is the document
 | --- | --- |
 | `translucent` | The theme wants a translucent window. |
 | `backdrop` | Requested backdrop name (`none`, `blur`, `mica`, `acrylic`, …). |
+| `customChrome` | Draw Dafin's own title bar (logo, name, minimize, maximize, close) and make the editor and tool windows frameless, instead of the system frame. Windows and Linux only; macOS and Android ignore it. Dafin Premium sets it. |
 | `backgroundOpacity` | 0..1, how solid the window fill stays. |
 
 The app's `WindowBackdrop` singleton decides what the platform can actually do:

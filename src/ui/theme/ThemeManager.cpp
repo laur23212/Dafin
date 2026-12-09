@@ -398,7 +398,8 @@ bool validateStructure(const QVariantMap &doc, const QString &path, QString *err
     for (auto it = doc.cbegin(); it != doc.cend(); ++it) {
         if (it.key() == QLatin1String("name") || it.key() == QLatin1String("variant")
             || it.key() == QLatin1String("extends") || it.key() == QLatin1String("variants")
-            || it.key() == QLatin1String("schemaVersion") || kGroups.contains(it.key()))
+            || it.key() == QLatin1String("schemaVersion") || it.key() == QLatin1String("label")
+            || kGroups.contains(it.key()))
             continue;
         qWarning("theme: unknown key \"%s\" in %s", qPrintable(it.key()), qPrintable(path));
     }

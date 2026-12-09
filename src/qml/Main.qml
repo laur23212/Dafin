@@ -102,6 +102,26 @@ ApplicationWindow {
     // "Conflicting properties 'visible' and 'visibility'" (Maximized + hidden).
     visibility: Window.Hidden
     title: "Dafin"
+
+    // Dafin Premium (and any theme with `window.customChrome`) draws its own title bar, with the
+    // Dafin logo and name and themed minimize / maximize / close buttons, instead of the system
+    // frame. Legacy and the other themes keep the system frame. Windows and Linux only: macOS
+    // keeps its traffic lights, and phones have no frame at all.
+    readonly property bool customChrome: ThemeManager.window.customChrome === true
+                                         && (Qt.platform.os === "windows" || Qt.platform.os === "linux")
+    flags: window.customChrome ? (Qt.Window | Qt.FramelessWindowHint) : Qt.Window
+    header: Item {
+        id: titleBarHost
+        visible: window.customChrome && window.visibility !== Window.FullScreen
+        height: visible ? titleBar.height : 0
+        WindowTitleBar {
+            id: titleBar
+            appWindow: window
+            width: parent.width
+            centerText: EditorState.projectFile.projectName
+            showCenterText: !window.showStartScreen
+        }
+    }
     // Alpha stays 1 unless this process was started with a translucent surface.
     // backgroundOpacity is read here so the binding follows theme reloads.
     color: {
@@ -2035,6 +2055,15 @@ ApplicationWindow {
                 onProjectFoldersRequested: window.openSettings("general")
             }
         }
+    }
+
+    // Edges that resize a window that has no system frame (see customChrome above).
+    // Parented to the overlay so the strips also cover the title bar, not just the content.
+    WindowResizeGrips {
+        parent: Overlay.overlay
+        appWindow: window
+        visible: window.customChrome && window.visibility === Window.Windowed
+        z: 20000
     }
 
     MainAndroidMediaPreviewOverlay {

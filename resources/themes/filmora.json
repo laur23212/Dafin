@@ -1,5 +1,6 @@
 {
   "name": "Dafin",
+  "label": "Legacy",
   "schemaVersion": 1,
   "extends": "dark",
   "variant": "dark",

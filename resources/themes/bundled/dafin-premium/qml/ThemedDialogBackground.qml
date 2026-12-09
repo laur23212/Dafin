@@ -1,0 +1,46 @@
+import QtQuick
+import Drift
+
+// Dafin Premium: dialogs and windows made inside Dafin are the same rounded card as the update
+// window, with the deeper navy gradient. The click guard and accessibility of the standard
+// dialog background are kept. Visual only: no network or files.
+Rectangle {
+    id: root
+    property var control
+
+    radius: Theme.radiusLg
+    border.width: 1
+    border.color: "#2C3650"
+    gradient: Gradient {
+        GradientStop { position: 0.0; color: "#1B2337" }
+        GradientStop { position: 1.0; color: "#0E131F" }
+    }
+
+    // Soft shadow: a few faint rounded layers behind the card (no effects module needed).
+    Repeater {
+        model: 6
+        delegate: Rectangle {
+            required property int index
+            readonly property real spread: (index + 1) * 4
+            z: -1
+            x: -spread
+            y: -spread + 6
+            width: root.width + 2 * spread
+            height: root.height + 2 * spread
+            radius: root.radius + spread
+            color: "#000000"
+            opacity: 0.06
+        }
+    }
+
+    Accessible.role: Accessible.Dialog
+    Accessible.name: control && control.title ? control.title : ""
+
+    MouseArea {
+        anchors.fill: parent
+        acceptedButtons: Qt.AllButtons
+        hoverEnabled: true
+        preventStealing: true
+        onPressed: (mouse) => { mouse.accepted = true }
+    }
+}

@@ -66,6 +66,35 @@ Item {
             minimumWidth: root.minimumWidth
             minimumHeight: root.minimumHeight
 
+            // Same title bar as the editor window when the theme draws its own (Dafin Premium):
+            // logo, name, the tool's title and minimize / maximize / close. Other themes keep
+            // the system frame, and the content fills the whole window as before.
+            readonly property bool customChrome: ThemeManager.window.customChrome === true
+                                                 && (Qt.platform.os === "windows" || Qt.platform.os === "linux")
+            flags: toolHost.customChrome ? (Qt.Window | Qt.FramelessWindowHint) : Qt.Window
+            property alias contentArea: contentArea
+
+            WindowTitleBar {
+                id: toolTitleBar
+                visible: toolHost.customChrome
+                height: visible ? implicitHeight : 0
+                width: parent.width
+                appWindow: toolHost
+                centerText: root.title
+            }
+            Item {
+                id: contentArea
+                anchors.top: toolTitleBar.bottom
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.bottom: parent.bottom
+            }
+            WindowResizeGrips {
+                appWindow: toolHost
+                visible: toolHost.customChrome && toolHost.visibility === Window.Windowed
+                z: 20000
+            }
+
             onClosing: (close) => root.closing(close)
             onVisibleChanged: if (root.visible !== visible) root.visible = visible
             Component.onCompleted: WindowBackdrop.attach(toolHost)
@@ -143,7 +172,7 @@ Item {
             holder.parent = root._host.area
         } else {
             root._host = windowComponent.createObject(root, { width: initialWidth, height: initialHeight })
-            holder.parent = root._host.contentItem
+            holder.parent = root._host.contentArea
         }
         root.width = Qt.binding(() => holder.width)
         root.height = Qt.binding(() => holder.height)

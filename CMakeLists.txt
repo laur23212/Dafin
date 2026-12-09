@@ -3182,6 +3182,8 @@ qt_add_qml_module(drift
         src/qml/components/UpscaleModelCard.qml
         src/qml/components/shell/RecentProjectsPopup.qml
         src/qml/components/shell/StartScreen.qml
+        src/qml/components/shell/WindowTitleBar.qml
+        src/qml/components/shell/WindowResizeGrips.qml
         src/qml/components/NewTrackMenu.qml
         src/qml/components/shell/GlobalSearchPopup.qml
         src/qml/components/shell/SearchChatPanel.qml

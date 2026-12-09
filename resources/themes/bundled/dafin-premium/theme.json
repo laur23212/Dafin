@@ -1,0 +1,115 @@
+{
+  "name": "dafin-premium",
+  "schemaVersion": 1,
+  "extends": "dark",
+  "variant": "dark",
+  "palette": {
+    "appBackground": "#0A0E18",
+    "foreground": "#E8EDF5",
+    "border": "#232C42",
+    "accent": "#1F2940",
+    "accentForeground": "#F4F7FB",
+    "mutedForeground": "#8C97AD",
+    "popoverHover": "#26304A",
+    "panelBackground": "#111726",
+    "panelForeground": "#E8EDF5",
+    "panelBorder": "#2C3650",
+    "panelAccent": "#1F2940",
+    "panelAccentForeground": "#F4F7FB",
+    "panelMuted": "#2A344E",
+    "panelSecondaryBg": "#0F2A27",
+    "panelSecondaryBorder": "#1E6B55",
+    "panelSecondaryForeground": "#30C48D",
+    "sliderTrack": "#34405E",
+    "scrollbarTrack": "#161D30",
+    "scrollbarHandle": "#3A4768",
+    "scrollbarHandleHover": "#52628C",
+    "scrollbarHandlePressed": "#7385B3",
+    "accentOnPanel": "#30C48D",
+    "skeleton": "#1B2337",
+    "skeletonHighlight": "#26304A",
+    "primary": "#30C48D",
+    "primaryForeground": "#06241A",
+    "searchHighlight": "#4D30C48D",
+    "exportGradientTop": "#2BB884",
+    "exportGradientBottom": "#3A8DF0",
+    "exportGlow": "#3E9BFF",
+    "snapGuide": "#3E9BFF",
+    "clipText": "#C99A3A",
+    "clipAudio": "#2BB884",
+    "clipGraphic": "#8F5FD6",
+    "clipEffect": "#3E78C4",
+    "clipVideoPlaceholder": "#1B2337",
+    "transitionOverlap": "#3E9BFF",
+    "previewLetterbox": "#070A12",
+    "textStylePreviewBg": "#111726",
+    "textStylePreviewBorder": "#2C3650",
+    "raisedBackground": "#1B2337"
+  },
+  "semantic": {
+    "surface": {
+      "raised": "$palette.raisedBackground"
+    },
+    "focusRing": "#3E9BFF"
+  },
+  "components": {
+    "themedContextMenu": {
+      "radius": "$metrics.radius.md"
+    },
+    "themedComboBox": {
+      "popupRadius": "$metrics.radius.md"
+    },
+    "themedMenuItem": {
+      "radius": "$metrics.radius.sm"
+    },
+    "themedChip": {
+      "radius": "$metrics.radius.pill"
+    },
+    "toastHost": {
+      "radius": "$metrics.radius.lg"
+    },
+    "editorHeaderSearchField": {
+      "radius": "$metrics.radius.pill"
+    },
+    "recentProjectsPopup": {
+      "radius": "$metrics.radius.lg"
+    },
+    "notificationsPopup": {
+      "radius": "$metrics.radius.lg"
+    },
+    "globalSearchPopup": {
+      "radius": "$metrics.radius.lg"
+    },
+    "startScreenProjectRow": {
+      "radius": "$metrics.radius.lg"
+    },
+    "settingsPane": {
+      "radius": "$metrics.radius.md"
+    }
+  },
+  "metrics": {
+    "radius": {
+      "xs": 6,
+      "sm": 10,
+      "md": 14,
+      "lg": 18,
+      "pill": 999
+    },
+    "panelGap": 10,
+    "spacing": {
+      "xs": 4,
+      "sm": 4,
+      "md": 8,
+      "lg": 8,
+      "xl": 12,
+      "xxl": 16,
+      "xxxl": 24
+    },
+    "timeline": {
+      "clipSelectionRingWidth": 2
+    }
+  },
+  "window": {
+    "customChrome": true
+  }
+}

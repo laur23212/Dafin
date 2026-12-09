@@ -2,6 +2,12 @@
  "format": 1,
  "themes": [
   {
+   "id": "dafin-premium",
+   "label": "Dafin Premium",
+   "group": "Dafin",
+   "kind": "qml"
+  },
+  {
    "id": "dafin-laurel-signature",
    "label": "Laurel Signature",
    "group": "Studio",
