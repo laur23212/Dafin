@@ -550,6 +550,8 @@ QStringList AppController::clipAnimatedProperties(int trackIndex, int clipIndex)
         QStringLiteral("height"),  QStringLiteral("rotation"), QStringLiteral("rotationX"),
         QStringLiteral("rotationY"), QStringLiteral("z"),     QStringLiteral("perspective"),
         QStringLiteral("anchorX"), QStringLiteral("anchorY"), QStringLiteral("anchorZ"),
+        QStringLiteral("bendH"),   QStringLiteral("bendV"),   QStringLiteral("twist"),
+        QStringLiteral("thickness"),
         QStringLiteral("opacity"), QStringLiteral("volume"),
     };
     for (const QString &prop : transformProps) {

@@ -275,6 +275,27 @@ struct Clip
     // rotation track turns it about the vertical axis. Position, size and the 3D pose play no
     // part. Saved only when on.
     bool sky = false;
+    // Dafin: what kind of panorama a sky is (engine/render3d/scene/SkyFormat.h; docs/pilot-keyframe-camera.md):
+    // skyProjection 0 = 360° (2:1 per eye), 1 = 180° (VR180, the front half). skyStereo 0 = mono,
+    // 1 = top-bottom (left eye on top), 2 = side-by-side (left eye on the left); skyStereoSwap when
+    // the file stores the right eye first. skyView picks what a stereo sky shows: 0 merged (one
+    // normal picture), 1 left eye, 2 right eye, 3 both eyes side by side, 4 red/cyan. Each saved
+    // only when not 0/false, so every project saved before reads as a plain 360° mono sky.
+    int skyProjection = 0;
+    int skyStereo = 0;
+    bool skyStereoSwap = false;
+    int skyView = 0;
+    // Dafin: the card bent in 3D (engine/render3d/scene/CardBend.h), degrees: bendH wraps the width
+    // round a vertical axis (+ curls the side edges toward the viewer), bendV the height round a
+    // horizontal one, twist turns the bottom row against the top. Empty is flat. Any visual clip
+    // but a 3D model, a sky or a camera; drawn through the 3D path, so a bent flat clip has depth
+    // without being a 3D layer.
+    KeyframeTrack<double> bendH;
+    KeyframeTrack<double> bendV;
+    KeyframeTrack<double> twist;
+    // Dafin: the card's thickness in px, + behind its face: the picture is extruded into a solid
+    // slab with shaded sides, so a flat title reads as a 3D object, in VR stereo too. Empty is flat.
+    KeyframeTrack<double> thickness;
     // Discrete pixel-orientation correction (0/90/180/270), applied losslessly at decode time —
     // distinct from `rotation` above, which is a free decorative spin effect. Relative, not
     // absolute: added on top of whatever display-matrix rotation the file actually being decoded

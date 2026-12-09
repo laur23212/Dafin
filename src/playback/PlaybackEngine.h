@@ -204,6 +204,16 @@ public:
     void setMaskView(const FrameCompositor::RenderOptions::MaskView &view);
     // The free viewpoint a stream renders from; inactive renders the camera's picture.
     void setStreamEditorView(PreviewStream stream, const FrameCompositor::RenderOptions::EditorView &view);
+    // Dafin: the Pilot keyframe camera's unkeyed pose on a stream (docs/pilot-keyframe-camera.md);
+    // an inactive one (no camera, no clip) renders the project as it is.
+    void setStreamPilot(PreviewStream stream, const FrameCompositor::RenderOptions::Pilot &pilot);
+    // Dafin: in a 360° / 180° project the preview shows the camera's view (a 360° player) unless this
+    // asks for the flat equirectangular frame the export writes.
+    void setPreviewPanoramaFrame(bool on);
+    bool previewPanoramaFrame() const { return m_previewPanoramaFrame; }
+    // Dafin: the preview's stereo check (SkyFormat View: 3 both eyes, 4 red / cyan, 0 off).
+    void setStereoPreview(int view);
+    int stereoPreview() const { return m_stereoPreview; }
     // The panel's size in device px, as the preview last reported it.
     QSize previewRenderSize(PreviewStream stream = PreviewStream::Camera) const
     {
@@ -314,6 +324,7 @@ private:
         bool enabled = false;
         GpuFrameTexture frame;
         FrameCompositor::RenderOptions::EditorView editorView;
+        FrameCompositor::RenderOptions::Pilot pilot;
         int renderWidth = 0;
         int renderHeight = 0;
     };
@@ -349,6 +360,8 @@ private:
     std::atomic<quint64> m_audioStreamGeneration{1};
     FrameCompositor::RenderOptions::TextEditDecor m_textEditDecor;
     FrameCompositor::RenderOptions::MaskView m_maskView;
+    bool m_previewPanoramaFrame = false;
+    int m_stereoPreview = 0;
     // Display cadence. The refresh rate comes from the window's screen and is 0 until one
     // exists; m_lastDisplayTickNs is what tells the watchdog timer whether the display is
     // still producing frames, and m_lastRequestedFrameUs quantises requests onto the

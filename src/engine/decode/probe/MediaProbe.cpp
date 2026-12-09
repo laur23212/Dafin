@@ -14,6 +14,8 @@ extern "C" {
 #include <libavutil/display.h>
 #include <libavutil/dict.h>
 #include <libavutil/pixdesc.h>
+#include <libavutil/spherical.h>
+#include <libavutil/stereo3d.h>
 }
 
 int openMediaInput(AVFormatContext **fmt, const QString &path)
@@ -76,6 +78,34 @@ bool videoStreamHasAlpha(const AVStream *stream)
 
 namespace {
 
+// Dafin: a 360° / 180° / VR file's tags (docs/pilot-keyframe-camera.md). An equirectangular tile with
+// bounds is how FFmpeg reads a VR180 file: the bounds are 0.32 fixed-point fractions of the full
+// width cropped from each side.
+void readPanoramaTags(const AVStream *stream, StreamInfo &info)
+{
+    const AVCodecParameters *par = stream->codecpar;
+    if (const AVPacketSideData *sd =
+            av_packet_side_data_get(par->coded_side_data, par->nb_coded_side_data, AV_PKT_DATA_SPHERICAL)) {
+        if (sd->size >= sizeof(AVSphericalMapping)) {
+            const auto *mapping = reinterpret_cast<const AVSphericalMapping *>(sd->data);
+            if (mapping->projection == AV_SPHERICAL_EQUIRECTANGULAR) {
+                info.sphericalCoverage = 1.0;
+            } else if (mapping->projection == AV_SPHERICAL_EQUIRECTANGULAR_TILE) {
+                const double cropped = (double(mapping->bound_left) + double(mapping->bound_right)) / 4294967296.0;
+                info.sphericalCoverage = std::clamp(1.0 - cropped, 0.0, 1.0);
+            }
+        }
+    }
+    if (const AVPacketSideData *sd =
+            av_packet_side_data_get(par->coded_side_data, par->nb_coded_side_data, AV_PKT_DATA_STEREO3D)) {
+        if (sd->size >= sizeof(AVStereo3D)) {
+            const auto *stereo = reinterpret_cast<const AVStereo3D *>(sd->data);
+            info.stereoType = QString::fromUtf8(av_stereo3d_type_name(stereo->type));
+            info.stereoSwapped = (stereo->flags & AV_STEREO3D_FLAG_INVERT) != 0;
+        }
+    }
+}
+
 StreamInfo describeStream(const AVFormatContext *fmt, const AVStream *stream)
 {
     StreamInfo info;
@@ -108,6 +138,7 @@ StreamInfo describeStream(const AVFormatContext *fmt, const AVStream *stream)
         if (stream->avg_frame_rate.den != 0)
             info.fps = av_q2d(stream->avg_frame_rate);
         info.rotationDegrees = displayRotationOf(stream);
+        readPanoramaTags(stream, info);
         info.attachedPicture = (stream->disposition & AV_DISPOSITION_ATTACHED_PIC) != 0;
         info.hasAlpha = videoStreamHasAlpha(stream);
         if (const AVPixFmtDescriptor *pixDesc =

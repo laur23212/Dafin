@@ -17,6 +17,8 @@
 #include "engine/render3d/models/ModelClipRenderer.h"
 #include "engine/compositor/layers/TransformLayer.h"
 #include "engine/render3d/scene/SunShadow.h"
+#include "engine/render3d/scene/CardBendGlsl.h"
+#include "engine/render3d/scene/SkyFormat.h"
 
 #include <QLineF>
 #include <QMatrix4x4>
@@ -25,6 +27,7 @@
 #include <QOpenGLShaderProgram>
 #include <QScopeGuard>
 #include <QVector2D>
+#include <QVector3D>
 #include <QVector4D>
 #include <QtMath>
 
@@ -65,6 +68,30 @@ void main() {
     gl_Position = u_model * vec4(a_position, (1.0 - d) * u_reliefDepth, 1.0);
 }
 )";
+
+// Dafin: kLayerVertexShader for a bent card (CardBend.h): the quad is a grid, and each vertex goes
+// where the bend puts it in the card's own px. u_model scales x and y by half the card's size and
+// leaves z in px (clipQuadToWorld), so x and y go back to quad units and z stays px.
+const char *bendVertexShader()
+{
+    static const QByteArray source = QByteArray(R"(#version 330 core
+layout(location = 0) in vec2 a_position;
+layout(location = 1) in vec2 a_texCoord;
+uniform mat4 u_model;
+uniform vec2 u_half;
+uniform vec3 u_bend;
+out vec2 v_texCoord;
+)") + drift::bend::kCardBendGlsl
+                                         + R"(
+void main() {
+    v_texCoord = a_texCoord;
+    vec2 h = max(u_half, vec2(0.000001));
+    vec3 p = dafinBendCard(a_position.x * h.x, a_position.y * h.y, h.x, h.y, u_bend.x, u_bend.y, u_bend.z);
+    gl_Position = u_model * vec4(p.x / h.x, p.y / h.y, p.z, 1.0);
+}
+)";
+    return source.constData();
+}
 
 // Draws a layer with opacity and an optional mask, emitting premultiplied alpha
 // so the canvas can blend with GL_ONE / GL_ONE_MINUS_SRC_ALPHA.
@@ -342,14 +369,15 @@ QMatrix4x4 modelMatrixFor(const GpuLayer &layer, const QSize &canvas)
         QMatrix4x4 m;
         m.translate(-1.f, -1.f);
         m.scale(2.f / canvas.width(), 2.f / canvas.height());
+        // Dafin: a bent card has depth even without a pose, so it is placed in perspective.
         const QMatrix4x4 quad =
-            layer.pose3d.isActive()
+            layer.pose3d.isActive() || layer.bend.isActive() || layer.thickness > 0.5
                 ? drift::clipQuadToCanvas(layer.rect, layer.rotation, layer.flipH, layer.flipV,
                                           layer.pose3d, QSizeF(canvas))
                 : drift::flatQuadToCanvas(layer.rect, layer.rotation, layer.flipH, layer.flipV);
         return m * drift::parentedQuadToCanvas(layer.parent, quad);
     }
-    if (layer.pose3d.isActive()) {
+    if (layer.pose3d.isActive() || layer.bend.isActive() || layer.thickness > 0.5) {
         QMatrix4x4 m;
         m.translate(-1.f, -1.f);
         m.scale(2.f / canvas.width(), 2.f / canvas.height());
@@ -649,16 +677,30 @@ QMatrix4x4 layerViewProjection(const GpuLayer &layer, const QSize &canvas)
 }
 
 // Dafin: a 360° sky (Clip::sky). Each canvas pixel's view ray picks its texel of the
-// equirectangular source by direction alone (see Sky.h).
-constexpr const char *kSkyFragShader = R"(#version 330 core
+// equirectangular source by direction alone (see Sky.h). Dafin: 180° pictures, stereo (VR) layouts
+// and the eye views come from SkyFormat.h, whose mapping is pasted in (kSkyFormatGlsl):
+//   u_projection  0 = 360°, 1 = 180° (nothing is drawn behind the viewer)
+//   u_eyeA        the part of the picture the shown eye is (x, y, w, h; v down); the left eye for
+//                 the two-eye views
+//   u_eyeB        the right eye, for Both eyes and red/cyan
+//   u_view        SkyFormat View: 3 = both eyes side by side, 4 = red/cyan, else one eye
+const char *skyFragShader()
+{
+    static const QByteArray source = QByteArray(R"(#version 330 core
 in vec2 v_texCoord;
 out vec4 fragColor;
 uniform sampler2D u_source;
 uniform mat4 u_inverseView;
 uniform vec4 u_eye;
 uniform float u_heading; // radians
-void main() {
-    vec2 px = gl_FragCoord.xy;
+uniform float u_projection;
+uniform vec4 u_eyeA;
+uniform vec4 u_eyeB;
+uniform float u_view;
+uniform float u_canvasWidth;
+)") + drift::sky::kSkyFormatGlsl
+                                         + R"(
+vec3 skyDirection(vec2 px) {
     vec4 x = u_inverseView * vec4(px, 0.0, 1.0);
     vec3 dir;
     if (abs(u_eye.w) > 1e-9) {
@@ -669,20 +711,54 @@ void main() {
         if (dot(dir, far.xyz / far.w - x.xyz / x.w) < 0.0)
             dir = -dir;
     }
-    float longitude = atan(dir.x, dir.z) - u_heading;
-    float latitude = asin(clamp(-dir.y, -1.0, 1.0));
-    float u = fract(0.5 + longitude / 6.28318530718);
-    float v = 0.5 - latitude / 3.14159265359;
-    fragColor = texture(u_source, vec2(u, v));
+    return dir;
+}
+vec4 sampleEye(vec3 dir, vec4 rect) {
+    vec3 uvi = dafinPanoramaUv(dir.x, dir.y, dir.z, u_heading, u_projection);
+    if (uvi.z < 0.5)
+        return vec4(0.0);
+    vec2 uv = rect.xy + vec2(uvi.x, uvi.y) * rect.zw;
+    // Keep the lookup inside this eye's part (and inside a 180° picture), so the other half never
+    // bleeds in at the edges. A whole 360° picture wraps round instead (GL_REPEAT).
+    vec2 texel = 0.5 / vec2(textureSize(u_source, 0));
+    if (rect.z < 0.999 || u_projection > 0.5)
+        uv.x = clamp(uv.x, rect.x + texel.x, rect.x + rect.z - texel.x);
+    if (rect.w < 0.999)
+        uv.y = clamp(uv.y, rect.y + texel.y, rect.y + rect.w - texel.y);
+    return texture(u_source, uv);
+}
+void main() {
+    vec2 px = gl_FragCoord.xy;
+    int view = int(u_view + 0.5);
+    if (view == 3) {
+        bool rightEye = gl_FragCoord.x >= u_canvasWidth * 0.5;
+        px.x = dafinBothEyesAim(px.x, u_canvasWidth);
+        vec4 c = sampleEye(skyDirection(px), rightEye ? u_eyeB : u_eyeA);
+        // A hairline between the two eyes, as a headset's two screens have.
+        if (abs(gl_FragCoord.x - u_canvasWidth * 0.5) < 1.0)
+            c = vec4(0.0, 0.0, 0.0, 1.0);
+        fragColor = c;
+        return;
+    }
+    vec3 dir = skyDirection(px);
+    vec4 a = sampleEye(dir, u_eyeA);
+    if (view == 4) {
+        vec4 b = sampleEye(dir, u_eyeB);
+        fragColor = vec4(a.r, b.g, b.b, max(a.a, b.a));
+        return;
+    }
+    fragColor = a;
 }
 )";
+    return source.constData();
+}
 
 // The sky drawn over the whole canvas through the layer's viewpoint. Consumes `source`.
 GlTarget skyLayerTarget(GlRuntime &rt, QOpenGLExtraFunctions *gl, GlTarget source, const GpuLayer &layer,
                         const QSize &canvasSize)
 {
     QOpenGLShaderProgram *program =
-        rt.builtinProgram(QStringLiteral("__sky__"), kQuadVertexShader, kSkyFragShader);
+        rt.builtinProgram(QStringLiteral("__sky_v2__"), kQuadVertexShader, skyFragShader());
     bool invertible = false;
     const QMatrix4x4 inverse = layerView(layer, canvasSize).inverted(&invertible);
     GlTarget out = program && invertible ? rt.acquireTarget(canvasSize.width(), canvasSize.height()) : GlTarget{};
@@ -699,6 +775,19 @@ GlTarget skyLayerTarget(GlRuntime &rt, QOpenGLExtraFunctions *gl, GlTarget sourc
     program->setUniformValue("u_inverseView", inverse);
     program->setUniformValue("u_eye", inverse * QVector4D(0.f, 0.f, 1.f, 0.f));
     program->setUniformValue("u_heading", float(qDegreesToRadians(layer.skyHeading)));
+    {
+        namespace sk = drift::sky;
+        const sk::Stereo stereo = sk::stereoFromInt(layer.skyStereo);
+        const sk::View view = sk::viewFromInt(layer.skyView);
+        const bool twoEyes = view == sk::View::BothEyes || view == sk::View::Anaglyph;
+        const sk::EyeRect a = sk::eyeRect(stereo, twoEyes ? 0 : sk::primaryEye(view), layer.skyStereoSwap);
+        const sk::EyeRect b = sk::eyeRect(stereo, 1, layer.skyStereoSwap);
+        program->setUniformValue("u_projection", layer.skyProjection == 1 ? 1.f : 0.f);
+        program->setUniformValue("u_eyeA", QVector4D(float(a.x), float(a.y), float(a.w), float(a.h)));
+        program->setUniformValue("u_eyeB", QVector4D(float(b.x), float(b.y), float(b.w), float(b.h)));
+        program->setUniformValue("u_view", float(int(view)));
+        program->setUniformValue("u_canvasWidth", float(out.width));
+    }
     gl->glActiveTexture(GL_TEXTURE0);
     gl->glBindTexture(GL_TEXTURE_2D, source.texture());
     // Round the seam: the panorama's left and right edges meet behind the viewer.
@@ -1004,6 +1093,31 @@ void drawReliefGrid(QOpenGLExtraFunctions *gl, const QSize &depthSize)
     gl->glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, 0);
     gl->glDeleteBuffers(2, buffers);
     gl->glDeleteVertexArrays(1, &vao);
+}
+
+// Dafin: whether a layer is drawn as a bent card. A model or a sky covers the canvas already, and
+// a relief has its own grid.
+bool drawsBent(const GpuLayer &layer)
+{
+    return layer.bend.isActive() && !layer.screenSpace && !layer.sky && !layer.model3d
+           && !(layer.reliefDepth > 0.f && layer.depth);
+}
+
+void setBendUniforms(QOpenGLShaderProgram *program, const GpuLayer &layer)
+{
+    program->setUniformValue("u_half", QVector2D(float(layer.rect.width() * 0.5), float(layer.rect.height() * 0.5)));
+    program->setUniformValue("u_bend", QVector3D(float(qDegreesToRadians(layer.bend.bendH)),
+                                                 float(qDegreesToRadians(layer.bend.bendV)),
+                                                 float(qDegreesToRadians(layer.bend.twist))));
+}
+
+// The bent card as a grid fine enough for its bend (CardBend's bendGridSize), drawn at once.
+void drawBentCard(QOpenGLExtraFunctions *gl, const GpuLayer &layer)
+{
+    int columns = 1;
+    int rows = 1;
+    drift::bend::bendGridSize(layer.bend, &columns, &rows);
+    drawReliefGrid(gl, QSize(std::max(2, columns), std::max(2, rows)));
 }
 
 // Straight alpha → premultiplied, so a mip chain can be averaged without the
@@ -1537,13 +1651,18 @@ void drawLayerOnCanvas(GlRuntime &rt, QOpenGLExtraFunctions *gl, GlTarget &canva
         const GLuint reliefTex = layer.reliefDepth > 0.f && layer.depth && write == CanvasWrite::Over
                                      ? depthTexture(rt, gl, *layer.depth)
                                      : 0u;
+        const bool bent = !reliefTex && drawsBent(layer);
         QOpenGLShaderProgram *program =
-            ownDepth    ? rt.builtinProgram(QStringLiteral("__layer_depth__"), kLayerVertexShader,
-                                            layerDepthFragShader())
-            : reliefTex ? rt.builtinProgram(QStringLiteral("__layer_relief__"), kReliefVertexShader,
-                                            kLayerFragShader)
-                        : rt.builtinProgram(QStringLiteral("__layer__"), kLayerVertexShader,
-                                            kLayerFragShader);
+            ownDepth && bent ? rt.builtinProgram(QStringLiteral("__layer_depth_bend__"), bendVertexShader(),
+                                                 layerDepthFragShader())
+            : ownDepth       ? rt.builtinProgram(QStringLiteral("__layer_depth__"), kLayerVertexShader,
+                                                 layerDepthFragShader())
+            : reliefTex      ? rt.builtinProgram(QStringLiteral("__layer_relief__"), kReliefVertexShader,
+                                                 kLayerFragShader)
+            : bent           ? rt.builtinProgram(QStringLiteral("__layer_bend__"), bendVertexShader(),
+                                                 kLayerFragShader)
+                             : rt.builtinProgram(QStringLiteral("__layer__"), kLayerVertexShader,
+                                                 kLayerFragShader);
         if (!program)
             return;
 
@@ -1594,6 +1713,8 @@ void drawLayerOnCanvas(GlRuntime &rt, QOpenGLExtraFunctions *gl, GlTarget &canva
             gl->glActiveTexture(GL_TEXTURE5);
             gl->glBindTexture(GL_TEXTURE_2D, layerDepth);
         }
+        if (bent)
+            setBendUniforms(program, layer);
         if (reliefTex) {
             program->setUniformValue("u_relief", 6);
             program->setUniformValue("u_reliefDepth", layer.reliefDepth);
@@ -1604,10 +1725,52 @@ void drawLayerOnCanvas(GlRuntime &rt, QOpenGLExtraFunctions *gl, GlTarget &canva
         gl->glBindTexture(GL_TEXTURE_2D, layerTex);
         gl->glActiveTexture(GL_TEXTURE1);
         gl->glBindTexture(GL_TEXTURE_2D, maskTex);
-        if (reliefTex)
-            drawReliefGrid(gl, layer.depth->size);
-        else
-            bindQuad(rt, gl);
+        const auto drawFace = [&] {
+            if (reliefTex)
+                drawReliefGrid(gl, layer.depth->size);
+            else if (bent)
+                drawBentCard(gl, layer);
+            else
+                bindQuad(rt, gl);
+        };
+        // Dafin: thickness (Clip::thickness). The card is drawn again behind its face, slice by slice
+        // along its own normal and darker toward the back, so a flat title reads as a solid slab, in
+        // stereo too. Slices go far to near as this eye sees them, so the nearest is drawn last.
+        const bool extruded = layer.thickness > 0.5 && !reliefTex && !layer.screenSpace && !layer.sky
+                              && viewPass == ViewPass::None && write == CanvasWrite::Over;
+        if (extruded) {
+            const int slices = std::clamp(int(std::ceil(layer.thickness / 1.5)), 1, 48);
+            const QVector4D front = model * QVector4D(0.f, 0.f, 0.f, 1.f);
+            const QVector4D back = model * QVector4D(0.f, 0.f, float(layer.thickness), 1.f);
+            const bool backIsFarther = back.w() >= front.w();
+            const auto drawSlice = [&](int i) {
+                QMatrix4x4 sliceModel = model;
+                sliceModel.translate(0.f, 0.f, float(layer.thickness * double(i) / double(slices)));
+                program->setUniformValue("u_model", sliceModel);
+                program->setUniformValue("u_tint", QVector4D(0.f, 0.f, 0.f, 0.3f + 0.35f * float(i) / float(slices)));
+                if (bent)
+                    drawBentCard(gl, layer);
+                else
+                    bindQuad(rt, gl);
+            };
+            if (backIsFarther) {
+                for (int i = slices; i >= 1; --i)
+                    drawSlice(i);
+            }
+            program->setUniformValue("u_model", model);
+            program->setUniformValue("u_tint", QVector4D());
+            if (!backIsFarther) {
+                drawFace();
+                for (int i = 1; i <= slices; ++i)
+                    drawSlice(i);
+                program->setUniformValue("u_model", model);
+                program->setUniformValue("u_tint", QVector4D());
+            } else {
+                drawFace();
+            }
+        } else {
+            drawFace();
+        }
         program->release();
         gl->glDisable(GL_BLEND);
         if (depthWrite) {
@@ -1630,8 +1793,10 @@ void drawLayerOnCanvas(GlRuntime &rt, QOpenGLExtraFunctions *gl, GlTarget &canva
         return;
     }
 
+    const bool bentBlend = drawsBent(layer);
     QOpenGLShaderProgram *program =
-        rt.builtinProgram(QStringLiteral("__layer_blend__"), kLayerVertexShader, kBlendFragShader);
+        bentBlend ? rt.builtinProgram(QStringLiteral("__layer_blend_bend__"), bendVertexShader(), kBlendFragShader)
+                  : rt.builtinProgram(QStringLiteral("__layer_blend__"), kLayerVertexShader, kBlendFragShader);
     if (!program) {
         rt.releaseTarget(std::move(previous));
         return;
@@ -1660,7 +1825,12 @@ void drawLayerOnCanvas(GlRuntime &rt, QOpenGLExtraFunctions *gl, GlTarget &canva
     gl->glBindTexture(GL_TEXTURE_2D, maskTex);
     gl->glActiveTexture(GL_TEXTURE2);
     gl->glBindTexture(GL_TEXTURE_2D, previous.texture());
-    bindQuad(rt, gl);
+    if (bentBlend) {
+        setBendUniforms(program, layer);
+        drawBentCard(gl, layer);
+    } else {
+        bindQuad(rt, gl);
+    }
     program->release();
     canvas.fbo->release();
 
@@ -1940,11 +2110,236 @@ void fillBackground(GlRuntime &rt, QOpenGLExtraFunctions *gl, GlTarget &canvas, 
 // to publish nothing rather than a canvas with that layer missing from it, which is a black
 // flash on screen. Only video reports: a still or a vector that cannot be built fails the
 // same way on every frame, and holding the preview for that would freeze it for good.
+// Dafin: a 360° / 180° frame (GpuScene::panoramaFaces). Every output pixel is a direction round the
+// eye: longitude across, latitude down, in the panorama's frame (+z ahead, +x right, -y up). The
+// face whose view axis is nearest that direction is looked up where its 90° camera saw it. The
+// faces are drawn a little wider than 90° (panoramaFaceZoom < 0.5), so a lookup never reaches the
+// clamped edge texels and the seams stay invisible.
+constexpr const char *kPanoramaFragShader = R"(#version 330 core
+in vec2 v_texCoord;
+out vec4 fragColor;
+uniform sampler2D u_face0;
+uniform sampler2D u_face1;
+uniform sampler2D u_face2;
+uniform sampler2D u_face3;
+uniform sampler2D u_face4;
+uniform sampler2D u_face5;
+uniform mat3 u_turn0;
+uniform mat3 u_turn1;
+uniform mat3 u_turn2;
+uniform mat3 u_turn3;
+uniform mat3 u_turn4;
+uniform mat3 u_turn5;
+uniform vec4 u_on0123;
+uniform vec2 u_on45;
+uniform float u_faceZoom;
+uniform float u_projection;
+uniform vec2 u_canvas;
+void consider(int i, mat3 turn, float on, vec3 d, inout int best, inout float bestZ, inout vec3 bestF) {
+    if (on < 0.5)
+        return;
+    vec3 f = turn * d;
+    if (f.z > bestZ) {
+        best = i;
+        bestZ = f.z;
+        bestF = f;
+    }
+}
+void main() {
+    vec2 uv = gl_FragCoord.xy / u_canvas;
+    float lon = (uv.x - 0.5) * (u_projection > 0.5 ? 3.141592653589793 : 6.283185307179586);
+    float lat = (0.5 - uv.y) * 3.141592653589793;
+    vec3 d = vec3(cos(lat) * sin(lon), -sin(lat), cos(lat) * cos(lon));
+    int best = -1;
+    float bestZ = -2.0;
+    vec3 bestF = vec3(0.0, 0.0, 1.0);
+    consider(0, u_turn0, u_on0123.x, d, best, bestZ, bestF);
+    consider(1, u_turn1, u_on0123.y, d, best, bestZ, bestF);
+    consider(2, u_turn2, u_on0123.z, d, best, bestZ, bestF);
+    consider(3, u_turn3, u_on0123.w, d, best, bestZ, bestF);
+    consider(4, u_turn4, u_on45.x, d, best, bestZ, bestF);
+    consider(5, u_turn5, u_on45.y, d, best, bestZ, bestF);
+    if (best < 0 || bestF.z <= 0.000001) {
+        fragColor = vec4(0.0);
+        return;
+    }
+    vec2 f = 0.5 + u_faceZoom * bestF.xy / bestF.z;
+    if (best == 0)
+        fragColor = texture(u_face0, f);
+    else if (best == 1)
+        fragColor = texture(u_face1, f);
+    else if (best == 2)
+        fragColor = texture(u_face2, f);
+    else if (best == 3)
+        fragColor = texture(u_face3, f);
+    else if (best == 4)
+        fragColor = texture(u_face4, f);
+    else
+        fragColor = texture(u_face5, f);
+}
+)";
+
+// Dafin: a stereo frame (GpuScene::eyeViews): each eye composed on its own, then copied into its part
+// of the canvas, or mixed red / cyan.
+constexpr const char *kEyeCopyFragShader = R"(#version 330 core
+in vec2 v_texCoord;
+out vec4 fragColor;
+uniform sampler2D u_left;
+uniform sampler2D u_right;
+uniform float u_anaglyph;
+void main() {
+    vec4 l = texture(u_left, v_texCoord);
+    if (u_anaglyph < 0.5) {
+        fragColor = l;
+        return;
+    }
+    vec4 r = texture(u_right, v_texCoord);
+    fragColor = vec4(l.r, r.g, r.b, max(l.a, r.a));
+}
+)";
+
+void composeEyes(GlRuntime &rt, const GpuScene &scene, GlTarget &outCanvas)
+{
+    auto *gl = rt.functions();
+    if (!gl)
+        return;
+    QOpenGLShaderProgram *program =
+        rt.builtinProgram(QStringLiteral("__eye_copy__"), kQuadVertexShader, kEyeCopyFragShader);
+    std::vector<GlTarget> eyes;
+    for (const GpuScene::EyeView &eye : scene.eyeViews) {
+        GlTarget target;
+        if (eye.scene) {
+            target = rt.acquireTarget(eye.scene->canvasSize.width(), eye.scene->canvasSize.height());
+            if (target.isValid())
+                composeOnGlThread(rt, *eye.scene, target);
+        }
+        eyes.push_back(std::move(target));
+    }
+    const auto releaseEyes = qScopeGuard([&] {
+        for (GlTarget &target : eyes) {
+            if (target.isValid())
+                rt.releaseTarget(std::move(target));
+        }
+    });
+    outCanvas.fbo->bind();
+    gl->glViewport(0, 0, outCanvas.width, outCanvas.height);
+    gl->glDisable(GL_BLEND);
+    gl->glClearColor(0.f, 0.f, 0.f, 1.f);
+    gl->glClear(GL_COLOR_BUFFER_BIT);
+    if (program) {
+        program->bind();
+        program->setUniformValue("u_left", 0);
+        program->setUniformValue("u_right", 1);
+        if (scene.eyeAnaglyph && eyes.size() >= 2 && eyes[0].isValid() && eyes[1].isValid()) {
+            program->setUniformValue("u_anaglyph", 1.f);
+            gl->glActiveTexture(GL_TEXTURE0);
+            gl->glBindTexture(GL_TEXTURE_2D, eyes[0].texture());
+            gl->glActiveTexture(GL_TEXTURE1);
+            gl->glBindTexture(GL_TEXTURE_2D, eyes[1].texture());
+            bindQuad(rt, gl);
+        } else {
+            program->setUniformValue("u_anaglyph", 0.f);
+            for (size_t i = 0; i < eyes.size() && i < size_t(scene.eyeViews.size()); ++i) {
+                if (!eyes[i].isValid())
+                    continue;
+                const QRectF r = scene.eyeViews.at(qsizetype(i)).rect;
+                gl->glViewport(int(std::lround(r.x() * outCanvas.width)), int(std::lround(r.y() * outCanvas.height)),
+                               std::max(1, int(std::lround(r.width() * outCanvas.width))),
+                               std::max(1, int(std::lround(r.height() * outCanvas.height))));
+                gl->glActiveTexture(GL_TEXTURE0);
+                gl->glBindTexture(GL_TEXTURE_2D, eyes[i].texture());
+                bindQuad(rt, gl);
+            }
+        }
+        gl->glActiveTexture(GL_TEXTURE1);
+        gl->glBindTexture(GL_TEXTURE_2D, 0);
+        gl->glActiveTexture(GL_TEXTURE0);
+        gl->glBindTexture(GL_TEXTURE_2D, 0);
+        program->release();
+    }
+    outCanvas.fbo->release();
+}
+
+void composePanorama(GlRuntime &rt, const GpuScene &scene, GlTarget &outCanvas)
+{
+    auto *gl = rt.functions();
+    if (!gl)
+        return;
+    QOpenGLShaderProgram *program =
+        rt.builtinProgram(QStringLiteral("__panorama__"), kQuadVertexShader, kPanoramaFragShader);
+    std::vector<GlTarget> faces;
+    faces.reserve(6);
+    for (int i = 0; i < 6; ++i) {
+        GlTarget target;
+        if (i < scene.panoramaFaces.size() && scene.panoramaFaces.at(i).scene) {
+            const GpuScene &face = *scene.panoramaFaces.at(i).scene;
+            target = rt.acquireTarget(face.canvasSize.width(), face.canvasSize.height());
+            if (target.isValid())
+                composeOnGlThread(rt, face, target);
+        }
+        faces.push_back(std::move(target));
+    }
+    const auto releaseFaces = qScopeGuard([&] {
+        for (GlTarget &target : faces) {
+            if (target.isValid())
+                rt.releaseTarget(std::move(target));
+        }
+    });
+    outCanvas.fbo->bind();
+    gl->glViewport(0, 0, outCanvas.width, outCanvas.height);
+    gl->glDisable(GL_BLEND);
+    if (!program) {
+        gl->glClearColor(0.f, 0.f, 0.f, 1.f);
+        gl->glClear(GL_COLOR_BUFFER_BIT);
+        outCanvas.fbo->release();
+        return;
+    }
+    program->bind();
+    float on[6] = {0.f, 0.f, 0.f, 0.f, 0.f, 0.f};
+    for (int i = 0; i < 6; ++i) {
+        const QByteArray sampler = "u_face" + QByteArray::number(i);
+        const QByteArray turnName = "u_turn" + QByteArray::number(i);
+        QMatrix4x4 relative;
+        if (i < scene.panoramaFaces.size()) {
+            relative.rotate(float(scene.panoramaFaces.at(i).yaw), 0.f, 1.f, 0.f);
+            relative.rotate(float(scene.panoramaFaces.at(i).pitch), 1.f, 0.f, 0.f);
+        }
+        // Panorama frame -> the face's own frame: the inverse of the face's turn.
+        program->setUniformValue(turnName.constData(), relative.transposed().toGenericMatrix<3, 3>());
+        program->setUniformValue(sampler.constData(), i);
+        gl->glActiveTexture(GLenum(GL_TEXTURE0 + i));
+        gl->glBindTexture(GL_TEXTURE_2D, faces[size_t(i)].isValid() ? faces[size_t(i)].texture() : 0u);
+        on[i] = faces[size_t(i)].isValid() ? 1.f : 0.f;
+    }
+    program->setUniformValue("u_on0123", QVector4D(on[0], on[1], on[2], on[3]));
+    program->setUniformValue("u_on45", QVector2D(on[4], on[5]));
+    program->setUniformValue("u_faceZoom", float(scene.panoramaFaceZoom));
+    program->setUniformValue("u_projection", scene.panoramaProjection == 1 ? 1.f : 0.f);
+    program->setUniformValue("u_canvas", QVector2D(float(outCanvas.width), float(outCanvas.height)));
+    bindQuad(rt, gl);
+    for (int i = 5; i >= 0; --i) {
+        gl->glActiveTexture(GLenum(GL_TEXTURE0 + i));
+        gl->glBindTexture(GL_TEXTURE_2D, 0);
+    }
+    program->release();
+    outCanvas.fbo->release();
+}
+
 void composeOnGlThread(GlRuntime &rt, const GpuScene &scene, GlTarget &outCanvas, bool *lostVideo)
 {
     auto *gl = rt.functions();
     if (!gl)
         return;
+    // Dafin: a stereo frame is two whole scenes, one per eye.
+    if (!scene.eyeViews.isEmpty()) {
+        composeEyes(rt, scene, outCanvas);
+        return;
+    }
+    // Dafin: a 360° / 180° frame is six ordinary scenes stitched by direction.
+    if (!scene.panoramaFaces.isEmpty()) {
+        composePanorama(rt, scene, outCanvas);
+        return;
+    }
 
     const QSize canvasSize = scene.canvasSize;
 

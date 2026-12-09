@@ -2,6 +2,7 @@
 
 #include "engine/compositor/GpuCompositor.h"
 #include "engine/render3d/scene/EditorView3d.h"
+#include "engine/render3d/scene/PilotFlight.h"
 #include "core/project/Project.h"
 #include "core/base/Time.h"
 #include "engine/render2d/text/TextLayout.h"
@@ -72,6 +73,51 @@ public:
             QSize target;
         };
         EditorView editor;
+        // Dafin: the Pilot keyframe camera (docs/pilot-keyframe-camera.md). While the pilot flies and
+        // has not keyed yet, the preview shows its pose: the scene camera replaced by `camera`, and
+        // the one clip it moves (clipId) drawn at clipPose. Project px (render scale 1). Only the
+        // preview's camera stream sets it; export and every other caller never do.
+        struct Pilot
+        {
+            bool cameraActive = false;
+            drift::SceneCamera3d camera;
+            QString clipId;
+            drift::pilot::ObjectPose clipPose;
+            // The pilot scaled the clip: its width and height are drawn from clipPose too.
+            bool clipSized = false;
+            // Bumped by the preview on every pilot step, so two requests at the same playhead with
+            // different poses are not taken for the same frame.
+            quint64 serial = 0;
+        };
+        Pilot pilot;
+        // Dafin: draw the camera's own view even in a 360° / 180° project (Project::panorama), the
+        // way a 360° player shows it. The preview sets it unless asked for the flat panorama;
+        // export leaves it off, so a panorama project exports its equirectangular frames.
+        bool cameraView = false;
+        // Dafin: internal to buildGpuScene: a view of the world into a frame of its own, `size` x
+        // `height` px (height 0: square), with the clips still laid out on the project canvas. Either
+        // one of a panorama frame's six 90° views, world-aligned, turned by yaw / pitch (degrees)
+        // from the world's front with lens `zoom` px; or, with cameraTurn, the scene camera's own
+        // view (its turn and lens) at that size, which is one eye of the preview's stereo check.
+        struct PanoramaFace
+        {
+            bool active = false;
+            bool cameraTurn = false;
+            double yaw = 0.0;
+            double pitch = 0.0;
+            int size = 0;
+            int height = 0;
+            double zoom = 0.0;
+        };
+        PanoramaFace panoramaFace;
+        // Dafin: stereo (docs/pilot-keyframe-camera.md, "VR"): the eye this render is for, -1 for none,
+        // 0 left, 1 right. The eye stands eyeShift project px along the view's right of the camera's
+        // eye (- for the left), and a VR sky shows that eye's picture. Internal to buildGpuScene.
+        int eye = -1;
+        double eyeShift = 0.0;
+        // Dafin: the preview's stereo check, SkyFormat View numbers: 3 both eyes side by side, 4
+        // red / cyan, 0 off. Each eye renders the whole scene, titles included. Preview only.
+        int stereoPreview = 0;
         // PreviewStream the frame is for; only picks the presentation ring it is drawn into.
         int stream = 0;
 

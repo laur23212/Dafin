@@ -778,6 +778,85 @@
           objectSchema(mergeProps({{QStringLiteral("enabled"), boolProp(QStringLiteral("true = 360-degree sky, false = flat picture"))}},
                                   clipRefProps()),
                        {QStringLiteral("enabled")}) },
+        // Dafin: 360° / 180° / VR video, the 360° project and the Pilot keyframe camera
+        // (docs/pilot-keyframe-camera.md).
+        { "set_sky_format", "model3d", "360-degree, 180-degree and VR (stereo) format of a sky clip",
+          "For a clip that is a sky (set_sky; this also turns it on): projection 360 (2:1 per eye) or 180 "
+          "(VR180, the front half; nothing behind), stereo mono, top-bottom (left eye on top) or "
+          "side-by-side (left eye on the left), swap when the file stores the right eye first, and view: "
+          "what a VR sky shows: merged (one normal picture, like a flat 360 player), left, right, both "
+          "(each eye's view side by side) or anaglyph (red/cyan). set_sky reads the file's spherical "
+          "tags when it turns a sky on. Any subset; one undo step. Returns the format.",
+          objectSchema(mergeProps({{QStringLiteral("projection"), enumProp(QStringLiteral("360 or 180"), {QStringLiteral("360"), QStringLiteral("180")})},
+                                   {QStringLiteral("stereo"), enumProp(QStringLiteral("How the eyes are stored"),
+                                                                       {QStringLiteral("mono"), QStringLiteral("top-bottom"), QStringLiteral("side-by-side")})},
+                                   {QStringLiteral("swap"), boolProp(QStringLiteral("The right eye is stored first"))},
+                                   {QStringLiteral("view"), enumProp(QStringLiteral("What a VR sky shows"),
+                                                                     {QStringLiteral("merged"), QStringLiteral("left"), QStringLiteral("right"),
+                                                                      QStringLiteral("both"), QStringLiteral("anaglyph")})}},
+                                  clipRefProps())) },
+        { "set_project_panorama", "model3d", "Export the project as a 360-degree, 180-degree or VR video",
+          "mode flat (the camera's view, the default), 360 or 180: the export writes every frame as an "
+          "equirectangular panorama of the 3D world round the scene camera's eye, world-aligned (the "
+          "front of the file is the world's +Z, as a 360 source video's), tagged for YouTube and 360 "
+          "players. Titles and clips are cards in that world, so they come out undistorted in a 360 "
+          "player wherever they were placed. stereo top-bottom or side-by-side renders each eye from "
+          "its own position, eyeDistance px apart (6.4 px = 64 mm at 100 px per metre), so titles have "
+          "real depth in a headset. The project should be 2:1 per eye for 360 and 1:1 for 180 "
+          "(suggestedSize). The preview still shows the camera's view. One undo step.",
+          objectSchema({{QStringLiteral("mode"), enumProp(QStringLiteral("Output"), {QStringLiteral("flat"), QStringLiteral("360"), QStringLiteral("180")})},
+                        {QStringLiteral("stereo"), enumProp(QStringLiteral("VR stereo layout"),
+                                                            {QStringLiteral("mono"), QStringLiteral("top-bottom"), QStringLiteral("side-by-side")})},
+                        {QStringLiteral("eyeDistance"), numberProp(QStringLiteral("Eye distance in px"), 0.1, 999.0)}}) },
+        { "get_project_panorama", "model3d", "Read the project's 360 / VR output",
+          "Read-only. {mode, stereo, eyeDistance, suggestedSize {width, height}}: see set_project_panorama.",
+          objectSchema({}), true, false, true },
+        { "pilot_camera", "model3d", "The Pilot keyframe camera: fly through the scene and key as you go",
+          "The preview's helicopter-style flight (the button beside Video Scopes, Alt+P). on:true starts "
+          "it: the main preview flies the scene camera (or a clip: target camera, selected or a clip "
+          "id). Moves (pilot_fly) show only in the preview until pilot_key keys them at the playhead; "
+          "on:false finishes and keeps any unkeyed move (keys where the value is animated, the value "
+          "where not), so the view stays where it was flown. mode helicopter (forward stays level) or "
+          "free; advance: seconds the playhead moves on after each key; speed: factor for the UI's "
+          "keys; stereoPreview off, both or anaglyph renders each eye for the VR check; panoramaFrame "
+          "shows a 360 project's flat equirectangular frame. Returns the pilot state.",
+          objectSchema({{QStringLiteral("on"), boolProp(QStringLiteral("Start or finish piloting"))},
+                        {QStringLiteral("target"), stringProp(QStringLiteral("camera, selected, or a clip id"))},
+                        {QStringLiteral("mode"), enumProp(QStringLiteral("Flight"), {QStringLiteral("helicopter"), QStringLiteral("free")})},
+                        {QStringLiteral("advance"), numberProp(QStringLiteral("Seconds after each key"), 0.0, 60.0)},
+                        {QStringLiteral("speed"), numberProp(QStringLiteral("Speed factor"), 0.0625, 16.0)},
+                        {QStringLiteral("stereoPreview"), enumProp(QStringLiteral("VR stereo check in the preview"),
+                                                                   {QStringLiteral("off"), QStringLiteral("both"), QStringLiteral("anaglyph")})},
+                        {QStringLiteral("panoramaFrame"), boolProp(QStringLiteral("Preview a 360 project's flat frame"))}}) },
+        { "pilot_fly", "model3d", "Move what the pilot flies",
+          "Starts the pilot when it is off. forward / right / up in px as W, D and E move it (helicopter: "
+          "forward along the level heading; up is straight up the screen), then lookRight / lookUp in "
+          "degrees: the camera turns its view (right, up), a clip turns (its face toward the right, its "
+          "top edge away). zoom: lens steps (+ in, 1.1x each). pin:true puts the clip in the middle of "
+          "the view facing the camera. bendH / bendV / twist / thickness add to a clip's bend (degrees) "
+          "and thickness (px). Nothing is keyed: call pilot_key. Returns the pilot state.",
+          objectSchema({{QStringLiteral("forward"), numberProp(QStringLiteral("px forward (- back)"))},
+                        {QStringLiteral("right"), numberProp(QStringLiteral("px right (- left)"))},
+                        {QStringLiteral("up"), numberProp(QStringLiteral("px up (- down)"))},
+                        {QStringLiteral("lookRight"), numberProp(QStringLiteral("Degrees"))},
+                        {QStringLiteral("lookUp"), numberProp(QStringLiteral("Degrees"))},
+                        {QStringLiteral("zoom"), numberProp(QStringLiteral("Lens steps"))},
+                        {QStringLiteral("pin"), boolProp(QStringLiteral("Pin the clip in front of the view"))},
+                        {QStringLiteral("bendH"), numberProp(QStringLiteral("Degrees to add"))},
+                        {QStringLiteral("bendV"), numberProp(QStringLiteral("Degrees to add"))},
+                        {QStringLiteral("twist"), numberProp(QStringLiteral("Degrees to add"))},
+                        {QStringLiteral("thickness"), numberProp(QStringLiteral("px to add"))}}) },
+        { "pilot_key", "model3d", "Key what the pilot flies at the playhead",
+          "Keys every channel the pilot flies (camera: position and turn, the lens when zoomed; clip: "
+          "position, depth, turn, and bend / thickness once used) at the playhead, adding a camera over "
+          "the whole timeline when the project has none, then moves the playhead on by advance. One "
+          "undo step. revert:true instead drops the unkeyed moves.",
+          objectSchema({{QStringLiteral("revert"), boolProp(QStringLiteral("Drop unkeyed moves instead"))}}) },
+        { "pilot_state", "model3d", "Read the Pilot keyframe camera",
+          "Read-only. {on, target, targetName, dirty, recording, mode, speed, advance, eye {x,y,z}, yaw, "
+          "pitch, lensMm, fov, distanceM, tooClose, panorama, stereo, vr, hasSky, markers [{x, y, "
+          "behind, time, current}]}: the keyed camera positions seen from the pilot, project px.",
+          objectSchema({}), true, false, true },
         { "add_model3d_object", "model3d", "Add a model to a 3D scene clip",
           "A model clip can hold more models (objects), which makes it a 3D scene: many models on one "
           "track (a crowd of 20 people is one clip, not 20 tracks), drawn in one pass so they cover each "

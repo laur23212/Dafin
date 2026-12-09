@@ -1135,6 +1135,11 @@ FrameCompositor::RenderOptions PlaybackEngine::playbackRenderOptions(PreviewStre
     options.allowProxies = shortcuts.allowProxies;
     options.deferAudioAnalysis = true;
     options.editor = streamState.editorView;
+    // Dafin: the pilot's unkeyed pose, and how a 360° / VR project is shown (a 360° player view, the
+    // stereo check). Never on export: these are the preview's render options only.
+    options.pilot = streamState.pilot;
+    options.cameraView = !m_previewPanoramaFrame;
+    options.stereoPreview = m_stereoPreview;
     options.maskView = m_maskView;
     if (m_scopeConsumers > 0
         && (!shortcuts.throttleScopes || !m_scopeTimer.isValid()
@@ -1182,6 +1187,36 @@ void PlaybackEngine::setStreamEditorView(PreviewStream stream,
     s.editorView = view;
     // Dafin: panning or zooming the preview canvas changes the view, not the project; each step
     // of a pan used to deep-copy the whole project.
+    if (!m_playing)
+        redrawFrame();
+}
+
+void PlaybackEngine::setStreamPilot(PreviewStream stream, const FrameCompositor::RenderOptions::Pilot &pilot)
+{
+    Stream &s = m_streams[int(stream)];
+    if (s.pilot.cameraActive == pilot.cameraActive && s.pilot.clipId == pilot.clipId && s.pilot.serial == pilot.serial)
+        return;
+    s.pilot = pilot;
+    // A pilot step changes the view, not the project: no snapshot, only a redraw.
+    if (!m_playing)
+        redrawFrame();
+}
+
+void PlaybackEngine::setPreviewPanoramaFrame(bool on)
+{
+    if (m_previewPanoramaFrame == on)
+        return;
+    m_previewPanoramaFrame = on;
+    if (!m_playing)
+        redrawFrame();
+}
+
+void PlaybackEngine::setStereoPreview(int view)
+{
+    const int next = view == 3 || view == 4 ? view : 0;
+    if (m_stereoPreview == next)
+        return;
+    m_stereoPreview = next;
     if (!m_playing)
         redrawFrame();
 }

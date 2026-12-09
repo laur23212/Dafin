@@ -2168,6 +2168,97 @@ QJsonObject McpDispatcher::applyOneExtended(const QString &tool, const QJsonObje
             return err("type_mismatch", QStringLiteral("a sky is an image or video clip"));
         return ok(clipFeedback(ref));
     }
+    // Dafin: 360° / 180° / VR video and the Pilot keyframe camera (docs/pilot-keyframe-camera.md).
+    if (tool == QLatin1String("set_sky_format")) {
+        const ClipRef ref = resolveClip(args);
+        if (!ref.valid())
+            return clipRefError(args);
+        QVariantMap patch;
+        for (const char *key : {"projection", "stereo", "swap", "view"}) {
+            if (args.contains(QLatin1String(key)))
+                patch.insert(QString::fromUtf8(key), args.value(QLatin1String(key)).toVariant());
+        }
+        const QVariantMap result = m_controller->setClipSkyFormat(ref.track, ref.clip, patch);
+        if (!result.value(QStringLiteral("ok")).toBool())
+            return err("bad_args", result.value(QStringLiteral("error")).toString());
+        return ok(QJsonObject::fromVariantMap(result));
+    }
+    if (tool == QLatin1String("get_project_panorama"))
+        return ok(QJsonObject::fromVariantMap(m_controller->projectPanorama()));
+    if (tool == QLatin1String("set_project_panorama")) {
+        QVariantMap patch;
+        for (const char *key : {"mode", "stereo", "eyeDistance"}) {
+            if (args.contains(QLatin1String(key)))
+                patch.insert(QString::fromUtf8(key), args.value(QLatin1String(key)).toVariant());
+        }
+        if (patch.isEmpty())
+            return err("bad_args", QStringLiteral("give at least one of mode, stereo, eyeDistance"));
+        if (!m_controller->setProjectPanorama(patch))
+            return err("bad_args", QStringLiteral("mode is flat, 360 or 180; stereo mono, top-bottom or side-by-side; eyeDistance > 0"));
+        return ok(QJsonObject::fromVariantMap(m_controller->projectPanorama()));
+    }
+    if (tool == QLatin1String("pilot_camera") || tool == QLatin1String("pilot_fly") || tool == QLatin1String("pilot_key")
+        || tool == QLatin1String("pilot_state")) {
+        PreviewController *preview = m_controller->preview();
+        const auto state = [preview] {
+            QJsonObject out = QJsonObject::fromVariantMap(preview->pilotState());
+            out.insert(QStringLiteral("markers"), QJsonArray::fromVariantList(preview->pilotPathMarkers()));
+            return out;
+        };
+        if (tool == QLatin1String("pilot_state"))
+            return ok(state());
+        if (tool == QLatin1String("pilot_key")) {
+            if (!preview->pilot())
+                return err("bad_state", QStringLiteral("the pilot is off: pilot_camera on:true first"));
+            if (jsonBool(args.value(QStringLiteral("revert")))) {
+                preview->pilotRevert();
+                return ok(state());
+            }
+            const QVariantMap keyed = preview->pilotKey();
+            if (!keyed.value(QStringLiteral("ok")).toBool())
+                return err("bad_state", keyed.value(QStringLiteral("error")).toString());
+            QJsonObject out = state();
+            out.insert(QStringLiteral("keyed"), QJsonObject::fromVariantMap(keyed));
+            return ok(out);
+        }
+        if (tool == QLatin1String("pilot_camera")) {
+            if (args.contains(QStringLiteral("on")))
+                preview->setPilot(jsonBool(args.value(QStringLiteral("on"))));
+            if (args.contains(QStringLiteral("target")) && !preview->pilotTarget(args.value(QStringLiteral("target")).toString()))
+                return err("bad_args", QStringLiteral("target is camera, selected or the id of a visual clip under the playhead"));
+            if (args.contains(QStringLiteral("mode")))
+                preview->setPilotMode(args.value(QStringLiteral("mode")).toString());
+            if (args.contains(QStringLiteral("advance")))
+                preview->setPilotAdvance(args.value(QStringLiteral("advance")).toDouble());
+            if (args.contains(QStringLiteral("speed")))
+                preview->setPilotSpeed(args.value(QStringLiteral("speed")).toDouble());
+            if (args.contains(QStringLiteral("stereoPreview"))) {
+                const QString v = args.value(QStringLiteral("stereoPreview")).toString();
+                preview->setStereoPreview(v == QLatin1String("both") ? 3 : v == QLatin1String("anaglyph") ? 4 : 0);
+            }
+            if (args.contains(QStringLiteral("panoramaFrame")))
+                preview->setPanoramaFrame(jsonBool(args.value(QStringLiteral("panoramaFrame"))));
+            return ok(state());
+        }
+        // pilot_fly
+        if (!preview->pilot())
+            preview->setPilot(true);
+        const auto num = [&args](const char *key) { return args.value(QLatin1String(key)).toDouble(0.0); };
+        if (num("forward") != 0.0 || num("right") != 0.0 || num("up") != 0.0 || num("lookRight") != 0.0
+            || num("lookUp") != 0.0)
+            preview->pilotMove(num("forward"), num("right"), num("up"), num("lookRight"), num("lookUp"));
+        if (num("zoom") != 0.0)
+            preview->pilotZoom(num("zoom"));
+        if (jsonBool(args.value(QStringLiteral("pin"))) && !preview->pilotPinHere())
+            return err("bad_state", QStringLiteral("pin needs a clip: select one or pilot_camera target first"));
+        if (num("bendH") != 0.0 || num("bendV") != 0.0)
+            preview->pilotBend(num("bendH"), num("bendV"), 180.0, false);
+        if (num("twist") != 0.0)
+            preview->pilotBend(num("twist"), 0.0, 180.0, true);
+        if (num("thickness") != 0.0)
+            preview->pilotThickness(num("thickness") / 4.0);
+        return ok(state());
+    }
     if (tool == QLatin1String("list_model3d_objects")) {
         const ClipRef ref = resolveClip(args);
         if (!ref.valid())

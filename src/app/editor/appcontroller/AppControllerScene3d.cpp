@@ -12,6 +12,8 @@
 #include "engine/render3d/models/ModelClipTransform.h"
 #include "engine/render3d/scene/ClipTransform3d.h"
 #include "engine/render3d/scene/SceneCamera3d.h"
+#include "engine/render3d/scene/SkyFormat.h"
+#include "engine/decode/probe/MediaProbe.h"
 #include "core/edit/TimelineOps.h"
 
 #include <QFileInfo>
@@ -390,10 +392,158 @@ bool AppController::setClipSky(int trackIndex, int clipIndex, bool enabled)
     const drift::Project before = m_project;
     drift::Clip &clip = m_project.tracks()[trackIndex].clips[clipIndex];
     clip.sky = enabled;
-    if (enabled)
+    if (enabled) {
         clip.depthOcclude = false;
+        // Dafin: take the format from the file when it says (Spherical Video V2 / VR180 tags), else
+        // from its size, the first time it becomes a sky.
+        if (clip.skyProjection == 0 && clip.skyStereo == 0 && !clip.skyStereoSwap) {
+            namespace sk = drift::sky;
+            sk::Projection projection = sk::Projection::Equirect360;
+            sk::Stereo stereo = sk::Stereo::Mono;
+            bool swapped = false;
+            const MediaInfo info = MediaProbe::probe(clip.path);
+            for (const StreamInfo &stream : info.streams) {
+                if (stream.type != StreamInfo::Type::Video || stream.attachedPicture)
+                    continue;
+                if (!sk::formatFromTags(stream.sphericalCoverage, stream.stereoType.toStdString(), &projection, &stereo))
+                    sk::guessFormat(stream.width, stream.height, &projection, &stereo);
+                swapped = stream.stereoSwapped;
+                break;
+            }
+            clip.skyProjection = int(projection);
+            clip.skyStereo = int(stereo);
+            clip.skyStereoSwap = swapped;
+        }
+    }
     pushProjectEdit(before, enabled ? tr("360° sky") : tr("Flat picture"));
     finishEdit(enabled ? tr("The picture is a 360° sky around the scene") : tr("The picture is flat again"));
+    return true;
+}
+
+// Dafin: the sky's panorama format (docs/pilot-keyframe-camera.md, "360°, 180° and VR video").
+QVariantMap AppController::clipSkyFormat(int trackIndex, int clipIndex) const
+{
+    namespace sk = drift::sky;
+    if (!isValidClipIndex(trackIndex, clipIndex))
+        return {{QStringLiteral("ok"), false}};
+    const drift::Clip &clip = m_project.tracks().at(trackIndex).clips.at(clipIndex);
+    QVariantMap out{{QStringLiteral("ok"), true},
+                    {QStringLiteral("sky"), clip.sky},
+                    {QStringLiteral("projection"), QString::fromLatin1(sk::projectionName(sk::projectionFromInt(clip.skyProjection)))},
+                    {QStringLiteral("stereo"), QString::fromLatin1(sk::stereoName(sk::stereoFromInt(clip.skyStereo)))},
+                    {QStringLiteral("swap"), clip.skyStereoSwap},
+                    {QStringLiteral("view"), QString::fromLatin1(sk::viewName(sk::viewFromInt(clip.skyView)))}};
+    return out;
+}
+
+QVariantMap AppController::setClipSkyFormat(int trackIndex, int clipIndex, const QVariantMap &patch)
+{
+    namespace sk = drift::sky;
+    if (!isValidClipIndex(trackIndex, clipIndex))
+        return {{QStringLiteral("ok"), false}, {QStringLiteral("error"), tr("No such clip")}};
+    const drift::Clip &current = m_project.tracks().at(trackIndex).clips.at(clipIndex);
+    if (current.type != drift::ClipType::Image && current.type != drift::ClipType::Video)
+        return {{QStringLiteral("ok"), false}, {QStringLiteral("error"), tr("Only a picture or video can be a 360° sky")}};
+    int projection = current.skyProjection;
+    int stereo = current.skyStereo;
+    bool swap = current.skyStereoSwap;
+    int view = current.skyView;
+    if (patch.contains(QStringLiteral("projection"))) {
+        sk::Projection p;
+        if (!sk::projectionFromName(patch.value(QStringLiteral("projection")).toString().toStdString(), &p))
+            return {{QStringLiteral("ok"), false}, {QStringLiteral("error"), tr("projection is 360 or 180")}};
+        projection = int(p);
+    }
+    if (patch.contains(QStringLiteral("stereo"))) {
+        sk::Stereo st;
+        if (!sk::stereoFromName(patch.value(QStringLiteral("stereo")).toString().toStdString(), &st))
+            return {{QStringLiteral("ok"), false}, {QStringLiteral("error"), tr("stereo is mono, top-bottom or side-by-side")}};
+        stereo = int(st);
+    }
+    if (patch.contains(QStringLiteral("swap")))
+        swap = patch.value(QStringLiteral("swap")).toBool();
+    if (patch.contains(QStringLiteral("view"))) {
+        sk::View v;
+        if (!sk::viewFromName(patch.value(QStringLiteral("view")).toString().toStdString(), &v))
+            return {{QStringLiteral("ok"), false}, {QStringLiteral("error"), tr("view is merged, left, right, both or anaglyph")}};
+        view = int(v);
+    }
+    if (projection != current.skyProjection || stereo != current.skyStereo || swap != current.skyStereoSwap
+        || view != current.skyView || !current.sky) {
+        const drift::Project before = m_project;
+        drift::Clip &clip = m_project.tracks()[trackIndex].clips[clipIndex];
+        clip.sky = true;
+        clip.depthOcclude = false;
+        clip.skyProjection = projection;
+        clip.skyStereo = stereo;
+        clip.skyStereoSwap = swap;
+        clip.skyView = view;
+        pushProjectEdit(before, tr("360° format"));
+        finishEdit(tr("360° format changed"));
+    }
+    return clipSkyFormat(trackIndex, clipIndex);
+}
+
+// Dafin: a 360° / 180° / VR project (Project::panorama; docs/pilot-keyframe-camera.md, "360° output").
+QVariantMap AppController::projectPanorama() const
+{
+    namespace sk = drift::sky;
+    const int mode = m_project.panorama();
+    const int stereo = m_project.panoramaStereo();
+    // The frame's height for its width: each eye is 2:1 for 360°, 1:1 for 180°, stacked (top-bottom)
+    // or side by side.
+    const int w = std::max(2, m_project.width());
+    double eyeAspect = mode == 2 ? 1.0 : 2.0; // eye width / eye height
+    double h = w / eyeAspect;
+    if (stereo == 1)
+        h *= 2.0;
+    else if (stereo == 2)
+        h /= 2.0;
+    const int ph = std::max(2, int(std::lround(h / 2.0)) * 2);
+    return {{QStringLiteral("mode"), mode == 1 ? QStringLiteral("360") : mode == 2 ? QStringLiteral("180") : QStringLiteral("flat")},
+            {QStringLiteral("stereo"), QString::fromLatin1(sk::stereoName(sk::stereoFromInt(stereo)))},
+            {QStringLiteral("eyeDistance"), m_project.eyeDistance()},
+            {QStringLiteral("suggestedSize"), QVariantMap{{QStringLiteral("width"), w}, {QStringLiteral("height"), ph}}}};
+}
+
+bool AppController::setProjectPanorama(const QVariantMap &patch)
+{
+    namespace sk = drift::sky;
+    int mode = m_project.panorama();
+    int stereo = m_project.panoramaStereo();
+    double eyeDistance = m_project.eyeDistance();
+    if (patch.contains(QStringLiteral("mode"))) {
+        const QString m = patch.value(QStringLiteral("mode")).toString();
+        if (m == QLatin1String("flat") || m == QLatin1String("off"))
+            mode = 0;
+        else if (m == QLatin1String("360"))
+            mode = 1;
+        else if (m == QLatin1String("180"))
+            mode = 2;
+        else
+            return false;
+    }
+    if (patch.contains(QStringLiteral("stereo"))) {
+        sk::Stereo st;
+        if (!sk::stereoFromName(patch.value(QStringLiteral("stereo")).toString().toStdString(), &st))
+            return false;
+        stereo = int(st);
+    }
+    if (patch.contains(QStringLiteral("eyeDistance"))) {
+        bool ok = false;
+        const double d = patch.value(QStringLiteral("eyeDistance")).toDouble(&ok);
+        if (!ok || d <= 0.0 || d >= 1000.0)
+            return false;
+        eyeDistance = d;
+    }
+    if (mode == m_project.panorama() && stereo == m_project.panoramaStereo() && eyeDistance == m_project.eyeDistance())
+        return true;
+    const drift::Project before = m_project;
+    m_project.setPanorama(mode);
+    m_project.setPanoramaStereo(stereo);
+    m_project.setEyeDistance(eyeDistance);
+    pushProjectEdit(before, tr("360° output"));
+    finishEdit(mode == 0 ? tr("The project exports a flat video") : tr("The project exports a 360° video"));
     return true;
 }
 

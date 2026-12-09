@@ -1,7 +1,10 @@
 #pragma once
 
 #include "engine/render3d/scene/EditorView3d.h"
+#include "engine/render3d/scene/PilotFlight.h"
 #include "engine/render3d/scene/SceneCamera3d.h"
+
+#include "core/base/Time.h"
 
 #include <QMatrix4x4>
 #include <QObject>
@@ -117,6 +120,33 @@ class PreviewController : public QObject
     Q_PROPERTY(bool poseReach READ poseReach WRITE setPoseReach NOTIFY poseChanged)
     Q_PROPERTY(bool poseShowFine READ poseShowFine WRITE setPoseShowFine NOTIFY poseChanged)
     Q_PROPERTY(bool rigMirror READ rigMirror WRITE setRigMirror NOTIFY poseChanged)
+
+    // Dafin: the Pilot keyframe camera (docs/pilot-keyframe-camera.md). While `pilot` is on, the main
+    // preview is a 3D flight: W/S/A/D/E/Q move the target, a drag looks (the camera) or turns (a
+    // clip), keys are set with pilotKey. The target is the scene camera, or a clip (pilotTarget).
+    // Unkeyed moves show only in the preview (RenderOptions::Pilot); switching the pilot off keeps
+    // them, as keys where the value is animated and as the value where it is not, in one undo step.
+    // pilotState is everything the HUD shows: {on, target ("camera" or a clip id), targetName,
+    // dirty, cameraDirty, objectDirty, recording, mode, speed, advance, eye {x,y,z}, yaw, pitch,
+    // lensMm, fov, distanceM, tooClose, panorama, hasSky, hasCamera}.
+    Q_PROPERTY(bool pilot READ pilot WRITE setPilot NOTIFY pilotChanged)
+    Q_PROPERTY(QVariantMap pilotState READ pilotState NOTIFY pilotChanged)
+    // "helicopter" (W/S along the level heading, the default) or "free" (W/S where the camera looks).
+    Q_PROPERTY(QString pilotMode READ pilotMode WRITE setPilotMode NOTIFY pilotChanged)
+    // Seconds the playhead moves on after each key (0 stays), so key, fly, key builds a move.
+    Q_PROPERTY(double pilotAdvance READ pilotAdvance WRITE setPilotAdvance NOTIFY pilotChanged)
+    // Speed factor on the cruising speed (a third of the frame height per second).
+    Q_PROPERTY(double pilotSpeed READ pilotSpeed WRITE setPilotSpeed NOTIFY pilotChanged)
+    // Record flight: while on and the timeline plays, the camera's flight is sampled every frame
+    // and becomes keys (the fewest that reproduce it within a pixel) when the playback stops.
+    Q_PROPERTY(bool pilotRecording READ pilotRecording WRITE setPilotRecording NOTIFY pilotChanged)
+    // Drag direction for looking: false grabs the picture like a 360° video player (the default),
+    // true turns the way the pointer goes, like a game.
+    Q_PROPERTY(bool pilotInvertLook READ pilotInvertLook WRITE setPilotInvertLook NOTIFY pilotChanged)
+    // Dafin: 360° / VR preview: show the flat equirectangular frame a 360° project exports instead of
+    // the camera's view; the stereo check (0 off, 3 both eyes, 4 red / cyan).
+    Q_PROPERTY(bool panoramaFrame READ panoramaFrame WRITE setPanoramaFrame NOTIFY pilotChanged)
+    Q_PROPERTY(int stereoPreview READ stereoPreview WRITE setStereoPreview NOTIFY pilotChanged)
 
 public:
     explicit PreviewController(AppController &app, QObject *parent = nullptr);
@@ -407,6 +437,65 @@ public:
     // with rigMirror).
     Q_INVOKABLE bool dragRigJoint(const QString &key, double canvasX, double canvasY, int viewport = 0);
 
+    // ---- Dafin: Pilot keyframe camera (PreviewControllerPilot.cpp) ------------------------------
+    bool pilot() const { return m_pilot.on; }
+    void setPilot(bool on);
+    QVariantMap pilotState() const;
+    QString pilotMode() const;
+    void setPilotMode(const QString &mode);
+    double pilotAdvance() const { return m_pilot.advanceSeconds; }
+    void setPilotAdvance(double seconds);
+    double pilotSpeed() const { return m_pilot.speedFactor; }
+    void setPilotSpeed(double factor);
+    bool pilotRecording() const { return m_pilot.recording; }
+    void setPilotRecording(bool on);
+    bool pilotInvertLook() const { return m_pilot.invertLook; }
+    void setPilotInvertLook(bool on);
+    bool panoramaFrame() const;
+    void setPanoramaFrame(bool on);
+    int stereoPreview() const;
+    void setStereoPreview(int view);
+    // One frame of flight: movement axes in -1..1 (forward W/S, right D/A, up E/Q) over `dtSeconds`,
+    // Shift `fast` (x4), Alt `slow` (x1/4). Moves the target; nothing is keyed.
+    Q_INVOKABLE void pilotStep(double dtSeconds, double forward, double right, double up, bool fast, bool slow);
+    // A drag of (dx, dy) px over a viewport `viewportHeight` px tall: the camera looks, a clip turns.
+    Q_INVOKABLE void pilotLook(double dxPx, double dyPx, double viewportHeight);
+    // A right-drag bends the clip (dx: across, dy: along its height), with `twist` it twists it.
+    Q_INVOKABLE void pilotBend(double dxPx, double dyPx, double viewportHeight, bool twist);
+    // An exact move for MCP and tests: forward / right / up in px (as the pilot's W, D, E move), then
+    // lookRight / lookUp in degrees (a camera looks; a clip turns). Returns pilotState.
+    Q_INVOKABLE QVariantMap pilotMove(double forwardPx, double rightPx, double upPx, double lookRightDeg,
+                                      double lookUpDeg);
+    // Wheel steps: + zooms the camera's lens in (the 360° player's zoom).
+    Q_INVOKABLE void pilotZoom(double steps);
+    // Wheel steps on a clip: + makes it bigger about its centre.
+    Q_INVOKABLE void pilotScale(double steps);
+    // Thickness of the clip (Clip::thickness), + thicker by `steps` x 4 px.
+    Q_INVOKABLE void pilotThickness(double steps);
+    // Wheel steps on the speed: + faster.
+    Q_INVOKABLE void pilotSpeedSteps(double steps);
+    // Keys the target at the playhead (every channel it flies, forced), then moves the playhead on
+    // by pilotAdvance. A camera is made when the playhead has none. One undo step. {ok, keyedAt,
+    // movedTo, createdCamera, error}.
+    Q_INVOKABLE QVariantMap pilotKey();
+    // Drops the target's unkeyed moves: back to what its keys say at the playhead.
+    Q_INVOKABLE void pilotRevert();
+    // Pilots "camera", "selected" (the selected clip) or a clip id. False when there is no such
+    // visual clip under the playhead.
+    Q_INVOKABLE bool pilotTarget(const QString &target);
+    // Tab: the camera <-> the selected clip.
+    Q_INVOKABLE void pilotToggleTarget();
+    // Double-click: pilots the clip drawn under the canvas point (project px), else the camera.
+    Q_INVOKABLE bool pilotTargetAt(double canvasX, double canvasY);
+    // F: the target clip (or the selected one) put in the middle of the view, facing the camera, as
+    // far away as the canvas is (so it keeps its size on screen). Unkeyed until K or leaving.
+    Q_INVOKABLE bool pilotPinHere();
+    // The camera clip's keyed eye positions seen from the pilot: [{x, y (project px), behind, time
+    // (s), current}], for the path dots on the preview.
+    Q_INVOKABLE QVariantList pilotPathMarkers() const;
+    // Playback stopped: a recording becomes keys (one undo step).
+    Q_INVOKABLE void pilotFinishRecording();
+
 signals:
     void viewport3dOpenChanged();
     // MCP or another non-UI caller wants a 3D viewport on screen.
@@ -430,8 +519,55 @@ signals:
     void handlesVisibleChanged();
     void objectToolsChanged();
     void poseChanged();
+    void pilotChanged();
+    // Dafin: a short line for the HUD (what was keyed, a camera made, a refusal).
+    void pilotMessage(const QString &text);
 
 private:
+    // ---- Dafin: Pilot keyframe camera ------------------------------------------------------------
+    struct PilotState
+    {
+        bool on = false;
+        QString targetClipId; // empty: the scene camera
+        drift::pilot::CameraPose camera;
+        drift::pilot::ObjectPose object;
+        bool objectSized = false;
+        bool cameraDirty = false;
+        bool objectDirty = false;
+        bool recording = false;
+        bool invertLook = false;
+        std::vector<drift::pilot::Sample> samples;
+        QString recordClipId;
+        drift::pilot::FlightMode mode = drift::pilot::FlightMode::Helicopter;
+        double speedFactor = 1.0;
+        double advanceSeconds = 1.0;
+        quint64 serial = 0;
+    };
+    // The camera clip covering `atUs`, by indices; false when there is none.
+    bool pilotCameraClip(drift::TimeUs atUs, int *trackIndex, int *clipIndex) const;
+    // The scene camera at the playhead as the pilot flies it (the camera at rest without a clip).
+    drift::pilot::CameraPose pilotCameraFromProject() const;
+    // The target clip at the playhead as the pilot moves it; false when it is gone or not under it.
+    bool pilotObjectFromProject(const QString &clipId, drift::pilot::ObjectPose *out) const;
+    drift::SceneCamera3d pilotSceneCamera(const drift::pilot::CameraPose &pose) const;
+    // Re-reads whatever is not dirty from the project (at a new playhead, after an undo).
+    void pilotSync();
+    // Hands the unkeyed poses to the camera stream.
+    void pushPilot();
+    // Writes the camera (or the clip) into the project: `force` keys every channel at the playhead,
+    // otherwise as an edit would (keys where animated, values where not). Inside the caller's step.
+    bool pilotWriteCamera(drift::TimeUs atUs, const drift::pilot::CameraPose &pose, bool force,
+                          bool *createdCamera);
+    bool pilotWriteObject(bool force);
+    // A camera clip covering `atUs`, made when there is none: over the whole timeline on a new
+    // camera track, or the gap it falls in on the existing one. Returns its indices.
+    bool pilotEnsureCamera(drift::TimeUs atUs, int *trackIndex, int *clipIndex);
+    // Keeps the unkeyed moves (as an edit would write them) in one undo step; `text` names it.
+    void pilotKeep(const QString &text);
+    QString pilotTargetName() const;
+
+    PilotState m_pilot;
+
     // Dafin: the selected model clip at the playhead as the compositor draws it.
     struct SelectedModel;
     bool selectedModel(SelectedModel *out, int viewport) const;

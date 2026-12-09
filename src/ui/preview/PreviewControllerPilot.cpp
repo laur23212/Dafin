@@ -1,0 +1,911 @@
+// Dafin: the Pilot keyframe camera (docs/pilot-keyframe-camera.md). The flight maths are Qt-free in
+// engine/render3d/scene/PilotFlight.* (tests/tst_pilotflight.cpp); this file holds the pilot's state,
+// shows its unkeyed pose through the camera stream (RenderOptions::Pilot), and writes keys.
+#include "ui/preview/PreviewController.h"
+
+#include "app/editor/AppController.h"
+#include "app/editor/AppControllerDetail.h"
+#include "core/edit/TimelineOps.h"
+#include "engine/compositor/FrameCompositor.h"
+#include "engine/compositor/PreviewStream.h"
+#include "engine/render3d/scene/CardBend.h"
+#include "engine/render3d/scene/ClipTransform3d.h"
+#include "engine/render3d/scene/SceneCamera3d.h"
+
+#include <QVector3D>
+#include <QVector4D>
+
+#include <algorithm>
+#include <cmath>
+#include <cstdlib>
+
+using namespace drift::appdetail;
+namespace pl = drift::pilot;
+
+namespace {
+
+// Dafin's 3D scale (the models' default): 100 px is a metre. Only for the HUD's distances.
+constexpr double kPxPerMetre = 100.0;
+// Nearer than this a VR viewer strains to fuse a title.
+constexpr double kComfortMetres = 0.5;
+
+bool findClipById(const QList<drift::Track> &tracks, const QString &id, int *trackIndex, int *clipIndex)
+{
+    if (id.isEmpty())
+        return false;
+    for (int t = 0; t < tracks.size(); ++t) {
+        const QList<drift::Clip> &clips = tracks.at(t).clips;
+        for (int c = 0; c < clips.size(); ++c) {
+            if (clips.at(c).id == id) {
+                *trackIndex = t;
+                *clipIndex = c;
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
+// A clip the pilot can move: anything drawn as a card or a model, not a sky, a camera or an
+// adjustment, on a visual track.
+bool pilotable(const drift::Track &track, const drift::Clip &clip)
+{
+    return track.type != drift::TrackType::Audio && clip.type != drift::ClipType::Audio
+           && clip.type != drift::ClipType::Adjustment && clip.type != drift::ClipType::Subtitle && !clip.sky;
+}
+
+bool changed(double a, double b)
+{
+    return std::abs(a - b) > 1e-6;
+}
+
+QVector3D toQ(const pl::Vec3 &v)
+{
+    return QVector3D(float(v.x), float(v.y), float(v.z));
+}
+
+} // namespace
+
+// ---- State ----------------------------------------------------------------------------------------
+
+bool PreviewController::pilotCameraClip(drift::TimeUs atUs, int *trackIndex, int *clipIndex) const
+{
+    const QList<drift::Track> &tracks = m_app.m_project.tracks();
+    const drift::Clip *camera = drift::cameraClipAt(tracks, atUs);
+    return camera && findClipById(tracks, camera->id, trackIndex, clipIndex);
+}
+
+pl::CameraPose PreviewController::pilotCameraFromProject() const
+{
+    const QSizeF canvas = projectSize();
+    drift::SceneCamera3d camera = drift::defaultSceneCamera(canvas);
+    int t = -1;
+    int c = -1;
+    if (pilotCameraClip(m_app.m_playheadUs, &t, &c)) {
+        camera = drift::sceneCameraFromClip(m_app.m_project.tracks().at(t).clips.at(c), m_app.m_playheadUs, 1.0, canvas,
+                                            m_app.m_project.tracks());
+    }
+    pl::CameraPose pose;
+    pose.eye = {camera.positionX, camera.positionY, camera.positionZ};
+    if (camera.aimAtTarget) {
+        // A camera that aims at its point of interest keeps no heading of its own: read where it looks.
+        const QVector3D ahead = drift::sceneCameraRotation(camera).mapVector(QVector3D(0.f, 0.f, 1.f));
+        pl::headingOf({ahead.x(), ahead.y(), ahead.z()}, &pose.yaw, &pose.pitch);
+    } else {
+        pose.yaw = camera.rotationY;
+        pose.pitch = std::clamp(camera.rotationX, -pl::kMaxPitch, pl::kMaxPitch);
+    }
+    pose.roll = camera.rotationZ;
+    pose.zoom = std::max(1.0, camera.zoom);
+    return pose;
+}
+
+bool PreviewController::pilotObjectFromProject(const QString &clipId, pl::ObjectPose *out) const
+{
+    int t = -1;
+    int c = -1;
+    const QList<drift::Track> &tracks = m_app.m_project.tracks();
+    if (!findClipById(tracks, clipId, &t, &c))
+        return false;
+    const drift::Clip &clip = tracks.at(t).clips.at(c);
+    if (!clip.containsTime(m_app.m_playheadUs) || !pilotable(tracks.at(t), clip))
+        return false;
+    const QSizeF canvas = projectSize();
+    const drift::TimeUs rel = qMax<drift::TimeUs>(0, m_app.m_playheadUs - clip.timelineStart);
+    pl::ObjectPose pose;
+    pose.x = clipTransformValue(clip.transformX, rel, 0.0);
+    pose.y = clipTransformValue(clip.transformY, rel, 0.0);
+    pose.width = clipTransformValue(clip.transformW, rel, canvas.width());
+    pose.height = clipTransformValue(clip.transformH, rel, canvas.height());
+    pose.z = clipTransformValue(clip.positionZ, rel, 0.0);
+    pose.rotationX = clipTransformValue(clip.rotationX, rel, 0.0);
+    pose.rotationY = clipTransformValue(clip.rotationY, rel, 0.0);
+    pose.rotation = clipTransformValue(clip.rotation, rel, 0.0);
+    const drift::bend::CardBend bend = drift::clipBendAt(clip, rel);
+    pose.bendH = bend.bendH;
+    pose.bendV = bend.bendV;
+    pose.twist = bend.twist;
+    pose.thickness = clip.thickness.isEmpty() ? 0.0 : std::max(0.0, clip.thickness.evaluateAt(rel));
+    *out = pose;
+    return true;
+}
+
+drift::SceneCamera3d PreviewController::pilotSceneCamera(const pl::CameraPose &pose) const
+{
+    drift::SceneCamera3d camera = drift::defaultSceneCamera(projectSize());
+    camera.positionX = pose.eye.x;
+    camera.positionY = pose.eye.y;
+    camera.positionZ = pose.eye.z;
+    camera.rotationX = pose.pitch;
+    camera.rotationY = pose.yaw;
+    camera.rotationZ = pose.roll;
+    camera.aimAtTarget = false;
+    camera.zoom = std::max(1.0, pose.zoom);
+    return camera;
+}
+
+void PreviewController::pilotSync()
+{
+    if (!m_pilot.on)
+        return;
+    if (!m_pilot.cameraDirty && !m_pilot.recording)
+        m_pilot.camera = pilotCameraFromProject();
+    if (!m_pilot.targetClipId.isEmpty() && !m_pilot.objectDirty) {
+        pl::ObjectPose pose;
+        if (pilotObjectFromProject(m_pilot.targetClipId, &pose)) {
+            m_pilot.object = pose;
+            m_pilot.objectSized = false;
+        } else {
+            // The clip left the playhead (or was undone away): the pilot flies the camera again.
+            m_pilot.targetClipId.clear();
+            pushPilot();
+        }
+    }
+    emit pilotChanged();
+}
+
+void PreviewController::pushPilot()
+{
+    FrameCompositor::RenderOptions::Pilot request;
+    if (m_pilot.on) {
+        if (m_pilot.cameraDirty || m_pilot.recording) {
+            request.cameraActive = true;
+            request.camera = pilotSceneCamera(m_pilot.camera);
+        }
+        if (m_pilot.objectDirty && !m_pilot.targetClipId.isEmpty()) {
+            request.clipId = m_pilot.targetClipId;
+            request.clipPose = m_pilot.object;
+            request.clipSized = m_pilot.objectSized;
+        }
+    }
+    request.serial = ++m_pilot.serial;
+    m_app.m_playback.setStreamPilot(PreviewStream::Camera, request);
+}
+
+QString PreviewController::pilotTargetName() const
+{
+    if (m_pilot.targetClipId.isEmpty())
+        return tr("Camera");
+    int t = -1;
+    int c = -1;
+    if (!findClipById(m_app.m_project.tracks(), m_pilot.targetClipId, &t, &c))
+        return tr("Clip");
+    const drift::Clip &clip = m_app.m_project.tracks().at(t).clips.at(c);
+    if (!clip.name.isEmpty())
+        return clip.name;
+    return clip.type == drift::ClipType::Text ? tr("Title") : tr("Clip");
+}
+
+QVariantMap PreviewController::pilotState() const
+{
+    const double h = projectSize().height();
+    const pl::CameraPose &cam = m_pilot.camera;
+    QVariantMap state{
+        {QStringLiteral("on"), m_pilot.on},
+        {QStringLiteral("target"), m_pilot.targetClipId.isEmpty() ? QStringLiteral("camera") : m_pilot.targetClipId},
+        {QStringLiteral("targetName"), pilotTargetName()},
+        {QStringLiteral("dirty"), m_pilot.cameraDirty || m_pilot.objectDirty},
+        {QStringLiteral("cameraDirty"), m_pilot.cameraDirty},
+        {QStringLiteral("objectDirty"), m_pilot.objectDirty},
+        {QStringLiteral("recording"), m_pilot.recording},
+        {QStringLiteral("samples"), int(m_pilot.samples.size())},
+        {QStringLiteral("mode"), pilotMode()},
+        {QStringLiteral("speed"), m_pilot.speedFactor},
+        {QStringLiteral("advance"), m_pilot.advanceSeconds},
+        {QStringLiteral("eye"), QVariantMap{{QStringLiteral("x"), cam.eye.x}, {QStringLiteral("y"), cam.eye.y},
+                                            {QStringLiteral("z"), cam.eye.z}}},
+        {QStringLiteral("yaw"), cam.yaw},
+        {QStringLiteral("pitch"), cam.pitch},
+        {QStringLiteral("lensMm"), drift::focalLengthFromZoom(cam.zoom, h)},
+        {QStringLiteral("fov"), pl::fovFromZoom(cam.zoom, h)},
+        {QStringLiteral("panorama"), m_app.m_project.panorama()},
+        {QStringLiteral("stereo"), m_app.m_project.panoramaStereo()},
+        {QStringLiteral("hasCamera"), drift::cameraTrackIndex(m_app.m_project.tracks()) >= 0},
+    };
+    bool hasSky = false;
+    bool vrSky = false;
+    for (const drift::Track &track : m_app.m_project.tracks()) {
+        for (const drift::Clip &clip : track.clips) {
+            if (clip.sky && clip.containsTime(m_app.m_playheadUs)) {
+                hasSky = true;
+                vrSky = vrSky || clip.skyStereo != 0;
+            }
+        }
+    }
+    state.insert(QStringLiteral("hasSky"), hasSky);
+    const bool immersive = m_app.m_project.panoramaStereo() != 0 || vrSky;
+    state.insert(QStringLiteral("vr"), immersive);
+    if (!m_pilot.targetClipId.isEmpty()) {
+        const pl::ObjectPose &o = m_pilot.object;
+        const QVector3D centre(float(o.x + o.width * 0.5), float(o.y + o.height * 0.5), float(o.z));
+        const double metres = double((centre - toQ(cam.eye)).length()) / kPxPerMetre;
+        state.insert(QStringLiteral("distanceM"), metres);
+        state.insert(QStringLiteral("tooClose"), immersive && metres < kComfortMetres);
+        state.insert(QStringLiteral("bendH"), o.bendH);
+        state.insert(QStringLiteral("bendV"), o.bendV);
+        state.insert(QStringLiteral("twist"), o.twist);
+        state.insert(QStringLiteral("thickness"), o.thickness);
+    }
+    return state;
+}
+
+// ---- Switching on and off -------------------------------------------------------------------------
+
+void PreviewController::setPilot(bool on)
+{
+    if (on == m_pilot.on)
+        return;
+    if (!on) {
+        if (m_pilot.recording)
+            pilotFinishRecording();
+        // The preview freezes where the pilot left it: unkeyed moves are kept as an edit would write
+        // them, so the picture stays as it is and the 2D tools take over.
+        pilotKeep(tr("Pilot: keep the view"));
+        m_pilot.on = false;
+        m_pilot.targetClipId.clear();
+        m_pilot.samples.clear();
+        m_pilot.recording = false;
+        pushPilot();
+        updateActiveTool();
+        emit pilotChanged();
+        return;
+    }
+    m_pilot.on = true;
+    m_pilot.cameraDirty = false;
+    m_pilot.objectDirty = false;
+    m_pilot.objectSized = false;
+    m_pilot.targetClipId.clear();
+    m_pilot.samples.clear();
+    m_pilot.camera = pilotCameraFromProject();
+    pushPilot();
+    updateActiveTool();
+    emit pilotChanged();
+}
+
+void PreviewController::pilotKeep(const QString &text)
+{
+    if (!m_pilot.cameraDirty && !m_pilot.objectDirty)
+        return;
+    const QString selected = selectedClipId();
+    const drift::Project before = m_app.m_project;
+    bool created = false;
+    bool wrote = false;
+    if (m_pilot.cameraDirty)
+        wrote = pilotWriteCamera(m_app.m_playheadUs, m_pilot.camera, false, &created) || wrote;
+    if (m_pilot.objectDirty && !m_pilot.targetClipId.isEmpty())
+        wrote = pilotWriteObject(false) || wrote;
+    m_pilot.cameraDirty = false;
+    m_pilot.objectDirty = false;
+    if (!wrote) {
+        m_app.m_project = before;
+        return;
+    }
+    m_app.pushProjectEdit(before, text);
+    m_app.finishEdit(text);
+    if (created && !selected.isEmpty())
+        m_app.selectClipById(selected);
+}
+
+QString PreviewController::pilotMode() const
+{
+    return m_pilot.mode == pl::FlightMode::Free ? QStringLiteral("free") : QStringLiteral("helicopter");
+}
+
+void PreviewController::setPilotMode(const QString &mode)
+{
+    const pl::FlightMode next = mode == QLatin1String("free") ? pl::FlightMode::Free : pl::FlightMode::Helicopter;
+    if (next == m_pilot.mode)
+        return;
+    m_pilot.mode = next;
+    emit pilotChanged();
+}
+
+void PreviewController::setPilotAdvance(double seconds)
+{
+    const double next = std::isfinite(seconds) ? std::clamp(seconds, 0.0, 60.0) : 0.0;
+    if (qFuzzyCompare(next + 1.0, m_pilot.advanceSeconds + 1.0))
+        return;
+    m_pilot.advanceSeconds = next;
+    emit pilotChanged();
+}
+
+void PreviewController::setPilotSpeed(double factor)
+{
+    const double next = std::isfinite(factor) ? std::clamp(factor, 1.0 / 16.0, 16.0) : 1.0;
+    if (qFuzzyCompare(next, m_pilot.speedFactor))
+        return;
+    m_pilot.speedFactor = next;
+    emit pilotChanged();
+}
+
+void PreviewController::setPilotInvertLook(bool on)
+{
+    if (on == m_pilot.invertLook)
+        return;
+    m_pilot.invertLook = on;
+    emit pilotChanged();
+}
+
+void PreviewController::setPilotRecording(bool on)
+{
+    if (on == m_pilot.recording)
+        return;
+    if (on) {
+        if (!m_pilot.on)
+            setPilot(true);
+        // A recording flies the camera.
+        if (!m_pilot.targetClipId.isEmpty())
+            pilotTarget(QStringLiteral("camera"));
+        m_pilot.samples.clear();
+        m_pilot.recording = true;
+    } else {
+        m_pilot.recording = false;
+        pilotFinishRecording();
+    }
+    pushPilot();
+    emit pilotChanged();
+}
+
+bool PreviewController::panoramaFrame() const
+{
+    return m_app.m_playback.previewPanoramaFrame();
+}
+
+void PreviewController::setPanoramaFrame(bool on)
+{
+    m_app.m_playback.setPreviewPanoramaFrame(on);
+    emit pilotChanged();
+}
+
+int PreviewController::stereoPreview() const
+{
+    return m_app.m_playback.stereoPreview();
+}
+
+void PreviewController::setStereoPreview(int view)
+{
+    m_app.m_playback.setStereoPreview(view);
+    emit pilotChanged();
+}
+
+// ---- Flying ---------------------------------------------------------------------------------------
+
+void PreviewController::pilotStep(double dtSeconds, double forward, double right, double up, bool fast, bool slow)
+{
+    if (!m_pilot.on)
+        return;
+    const double dt = std::isfinite(dtSeconds) ? std::clamp(dtSeconds, 0.0, 0.1) : 0.0;
+    const bool moving = (forward != 0.0 || right != 0.0 || up != 0.0) && dt > 0.0;
+    if (moving) {
+        const double speed = pl::cruiseSpeed(projectSize().height()) * m_pilot.speedFactor * (fast ? 4.0 : 1.0)
+                             * (slow ? 0.25 : 1.0);
+        pl::Stick stick;
+        stick.forward = std::clamp(forward, -1.0, 1.0);
+        stick.right = std::clamp(right, -1.0, 1.0);
+        stick.up = std::clamp(up, -1.0, 1.0);
+        if (m_pilot.targetClipId.isEmpty()) {
+            m_pilot.camera = pl::flyCamera(m_pilot.camera, stick, speed * dt, m_pilot.mode);
+            m_pilot.cameraDirty = true;
+        } else {
+            m_pilot.object = pl::flyObject(m_pilot.object, stick, speed * dt, m_pilot.camera.yaw);
+            m_pilot.objectDirty = true;
+        }
+        pushPilot();
+        emit pilotChanged();
+    }
+    // A recording samples the camera on every frame the timeline plays, moving or not.
+    if (m_pilot.recording && m_app.playing() && m_pilot.targetClipId.isEmpty()) {
+        if (m_pilot.samples.empty() || m_pilot.samples.back().timeUs != m_app.m_playheadUs)
+            m_pilot.samples.push_back({m_app.m_playheadUs, m_pilot.camera});
+    }
+}
+
+QVariantMap PreviewController::pilotMove(double forwardPx, double rightPx, double upPx, double lookRightDeg,
+                                         double lookUpDeg)
+{
+    if (!m_pilot.on)
+        setPilot(true);
+    const auto finite = [](double v) { return std::isfinite(v) ? v : 0.0; };
+    pl::Stick stick;
+    stick.lookRight = finite(lookRightDeg);
+    stick.lookUp = finite(lookUpDeg);
+    // The stick moves along unit axes, so the step's distance is 1 px and the axes carry the px.
+    stick.forward = finite(forwardPx);
+    stick.right = finite(rightPx);
+    stick.up = finite(upPx);
+    if (m_pilot.targetClipId.isEmpty()) {
+        m_pilot.camera = pl::flyCamera(m_pilot.camera, stick, 1.0, m_pilot.mode);
+        m_pilot.cameraDirty = true;
+    } else {
+        m_pilot.object = pl::flyObject(m_pilot.object, stick, 1.0, m_pilot.camera.yaw);
+        m_pilot.objectDirty = true;
+    }
+    pushPilot();
+    emit pilotChanged();
+    return pilotState();
+}
+
+void PreviewController::pilotLook(double dxPx, double dyPx, double viewportHeight)
+{
+    if (!m_pilot.on || (dxPx == 0.0 && dyPx == 0.0))
+        return;
+    const double h = projectSize().height();
+    if (m_pilot.targetClipId.isEmpty()) {
+        // A 360° player grabs the picture: drag right and the view turns left.
+        const double k = pl::lookDegreesPerPixel(viewportHeight, pl::fovFromZoom(m_pilot.camera.zoom, h))
+                         * (m_pilot.invertLook ? -1.0 : 1.0);
+        pl::Stick stick;
+        stick.lookRight = -dxPx * k;
+        stick.lookUp = dyPx * k;
+        m_pilot.camera = pl::flyCamera(m_pilot.camera, stick, 0.0, m_pilot.mode);
+        m_pilot.cameraDirty = true;
+    } else {
+        // A clip turns the way it is pushed: half a turn for a drag over the viewport's height.
+        const double k = 180.0 / std::max(1.0, viewportHeight);
+        pl::Stick stick;
+        stick.lookRight = dxPx * k;
+        stick.lookUp = -dyPx * k;
+        m_pilot.object = pl::flyObject(m_pilot.object, stick, 0.0, m_pilot.camera.yaw);
+        m_pilot.objectDirty = true;
+    }
+    pushPilot();
+    emit pilotChanged();
+}
+
+void PreviewController::pilotBend(double dxPx, double dyPx, double viewportHeight, bool twist)
+{
+    if (!m_pilot.on || m_pilot.targetClipId.isEmpty())
+        return;
+    int t = -1;
+    int c = -1;
+    if (findClipById(m_app.m_project.tracks(), m_pilot.targetClipId, &t, &c)
+        && m_app.m_project.tracks().at(t).clips.at(c).type == drift::ClipType::Model3d) {
+        emit pilotMessage(tr("A 3D model keeps its shape; bend works on titles, pictures and videos"));
+        return;
+    }
+    const double k = 180.0 / std::max(1.0, viewportHeight);
+    m_pilot.object = twist ? pl::bendObject(m_pilot.object, 0.0, 0.0, dxPx * k)
+                           : pl::bendObject(m_pilot.object, dxPx * k, dyPx * k, 0.0);
+    m_pilot.objectDirty = true;
+    pushPilot();
+    emit pilotChanged();
+}
+
+void PreviewController::pilotZoom(double steps)
+{
+    if (!m_pilot.on || steps == 0.0)
+        return;
+    m_pilot.camera.zoom = pl::zoomedLens(m_pilot.camera.zoom, steps, projectSize().height());
+    m_pilot.cameraDirty = true;
+    pushPilot();
+    emit pilotChanged();
+}
+
+void PreviewController::pilotScale(double steps)
+{
+    if (!m_pilot.on || m_pilot.targetClipId.isEmpty() || steps == 0.0)
+        return;
+    m_pilot.object = pl::scaleObject(m_pilot.object, std::pow(1.1, steps));
+    m_pilot.objectSized = true;
+    m_pilot.objectDirty = true;
+    pushPilot();
+    emit pilotChanged();
+}
+
+void PreviewController::pilotThickness(double steps)
+{
+    if (!m_pilot.on || m_pilot.targetClipId.isEmpty() || steps == 0.0)
+        return;
+    m_pilot.object.thickness = std::clamp(m_pilot.object.thickness + steps * 4.0, 0.0, 4000.0);
+    m_pilot.objectDirty = true;
+    pushPilot();
+    emit pilotChanged();
+}
+
+void PreviewController::pilotSpeedSteps(double steps)
+{
+    setPilotSpeed(pl::nextSpeedFactor(m_pilot.speedFactor, steps));
+}
+
+// ---- Targets --------------------------------------------------------------------------------------
+
+bool PreviewController::pilotTarget(const QString &target)
+{
+    if (!m_pilot.on)
+        setPilot(true);
+    QString id;
+    if (target == QLatin1String("selected"))
+        id = selectedClipId();
+    else if (target != QLatin1String("camera"))
+        id = target;
+    if (!id.isEmpty()) {
+        int t = -1;
+        int c = -1;
+        const QList<drift::Track> &tracks = m_app.m_project.tracks();
+        if (!findClipById(tracks, id, &t, &c) || !pilotable(tracks.at(t), tracks.at(t).clips.at(c))
+            || !tracks.at(t).clips.at(c).containsTime(m_app.m_playheadUs)) {
+            emit pilotMessage(tr("Pick a title, picture, video or model under the playhead"));
+            return false;
+        }
+    }
+    if (id == m_pilot.targetClipId)
+        return true;
+    // Only one clip is ever unkeyed: the one left behind keeps where it was moved, as one step.
+    if (m_pilot.objectDirty && !m_pilot.targetClipId.isEmpty()) {
+        const bool cameraWasDirty = m_pilot.cameraDirty;
+        m_pilot.cameraDirty = false;
+        pilotKeep(tr("Pilot: keep %1 where it was moved").arg(pilotTargetName()));
+        m_pilot.cameraDirty = cameraWasDirty;
+    }
+    m_pilot.objectDirty = false;
+    m_pilot.objectSized = false;
+    m_pilot.targetClipId = id;
+    if (!id.isEmpty()) {
+        if (m_pilot.recording) {
+            m_pilot.recording = false;
+            pilotFinishRecording();
+        }
+        pilotObjectFromProject(id, &m_pilot.object);
+        if (selectedClipId() != id)
+            m_app.selectClipById(id);
+    }
+    pushPilot();
+    emit pilotChanged();
+    return true;
+}
+
+void PreviewController::pilotToggleTarget()
+{
+    if (!m_pilot.targetClipId.isEmpty()) {
+        pilotTarget(QStringLiteral("camera"));
+        return;
+    }
+    if (selectedClipId().isEmpty()) {
+        emit pilotMessage(tr("Select a title or clip first (or double-click it), then Tab flies it"));
+        return;
+    }
+    pilotTarget(QStringLiteral("selected"));
+}
+
+bool PreviewController::pilotTargetAt(double canvasX, double canvasY)
+{
+    const QVariantMap box = visibleClipAtCanvasPoint(canvasX, canvasY, kCameraViewport);
+    if (box.isEmpty())
+        return pilotTarget(QStringLiteral("camera"));
+    const int t = box.value(QStringLiteral("track")).toInt();
+    const int c = box.value(QStringLiteral("clip")).toInt();
+    if (!m_app.isValidClipIndex(t, c))
+        return pilotTarget(QStringLiteral("camera"));
+    return pilotTarget(m_app.m_project.tracks().at(t).clips.at(c).id);
+}
+
+bool PreviewController::pilotPinHere()
+{
+    if (!m_pilot.on)
+        return false;
+    if (m_pilot.targetClipId.isEmpty() && !pilotTarget(QStringLiteral("selected")))
+        return false;
+    if (m_pilot.targetClipId.isEmpty())
+        return false;
+    // In the middle of the view, a lens away: where the canvas itself would fill the frame, so the
+    // clip keeps the size it has on the flat canvas. Turned to face the camera.
+    const pl::CameraPose &cam = m_pilot.camera;
+    const pl::Vec3 dir = pl::lookDirection(cam.yaw, cam.pitch);
+    const double distance = std::max(1.0, cam.zoom);
+    pl::ObjectPose &o = m_pilot.object;
+    o.x = cam.eye.x + dir.x * distance - o.width * 0.5;
+    o.y = cam.eye.y + dir.y * distance - o.height * 0.5;
+    o.z = cam.eye.z + dir.z * distance;
+    o.rotationY = cam.yaw;
+    o.rotationX = cam.pitch;
+    m_pilot.objectDirty = true;
+    pushPilot();
+    emit pilotChanged();
+    return true;
+}
+
+// ---- Keys -----------------------------------------------------------------------------------------
+
+bool PreviewController::pilotEnsureCamera(drift::TimeUs atUs, int *trackIndex, int *clipIndex)
+{
+    if (pilotCameraClip(atUs, trackIndex, clipIndex))
+        return true;
+    drift::Project &project = m_app.m_project;
+    project.ensureTrackIds();
+    QList<drift::Track> &tracks = project.tracks();
+    const drift::TimeUs whole = qMax(project.durationUs(), drift::imageClipDurationUs());
+    int index = drift::cameraTrackIndex(tracks);
+    drift::TimeUs start = 0;
+    drift::TimeUs end = whole;
+    if (index < 0) {
+        // The first camera covers the whole sequence, as Add > Camera makes it.
+        index = drift::insertCameraTrack(tracks);
+        if (m_app.m_selectedTransitionTrack >= 0)
+            ++m_app.m_selectedTransitionTrack;
+    } else {
+        // The gap the time falls in on the camera track.
+        end = qMax(whole, atUs + drift::imageClipDurationUs());
+        for (const drift::Clip &other : tracks.at(index).clips) {
+            if (other.timelineEnd() <= atUs)
+                start = qMax(start, other.timelineEnd());
+            else if (other.timelineStart > atUs)
+                end = qMin(end, other.timelineStart);
+        }
+    }
+    if (end <= start || atUs < start || atUs >= end)
+        return false;
+    tracks[index].clips.append(drift::makeCameraClip(start, end - start));
+    *trackIndex = index;
+    *clipIndex = int(tracks.at(index).clips.size()) - 1;
+    return true;
+}
+
+bool PreviewController::pilotWriteCamera(drift::TimeUs atUs, const pl::CameraPose &pose, bool force,
+                                         bool *createdCamera)
+{
+    int t = -1;
+    int c = -1;
+    if (!pilotCameraClip(atUs, &t, &c)) {
+        if (!pilotEnsureCamera(atUs, &t, &c))
+            return false;
+        if (createdCamera)
+            *createdCamera = true;
+    }
+    const QSizeF canvas = projectSize();
+    QList<drift::Track> &tracks = m_app.m_project.tracks();
+    const drift::SceneCamera3d now = drift::sceneCameraFromClip(tracks.at(t).clips.at(c), atUs, 1.0, canvas, tracks);
+    // Where the eye sits, keyed less the distance a followed clip has carried the camera.
+    const QVector3D follow = drift::cameraFollowOffset(tracks.at(t).clips.at(c), tracks, atUs, 1.0, canvas);
+    const bool followAim = tracks.at(t).clips.at(c).cameraFollowAim
+                           && drift::cameraFollowTarget(tracks.at(t).clips.at(c), tracks);
+    drift::Clip &clip = tracks[t].clips[c];
+    const drift::TimeUs rel = qMax<drift::TimeUs>(0, atUs - clip.timelineStart);
+    bool wrote = false;
+    const auto write = [&](drift::KeyframeTrack<double> &track, double value, const char *key) {
+        const bool autoKey = force || m_app.autoKeyFor(clip, QLatin1String(key), &track);
+        if (writeKeyframeValue(track, rel, value, autoKey, force))
+            wrote = true;
+    };
+    write(clip.transformX, pose.eye.x - follow.x(), "x");
+    write(clip.transformY, pose.eye.y - follow.y(), "y");
+    write(clip.positionZ, pose.eye.z - follow.z(), "z");
+    if (!followAim) {
+        if (clip.aimAtTarget) {
+            // Keep the camera aiming: its point of interest moves to where the pilot looks, as far
+            // ahead as it was, and the turn offsets go to zero so it looks exactly there.
+            const QVector3D eyeNow = drift::sceneCameraEye(now);
+            const QVector3D targetNow(float(now.targetX), float(now.targetY), float(now.targetZ));
+            double distance = double((targetNow - eyeNow).length());
+            if (distance < 1.0)
+                distance = std::max(1.0, pose.zoom);
+            const pl::Vec3 dir = pl::lookDirection(pose.yaw, pose.pitch);
+            write(clip.anchorX, pose.eye.x + dir.x * distance, "anchorX");
+            write(clip.anchorY, pose.eye.y + dir.y * distance, "anchorY");
+            write(clip.anchorZ, pose.eye.z + dir.z * distance, "anchorZ");
+            if (changed(now.rotationX, 0.0) || !clip.rotationX.isEmpty())
+                write(clip.rotationX, 0.0, "rotationX");
+            if (changed(now.rotationY, 0.0) || !clip.rotationY.isEmpty())
+                write(clip.rotationY, 0.0, "rotationY");
+        } else {
+            write(clip.rotationX, pose.pitch, "rotationX");
+            write(clip.rotationY, pose.yaw, "rotationY");
+        }
+    }
+    // The lens only when the pilot zoomed, so a move never pins a lens nobody touched.
+    if (changed(pose.zoom, now.zoom) && std::abs(pose.zoom - now.zoom) > 1e-3)
+        write(clip.perspective, pose.zoom, "perspective");
+    return wrote;
+}
+
+bool PreviewController::pilotWriteObject(bool force)
+{
+    int t = -1;
+    int c = -1;
+    QList<drift::Track> &tracks = m_app.m_project.tracks();
+    if (!findClipById(tracks, m_pilot.targetClipId, &t, &c))
+        return false;
+    pl::ObjectPose now;
+    if (!pilotObjectFromProject(m_pilot.targetClipId, &now))
+        return false;
+    drift::Clip &clip = tracks[t].clips[c];
+    const drift::TimeUs rel = qMax<drift::TimeUs>(0, m_app.m_playheadUs - clip.timelineStart);
+    const pl::ObjectPose &p = m_pilot.object;
+    bool wrote = false;
+    bool pose3d = false;
+    // A key writes every channel the pilot flies (so the move keys as one pose); keeping writes
+    // only what changed.
+    const auto write = [&](drift::KeyframeTrack<double> &track, double value, double before, const char *key,
+                           bool always) {
+        if (!(force && always) && !changed(value, before))
+            return false;
+        const bool autoKey = force || m_app.autoKeyFor(clip, QLatin1String(key), &track);
+        if (!writeKeyframeValue(track, rel, value, autoKey, force))
+            return false;
+        wrote = true;
+        return true;
+    };
+    write(clip.transformX, p.x, now.x, "x", true);
+    write(clip.transformY, p.y, now.y, "y", true);
+    if (m_pilot.objectSized) {
+        write(clip.transformW, p.width, now.width, "width", true);
+        write(clip.transformH, p.height, now.height, "height", true);
+    }
+    pose3d = write(clip.positionZ, p.z, now.z, "z", true) || pose3d;
+    pose3d = write(clip.rotationX, p.rotationX, now.rotationX, "rotationX", true) || pose3d;
+    pose3d = write(clip.rotationY, p.rotationY, now.rotationY, "rotationY", true) || pose3d;
+    write(clip.rotation, p.rotation, now.rotation, "rotation", true);
+    // Bend, twist and thickness only once they are in play, so keying a plain move adds no tracks.
+    write(clip.bendH, p.bendH, now.bendH, "bendH", !clip.bendH.isEmpty());
+    write(clip.bendV, p.bendV, now.bendV, "bendV", !clip.bendV.isEmpty());
+    write(clip.twist, p.twist, now.twist, "twist", !clip.twist.isEmpty());
+    write(clip.thickness, p.thickness, now.thickness, "thickness", !clip.thickness.isEmpty());
+    if (pose3d && clip.type != drift::ClipType::Model3d)
+        clip.layer3d = true;
+    return wrote;
+}
+
+QVariantMap PreviewController::pilotKey()
+{
+    QVariantMap out{{QStringLiteral("ok"), false}};
+    if (!m_pilot.on) {
+        out.insert(QStringLiteral("error"), tr("Pilot is off"));
+        return out;
+    }
+    if (m_pilot.recording && m_app.playing()) {
+        out.insert(QStringLiteral("error"), tr("Recording: the flight is keyed when the playback stops"));
+        return out;
+    }
+    const bool camera = m_pilot.targetClipId.isEmpty();
+    const QString selected = selectedClipId();
+    const drift::Project before = m_app.m_project;
+    const drift::TimeUs at = m_app.m_playheadUs;
+    bool created = false;
+    const bool wrote = camera ? pilotWriteCamera(at, m_pilot.camera, true, &created) : pilotWriteObject(true);
+    if (!wrote) {
+        m_app.m_project = before;
+        out.insert(QStringLiteral("error"), camera ? tr("No room for a camera at the playhead")
+                                                   : tr("The clip is not under the playhead"));
+        emit pilotMessage(out.value(QStringLiteral("error")).toString());
+        return out;
+    }
+    if (camera)
+        m_pilot.cameraDirty = false;
+    else
+        m_pilot.objectDirty = false;
+    const QString text = camera ? tr("Pilot: key the camera") : tr("Pilot: key %1").arg(pilotTargetName());
+    m_app.pushProjectEdit(before, text);
+    m_app.finishEdit(text);
+    if (created && !selected.isEmpty())
+        m_app.selectClipById(selected);
+    pushPilot();
+
+    // On to the next key, within the clip that was keyed.
+    drift::TimeUs next = at;
+    if (m_pilot.advanceSeconds > 0.0) {
+        int t = -1;
+        int c = -1;
+        const bool found = camera ? pilotCameraClip(at, &t, &c)
+                                  : findClipById(m_app.m_project.tracks(), m_pilot.targetClipId, &t, &c);
+        drift::TimeUs limit = at;
+        if (found) {
+            const drift::Clip &keyed = m_app.m_project.tracks().at(t).clips.at(c);
+            const int fps = std::max(1, m_app.m_project.fps());
+            limit = keyed.timelineEnd() - drift::kUsPerSecond / fps;
+        }
+        next = std::min(at + drift::secondsToUs(m_pilot.advanceSeconds), limit);
+        if (next > at)
+            m_app.setPlayheadUs(next);
+    }
+    pilotSync();
+    out.insert(QStringLiteral("ok"), true);
+    out.insert(QStringLiteral("keyedAt"), double(at) / double(drift::kUsPerSecond));
+    out.insert(QStringLiteral("movedTo"), double(next) / double(drift::kUsPerSecond));
+    out.insert(QStringLiteral("createdCamera"), created);
+    emit pilotMessage(created ? tr("Keyed at %1 s (a camera was added for the scene)").arg(double(at) / 1e6, 0, 'f', 2)
+                              : tr("Keyed at %1 s").arg(double(at) / 1e6, 0, 'f', 2));
+    return out;
+}
+
+void PreviewController::pilotRevert()
+{
+    if (!m_pilot.on)
+        return;
+    if (m_pilot.targetClipId.isEmpty())
+        m_pilot.cameraDirty = false;
+    else
+        m_pilot.objectDirty = false;
+    m_pilot.objectSized = false;
+    pushPilot();
+    pilotSync();
+}
+
+void PreviewController::pilotFinishRecording()
+{
+    std::vector<pl::Sample> samples;
+    samples.swap(m_pilot.samples);
+    m_pilot.recording = false;
+    if (samples.size() < 2) {
+        pushPilot();
+        emit pilotChanged();
+        return;
+    }
+    pl::unwrapYaw(samples);
+    // Within a pixel and a quarter of a degree of every recorded frame.
+    const std::vector<pl::Sample> keys = pl::reduceFlight(samples, 1.0, 0.25);
+    const QString selected = selectedClipId();
+    const drift::Project before = m_app.m_project;
+    bool created = false;
+    int written = 0;
+    for (const pl::Sample &key : keys) {
+        if (pilotWriteCamera(drift::TimeUs(key.timeUs), key.pose, true, &created))
+            ++written;
+    }
+    m_pilot.cameraDirty = false;
+    if (written == 0) {
+        m_app.m_project = before;
+    } else {
+        const QString text = tr("Record flight");
+        m_app.pushProjectEdit(before, text);
+        m_app.finishEdit(text);
+        if (created && !selected.isEmpty())
+            m_app.selectClipById(selected);
+        emit pilotMessage(tr("Flight recorded: %1 keys from %2 frames").arg(written).arg(int(samples.size())));
+    }
+    pushPilot();
+    pilotSync();
+}
+
+QVariantList PreviewController::pilotPathMarkers() const
+{
+    QVariantList markers;
+    if (!m_pilot.on)
+        return markers;
+    int t = -1;
+    int c = -1;
+    if (!pilotCameraClip(m_app.m_playheadUs, &t, &c))
+        return markers;
+    const QList<drift::Track> &tracks = m_app.m_project.tracks();
+    const drift::Clip &clip = tracks.at(t).clips.at(c);
+    QList<drift::TimeUs> times;
+    for (const drift::KeyframeTrack<double> *track : {&clip.transformX, &clip.transformY, &clip.positionZ}) {
+        for (auto it = track->keyframes().constBegin(); it != track->keyframes().constEnd(); ++it) {
+            if (!times.contains(it.key()))
+                times.append(it.key());
+        }
+    }
+    std::sort(times.begin(), times.end());
+    const QSizeF canvas = projectSize();
+    const QMatrix4x4 view = drift::cameraViewProjection(pilotSceneCamera(m_pilot.camera), canvas);
+    for (const drift::TimeUs rel : times) {
+        const drift::TimeUs at = clip.timelineStart + rel;
+        const drift::SceneCamera3d keyed = drift::sceneCameraFromClip(clip, at, 1.0, canvas, tracks);
+        const QVector4D p = view * QVector4D(drift::sceneCameraEye(keyed), 1.f);
+        const bool behind = p.w() <= 1e-4f;
+        markers.append(QVariantMap{{QStringLiteral("x"), behind ? 0.0 : double(p.x() / p.w())},
+                                   {QStringLiteral("y"), behind ? 0.0 : double(p.y() / p.w())},
+                                   {QStringLiteral("behind"), behind},
+                                   {QStringLiteral("time"), double(at) / double(drift::kUsPerSecond)},
+                                   {QStringLiteral("current"), std::abs(at - m_app.m_playheadUs) < drift::kUsPerSecond / 60}});
+    }
+    return markers;
+}

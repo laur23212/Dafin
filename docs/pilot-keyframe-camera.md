@@ -1,0 +1,179 @@
+# Pilot keyframe camera, bend and thickness, 360° / 180° / VR video
+
+A Dafin original. The helicopter button beside **Video Scopes** (or **Alt+P**) turns the main preview
+into a 3D flight. You fly the scene camera, or any title, picture, video or model, through the scene
+with game-style controls, and key it as you go. **Esc**, **Done** or the button again finishes. The
+picture stays where you flew, and the preview is the normal 2D preview again.
+
+The same machinery opens 360° and 180° video, VR (stereo) video and 360° export. Titles placed in
+a 360° video are cards in the world, never pixels pasted onto a stretched panorama. They look
+normal in the preview, and normal again in any 360° player after export.
+
+Status: **implemented, not compiled here**. This chat's machine has no Qt, and package installs
+were blocked. The flight, bend and sky-format maths are plain C++ in their own files. Their tests
+(`tests/tst_pilotflight.cpp`, 8,630 checks, GLSL included) pass here with g++ and clang, with
+`-Werror` and with ASan/UBSan. The rest (compositor, controller, QML, MCP and the Qt test in
+`tst_mcp.cpp`) was written against the existing code's real signatures and reviewed line by line,
+but has not been built. **Build it and run `ctest` before pushing.**
+
+## Flying (the Pilot overlay)
+
+| Input | Camera | A clip being flown |
+|---|---|---|
+| W / S | forward / back on the **level heading** (looking down never dives) | farther / nearer, along the camera's heading |
+| A / D | left / right, level | left / right as seen from the camera |
+| E / Q (Page Up / Down, C) | straight up / down | up / down |
+| drag | look around, grabbing the picture like a 360° video player (the **invert** setting gives game-style look) | turn (drag right turns its face right) and tilt |
+| right-drag / Shift+right-drag | — | bend across and along / twist |
+| wheel / + − | zoom the lens (6–600 mm) | zoom the lens |
+| Ctrl+wheel / Alt+wheel | — / speed | size / speed |
+| [ ] | — | thinner / thicker |
+| Shift / Alt held | 4× faster / ¼ speed | same |
+| K, Enter, Alt+K | key at the playhead, then move the playhead on (**After a key**: stay, +0.5, +1, +2, +5 s) | same |
+| R | revert the moves not keyed yet | same |
+| Tab | fly the selected clip | back to the camera |
+| double-click | fly the clip under the pointer | — |
+| F | — | pin it in the middle of the view, facing the camera, one lens-length away (same size as on the flat canvas) |
+| Space | play / pause (not captured) | |
+
+**Helicopter** mode (the default) keeps W/S level and E/Q vertical. **Free** mode flies where you
+look. Turning never moves the eye, and the pitch stops at ±89°. Yaw is never wrapped, so keys a full
+turn apart spin a full turn.
+
+**Unkeyed is preview-only.** A move shows in the preview through `RenderOptions::Pilot` (camera
+stream only, never export) and touches nothing in the project until **K**. The HUD says "not keyed".
+Scrubbing or playing re-reads whatever has not been moved, so you see the animation. Something moved
+and not keyed stays where you left it.
+
+**Keying** writes every channel it flies: eye x/y/z and turn for a camera (the lens only when zoomed;
+a camera that aims at a target gets its point of interest moved, turn offsets 0), and position,
+depth and turn for a clip (size when scaled; bend, twist and thickness once they are in play). A
+key is forced, like Alt+K, and is one undo step. Without a camera, the first key adds one over the
+whole timeline. Without a clip under the playhead on the camera track, it fills the gap. The
+selection is kept. The playhead then moves on by **After a key**, clamped inside the keyed clip.
+So "go left, K, go right, K, go down, K" is a three-key move, as normal keyframing would make it.
+
+**Finishing** (Esc, Done, the button, Alt+P) keeps unkeyed moves the way an edit would: as keys
+where the value is animated, as the value where it is not. That is one undo step, "Pilot: keep the
+view". Switching the pilot from one clip to another keeps the first clip's unkeyed moves the same
+way.
+
+**Record flight** (the ● button): press Space and fly. Every frame's pose is sampled. When the
+playback stops, the flight becomes the fewest linear keys that reproduce it within 1 px and 0.25°
+(`reduceFlight`, Ramer–Douglas–Peucker over time, at most 240 keys). One undo step.
+
+The path dots on the preview are the camera's keyed eye positions seen from where you are. The
+current key is filled.
+
+## Bend, twist, thickness (any title, picture or video)
+
+Keyframable clip tracks `bendH`, `bendV`, `twist` (degrees) and `thickness` (px), saved only when
+set. They are in the Transform 3D inspector, in Pilot (right-drag, [ ]) and over MCP.
+
+- **Bend** wraps the card's width round a vertical axis (`bendH`; + curls the side edges toward the
+  viewer, 360° closes a cylinder) or its height round a horizontal one (`bendV`). Lengths along the
+  card are kept and the centre stays put.
+- **Twist** turns each row about the vertical centre line, top against bottom (a wrung ribbon).
+- **Thickness** extrudes the card into a solid slab: it is drawn again behind its face in slices
+  along its own normal, shaded darker toward the back, far to near as the eye sees them. It reads
+  as a 3D object, in stereo too.
+
+A bent or thick card is drawn through the 3D path even when it is not a 3D layer, so it has
+perspective. The GPU draws a bent card as a grid (`CardBend::bendGridSize`, about 3° of arc a cell)
+with `bendVertexShader()`. The bend function is one GLSL body (`CardBendGlsl.h`) that the native
+test compiles as C++ and checks against `bendCardPoint`, so the shader cannot drift from the maths.
+Known limits: a relief (depth effect) clip ignores bend; the transform handles and hit-testing stay
+on the unbent plane; a non-normal blend mode draws the face without the thickness slices; the depth
+occluder pass sees a bent card as flat.
+
+## 360°, 180° and VR video
+
+A picture or video switched to **360° sky** (Transform tab) now has a format (`Clip::skyProjection`,
+`skyStereo`, `skyStereoSwap`, `skyView`; `SkyFormat.h`):
+
+- **Projection**: 360° (2:1 per eye), or 180° (VR180, the front half; nothing behind).
+- **VR layout**: mono, top-bottom (left eye on top) or side-by-side (left eye on the left), with
+  *right eye stored first* for files that swap them.
+- **VR view**: **Merged** (one normal picture, as a flat 360° player shows VR; the default),
+  **Both eyes** (each eye's view side by side, each half centred like a headset's screen, with a
+  hairline between), Left, Right, or **Red/cyan** 3D.
+
+Switching a clip to a sky the first time reads its tags through the probe: FFmpeg's
+`AV_PKT_DATA_SPHERICAL` (an equirectangular tile with bounds is how VR180 reads) and
+`AV_PKT_DATA_STEREO3D`. Without tags, it guesses from the size: 2:1 is 360° mono, 1:1 is 360°
+top-bottom, 4:1 is 360° side-by-side. A 2:1 file could also be VR180 side-by-side, and only its
+tags can tell; the inspector lets you correct it.
+
+The sky is looked up per pixel from the camera's view (it was already). So in Pilot, dragging turns
+you around **inside** the video and the wheel zooms, like a 360° player. Titles and clips are cards
+in the same world, so they stay where you put them as you look around.
+
+## 360° output (export a 360° / 180° / VR video)
+
+**Video › Output**: Flat video (what the camera sees, the default), **360° video** or **180° video
+(VR180)**, then optionally **VR stereo** top-bottom or side-by-side with an **eye distance** (64 mm
+default, on Dafin's 3D scale of 100 px per metre). Choosing one also resizes the frame to the shape
+it needs (2:1 per eye for 360°, 1:1 for 180°), keeping its width. Saved as `panorama`,
+`panoramaStereo` and `eyeDistance`, and only when set.
+
+The export then writes each frame as an equirectangular panorama of the world round the scene
+camera's **eye**. It is **world-aligned**: the file's front is the world's +Z, as a 360° source
+video's is. Where the camera *looks* only affects the preview, so looking around and zooming while
+editing can never re-aim the export.
+
+How: `buildPanoramaScene` builds six ordinary scenes, each seen through a 90° camera (front, right,
+back, left, up, down; a 180° frame skips the back). They are drawn 4 px wider than 90° so the
+stitch never reads a clamped edge. `composePanorama` looks up every output pixel by direction in
+the face that sees it. Because each face is an ordinary perspective render, a title comes out as
+the exact inverse of a 360° player's warp, and it looks normal when played back. Effects,
+adjustments, masks, models and occlusion all work per face. Known limit: a canvas-wide *spatial*
+effect (a blur adjustment over everything) can show a faint seam at face edges, while colour
+grades are seamless.
+
+**VR stereo**: `buildStereoScene` renders each eye as a whole scene from its own position. The eyes
+stand ±eyeDistance/2 along the view's right; for panorama faces, along each face's own right. The
+point of interest moves too, so the eyes never toe in. A VR sky shows that eye's half. A title 3 m
+away therefore has real parallax and sits *in* the scene rather than flat on the picture. This is
+per-face omnidirectional stereo: correct across each face, with the disparity changing at face
+seams and none straight up or down. That is standard for cube-based ODS. Keep titles nearer than
+whatever in the video they overlap, or the depth cues fight. The Pilot HUD shows a flown clip's
+distance and warns under 0.5 m when the scene is VR.
+
+The file gets Spherical Video V2 tags (`sv3d`/`st3d` in MP4/MOV at "unofficial" strictness, which
+is set for these files only; Projection and StereoMode in Matroska/WebM), so YouTube and 360°
+players recognise it (`attachPanoramaMetadata`, Exporter.cpp).
+
+**Preview**: a 360° project's preview stays the camera's view (`RenderOptions::cameraView`), a normal
+undistorted view to edit in. Pilot's **Flat 360° frame** chip shows the equirectangular frame the
+export writes. Pilot's **VR** menu (both eyes, red/cyan) renders the whole scene per eye, titles
+included, to check depth.
+
+## MCP (toolbox `model3d`)
+
+`pilot_camera {on, target, mode, advance, speed, stereoPreview, panoramaFrame}`,
+`pilot_fly {forward, right, up, lookRight, lookUp, zoom, pin, bendH, bendV, twist, thickness}`,
+`pilot_key {revert}`, `pilot_state` (read-only; with the path markers),
+`set_sky_format {clip, projection, stereo, swap, view}`,
+`set_project_panorama {mode, stereo, eyeDistance}`, `get_project_panorama` (read-only).
+Bend, twist and thickness are also ordinary keyframe props (`bendH`, `bendV`, `twist`, `thickness`)
+for `set_keyframe` and friends.
+
+## Files
+
+- Maths (no Qt, tested natively): `engine/render3d/scene/PilotFlight.*`, `CardBend.*`,
+  `CardBendGlsl.h`, `SkyFormat.*`; `tests/tst_pilotflight.cpp` (CTest `PilotFlight`).
+- Render: `FrameCompositor.*` (pilot overrides, face/eye views, panorama and stereo scenes,
+  bend/thickness/sky format on layers), `GpuCompositor.*` (bend shader and grid, thickness slices,
+  sky v2 shader, `composePanorama`, `composeEyes`), `PlaybackEngine.*` and `CompositorService.cpp`
+  (the preview's pilot / 360° view / stereo check).
+- Model: `Clip.h` (bend, twist, thickness, sky format), `Project.*` (panorama, stereo, eye distance),
+  their JSON, and every clip-track list (split, retime, paste, detach, keyframe maps).
+- Controller: `ui/preview/PreviewControllerPilot.cpp` (+ `PreviewController.h`); Alt+P and Alt+K
+  routing in `AppControllerTracks.cpp`; sky format and project panorama in
+  `AppControllerScene3d.cpp`.
+- Probe / export: `MediaProbe.*` (spherical and stereo tags), `Exporter.cpp` (360° tags).
+- QML: `PreviewPanel.qml` (the button), `components/preview/PilotOverlay.qml`,
+  `PreviewToolHost.qml`, `Transform3dInspector.qml` (format, bend, thickness),
+  `VideoSizeControls.qml` (Output).
+- MCP: `McpCatalogExtendedOps.inl`, `McpDispatcherExtended.cpp`; Qt test
+  `McpTest::pilotAndPanoramaTools`.

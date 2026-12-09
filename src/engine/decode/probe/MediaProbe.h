@@ -27,6 +27,13 @@ struct StreamInfo {
     bool hasAlpha = false;
     // Bits per luma sample (8, 10, 12...), 0 when the pixel format is not known at probe time.
     int bitDepth = 0;
+    // Dafin: 360° / 180° / VR tags (Spherical Video V2, VR180), as FFmpeg reads them. How much of the
+    // full 360° width an equirectangular picture spans (1 for 360°, 0.5 for VR180; 0 without a
+    // spherical tag), FFmpeg's stereo layout name ("2D", "side by side", "top and bottom", ...;
+    // empty without one), and whether the right eye is stored first.
+    double sphericalCoverage = 0.0;
+    QString stereoType;
+    bool stereoSwapped = false;
 
     // Stream index in AVFormatContext
     int streamIndex = 0;

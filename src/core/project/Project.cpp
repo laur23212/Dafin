@@ -383,6 +383,23 @@ QJsonObject clipToJson(const Clip &clip)
         json.insert(QStringLiteral("receiveShadow"), false);
     if (clip.sky)
         json.insert(QStringLiteral("sky"), true);
+    // Dafin: 360°/180°/VR sky format and the card bend, only when set (docs/pilot-keyframe-camera.md).
+    if (clip.skyProjection != 0)
+        json.insert(QStringLiteral("skyProjection"), clip.skyProjection);
+    if (clip.skyStereo != 0)
+        json.insert(QStringLiteral("skyStereo"), clip.skyStereo);
+    if (clip.skyStereoSwap)
+        json.insert(QStringLiteral("skyStereoSwap"), true);
+    if (clip.skyView != 0)
+        json.insert(QStringLiteral("skyView"), clip.skyView);
+    if (!clip.bendH.isEmpty())
+        json.insert(QStringLiteral("bendH"), keyframesToJson(clip.bendH));
+    if (!clip.bendV.isEmpty())
+        json.insert(QStringLiteral("bendV"), keyframesToJson(clip.bendV));
+    if (!clip.twist.isEmpty())
+        json.insert(QStringLiteral("twist"), keyframesToJson(clip.twist));
+    if (!clip.thickness.isEmpty())
+        json.insert(QStringLiteral("thickness"), keyframesToJson(clip.thickness));
     if (!clip.rotationX.isEmpty())
         json.insert(QStringLiteral("rotationX"), keyframesToJson(clip.rotationX));
     if (!clip.rotationY.isEmpty())
@@ -565,6 +582,20 @@ Clip clipFromJsonV2(const QJsonObject &object, int canvasW = 1920, int canvasH =
     clip.castShadow = object.value(QStringLiteral("castShadow")).toBool(true);
     clip.receiveShadow = object.value(QStringLiteral("receiveShadow")).toBool(true);
     clip.sky = object.value(QStringLiteral("sky")).toBool(false);
+    // Out-of-range numbers from a newer or hand-edited file read as the defaults.
+    {
+        const int projection = object.value(QStringLiteral("skyProjection")).toInt(0);
+        const int stereo = object.value(QStringLiteral("skyStereo")).toInt(0);
+        const int view = object.value(QStringLiteral("skyView")).toInt(0);
+        clip.skyProjection = projection == 1 ? 1 : 0;
+        clip.skyStereo = stereo >= 0 && stereo <= 2 ? stereo : 0;
+        clip.skyStereoSwap = object.value(QStringLiteral("skyStereoSwap")).toBool(false);
+        clip.skyView = view >= 0 && view <= 4 ? view : 0;
+    }
+    clip.bendH = keyframesFromJson(object.value(QStringLiteral("bendH")).toObject());
+    clip.bendV = keyframesFromJson(object.value(QStringLiteral("bendV")).toObject());
+    clip.twist = keyframesFromJson(object.value(QStringLiteral("twist")).toObject());
+    clip.thickness = keyframesFromJson(object.value(QStringLiteral("thickness")).toObject());
     clip.rotationCorrection = object.value(QStringLiteral("rotationCorrection")).toInt(0);
     clip.effects = effectsFromJson(object.value(QStringLiteral("effects")).toArray());
     clip.audioEffects = effectsFromJson(object.value(QStringLiteral("audioEffects")).toArray());
@@ -909,6 +940,10 @@ void detachClip(Clip &clip)
     clip.anchorX.detachSharedData();
     clip.anchorY.detachSharedData();
     clip.anchorZ.detachSharedData();
+    clip.bendH.detachSharedData();
+    clip.bendV.detachSharedData();
+    clip.twist.detachSharedData();
+    clip.thickness.detachSharedData();
     clip.volume.detachSharedData();
     clip.speedCurve.detachSharedData();
     clip.mask.points.detach();
@@ -1462,6 +1497,9 @@ Project Project::fromJson(const QJsonObject &object, QString *errorOut)
     project.setSampleRate(object.value(QStringLiteral("sampleRate")).toInt(48000));
     project.setBackground(backgroundFromJson(object.value(QStringLiteral("background")).toObject()));
     project.setSun(SceneSun::fromJson(object.value(QStringLiteral("sun")).toObject()));
+    project.setPanorama(object.value(QStringLiteral("panorama")).toInt(0));
+    project.setPanoramaStereo(object.value(QStringLiteral("panoramaStereo")).toInt(0));
+    project.setEyeDistance(object.value(QStringLiteral("eyeDistance")).toDouble(kDefaultEyeDistancePx));
 
     const QJsonArray assetsArray = object.value(QStringLiteral("assets")).toArray();
     for (const QJsonValue &value : assetsArray) {
@@ -1838,6 +1876,12 @@ QJsonObject Project::toJson(bool includeTranscripts, ClipsJsonCache *clipsCache)
     // Dafin: only once the sun has been touched, so a project without one saves as before.
     if (!m_sun.isDefault())
         root.insert(QStringLiteral("sun"), m_sun.toJson());
+    if (m_panorama != 0)
+        root.insert(QStringLiteral("panorama"), m_panorama);
+    if (m_panoramaStereo != 0)
+        root.insert(QStringLiteral("panoramaStereo"), m_panoramaStereo);
+    if (m_eyeDistance != kDefaultEyeDistancePx)
+        root.insert(QStringLiteral("eyeDistance"), m_eyeDistance);
     // Written only when set, so a project without it is byte-for-byte what older builds wrote and
     // older builds read a project with it unchanged (they ignore the two keys).
     if (hasExactFrameRate()) {

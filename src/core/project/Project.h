@@ -186,6 +186,10 @@ struct TimelineWorkspace
     QString returnTo;
 };
 
+// Dafin: how far apart a stereo render's two eyes stand, in project px: 64 mm at Dafin's 3D scale of
+// 100 px per metre (the models' default; docs/pilot-keyframe-camera.md, "VR").
+inline constexpr double kDefaultEyeDistancePx = 6.4;
+
 // Root project document: tracks, assets, output settings.
 class Project
 {
@@ -375,6 +379,21 @@ public:
     // Dafin: the sun the 3D models cast shadows from (SceneSun.h). Off by default.
     const SceneSun &sun() const { return m_sun; }
     void setSun(const SceneSun &sun) { m_sun = sun; }
+    // Dafin: a 360° / 180° project (docs/pilot-keyframe-camera.md, "360° output"): 0 is an ordinary
+    // flat video; 1 exports every frame as a 360° equirectangular panorama round the scene camera's
+    // eye (the project should be 2:1), 2 as a 180° one (1:1). Titles and other clips are cards in
+    // the world, so they come out undistorted in a 360° player. The preview still shows the
+    // camera's view (a 360° player) unless asked for the flat panorama. Saved only when set.
+    int panorama() const { return m_panorama; }
+    void setPanorama(int mode) { m_panorama = mode == 1 || mode == 2 ? mode : 0; }
+    // Dafin: a VR (stereo) panorama: 0 mono, 1 top-bottom (left eye on top), 2 side-by-side (left
+    // eye on the left), SkyFormat's numbers. Each eye is rendered from its own position, eyeDistance
+    // px apart (6.4 px: 64 mm at Dafin's 100 px per metre), so titles have real depth. Only with
+    // panorama() set. Saved only when set.
+    int panoramaStereo() const { return m_panorama != 0 ? m_panoramaStereo : 0; }
+    void setPanoramaStereo(int stereo) { m_panoramaStereo = stereo == 1 || stereo == 2 ? stereo : 0; }
+    double eyeDistance() const { return m_eyeDistance; }
+    void setEyeDistance(double px) { m_eyeDistance = px > 0.0 && px < 1000.0 ? px : kDefaultEyeDistancePx; }
 
     void resetToDefaultTimeline();
     TimeUs durationUs() const;
@@ -475,6 +494,9 @@ private:
     TimeUs m_workAreaOutUs = -1;
     Background m_background;
     SceneSun m_sun;
+    int m_panorama = 0;
+    int m_panoramaStereo = 0;
+    double m_eyeDistance = kDefaultEyeDistancePx;
     QList<QString> m_assetOrder;
     QHash<QString, MediaAsset> m_assetsById;
     QList<QString> m_binFolderOrder;

@@ -1276,6 +1276,14 @@ add_library(driftengine STATIC
     src/engine/render3d/scene/SunShadow.cpp
     src/engine/render3d/scene/Sky.h
     src/engine/render3d/scene/Sky.cpp
+    # Dafin: Pilot keyframe camera, card bend, 360°/180°/VR formats (Qt-free; docs/pilot-keyframe-camera.md)
+    src/engine/render3d/scene/PilotFlight.h
+    src/engine/render3d/scene/PilotFlight.cpp
+    src/engine/render3d/scene/CardBend.h
+    src/engine/render3d/scene/CardBend.cpp
+    src/engine/render3d/scene/CardBendGlsl.h
+    src/engine/render3d/scene/SkyFormat.h
+    src/engine/render3d/scene/SkyFormat.cpp
     src/engine/compositor/PreviewSnap.h
     src/engine/render3d/scene/EditorView3d.h
     src/engine/render3d/scene/EditorView3d.cpp
@@ -1855,6 +1863,7 @@ target_sources(driftapp PRIVATE
     src/ui/preview/PreviewController.h
     src/ui/preview/PreviewController.cpp
     src/ui/preview/PreviewControllerModels.cpp
+    src/ui/preview/PreviewControllerPilot.cpp
     src/ui/timeline/ClipThumbnailStore.h
     src/ui/timeline/ClipThumbnailStore.cpp
     src/ui/timeline/TimelineLayout.h
@@ -2381,6 +2390,7 @@ qt_add_qml_module(drift
         src/qml/components/preview/PreviewViewport.qml
         src/qml/components/preview/PreviewStatusLayer.qml
         src/qml/components/preview/PreviewToolHost.qml
+        src/qml/components/preview/PilotOverlay.qml
         src/qml/components/preview/InlineTextEditor.qml
         src/qml/components/preview/VectorTextEditPopup.qml
         src/qml/components/preview/SceneTextEditor.qml

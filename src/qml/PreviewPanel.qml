@@ -137,9 +137,27 @@ PanelFrame {
             onClicked: root.scopesShown = !root.scopesShown
         }
 
+        // Dafin: the Pilot keyframe camera (docs/pilot-keyframe-camera.md), beside Video Scopes. On, the
+        // preview becomes a 3D flight: fly the camera (or a title, a video) with W/A/S/D/E/Q and the
+        // mouse, key it with K; off, the view stays where it was flown and the 2D tools return.
+        IconButton {
+            id: pilotButton
+            objectName: "pilotCameraButton"
+            anchors.right: scopesButton.left
+            anchors.rightMargin: Theme.spacingSm
+            anchors.verticalCenter: parent.verticalCenter
+            glyph: "helicopter"
+            active: EditorState.preview.pilot
+            tooltip: EditorState.preview.pilot
+                     ? qsTr("Pilot keyframe camera: on (Alt+P or Esc to finish; the view stays where you flew)")
+                     : qsTr("Pilot keyframe camera (Alt+P): fly through the scene like a helicopter and key the camera, "
+                            + "titles and clips as you go. Also looks around 360° video.")
+            onClicked: EditorState.preview.pilot = !EditorState.preview.pilot
+        }
+
         ThemedComboBox {
             id: qualityCombo
-            anchors.right: scopesButton.left
+            anchors.right: pilotButton.left
             anchors.rightMargin: Theme.spacingMd
             anchors.verticalCenter: parent.verticalCenter
             implicitHeight: Theme.controlHeightSm
@@ -201,7 +219,8 @@ PanelFrame {
                 tracker: trackerTool,
                 sceneReframe: sceneReframeTool,
                 sceneCamera: sceneCameraTool,
-                sceneMask: sceneMaskTool
+                sceneMask: sceneMaskTool,
+                pilot: pilotTool
             })
             toolHost.companion: transformCompanion
 
@@ -398,6 +417,13 @@ PanelFrame {
             panel: root
             formatTimecode: root.formatTimecode
             onFullscreenRequested: root.fullscreenRequested()
+        }
+    }
+
+    Component {
+        id: pilotTool
+        PilotOverlay {
+            canvas: panelViewport.canvas
         }
     }
 

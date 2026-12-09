@@ -1,6 +1,7 @@
 #pragma once
 
 #include "core/base/Time.h"
+#include "engine/render3d/scene/CardBend.h"
 
 #include <QMatrix4x4>
 #include <QPolygonF>
@@ -63,6 +64,10 @@ struct Clip;
 // The pose a clip's tracks give at `relativeUs` (clip-local time), lengths scaled by `renderScale`.
 // Empty perspective falls back to the default for `projectHeight`.
 ClipPose3d clipPoseAt(const Clip &clip, TimeUs relativeUs, double renderScale, double projectHeight);
+
+// Dafin: the card bend a clip's bendH / bendV / twist tracks give at `relativeUs`, clamped to
+// CardBend's range. Angles, so the render scale plays no part.
+bend::CardBend clipBendAt(const Clip &clip, TimeUs relativeUs);
 
 // The perspective that frames like a 50 mm lens on a 36 mm-wide film back: a vertical field of
 // view of 2 * atan(12 / 50) (about 27 degrees) over the project height.

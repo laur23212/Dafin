@@ -688,6 +688,10 @@ QVariantMap keyframesToMap(const drift::Clip &clip)
         {QStringLiteral("anchorX"), keyframeTrackToMap(clip.anchorX, clip.timelineStart)},
         {QStringLiteral("anchorY"), keyframeTrackToMap(clip.anchorY, clip.timelineStart)},
         {QStringLiteral("anchorZ"), keyframeTrackToMap(clip.anchorZ, clip.timelineStart)},
+        {QStringLiteral("bendH"), keyframeTrackToMap(clip.bendH, clip.timelineStart)},
+        {QStringLiteral("bendV"), keyframeTrackToMap(clip.bendV, clip.timelineStart)},
+        {QStringLiteral("twist"), keyframeTrackToMap(clip.twist, clip.timelineStart)},
+        {QStringLiteral("thickness"), keyframeTrackToMap(clip.thickness, clip.timelineStart)},
         {QStringLiteral("volume"), keyframeTrackToMap(clip.volume, clip.timelineStart)},
     };
 }
@@ -800,6 +804,10 @@ void remapKeyframesForRetime(drift::Clip &dst, const drift::Clip &src)
     remapKeyframeTrack(dst.anchorX, src.anchorX, src, dst);
     remapKeyframeTrack(dst.anchorY, src.anchorY, src, dst);
     remapKeyframeTrack(dst.anchorZ, src.anchorZ, src, dst);
+    remapKeyframeTrack(dst.bendH, src.bendH, src, dst);
+    remapKeyframeTrack(dst.bendV, src.bendV, src, dst);
+    remapKeyframeTrack(dst.twist, src.twist, src, dst);
+    remapKeyframeTrack(dst.thickness, src.thickness, src, dst);
     remapKeyframeTrack(dst.volume, src.volume, src, dst);
 
     for (int i = 0; i < dst.effects.size() && i < src.effects.size(); ++i) {
@@ -1810,6 +1818,7 @@ QVariantList AppController::actions() const
         action(QStringLiteral("bladeTool"), tr("Cut tool / Brush mask")),
         action(QStringLiteral("aiFillTool"), tr("AI Fill: mark a space on the timeline and describe what goes there")),
         action(QStringLiteral("addKeyframe"), tr("Add or remove keyframe at the playhead")),
+        action(QStringLiteral("pilotCamera"), tr("Pilot keyframe camera: fly the camera or a clip through the 3D scene")),
         action(QStringLiteral("toggleSnap"), tr("Turn timeline snapping on or off")),
         action(QStringLiteral("removeAllGaps"), tr("Remove all gaps on the selected track")),
         action(QStringLiteral("chromaKey"), tr("Chroma key on the selected clip")),

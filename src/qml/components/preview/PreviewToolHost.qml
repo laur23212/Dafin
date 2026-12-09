@@ -23,7 +23,10 @@ Item {
     // Crop and guide editing work across the whole viewport, so a crop frame can be dragged past
     // the canvas edges to grow it. Transform spans it too and lays its content on the canvas rect
     // itself, so grips on a clip that runs past an edge stay inside the item that takes the pointer.
+    // Dafin: the Pilot keyframe camera spans it too, and stays up while the timeline plays (a flight
+    // is recorded while it plays).
     readonly property bool fillsViewport: tool === "crop" || tool === "guideEdit" || tool === "transform"
+                                          || tool === "pilot"
     // Typed loosely: each platform's tools are different types, and only some have `interacting`.
     readonly property var item: toolLoader.item
     // True while the tool is mid-drag.

@@ -72,6 +72,39 @@ extern "C" {
 
 namespace {
 
+// Dafin: a 360° / 180° / VR project's file says what it is (Spherical Video V2 'sv3d' / 'st3d' in MP4
+// and MOV, Projection and StereoMode in Matroska/WebM), so YouTube and 360° players show it as one
+// (docs/pilot-keyframe-camera.md, "360° output"). A 180° frame is an equirectangular tile with a
+// quarter of the full width cropped from each side. MP4 writes the boxes only at "unofficial"
+// strictness, which is set here for these files alone.
+void attachPanoramaMetadata(AVFormatContext *fmt, AVStream *stream, const drift::Project &project)
+{
+    if (!fmt || !stream || project.panorama() == 0)
+        return;
+    fmt->strict_std_compliance = FF_COMPLIANCE_UNOFFICIAL;
+    size_t size = 0;
+    if (AVSphericalMapping *mapping = av_spherical_alloc(&size)) {
+        if (project.panorama() == 2) {
+            mapping->projection = AV_SPHERICAL_EQUIRECTANGULAR_TILE;
+            mapping->bound_left = 0x40000000u;
+            mapping->bound_right = 0x40000000u;
+        } else {
+            mapping->projection = AV_SPHERICAL_EQUIRECTANGULAR;
+        }
+        if (!av_packet_side_data_add(&stream->codecpar->coded_side_data, &stream->codecpar->nb_coded_side_data,
+                                     AV_PKT_DATA_SPHERICAL, mapping, size, 0))
+            av_free(mapping);
+    }
+    if (project.panoramaStereo() == 0)
+        return;
+    if (AVStereo3D *stereo = av_stereo3d_alloc()) {
+        stereo->type = project.panoramaStereo() == 1 ? AV_STEREO3D_TOPBOTTOM : AV_STEREO3D_SIDEBYSIDE;
+        if (!av_packet_side_data_add(&stream->codecpar->coded_side_data, &stream->codecpar->nb_coded_side_data,
+                                     AV_PKT_DATA_STEREO3D, stereo, sizeof(AVStereo3D), 0))
+            av_free(stereo);
+    }
+}
+
 // Matches what FrameCompositor and AudioMixer render: hidden tracks draw nothing, muted audio is silent.
 bool outputsToExport(const drift::Track &track)
 {
@@ -3007,6 +3040,10 @@ bool Exporter::runDirect(const drift::Project &project, const ExportSettings &se
         }
         if (!attachSpatialMetadata(fmt, vstream, settings, &error))
             goto cleanup;
+        // Dafin: the Export dialog's own 360 / VR choice (above) wins; a project marked 360 / 180 / VR
+        // (Pilot camera) is tagged only when that choice is not already doing it, so no file gets two.
+        if (!Exporter::hasSpatialMetadata(settings))
+            attachPanoramaMetadata(fmt, vstream, project);
         vstream->time_base = vctx->time_base;
         astream->time_base = actx->time_base;
 

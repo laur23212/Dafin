@@ -128,6 +128,37 @@ Item {
         function onClipPropertiesPreviewed() { root.liveRevision++ }
     }
 
+    // Dafin: a labelled choice in the 360° sky format (Transform3dInspector's sky section).
+    component SkyChoice: Row {
+        id: choice
+        property string label
+        property var values: []
+        property var names: []
+        property string current
+        property string tip
+        signal picked(string value)
+        width: parent ? parent.width : implicitWidth
+        spacing: Theme.spacingSm
+        Text {
+            anchors.verticalCenter: parent.verticalCenter
+            width: Math.round(choice.width * 0.34)
+            text: choice.label
+            elide: Text.ElideRight
+            color: Theme.c.transform3dPanel.foregroundMuted
+            font.family: Theme.fontFamily
+            font.pixelSize: Theme.fontSizeXs
+        }
+        ThemedComboBox {
+            width: choice.width - Math.round(choice.width * 0.34) - choice.spacing
+            implicitHeight: Theme.controlHeightSm
+            font.pixelSize: Theme.fontSizeXs
+            model: choice.names
+            tooltip: choice.tip
+            currentIndex: Math.max(0, choice.values.indexOf(choice.current))
+            onActivated: choice.picked(choice.values[currentIndex])
+        }
+    }
+
     // A titled row of X/Y/Z-style fields with one key button for the whole group.
     component FieldGroup: Column {
         id: group
@@ -277,6 +308,107 @@ Item {
             visible: root.canMake3d && !root.clipData.sky
             text: qsTr("Make 3D layer")
             onClicked: EditorState.setClipLayer3d(EditorState.selectedTrack, EditorState.selectedClip, true)
+        }
+
+        // Dafin: what kind of panorama the sky is (SkyFormat.h; docs/pilot-keyframe-camera.md): 360° or
+        // 180°, mono or VR, and what a VR picture shows. Switching the sky on reads the file's tags.
+        Column {
+            id: skyFormat
+            width: parent.width
+            visible: root.hasSelection && !!root.clipData.sky
+            spacing: Theme.spacingXs
+            readonly property var fmt: {
+                void root.clipDataRevision
+                return root.hasSelection ? EditorState.clipSkyFormat(EditorState.selectedTrack, EditorState.selectedClip)
+                                         : ({})
+            }
+            function apply(patch) {
+                EditorState.setClipSkyFormat(EditorState.selectedTrack, EditorState.selectedClip, patch)
+            }
+            SearchAnchor {
+                searchId: "transform3d-sky-format"
+                title: qsTr("360° / 180° / VR video")
+                keywords: "vr180 vr stereo 3d top bottom side by side eyes anaglyph red cyan 180 360 video"
+            }
+
+            SkyChoice {
+                label: qsTr("Projection")
+                values: ["360", "180"]
+                names: [qsTr("360° (2:1)"), qsTr("180° (VR180, front half)")]
+                current: skyFormat.fmt.projection || "360"
+                tip: qsTr("360° wraps the whole sphere. 180° covers the half in front; nothing is drawn behind.")
+                onPicked: v => skyFormat.apply({ "projection": v })
+            }
+            SkyChoice {
+                label: qsTr("VR layout")
+                values: ["mono", "top-bottom", "side-by-side"]
+                names: [qsTr("Mono"), qsTr("Top-bottom (left eye on top)"), qsTr("Side-by-side (left eye left)")]
+                current: skyFormat.fmt.stereo || "mono"
+                tip: qsTr("How a VR (stereo) video stores its two eyes. Read from the file's tags when it has them.")
+                onPicked: v => skyFormat.apply({ "stereo": v })
+            }
+            SkyChoice {
+                visible: (skyFormat.fmt.stereo || "mono") !== "mono"
+                label: qsTr("VR view")
+                values: ["merged", "both", "left", "right", "anaglyph"]
+                names: [qsTr("Merged (normal picture)"), qsTr("Both eyes, side by side"), qsTr("Left eye"),
+                        qsTr("Right eye"), qsTr("Red/cyan 3D")]
+                current: skyFormat.fmt.view || "merged"
+                tip: qsTr("Merged shows the VR video as one normal picture, like a flat 360° player. Both eyes shows each eye's view next to the other.")
+                onPicked: v => skyFormat.apply({ "view": v })
+            }
+            ThemedSwitch {
+                visible: (skyFormat.fmt.stereo || "mono") !== "mono"
+                text: qsTr("Right eye stored first")
+                tooltip: qsTr("For files that keep the right eye on top (or on the left)")
+                Binding on checked { value: !!skyFormat.fmt.swap }
+                onToggled: skyFormat.apply({ "swap": checked })
+            }
+        }
+
+        // Dafin: bend, twist and thickness (CardBend.h): a flat title, picture or video curled, wrung or
+        // extruded into a solid slab in the 3D scene. Works without making it a 3D layer.
+        FieldGroup {
+            width: parent.width
+            visible: root.hasSelection && !root.isCamera && !root.isModel3d && !root.clipData.sky
+                     && root.clipKind !== "audio" && root.clipKind !== "adjustment"
+            title: qsTr("Bend · vertical bend · twist (°)")
+            labels: ["↔", "↕", "⟲"]
+            values: [root.valueAt("bendH", 0), root.valueAt("bendV", 0), root.valueAt("twist", 0)]
+            keyNames: ["bendH", "bendV", "twist"]
+            decimals: 1
+            from: -720
+            to: 720
+            unit: "°"
+            resetTip: qsTr("Flatten the clip again")
+            SearchAnchor {
+                searchId: "transform3d-bend"
+                title: qsTr("Bend and twist")
+                keywords: "curve curl cylinder wrap distort warp twist ribbon page 3d card"
+            }
+            onEdited: (axis, v) => root.setKey(keyNames[axis], v)
+            onReset: root.setValues(qsTr("Flatten clip"), keyNames, [0, 0, 0])
+        }
+        FieldGroup {
+            width: parent.width
+            visible: root.hasSelection && !root.isCamera && !root.isModel3d && !root.clipData.sky
+                     && root.clipKind !== "audio" && root.clipKind !== "adjustment"
+            title: qsTr("Thickness (px)")
+            labels: [""]
+            values: [root.valueAt("thickness", 0)]
+            keyNames: ["thickness"]
+            decimals: 0
+            from: 0
+            to: 4000
+            unit: "px"
+            resetTip: qsTr("Make the clip flat again")
+            SearchAnchor {
+                searchId: "transform3d-thickness"
+                title: qsTr("Thickness (3D extrude)")
+                keywords: "extrude depth solid slab 3d title text thick vr"
+            }
+            onEdited: (axis, v) => root.setKey(keyNames[axis], v)
+            onReset: root.setValues(qsTr("Remove thickness"), keyNames, [0])
         }
 
         Column {

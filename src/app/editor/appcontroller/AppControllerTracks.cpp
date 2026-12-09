@@ -192,6 +192,9 @@ QHash<QString, QString> defaultShortcuts()
         // Dafin: the timeline toolbar's keyframe button, on Filmora's key. Not plain K: that is
         // shuttle stop beside J and L in Source Lab, and "key the rows" in the Keyframes panel.
         {QStringLiteral("addKeyframe"), QStringLiteral("Alt+K")},
+        // Dafin: the Pilot keyframe camera beside Video Scopes (docs/pilot-keyframe-camera.md). Alt+P is
+        // free; plain P is the masking polygon tool.
+        {QStringLiteral("pilotCamera"), QStringLiteral("Alt+P")},
         // Dafin: the toolbar's snapping magnet (N, as in DaVinci Resolve).
         {QStringLiteral("toggleSnap"), QStringLiteral("N")},
         // Dafin: the toolbar's "Remove all gaps" button. Not bound out of the box.
@@ -2023,8 +2026,14 @@ void AppController::triggerAction(const QString &actionId)
                                                                                                  : QStringLiteral("world"));
     else if (actionId == QStringLiteral("toggleBookmark"))
         toggleBookmarkAtPlayhead();
-    else if (actionId == QStringLiteral("addKeyframe"))
-        toggleKeyframeAtPlayhead();
+    else if (actionId == QStringLiteral("addKeyframe")) {
+        // Dafin: while piloting, the keyframe key keys what the pilot flies.
+        if (m_preview->pilot())
+            m_preview->pilotKey();
+        else
+            toggleKeyframeAtPlayhead();
+    } else if (actionId == QStringLiteral("pilotCamera"))
+        m_preview->setPilot(!m_preview->pilot());
     else if (actionId == QStringLiteral("toggleSnap"))
         setSnapEnabled(!m_snapEnabled);
     else if (actionId == QStringLiteral("removeAllGaps"))

@@ -252,6 +252,34 @@ commit is NOT pushed. The user asked for files for a push chat.
 ## Next (same audit, not done)
 - B-04 (pressure trim closes playing decoders on the GUI thread), B-10, B-11, B-19 (caches),
   B-15 (open audio ahead), B-14 (preview snapshot copy per edit, measure first).
+# HANDOFF: Pilot keyframe camera + 360° / 180° / VR (K9), branch `claude/pilot-keyframe-camera`
+
+Stacked on K8 (`day14-mg-workspace` 4ca0ad2c, which carries K1–K7). NOT pushed from here; a push chat pushes.
+The whole design, controls, limits and file list are in `docs/pilot-keyframe-camera.md`.
+
+**What it is:** the helicopter button beside Video Scopes (Alt+P) turns the preview into a 3D flight.
+- W/S/A/D/E/Q fly; drag looks around (360°-player grab); wheel zooms.
+- K keys at the playhead and moves the playhead on.
+- Tab or a double-click flies a title or clip instead (right-drag bends, [ ] thickness, F pins it facing the view).
+- Esc keeps the view where it was flown.
+
+Also new:
+- Keyframable clip **bend / twist / thickness**.
+- **360° sky formats**: 180°, top-bottom / side-by-side VR, merged / both eyes / red-cyan, read from the file's tags.
+- **Video › Output 360° / 180° / VR stereo**: a world-aligned equirectangular export stitched from six 90° views, so titles are undistorted in 360° players. Each eye is rendered from its own position, and the file is tagged sv3d / st3d.
+
+**Status, honestly:**
+- The maths is plain C++ and tested here: `tst_pilotflight`, 8,630 checks, including the shaders' GLSL compiled as C++ and compared. It passes with g++ and clang at `-Werror`, and under ASan/UBSan.
+- Everything that needs Qt is NOT compiled: no Qt on this machine, and installs were blocked. That covers the compositor, PlaybackEngine, PreviewControllerPilot, QML, MCP, Exporter and MediaProbe changes, plus `McpTest::pilotAndPanoramaTools`. It was written against the real signatures and reviewed line by line.
+- **First thing in CI:** build, then `ctest -R "PilotFlight|Mcp"`, then try Alt+P on a project with a title and a 360° clip.
+
+Watch for:
+- Inline QML components (`HudBox`, `SkyChoice`).
+- `av_packet_side_data_add` / `av_spherical_alloc` / `av_stereo3d_alloc` on the CI FFmpeg (6.1+ assumed, as `coded_side_data` already requires).
+- The new GL programs `__layer_bend__`, `__layer_depth_bend__`, `__layer_blend_bend__`, `__sky_v2__`, `__panorama__`, `__eye_copy__`.
+
+---
+
 # HANDOFF: Motion Graphics workspace (K8), branch `day14-mg-workspace`
 
 ## Update: the first pass's limits

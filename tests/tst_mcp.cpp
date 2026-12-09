@@ -76,6 +76,8 @@
 #include "app/editor/sessions/MotionGraphicsController.h"
 #include "core/scene/MotionGraphics.h"
 #include "ui/preview/PreviewController.h"
+#include "core/edit/TimelineOps.h"
+#include "engine/render3d/scene/SceneCamera3d.h"
 #include "TestZip.h"
 #include "app/bin/AssetLibrary.h"
 #include "app/bin/MediaBinController.h"
@@ -90,6 +92,7 @@
 #include "core/scene/SceneTitle.h"
 
 #include <cmath>
+#include <QtMath>
 #include <functional>
 #include <cstdio>
 
@@ -331,6 +334,7 @@ private slots:
     void svgOverridesThroughMcp();
     void importSvgBecomesVectorAsset();
     void model3dToolboxIsCatalogued();
+    void pilotAndPanoramaTools();
     void importGlbBecomesModel3dAsset();
     void newModelsOccludeByDepth();
     void gltfPackagesImportAsOneGlb();
@@ -5060,6 +5064,82 @@ void McpTest::model3dToolboxIsCatalogued()
     QVERIFY(!drift::mcp::isReadOnlyOp(QStringLiteral("add_model3d")));
     const QJsonObject box = drift::mcp::toolboxPayload(QStringLiteral("model3d"));
     QVERIFY(box.value(QStringLiteral("ok")).toBool());
+}
+
+// Dafin: the Pilot keyframe camera, 360° / VR output and sky formats over MCP
+// (docs/pilot-keyframe-camera.md): flying shows only in the preview until a key; the first key adds
+// a camera and keys it where the pilot is, then moves the playhead on; a clip flies the same way.
+void McpTest::pilotAndPanoramaTools()
+{
+    AssetLibrary library;
+    AppController state(&library);
+    drift::mcp::McpDispatcher dispatcher(&state);
+    const auto call = [&dispatcher](const char *tool, const QJsonObject &args) {
+        return dispatcher.applyOne(QLatin1String(tool), args);
+    };
+    const auto dump = [](const QJsonObject &o) { return QJsonDocument(o).toJson(QJsonDocument::Compact); };
+
+    const QJsonObject text = call("add_text", {{QStringLiteral("text"), QStringLiteral("Hello")}, {QStringLiteral("at"), 0.0}});
+    QVERIFY2(text.value(QStringLiteral("ok")).toBool(), dump(text).constData());
+    const QString title = text.value(QStringLiteral("id")).toString();
+    state.setPlayheadSeconds(0.0);
+    QVERIFY(!call("pilot_state", {}).value(QStringLiteral("on")).toBool());
+
+    // Turn 30 degrees right, fly 120 px forward: nothing is written yet.
+    QJsonObject st = call("pilot_fly", {{QStringLiteral("lookRight"), 30.0}, {QStringLiteral("forward"), 120.0}});
+    QVERIFY2(st.value(QStringLiteral("ok")).toBool(), dump(st).constData());
+    QVERIFY(st.value(QStringLiteral("on")).toBool());
+    QVERIFY(st.value(QStringLiteral("dirty")).toBool());
+    QCOMPARE(drift::cameraTrackIndex(state.project()->tracks()), -1);
+
+    // The key adds a camera and keys it there, then moves on a second.
+    const QJsonObject keyed = call("pilot_key", {});
+    QVERIFY2(keyed.value(QStringLiteral("ok")).toBool(), dump(keyed).constData());
+    QVERIFY(keyed.value(QStringLiteral("keyed")).toObject().value(QStringLiteral("createdCamera")).toBool());
+    QVERIFY(!keyed.value(QStringLiteral("dirty")).toBool());
+    const int camTrack = drift::cameraTrackIndex(state.project()->tracks());
+    QVERIFY(camTrack >= 0);
+    const drift::Clip &camera = state.project()->tracks().at(camTrack).clips.at(0);
+    const QSizeF canvas(state.project()->width(), state.project()->height());
+    const drift::SceneCamera3d rest = drift::defaultSceneCamera(canvas);
+    QVERIFY(qAbs(camera.rotationY.evaluateAt(0) - 30.0) < 1e-6);
+    QVERIFY(qAbs(camera.positionZ.evaluateAt(0) - (rest.positionZ + 120.0 * std::cos(qDegreesToRadians(30.0)))) < 1e-3);
+    QVERIFY(qAbs(camera.transformX.evaluateAt(0) - (rest.positionX + 120.0 * std::sin(qDegreesToRadians(30.0)))) < 1e-3);
+    QVERIFY(qAbs(state.playheadSeconds() - 1.0) < 1e-6);
+
+    // A title flies the same way: W pushes it away along the camera's heading.
+    st = call("pilot_camera", {{QStringLiteral("target"), title}});
+    QVERIFY2(st.value(QStringLiteral("ok")).toBool(), dump(st).constData());
+    QCOMPARE(st.value(QStringLiteral("target")).toString(), title);
+    QVERIFY(call("pilot_fly", {{QStringLiteral("forward"), 200.0}, {QStringLiteral("thickness"), 12.0}})
+                .value(QStringLiteral("ok")).toBool());
+    QVERIFY(call("pilot_key", {}).value(QStringLiteral("ok")).toBool());
+    QPair<int, int> loc = state.mcp()->locateClip(title);
+    const double z = state.propertyValueAt(loc.first, loc.second, QStringLiteral("z"), 1.0, 0.0);
+    QVERIFY2(qAbs(z - 200.0 * std::cos(qDegreesToRadians(30.0))) < 1e-3, QByteArray::number(z).constData());
+    QVERIFY(qAbs(state.propertyValueAt(loc.first, loc.second, QStringLiteral("thickness"), 1.0, 0.0) - 12.0) < 1e-6);
+
+    // Leaving keeps an unkeyed move as an edit would: the camera's x is animated (one key), so it
+    // holds the value.
+    QVERIFY(call("pilot_camera", {{QStringLiteral("target"), QStringLiteral("camera")}}).value(QStringLiteral("ok")).toBool());
+    QVERIFY(call("pilot_fly", {{QStringLiteral("right"), 50.0}}).value(QStringLiteral("dirty")).toBool());
+    QVERIFY(!call("pilot_camera", {{QStringLiteral("on"), false}}).value(QStringLiteral("on")).toBool());
+    QVERIFY(!state.preview()->pilot());
+
+    // 360° output and the sky format.
+    QJsonObject pano = call("set_project_panorama", {{QStringLiteral("mode"), QStringLiteral("360")},
+                                                     {QStringLiteral("stereo"), QStringLiteral("top-bottom")}});
+    QVERIFY2(pano.value(QStringLiteral("ok")).toBool(), dump(pano).constData());
+    QCOMPARE(pano.value(QStringLiteral("mode")).toString(), QStringLiteral("360"));
+    QCOMPARE(state.project()->panorama(), 1);
+    QCOMPARE(state.project()->panoramaStereo(), 1);
+    const QJsonObject size = pano.value(QStringLiteral("suggestedSize")).toObject();
+    QCOMPARE(size.value(QStringLiteral("height")).toInt(), state.project()->width()); // two 2:1 eyes stacked
+    QVERIFY(!call("set_project_panorama", {{QStringLiteral("mode"), QStringLiteral("720")}}).value(QStringLiteral("ok")).toBool());
+    QVERIFY(!call("set_sky_format", {{QStringLiteral("clip"), title}, {QStringLiteral("projection"), QStringLiteral("180")}})
+                 .value(QStringLiteral("ok")).toBool());
+    QVERIFY(call("undo", {}).value(QStringLiteral("ok")).toBool());
+    QCOMPARE(state.project()->panorama(), 0);
 }
 
 void McpTest::importGlbBecomesModel3dAsset()

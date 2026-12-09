@@ -1503,7 +1503,20 @@ public:
     Q_INVOKABLE QVariantMap sunState() const;
     Q_INVOKABLE bool setSun(const QVariantMap &patch);
     // An image or video clip as a 360° sky (Clip::sky). One undo step; false for other clips.
+    // Dafin: switching it on reads the file's 360° / 180° / VR tags (or guesses from its size) and
+    // sets the format to match (docs/pilot-keyframe-camera.md).
     Q_INVOKABLE bool setClipSky(int trackIndex, int clipIndex, bool enabled);
+    // Dafin: a sky's panorama format (SkyFormat.h): projection "360" | "180", stereo "mono" |
+    // "top-bottom" | "side-by-side", swap (the right eye stored first), view "merged" | "left" |
+    // "right" | "both" | "anaglyph". Any subset; one undo step. {ok, projection, stereo, swap, view,
+    // detected} — detected is what the file's tags say, for the inspector's hint.
+    Q_INVOKABLE QVariantMap setClipSkyFormat(int trackIndex, int clipIndex, const QVariantMap &patch);
+    Q_INVOKABLE QVariantMap clipSkyFormat(int trackIndex, int clipIndex) const;
+    // Dafin: a 360° / 180° / VR project (Project::panorama, panoramaStereo, eyeDistance): {mode:
+    // "flat" | "360" | "180", stereo: "mono" | "top-bottom" | "side-by-side", eyeDistance (px),
+    // suggestedSize: {width, height}}. setProjectPanorama takes any subset; one undo step.
+    Q_INVOKABLE QVariantMap projectPanorama() const;
+    Q_INVOKABLE bool setProjectPanorama(const QVariantMap &patch);
     // 3D scene objects of a mesh model clip (Model3dObject). add takes a .glb, .gltf or glTF zip
     // and opts {name, x, y, z, rotationX, rotationY, rotationZ, scale, animation, loop, offset};
     // set takes the same keys plus hidden. Each is one undo step and returns {ok, index, object}

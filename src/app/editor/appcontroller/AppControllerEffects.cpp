@@ -2143,6 +2143,10 @@ void AppController::pasteAttributes(const QVariantMap &options)
             targetClip.perspective = rescaleKeyframeTrackTimes(sourceClip.perspective, srcDurationUs, targetDurationUs);
             targetClip.anchorX = rescaleKeyframeTrackTimes(sourceClip.anchorX, srcDurationUs, targetDurationUs);
             targetClip.anchorY = rescaleKeyframeTrackTimes(sourceClip.anchorY, srcDurationUs, targetDurationUs);
+            targetClip.bendH = rescaleKeyframeTrackTimes(sourceClip.bendH, srcDurationUs, targetDurationUs);
+            targetClip.bendV = rescaleKeyframeTrackTimes(sourceClip.bendV, srcDurationUs, targetDurationUs);
+            targetClip.twist = rescaleKeyframeTrackTimes(sourceClip.twist, srcDurationUs, targetDurationUs);
+            targetClip.thickness = rescaleKeyframeTrackTimes(sourceClip.thickness, srcDurationUs, targetDurationUs);
             targetClip.anchorZ = rescaleKeyframeTrackTimes(sourceClip.anchorZ, srcDurationUs, targetDurationUs);
             targetClip.layer3d = sourceClip.layer3d && targetClip.type != drift::ClipType::Model3d;
             targetClip.opacity = rescaleKeyframeTrackTimes(sourceClip.opacity, srcDurationUs, targetDurationUs);

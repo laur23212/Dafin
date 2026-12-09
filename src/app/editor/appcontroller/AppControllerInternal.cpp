@@ -1039,6 +1039,15 @@ drift::KeyframeTrack<double> *transformTrackForProp(drift::Clip &clip, const QSt
         return &clip.anchorY;
     if (prop == QStringLiteral("anchorZ"))
         return &clip.anchorZ;
+    // Dafin: the card bend (CardBend.h), keyframable like the pose.
+    if (prop == QStringLiteral("bendH"))
+        return &clip.bendH;
+    if (prop == QStringLiteral("bendV"))
+        return &clip.bendV;
+    if (prop == QStringLiteral("twist"))
+        return &clip.twist;
+    if (prop == QStringLiteral("thickness"))
+        return &clip.thickness;
     if (prop == QStringLiteral("volume"))
         return &clip.volume;
     return nullptr;

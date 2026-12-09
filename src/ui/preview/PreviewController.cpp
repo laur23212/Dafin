@@ -196,6 +196,17 @@ PreviewController::PreviewController(AppController &app, QObject *parent)
     connect(&m_app, &AppController::tracksChanged, this, &PreviewController::updateHandlesVisible);
     updateHandlesVisible();
 
+    // Dafin: the Pilot keyframe camera follows the keys at a new playhead, or after an edit or an
+    // undo, for whatever it has not moved (PreviewControllerPilot.cpp).
+    connect(&m_app, &AppController::playheadSecondsChanged, this, [this] {
+        if (m_pilot.on)
+            pilotSync();
+    });
+    connect(&m_app, &AppController::tracksChanged, this, [this] {
+        if (m_pilot.on)
+            pilotSync();
+    });
+
     m_outliner = new Outliner3dModel(this);
     connect(&m_app, &AppController::tracksChanged, this, &PreviewController::refreshOutliner);
     connect(&m_app, &AppController::playheadSecondsChanged, this, &PreviewController::refreshOutliner);
@@ -248,7 +259,10 @@ void PreviewController::restoreGuidesEnabled(bool enabled)
 void PreviewController::updateActiveTool()
 {
     QString tool = QStringLiteral("transform");
-    if (m_canvasCropMode)
+    // Dafin: while the Pilot keyframe camera flies, it owns the preview's pointer and keys.
+    if (m_pilot.on)
+        tool = QStringLiteral("pilot");
+    else if (m_canvasCropMode)
         tool = QStringLiteral("crop");
     else if (m_clipCropMode)
         tool = QStringLiteral("clipCrop");

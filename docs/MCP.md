@@ -741,6 +741,24 @@ the zoom by `1+amount` / `1-amount` (fraction 0..0.9, default 0.35) without movi
 about 90 degrees cuts a chord; split it into several moves. `start`..`end`
 must lie inside the camera clip, and without a camera the tools fail `not_found` ("call add_camera").
 
+### Pilot keyframe camera, 360° / 180° / VR (toolbox `model3d`)
+
+The preview's helicopter-style flight (docs/pilot-keyframe-camera.md). Moves show only in the preview
+until `pilot_key`; finishing (`pilot_camera {on:false}`) keeps unkeyed moves as an edit would.
+
+| Tool | What it does |
+|---|---|
+| `pilot_camera({on, target, mode, advance, speed, stereoPreview, panoramaFrame})` | `on` starts / finishes. `target` `camera`, `selected` or a visual clip id under the playhead (`bad_args` otherwise). `mode` `helicopter` (forward stays level) or `free`. `advance` seconds the playhead moves on after each key (0..60). `stereoPreview` `off`, `both`, `anaglyph`: each eye renders the whole scene. `panoramaFrame` previews a 360° project's flat frame. Returns the pilot state |
+| `pilot_fly({forward, right, up, lookRight, lookUp, zoom, pin, bendH, bendV, twist, thickness})` | Starts the pilot if off. px moves as W/D/E (helicopter: level forward, straight up), then degrees: a camera looks, a clip turns (face right, top away). `zoom` lens steps (1.1x). `pin` puts the clip mid-view facing the camera (`bad_state` without one). Bend / twist (degrees) and thickness (px) add to the flown clip. Nothing is keyed |
+| `pilot_key({revert})` | Keys every flown channel at the playhead (forced; a camera over the whole timeline is added when there is none, `keyed.createdCamera`), then moves the playhead on. One undo step. `revert:true` drops unkeyed moves instead. `bad_state` when the pilot is off |
+| `pilot_state()` | Read-only: `{on, target, targetName, dirty, cameraDirty, objectDirty, recording, mode, speed, advance, eye {x,y,z}, yaw, pitch, lensMm, fov, panorama, stereo, vr, hasSky, distanceM, tooClose, bendH, bendV, twist, thickness, markers [{x, y, behind, time, current}]}`, project px |
+| `set_sky_format({clip, projection, stereo, swap, view})` | A picture or video as a sky (turns it on) with `projection` `360` / `180`, `stereo` `mono` / `top-bottom` / `side-by-side`, `swap` (right eye first), `view` `merged` / `left` / `right` / `both` / `anaglyph`. `set_sky` reads the file's spherical / stereo tags when it turns a sky on. Other clip kinds are `bad_args` |
+| `set_project_panorama({mode, stereo, eyeDistance})` | `mode` `flat`, `360`, `180`: the export writes a world-aligned equirectangular panorama round the camera's eye (six 90° views stitched; titles undistorted in a 360° player), tagged for players. `stereo` renders each eye from its own position, `eyeDistance` px apart (6.4 = 64 mm). One undo step. Returns `get_project_panorama` |
+| `get_project_panorama()` | Read-only: `{mode, stereo, eyeDistance, suggestedSize {width, height}}` (2:1 per eye for 360°, 1:1 for 180°) |
+
+Bend, twist and thickness are also keyframe props: `bendH`, `bendV`, `twist` (degrees) and `thickness`
+(px) work with `set_keyframe` and the other keyframe tools.
+
 ### PDF documents
 
 A `.pdf` goes through `import_media` like any file and places with `place_clip` as a **PDF clip**

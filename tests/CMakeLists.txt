@@ -596,6 +596,7 @@ qt_add_executable(tst_mcp
     ../src/ui/preview/Outliner3dModel.cpp
     ../src/ui/preview/PreviewController.cpp
     ../src/ui/preview/PreviewControllerModels.cpp
+    ../src/ui/preview/PreviewControllerPilot.cpp
     ../src/app/online/addons/AddonCatalog.cpp
     ../src/app/online/addons/DirectAddons.cpp
     ../src/app/online/addons/AddonManager.cpp
@@ -890,6 +891,15 @@ add_test(NAME Mogrt COMMAND tst_mogrt)
 add_executable(tst_adaptivepolicy tst_adaptivepolicy.cpp)
 target_include_directories(tst_adaptivepolicy PRIVATE ../src)
 add_test(NAME AdaptivePolicy COMMAND tst_adaptivepolicy)
+
+# Dafin: pure C++ (no Qt): the Pilot keyframe camera's flight maths, the card bend and the 360° /
+# 180° / VR sky formats, with their GLSL compiled as C++ and checked against them.
+add_executable(tst_pilotflight tst_pilotflight.cpp
+    ../src/engine/render3d/scene/PilotFlight.cpp
+    ../src/engine/render3d/scene/CardBend.cpp
+    ../src/engine/render3d/scene/SkyFormat.cpp)
+target_include_directories(tst_pilotflight PRIVATE ../src)
+add_test(NAME PilotFlight COMMAND tst_pilotflight)
 
 # Pure C++ (no Qt): when a start-up goes to safe mode.
 add_executable(tst_safemode tst_safemode.cpp)

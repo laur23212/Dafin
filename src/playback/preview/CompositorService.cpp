@@ -293,6 +293,12 @@ bool CompositorService::isRedundantRequest(drift::TimeUs time,
            && options.editor.active == last.editor.active
            && options.editor.serial == last.editor.serial
            && options.editor.target == last.editor.target
+           // Dafin: a pilot step, the 360° player / flat panorama switch and the stereo check.
+           && options.pilot.cameraActive == last.pilot.cameraActive
+           && options.pilot.clipId == last.pilot.clipId
+           && options.pilot.serial == last.pilot.serial
+           && options.cameraView == last.cameraView
+           && options.stereoPreview == last.stereoPreview
            && (options.approximateSeek == last.approximateSeek || options.approximateSeek);
 }
 

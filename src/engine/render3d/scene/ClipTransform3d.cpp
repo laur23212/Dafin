@@ -66,6 +66,18 @@ ClipPose3d clipPoseAt(const Clip &clip, TimeUs relativeUs, double renderScale, d
     return pose;
 }
 
+bend::CardBend clipBendAt(const Clip &clip, TimeUs relativeUs)
+{
+    const auto value = [relativeUs](const KeyframeTrack<double> &track) {
+        return track.isEmpty() ? 0.0 : track.evaluateAt(relativeUs);
+    };
+    bend::CardBend b;
+    b.bendH = bend::clampBend(value(clip.bendH));
+    b.bendV = bend::clampBend(value(clip.bendV));
+    b.twist = bend::clampTwist(value(clip.twist));
+    return b;
+}
+
 QMatrix4x4 worldToCameraFrame(const QSizeF &canvas)
 {
     QMatrix4x4 m;

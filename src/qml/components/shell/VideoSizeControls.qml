@@ -58,6 +58,70 @@ Column {
         }
     }
 
+    // Dafin: a 360° / 180° / VR project (docs/pilot-keyframe-camera.md, "360° output"). The export
+    // writes an equirectangular panorama of the scene round the camera, titles undistorted in any
+    // 360° player; VR renders each eye from its own position. Choosing one also gives the frame the
+    // shape it needs (2:1 per eye for 360°, 1:1 for 180°), keeping its width.
+    Column {
+        id: panoramaControls
+        width: parent.width
+        spacing: Theme.spacingSm
+        readonly property var info: {
+            void EditorState.tracksRevision
+            return EditorState.projectPanorama()
+        }
+        function apply(patch) {
+            if (!EditorState.setProjectPanorama(patch))
+                return
+            const next = EditorState.projectPanorama()
+            const size = next.suggestedSize || {}
+            if (next.mode !== "flat" && size.width > 0 && size.height > 0
+                    && (size.width !== root.canvasW || size.height !== root.canvasH))
+                EditorState.projectFile.setProjectResolution(size.width, size.height)
+        }
+
+        ThemedLabel { text: qsTr("Output") }
+        ThemedComboBox {
+            width: parent.width
+            enabled: !EditorState.preview.canvasCropMode
+            readonly property var values: ["flat", "360", "180"]
+            model: [qsTr("Flat video (what the camera sees)"), qsTr("360° video"), qsTr("180° video (VR180)")]
+            tooltip: qsTr("360° and 180° export the whole scene round the camera as a panorama: titles and clips you place come out undistorted in any 360° player and on YouTube. The preview stays a normal view; look around with the Pilot camera.")
+            currentIndex: Math.max(0, values.indexOf(panoramaControls.info.mode || "flat"))
+            onActivated: panoramaControls.apply({ "mode": values[currentIndex] })
+        }
+        ThemedComboBox {
+            width: parent.width
+            visible: (panoramaControls.info.mode || "flat") !== "flat"
+            enabled: !EditorState.preview.canvasCropMode
+            readonly property var values: ["mono", "top-bottom", "side-by-side"]
+            model: [qsTr("Mono"), qsTr("VR stereo: top-bottom (left eye on top)"), qsTr("VR stereo: side-by-side")]
+            tooltip: qsTr("VR stereo renders the scene once per eye, so titles sit at a real depth in the headset")
+            currentIndex: Math.max(0, values.indexOf(panoramaControls.info.stereo || "mono"))
+            onActivated: panoramaControls.apply({ "stereo": values[currentIndex] })
+        }
+        Row {
+            width: parent.width
+            visible: (panoramaControls.info.stereo || "mono") !== "mono" && (panoramaControls.info.mode || "flat") !== "flat"
+            spacing: Theme.spacingSm
+            ThemedLabel {
+                anchors.verticalCenter: parent.verticalCenter
+                text: qsTr("Eye distance")
+            }
+            ThemedNumberField {
+                width: parent.width / 2
+                from: 10
+                to: 200
+                step: 1
+                decimals: 0
+                unit: "mm"
+                // 100 px is a metre, so a px is 10 mm.
+                value: (panoramaControls.info.eyeDistance || 6.4) * 10
+                onEdited: v => panoramaControls.apply({ "eyeDistance": v / 10 })
+            }
+        }
+    }
+
     Row {
         width: parent.width
         spacing: Theme.spacingLg

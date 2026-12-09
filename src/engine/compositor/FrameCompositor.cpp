@@ -56,6 +56,7 @@
 #include <QImageReader>
 #include <QMutex>
 #include <QPainter>
+#include <QVector3D>
 #include <QPainterPath>
 #include <QSet>
 #include <cmath>
@@ -1583,6 +1584,11 @@ GpuLayer buildGpuLayer(const drift::Project &project, const drift::Clip &clip,
         if (clip.sky && (clip.type == drift::ClipType::Video || clip.type == drift::ClipType::Image)) {
             layer.sky = true;
             layer.skyHeading = rotation;
+            // Dafin: 360° or 180°, mono or VR, and which eye or eyes (SkyFormat.h).
+            layer.skyProjection = clip.skyProjection;
+            layer.skyStereo = clip.skyStereo;
+            layer.skyStereoSwap = clip.skyStereoSwap;
+            layer.skyView = clip.skyView;
             destRect = QRectF(0, 0, canvasWidth, canvasHeight);
             rotation = 0.0;
             layer.screenSpace = true;
@@ -1605,6 +1611,12 @@ GpuLayer buildGpuLayer(const drift::Project &project, const drift::Clip &clip,
                          && clip.blendMode == drift::BlendMode::Normal && !layer.sky;
     if (clip.type != drift::ClipType::Model3d) {
         layer.pose3d = drift::clipPoseAt(clip, clipTimeUs, renderScale, projectHeight);
+        // Dafin: the card bend (CardBend.h). A sky covers the canvas, so it has none.
+        if (!layer.sky) {
+            layer.bend = drift::clipBendAt(clip, clipTimeUs);
+            if (!clip.thickness.isEmpty())
+                layer.thickness = std::clamp(clip.thickness.evaluateAt(clipTimeUs), 0.0, 4000.0) * renderScale;
+        }
     }
     layer.flipH = clip.flipH;
     layer.flipV = clip.flipV;
@@ -1757,10 +1769,176 @@ void liftNestedModels(GpuScene &scene, int compositeIndex, const QSizeF &canvas)
 
 // `nested` builds a composite's timeline: its layer sits on the parent's canvas, so the project
 // background belongs to the outermost scene alone.
+// Dafin: the Pilot keyframe camera's pose (project px) at this render's scale, the way
+// sceneCameraFromClip scales a camera clip's lengths: angles stay, lengths and the lens scale.
+drift::SceneCamera3d pilotCameraAtScale(const drift::SceneCamera3d &camera, double renderScale)
+{
+    drift::SceneCamera3d c = camera;
+    c.positionX *= renderScale;
+    c.positionY *= renderScale;
+    c.positionZ *= renderScale;
+    c.targetX *= renderScale;
+    c.targetY *= renderScale;
+    c.targetZ *= renderScale;
+    c.zoom = std::max(1.0, camera.zoom * renderScale);
+    return c;
+}
+
+// Dafin: the clip the pilot moves, with its pose held at the pilot's numbers for this one frame:
+// every track it moves becomes a single key, so the frame draws it exactly where the pilot has it.
+// Size only when the pilot scaled it, so a clip whose size follows its media keeps doing so.
+drift::Clip pilotedClip(const drift::Clip &clip, const drift::pilot::ObjectPose &pose, bool sized)
+{
+    drift::Clip out = clip;
+    const auto hold = [](drift::KeyframeTrack<double> &track, double value) {
+        track = drift::KeyframeTrack<double>();
+        track.setKeyframe(0, value);
+    };
+    hold(out.transformX, pose.x);
+    hold(out.transformY, pose.y);
+    if (sized) {
+        hold(out.transformW, std::max(1.0, pose.width));
+        hold(out.transformH, std::max(1.0, pose.height));
+    }
+    hold(out.positionZ, pose.z);
+    hold(out.rotationX, pose.rotationX);
+    hold(out.rotationY, pose.rotationY);
+    hold(out.rotation, pose.rotation);
+    hold(out.bendH, pose.bendH);
+    hold(out.bendV, pose.bendV);
+    hold(out.twist, pose.twist);
+    hold(out.thickness, pose.thickness);
+    out.layer3d = true;
+    return out;
+}
+
+// Dafin: a panorama face's view: from `eye` (render px), turned yaw then pitch from the world's
+// front (+z), lens `zoom` px, into a `size` px square. The same form as cameraViewProjection.
+QMatrix4x4 panoramaFaceView(const QVector3D &eye, double yawDeg, double pitchDeg, double zoom, int size)
+{
+    const double d = std::max(1.0, zoom);
+    QMatrix4x4 view = drift::eyeProjection(d, QSizeF(size, size));
+    view.translate(0.f, 0.f, float(d));
+    view.scale(1.f, 1.f, -1.f);
+    QMatrix4x4 turn;
+    turn.rotate(float(yawDeg), 0.f, 1.f, 0.f);
+    turn.rotate(float(pitchDeg), 1.f, 0.f, 0.f);
+    view *= turn.transposed();
+    view.translate(-eye);
+    return view;
+}
+
+// Dafin: a 360° / 180° frame (Project::panorama; docs/pilot-keyframe-camera.md, "360° output"): six
+// world-aligned 90° views from the scene camera's eye, each an ordinary scene, stitched by
+// GpuCompositor. `width` x `height` is the world's canvas (the project's, at this scale) and
+// outWidth x outHeight the panorama's own frame. Faces are drawn 4 px wider than 90° so the
+// stitch never reads a clamped edge.
+GpuScene buildPanoramaScene(const drift::Project &project, drift::TimeUs timelineUs, int width, int height,
+                            int outWidth, int outHeight, double renderScale,
+                            const FrameCompositor::RenderOptions &options)
+{
+    GpuScene scene;
+    scene.canvasSize = QSize(outWidth, outHeight);
+    scene.previewStream = options.stream;
+    scene.scopeReadbackWidth = options.scopeReadbackWidth;
+    const bool half = project.panorama() == 2;
+    scene.panoramaProjection = half ? 1 : 0;
+    constexpr double kPi = 3.14159265358979323846;
+    const double pxPerRadian = double(std::max(1, outWidth)) / (half ? kPi : 2.0 * kPi);
+    const int maxFace = GpuCompositor::maxCanvasDimension() > 0 ? std::min(8192, GpuCompositor::maxCanvasDimension())
+                                                                : 4096;
+    const int faceSize = std::clamp(int(std::ceil(2.0 * pxPerRadian)) + 4, 16, std::max(16, maxFace));
+    const double zoom = (faceSize - 4) * 0.5;
+    scene.panoramaFaceZoom = zoom / double(faceSize);
+    struct Turn
+    {
+        double yaw;
+        double pitch;
+    };
+    // front, right, back, left, up, down
+    const Turn turns[6] = {{0, 0}, {90, 0}, {180, 0}, {-90, 0}, {0, 90}, {0, -90}};
+    for (int i = 0; i < 6; ++i) {
+        GpuScene::PanoramaFace face;
+        face.yaw = turns[i].yaw;
+        face.pitch = turns[i].pitch;
+        if (!(half && i == 2)) { // a 180° frame never looks behind
+            FrameCompositor::RenderOptions faceOptions = options;
+            faceOptions.panoramaFace.active = true;
+            faceOptions.panoramaFace.cameraTurn = false;
+            faceOptions.panoramaFace.yaw = face.yaw;
+            faceOptions.panoramaFace.pitch = face.pitch;
+            faceOptions.panoramaFace.size = faceSize;
+            faceOptions.panoramaFace.height = 0;
+            faceOptions.panoramaFace.zoom = zoom;
+            faceOptions.scopeReadbackWidth = 0;
+            faceOptions.stereoPreview = 0;
+            face.scene = std::make_shared<GpuScene>(
+                buildGpuScene(project, timelineUs, width, height, renderScale, faceOptions));
+        }
+        scene.panoramaFaces.append(face);
+    }
+    return scene;
+}
+
+// Dafin: a stereo frame. With `panoramaStereo` (Project::panoramaStereo) each eye is a whole panorama
+// in its half of the frame (1 top-bottom, left on top; 2 side-by-side, left on the left): a VR
+// export. Without it, the preview's stereo check (options.stereoPreview): each eye is the camera's
+// own view, side by side at half width (3) or mixed red / cyan (4).
+GpuScene buildStereoScene(const drift::Project &project, drift::TimeUs timelineUs, int width, int height,
+                          double renderScale, const FrameCompositor::RenderOptions &options, int panoramaStereo)
+{
+    GpuScene scene;
+    scene.canvasSize = QSize(width, height);
+    scene.previewStream = options.stream;
+    scene.scopeReadbackWidth = options.scopeReadbackWidth;
+    const double shift = project.eyeDistance() * 0.5;
+    const bool anaglyph = panoramaStereo == 0 && options.stereoPreview == 4;
+    scene.eyeAnaglyph = anaglyph;
+    for (int eye = 0; eye < 2; ++eye) {
+        FrameCompositor::RenderOptions eyeOptions = options;
+        eyeOptions.eye = eye;
+        eyeOptions.eyeShift = eye == 0 ? -shift : shift;
+        eyeOptions.scopeReadbackWidth = 0;
+        eyeOptions.stereoPreview = 0;
+        GpuScene::EyeView view;
+        if (panoramaStereo != 0) {
+            const bool topBottom = panoramaStereo == 1;
+            const int eyeW = topBottom ? width : std::max(1, width / 2);
+            const int eyeH = topBottom ? std::max(1, height / 2) : height;
+            view.scene = std::make_shared<GpuScene>(
+                buildPanoramaScene(project, timelineUs, width, height, eyeW, eyeH, renderScale, eyeOptions));
+            view.rect = topBottom ? QRectF(0, eye * 0.5, 1, 0.5) : QRectF(eye * 0.5, 0, 0.5, 1);
+        } else {
+            const int eyeW = anaglyph ? width : std::max(1, width / 2);
+            eyeOptions.panoramaFace.active = true;
+            eyeOptions.panoramaFace.cameraTurn = true;
+            eyeOptions.panoramaFace.size = eyeW;
+            eyeOptions.panoramaFace.height = height;
+            view.scene = std::make_shared<GpuScene>(
+                buildGpuScene(project, timelineUs, width, height, renderScale, eyeOptions));
+            view.rect = anaglyph ? QRectF(0, 0, 1, 1) : QRectF(eye * 0.5, 0, 0.5, 1);
+        }
+        scene.eyeViews.append(view);
+    }
+    return scene;
+}
+
 GpuScene buildGpuScene(const drift::Project &project, drift::TimeUs timelineUs, int width, int height,
                        double renderScale, const FrameCompositor::RenderOptions &options, bool nested)
 {
     const SceneBlurScope sceneBlur(sceneBlurFor(options));
+    // Dafin: stereo and 360° / 180° frames are made of whole scenes of their own (one per eye, one
+    // per face), each built by this function again (docs/pilot-keyframe-camera.md).
+    if (!nested && !options.panoramaFace.active && !options.editor.active) {
+        const bool panoramaOut = project.panorama() != 0 && !options.cameraView;
+        if (options.eye < 0) {
+            const int stereo = panoramaOut ? project.panoramaStereo() : 0;
+            if (stereo != 0 || (!panoramaOut && options.stereoPreview != 0))
+                return buildStereoScene(project, timelineUs, width, height, renderScale, options, stereo);
+        }
+        if (panoramaOut)
+            return buildPanoramaScene(project, timelineUs, width, height, width, height, renderScale, options);
+    }
     GpuScene scene;
     scene.canvasSize = QSize(width, height);
     // Dafin: the project sun, in this render's px. Inactive (and then free) unless it is on.
@@ -1819,8 +1997,49 @@ GpuScene buildGpuScene(const drift::Project &project, drift::TimeUs timelineUs, 
                                                  QSizeF(projectWidth, projectHeight), project.tracks());
         sceneCameraActive = true;
     }
+    // Dafin: the Pilot keyframe camera's pose before it is keyed (preview only).
+    if (!nested && options.pilot.cameraActive) {
+        sceneCamera = pilotCameraAtScale(options.pilot.camera, renderScale);
+        sceneCameraActive = true;
+    }
     QMatrix4x4 sceneView = drift::cameraViewProjection(sceneCamera, QSizeF(width, height));
     bool sceneViewActive = sceneCameraActive;
+    // Dafin: one face of a 360° / 180° frame: the camera's eye looking along the face, world-aligned,
+    // into a square frame of its own. The clips stay laid out on the project canvas.
+    const bool faceView = options.panoramaFace.active && !nested && !options.editor.active;
+    // Dafin: one eye of a stereo render stands beside the camera, along the view's right (a panorama
+    // face's own right; for the faces looking straight up or down, the world's), so near cards get
+    // the parallax real eyes would see.
+    if (!nested && options.eye >= 0 && options.eyeShift != 0.0) {
+        QVector3D right;
+        if (faceView && !options.panoramaFace.cameraTurn) {
+            const double a = qDegreesToRadians(options.panoramaFace.yaw);
+            right = QVector3D(float(std::cos(a)), 0.f, float(-std::sin(a)));
+        } else {
+            right = drift::sceneCameraRotation(sceneCamera).mapVector(QVector3D(1.f, 0.f, 0.f)).normalized();
+        }
+        const QVector3D shift = right * float(options.eyeShift * renderScale);
+        sceneCamera.positionX += shift.x();
+        sceneCamera.positionY += shift.y();
+        sceneCamera.positionZ += shift.z();
+        // Parallel eyes: the point of interest moves with the eye, so they never toe in.
+        sceneCamera.targetX += shift.x();
+        sceneCamera.targetY += shift.y();
+        sceneCamera.targetZ += shift.z();
+        sceneCameraActive = true;
+        sceneView = drift::cameraViewProjection(sceneCamera, QSizeF(width, height));
+        sceneViewActive = true;
+    }
+    if (faceView) {
+        const int faceW = std::max(1, options.panoramaFace.size);
+        const int faceH = options.panoramaFace.height > 0 ? options.panoramaFace.height : faceW;
+        sceneView = options.panoramaFace.cameraTurn
+                        ? drift::cameraViewProjection(sceneCamera, QSizeF(faceW, faceH))
+                        : panoramaFaceView(drift::sceneCameraEye(sceneCamera), options.panoramaFace.yaw,
+                                           options.panoramaFace.pitch, options.panoramaFace.zoom, faceW);
+        sceneViewActive = true;
+        scene.canvasSize = QSize(faceW, faceH);
+    }
     const bool editorView = options.editor.active && !nested;
     if (editorView) {
         // The editor's view is kept in project px; the render may be scaled down, so the world is
@@ -1946,7 +2165,7 @@ GpuScene buildGpuScene(const drift::Project &project, drift::TimeUs timelineUs, 
         }
         drift::addLightGuides(reliefGuides, lights, editorEye, clip.id == options.editor.selectedClipId);
     };
-    const QSizeF layoutCanvas = editorView ? QSizeF(width, height) : QSizeF();
+    const QSizeF layoutCanvas = editorView || faceView ? QSizeF(width, height) : QSizeF();
     const auto applyCamera = [&sceneView, sceneViewActive, layoutCanvas](GpuLayer &layer) {
         layer.viewProj = sceneView;
         layer.viewActive = sceneViewActive;
@@ -2096,7 +2315,8 @@ GpuScene buildGpuScene(const drift::Project &project, drift::TimeUs timelineUs, 
                     fillGpuLayerMasks(item.layer, clip, {drift::LaneMask{resolved, clip.id, clip.timelineStart, clip.srcIn}},
                                       timelineUs, width, height, fps);
                 }
-                item.layer.rect = QRectF(0, 0, width, height);
+                // Dafin: the whole frame being drawn, which is a face's own square in a panorama.
+                item.layer.rect = QRectF(QPointF(0, 0), QSizeF(scene.canvasSize));
                 item.layer.opacity = opacityForClip(clip, timelineUs);
                 item.layer.clipTimeUs = timelineUs - clip.timelineStart;
                 item.layer.frameRate = fps;
@@ -2109,12 +2329,20 @@ GpuScene buildGpuScene(const drift::Project &project, drift::TimeUs timelineUs, 
                                      && options.textEdit.clipId == clip.id;
             GpuItem item;
             item.blend = clip.blendMode;
-            item.layer = buildGpuLayer(project, clip, timelineUs, projectWidth, projectHeight, renderScale, width,
-                                       height, fps,
+            // Dafin: the clip the pilot is moving, drawn where the pilot has it before it is keyed.
+            drift::Clip piloted;
+            const bool isPiloted = !nested && !options.pilot.clipId.isEmpty() && options.pilot.clipId == clip.id;
+            if (isPiloted)
+                piloted = pilotedClip(clip, options.pilot.clipPose, options.pilot.clipSized);
+            item.layer = buildGpuLayer(project, isPiloted ? piloted : clip, timelineUs, projectWidth, projectHeight,
+                                       renderScale, width, height, fps,
                                        laneAdjustmentEffects(project, ti, timelineUs, clip.id),
                                        drift::laneMasksAt(project, ti, timelineUs, clip.id), editingText);
             if (!item.layer.valid)
                 continue;
+            // Dafin: one eye of a stereo render shows that eye's half of a VR sky.
+            if (options.eye >= 0 && item.layer.sky)
+                item.layer.skyView = options.eye == 0 ? 1 : 2;
             applyParent(item.layer, ti);
             applyCamera(item.layer);
 #ifdef DRIFT_WITH_SKIA

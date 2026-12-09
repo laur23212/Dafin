@@ -7,6 +7,7 @@
 #include "core/effects/Mask.h"
 #include "core/base/Time.h"
 #include "engine/render3d/scene/ClipTransform3d.h"
+#include "engine/render3d/scene/CardBend.h"
 #include "engine/render3d/scene/SceneCamera3d.h"
 #include "engine/ml/vision/depth/DepthSidecar.h"
 #include "engine/face/tracking/FaceLandmarker.h"
@@ -152,6 +153,17 @@ struct GpuLayer
     // `skyHeading` degrees.
     bool sky = false;
     double skyHeading = 0.0;
+    // Dafin: the sky's panorama format (SkyFormat.h; Clip::skyProjection, skyStereo, skyStereoSwap,
+    // skyView as stored): 360° or 180°, mono or stereo, and which eye or eyes are shown.
+    int skyProjection = 0;
+    int skyStereo = 0;
+    bool skyStereoSwap = false;
+    int skyView = 0;
+    // Dafin: the card bent in 3D (CardBend.h). Active only on a placed flat layer; a bent layer is
+    // always drawn through the 3D path, so it has depth even without a 3D pose.
+    drift::bend::CardBend bend;
+    // Dafin: the card's thickness in canvas px (Clip::thickness): drawn as slices behind its face.
+    double thickness = 0.0;
     bool emitDepthCanvas = false;
     int occluderItem = -1;
     float occludeDepth = 0.f;
@@ -211,6 +223,31 @@ struct GpuScene
     // Dafin: the project sun for this frame (SunShadow.h). Inactive in every scene without one, and
     // then no shadow pass runs.
     drift::SunShadowFrame sun;
+    // Dafin: a 360° / 180° frame (docs/pilot-keyframe-camera.md, "360° output"). When set, `items` is
+    // empty and the canvas is an equirectangular panorama of the world round the camera's eye:
+    // each face is an ordinary scene seen through a 90° camera turned by panoramaFaceTurn (yaw,
+    // pitch in degrees, relative to the panorama's heading), composed on its own and then looked up
+    // by direction for every output pixel. The faces see the world in perspective, so a title on a
+    // card comes out as the exact inverse of a 360° player's warp and looks normal when played.
+    struct PanoramaFace
+    {
+        std::shared_ptr<const GpuScene> scene;
+        double yaw = 0.0;
+        double pitch = 0.0;
+    };
+    QList<PanoramaFace> panoramaFaces;
+    int panoramaProjection = 0;    // SkyFormat Projection: 0 = 360°, 1 = 180°
+    double panoramaFaceZoom = 0.5; // the faces' lens over their size: where a 45° ray lands, 0..0.5
+    // Dafin: a stereo (VR) frame: `items` is empty and each eye is a whole scene of its own, rendered
+    // from its own position, composed and placed into `rect` (normalised, v down) of the canvas, or,
+    // with eyeAnaglyph, mixed red (left) / cyan (right) over the whole canvas. Left eye first.
+    struct EyeView
+    {
+        std::shared_ptr<const GpuScene> scene;
+        QRectF rect{0, 0, 1, 1};
+    };
+    QList<EyeView> eyeViews;
+    bool eyeAnaglyph = false;
 };
 
 // A composited frame still living in GPU memory. The texture belongs to the GL
