@@ -1,4 +1,5 @@
 #include "app/mcp/tools/McpDispatcher.h"
+#include "core/scene/SceneMotionTools.h"
 #include "app/mcp/tools/McpReport.h"
 #include "app/editor/PreferencesController.h"
 #include "app/editor/sessions/SpeedCurveController.h"
@@ -706,7 +707,7 @@ namespace {
 
 // Ops whose image:true reply is raw image content, which a batch has no slot for.
 const QSet<QString> kRawResultOps = {QStringLiteral("get_waveform"), QStringLiteral("market_preview"),
-                                     QStringLiteral("audio_sheet")};
+                                     QStringLiteral("audio_sheet"), QStringLiteral("render_frame")};
 
 } // namespace
 
@@ -770,7 +771,9 @@ QJsonObject McpDispatcher::apply(const QJsonObject &args)
         const bool rawImage = kRawResultOps.contains(tool)
                               && (tool == QLatin1String("audio_sheet")
                                       ? opArgs.value(QStringLiteral("return")).toString() != QLatin1String("path")
-                                      : jsonBool(opArgs.value(QStringLiteral("image")), tool == QLatin1String("market_preview")));
+                                      : tool == QLatin1String("render_frame")
+                                            ? !jsonBool(opArgs.value(QStringLiteral("full")))
+                                            : jsonBool(opArgs.value(QStringLiteral("image")), tool == QLatin1String("market_preview")));
         if (one.isEmpty())
             one = rawImage ? err("bad_args", QStringLiteral("%1 returns an image and cannot be batched — call it directly").arg(tool))
                            : applyOne(tool, opArgs);
@@ -978,6 +981,8 @@ QJsonObject McpDispatcher::applyOneUnchecked(const QString &tool, const QJsonObj
         return opSetShortcut(args);
     if (tool == QLatin1String("reset_shortcuts"))
         return opResetShortcuts();
+    if (drift::scene::tools::toolNames().contains(tool))
+        return opSceneCamera(tool, args);
     const QJsonObject extended = applyOneExtended(tool, args);
     if (!extended.value(QStringLiteral("error")).toString().startsWith(QLatin1String("unknown_op")))
         return extended;
@@ -1246,6 +1251,55 @@ QJsonObject McpDispatcher::opMakeTransformLayer(const QJsonObject &args)
                {QStringLiteral("track"), ref.track},
                {QStringLiteral("index"), ref.clip},
                {QStringLiteral("span"), transformSpanJson(ref.track)}});
+}
+
+// Dafin: the Scene Title camera tools. Every editing tool is one undo step on the scene clip; the reads
+// (describe_scene, render_frame) change nothing. Errors keep the core's plain sentence in `detail`.
+QJsonObject McpDispatcher::opSceneCamera(const QString &tool, const QJsonObject &args)
+{
+    const ClipRef ref = resolveClip(args);
+    if (!ref.valid())
+        return clipRefError(args);
+    if (m_controller->project()->tracks().at(ref.track).clips.at(ref.clip).type != drift::ClipType::Scene)
+        return err("type_mismatch", QStringLiteral("clip %1 is not a Scene Title clip; %2 works on one").arg(ref.id, tool));
+    // The tool's own arguments are everything but the clip reference.
+    QJsonObject own = args;
+    for (const char *k : {"clip", "track", "index"})
+        own.remove(QString::fromLatin1(k));
+
+    if (tool == QLatin1String("describe_scene")) {
+        const QVariantMap q = m_controller->sceneQuery(ref.track, ref.clip, QStringLiteral("describe"), own.toVariantMap());
+        if (!q.value(QStringLiteral("ok")).toBool())
+            return err("bad_args", q.value(QStringLiteral("error")).toString());
+        const QJsonObject d = QJsonValue::fromVariant(q.value(QStringLiteral("value"))).toObject();
+        return d.value(QStringLiteral("ok")).toBool(true) ? ok(d) : err("bad_args", d.value(QStringLiteral("error")).toString());
+    }
+
+    if (tool == QLatin1String("render_frame")) {
+        const double t = args.contains(QStringLiteral("t")) ? jsonNumber(args.value(QStringLiteral("t")), 0.0) : 0.0;
+        const drift::Clip &clip = m_controller->project()->tracks().at(ref.track).clips.at(ref.clip);
+        const double duration = drift::usToSeconds(clip.timelineDuration);
+        if (t < 0.0 || t > duration)
+            return textResult(err("bad_args", QStringLiteral("t must be between 0 and the title's length (%1 s)").arg(duration)), true);
+        // Title seconds -> timeline seconds; the existing capture renders the program view there.
+        return m_controller->mcp()->captureFrame(drift::usToSeconds(clip.timelineStart) + t,
+                                                 jsonBool(args.value(QStringLiteral("full"))));
+    }
+
+    const QVariantMap r = m_controller->sceneTool(ref.track, ref.clip, tool, own.toVariantMap());
+    if (!r.value(QStringLiteral("ok")).toBool()) {
+        const QString message = r.value(QStringLiteral("error")).toString();
+        // "refused": the request was understood but the scene cannot take it (a loop, a second camera).
+        const bool refused = message.contains(QLatin1String("already has")) || message.contains(QLatin1String("loop"))
+                             || message.contains(QLatin1String("no camera")) || message.contains(QLatin1String("group"))
+                             || message.contains(QLatin1String("animated"));
+        const bool missing = message.contains(QLatin1String("no actor")) || message.contains(QLatin1String("no top-level"))
+                             || message.contains(QLatin1String("not found")) || message.contains(QLatin1String("unknown actor"));
+        return err(missing ? "not_found" : refused ? "refused" : "bad_args", message);
+    }
+    QJsonObject out = QJsonObject::fromVariantMap(r.value(QStringLiteral("info")).toMap());
+    out.insert(QStringLiteral("clip"), ref.id);
+    return ok(out);
 }
 
 QJsonObject McpDispatcher::opAddCamera(const QJsonObject &args)

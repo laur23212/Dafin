@@ -1195,6 +1195,16 @@ public:
                                             double phaseDeg = 0.0, int samples = 8);
     Q_INVOKABLE QVariantMap sceneSetDepth(int trackIndex, int clipIndex, const QString &actorId, double depthPx);
     Q_INVOKABLE QVariantMap sceneConvertToNull(int trackIndex, int clipIndex, const QString &actorId);
+    // Dafin: the Scene Title camera UI and its MCP tools (core/scene/SceneMotionTools, docs/scene-camera-ui.md).
+    // sceneTool runs one editing tool (add_scene_camera, apply_camera_preset, set_camera_keyframe,
+    // reframe_camera, remove_scene_camera, set_parent, add_null, delete_scene_actor, set_motion_blur,
+    // set_depth) as one undo step; returns {ok, error | info}. sceneQuery answers the read-only questions
+    // the panels ask (describe, layerRows, presetInfos, presetPreview, cameraPath, cameraLane,
+    // visibleRegion, depthRuler, blurState, blurPresets, blurQualities, parentChoices, cameraSummary,
+    // actorBoxes):
+    // {ok, value | error}. Neither touches the project when it fails.
+    Q_INVOKABLE QVariantMap sceneTool(int trackIndex, int clipIndex, const QString &tool, const QVariantMap &args);
+    Q_INVOKABLE QVariantMap sceneQuery(int trackIndex, int clipIndex, const QString &query, const QVariantMap &args = {}) const;
     // Dafin: every editable text of a Scene Title (core/scene/SceneTextSlots): its words, fixed words
     // such as "WINDOWS", each key of a keyboard shortcut. Rows: id, kind (param | literal | key), label,
     // value, paramId, direct, and where it is drawn in the scene's design px (box [x, y, w, h], caret

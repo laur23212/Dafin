@@ -7,6 +7,8 @@
 #include "core/edit/TimelineOps.h"
 #include "core/scene/SceneCatalog.h"
 #include "core/scene/SceneMotionEdit.h"
+#include "core/scene/SceneMotionTools.h"
+#include "core/scene/SceneMotionUi.h"
 #include "core/scene/SceneTextSlots.h"
 #include "core/scene/SceneTitle.h"
 #include "core/text/TitleIndex.h"
@@ -358,6 +360,114 @@ QVariantMap AppController::sceneConvertToNull(int trackIndex, int clipIndex, con
 }
 
 #undef DAFIN_SCENE_EDIT
+
+namespace {
+
+QString sceneToolUndoText(const QString &tool)
+{
+    using T = QCoreApplication;
+    if (tool == QLatin1String("add_scene_camera"))
+        return T::translate("AppController", "Scene camera added");
+    if (tool == QLatin1String("apply_camera_preset"))
+        return T::translate("AppController", "Scene camera move changed");
+    if (tool == QLatin1String("set_camera_keyframe") || tool == QLatin1String("reframe_camera"))
+        return T::translate("AppController", "Scene camera framed");
+    if (tool == QLatin1String("remove_scene_camera"))
+        return T::translate("AppController", "Scene camera removed");
+    if (tool == QLatin1String("set_camera_shake"))
+        return T::translate("AppController", "Scene camera shake changed");
+    if (tool == QLatin1String("set_parent"))
+        return T::translate("AppController", "Scene parent changed");
+    if (tool == QLatin1String("add_null"))
+        return T::translate("AppController", "Scene null added");
+    if (tool == QLatin1String("delete_scene_actor"))
+        return T::translate("AppController", "Scene layer deleted");
+    if (tool == QLatin1String("set_motion_blur"))
+        return T::translate("AppController", "Scene motion blur changed");
+    return T::translate("AppController", "Scene depth changed");
+}
+
+// Where the painter draws each actor at rest (the same cached build the preview uses); empty without Skia.
+QHash<QString, QRectF> sceneRestBoxesOf(const drift::Clip &clip)
+{
+#ifdef DRIFT_WITH_SKIA
+    const drift::skia::SceneBuild build = drift::skia::sceneRenderer(clip.scene.document, clip.scene.params);
+    if (build.renderer)
+        return drift::skia::sceneRestBoxes(*build.renderer);
+#else
+    Q_UNUSED(clip)
+#endif
+    return {};
+}
+
+} // namespace
+
+QVariantMap AppController::sceneTool(int trackIndex, int clipIndex, const QString &tool, const QVariantMap &args)
+{
+    const drift::Clip *clip = sceneClipAt(m_project, trackIndex, clipIndex);
+    if (!clip)
+        return notASceneClip();
+    if (!drift::scene::tools::isEditTool(tool))
+        return {{QStringLiteral("ok"), false}, {QStringLiteral("error"), QStringLiteral("'%1' does not change a scene").arg(tool)}};
+    const drift::scene::ui::Outcome o = drift::scene::tools::run(tool, QJsonObject::fromVariantMap(args),
+                                                                 clip->scene.document, clip->scene.params);
+    QVariantMap result = commitSceneDocument(trackIndex, clipIndex, o.ok, o.doc, o.error, o.info.value(QStringLiteral("id")).toString(),
+                                             sceneToolUndoText(tool));
+    if (o.ok)
+        result.insert(QStringLiteral("info"), o.info.toVariantMap());
+    return result;
+}
+
+QVariantMap AppController::sceneQuery(int trackIndex, int clipIndex, const QString &query, const QVariantMap &args) const
+{
+    namespace ui = drift::scene::ui;
+    const drift::Clip *clip = sceneClipAt(m_project, trackIndex, clipIndex);
+    if (!clip)
+        return notASceneClip();
+    const QJsonObject a = QJsonObject::fromVariantMap(args);
+    const QJsonObject &doc = clip->scene.document;
+    const QJsonObject &params = clip->scene.params;
+    const double t = a.value(QStringLiteral("t")).toDouble(0.0);
+    const auto done = [](const QJsonValue &v) {
+        return QVariantMap{{QStringLiteral("ok"), true}, {QStringLiteral("value"), v.toVariant()}};
+    };
+    if (query == QLatin1String("describe"))
+        return done(drift::scene::tools::describe(a, doc, sceneRestBoxesOf(*clip), params));
+    if (query == QLatin1String("layerRows"))
+        return done(ui::layerRows(doc, t, sceneRestBoxesOf(*clip), params));
+    if (query == QLatin1String("presetInfos"))
+        return done(ui::presetInfos());
+    if (query == QLatin1String("presetPreview"))
+        return done(ui::presetPreview(doc, a.value(QStringLiteral("preset")).toString(), a.value(QStringLiteral("start")).toDouble(0.0),
+                                      a.value(QStringLiteral("duration")).toDouble(2.0), a.value(QStringLiteral("intensity")).toDouble(1.0),
+                                      params));
+    if (query == QLatin1String("cameraPath"))
+        return done(ui::cameraPath(doc, a.value(QStringLiteral("t0")).toDouble(0.0), a.value(QStringLiteral("t1")).toDouble(t), 24, params));
+    if (query == QLatin1String("cameraLane"))
+        return done(ui::cameraLane(doc, params));
+    if (query == QLatin1String("cameraSummary"))
+        return done(ui::cameraSummary(doc, t, params));
+    if (query == QLatin1String("visibleRegion"))
+        return done(ui::visibleRegion(doc, t, params));
+    if (query == QLatin1String("depthRuler"))
+        return done(ui::depthRuler(doc, params));
+    if (query == QLatin1String("actorBoxes")) { // {id: [x, y, w, h]} at rest, design px (empty without Skia)
+        QJsonObject boxes;
+        const QHash<QString, QRectF> rest = sceneRestBoxesOf(*clip);
+        for (auto it = rest.begin(); it != rest.end(); ++it)
+            boxes.insert(it.key(), QJsonArray{it.value().x(), it.value().y(), it.value().width(), it.value().height()});
+        return done(boxes);
+    }
+    if (query == QLatin1String("blurState"))
+        return done(ui::blurState(doc));
+    if (query == QLatin1String("blurPresets"))
+        return done(ui::blurPresets());
+    if (query == QLatin1String("blurQualities"))
+        return done(ui::blurQualities());
+    if (query == QLatin1String("parentChoices"))
+        return done(ui::parentChoices(doc, a.value(QStringLiteral("child")).toString(), params));
+    return {{QStringLiteral("ok"), false}, {QStringLiteral("error"), QStringLiteral("unknown scene question '%1'").arg(query)}};
+}
 
 bool AppController::resetSceneParams(int trackIndex, int clipIndex)
 {

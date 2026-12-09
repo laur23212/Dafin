@@ -367,6 +367,35 @@ Outcome removeCamera(const QJsonObject &doc, const QJsonObject &params)
     return validated(out, params, {{QStringLiteral("removed"), id}});
 }
 
+Outcome setCameraShake(const QJsonObject &doc, int seed, double positionPx, double rollDeg, double rateHz,
+                       const QJsonObject &params)
+{
+    const QString id = cameraId(doc);
+    if (id.isEmpty())
+        return fail(QStringLiteral("this scene has no camera"));
+    if (!(positionPx >= 0.0) || !(rollDeg >= 0.0) || positionPx > 200.0 || rollDeg > 20.0)
+        return fail(QStringLiteral("shake amplitudes must be between 0 and 200 px (sideways) and 0 and 20 degrees (roll)"));
+    if (!(rateHz >= 0.1) || rateHz > 30.0)
+        return fail(QStringLiteral("shake rate must be between 0.1 and 30 per second"));
+    if (seed < 0)
+        return fail(QStringLiteral("shake seed must be 0 or more"));
+    QJsonArray actors = doc.value(QStringLiteral("actors")).toArray();
+    const int i = topIndex(actors, id);
+    QJsonObject cam = actors.at(i).toObject();
+    if (positionPx == 0.0 && rollDeg == 0.0)
+        cam.remove(QStringLiteral("shake"));
+    else
+        cam.insert(QStringLiteral("shake"),
+                   QJsonObject{{QStringLiteral("seed"), seed},
+                               {QStringLiteral("rateHz"), rateHz},
+                               {QStringLiteral("positionAmp"), QJsonArray{positionPx, positionPx * 0.75, 0.0}},
+                               {QStringLiteral("rotationAmpDeg"), QJsonArray{0.0, 0.0, rollDeg}}});
+    actors.replace(i, cam);
+    QJsonObject out = doc;
+    out.insert(QStringLiteral("actors"), actors);
+    return validated(out, params, {{QStringLiteral("shake"), positionPx > 0.0 || rollDeg > 0.0}});
+}
+
 // ================================================================================================
 // camera values, keys, recording
 // ================================================================================================

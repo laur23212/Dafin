@@ -162,6 +162,10 @@ PreviewController::PreviewController(AppController &app, QObject *parent)
     // Selecting a mask clip turns the handles on, so anything that can change what is selected —
     // or move a mask out from under the playhead — has to re-ask.
     connect(&m_app, &AppController::selectionChanged, this, &PreviewController::maskEditActiveChanged);
+    connect(&m_app, &AppController::selectionChanged, this, [this] {
+        if (!selectedIsSceneTitle())
+            setSceneTool(QStringLiteral("select"));
+    });
     connect(&m_app, &AppController::tracksChanged, this, &PreviewController::maskEditActiveChanged);
     connect(this, &PreviewController::maskEditModeChanged, this, &PreviewController::maskEditActiveChanged);
     // The mask view targets the media clip behind the selection, which moves with the selection
@@ -185,6 +189,7 @@ PreviewController::PreviewController(AppController &app, QObject *parent)
     connect(this, &PreviewController::clipCropModeChanged, this, &PreviewController::updateActiveTool);
     connect(this, &PreviewController::guideEditSetIdChanged, this, &PreviewController::updateActiveTool);
     connect(this, &PreviewController::maskEditActiveChanged, this, &PreviewController::updateActiveTool);
+    connect(this, &PreviewController::sceneToolChanged, this, &PreviewController::updateActiveTool);
 
     connect(&m_app, &AppController::playingChanged, this, &PreviewController::updateHandlesVisible);
     connect(&m_app, &AppController::scrubbingChanged, this, &PreviewController::updateHandlesVisible);
@@ -258,12 +263,32 @@ void PreviewController::updateActiveTool()
             tool = QStringLiteral("tracker");
         else
             tool = QStringLiteral("maskDraw");
-    } else if (maskEditActive())
+    } else if (m_sceneTool != QLatin1String("select") && selectedIsSceneTitle())
+        tool = m_sceneTool == QLatin1String("camera") ? QStringLiteral("sceneCamera") : QStringLiteral("sceneReframe");
+    else if (maskEditActive())
         tool = QStringLiteral("mask");
     if (tool == m_activeTool)
         return;
     m_activeTool = tool;
     emit activeToolChanged();
+}
+
+// Dafin: true when the selected clip is a Scene Title (the camera tools only work on one).
+bool PreviewController::selectedIsSceneTitle() const
+{
+    const QList<drift::Track> &tracks = m_app.m_project.tracks();
+    const int t = m_app.m_selectedTrack, c = m_app.m_selectedClip;
+    return t >= 0 && t < tracks.size() && c >= 0 && c < tracks.at(t).clips.size()
+           && tracks.at(t).clips.at(c).type == drift::ClipType::Scene;
+}
+
+void PreviewController::setSceneTool(const QString &tool)
+{
+    const QString next = tool == QLatin1String("reframe") || tool == QLatin1String("camera") ? tool : QStringLiteral("select");
+    if (next == m_sceneTool)
+        return;
+    m_sceneTool = next;
+    emit sceneToolChanged();
 }
 
 void PreviewController::updateHandlesVisible()

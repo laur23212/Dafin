@@ -57,6 +57,8 @@ private:
     QJsonObject opImportMedia(const QJsonObject &args);
     QJsonObject opListAssets() const;
     QJsonObject opRenameAsset(const QJsonObject &args);
+    // Dafin: the Scene Title camera tools (core/scene/SceneMotionTools; docs/scene-camera-ui.md).
+    QJsonObject opSceneCamera(const QString &tool, const QJsonObject &args);
     QJsonObject opAddTrack(const QJsonObject &args);
     QJsonObject opMakeTransformLayer(const QJsonObject &args);
     QJsonObject opAddCamera(const QJsonObject &args);

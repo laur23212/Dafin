@@ -1192,6 +1192,7 @@ const QList<Op> &ops()
           "Reset every action binding to its default. Not undoable.",
           objectSchema({}), false, true }
 #include "app/mcp/tools/McpCatalogExtendedOps.inl"
+#include "app/mcp/tools/McpCatalogCameraOps.inl"
     };
     return k;
 }
@@ -1275,7 +1276,7 @@ QStringList toolboxNames()
             QStringLiteral("project"),   QStringLiteral("keyframes"), QStringLiteral("speed"),
             QStringLiteral("ui"),        QStringLiteral("shapes"),   QStringLiteral("motion"),
             QStringLiteral("model3d"),   QStringLiteral("subtitles"), QStringLiteral("segmentation"), QStringLiteral("ai"),
-            QStringLiteral("audio"),     QStringLiteral("scene"),    QStringLiteral("multicam"),
+            QStringLiteral("audio"),     QStringLiteral("scene"),    QStringLiteral("camera"),    QStringLiteral("multicam"),
             QStringLiteral("market"),    QStringLiteral("transcript"), QStringLiteral("voice")};
 }
 
@@ -1481,7 +1482,7 @@ QString agentGuideText()
         "shape.layer.<id>.<field>. A fresh shape has layers \"fill\" and \"stroke\".\n"
         "\n"
         "Toolboxes: media, timeline, canvas, playback, text, effects, project, keyframes, speed, ui, "
-        "shapes, motion, model3d, subtitles, segmentation, ai, audio, scene, multicam, market.\n");
+        "shapes, motion, model3d, subtitles, segmentation, ai, audio, scene, camera, multicam, market.\n");
 }
 
 QJsonObject catalogPayload(const QJsonObject &args)
@@ -1510,6 +1511,7 @@ QJsonObject catalogPayload(const QJsonObject &args)
         {"ai", "Denoise, face detection, auto-reframe, model add-ons (list/install), acceleration."},
         {"audio", "Waveforms, silence, loudness (LUFS, LRA, true peak, gaps), sound events and cut sync, the audio sheet image, sound tags, sound search and speech/music detection (audio.clap / audio.ast addons), ducking, beat detection, beat-synced cuts, clip volume."},
         {"scene", "Detect shots, read what is in them, and cut or assemble against them."},
+        {"camera", "Scene Title camera: add one and give it a move, reframe it, nulls and parents, depth, motion blur, read the title back, render a frame."},
         {"multicam", "Multi-camera session: set up angles, switch at the playhead, save separate or combined."},
         {"market", "The Cutwire marketplace: stock media, Dafin assets, sound effects and community add-ons. Browse sources, preview, install (optionally onto the timeline), and manage Downloads. Stock installs spend a per-machine quota."},
         {"transcript", "Transcript-first editing: transcribe once, read phrases/words with times, cut by words or by source ranges, assemble takes, label speakers."},

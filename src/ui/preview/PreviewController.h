@@ -87,6 +87,11 @@ class PreviewController : public QObject
     // "maskAi", "tracker", "mask" or "transform", in that order of precedence. The masking tools
     // and the mask editor are 2D tools, so the editor viewport falls through to "transform".
     Q_PROPERTY(QString activeTool READ activeTool NOTIFY activeToolChanged)
+    // Dafin: the Scene Title tool picked in the preview toolbar: "select" (the ordinary transform tool),
+    // "reframe" (drag a subject, the camera follows) or "camera" (the camera's own handles). While one
+    // of the last two is picked and the selected clip is a Scene Title, activeTool is "sceneReframe" or
+    // "sceneCamera". Falls back to "select" when the selection is not a Scene Title.
+    Q_PROPERTY(QString sceneTool READ sceneTool WRITE setSceneTool NOTIFY sceneToolChanged)
     // Grips are drawn only while the picture holds still and there is a canvas to put them on.
     Q_PROPERTY(bool handlesVisible READ handlesVisible NOTIFY handlesVisibleChanged)
 
@@ -161,6 +166,8 @@ public:
     bool maskEditMode() const { return m_maskEditMode; }
     void setMaskEditMode(bool active);
     QString maskingTool() const { return m_maskingTool; }
+    QString sceneTool() const { return m_sceneTool; }
+    void setSceneTool(const QString &tool);
     void setMaskingTool(const QString &tool);
     bool maskEditActive() const;
     QString activeTool() const { return m_activeTool; }
@@ -387,6 +394,7 @@ signals:
     void maskingToolChanged();
     void maskEditActiveChanged();
     void activeToolChanged();
+    void sceneToolChanged();
     void handlesVisibleChanged();
     void objectToolsChanged();
     void poseChanged();
@@ -476,6 +484,8 @@ private:
     QString m_maskViewMode = QStringLiteral("off");
     QString m_maskingTool;
     QString m_activeTool = QStringLiteral("transform");
+    QString m_sceneTool = QStringLiteral("select");
+    bool selectedIsSceneTitle() const;
     bool m_handlesVisible = false;
     bool m_objectTools = true;
     QString m_poseMode;

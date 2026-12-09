@@ -778,6 +778,40 @@ private slots:
         QVERIFY(tools::run(QStringLiteral("reframe_camera"), {{"subject", "title"}}, d).error.contains(QStringLiteral("'center_x'")));
         QVERIFY(!tools::run(QStringLiteral("reframe_camera"), QJsonObject{{"subject", "ghost"}, {"center_x", 1}, {"center_y", 1}, {"dx", 1}, {"dy", 1}}, d).ok);
     }
+    void shakeIsSeededConstantAndRefusedWithoutACamera()
+    {
+        const QJsonObject d = withCamera();
+        const ui::Outcome o = ui::setCameraShake(d, 5, 3.0, 0.2, 9.0);
+        QVERIFY2(o.ok, qPrintable(o.error));
+        const QJsonObject s = ui::cameraSummary(o.doc, 0.5).value(QStringLiteral("shake")).toObject();
+        QVERIFY(s.value(QStringLiteral("active")).toBool());
+        QCOMPARE(s.value(QStringLiteral("seed")).toInt(), 5);
+        QVERIFY(near(s.value(QStringLiteral("rateHz")).toDouble(), 9.0));
+        QVERIFY(!ui::cameraSummary(o.doc, 0.5).value(QStringLiteral("recording")).toBool()); // no keys
+        QVERIFY(!ui::cameraSummary(ui::setCameraShake(o.doc, 5, 0.0, 0.0).doc, 0.5).value(QStringLiteral("shake")).toObject().value(QStringLiteral("active")).toBool());
+        QVERIFY(!ui::setCameraShake(flat(), 1, 2.0, 0.0).ok);
+        QVERIFY(!ui::setCameraShake(d, 1, -1.0, 0.0).ok);
+        QVERIFY(!ui::setCameraShake(d, 1, 2.0, 0.0, 99.0).ok);
+        QVERIFY(!ui::setCameraShake(d, -3, 2.0, 0.0).ok);
+        // The same seed draws the same wobble twice; another seed draws another.
+        const auto wobble = [&](int seed) {
+            const auto sc = scene::loadScene(ui::setCameraShake(d, seed, 3.0, 0.2).doc);
+            return scene::motion::cameraAt(*sc->motion->camera, 0.37, 0.37)->center[0];
+        };
+        QCOMPARE(wobble(5), wobble(5));
+        QVERIFY(wobble(5) != wobble(6));
+        QVERIFY(std::abs(wobble(5) - 960.0) > 1e-6); // it moves
+    }
+    void toolSetCameraShake()
+    {
+        const QJsonObject d = withCamera();
+        const ui::Outcome t = tools::run(QStringLiteral("set_camera_shake"), {{"amount_px", 4.0}, {"seed", 7}}, d);
+        QVERIFY2(t.ok, qPrintable(t.error));
+        QCOMPARE(t.doc, ui::setCameraShake(d, 7, 4.0, 0.0, 7.0).doc);
+        QVERIFY(tools::run(QStringLiteral("set_camera_shake"), {}, d).error.contains(QStringLiteral("'amount_px'")));
+        QVERIFY(tools::run(QStringLiteral("set_camera_shake"), {{"amount_px", 1.0}, {"seed", 1.5}}, d).error.contains(QStringLiteral("whole")));
+        QVERIFY(!tools::run(QStringLiteral("set_camera_shake"), {{"amount_px", 1.0}}, flat()).ok);
+    }
     void toolRemoveSceneCamera()
     {
         const ui::Outcome t = tools::run(QStringLiteral("remove_scene_camera"), {}, withCamera());
@@ -842,7 +876,7 @@ private slots:
     }
     void everyToolIsListedAndUnknownOnesAreRefused()
     {
-        QCOMPARE(tools::toolNames().size(), 12);
+        QCOMPARE(tools::toolNames().size(), 13);
         for (const QString &n : tools::toolNames())
             QVERIFY(n == QLatin1String("describe_scene") || n == QLatin1String("render_frame") || tools::isEditTool(n));
         QVERIFY(!tools::isEditTool(QStringLiteral("describe_scene")));

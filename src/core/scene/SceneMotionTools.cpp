@@ -211,6 +211,19 @@ Outcome setDepthTool(const QJsonObject &args, const QJsonObject &doc, const QJso
     return o;
 }
 
+Outcome setShake(const QJsonObject &args, const QJsonObject &doc, const QJsonObject &params)
+{
+    Args in{args, {}};
+    double seed = 1.0, amp = 0.0, roll = 0.0, rate = 7.0;
+    NEED(in.num(QStringLiteral("seed"), seed, false));
+    NEED(in.num(QStringLiteral("amount_px"), amp, true));
+    NEED(in.num(QStringLiteral("roll_deg"), roll, false));
+    NEED(in.num(QStringLiteral("rate_hz"), rate, false));
+    if (seed != std::floor(seed))
+        return fail(QStringLiteral("'seed' must be a whole number"));
+    return ui::setCameraShake(doc, int(seed), amp, roll, rate, params);
+}
+
 Outcome reframe(const QJsonObject &args, const QJsonObject &doc, const QJsonObject &params)
 {
     Args in{args, {}};
@@ -246,7 +259,7 @@ Outcome deleteTool(const QJsonObject &args, const QJsonObject &doc, const QJsonO
 QStringList toolNames()
 {
     return {QStringLiteral("add_scene_camera"),   QStringLiteral("apply_camera_preset"), QStringLiteral("set_camera_keyframe"),
-            QStringLiteral("reframe_camera"),     QStringLiteral("remove_scene_camera"), QStringLiteral("set_parent"),
+            QStringLiteral("reframe_camera"),     QStringLiteral("set_camera_shake"),    QStringLiteral("remove_scene_camera"), QStringLiteral("set_parent"),
             QStringLiteral("add_null"),           QStringLiteral("delete_scene_actor"),  QStringLiteral("set_motion_blur"),
             QStringLiteral("set_depth"),          QStringLiteral("describe_scene"),      QStringLiteral("render_frame")};
 }
@@ -266,6 +279,8 @@ Outcome run(const QString &tool, const QJsonObject &args, const QJsonObject &doc
         return setCameraKeyframe(args, doc, params);
     if (tool == QLatin1String("reframe_camera"))
         return reframe(args, doc, params);
+    if (tool == QLatin1String("set_camera_shake"))
+        return setShake(args, doc, params);
     if (tool == QLatin1String("remove_scene_camera"))
         return removeCameraTool(args, doc, params);
     if (tool == QLatin1String("set_parent"))

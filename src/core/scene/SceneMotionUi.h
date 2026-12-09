@@ -74,6 +74,12 @@ Outcome setCameraProperty(const QJsonObject &doc, const QString &property, doubl
 
 // Moves a key to another time (drag on the lane). Keeps its value and ease. Refuses a time that has
 // a key already or lies before 0.
+// The camera's seeded shake (the Advanced fields): `positionPx` is the sideways shake in design px (0 turns the
+// shake off), `rollDeg` the roll shake, `rateHz` how fast it wobbles, `seed` which wobble (the same seed
+// always shakes the same way). Constant, so no key is made. Refuses a negative amplitude and a rate outside 0.1..30.
+Outcome setCameraShake(const QJsonObject &doc, int seed, double positionPx, double rollDeg, double rateHz = 7.0,
+                       const QJsonObject &params = {});
+
 Outcome retimeKeyframe(const QJsonObject &doc, const QString &actorId, const QString &property, double from,
                        double to, const QJsonObject &params = {});
 
