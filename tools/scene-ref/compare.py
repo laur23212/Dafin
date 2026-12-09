@@ -8,6 +8,18 @@ For every frame: whole-frame PSNR and SSIM. For every visible actor, on its regi
 the scene, widened by the motion margin): SSIM, PSNR, the largest channel difference and the
 position error (sub-pixel phase correlation of the two regions). Writes report.csv,
 summary.json and contact.jpg (reference | test | difference x8). Exit code 1 if a threshold fails.
+
+Scene Title v2 motion (camera, nulls, parenting, motion blur), docs/scene-titles.md "Testing":
+
+  python3 compare.py motion check  [--test-matrices native.json] [--test-frames native_dir/] [--out report/]
+  python3 compare.py motion write  (regenerates motion/golden/ from the reference; review the diff)
+
+Tier A: every matrix (per frame, per sample, per drawn actor: H; per null: Mworld; opacities)
+matches motion/golden/matrices.json to 1e-9 (relative, |a-b| <= 1e-9 * max(1, |a|)).
+Tier B: the golden frames. A frame where every actor's H is the identity and there is one sample
+must be identical; any other frame passes when the SSIM (luma over the BASE matte) of every actor
+region (its rest box mapped by each sample's H, plus 20 px) and of the whole visible area is
+>= 0.97, and the whole-frame shift is <= 1 px. A shift above 0.25 px is reported as a warning.
 """
 from __future__ import annotations
 
@@ -93,7 +105,150 @@ def actor_regions(sc, t, margin):
     return out
 
 
+MOTION = HERE / 'motion'
+REL_TOL = 1e-9
+RASTER_SSIM = 0.97
+RASTER_SHIFT = 1.0
+
+
+def _close(a, b):
+    if a is None or b is None:
+        return a is b
+    if isinstance(a, dict):
+        return a.keys() == b.keys() and all(_close(a[k], b[k]) for k in a)
+    if isinstance(a, list):
+        return len(a) == len(b) and all(_close(x, y) for x, y in zip(a, b))
+    if isinstance(a, (int, float)):
+        return abs(float(a) - float(b)) <= REL_TOL * max(1.0, abs(float(a)))
+    return a == b
+
+
+def _motion_scenes():
+    manifest = json.loads((MOTION / 'golden' / 'manifest.json').read_text())
+    return manifest
+
+
+def _matte_bgr(rgba):
+    base = render.base_matte().astype(np.float64)
+    a = rgba[:, :, 3:4].astype(np.float64) / 255.
+    rgb = rgba[:, :, :3].astype(np.float64) * a + base * (1 - a)
+    return np.uint8(np.clip(np.round(rgb), 0, 255))[:, :, ::-1]
+
+
+def _visible_box(*ims, margin=20):
+    m = np.zeros(ims[0].shape[:2], bool)
+    for im in ims:
+        m |= im[:, :, 3] > 0
+    ys, xs = np.nonzero(m)
+    if not len(xs):
+        return None
+    H, W = m.shape
+    return (max(0, xs.min() - margin), max(0, ys.min() - margin), min(W, xs.max() + 1 + margin), min(H, ys.max() + 1 + margin))
+
+
+def actor_screen_regions(rows, rest, margin=20, size=(1920, 1080)):
+    """Per drawn actor: the union over the frame's samples of its rest box mapped by H, plus margin."""
+    out = {}
+    for row in rows:
+        for aid, v in row['actors'].items():
+            if v['H'] is None or aid not in rest:
+                continue
+            H = np.array(v['H']).reshape(3, 3)
+            x0, y0, x1, y1 = rest[aid]
+            pts = H @ np.array([[x0, x1, x1, x0], [y0, y0, y1, y1], [1, 1, 1, 1]], np.float64)
+            xs, ys = pts[0] / pts[2], pts[1] / pts[2]
+            b = (xs.min(), ys.min(), xs.max(), ys.max())
+            o = out.get(aid, b)
+            out[aid] = (min(o[0], b[0]), min(o[1], b[1]), max(o[2], b[2]), max(o[3], b[3]))
+    W, H_ = size
+    return {k: (max(0, int(np.floor(b[0])) - margin), max(0, int(np.floor(b[1])) - margin),
+                min(W, int(np.ceil(b[2])) + margin), min(H_, int(np.ceil(b[3])) + margin)) for k, b in out.items()}
+
+
+def raster_check(gold, test, exact, regions=None):
+    """Tier B for one frame: ok, mode and the measures. Tolerance mode gates the SSIM of every
+    actor region (and of the whole visible area) and the whole-frame shift."""
+    if exact:
+        same = np.array_equal(gold, test)
+        return {'ok': bool(same), 'mode': 'exact', 'maxDiff': int(np.abs(gold.astype(int) - test.astype(int)).max())}
+    box = _visible_box(gold, test)
+    if box is None:
+        return {'ok': True, 'mode': 'tolerance', 'ssim': 1.0, 'shift': [0.0, 0.0], 'actors': {}}
+    g, t = _matte_bgr(gold), _matte_bgr(test)
+    per = {}
+    for aid, (x0, y0, x1, y1) in {'_visible': box, **(regions or {})}.items():
+        if x1 - x0 >= 11 and y1 - y0 >= 11:
+            per[aid] = ssim(g[y0:y1, x0:x1], t[y0:y1, x0:x1])
+    sv = min(per.values()) if per else 1.0
+    dx, dy = shift(g, t)
+    ok = sv >= RASTER_SSIM and abs(dx) <= RASTER_SHIFT and abs(dy) <= RASTER_SHIFT
+    warn = max(abs(dx), abs(dy)) > 0.25  # a half-pixel convention error shows here (~0.4 px)
+    return {'ok': bool(ok), 'mode': 'tolerance', 'ssim': sv, 'shift': [dx, dy], 'warnShift': bool(warn), 'actors': per}
+
+
+def _exact_tier(rows):
+    return len(rows) == 1 and all(v['H'] is not None and render.motion.is_identity(np.array(v['H']).reshape(3, 3))
+                                  for v in rows[0]['actors'].values())
+
+
+def motion_main(argv):
+    ap = argparse.ArgumentParser(prog='compare.py motion')
+    ap.add_argument('action', choices=('check', 'write'))
+    ap.add_argument('--test-matrices', help='JSON in the matrices.json layout (from the native mirror)')
+    ap.add_argument('--test-frames', help='folder with <scene>/NNNN.png alpha frames (from the native mirror)')
+    ap.add_argument('--scene', action='append', help='limit to these scene names')
+    ap.add_argument('--out', help='folder for report.json')
+    o = ap.parse_args(argv)
+    gold_dir = MOTION / 'golden'
+    manifest = _motion_scenes()
+    names = [n for n in manifest if not o.scene or n in o.scene]
+    if o.action == 'write':
+        mats = {}
+        for n in names:
+            job = render.Job(core.load_scene(MOTION / 'scenes' / f'{n}.scene.json'))
+            mats[n] = {str(i): job.motion_matrices(i) for i in range(job.count)}
+            (gold_dir / n).mkdir(parents=True, exist_ok=True)
+            for i in manifest[n]:
+                Image.fromarray(job.alpha_frame(i), 'RGBA').save(gold_dir / n / f'{i:04d}.png', compress_level=9)
+            print(n, job.count, 'frames of matrices,', len(manifest[n]), 'golden frames')
+        old = json.loads((gold_dir / 'matrices.json').read_text()) if (gold_dir / 'matrices.json').exists() else {}
+        old.update(mats)
+        (gold_dir / 'matrices.json').write_text(json.dumps(old, indent=None, separators=(',', ':')) + '\n')
+        return 0
+    gold_m = json.loads((gold_dir / 'matrices.json').read_text())
+    test_m = json.loads(Path(o.test_matrices).read_text()) if o.test_matrices else None
+    report, fails = {}, 0
+    for n in names:
+        job = render.Job(core.load_scene(MOTION / 'scenes' / f'{n}.scene.json'))
+        frames = test_m[n] if test_m else {str(i): job.motion_matrices(i) for i in range(job.count)}
+        rest = job.r.rest_boxes(0.0)
+        bad = [f for f in gold_m[n] if f not in frames or not _close(gold_m[n][f], frames[f])]
+        r = {'matrices': {'frames': len(gold_m[n]), 'mismatched': bad[:10], 'ok': not bad}, 'frames': {}}
+        for i in manifest[n]:
+            gold = np.array(Image.open(gold_dir / n / f'{i:04d}.png').convert('RGBA'))
+            if o.test_frames:
+                test = np.array(Image.open(Path(o.test_frames) / n / f'{i:04d}.png').convert('RGBA'))
+            else:
+                test = job.alpha_frame(i)
+            rows = gold_m[n][str(i)]
+            regions = actor_screen_regions(rows, rest)
+            r['frames'][i] = raster_check(gold, test, _exact_tier(rows), regions)
+        ok = r['matrices']['ok'] and all(v['ok'] for v in r['frames'].values())
+        fails += not ok
+        report[n] = r
+        print(f"{'PASS' if ok else 'FAIL'} {n}: matrices {'ok' if not bad else f'{len(bad)} frames differ'}; " +
+              ', '.join(f"{i}:{v['mode'][0]}{'' if v['ok'] else '!'}" + (f" ssim {v['ssim']:.4f}" if 'ssim' in v else '') + (' shift-warn' if v.get('warnShift') else '')
+                        for i, v in r['frames'].items()))
+    if o.out:
+        Path(o.out).mkdir(parents=True, exist_ok=True)
+        (Path(o.out) / 'report.json').write_text(json.dumps(report, indent=1, default=float))
+    return 1 if fails else 0
+
+
 def main(argv=None):
+    argv = sys.argv[1:] if argv is None else argv
+    if argv and argv[0] == 'motion':
+        return motion_main(argv[1:])
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('--ref', required=True); ap.add_argument('--test', required=True)
     ap.add_argument('--scene', required=True); ap.add_argument('--out', required=True)

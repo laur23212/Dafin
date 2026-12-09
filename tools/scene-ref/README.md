@@ -6,14 +6,16 @@ the short guide for title authors is `docs/scene-titles-chatgpt.md`.
 | File | What it does |
 |---|---|
 | `scene_core.py` | Loading, params, expressions, easing, timing and stretching, constraints (no pixels) |
+| `scene_motion.py` | Format v2: tracks, local/world matrices, parenting, camera, homographies, near plane, seeded noise, blur sample times (no pixels) |
 | `render.py` | `render` (alpha PNG + MP4 preview), `validate`, `anchor` (script position → baseline) |
-| `compare.py` | Reference MP4 vs render: per-actor SSIM / PSNR / max difference / position, CSV + contact sheet |
+| `compare.py` | Reference MP4 vs render: per-actor SSIM / PSNR / max difference / position, CSV + contact sheet. `compare.py motion check|write`: the v2 goldens (tier A matrices to 1e-9, tier B frames) |
 | `native_compare.py` | Dafin's native frames (`dafin --render-scene … --frames all`) over the same background and encode, then compare.py against the approved MP4 |
 | `core_values.py` | Value dump of the loader, for the native test's `tests/data/scene-titles/core_*.txt` |
 | `calibrate.py` | Runs compare on the faithful render and on deliberate errors, to set the thresholds |
 | `test_scene_ref.py` | Headless self-tests; pixel tests skip when the proofs' fonts are missing |
 | `test_parity.py` | Bit-exact check of the ports against the original scripts (needs the design archive) |
 | `scenes/` | Ports: `15_A_Step_Focus`, `03b_LT_B_25` |
+| `motion/` | v2 golden scenes (`scenes/`), `golden/manifest.json`, `golden/matrices.json` and golden alpha frames |
 
 Requirements: Python 3.10+, Pillow with RAQM, numpy and opencv-python, plus ffmpeg on PATH. For
 pixel-exact ports you also need the font packages named in each scene (on Debian/Ubuntu:

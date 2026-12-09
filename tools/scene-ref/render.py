@@ -27,7 +27,8 @@ import numpy as np
 from PIL import Image, ImageChops, ImageDraw, ImageFont
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import scene_core as core  # noqa: E402
+import scene_core as core
+import scene_motion as motion  # noqa: E402
 from scene_core import SceneError, legacy_round, pil_pen_px  # noqa: E402
 
 HERE = Path(__file__).resolve().parent
@@ -396,7 +397,7 @@ class Sprite2x:
         acts = self.sc.actors
         by_id = {a['id']: a for a in acts}
         for a in acts:
-            if a.get('_hidden'):
+            if a.get('_hidden') or a['type'] in motion.MOTION_TYPES:  # camera / null draw nothing
                 continue
             ch = core.channels(a, t)
             p = a.get('_parent')
@@ -430,6 +431,73 @@ class Sprite2x:
         acc = np.zeros((self.sc.height, self.sc.width, 4), np.float32)
         for a, ch in self.walk(t):
             self._draw(a, ch, None, acc)
+        rgb = np.where(acc[:, :, 3:4] > 0, acc[:, :, :3] / np.maximum(acc[:, :, 3:4], 1e-6), 0)
+        out = np.concatenate([rgb, acc[:, :, 3:4]], axis=2)
+        return np.uint8(np.clip(np.round(out * 255), 0, 255))
+
+    # -- v2 motion layer (docs/scene-titles.md, "Camera and motion (v2)") --------------------
+    # Each sample: every drawn actor is laid out flat (its v1 drawing, in canvas coordinates),
+    # then mapped by its homography H onto the frame. An identity H draws straight into the
+    # frame, so flat scenes stay bit-exact. Other H: the flat premultiplied layer is warped with
+    # cv2.warpPerspective (bilinear, transparent border), then laid "over" in actor order.
+
+    def _root(self, a, by_id):
+        while a.get('_parent') is not None:
+            a = by_id[a['_parent']]
+        return a
+
+    def motion_plan(self, td_sample, ts_sample, td_center, ts_center):
+        """Yields (actor, channels, H, opacity factor) per drawn actor of one sample, in draw order.
+        H is None when the actor is hidden by the near plane. No pixels."""
+        sc = self.sc
+        by_id = {a['id']: a for a in sc.actors}
+        if not hasattr(self, '_rest'):
+            self._rest = self.rest_boxes(0.0)
+        moving = {a['id']: ch for a, ch in self.walk(td_sample)}
+        still = {a['id']: ch for a, ch in self.walk(td_center)}
+        cache = {}
+        for a, _ in self.walk(td_center):
+            root = self._root(a, by_id)
+            blur = root.get('motionBlur', True) is not False
+            td, ts = (td_sample, ts_sample) if blur else (td_center, ts_center)
+            key = (root['id'], td, ts)
+            if key not in cache:
+                box = self._rest[a['id']] if root is a else self._group_box(root)
+                cache[key] = motion.projection(sc, root, td, ts, box, by_id)
+            H, f = cache[key]
+            yield a, dict(moving[a['id']] if blur else still[a['id']]), H, f
+
+    def motion_sample(self, td_sample, ts_sample, td_center, ts_center):
+        """One composited sample: float32 premultiplied RGBA."""
+        sc = self.sc
+        acc = np.zeros((sc.height, sc.width, 4), np.float32)
+        S = np.array([[1, 0, -0.5], [0, 1, -0.5], [0, 0, 1]], np.float64)  # Skia px [i, i+1) -> cv2 centres
+        Sinv = np.array([[1, 0, 0.5], [0, 1, 0.5], [0, 0, 1]], np.float64)
+        for a, ch, H, f in self.motion_plan(td_sample, ts_sample, td_center, ts_center):
+            if H is None or f <= 0:
+                continue
+            ch['opacity'] *= f
+            if motion.is_identity(H):
+                self._draw(a, ch, None, acc)
+                continue
+            layer = np.zeros_like(acc)
+            self._draw(a, ch, None, layer)
+            warped = cv2.warpPerspective(layer, S @ H @ Sinv, (sc.width, sc.height), flags=cv2.INTER_LINEAR,
+                                         borderMode=cv2.BORDER_CONSTANT, borderValue=(0, 0, 0, 0))
+            acc[:] = warped + acc * (1 - warped[:, :, 3:4])
+        return acc
+
+    def _group_box(self, g):
+        """Rest box of a top-level group: the union of its drawn children's boxes."""
+        by_id = {a['id']: a for a in self.sc.actors}
+        bs = [b for i, b in self._rest.items() if self._root(by_id[i], by_id) is g]
+        if not bs:
+            return (0, 0, 1, 1)
+        return (min(b[0] for b in bs), min(b[1] for b in bs), max(b[2] for b in bs), max(b[3] for b in bs))
+
+    @staticmethod
+    def to_straight(acc):
+        """Same conversion as draw_alpha: premultiplied float -> straight uint8 RGBA."""
         rgb = np.where(acc[:, :, 3:4] > 0, acc[:, :, :3] / np.maximum(acc[:, :, 3:4], 1e-6), 0)
         out = np.concatenate([rgb, acc[:, :, 3:4]], axis=2)
         return np.uint8(np.clip(np.round(out * 255), 0, 255))
@@ -1385,12 +1453,55 @@ class Job:
         self.tmap = core.time_map(sc, self.duration)
         self.assets = [Path(p) for p in assets]
         self.count = int(round(self.duration * self.fps))
+        self.motion = motion.uses_motion(sc)
+        self.blur_mode = 'final'  # v2: 'final', 'off' or a sample count (render --motion-blur)
 
     def design_t(self, i):
         t = i / self.fps
         return self.tmap(core.cadence_time(self.sc, t, self.fps))
 
+    def sample_times(self, i):
+        """v2: [(design time, shake time)] of the sub-frame samples of frame i, and the centre pair.
+        The frame time is i/fps (as in v1), after cadence; offsets are added, clamped to
+        [0, duration] (hold at the edges), then stretched. Shake runs on clip time."""
+        tc = core.cadence_time(self.sc, i / self.fps, self.fps)
+        out = []
+        for off in motion.sample_offsets(self.sc, self.fps, self.blur_mode):
+            s = min(self.duration, max(0.0, tc + off))
+            out.append((self.tmap(s), s))
+        return out, (self.tmap(tc), tc)
+
+    def motion_frame(self, i) -> np.ndarray:
+        samples, (tdc, tsc) = self.sample_times(i)
+        if len(samples) == 1:
+            acc = self.r.motion_sample(samples[0][0], samples[0][1], tdc, tsc)
+        else:
+            total = np.zeros((self.sc.height, self.sc.width, 4), np.float64)
+            for td, ts in samples:
+                total += self.r.motion_sample(td, ts, tdc, tsc)
+            acc = (total / len(samples)).astype(np.float32)
+        return self.r.to_straight(acc)
+
+    def motion_matrices(self, i):
+        """The matrix contract of frame i (compare.py motion): per sample, per drawn actor, H (row
+        major, 9 numbers, not normalised) or None when hidden, and the opacity factor; plus every
+        null's world matrix and inherited opacity at the sample time."""
+        samples, (tdc, tsc) = self.sample_times(i)
+        out = []
+        for td, ts in samples:
+            row = {'tDesign': td, 'tShake': ts, 'actors': {}, 'nulls': {}}
+            for a, _, H, f in self.r.motion_plan(td, ts, tdc, tsc):
+                row['actors'][a['id']] = {'H': None if H is None else [float(x) for x in H.ravel()], 'opacity': f}
+            for a in self.sc.actors:
+                if a['type'] == 'null':
+                    m, op = motion.world(self.sc, a, td)
+                    row['nulls'][a['id']] = {'M': [float(x) for x in m.ravel()], 'opacity': op}
+            out.append(row)
+        return out
+
     def alpha_frame(self, i) -> np.ndarray:
+        if self.motion:
+            return self.motion_frame(i)
         t = self.design_t(i)
         if isinstance(self.r, Sprite2x):
             return self.r.draw_alpha(t)
@@ -1417,7 +1528,7 @@ class Job:
                 '-pix_fmt', 'yuv420p']
         W, H, fps = self.sc.width, self.sc.height, self.fps
         fr = str(int(fps)) if float(fps).is_integer() else str(fps)
-        if bg.get('kind') in ('base', 'solid') and isinstance(self.r, Sprite2x):
+        if bg.get('kind') in ('base', 'solid') and isinstance(self.r, Sprite2x) and not self.motion:
             cmd = ['ffmpeg', '-hide_banner', '-loglevel', 'error', '-y', '-f', 'rawvideo', '-pix_fmt', 'rgb24',
                    '-s', f'{W}x{H}', '-r', fr, '-i', '-', '-an', *x264, '-movflags', '+faststart', str(dst)]
             p = subprocess.Popen(cmd, stdin=subprocess.PIPE, stderr=subprocess.PIPE)
@@ -1478,6 +1589,7 @@ def parse_params(items):
 def cmd_render(o):
     sc = core.load_scene(o.scene, parse_params(o.param))
     job = Job(sc, o.font_dir, o.fps, o.duration, o.assets)
+    job.blur_mode = o.motion_blur if o.motion_blur in ('final', 'off') else int(o.motion_blur)
     out = Path(o.out); out.mkdir(parents=True, exist_ok=True)
     frames = range(job.count) if not o.frames else [int(x) for x in o.frames.split(',')]
     if not o.no_png:
@@ -1509,9 +1621,22 @@ def cmd_validate(o):
     r = make_renderer(sc, o.font_dir)
     a = Job(sc, o.font_dir)
     i0, i1 = math.ceil(hs * a.fps) + 1, math.floor(he * a.fps) - 1
-    still = i1 <= i0 or np.array_equal(a.alpha_frame(i0), a.alpha_frame(i1))
+    extra = {}
+    if a.motion:
+        # v2: the actors' own channels must still hold; camera, null and transform keys may move
+        # in the hold (the stretch slows them down; a clip shorter than the minimum jumps them).
+        t0, t1 = a.design_t(i0), a.design_t(i1)
+        still = i1 <= i0 or all(core.channels(x, t0) == core.channels(x, t1) for x in sc.actors)
+        moving = i1 > i0 and any(motion._key_times(x)[-1] > hs for x in sc.actors
+                                 if x['type'] in motion.MOTION_TYPES or 'transform' in x or 'depthPx' in x)
+        cam = motion.camera(sc)
+        sh = {**motion.SHAKE_DEFAULTS, **(cam or {}).get('shake', {})}
+        extra = {'motion': True, 'holdMotion': bool(moving), 'shake': bool(cam and any(sh['positionAmp'] + sh['rotationAmpDeg'])),
+                 'motionBlur': motion.blur_settings(sc)}
+    else:
+        still = i1 <= i0 or np.array_equal(a.alpha_frame(i0), a.alpha_frame(i1))
     print(json.dumps({'ok': bool(still), 'actors': len(sc.actors), 'hold': [hs, he], 'holdIsStatic': bool(still),
-                      'profile': sc.profile, 'params': sc.params}, indent=1))
+                      'profile': sc.profile, 'params': sc.params, **extra}, indent=1))
     return 0 if still else 1
 
 
@@ -1527,6 +1652,7 @@ def main(argv=None):
         p.add_argument('--param', action='append', help='name=value (JSON value or text)')
         p.add_argument('--font-dir', action='append', default=[])
     r.add_argument('--assets', action='append', default=[], help='folder with the preview background files')
+    r.add_argument('--motion-blur', default='final', help="v2 scenes: 'final' (the scene's samples), 'off', or a sample count")
     an = sub.add_parser('anchor'); an.add_argument('--profile', choices=sorted(core.PROFILES), required=True)
     an.add_argument('--font', required=True); an.add_argument('--size', type=int, required=True)
     an.add_argument('--text', required=True); an.add_argument('--at', type=float, nargs=2, required=True)

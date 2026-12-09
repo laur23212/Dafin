@@ -1,4 +1,4 @@
-# Scene Title format, v1
+# Scene Title format, v2
 
 A **Scene Title** is a title with several actors: texts, plates, lines, traced routes, circles. Each
 actor has its own place, timing and editable fields. One JSON file describes it, and two renderers
@@ -14,6 +14,7 @@ read that file:
 | Part | Status |
 |---|---|
 | Format v1 (this document) | written |
+| Format v2: camera, nulls, parenting, depth, motion blur, shake (part "Camera and motion (v2)") | written; reference IMPLEMENTED, native MISSING |
 | Reference renderer | IMPLEMENTED, checked against the approved scripts: identical bit for bit, every frame of the two ports (see Validation) |
 | Native renderer | NATIVE_TESTED headless: both ports pass the gate against their approved MP4s (see Native renderer) |
 | Dafin editor integration (clip type, library, drop, CLI) | IMPLEMENTED_UNTESTED (built and run only in CI) |
@@ -42,6 +43,9 @@ values, that is an engine bug, not a design choice. A title is never shipped as 
 ```
 
 Rules for the top-level keys:
+- `version` is 1 or 2. Version 2 is version 1 plus the camera and motion layer at the end of this
+  document; a version 1 file that uses any of its keys is refused. Everything else in this
+  document applies to both versions unchanged.
 - Unknown keys are ignored.
 - Missing `format`, `version`, `id`, `canvas`, `timing` or `actors` is an error.
 - `source` ties a port to its approved MP4 (the asset id and sha256 from
@@ -172,7 +176,7 @@ and 2/3, which makes x(s) = s. The tests check this to 1e-6.
 
 ## Actors
 
-Draw order is the order of the `actors` array.
+Draw order is the order of the `actors` array (in v2 too: no depth sorting).
 
 Fields common to every actor:
 
@@ -180,7 +184,7 @@ Fields common to every actor:
 |---|---|
 | `id` | Unique, semantic (`title`, `strapMain`, `segment{i}`). Saved projects and inspector fields refer to it. |
 | `role` | What the actor is for (`title`, `eyebrow`, `carrier`, `accent`, `progressSegment`…), for the inspector and for templates that share an engine |
-| `type` | `text` `rect` `roundRect` `line` `route` `ellipse` `ring` `group` `repeat` `keycaps` |
+| `type` | `text` `rect` `roundRect` `line` `route` `ellipse` `ring` `group` `repeat` `keycaps`; v2 adds `camera` and `null` (see "Camera and motion (v2)") |
 | `optional` | May be switched off (`enabled: false`, or an expression). Switching off an actor that is not optional is an error. |
 | `dependsOn` | Actors this one measures or clips against. They must exist. Native: they are updated together, in one undo step. |
 | `sync` | Copy `in`/`out` from another actor (for example, a text that must never outlive its strap) |
@@ -792,3 +796,351 @@ outside the 0.5 px centroid limit at frame 10 (shift 0.578 px) on Linux and Wind
 It is out of the app and out of the CI checks until the cause is found; the native code stays in
 `SceneDraftStage77.h`. Move the scene back to `scenes/`, re-add `83A` to `IDS` in `test_drafts77.py`
 and to the draft1x rows of `tst_scenetitle.cpp`, and restore its `title-index.json` entry to ship it.
+
+## Camera and motion (v2)
+
+Version 2 of the format adds a small, deterministic 2.5D layer: one camera, nulls, parenting,
+per-actor depth, motion blur and seeded camera shake. It started as the v1 proposal
+`Dafin_Scene_Title_Camera_Motion_Spec.md` (Drive, 2026-12-09). This part is that proposal checked
+against the repo and finalised. Where it differs from the proposal, the decision or the conflict
+below says why.
+
+| Part | Status |
+|---|---|
+| This part of the spec | written (v2) |
+| Reference renderer: camera, nulls, parenting, depth, near plane, motion blur, shake (`render.py`, `scene_motion.py`) | IMPLEMENTED, self-tested (`test_scene_ref.py`, class `Motion`) |
+| Golden matrices and frames, 7 scenes (`tools/scene-ref/motion/`) | IMPLEMENTED (`compare.py motion check` passes on the reference) |
+| Masks, track mattes, expressions-lite, repeater (section M5) | SPEC ONLY: nothing implemented |
+| Native mirror (loader version 2, matrices, warp, blur, shake) | MISSING. `SceneTitle.cpp:1697` refuses any version other than 1 today |
+| UI (Select / Reframe / Camera tools, pickwhip, blur panel) | MISSING; requirements in `docs/scene-titles-ui-notes.md` |
+| Creator approval | none |
+
+### M0. Audit against the repo (origin/dafin-edition, c5b4643)
+
+| Concept | Before v2 | Where |
+|---|---|---|
+| Camera | MISSING (the word only appears in title strings) | `SceneDraftEffects.h:1122` |
+| Null | MISSING | `scene_core.py:20` (actor types) |
+| Parent | PARTIAL: only the internal `_parent` of group children and keycaps. It passes offsets, opacity, wipe and progress, with no rotation, scale or matrix | `render.py:394–419` (`walk`), `SceneKeycaps.cpp:301–306` |
+| Motion blur | MISSING. `Shutter` is a draft title effect (63D), not a shutter | `SceneDraftEffects.h:1574` |
+| Wiggle / seeded noise | MISSING. The only noise is per-effect numpy-RNG grain | `SceneDraftHighlights.h:293`, `SceneDraftStage77.h:2038` |
+| Actor transform today | `dx`/`dy` offsets (rounded half to even, or `trunc`) and reveal channels `opacity`, `wipe`, `progress`, `scale` (`scale` is refused in sprite2x). No anchor, no rotation | `scene_core.py:518–533`, `render.py:437–443` |
+| Colour space | Gamma-encoded (sRGB) values with no conversion anywhere. The reference composites float32 premultiplied RGBA in 0…1 and rounds to straight 8-bit. Native uses 8-bit N32 premultiplied with no `SkColorSpace`, and text coverage at gamma 1 | `render.py:156–167, 429–435`, `ScenePainter.cpp:813–817, 874–883` |
+| Time and sampling | Frame i is sampled at `t = i/fps`, then cadence, then stretch (`timeMap`) | `render.py:1389–1391`, `scene_core.py:479–514`, `SceneTitle.h:256–266` |
+| Keyframes / Bézier | PARTIAL. There are named eases, `cubic-bezier` with a 24-step bisection, and Dafin's clip keyframes (Linear/Hold/Ease), but the scene format had no multi-key tracks | `scene_core.py:41–88`, `core/base/Bezier.h:6–19`, `SceneTitle.cpp:33, 815`, `core/animation/Keyframe.h:16` |
+| Perspective / warp | EXISTS as gold1x helpers only: `homography` and a bilinear `warpPerspectiveToFrame` (cv2 mirrors). `ScenePainter` itself only translates and scales | `SceneGoldOps.h:369–402`, `ScenePainter.cpp:2197, 3046` |
+
+### M1. Decisions
+
+1. **Local matrix.** `Mlocal = T(position) · Rz(rotationDeg) · S(scale) · T(−anchor)`. The proposal
+   had `T(position)·T(anchor)·Rz·S·T(−anchor)`, which counts the anchor twice. `position` is
+   where the anchor lands in the parent's space, and it **defaults to the anchor**, so an actor
+   with no `position` stays where its v1 geometry puts it.
+2. **Draw order** is the order of the `actors` array, as in v1. There is no depth sorting: an
+   actor further away still covers the ones before it in the array.
+3. **Near plane.** Each drawn actor tests the four corners of its rest box (the box `rest_boxes`
+   / `sceneRestBoxes` give, at its `depthPx`, through its world matrix). If any corner has camera
+   depth `q.z ≤ nearPlanePx`, the actor is **hidden** for that sample. There is no clipping and no
+   division by zero. With `nearFadePx > 0` (default 0) the actor also fades as it approaches:
+   opacity × `clamp((min q.z − nearPlanePx) / nearFadePx, 0, 1)`. A group child uses its group's
+   box, the union of the group's drawn children.
+4. **Two-tier testing.**
+   - Tier A: every transform matrix matches between Python and C++ to 1e-9 (relative).
+   - Tier B: rendered frames with any non-identity matrix or more than one blur sample pass on
+     tolerance: per-actor SSIM ≥ 0.97 and a whole-frame shift ≤ 1 px.
+   - Flat frames (every actor at the identity, one sample) must be identical. Existing v1 ports
+     keep their exact parity tests unchanged. See M8.
+5. **Motion-blur accumulation** happens in the colour space the compositor really uses:
+   gamma-encoded premultiplied RGBA. It is **not** linear light (see conflict C2). Accumulate in
+   float (reference: float64 sum of float32 samples) or 16-bit integer (native: ≥ 16 bits per
+   channel; 64 samples × 255 fits). Average once, then quantise once, the same way v1 frames are
+   quantised. Preview is **Off**, or **≥ 4 samples at half resolution**. Final render never uses
+   half resolution.
+6. **Repeater scale** is clamped: copy i is scaled by `max(0, 1 + i·scaleStep)`, so copies never
+   mirror. **v2 actors rotate only around Z**: `rotationDeg` on an actor or a null is one number.
+   Only the camera has pitch, yaw and roll.
+7. **Pixel convention.** Pixel i spans [i, i+1), as in Skia and as v1's inclusive PIL boxes already
+   imply. H maps design coordinates to design coordinates. The reference warps with
+   `S · H · S⁻¹`, S = T(−½, −½), because cv2 samples at pixel centres.
+8. **Flat path.** When an actor's H equals the identity to 1e-12 (after dividing by H₃₃), it is drawn
+   exactly as in v1, straight into the frame. A v2 scene with a default camera and every actor at
+   depth 0 is therefore identical to the same scene without the camera (tested).
+9. **No camera.** A scene has zero or one camera. With none, projection is orthographic: screen =
+   world x, y, and depth is ignored. A camera, if present, must be `active: true`. The proposal's
+   "exactly one active camera" is kept for scenes that have one.
+10. **Frame time.** The blur centre `tc` is the v1 frame time `i/fps` after cadence, not
+    `(i + ½)/fps`. With one sample, a v2 frame equals the v1 frame.
+11. **Shake time.** Shake runs on clip time, so it keeps moving through the stretched hold.
+    Keyframes (camera, nulls, transforms, depth) run on design time, like `in`/`out`.
+12. **Hold rule.** The v1 rule ("every actor static in the hold") still holds for `in`/`out`
+    channels. Camera, null and transform keys **may** move in the hold. Stretching the clip slows
+    them down. On a clip shorter than `hs + tail` the hold disappears and they jump from their pose
+    at `hs` to their pose at `he`. `render.py validate` reports `holdMotion: true` for such scenes,
+    and the UI warns when a clip is cut below its minimum.
+13. **Inherited opacity** is the product of `transform.opacity` along the parent chain, each at its
+    own sample time, clamped to [0, 1]. A parent's `in`/`out` fades are part of its drawing and are
+    **not** inherited.
+14. **Uniform scale.** A number `s` means `[s, s, 1]`, so scaling a parent never pushes its children
+    in depth. Write `[sx, sy, sz]` to scale depth too.
+
+### M2. Conflicts between the proposal and the code
+
+| # | Proposal | Code | Resolution |
+|---|---|---|---|
+| C1 | Both paths use the same Skia revision and raster backend, so frames match bit for bit | The reference is PIL + numpy + OpenCV, not Skia (`render.py`). There is no Skia in Python | Exact match only on flat frames. Warped frames use tier B (decision 4) |
+| C2 | Blur and luma mattes in premultiplied **linear-light** RGBA | Nothing in either renderer is linear (M0, colour space) | Accumulate in the compositor's gamma-encoded space (decision 5). A linear pipeline is gap 3 of M7, for a later version |
+| C3 | `Mlocal = T(position)·T(anchor)·Rz·S·T(−anchor)` | – | Decision 1 |
+| C4 | "Repeater" duplicates geometry, `count` 1–256 | The `repeat` type already exists: a load-time generator of separate actors (`scene_core.py:340–357`) | The new feature is the `repeater` **field** of an actor. `repeat` is unchanged |
+| C5 | Expressions-lite as a JSON AST | Expressions are already a safe Python-syntax subset in a string (`{"expr": "…"}`), parsed by both loaders | Keep the string grammar and add `time`, `value`, `clamp`, `lerp`, `mapRange` and `noise` to it. A second grammar is refused |
+| C6 | Masks and track mattes | `clipTo` / `clipRect` exist (rectangles only) | Both kept. Masks are the general case (spec only) |
+| C7 | "Positive roll rotates clockwise on screen" | – (new) | Positive roll turns the **camera** clockwise, so the picture turns counter-clockwise, as in After Effects. Positive yaw looks right (the picture moves left). Positive pitch looks up. Positive actor `rotationDeg` turns the actor clockwise on screen |
+| C8 | Preview blur 2 samples | – | Decision 5: Off or ≥ 4 samples at half resolution |
+| C9 | Every actor has `depthPx` and a transform | Children of groups and keycaps are positioned by their group (`_parent`) | `transform`, `parent`, `depthPx` and `motionBlur` are allowed on top-level actors only. A group's children follow the group |
+| C10 | The hold is static (v1) and the camera animates over the title | `validate` compared hold frames pixel for pixel | Decision 12 |
+| C11 | `tc` is the frame centre | Frames are sampled at `i/fps` | Decision 10 |
+
+### M3. File
+
+`"version": 2`. A version 1 file that uses any key from this part is refused ("need version 2").
+Version 1 files load and render exactly as before. v2 is defined for the `sprite2x` profile only;
+other profiles refuse it.
+
+```json
+{
+  "format": "dafin.scene-title", "version": 2,
+  "motionBlur": { "enabled": true, "shutterAngleDeg": 180, "shutterPhaseDeg": 0, "samples": 8 },
+  "actors": [
+    { "id": "camera", "type": "camera", "active": true,
+      "position": [960, 540, -1920], "anchorWorld": [960, 540, 0], "rotationDeg": [0, 0, 0],
+      "focalLengthPx": 1920, "zoom": { "keys": [ {"t": 0, "v": 1.0, "ease": "smoothstep"}, {"t": 2, "v": 1.12} ] },
+      "principalPointPx": [960, 540], "nearPlanePx": 1, "nearFadePx": 0,
+      "shake": { "seed": 1, "rateHz": 7, "positionAmp": [0, 0, 0], "rotationAmpDeg": [0, 0, 0] } },
+    { "id": "rig", "type": "null", "transform": { "anchor": [960, 540], "rotationDeg": 0, "scale": 1, "opacity": 1 } },
+    { "id": "title", "type": "text", "parent": "rig", "parentTimeOffsetFrames": -3, "depthPx": 0,
+      "transform": { "anchor": [480, 560], "position": [480, 560], "rotationDeg": 0, "scale": [1, 1] },
+      "motionBlur": true, "…": "v1 fields" }
+  ]
+}
+```
+
+- **Animated values.** Any camera field, any `transform` field and `depthPx` can be a constant or a
+  track: `{"keys": [{"t": seconds, "v": value, "ease": name}, …]}`. Key times are in design
+  seconds and must increase strictly. The `ease` of key k shapes the segment from k to k+1. Any
+  v1 ease name or `cubic-bezier(…)` is allowed, and the default is `smoothstep`. Within a
+  segment, `u = clamp((t − t0)/(t1 − t0), 0, 1)` and the value is `a + (b − a)·E(u)`, per component,
+  in binary64. Before the first key and after the last, the value holds.
+- **`camera`**: the fields above, with those defaults. Shake fields are constants. A camera has no
+  `in`/`out`, no `parent`, and cannot be a parent.
+- **`null`**: `transform`, `parent`, `parentTimeOffsetFrames`. It draws nothing and has no `in`/`out`.
+- **Top-level actors** (any v1 type, groups included) may add `transform` (`anchor`, `position`,
+  `rotationDeg`, `scale`, `opacity`), `parent`, `parentTimeOffsetFrames`, `depthPx` and
+  `motionBlur` (default true).
+- Points and vectors are `[x, y]` (z = 0) or `[x, y, z]`.
+
+### M4. Camera model and maths
+
+- **Coordinates.** World = design px, origin top-left. +X is right, +Y is down, +Z is away from
+  the camera. Actor `z = 0` is the reference plane. Column vectors. Angles are degrees in JSON and
+  radians in the maths. All evaluation is binary64, and native compiles it without fast-math or
+  FMA contraction.
+- **Look-at basis.** `F = normalize(anchorWorld − position)`,
+  `R = normalize(cross((0, 1, 0), F))`, `D = cross(F, R)`.
+  - If `|F| < 1e-9` (position = anchor), the scene is refused.
+  - If `| |F·(0,1,0)| − 1 | < 1e-12`, the up vector is `(0, 0, 1)`.
+  - `Rlook` has columns `[R, D, F]`.
+- **Camera rotation.** `Rcam = Rlook · Rz(roll) · Ry(yaw) · Rx(pitch)`, with
+  `rotationDeg = [pitch, yaw, roll]` and
+  - `Rx(a) = [[1,0,0],[0,c,−s],[0,s,c]]`,
+  - `Ry(a) = [[c,0,s],[0,1,0],[−s,0,c]]`,
+  - `Rz(a) = [[c,−s,0],[s,c,0],[0,0,1]]`.
+  For the signs, see C7.
+- **Shake.** In camera-local axes:
+  - `shakePosition[c] = positionAmp[c]·noise(tClip, rateHz, seed, c)` for c = 0…2;
+  - `shakeAngle[c] = rotationAmpDeg[c]·noise(tClip, rateHz, seed, 3 + c)`;
+  - `Ceff = position + Rcam·shakePosition`;
+  - `Reff = Rcam · Rz(shakeRoll) · Ry(shakeYaw) · Rx(shakePitch)`.
+  With both amplitudes at zero, `Ceff = position` and `Reff = Rcam`.
+- **Projection.** For a world point p: `q = Reffᵀ (p − Ceff)`, then
+  - `screenX = principalX + focalLengthPx·zoom·q.x/q.z`,
+  - `screenY = principalY + focalLengthPx·zoom·q.y/q.z`.
+  `FOVx = 2·atan(1920 / (2·focalLengthPx·zoom))`. `focalLengthPx` and `zoom` must be > 0.
+- **The actor plane as one homography.** An actor's local point `(x, y)` sits at
+  `(x, y, depthPx, 1)`, so its world point is `W·(x, y, 1)` with
+  `W = Mworld · [[1,0,0],[0,1,0],[0,0,depthPx],[0,0,1]]` (4×3). Then:
+  - `Q = Reffᵀ · (W[0..2] − Ceff ⊗ W[3])` (3×3);
+  - `K = [[f·zoom, 0, px], [0, f·zoom, py], [0, 0, 1]]`;
+  - **`H = K · Q`**.
+  The renderer draws the actor's flat v1 layer through H. H is compared un-normalised (tier A). In
+  orthographic mode, `H = [W[0]; W[1]; (0, 0, 1)]`.
+- **Default camera = identity.** At `position (960, 540, −1920)`, `anchorWorld (960, 540, 0)`,
+  `f = 1920` and `zoom = 1`, a point on z = 0 projects to itself. A v2 title that only adds the
+  default camera looks exactly like its v1 form.
+- **Moves and presets** (2 s, smoothstep, author conventions):
+
+  | Preset | Start → end | Parallax |
+  |---|---|---|
+  | Static | the defaults | – |
+  | Zoom in (no parallax) | `zoom 1.00 → 1.12` | no |
+  | Dolly in | `position.z −1920 → −1745.45`, zoom fixed (z = 0 grows by 1920/1745.45 = 1.1) | yes |
+  | Pan right | `anchorWorld.x 960 → 1060`, lens fixed (subjects move left) | no |
+  | Handheld | continuous; `rateHz 7`, `positionAmp [2, 1.5, 0]`, `rotationAmpDeg [0, 0, 0.12]`, `seed 1` | slight |
+
+  Moving the lens sideways (position and anchor together) is a **truck**, not a pan.
+
+### M5. Nulls, parenting and time
+
+- `Mworld(a, t) = Mworld(parent, t + a.parentTimeOffsetFrames / timing.fps) · Mlocal(a, t)`, and
+  `Mworld = Mlocal` for a root. Offsets add up along the chain (a grandparent is sampled at the sum
+  of the offsets below it). Positive means the child uses a later parent pose. The child's own keys
+  still evaluate at t. `timing.fps` is the design fps.
+- Parent translation, rotation and scale move the child and change its geometry. There are no
+  partial inherit switches in v2.
+- A missing parent, a cycle, a parent inside a group and a camera as parent or child are all load
+  errors. An actor is never silently detached.
+- Deleting a parent that has children converts it to a null by default (UI), which keeps the
+  animation and the links. "Unparent and bake" is a separate action that bakes over the whole
+  scene duration.
+
+### M6. Motion blur and noise
+
+- **Shutter.** `shutterAngleDeg ∈ [0, 360]`, exposure `T = (angle/360)/fps` (fps = render fps).
+  `shutterPhaseDeg ∈ [−180, 180]` shifts the exposure centre by `(phase/360)/fps`; positive is
+  later. `samples` is an integer from 1 to 64. Presets: Off, Crisp 90°, Natural 180°, Long 270°.
+  Quality presets are Preview 4 (half resolution), Normal 8 and High 16.
+- **Samples.** For frame i:
+  - `tc = cadence(i/fps)`;
+  - `sᵢ = clamp(tc + phase/(360·fps) + (((i + 0.5)/N) − 0.5)·T, 0, clipDuration)` (hold at the
+    edges, never wrap);
+  - design time `timeMap(sᵢ)` for keys, channels and parenting, and clip time `sᵢ` for shake.
+  Midpoint samples only: nothing adaptive or random in a final render.
+- **Composite.** Each sample is the whole scene composited as v1 does (premultiplied, actor
+  order). The frame is the equal-weight mean of the samples (decision 5), quantised once. An
+  actor with `motionBlur: false` uses the centre time in every sample. Its matrix and channels are
+  then the same in each sample, so it stays sharp while the rest blurs. With one sample the result
+  equals the unblurred frame.
+- **Cost.** Grows about linearly with N. Static actors (`motionBlur: false`, or keys that do not
+  move) may be cached across samples.
+- **Seeded noise**, exactly (uint32 arithmetic, binary64 mix; `k` is a signed cell index taken
+  modulo 2³²):
+
+  ```text
+  hash01(seed, channel, k):
+    x = (seed XOR ((channel+1)·0x9E3779B9 mod 2³²) XOR (uint32(k)·0x85EBCA6B mod 2³²)) mod 2³²
+    x ^= x >> 16;  x = x·0x7FEB352D mod 2³²
+    x ^= x >> 15;  x = x·0x846CA68B mod 2³²
+    x ^= x >> 16
+    return x / 4294967295.0
+  noise(t, rateHz, seed, channel):
+    q = t·rateHz;  k = floor(q);  u = q − k;  s = u·u·(3 − 2u)
+    return 2·(hash01(seed, channel, k)·(1 − s) + hash01(seed, channel, k + 1)·s) − 1
+  ```
+
+  - Pinned values: `hash01(1,0,0) = 0.644402112031`, `hash01(1,0,1) = 0.544121920025`,
+    `hash01(1,5,−1) = 0.961511146967`, `noise(0.1, 7, 1, 0) = 0.131564882996`.
+  - Channels: 0–2 are position x, y, z; 3–5 are rotation x, y, z.
+  - `rateHz` is the number of knots per second, not a sine frequency.
+  - Seeds are explicit integers, never a string hash.
+
+### M7. Masks, mattes, expressions, repeater (SPEC ONLY)
+
+Kept from the proposal, with the conflicts above applied. Nothing here is implemented, and the
+loaders do not read these keys yet.
+
+- **Masks.** A path in actor-local coordinates, evaluated before projection. Masks combine in order
+  with `add` (union), `subtract` and `intersect`, and the first must be `add`. Each path is
+  feathered in output pixels before combining.
+- **Track matte.** References a source actor or group, with modes `alpha` and `luma`, optionally
+  inverted (`1 − matte`). The source and the target are rendered at the same sample time.
+  - Luma is `alpha·(0.2126R + 0.7152G + 0.0722B)` on unpremultiplied source RGB (zero alpha gives
+    zero).
+  - The luma is computed on the compositor's gamma-encoded values (C2), so it is a Rec.709-weighted
+    luma, not linear luminance.
+  - The target's premultiplied RGBA is multiplied by the matte.
+- **Expressions-lite.** The v1 string grammar plus:
+  - inputs: `time`, `value` (the animated value), and numeric properties by actor-id path;
+  - functions: `clamp`, `lerp`, `mapRange` and the seeded `noise` above.
+  The order is keys → expression → constraints → parenting/projection. Dependency cycles and
+  non-finite results are errors. Nothing is ever executed as script.
+- **Repeater** (`repeater` field, C4). `count` is 1–256. Copy i applies
+  `T(anchor)·T(i·positionStep)·Rz(i·rotationStep)·S(max(0, 1 + i·scaleStep))·T(−anchor)` after the
+  actor's own local geometry. Its opacity is `clamp(baseOpacity·(1 + i·opacityStep), 0, 1)`.
+  Copies are painted in ascending index order.
+
+Five gaps to close for a professional feel (unchanged from the proposal):
+1. a graph editor with Bézier temporal easing and editable spatial paths;
+2. a real compositing graph: precomps, blend modes, matte order and isolation;
+3. one colour and alpha rule end to end (linear-light accumulation, premultiplied alpha, export
+   profile);
+4. production typography: shaping fallback, wrapping, text on a path, tracking/leading,
+   title-safe guides;
+5. depth beyond parallax: focus distance and an optional depth of field, behind a quality switch.
+
+### M8. Testing
+
+`tools/scene-ref/motion/` has seven scenes (2 s, 25 fps, the same plate, title, subtitle and bar):
+
+| Scene | What it covers | Golden frames |
+|---|---|---|
+| `01_zoom_in` | the Zoom in preset | 0 (exact), 13, 25, 49 |
+| `02_dolly_in` | the Dolly in preset, plate at `depthPx 400` | 0, 13, 25, 49 |
+| `03_pan_right` | the Pan right preset | 0 (exact), 13, 25, 49 |
+| `04_handheld` | the Handheld preset (seeded shake) | 0, 13, 25, 49 |
+| `05_parallax` | a truck right with the plate at depth 900 and the bar at −400 | 0, 13, 25, 49 |
+| `06_parent_chain` | null `rig` → null `arm` (offset −5 frames, opacity) → `title` → `subtitle` / `bar` (rotation and scale on the children) | 0 (exact), 13, 25, 49 |
+| `07_blur_fast` | a puck crossing 1360 px in 0.5 s, 180°, 8 samples; the title opts out | 0, 10, 13, 18 |
+
+- **Tier A: matrices.** `motion/golden/matrices.json` records, for every frame of every scene,
+  every sample's design and shake time, every drawn actor's H (9 numbers, row-major,
+  un-normalised; `null` when hidden) and opacity factor, and every null's `Mworld` (16 numbers)
+  and opacity. The native mirror writes the same JSON. `compare.py motion check --test-matrices
+  native.json` requires `|a − b| ≤ 1e-9·max(1, |a|)` on every number.
+- **Tier B: frames.** `motion/golden/<scene>/NNNN.png` are straight-alpha frames.
+  `compare.py motion check --test-frames dir/` reads `dir/<scene>/NNNN.png`.
+  - A frame with one sample where every H is the identity must be identical.
+  - Any other frame passes when the SSIM (luma over the BASE matte) of each actor's region is
+    ≥ 0.97, and so is the SSIM of the whole visible area, and the whole-frame phase-correlation
+    shift is ≤ 1 px. An actor's region is its rest box through every sample's H, plus 20 px.
+  - A shift above 0.25 px is flagged `shift-warn`.
+- **Calibration** (reference against deliberate errors; frame in brackets):
+
+  | Case | min SSIM | shift px | Result |
+  |---|---|---|---|
+  | faithful (all 28 frames) | 1.0000 | 0 | pass |
+  | bicubic warp instead of bilinear (parallax 25 / handheld 13 / blur 13) | 0.9997 / 0.9962 / 0.9989 | ≤ 0.02 | pass (an implementation choice) |
+  | whole frame shifted 1 px | 0.8795 | 1.00 | fail |
+  | zoom end 1.13 instead of 1.12 (zoom 49) | 0.7161 | 0.22 | fail |
+  | plate depth 700 instead of 900 (parallax 25) | 0.9409 | 0 | fail |
+  | parent offset 0 instead of −5 (chain 13) | 0.6600 | 1.46 | fail |
+  | blur off / 4 samples / phase +90° instead of 8 samples (blur 13) | 0.8432 / 0.8791 / 0.8102 | 0 | fail |
+  | half-pixel convention error, H shifted by ½ px (zoom 49) | 0.9394 | 0.41 | fail, shift-warn |
+  | shake seed 2 instead of 1 (handheld 13) | 0.9847 | 0.11 | **pass**: a 2 px shake is inside the raster tolerance. Only tier A catches a wrong seed |
+
+  This is why both tiers are needed. Tier B accepts honest raster differences (bilinear against
+  Skia's sampling, vectors drawn under the matrix against a warped layer). Tier A catches any
+  wrong number, however small its pixel effect.
+- Flat v1 ports keep `test_parity.py` and the native SSIM ≥ 0.97 / ≤ 0.5 px gate unchanged.
+  `test_scene_ref.py` checks that adding a default camera to a flat scene changes no pixel.
+
+### M9. Native mirror (to do, no C++ in this change)
+
+1. The loader accepts version 2 (`SceneTitle.cpp:1697`), reads the M3 keys and refuses what
+   `scene_motion.check_scene` refuses, with the same messages where practical.
+2. A pure evaluator (tracks, `Mlocal`, `Mworld`, camera basis, H, near plane, sample times, the
+   noise) in `core/scene`, binary64, without fast-math or FMA contraction. It dumps the
+   `matrices.json` layout behind `--render-scene … --motion-matrices out.json`.
+3. Drawing: the actor's flat v1 drawing (sprite, shape or line) under `SkCanvas::concat(H)`
+   (perspective `SkMatrix`), with linear sampling and no mipmaps. Identity H keeps the exact v1
+   path.
+4. Blur: N samples into a ≥ 16-bit (or F16) premultiplied accumulator, averaged and quantised
+   once. Preview is Off or ≥ 4 samples at half resolution.
+5. CI: `tst_scenetitle` runs tier A on all seven scenes and tier B on the golden frames.
+
+### References
+
+- Skia `SkCanvas::concat` and `SkMatrix` (perspective): https://api.skia.org/classSkCanvas.html,
+  https://api.skia.org/classSkMatrix.html
+- Adobe camera terms (position, zoom, focal length, point of interest):
+  https://helpx.adobe.com/after-effects/desktop/work-with-layers/camera-layer/cameras-lights-points-interest.html
+- Adobe composition motion-blur controls:
+  https://helpx.adobe.com/after-effects/desktop/animate-in-after-effects/assorted-animation-tools/assorted-animation-tools.html
+- ITU-R BT.709-6 (luma coefficients): https://www.itu.int/dms_pubrec/itu-r/rec/bt/r-rec-bt.709-6-201506-i!!pdf-e.pdf#page=6

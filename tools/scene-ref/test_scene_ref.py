@@ -108,7 +108,7 @@ class Loading(unittest.TestCase):
     def test_structure_errors(self):
         raw = json.loads(S15.read_text(encoding='utf-8'))
         for mutate, msg in (
-            (lambda r: r.update(version=2), 'version'),
+            (lambda r: r.update(version=3), 'version'),
             (lambda r: r['actors'].append(copy.deepcopy(r['actors'][0])), 'duplicate'),
             (lambda r: r['actors'][0].update(type='blob'), 'type'),
             (lambda r: r['actors'][0].update(effect={'type': 'sdfMorph'}), 'reserved'),
@@ -281,6 +281,107 @@ class LetterSpacing(unittest.TestCase):
             for c in a['text']:
                 d.text((x, y), c, font=f, fill=255, anchor='lt'); x += d.textlength(c, font=f) + a['letterSpacing']
             self.assertTrue(np.array_equal(np.asarray(self.r.text_mask(a)), np.asarray(m)), aid)
+
+
+MOTION = HERE / 'motion' / 'scenes'
+
+
+class Motion(unittest.TestCase):
+    """v2 camera / null / parenting / blur (docs/scene-titles.md, "Camera and motion (v2)")."""
+
+    def raw(self, name):
+        return json.loads((MOTION / f'{name}.scene.json').read_text(encoding='utf-8'))
+
+    def test_hash_and_noise_are_pinned(self):
+        import scene_motion as M
+        # The native mirror must print these same numbers (uint32 hash, binary64 mix).
+        self.assertEqual([round(M.hash01(1, c, k), 12) for c, k in ((0, 0), (0, 1), (5, -1), (2, 7))],
+                         [0.644402112031, 0.544121920025, 0.961511146967, 0.973650613561])
+        self.assertEqual([round(M.noise(t, 7, 1, 0), 12) for t in (0, 0.1, 0.5, 1.0)],
+                         [0.288804224061, 0.131564882996, 0.165784470543, -0.232916078817])
+
+    def test_default_camera_is_the_identity_on_the_reference_plane(self):
+        import scene_motion as M
+        sc = core.load_scene(self.raw('01_zoom_in'))
+        a = next(x for x in sc.actors if x['id'] == 'title')
+        H, f = M.projection(sc, a, 0.0, 0.0, (0, 0, 10, 10))
+        self.assertTrue(M.is_identity(H))
+        self.assertEqual(f, 1.0)
+
+    def test_flat_frame_is_bit_exact_with_v1(self):
+        raw = self.raw('01_zoom_in')
+        v2 = render.Job(core.load_scene(raw)).alpha_frame(0)
+        flat = copy.deepcopy(raw); flat['version'] = 1
+        flat['actors'] = [a for a in flat['actors'] if a['type'] != 'camera']
+        v1 = render.Job(core.load_scene(flat)).alpha_frame(0)
+        self.assertTrue(np.array_equal(v1, v2))
+
+    def test_anchor_rotation_keeps_the_anchor_fixed(self):
+        import scene_motion as M
+        a = {'id': 'x', 'type': 'rect', 'transform': {'anchor': [100, 50], 'rotationDeg': 33, 'scale': 2}}
+        p = M.local_matrix(a, 0) @ np.array([100, 50, 0, 1.0])
+        self.assertTrue(np.allclose(p[:3], [100, 50, 0], atol=1e-12))
+
+    def test_roll_and_yaw_signs(self):
+        import scene_motion as M
+        cam = {'id': 'c', 'type': 'camera', 'rotationDeg': [0, 10, 0]}
+        _, R, *_ = M._camera_basis(cam, 0, None)
+        self.assertGreater(R[0, 2], 0)  # positive yaw: the view axis turns to +X (right)
+        cam = {'id': 'c', 'type': 'camera', 'rotationDeg': [10, 0, 0]}
+        _, R, *_ = M._camera_basis(cam, 0, None)
+        self.assertLess(R[1, 2], 0)  # positive pitch: the view axis turns up (-Y)
+
+    def test_near_plane_hides_an_actor(self):
+        import scene_motion as M
+        raw = self.raw('01_zoom_in')
+        for a in raw['actors']:
+            if a['id'] == 'title':
+                a['depthPx'] = -1919.5  # 0.5 px in front of the lens: inside nearPlanePx = 1
+        sc = core.load_scene(raw)
+        a = next(x for x in sc.actors if x['id'] == 'title')
+        self.assertEqual(M.projection(sc, a, 0, 0, (400, 400, 900, 600)), (None, 0.0))
+
+    def test_refusals(self):
+        base = self.raw('06_parent_chain')
+        cases = (
+            (lambda r: r.update(version=1), 'v2 keys in version 1'),
+            (lambda r: r['actors'][1].update(parent='ghost'), 'missing parent'),
+            (lambda r: r['actors'][0].update(parent='arm'), 'cycle'),
+            (lambda r: r['actors'][2].update(transform={'rotationDeg': [0, 10, 0]}), 'actors rotate only around Z'),
+            (lambda r: r['actors'].append({'id': 'c1', 'type': 'camera'}) or
+             r['actors'].append({'id': 'c2', 'type': 'camera'}), 'two cameras'),
+            (lambda r: r['actors'].append({'id': 'c', 'type': 'camera', 'position': [960, 540, 0]}), 'coincident'),
+            (lambda r: r['actors'].append({'id': 'c', 'type': 'camera', 'active': False}), 'inactive camera'),
+            (lambda r: r['actors'][0].update({'in': {'start': 0, 'dur': 1}}), 'null with in'),
+            (lambda r: r.update(motionBlur={'enabled': True, 'shutterAngleDeg': 400}), 'shutter'),
+            (lambda r: r['actors'][0]['transform'].update(scale={'keys': [{'t': 1, 'v': 1}, {'t': 1, 'v': 2}]}), 'key order'),
+        )
+        for mutate, msg in cases:
+            r = copy.deepcopy(base); mutate(r)
+            with self.assertRaises(SceneError, msg=msg):
+                core.load_scene(r)
+
+    def test_parent_time_offset_samples_the_parent_earlier(self):
+        import scene_motion as M
+        sc = core.load_scene(self.raw('06_parent_chain'))
+        by = {a['id']: a for a in sc.actors}
+        m, op = M.world(sc, by['title'], 1.0)
+        rig = M.local_matrix(by['rig'], 1.0 - 5 / 25)
+        self.assertTrue(np.allclose(m, rig @ M.local_matrix(by['arm'], 1.0) @ M.local_matrix(by['title'], 1.0)))
+        self.assertAlmostEqual(op, 0.8, places=12)
+
+    def test_blur_offsets_are_centred_midpoints(self):
+        import scene_motion as M
+        sc = core.load_scene(self.raw('07_blur_fast'))
+        off = M.sample_offsets(sc, 25)
+        self.assertEqual(len(off), 8)
+        self.assertAlmostEqual(sum(off), 0.0, places=15)
+        self.assertAlmostEqual(off[-1] - off[0], (7 / 8) * 0.5 / 25, places=15)
+        self.assertEqual(M.sample_offsets(sc, 25, 'off'), [0.0])
+
+    def test_repeater_scale_clamp_is_documented(self):
+        doc = (HERE.parent.parent / 'docs' / 'scene-titles.md').read_text(encoding='utf-8')
+        self.assertIn('max(0, 1 + i·scaleStep)', doc)
 
 
 if __name__ == '__main__':

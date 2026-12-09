@@ -17,7 +17,9 @@ from typing import Any
 
 FORMAT_ID = 'dafin.scene-title'
 FORMAT_VERSION = 1
-ACTOR_TYPES = {'text', 'rect', 'roundRect', 'line', 'route', 'ellipse', 'ring', 'circle', 'group', 'repeat', 'keycaps', 'pin'}
+FORMAT_VERSIONS = (1, 2)  # 2 = v1 plus the camera/motion layer (scene_motion.py)
+ACTOR_TYPES = {'text', 'rect', 'roundRect', 'line', 'route', 'ellipse', 'ring', 'circle', 'group', 'repeat', 'keycaps', 'pin',
+               'camera', 'null'}
 RESERVED_EFFECTS = {'sdfMorph', 'maskedLight', 'focusMix'}
 PROFILES = {'sprite2x', 'mask1x', 'pil1x', 'cov1x', 'fx1x', 'gold1x', 'draft1x'}
 
@@ -275,7 +277,7 @@ def load_scene(path_or_dict, overrides: dict | None = None, measure=None) -> Sce
         raw = json.loads(path.read_text(encoding='utf-8'))
     if raw.get('format') != FORMAT_ID:
         raise SceneError(f'not a scene title (format must be {FORMAT_ID!r})')
-    if raw.get('version') != FORMAT_VERSION:
+    if raw.get('version') not in FORMAT_VERSIONS:
         raise SceneError(f'unsupported version {raw.get("version")!r}')
     for key in ('id', 'canvas', 'timing', 'actors'):
         if key not in raw:
@@ -308,6 +310,8 @@ def load_scene(path_or_dict, overrides: dict | None = None, measure=None) -> Sce
         for d in a.get('dependsOn', []):
             if d not in ids:
                 raise SceneError(f'{a["id"]}: dependsOn unknown actor {d!r}')
+    import scene_motion  # v2: camera, nulls, parenting, motion blur (refuses them in version 1)
+    scene_motion.check_scene(sc)
     return sc
 
 

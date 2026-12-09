@@ -1,0 +1,172 @@
+{
+ "format": "dafin.scene-title",
+ "version": 2,
+ "id": "dafin.motion-golden.blur_fast",
+ "label": "Motion blur on a fast move",
+ "category": "Motion goldens (tests only)",
+ "canvas": {
+  "width": 1920,
+  "height": 1080
+ },
+ "timing": {
+  "duration": 2.0,
+  "fps": 25,
+  "cadence": "match"
+ },
+ "render": {
+  "profile": "sprite2x",
+  "mixColor": "DARK"
+ },
+ "preview": {
+  "background": {
+   "kind": "base"
+  },
+  "encode": {
+   "preset": "veryfast",
+   "crf": 18
+  }
+ },
+ "palette": {
+  "DARK": [
+   9,
+   12,
+   17
+  ],
+  "WHITE": [
+   242,
+   243,
+   240
+  ],
+  "SOFT": [
+   165,
+   177,
+   187
+  ],
+  "AQUA": [
+   123,
+   209,
+   192
+  ],
+  "PLATE": [
+   20,
+   38,
+   48,
+   230
+  ]
+ },
+ "fonts": {
+  "semi": {
+   "family": "Noto Sans Display",
+   "weight": 600,
+   "file": "NotoSansDisplay-SemiBold.ttf",
+   "package": "fonts-noto-extra 20201225-2",
+   "sha256": "9fa1f6b9fc7d95e0aa49ec75a90ce858e0a4c55b839811eb64abb7798afc94fd"
+  },
+  "regular": {
+   "family": "Noto Sans Display",
+   "weight": 400,
+   "file": "NotoSansDisplay-Regular.ttf",
+   "package": "fonts-noto-core 20201225-2",
+   "sha256": "3dd456595e9226472ab8adaf9408400c671b97dbba241d883d05e2ab70ceadac"
+  }
+ },
+ "actors": [
+  {
+   "id": "plate",
+   "role": "carrier",
+   "type": "rect",
+   "box": [
+    400,
+    330,
+    1519,
+    749
+   ],
+   "color": "PLATE",
+   "motionBlur": false
+  },
+  {
+   "id": "title",
+   "role": "title",
+   "type": "text",
+   "text": "Camera Moves",
+   "font": "semi",
+   "size": 96,
+   "color": "WHITE",
+   "at": {
+    "baseline": [
+     480,
+     560
+    ]
+   },
+   "motionBlur": false
+  },
+  {
+   "id": "subtitle",
+   "role": "subtitle",
+   "type": "text",
+   "text": "Dafin motion golden",
+   "font": "regular",
+   "size": 36,
+   "color": "SOFT",
+   "at": {
+    "baseline": [
+     484,
+     628
+    ]
+   },
+   "motionBlur": false
+  },
+  {
+   "id": "bar",
+   "role": "accent",
+   "type": "rect",
+   "box": [
+    480,
+    664,
+    899,
+    671
+   ],
+   "color": "AQUA",
+   "motionBlur": false
+  },
+  {
+   "id": "puck",
+   "role": "accent",
+   "type": "rect",
+   "box": [
+    0,
+    760,
+    159,
+    799
+   ],
+   "color": "AQUA",
+   "transform": {
+    "position": {
+     "keys": [
+      {
+       "t": 0.3,
+       "v": [
+        200,
+        0
+       ],
+       "ease": "linear"
+      },
+      {
+       "t": 0.8,
+       "v": [
+        1560,
+        0
+       ]
+      }
+     ]
+    }
+   }
+  }
+ ],
+ "motionBlur": {
+  "enabled": true,
+  "shutterAngleDeg": 180,
+  "shutterPhaseDeg": 0,
+  "samples": 8
+ }
+}

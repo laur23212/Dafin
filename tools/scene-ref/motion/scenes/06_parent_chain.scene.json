@@ -1,0 +1,253 @@
+{
+ "format": "dafin.scene-title",
+ "version": 2,
+ "id": "dafin.motion-golden.parent_chain",
+ "label": "Parent chain (null, offset, child of child)",
+ "category": "Motion goldens (tests only)",
+ "canvas": {
+  "width": 1920,
+  "height": 1080
+ },
+ "timing": {
+  "duration": 2.0,
+  "fps": 25,
+  "cadence": "match"
+ },
+ "render": {
+  "profile": "sprite2x",
+  "mixColor": "DARK"
+ },
+ "preview": {
+  "background": {
+   "kind": "base"
+  },
+  "encode": {
+   "preset": "veryfast",
+   "crf": 18
+  }
+ },
+ "palette": {
+  "DARK": [
+   9,
+   12,
+   17
+  ],
+  "WHITE": [
+   242,
+   243,
+   240
+  ],
+  "SOFT": [
+   165,
+   177,
+   187
+  ],
+  "AQUA": [
+   123,
+   209,
+   192
+  ],
+  "PLATE": [
+   20,
+   38,
+   48,
+   230
+  ]
+ },
+ "fonts": {
+  "semi": {
+   "family": "Noto Sans Display",
+   "weight": 600,
+   "file": "NotoSansDisplay-SemiBold.ttf",
+   "package": "fonts-noto-extra 20201225-2",
+   "sha256": "9fa1f6b9fc7d95e0aa49ec75a90ce858e0a4c55b839811eb64abb7798afc94fd"
+  },
+  "regular": {
+   "family": "Noto Sans Display",
+   "weight": 400,
+   "file": "NotoSansDisplay-Regular.ttf",
+   "package": "fonts-noto-core 20201225-2",
+   "sha256": "3dd456595e9226472ab8adaf9408400c671b97dbba241d883d05e2ab70ceadac"
+  }
+ },
+ "actors": [
+  {
+   "id": "rig",
+   "type": "null",
+   "transform": {
+    "anchor": [
+     960,
+     540
+    ],
+    "rotationDeg": {
+     "keys": [
+      {
+       "t": 0,
+       "v": 0,
+       "ease": "smoothstep"
+      },
+      {
+       "t": 2,
+       "v": 8
+      }
+     ]
+    },
+    "scale": {
+     "keys": [
+      {
+       "t": 0,
+       "v": 1.0,
+       "ease": "smoothstep"
+      },
+      {
+       "t": 2,
+       "v": 1.1
+      }
+     ]
+    }
+   }
+  },
+  {
+   "id": "arm",
+   "type": "null",
+   "parent": "rig",
+   "parentTimeOffsetFrames": -5,
+   "transform": {
+    "position": {
+     "keys": [
+      {
+       "t": 0,
+       "v": [
+        0,
+        0
+       ],
+       "ease": "easeOutCubic"
+      },
+      {
+       "t": 2,
+       "v": [
+        60,
+        -30
+       ]
+      }
+     ]
+    },
+    "opacity": {
+     "keys": [
+      {
+       "t": 0,
+       "v": 1.0,
+       "ease": "linear"
+      },
+      {
+       "t": 2,
+       "v": 0.6
+      }
+     ]
+    }
+   }
+  },
+  {
+   "id": "plate",
+   "role": "carrier",
+   "type": "rect",
+   "box": [
+    400,
+    330,
+    1519,
+    749
+   ],
+   "color": "PLATE",
+   "parent": "rig"
+  },
+  {
+   "id": "title",
+   "role": "title",
+   "type": "text",
+   "text": "Camera Moves",
+   "font": "semi",
+   "size": 96,
+   "color": "WHITE",
+   "at": {
+    "baseline": [
+     480,
+     560
+    ]
+   },
+   "parent": "arm"
+  },
+  {
+   "id": "subtitle",
+   "role": "subtitle",
+   "type": "text",
+   "text": "Dafin motion golden",
+   "font": "regular",
+   "size": 36,
+   "color": "SOFT",
+   "at": {
+    "baseline": [
+     484,
+     628
+    ]
+   },
+   "parent": "title",
+   "transform": {
+    "anchor": [
+     484,
+     628
+    ],
+    "rotationDeg": {
+     "keys": [
+      {
+       "t": 0,
+       "v": 0,
+       "ease": "smoothstep"
+      },
+      {
+       "t": 2,
+       "v": -6
+      }
+     ]
+    }
+   }
+  },
+  {
+   "id": "bar",
+   "role": "accent",
+   "type": "rect",
+   "box": [
+    480,
+    664,
+    899,
+    671
+   ],
+   "color": "AQUA",
+   "parent": "title",
+   "transform": {
+    "anchor": [
+     480,
+     668
+    ],
+    "scale": {
+     "keys": [
+      {
+       "t": 0,
+       "v": [
+        1,
+        1
+       ],
+       "ease": "smoothstep"
+      },
+      {
+       "t": 2,
+       "v": [
+        1.4,
+        1
+       ]
+      }
+     ]
+    }
+   }
+  }
+ ]
+}
