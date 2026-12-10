@@ -10,9 +10,9 @@ a 360° video are cards in the world, never pixels pasted onto a stretched panor
 normal in the preview, and normal again in any 360° player after export.
 
 Status: **implemented, not compiled here**. This chat's machine has no Qt, and package installs
-were blocked. The flight, bend and sky-format maths are plain C++ in their own files. Their tests
-(`tests/tst_pilotflight.cpp`, 8,630 checks, GLSL included) pass here with g++ and clang, with
-`-Werror` and with ASan/UBSan. The rest (compositor, controller, QML, MCP and the Qt test in
+were blocked. The flight, bend, sky-format and navigator maths are plain C++ in their own files.
+Their tests (`tests/tst_pilotflight.cpp`, 8,671 checks, GLSL included) pass here with g++ and clang,
+with `-Werror` and with ASan/UBSan. The rest (compositor, controller, QML, MCP and the Qt test in
 `tst_mcp.cpp`) was written against the existing code's real signatures and reviewed line by line,
 but has not been built. **Build it and run `ctest` before pushing.**
 
@@ -144,9 +144,62 @@ is set for these files only; Projection and StereoMode in Matroska/WebM), so You
 players recognise it (`attachPanoramaMetadata`, Exporter.cpp).
 
 **Preview**: a 360° project's preview stays the camera's view (`RenderOptions::cameraView`), a normal
-undistorted view to edit in. Pilot's **Flat 360° frame** chip shows the equirectangular frame the
+undistorted view to edit in, and the navigator looks around it (below). Pilot's **Flat 360° frame** chip shows the equirectangular frame the
 export writes. Pilot's **VR** menu (both eyes, red/cyan) renders the whole scene per eye, titles
 included, to check depth.
+
+## Looking around 360° video (the navigator)
+
+Whenever there is 360° content at the playhead (a 360° or 180° project, or a 360° clip in a flat
+one), the preview gets ways to look around **without leaving normal editing**. The picture stays an
+ordinary, undistorted picture: titles keep their handles and move, scale and rotate as in any video.
+
+- **Drag the picture** (empty picture, not a title) to look around, as in a 360° player or Google
+  Maps: the picture follows the pointer. **Dragging a title still moves the title.** Shift or Ctrl
+  drag still box-selects. The 360° clip itself no longer has a canvas box: it is drawn at infinity
+  all round, so a box at the canvas plane meant nothing and swallowed every click (its heading is
+  still the inspector's Rotation).
+- **Middle-drag** looks from anywhere, even over a title, while the preview is at fit. Zoomed in
+  (Ctrl+wheel), middle-drag pans as before.
+- **The wheel** zooms the view (the lens); Ctrl+wheel still zooms the preview itself.
+- While the picture **plays**, a left drag looks too (the clip handles are away then).
+- **The navigator** sits in the picture's bottom-right corner (top right while the Pilot flies,
+  clear of its deck): a **map** of the whole picture unrolled, front in the middle, with the view as
+  a box (click or drag on it to look there) and the titles and clips at the playhead as dots (click
+  one to face it and select it); a **look pad** (push the knob, faster the further it goes, slower
+  when zoomed in); **arrows** (15° a click, hold to keep turning); a **zoom slider** with ± (field of
+  view 10°..140°, the lens in mm in its tooltip); **Front** to face forward again; and a fold button
+  that tucks it away to a small **360°** button with a compass needle. A small preview starts folded.
+  Its buttons never take the keyboard, so the Pilot's keys keep working. Until the first look, its
+  last line says how to look; after, it says what a look does here.
+- No keyboard look: Alt+arrows were the obvious keys, but they already nudge clips and jump between
+  edits.
+
+What a look **means** depends on the project (`view360.kind`):
+
+- **A 360° or 180° project: your view only** (`view`). The export is world-aligned and keeps every
+  direction, so where the preview looks is the editor's own business: not saved, no undo steps, and
+  the export never changes. The view sits on the scene camera as a *look-only* override
+  (`RenderOptions::Pilot::lookOnly`): only the turn and lens are the view's; the eye still comes
+  from the camera's keys at each frame's own time, so playback through an animated camera never
+  lags. The overlays measure through the same camera (`PreviewController::sceneCamera`), so handles
+  and clicks follow what you see: look right, and a title dragged there lands there, undistorted,
+  and comes out undistorted in the export. Front goes back to the camera's own lens too. A 180°
+  view stops at ±90°.
+- **A flat project with a 360° clip: the camera's turn** (`camera`). Here where the camera looks is
+  the shot, so a look turns the scene camera: shown live, then written when the gesture ends (or
+  450 ms after the last wheel or arrow step) as **one undo step**, "Look around". Only the turn and
+  lens that changed are written, never the eye, so a look cannot drop position keys on an animated
+  camera (`pilotWriteCamera(..., lookOnly)`). With no camera yet, one is made over the whole
+  timeline (in the same step). While the project plays, looking pauses (the navigator says so): a
+  camera turn per frame would be a step per frame. A camera that aims at a clip it follows has no
+  heading of its own, so only the zoom works (the navigator says that too).
+- **While the Pilot flies: the Pilot's camera** (`pilot`), like its own drag; K keys it. In a 360°
+  project a pilot that has not moved yet keeps looking with the view, so looking alone never makes a
+  key, and the pilot starts from what is on screen.
+
+Opening another project drops an unwritten look (and an unkeyed flight) instead of writing it into
+the new one.
 
 ## MCP (toolbox `model3d`)
 
@@ -154,14 +207,17 @@ included, to check depth.
 `pilot_fly {forward, right, up, lookRight, lookUp, zoom, pin, bendH, bendV, twist, thickness}`,
 `pilot_key {revert}`, `pilot_state` (read-only; with the path markers),
 `set_sky_format {clip, projection, stereo, swap, view}`,
-`set_project_panorama {mode, stereo, eyeDistance}`, `get_project_panorama` (read-only).
+`set_project_panorama {mode, stereo, eyeDistance}`, `get_project_panorama` (read-only),
+`set_view_360 {front, yaw, pitch, lookRight, lookUp, fov, zoom}` and `get_view_360` (read-only; with
+the map's markers): the navigator, with the same meanings as above.
 Bend, twist and thickness are also ordinary keyframe props (`bendH`, `bendV`, `twist`, `thickness`)
 for `set_keyframe` and friends.
 
 ## Files
 
-- Maths (no Qt, tested natively): `engine/render3d/scene/PilotFlight.*`, `CardBend.*`,
-  `CardBendGlsl.h`, `SkyFormat.*`; `tests/tst_pilotflight.cpp` (CTest `PilotFlight`).
+- Maths (no Qt, tested natively): `engine/render3d/scene/PilotFlight.*` (flight, and the
+  navigator's map, lens and pad curve), `CardBend.*`, `CardBendGlsl.h`, `SkyFormat.*`;
+  `tests/tst_pilotflight.cpp` (CTest `PilotFlight`).
 - Render: `FrameCompositor.*` (pilot overrides, face/eye views, panorama and stereo scenes,
   bend/thickness/sky format on layers), `GpuCompositor.*` (bend shader and grid, thickness slices,
   sky v2 shader, `composePanorama`, `composeEyes`), `PlaybackEngine.*` and `CompositorService.cpp`
@@ -172,8 +228,9 @@ for `set_keyframe` and friends.
   routing in `AppControllerTracks.cpp`; sky format and project panorama in
   `AppControllerScene3d.cpp`.
 - Probe / export: `MediaProbe.*` (spherical and stereo tags), `Exporter.cpp` (360° tags).
-- QML: `PreviewPanel.qml` (the button), `components/preview/PilotOverlay.qml`,
-  `PreviewToolHost.qml`, `Transform3dInspector.qml` (format, bend, thickness),
-  `VideoSizeControls.qml` (Output).
-- MCP: `McpCatalogExtendedOps.inl`, `McpDispatcherExtended.cpp`; Qt test
-  `McpTest::pilotAndPanoramaTools`.
+- QML: `PreviewPanel.qml` (the button, the navigator), `components/preview/PilotOverlay.qml`,
+  `components/preview/View360Navigator.qml`, `TransformOverlay.qml` (drag the picture to look),
+  `modes/Preview2DMode.qml` (middle-drag, wheel, drag while playing), `PreviewToolHost.qml`,
+  `Transform3dInspector.qml` (format, bend, thickness), `VideoSizeControls.qml` (Output).
+- MCP: `McpCatalogExtendedOps.inl`, `McpDispatcherExtended.cpp`; Qt tests
+  `McpTest::pilotAndPanoramaTools` and `McpTest::view360Tools`.

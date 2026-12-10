@@ -1999,7 +1999,15 @@ GpuScene buildGpuScene(const drift::Project &project, drift::TimeUs timelineUs, 
     }
     // Dafin: the Pilot keyframe camera's pose before it is keyed (preview only).
     if (!nested && options.pilot.cameraActive) {
-        sceneCamera = pilotCameraAtScale(options.pilot.camera, renderScale);
+        if (options.pilot.lookOnly) {
+            // The 360° view: the scene camera (or the camera at rest) looking where the view looks.
+            sceneCamera.rotationX = options.pilot.camera.rotationX;
+            sceneCamera.rotationY = options.pilot.camera.rotationY;
+            sceneCamera.aimAtTarget = false;
+            sceneCamera.zoom = std::max(1.0, options.pilot.camera.zoom * renderScale);
+        } else {
+            sceneCamera = pilotCameraAtScale(options.pilot.camera, renderScale);
+        }
         sceneCameraActive = true;
     }
     QMatrix4x4 sceneView = drift::cameraViewProjection(sceneCamera, QSizeF(width, height));

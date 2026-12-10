@@ -85,6 +85,10 @@ public:
             drift::pilot::ObjectPose clipPose;
             // The pilot scaled the clip: its width and height are drawn from clipPose too.
             bool clipSized = false;
+            // Dafin: the 360° navigator's view: only `camera`'s turn (rotationX, rotationY) and lens
+            // stand in for the scene camera's, whose eye still comes from its keys at the frame's
+            // own time (so playback through an animated camera never lags the view).
+            bool lookOnly = false;
             // Bumped by the preview on every pilot step, so two requests at the same playhead with
             // different poses are not taken for the same frame.
             quint64 serial = 0;

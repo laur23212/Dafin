@@ -335,6 +335,7 @@ private slots:
     void importSvgBecomesVectorAsset();
     void model3dToolboxIsCatalogued();
     void pilotAndPanoramaTools();
+    void view360Tools();
     void importGlbBecomesModel3dAsset();
     void newModelsOccludeByDepth();
     void gltfPackagesImportAsOneGlb();
@@ -5138,8 +5139,106 @@ void McpTest::pilotAndPanoramaTools()
     QVERIFY(!call("set_project_panorama", {{QStringLiteral("mode"), QStringLiteral("720")}}).value(QStringLiteral("ok")).toBool());
     QVERIFY(!call("set_sky_format", {{QStringLiteral("clip"), title}, {QStringLiteral("projection"), QStringLiteral("180")}})
                  .value(QStringLiteral("ok")).toBool());
+
+    // The 360° view in a 360° project is the editor's own: nothing is written, the export is
+    // unchanged, and the overlays measure through it.
+    state.setPlayheadSeconds(0.0);
+    QJsonObject view = call("get_view_360", {});
+    QVERIFY2(view.value(QStringLiteral("available")).toBool(), dump(view).constData());
+    QCOMPARE(view.value(QStringLiteral("kind")).toString(), QStringLiteral("view"));
+    QCOMPARE(view.value(QStringLiteral("span")).toInt(), 360);
+    const drift::Clip cameraBefore = state.project()->tracks().at(camTrack).clips.at(0);
+    view = call("set_view_360", {{QStringLiteral("yaw"), 120.0}, {QStringLiteral("pitch"), 20.0}, {QStringLiteral("fov"), 70.0}});
+    QVERIFY2(view.value(QStringLiteral("ok")).toBool(), dump(view).constData());
+    QVERIFY(qAbs(view.value(QStringLiteral("yaw")).toDouble() - 120.0) < 1e-6);
+    QVERIFY(qAbs(view.value(QStringLiteral("pitch")).toDouble() - 20.0) < 1e-6);
+    QVERIFY(qAbs(view.value(QStringLiteral("fov")).toDouble() - 70.0) < 1e-6);
+    QCOMPARE(view.value(QStringLiteral("heading")).toString(), QStringLiteral("right"));
+    QVERIFY(view.value(QStringLiteral("moved")).toBool());
+    QVERIFY(view.value(QStringLiteral("previewOnly")).toBool());
+    const drift::Clip &cameraAfter = state.project()->tracks().at(camTrack).clips.at(0);
+    QCOMPARE(cameraAfter.rotationY.keyframes().size(), cameraBefore.rotationY.keyframes().size());
+    QVERIFY(qAbs(cameraAfter.rotationY.evaluateAt(0) - cameraBefore.rotationY.evaluateAt(0)) < 1e-9);
+    QVERIFY(qAbs(cameraAfter.perspective.evaluateAt(0) - cameraBefore.perspective.evaluateAt(0)) < 1e-9);
+    // The title is on the map, seen from the camera's eye.
+    const QJsonArray markers = view.value(QStringLiteral("markers")).toArray();
+    QVERIFY2(!markers.isEmpty(), dump(view).constData());
+    QCOMPARE(markers.at(0).toObject().value(QStringLiteral("track")).toInt(), loc.first);
+    view = call("set_view_360", {{QStringLiteral("front"), true}});
+    QVERIFY(view.value(QStringLiteral("atFront")).toBool());
+    // The pilot starts from what is on screen, and turning the view while it flies turns its camera.
+    view = call("set_view_360", {{QStringLiteral("lookRight"), 45.0}});
+    QVERIFY(qAbs(view.value(QStringLiteral("yaw")).toDouble() - 45.0) < 1e-6);
+    QVERIFY(call("pilot_camera", {{QStringLiteral("on"), true}}).value(QStringLiteral("ok")).toBool());
+    QVERIFY(qAbs(call("pilot_state", {}).value(QStringLiteral("yaw")).toDouble() - 45.0) < 1e-6);
+    QVERIFY(!call("pilot_state", {}).value(QStringLiteral("dirty")).toBool());
+    QVERIFY(call("pilot_camera", {{QStringLiteral("on"), false}}).value(QStringLiteral("ok")).toBool());
+
     QVERIFY(call("undo", {}).value(QStringLiteral("ok")).toBool());
     QCOMPARE(state.project()->panorama(), 0);
+    // A flat project with no 360° clip has nothing to look round.
+    QVERIFY(!call("get_view_360", {}).value(QStringLiteral("available")).toBool());
+    QVERIFY(!call("set_view_360", {{QStringLiteral("yaw"), 10.0}}).value(QStringLiteral("ok")).toBool());
+}
+
+void McpTest::view360Tools()
+{
+    QStandardPaths::setTestModeEnabled(true);
+    const auto restore = qScopeGuard([] { QStandardPaths::setTestModeEnabled(false); });
+    AssetLibrary library;
+    AppController state(&library);
+    drift::mcp::McpDispatcher dispatcher(&state);
+    const auto call = [&dispatcher](const char *tool, const QJsonObject &args) {
+        return dispatcher.applyOne(QLatin1String(tool), args);
+    };
+    const auto dump = [](const QJsonObject &o) { return QJsonDocument(o).toJson(QJsonDocument::Compact); };
+
+    // A flat project with a 360° picture as its sky.
+    const QJsonObject imported = call("import_media", {{QStringLiteral("paths"),
+                                                        QJsonArray{QStringLiteral(DRIFT_TEST_DATA_DIR "/still.webp")}}});
+    QVERIFY2(imported.value(QStringLiteral("ok")).toBool(), dump(imported).constData());
+    const QJsonArray rows = call("list_assets", {}).value(QStringLiteral("assets")).toArray();
+    QVERIFY(!rows.isEmpty());
+    const QJsonObject placed = call("place_clip", {{QStringLiteral("asset"), rows.at(0).toObject().value(QStringLiteral("id")).toString()},
+                                                   {QStringLiteral("at"), 0.0}});
+    QVERIFY2(placed.value(QStringLiteral("ok")).toBool(), dump(placed).constData());
+    const QString sky = placed.value(QStringLiteral("id")).toString();
+    QVERIFY(call("set_sky", {{QStringLiteral("clip"), sky}, {QStringLiteral("enabled"), true}}).value(QStringLiteral("ok")).toBool());
+    state.setPlayheadSeconds(0.0);
+
+    // A sky has no box on the canvas: dragging the picture looks around instead of moving it.
+    const QPair<int, int> skyLoc = state.mcp()->locateClip(sky);
+    for (const QVariant &box : state.preview()->clipsAtPlayhead(0)) {
+        QVERIFY(!(box.toMap().value(QStringLiteral("track")).toInt() == skyLoc.first
+                  && box.toMap().value(QStringLiteral("clip")).toInt() == skyLoc.second));
+    }
+
+    QJsonObject view = call("get_view_360", {});
+    QVERIFY2(view.value(QStringLiteral("available")).toBool(), dump(view).constData());
+    QCOMPARE(view.value(QStringLiteral("kind")).toString(), QStringLiteral("camera"));
+    QVERIFY(!view.value(QStringLiteral("previewOnly")).toBool());
+    QCOMPARE(drift::cameraTrackIndex(state.project()->tracks()), -1);
+
+    // A look here is the shot: it turns the scene camera (made for it) in one undo step, and only
+    // its turn: the eye is left alone.
+    view = call("set_view_360", {{QStringLiteral("yaw"), 40.0}, {QStringLiteral("pitch"), -10.0}});
+    QVERIFY2(view.value(QStringLiteral("ok")).toBool(), dump(view).constData());
+    QVERIFY(!view.value(QStringLiteral("moved")).toBool()); // written, nothing pending
+    const int camTrack = drift::cameraTrackIndex(state.project()->tracks());
+    QVERIFY(camTrack >= 0);
+    const drift::Clip &camera = state.project()->tracks().at(camTrack).clips.at(0);
+    QVERIFY(qAbs(camera.rotationY.evaluateAt(0) - 40.0) < 1e-6);
+    QVERIFY(qAbs(camera.rotationX.evaluateAt(0) + 10.0) < 1e-6);
+    const QSizeF canvas(state.project()->width(), state.project()->height());
+    const drift::SceneCamera3d eye = drift::sceneCameraFromClip(camera, 0, 1.0, canvas, state.project()->tracks());
+    const drift::SceneCamera3d rest = drift::defaultSceneCamera(canvas);
+    QVERIFY(qAbs(eye.positionZ - rest.positionZ) < 1e-6);
+    QVERIFY(qAbs(call("get_view_360", {}).value(QStringLiteral("yaw")).toDouble() - 40.0) < 1e-6);
+
+    // One step: undo takes the turn and the camera it needed.
+    QVERIFY(call("undo", {}).value(QStringLiteral("ok")).toBool());
+    QCOMPARE(drift::cameraTrackIndex(state.project()->tracks()), -1);
+    QVERIFY(qAbs(call("get_view_360", {}).value(QStringLiteral("yaw")).toDouble()) < 1e-6);
 }
 
 void McpTest::importGlbBecomesModel3dAsset()

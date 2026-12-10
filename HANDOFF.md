@@ -267,14 +267,16 @@ Also new:
 - Keyframable clip **bend / twist / thickness**.
 - **360° sky formats**: 180°, top-bottom / side-by-side VR, merged / both eyes / red-cyan, read from the file's tags.
 - **Video › Output 360° / 180° / VR stereo**: a world-aligned equirectangular export stitched from six 90° views, so titles are undistorted in 360° players. Each eye is rendered from its own position, and the file is tagged sv3d / st3d.
+- **Looking around 360° video while editing normally** (second commit): drag empty picture to look (dragging a title still moves it; the 360° clip no longer has a canvas box), middle-drag looks at fit, the wheel zooms the view. A **navigator** in the picture's corner has a map with the view box and the titles as dots, a look pad, arrows, a zoom slider and Front, and folds to a "360°" button. In a 360° project the view is preview-only (never saved, no undo, export unchanged) and the handles follow it. In a flat project with a 360° clip, a look turns the camera (one undo step, turn and lens only). MCP `set_view_360` / `get_view_360`.
 
 **Status, honestly:**
-- The maths is plain C++ and tested here: `tst_pilotflight`, 8,630 checks, including the shaders' GLSL compiled as C++ and compared. It passes with g++ and clang at `-Werror`, and under ASan/UBSan.
-- Everything that needs Qt is NOT compiled: no Qt on this machine, and installs were blocked. That covers the compositor, PlaybackEngine, PreviewControllerPilot, QML, MCP, Exporter and MediaProbe changes, plus `McpTest::pilotAndPanoramaTools`. It was written against the real signatures and reviewed line by line.
-- **First thing in CI:** build, then `ctest -R "PilotFlight|Mcp"`, then try Alt+P on a project with a title and a 360° clip.
+- The maths is plain C++ and tested here: `tst_pilotflight`, 8,671 checks, including the shaders' GLSL compiled as C++ and compared. It passes with g++ and clang at `-Werror`, and under ASan/UBSan.
+- Everything that needs Qt is NOT compiled: no Qt on this machine, and installs were blocked. That covers the compositor, PlaybackEngine, PreviewControllerPilot, QML (`PilotOverlay`, `View360Navigator`, the `TransformOverlay` / `Preview2DMode` gestures), MCP, Exporter and MediaProbe changes, plus `McpTest::pilotAndPanoramaTools` and `McpTest::view360Tools`. It was written against the real signatures and reviewed line by line.
+- **First thing in CI:** build, then `ctest -R "PilotFlight|Mcp"`, then try Alt+P on a project with a title and a 360° clip, and drag the picture of a 360° project.
 
 Watch for:
-- Inline QML components (`HudBox`, `SkyChoice`).
+- Inline QML components (`HudBox`, `SkyChoice`, `NavText`, `NavButton`, `Turn`).
+- Outside 360° content nothing changes: every new gesture is gated on `view360.available`, so empty-canvas drags still box-select, middle-drag still pans and the plain wheel still passes through. The only change to existing behaviour is that a 360° sky clip no longer gets a canvas box in the preview (it drew at infinity; its heading stays in the inspector).
 - `av_packet_side_data_add` / `av_spherical_alloc` / `av_stereo3d_alloc` on the CI FFmpeg (6.1+ assumed, as `coded_side_data` already requires).
 - The new GL programs `__layer_bend__`, `__layer_depth_bend__`, `__layer_blend_bend__`, `__sky_v2__`, `__panorama__`, `__eye_copy__`.
 

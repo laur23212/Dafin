@@ -220,6 +220,69 @@ double angleDelta(double from, double to)
     return d;
 }
 
+double wrapYaw(double yawDeg)
+{
+    return angleDelta(0.0, yawDeg);
+}
+
+double zoomFromFov(double fovDeg, double height)
+{
+    const double fov = std::clamp(std::isfinite(fovDeg) ? fovDeg : 50.0, 1.0, 170.0);
+    return std::max(1.0, height) * 0.5 / std::tan(radians(fov) * 0.5);
+}
+
+double horizontalFov(double fovDeg, double width, double height)
+{
+    const double fov = std::clamp(fovDeg, 1.0, 170.0);
+    const double aspect = std::max(1.0, width) / std::max(1.0, height);
+    return std::min(359.0, degrees(2.0 * std::atan(std::tan(radians(fov) * 0.5) * aspect)));
+}
+
+double mapX(double yawDeg, double spanDeg)
+{
+    const double span = spanDeg <= 180.0 ? 180.0 : 360.0;
+    const double x = 0.5 + wrapYaw(yawDeg) / span;
+    return span < 360.0 ? std::clamp(x, 0.0, 1.0) : x;
+}
+
+double yawFromMapX(double x, double spanDeg)
+{
+    const double span = spanDeg <= 180.0 ? 180.0 : 360.0;
+    return (std::clamp(x, 0.0, 1.0) - 0.5) * span;
+}
+
+double mapY(double pitchDeg)
+{
+    return std::clamp(0.5 - pitchDeg / 180.0, 0.0, 1.0);
+}
+
+double pitchFromMapY(double y)
+{
+    return std::clamp((0.5 - std::clamp(y, 0.0, 1.0)) * 180.0, -kMaxPitch, kMaxPitch);
+}
+
+double padRate(double deflection, double maxDegPerSecond)
+{
+    constexpr double kDeadZone = 0.08;
+    const double d = std::clamp(std::abs(deflection), 0.0, 1.0);
+    if (d <= kDeadZone)
+        return 0.0;
+    const double t = (d - kDeadZone) / (1.0 - kDeadZone);
+    return (deflection < 0.0 ? -1.0 : 1.0) * t * t * maxDegPerSecond;
+}
+
+const char *headingName(double yawDeg)
+{
+    const double y = wrapYaw(yawDeg);
+    if (y > -45.0 && y <= 45.0)
+        return "front";
+    if (y > 45.0 && y <= 135.0)
+        return "right";
+    if (y > -135.0 && y <= -45.0)
+        return "left";
+    return "behind";
+}
+
 void unwrapYaw(std::vector<Sample> &samples)
 {
     for (size_t i = 1; i < samples.size(); ++i)

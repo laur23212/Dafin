@@ -199,12 +199,38 @@ PreviewController::PreviewController(AppController &app, QObject *parent)
     // Dafin: the Pilot keyframe camera follows the keys at a new playhead, or after an edit or an
     // undo, for whatever it has not moved (PreviewControllerPilot.cpp).
     connect(&m_app, &AppController::playheadSecondsChanged, this, [this] {
+        view360Sync();
         if (m_pilot.on)
             pilotSync();
     });
     connect(&m_app, &AppController::tracksChanged, this, [this] {
+        view360Sync();
         if (m_pilot.on)
             pilotSync();
+    });
+    // The navigator shows the pilot's camera while it flies, and pauses a flat project's camera
+    // turns while it plays.
+    connect(this, &PreviewController::pilotChanged, this, &PreviewController::view360Changed);
+    connect(&m_app, &AppController::playingChanged, this, &PreviewController::view360Changed);
+    // Another document: an unwritten look or flight belongs to the old one and goes with it.
+    connect(&m_app, &AppController::projectReset, this, [this] {
+        if (m_view.commit)
+            m_view.commit->stop();
+        m_view.pending = false;
+        m_view.moved = false;
+        ++m_view.revision;
+        if (m_pilot.on) {
+            m_pilot.on = false;
+            m_pilot.recording = false;
+            m_pilot.cameraDirty = false;
+            m_pilot.objectDirty = false;
+            m_pilot.targetClipId.clear();
+            m_pilot.samples.clear();
+            updateActiveTool();
+        }
+        pushPilot();
+        emit viewChanged();
+        emit pilotChanged();
     });
 
     m_outliner = new Outliner3dModel(this);
@@ -827,7 +853,9 @@ bool PreviewController::viewProjection(QMatrix4x4 *view, int viewport) const
 {
     const QSizeF canvas(m_app.m_project.width(), m_app.m_project.height());
     bool cameraActive = false;
-    const drift::SceneCamera3d camera = sceneCamera(&cameraActive);
+    // The 3D view stands outside the shot and draws the camera as the project keys it.
+    const drift::SceneCamera3d camera =
+        viewport == kEditorViewport ? projectSceneCamera(&cameraActive) : sceneCamera(&cameraActive);
     if (viewport == kEditorViewport) {
         // The view renders the panel's frame; overlays measure from the project canvas centred in
         // it, so the same picture is shifted back by where that canvas sits.
@@ -1141,7 +1169,7 @@ void PreviewController::frameAll()
                                                       box.value(QStringLiteral("height")).toDouble()));
     }
     bool cameraOn = false;
-    const drift::SceneCamera3d camera = sceneCamera(&cameraOn);
+    const drift::SceneCamera3d camera = projectSceneCamera(&cameraOn);
     if (cameraOn)
         grow(drift::sceneCameraEye(camera), 0.0);
     const QVector3D centre = (lo + hi) * 0.5f;
@@ -1240,6 +1268,28 @@ QSizeF PreviewController::projectSize() const
 
 drift::SceneCamera3d PreviewController::sceneCamera(bool *active) const
 {
+    // Dafin: what the camera stream shows before it is keyed (pushPilot sends the same pose).
+    if (m_pilot.on && (m_pilot.cameraDirty || m_pilot.recording)) {
+        if (active)
+            *active = true;
+        return pilotSceneCamera(m_pilot.camera);
+    }
+    if (m_view.moved || m_view.pending) {
+        // The 360° view: the scene camera looking where the view looks (FrameCompositor's lookOnly).
+        drift::SceneCamera3d camera = projectSceneCamera();
+        camera.rotationX = m_view.pose.pitch;
+        camera.rotationY = m_view.pose.yaw;
+        camera.aimAtTarget = false;
+        camera.zoom = std::max(1.0, m_view.pose.zoom);
+        if (active)
+            *active = true;
+        return camera;
+    }
+    return projectSceneCamera(active);
+}
+
+drift::SceneCamera3d PreviewController::projectSceneCamera(bool *active) const
+{
     // renderScale 1: the overlay measures in canvas pixels, and so does every box it is handed.
     if (const drift::Clip *clip = drift::cameraClipAt(m_app.m_project.tracks(), m_app.m_playheadUs)) {
         if (active)
@@ -1313,7 +1363,7 @@ QVariantMap PreviewController::cameraBox(int viewport) const
     const QVariantMap state = m_app.cameraStateAtPlayhead();
     if (!state.value(QStringLiteral("active")).toBool())
         return {};
-    const drift::SceneCamera3d camera = sceneCamera();
+    const drift::SceneCamera3d camera = projectSceneCamera();
     const double width = m_app.m_project.width();
     const double height = m_app.m_project.height();
     const QVector3D eye = drift::sceneCameraEye(camera);
@@ -1347,7 +1397,7 @@ bool PreviewController::pickCamera(double canvasX, double canvasY, double tolera
         return false;
     const int trackIndex = box.value(QStringLiteral("track")).toInt();
     const int clipIndex = box.value(QStringLiteral("clip")).toInt();
-    const drift::SceneCamera3d camera = sceneCamera();
+    const drift::SceneCamera3d camera = projectSceneCamera();
     const QMatrix4x4 c = drift::sceneCameraWorld(camera);
     const float d = float(std::max(1.0, camera.zoom));
     const float hw = float(m_app.m_project.width() * 0.5);
@@ -1818,6 +1868,11 @@ QVariantList PreviewController::clipsAtPlayhead(int viewport) const
         for (int clipIndex = 0; clipIndex < track.clips.size(); ++clipIndex) {
             const drift::Clip &clip = track.clips.at(clipIndex);
             if (!clip.containsTime(m_app.m_playheadUs) || !clipAcceptsPreviewTransform(clip))
+                continue;
+            // Dafin: a 360° sky is drawn at infinity all round and has no place on the canvas, so it
+            // has no box: dragging the picture looks around and a click on it deselects, leaving the
+            // titles over it easy to grab (its heading is the inspector's Rotation).
+            if (clip.sky)
                 continue;
 
             const drift::TimeUs relative = m_app.m_playheadUs - clip.timelineStart;

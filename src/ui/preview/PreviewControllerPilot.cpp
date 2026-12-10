@@ -11,7 +11,9 @@
 #include "engine/render3d/scene/CardBend.h"
 #include "engine/render3d/scene/ClipTransform3d.h"
 #include "engine/render3d/scene/SceneCamera3d.h"
+#include "engine/render3d/scene/SkyFormat.h"
 
+#include <QTimer>
 #include <QVector3D>
 #include <QVector4D>
 
@@ -149,7 +151,7 @@ void PreviewController::pilotSync()
     if (!m_pilot.on)
         return;
     if (!m_pilot.cameraDirty && !m_pilot.recording)
-        m_pilot.camera = pilotCameraFromProject();
+        m_pilot.camera = pilotStartPose();
     if (!m_pilot.targetClipId.isEmpty() && !m_pilot.objectDirty) {
         pl::ObjectPose pose;
         if (pilotObjectFromProject(m_pilot.targetClipId, &pose)) {
@@ -171,12 +173,21 @@ void PreviewController::pushPilot()
         if (m_pilot.cameraDirty || m_pilot.recording) {
             request.cameraActive = true;
             request.camera = pilotSceneCamera(m_pilot.camera);
+            // Dafin: the pilot started from the 360° view and now carries its look; once it keys or
+            // keeps, the camera has it, so the old view must not come back over it.
+            m_view.moved = false;
         }
         if (m_pilot.objectDirty && !m_pilot.targetClipId.isEmpty()) {
             request.clipId = m_pilot.targetClipId;
             request.clipPose = m_pilot.object;
             request.clipSized = m_pilot.objectSized;
         }
+    }
+    // Dafin: the 360° navigator's view, wherever the pilot is not showing a camera of its own.
+    if (!request.cameraActive && (m_view.moved || m_view.pending)) {
+        request.cameraActive = true;
+        request.lookOnly = true;
+        request.camera = pilotSceneCamera(m_view.pose);
     }
     request.serial = ++m_pilot.serial;
     m_app.m_playback.setStreamPilot(PreviewStream::Camera, request);
@@ -270,13 +281,16 @@ void PreviewController::setPilot(bool on)
         emit pilotChanged();
         return;
     }
+    // A camera turn still waiting to be written goes in first, as its own step.
+    view360Commit();
     m_pilot.on = true;
     m_pilot.cameraDirty = false;
     m_pilot.objectDirty = false;
     m_pilot.objectSized = false;
     m_pilot.targetClipId.clear();
     m_pilot.samples.clear();
-    m_pilot.camera = pilotCameraFromProject();
+    // The pilot starts from what is on screen, the 360° view included.
+    m_pilot.camera = pilotStartPose();
     pushPilot();
     updateActiveTool();
     emit pilotChanged();
@@ -661,7 +675,7 @@ bool PreviewController::pilotEnsureCamera(drift::TimeUs atUs, int *trackIndex, i
 }
 
 bool PreviewController::pilotWriteCamera(drift::TimeUs atUs, const pl::CameraPose &pose, bool force,
-                                         bool *createdCamera)
+                                         bool *createdCamera, bool lookOnly)
 {
     int t = -1;
     int c = -1;
@@ -686,9 +700,11 @@ bool PreviewController::pilotWriteCamera(drift::TimeUs atUs, const pl::CameraPos
         if (writeKeyframeValue(track, rel, value, autoKey, force))
             wrote = true;
     };
-    write(clip.transformX, pose.eye.x - follow.x(), "x");
-    write(clip.transformY, pose.eye.y - follow.y(), "y");
-    write(clip.positionZ, pose.eye.z - follow.z(), "z");
+    if (!lookOnly) {
+        write(clip.transformX, pose.eye.x - follow.x(), "x");
+        write(clip.transformY, pose.eye.y - follow.y(), "y");
+        write(clip.positionZ, pose.eye.z - follow.z(), "z");
+    }
     if (!followAim) {
         if (clip.aimAtTarget) {
             // Keep the camera aiming: its point of interest moves to where the pilot looks, as far
@@ -707,8 +723,10 @@ bool PreviewController::pilotWriteCamera(drift::TimeUs atUs, const pl::CameraPos
             if (changed(now.rotationY, 0.0) || !clip.rotationY.isEmpty())
                 write(clip.rotationY, 0.0, "rotationY");
         } else {
-            write(clip.rotationX, pose.pitch, "rotationX");
-            write(clip.rotationY, pose.yaw, "rotationY");
+            if (!lookOnly || changed(now.rotationX, pose.pitch))
+                write(clip.rotationX, pose.pitch, "rotationX");
+            if (!lookOnly || changed(now.rotationY, pose.yaw))
+                write(clip.rotationY, pose.yaw, "rotationY");
         }
     }
     // The lens only when the pilot zoomed, so a move never pins a lens nobody touched.
@@ -908,4 +926,399 @@ QVariantList PreviewController::pilotPathMarkers() const
                                    {QStringLiteral("current"), std::abs(at - m_app.m_playheadUs) < drift::kUsPerSecond / 60}});
     }
     return markers;
+}
+
+// ---- The 360° navigator ---------------------------------------------------------------------------
+// One view, three meanings (docs/pilot-keyframe-camera.md, "Looking around"): in a 360° project the
+// export is world-aligned, so where the preview looks is the editor's own business: preview only,
+// never saved, no undo. In a flat project with a 360° clip, where the camera looks is the shot, so a
+// look turns the scene camera and is written once the gesture settles (one undo step). While the
+// Pilot flies, the navigator turns the pilot's camera like its own drag does.
+
+namespace {
+
+// The view's vertical field of view stays between these (degrees): narrower is a telescope, wider
+// bends the picture past use.
+constexpr double kViewMinFov = 10.0;
+constexpr double kViewMaxFov = 140.0;
+// A flat project's camera turn is written this long after the last move of a gesture that never
+// says it ended (the wheel, the arrows' repeat).
+constexpr int kViewCommitMs = 450;
+
+// The view only turns and zooms: the eye is always the scene camera's.
+bool sameLook(const pl::CameraPose &a, const pl::CameraPose &b)
+{
+    return std::abs(pl::angleDelta(a.yaw, b.yaw)) < 1e-6 && !changed(a.pitch, b.pitch) && !changed(a.zoom, b.zoom);
+}
+
+} // namespace
+
+int PreviewController::view360Span() const
+{
+    const int panorama = m_app.m_project.panorama();
+    if (panorama == 1)
+        return 360;
+    if (panorama == 2)
+        return 180;
+    // A flat project: the 360° clips under the playhead; any full sphere makes the map a full one.
+    int span = 0;
+    for (const drift::Track &track : m_app.m_project.tracks()) {
+        if (track.type == drift::TrackType::Audio)
+            continue;
+        for (const drift::Clip &clip : track.clips) {
+            if (!clip.sky || !clip.containsTime(m_app.m_playheadUs))
+                continue;
+            span = std::max(span, clip.skyProjection == int(drift::sky::Projection::Equirect180) ? 180 : 360);
+        }
+    }
+    return span;
+}
+
+PreviewController::View360Kind PreviewController::view360Kind() const
+{
+    if (view360Span() == 0)
+        return View360Kind::None;
+    const bool panoramaProject = m_app.m_project.panorama() != 0;
+    if (m_pilot.on) {
+        // In a 360° project a pilot that has not moved the camera yet still looks with the view, so
+        // looking alone never makes a key.
+        if (m_pilot.cameraDirty || m_pilot.recording || !panoramaProject)
+            return View360Kind::Pilot;
+    }
+    return panoramaProject ? View360Kind::View : View360Kind::Camera;
+}
+
+pl::CameraPose PreviewController::view360Pose() const
+{
+    switch (view360Kind()) {
+    case View360Kind::Pilot:
+        return m_pilot.camera;
+    case View360Kind::View:
+        return m_view.moved ? m_view.pose : pilotCameraFromProject();
+    case View360Kind::Camera:
+        return m_view.pending ? m_view.pose : pilotCameraFromProject();
+    case View360Kind::None:
+        break;
+    }
+    return pilotCameraFromProject();
+}
+
+bool PreviewController::view360LookLocked() const
+{
+    if (view360Kind() != View360Kind::Camera)
+        return false;
+    int t = -1;
+    int c = -1;
+    if (!pilotCameraClip(m_app.m_playheadUs, &t, &c))
+        return false;
+    const QList<drift::Track> &tracks = m_app.m_project.tracks();
+    const drift::Clip &camera = tracks.at(t).clips.at(c);
+    return camera.cameraFollowAim && drift::cameraFollowTarget(camera, tracks);
+}
+
+pl::CameraPose PreviewController::pilotStartPose() const
+{
+    pl::CameraPose pose = pilotCameraFromProject();
+    if (m_view.moved && m_app.m_project.panorama() != 0) {
+        pose.yaw = m_view.pose.yaw;
+        pose.pitch = m_view.pose.pitch;
+        pose.zoom = m_view.pose.zoom;
+    }
+    return pose;
+}
+
+QVariantMap PreviewController::view360() const
+{
+    const View360Kind kind = view360Kind();
+    const int span = view360Span();
+    if (kind == View360Kind::None)
+        return {{QStringLiteral("available"), false}};
+    const QSizeF canvas = projectSize();
+    const pl::CameraPose pose = view360Pose();
+    const double fov = pl::fovFromZoom(pose.zoom, canvas.height());
+    const double hfov = pl::horizontalFov(fov, canvas.width(), canvas.height());
+    const double yaw = pl::wrapYaw(pose.yaw);
+    QString kindName;
+    switch (kind) {
+    case View360Kind::View:
+        kindName = QStringLiteral("view");
+        break;
+    case View360Kind::Camera:
+        kindName = QStringLiteral("camera");
+        break;
+    default:
+        kindName = QStringLiteral("pilot");
+        break;
+    }
+    return {
+        {QStringLiteral("available"), true},
+        {QStringLiteral("kind"), kindName},
+        {QStringLiteral("previewOnly"), kind == View360Kind::View},
+        {QStringLiteral("yaw"), yaw},
+        {QStringLiteral("pitch"), pose.pitch},
+        {QStringLiteral("fov"), fov},
+        {QStringLiteral("hfov"), hfov},
+        {QStringLiteral("minFov"), kViewMinFov},
+        {QStringLiteral("maxFov"), kViewMaxFov},
+        {QStringLiteral("lensMm"), drift::focalLengthFromZoom(pose.zoom, canvas.height())},
+        {QStringLiteral("heading"), QString::fromLatin1(pl::headingName(yaw))},
+        {QStringLiteral("span"), span},
+        {QStringLiteral("mapX"), pl::mapX(yaw, span)},
+        {QStringLiteral("mapY"), pl::mapY(pose.pitch)},
+        {QStringLiteral("mapWidth"), std::min(1.0, hfov / double(span))},
+        {QStringLiteral("mapHeight"), std::min(1.0, fov / 180.0)},
+        {QStringLiteral("moved"), kind == View360Kind::View ? m_view.moved : m_view.pending},
+        {QStringLiteral("atFront"), std::abs(yaw) < 0.5 && std::abs(pose.pitch) < 0.5},
+        {QStringLiteral("lookLocked"), view360LookLocked()},
+        {QStringLiteral("canLook"), !(kind == View360Kind::Camera && m_app.playing())},
+    };
+}
+
+void PreviewController::view360Apply(pl::CameraPose pose)
+{
+    const View360Kind kind = view360Kind();
+    // A flat project's look is an edit at the playhead: not while it runs (a turn per frame).
+    if (kind == View360Kind::None || (kind == View360Kind::Camera && m_app.playing()))
+        return;
+    const double h = projectSize().height();
+    const pl::CameraPose from = view360Pose();
+    if (view360LookLocked()) {
+        pose.yaw = from.yaw;
+        pose.pitch = from.pitch;
+    }
+    // The heading stays continuous with where the view was (keys between 170° and 190° then turn
+    // the short way); a 180° picture has nothing behind it to look at.
+    double yaw = pl::wrapYaw(pose.yaw);
+    if (view360Span() == 180 && kind != View360Kind::Pilot)
+        yaw = std::clamp(yaw, -90.0, 90.0);
+    pose.yaw = from.yaw + pl::angleDelta(from.yaw, yaw);
+    pose.pitch = std::clamp(pose.pitch, -pl::kMaxPitch, pl::kMaxPitch);
+    // The zoom range binds only a zoom: a turn leaves a lens set elsewhere (a long telephoto) as is.
+    if (changed(pose.zoom, from.zoom))
+        pose.zoom = std::clamp(pose.zoom, pl::zoomFromFov(kViewMaxFov, h), pl::zoomFromFov(kViewMinFov, h));
+    switch (kind) {
+    case View360Kind::Pilot:
+        m_pilot.camera.yaw = pose.yaw;
+        m_pilot.camera.pitch = pose.pitch;
+        m_pilot.camera.zoom = pose.zoom;
+        m_pilot.cameraDirty = true;
+        break;
+    case View360Kind::View: {
+        const pl::CameraPose project = pilotCameraFromProject();
+        pose.eye = project.eye;
+        pose.roll = project.roll;
+        m_view.pose = pose;
+        m_view.moved = !sameLook(pose, project);
+        if (m_pilot.on) {
+            // The pilot, not flying yet, keeps looking where the view does.
+            m_pilot.camera.yaw = pose.yaw;
+            m_pilot.camera.pitch = pose.pitch;
+            m_pilot.camera.zoom = pose.zoom;
+        }
+        break;
+    }
+    case View360Kind::Camera: {
+        if (!m_view.pending) {
+            m_view.pendingAtUs = m_app.m_playheadUs;
+            const pl::CameraPose project = pilotCameraFromProject();
+            pose.eye = project.eye;
+            pose.roll = project.roll;
+        } else {
+            pose.eye = m_view.pose.eye;
+            pose.roll = m_view.pose.roll;
+        }
+        m_view.pose = pose;
+        m_view.pending = true;
+        if (!m_view.commit) {
+            m_view.commit = new QTimer(this);
+            m_view.commit->setSingleShot(true);
+            m_view.commit->setInterval(kViewCommitMs);
+            connect(m_view.commit, &QTimer::timeout, this, &PreviewController::view360Commit);
+        }
+        m_view.commit->start();
+        break;
+    }
+    case View360Kind::None:
+        return;
+    }
+    pushPilot();
+    ++m_view.revision;
+    emit viewChanged();
+    if (m_pilot.on)
+        emit pilotChanged(); // also tells the navigator
+    else
+        emit view360Changed();
+}
+
+void PreviewController::view360Commit()
+{
+    if (m_view.commit)
+        m_view.commit->stop();
+    if (!m_view.pending)
+        return;
+    // Cleared first: the edit below comes back here through tracksChanged.
+    m_view.pending = false;
+    const pl::CameraPose pose = m_view.pose;
+    const QString selected = selectedClipId();
+    const drift::Project before = m_app.m_project;
+    const QString text = tr("Look around");
+    bool created = false;
+    if (pilotWriteCamera(m_view.pendingAtUs, pose, false, &created, true)) {
+        m_app.pushProjectEdit(before, text);
+        m_app.finishEdit(text);
+        if (created && !selected.isEmpty())
+            m_app.selectClipById(selected);
+    } else {
+        m_app.m_project = before;
+    }
+    pushPilot();
+    ++m_view.revision;
+    emit viewChanged();
+    emit view360Changed();
+}
+
+void PreviewController::view360Sync()
+{
+    if (m_view.pending) {
+        view360Commit();
+        return;
+    }
+    // The view keeps its look as the playhead moves; its eye rides with the camera's keys in the
+    // compositor itself. It only goes when the project stops being a 360° one.
+    if (m_view.moved && m_app.m_project.panorama() == 0) {
+        m_view.moved = false;
+        pushPilot();
+        ++m_view.revision;
+        emit viewChanged();
+    }
+    emit view360Changed();
+}
+
+void PreviewController::view360Look(double rightDeg, double upDeg)
+{
+    if (!std::isfinite(rightDeg) || !std::isfinite(upDeg) || (rightDeg == 0.0 && upDeg == 0.0))
+        return;
+    pl::CameraPose pose = view360Pose();
+    pose.yaw += rightDeg;
+    pose.pitch += upDeg;
+    view360Apply(pose);
+}
+
+void PreviewController::view360Drag(double dxPx, double dyPx, double viewportHeight)
+{
+    if (dxPx == 0.0 && dyPx == 0.0)
+        return;
+    const pl::CameraPose pose = view360Pose();
+    const double k = pl::lookDegreesPerPixel(viewportHeight, pl::fovFromZoom(pose.zoom, projectSize().height()))
+                     * (m_pilot.invertLook ? -1.0 : 1.0);
+    view360Look(-dxPx * k, dyPx * k);
+}
+
+void PreviewController::view360Pad(double deflectRight, double deflectUp, double dtSeconds)
+{
+    if (!std::isfinite(deflectRight) || !std::isfinite(deflectUp) || !(dtSeconds > 0.0))
+        return;
+    // 120°/s at a 60° field of view, in proportion to it: a zoomed-in view aims as finely.
+    const double fov = pl::fovFromZoom(view360Pose().zoom, projectSize().height());
+    const double maxRate = std::clamp(120.0 * fov / 60.0, 20.0, 180.0);
+    const double dt = std::min(dtSeconds, 0.1);
+    view360Look(pl::padRate(deflectRight, maxRate) * dt, pl::padRate(deflectUp, maxRate) * dt);
+}
+
+void PreviewController::view360Set(double yawDeg, double pitchDeg)
+{
+    pl::CameraPose pose = view360Pose();
+    if (std::isfinite(yawDeg))
+        pose.yaw = yawDeg;
+    if (std::isfinite(pitchDeg))
+        pose.pitch = pitchDeg;
+    view360Apply(pose);
+}
+
+void PreviewController::view360SetMap(double x, double y)
+{
+    const int span = view360Span();
+    if (span == 0)
+        return;
+    view360Set(std::isfinite(x) ? pl::yawFromMapX(x, span) : std::nan(""),
+               std::isfinite(y) ? pl::pitchFromMapY(y) : std::nan(""));
+}
+
+void PreviewController::view360Zoom(double steps)
+{
+    if (!std::isfinite(steps) || steps == 0.0)
+        return;
+    pl::CameraPose pose = view360Pose();
+    pose.zoom = pl::zoomedLens(pose.zoom, steps, projectSize().height());
+    view360Apply(pose);
+}
+
+void PreviewController::view360SetFov(double fovDeg)
+{
+    if (!std::isfinite(fovDeg))
+        return;
+    pl::CameraPose pose = view360Pose();
+    pose.zoom = pl::zoomFromFov(fovDeg, projectSize().height());
+    view360Apply(pose);
+}
+
+void PreviewController::view360Reset()
+{
+    pl::CameraPose pose = view360Pose();
+    pose.yaw = 0.0;
+    pose.pitch = 0.0;
+    if (view360Kind() == View360Kind::View)
+        pose.zoom = pilotCameraFromProject().zoom;
+    view360Apply(pose);
+}
+
+void PreviewController::view360GestureEnd()
+{
+    view360Commit();
+}
+
+QVariantList PreviewController::view360Markers() const
+{
+    QVariantList out;
+    const int span = view360Span();
+    if (span == 0)
+        return out;
+    // Seen from the eye on screen (the pilot's while it flies).
+    const QVector3D eye = drift::sceneCameraEye(sceneCamera());
+    const QList<drift::Track> &tracks = m_app.m_project.tracks();
+    for (int t = 0; t < tracks.size(); ++t) {
+        const drift::Track &track = tracks.at(t);
+        if (track.hidden)
+            continue;
+        for (int c = 0; c < track.clips.size(); ++c) {
+            const drift::Clip &clip = track.clips.at(c);
+            if (!clip.containsTime(m_app.m_playheadUs) || !pilotable(track, clip))
+                continue;
+            pl::ObjectPose pose;
+            if (!pilotObjectFromProject(clip.id, &pose))
+                continue;
+            const pl::Vec3 d{pose.x + pose.width * 0.5 - eye.x(), pose.y + pose.height * 0.5 - eye.y(),
+                             pose.z - eye.z()};
+            if (std::abs(d.x) + std::abs(d.y) + std::abs(d.z) < 1e-3)
+                continue;
+            double yaw = 0.0;
+            double pitch = 0.0;
+            pl::headingOf(d, &yaw, &pitch);
+            QString name = clip.name;
+            if (name.isEmpty())
+                name = clip.type == drift::ClipType::Text ? tr("Title") : tr("Clip");
+            out.append(QVariantMap{
+                {QStringLiteral("x"), pl::mapX(yaw, span)},
+                {QStringLiteral("y"), pl::mapY(pitch)},
+                {QStringLiteral("yaw"), pl::wrapYaw(yaw)},
+                {QStringLiteral("pitch"), pitch},
+                {QStringLiteral("track"), t},
+                {QStringLiteral("clip"), c},
+                {QStringLiteral("name"), name},
+                {QStringLiteral("selected"), t == m_app.m_selectedTrack && c == m_app.m_selectedClip},
+                {QStringLiteral("outside"), span == 180 && std::abs(pl::wrapYaw(yaw)) > 90.0},
+            });
+        }
+    }
+    return out;
 }

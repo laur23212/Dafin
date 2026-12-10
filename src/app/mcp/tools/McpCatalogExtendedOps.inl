@@ -857,6 +857,31 @@
           "pitch, lensMm, fov, distanceM, tooClose, panorama, stereo, vr, hasSky, markers [{x, y, "
           "behind, time, current}]}: the keyed camera positions seen from the pilot, project px.",
           objectSchema({}), true, false, true },
+        { "set_view_360", "model3d", "Look around 360° content in the preview",
+          "The preview's 360° navigator, for 360° content at the playhead (a 360° / 180° project, or a "
+          "360° clip in a flat one). In a 360° or 180° project the view is the editor's own: not saved, "
+          "no undo step, and the export is unchanged (it keeps every direction); handles and clicks "
+          "follow it, so titles can be placed where you look. In a flat project with a 360° clip the "
+          "view is the camera's turn, i.e. the shot: written to the scene camera (one made over the "
+          "whole timeline when there is none) as one undo step, refused while playing. While the pilot "
+          "flies it turns the pilot's camera. front:true faces forward, level; yaw / pitch (degrees, 0 "
+          "front, + right, + up) aim it; lookRight / lookUp turn it by that much; fov sets the vertical "
+          "field of view (10..140) and zoom adds lens steps (+ in). Returns the view as get_view_360.",
+          objectSchema({{QStringLiteral("front"), boolProp(QStringLiteral("Face forward, level, first"))},
+                        {QStringLiteral("yaw"), numberProp(QStringLiteral("Heading, degrees: 0 front, + right"), -360.0, 360.0)},
+                        {QStringLiteral("pitch"), numberProp(QStringLiteral("Degrees, + up"), -89.0, 89.0)},
+                        {QStringLiteral("lookRight"), numberProp(QStringLiteral("Degrees to turn right (- left)"))},
+                        {QStringLiteral("lookUp"), numberProp(QStringLiteral("Degrees to look up (- down)"))},
+                        {QStringLiteral("fov"), numberProp(QStringLiteral("Vertical field of view, degrees"), 10.0, 140.0)},
+                        {QStringLiteral("zoom"), numberProp(QStringLiteral("Lens steps, + in"))}}) },
+        { "get_view_360", "model3d", "Read the preview's 360° view",
+          "Read-only. {available, kind (view: preview only in a 360° project; camera: the scene camera's "
+          "turn in a flat project; pilot), previewOnly, yaw, pitch, fov, hfov, lensMm, heading (front, "
+          "right, behind, left), span (360 or 180), mapX, mapY, mapWidth, mapHeight (the view on the "
+          "navigator's map, 0..1), moved, atFront, lookLocked (the camera aims at a clip it follows), "
+          "canLook, markers [{x, y, yaw, pitch, track, clip, name, selected, outside}]} (the clips at the "
+          "playhead as seen from the eye; outside: behind a 180° picture).",
+          objectSchema({}), true, false, true },
         { "add_model3d_object", "model3d", "Add a model to a 3D scene clip",
           "A model clip can hold more models (objects), which makes it a 3D scene: many models on one "
           "track (a crowd of 20 people is one clip, not 20 tracks), drawn in one pass so they cover each "

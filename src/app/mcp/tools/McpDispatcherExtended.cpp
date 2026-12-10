@@ -2259,6 +2259,38 @@ QJsonObject McpDispatcher::applyOneExtended(const QString &tool, const QJsonObje
             preview->pilotThickness(num("thickness") / 4.0);
         return ok(state());
     }
+    if (tool == QLatin1String("set_view_360") || tool == QLatin1String("get_view_360")) {
+        PreviewController *preview = m_controller->preview();
+        const auto state = [preview] {
+            QJsonObject out = QJsonObject::fromVariantMap(preview->view360());
+            out.insert(QStringLiteral("markers"), QJsonArray::fromVariantList(preview->view360Markers()));
+            return out;
+        };
+        if (tool == QLatin1String("get_view_360"))
+            return ok(state());
+        const QVariantMap view = preview->view360();
+        if (!view.value(QStringLiteral("available")).toBool())
+            return err("bad_state", QStringLiteral("no 360° content at the playhead: set_project_panorama, or a 360° clip "
+                                                   "(set_sky_format)"));
+        if (!view.value(QStringLiteral("canLook")).toBool())
+            return err("bad_state", QStringLiteral("playing: a flat project's look turns its camera, an edit; pause first"));
+        if (jsonBool(args.value(QStringLiteral("front"))))
+            preview->view360Reset();
+        if (args.contains(QStringLiteral("yaw")) || args.contains(QStringLiteral("pitch")))
+            preview->view360Set(args.contains(QStringLiteral("yaw")) ? args.value(QStringLiteral("yaw")).toDouble() : qQNaN(),
+                                args.contains(QStringLiteral("pitch")) ? args.value(QStringLiteral("pitch")).toDouble() : qQNaN());
+        const double lookRight = args.value(QStringLiteral("lookRight")).toDouble(0.0);
+        const double lookUp = args.value(QStringLiteral("lookUp")).toDouble(0.0);
+        if (lookRight != 0.0 || lookUp != 0.0)
+            preview->view360Look(lookRight, lookUp);
+        if (args.contains(QStringLiteral("fov")))
+            preview->view360SetFov(args.value(QStringLiteral("fov")).toDouble());
+        if (args.contains(QStringLiteral("zoom")))
+            preview->view360Zoom(args.value(QStringLiteral("zoom")).toDouble());
+        // A flat project's camera turn is written now, as one undo step.
+        preview->view360GestureEnd();
+        return ok(state());
+    }
     if (tool == QLatin1String("list_model3d_objects")) {
         const ClipRef ref = resolveClip(args);
         if (!ref.valid())

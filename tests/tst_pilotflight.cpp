@@ -247,6 +247,50 @@ static void lensAndSpeed()
     NEAR(nextSpeedFactor(1, -100), 1.0 / 16, 0);
 }
 
+static void navigator()
+{
+    using namespace pilot;
+    NEAR(wrapYaw(370), 10, 1e-12);
+    NEAR(wrapYaw(-190), 170, 1e-12);
+    // The lens and the field of view are each other's inverse.
+    for (double fov : {20.0, 50.0, 90.0, 120.0})
+        NEAR(fovFromZoom(zoomFromFov(fov, 1080), 1080), fov, 1e-9);
+    NEAR(horizontalFov(90, 1000, 1000), 90, 1e-9);
+    CHECK(horizontalFov(60, 1920, 1080) > 60 && horizontalFov(60, 1920, 1080) < 120);
+    // The map: front in the middle, right to the right, behind at both edges, a turn wraps round.
+    NEAR(mapX(0, 360), 0.5, 1e-12);
+    NEAR(mapX(90, 360), 0.75, 1e-12);
+    NEAR(mapX(-90, 360), 0.25, 1e-12);
+    NEAR(mapX(450, 360), 0.75, 1e-12);
+    NEAR(mapX(180, 360), 1.0, 1e-12);
+    // A 180° map spans the front half and stops at its edges.
+    NEAR(mapX(45, 180), 0.75, 1e-12);
+    NEAR(mapX(120, 180), 1.0, 1e-12);
+    NEAR(mapX(-170, 180), 0.0, 1e-12);
+    for (double x : {0.0, 0.2, 0.5, 0.9, 1.0}) {
+        // On a 360° map both edges are the heading straight behind, so compare round the seam.
+        const double back = mapX(yawFromMapX(x, 360), 360);
+        NEAR(std::min(std::abs(back - x), 1.0 - std::abs(back - x)), 0, 1e-12);
+        NEAR(mapX(yawFromMapX(x, 180), 180), x, 1e-12);
+    }
+    NEAR(mapY(0), 0.5, 1e-12);
+    NEAR(mapY(90), 0.0, 1e-12);
+    NEAR(mapY(-90), 1.0, 1e-12);
+    NEAR(pitchFromMapY(0.25), 45, 1e-12);
+    NEAR(pitchFromMapY(0.0), kMaxPitch, 1e-12);
+    // The pad: nothing in the dead zone, full speed at the rim, symmetric, gentle near the centre.
+    NEAR(padRate(0.05, 120), 0, 0);
+    NEAR(padRate(1, 120), 120, 1e-12);
+    NEAR(padRate(-1, 120), -120, 1e-12);
+    CHECK(padRate(0.3, 120) < 120 * 0.3);
+    CHECK(padRate(0.6, 120) > padRate(0.3, 120));
+    CHECK(std::strcmp(headingName(0), "front") == 0);
+    CHECK(std::strcmp(headingName(100), "right") == 0);
+    CHECK(std::strcmp(headingName(-100), "left") == 0);
+    CHECK(std::strcmp(headingName(179), "behind") == 0);
+    CHECK(std::strcmp(headingName(-181), "behind") == 0);
+}
+
 static void angles()
 {
     using namespace pilot;
@@ -584,6 +628,7 @@ int main()
     objects();
     lensAndSpeed();
     angles();
+    navigator();
     recording();
     cardBend();
     shaderParity();

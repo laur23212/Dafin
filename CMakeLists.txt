@@ -2391,6 +2391,7 @@ qt_add_qml_module(drift
         src/qml/components/preview/PreviewStatusLayer.qml
         src/qml/components/preview/PreviewToolHost.qml
         src/qml/components/preview/PilotOverlay.qml
+        src/qml/components/preview/View360Navigator.qml
         src/qml/components/preview/InlineTextEditor.qml
         src/qml/components/preview/VectorTextEditPopup.qml
         src/qml/components/preview/SceneTextEditor.qml

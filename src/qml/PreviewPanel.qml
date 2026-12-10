@@ -273,6 +273,16 @@ PanelFrame {
             interacting: panelViewport.toolHost.interacting
             held: root.previewFullscreen && (bottomHover.hovered || scrubSlider.pressed)
         }
+
+        // Dafin: the 360° navigator, in the picture's bottom-right corner whenever there is 360°
+        // content at the playhead (docs/pilot-keyframe-camera.md, "Looking around"). Above the tools,
+        // so its own presses never reach the clip handles; it takes none outside itself.
+        View360Navigator {
+            anchors.fill: parent
+            z: 2
+            canvas: panelViewport.canvas
+            raised: EditorState.preview.pilot
+        }
     }
 
     // Dafin: the Video Scopes strip, between the picture and the transport buttons.

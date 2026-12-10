@@ -15,6 +15,7 @@
 
 class AppController;
 class Outliner3dModel;
+class QTimer;
 
 namespace drift {
 struct ModelAsset;
@@ -147,6 +148,15 @@ class PreviewController : public QObject
     // the camera's view; the stereo check (0 off, 3 both eyes, 4 red / cyan).
     Q_PROPERTY(bool panoramaFrame READ panoramaFrame WRITE setPanoramaFrame NOTIFY pilotChanged)
     Q_PROPERTY(int stereoPreview READ stereoPreview WRITE setStereoPreview NOTIFY pilotChanged)
+    // Dafin: the 360° navigator in the preview's corner (docs/pilot-keyframe-camera.md, "Looking
+    // around"): {available, kind ("view" in a 360° project: preview only, never saved; "camera" in a
+    // flat project with a 360° clip: turns the scene camera, one undo step per gesture; "pilot":
+    // turns the Pilot's camera), yaw, pitch (degrees), fov, hfov (degrees), lensMm, heading ("front",
+    // "right", "behind", "left"), span (360 or 180), mapX, mapY (the view's centre on the map, 0..1),
+    // mapWidth, mapHeight (its box), moved (differs from the scene camera), atFront, lookLocked (the
+    // camera aims at a clip it follows, so only the lens changes), canLook (false while a flat
+    // project plays: its camera turns are edits, written with the playhead still)}.
+    Q_PROPERTY(QVariantMap view360 READ view360 NOTIFY view360Changed)
 
 public:
     explicit PreviewController(AppController &app, QObject *parent = nullptr);
@@ -168,7 +178,7 @@ public:
     drift::EditorView3d currentView() const;
     // Settles the never-placed viewpoint onto the overview, so navigation starts from it.
     void placeView();
-    int viewRevision() const { return int(m_editor.serial); }
+    int viewRevision() const { return int(m_editor.serial + m_view.revision); }
     QString gizmoTool() const { return m_gizmoTool; }
     void setGizmoTool(const QString &tool);
     QString gizmoOrientation() const { return m_gizmoOrientation; }
@@ -496,6 +506,30 @@ public:
     // Playback stopped: a recording becomes keys (one undo step).
     Q_INVOKABLE void pilotFinishRecording();
 
+    // Dafin: the 360° navigator. Every call does nothing when view360.available is false.
+    QVariantMap view360() const;
+    // Turns the view by degrees (+ right, + up): the look pad and the arrows.
+    Q_INVOKABLE void view360Look(double rightDeg, double upDeg);
+    // Grabs the picture as a 360° player does: drag right and the view turns left.
+    Q_INVOKABLE void view360Drag(double dxPx, double dyPx, double viewportHeight);
+    // The look pad, once a frame while held: the knob pushed (-1..1 right, -1..1 up) turns the view
+    // that way for `dtSeconds`, faster the further it is pushed (slower when zoomed in).
+    Q_INVOKABLE void view360Pad(double deflectRight, double deflectUp, double dtSeconds);
+    // Points the view at a heading and pitch (degrees); NaN keeps that angle.
+    Q_INVOKABLE void view360Set(double yawDeg, double pitchDeg);
+    // Points the view at a spot on the map (0..1 across, 0..1 down).
+    Q_INVOKABLE void view360SetMap(double x, double y);
+    // Wheel steps (+ zooms in) and the zoom slider (vertical field of view, degrees).
+    Q_INVOKABLE void view360Zoom(double steps);
+    Q_INVOKABLE void view360SetFov(double fovDeg);
+    // Looks to the front, level; in a 360° project also back to the scene camera's lens.
+    Q_INVOKABLE void view360Reset();
+    // A look gesture ended: a camera turn in a flat project is written now, as one undo step.
+    Q_INVOKABLE void view360GestureEnd();
+    // The titles and clips at the playhead as dots on the map: [{x, y (0..1), yaw, pitch, track,
+    // clip, name, selected, outside (behind a 180° picture)}]. Click one to look at it.
+    Q_INVOKABLE QVariantList view360Markers() const;
+
 signals:
     void viewport3dOpenChanged();
     // MCP or another non-UI caller wants a 3D viewport on screen.
@@ -522,6 +556,7 @@ signals:
     void pilotChanged();
     // Dafin: a short line for the HUD (what was keyed, a camera made, a refusal).
     void pilotMessage(const QString &text);
+    void view360Changed();
 
 private:
     // ---- Dafin: Pilot keyframe camera ------------------------------------------------------------
@@ -556,8 +591,10 @@ private:
     void pushPilot();
     // Writes the camera (or the clip) into the project: `force` keys every channel at the playhead,
     // otherwise as an edit would (keys where animated, values where not). Inside the caller's step.
+    // `lookOnly` (the 360° navigator) leaves the eye alone and writes only the turn and lens that
+    // changed, so a look never drops position keys on an animated camera.
     bool pilotWriteCamera(drift::TimeUs atUs, const drift::pilot::CameraPose &pose, bool force,
-                          bool *createdCamera);
+                          bool *createdCamera, bool lookOnly = false);
     bool pilotWriteObject(bool force);
     // A camera clip covering `atUs`, made when there is none: over the whole timeline on a new
     // camera track, or the gap it falls in on the existing one. Returns its indices.
@@ -567,6 +604,39 @@ private:
     QString pilotTargetName() const;
 
     PilotState m_pilot;
+
+    // Dafin: the 360° navigator's view (PreviewControllerPilot.cpp).
+    enum class View360Kind { None, View, Camera, Pilot };
+    struct View360State
+    {
+        // A 360° project: the view differs from the scene camera and is shown in its place.
+        bool moved = false;
+        // A flat project: the scene camera has turned and is written when the gesture settles.
+        bool pending = false;
+        drift::TimeUs pendingAtUs = 0;
+        drift::pilot::CameraPose pose;
+        QTimer *commit = nullptr;
+        quint64 revision = 0;
+    };
+    View360State m_view;
+    View360Kind view360Kind() const;
+    // 360, or 180 for a 180° project or 180° clip; 0 when there is nothing to look round.
+    int view360Span() const;
+    // What the navigator shows and turns from.
+    drift::pilot::CameraPose view360Pose() const;
+    // A flat project whose camera aims at a clip it follows: it has no heading of its own to turn
+    // (the lens still zooms).
+    bool view360LookLocked() const;
+    // The scene camera as the pilot starts from it: in a 360° project, looking where the view looks.
+    drift::pilot::CameraPose pilotStartPose() const;
+    void view360Apply(drift::pilot::CameraPose pose);
+    void view360Commit();
+    // A new playhead or an edit: a pending camera turn is written, and the view ends when the
+    // project stops being a 360° one (its eye follows the camera's keys in the compositor).
+    void view360Sync();
+    // The scene camera as the project keys it, without the 360° view or the pilot's unkeyed pose:
+    // what the 3D view's camera gizmo stands for.
+    drift::SceneCamera3d projectSceneCamera(bool *active = nullptr) const;
 
     // Dafin: the selected model clip at the playhead as the compositor draws it.
     struct SelectedModel;
@@ -586,6 +656,8 @@ private:
     // The scene camera at the playhead in canvas pixels (renderScale 1, which is the space the
     // overlay measures in). `active` reports whether a camera clip covers the playhead at all;
     // when it does not, the camera comes back at rest and every caller keeps its old path.
+    // Dafin: the camera the preview shows, so the 360° view and the pilot's unkeyed pose count
+    // (handles and clicks then follow what is on screen).
     drift::SceneCamera3d sceneCamera(bool *active = nullptr) const;
     QSizeF projectSize() const;
     // A clipsAtPlayhead box as the snapping maths needs it, in canvas px.

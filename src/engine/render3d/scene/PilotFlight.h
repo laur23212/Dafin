@@ -123,6 +123,31 @@ double nextSpeedFactor(double factor, double wheelSteps);
 // Difference `to - from` wrapped into (-180, 180].
 double angleDelta(double from, double to);
 
+// --- The 360° navigator ---------------------------------------------------------------------
+// The preview's corner control for looking around 360° video: a map of the whole sphere with the
+// view's box on it, a look pad, arrows and a zoom slider (docs/pilot-keyframe-camera.md).
+
+// A heading wrapped into (-180, 180].
+double wrapYaw(double yawDeg);
+// The lens (px) giving a vertical field of view of `fovDeg` over a frame `height` px tall; the
+// inverse of fovFromZoom. The field is kept between 1 and 170 degrees.
+double zoomFromFov(double fovDeg, double height);
+// The horizontal field of view of a `width` x `height` frame whose vertical field is `fovDeg`.
+double horizontalFov(double fovDeg, double width, double height);
+// The navigator's map is the picture unrolled: across, the heading over `spanDeg` (360, or 180 for
+// a 180° picture) with the front in the middle; down, the pitch from straight up (0) to straight
+// down (1). mapX is where a heading sits (a 180° map clamps at its edges), yawFromMapX its inverse.
+double mapX(double yawDeg, double spanDeg);
+double yawFromMapX(double x, double spanDeg);
+double mapY(double pitchDeg);
+double pitchFromMapY(double y);
+// The look pad: how fast the view turns, degrees per second, for the knob pushed `deflection`
+// (0 centre .. 1 rim). A small dead zone, then a square curve, so small pushes aim finely and a
+// full push turns at `maxDegPerSecond`.
+double padRate(double deflection, double maxDegPerSecond);
+// The way a heading faces, for the compass: "front", "right", "behind" or "left".
+const char *headingName(double yawDeg);
+
 // --- Flight recording -----------------------------------------------------------------------
 // While Record is on and the timeline plays, the pilot samples its pose every frame; when the
 // playback stops the samples become keys. Keys are linear (Dafin's default), so the reduction

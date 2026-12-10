@@ -53,6 +53,10 @@ Item {
     // The host says which viewport this overlay is on: 0 the camera's, 1 the editor's.
     property int viewport: 0
     readonly property bool mode3d: viewport === 1
+    // Dafin: 360° content at the playhead (docs/pilot-keyframe-camera.md, "Looking around"): the
+    // canvas is the 360° picture, so a drag across it looks around instead of box-selecting.
+    readonly property bool lookAround: !mode3d && EditorState.preview.view360.available === true
+                                       && EditorState.preview.view360.canLook !== false
 
     // Dafin: editing 3D like a decorating game. In the Edit preview a selected 3D model takes the
     // 3D gizmo on itself, and a drag of its body slides it across the floor, while the toolbar's
@@ -61,6 +65,14 @@ Item {
     readonly property bool posing: EditorState.preview.poseMode !== ""
     // Whether a press at scene point (sx, sy) is the overlay's own (a gizmo handle), so a
     // navigation that also starts on the left button (the 3D view's Game scheme) leaves it alone.
+    // Dafin: one step of a look drag across the 360° picture: the pointer's travel since the last
+    // step turns the view, the picture following the pointer as in a 360° player.
+    function lookStep() {
+        const q = pressDrag.centroid.scenePosition
+        EditorState.preview.view360Drag(q.x - pressDrag.lastLook.x, q.y - pressDrag.lastLook.y,
+                                        Math.max(1, stage.height))
+        pressDrag.lastLook = q
+    }
     function ownsScenePoint(sx, sy) {
         if (!gizmo.visible)
             return false
@@ -727,6 +739,9 @@ Item {
             property bool started: false
             // The box delegate being moved, or null.
             property var mover: null
+            // Dafin: looking around a 360° picture (lookAround), from this scene point.
+            property bool looking: false
+            property point lastLook: Qt.point(0, 0)
 
             onActiveChanged: {
                 if (active) {
@@ -761,6 +776,15 @@ Item {
                         pressDrag.started = false
                         return
                     }
+                    // Dafin: empty 360° picture: grab it and look (Shift or Ctrl still box-selects).
+                    if (root.lookAround && !hitsBox && !inGroupFrame
+                            && (pressDrag.centroid.modifiers & (Qt.ShiftModifier | Qt.ControlModifier)) === 0) {
+                        pressDrag.started = false
+                        pressDrag.looking = true
+                        pressDrag.lastLook = sp
+                        root.lookStep()
+                        return
+                    }
                     pressDrag.started = !hitsBox
                     root.marqueeActive = pressDrag.started
                     root.marqueeRect = Qt.rect(p.x, p.y, 0, 0)
@@ -768,6 +792,9 @@ Item {
                     const item = pressDrag.mover
                     pressDrag.mover = null
                     item.endMove()
+                } else if (pressDrag.looking) {
+                    pressDrag.looking = false
+                    EditorState.preview.view360GestureEnd()
                 } else if (pressDrag.started) {
                     pressDrag.started = false
                     root.marqueeActive = false
@@ -779,6 +806,10 @@ Item {
                     return
                 if (pressDrag.mover) {
                     pressDrag.mover.moveTo(pressDrag.centroid.scenePosition, pressDrag.centroid.modifiers)
+                    return
+                }
+                if (pressDrag.looking) {
+                    root.lookStep()
                     return
                 }
                 if (!pressDrag.started)
