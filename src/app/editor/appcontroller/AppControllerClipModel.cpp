@@ -4,6 +4,7 @@
 #include "engine/packages/transitions/TransitionCatalog.h"
 #include "app/jobs/vision/StabilizeController.h"
 #include "app/editor/ProjectFileController.h"
+#include "app/editor/PreferencesController.h"
 #include "ui/preview/PreviewController.h"
 
 #include "engine/packages/audio/AudioEffectCatalog.h"
