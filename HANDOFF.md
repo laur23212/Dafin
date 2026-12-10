@@ -1,3 +1,46 @@
+# HANDOFF: scrub and decoder quick wins, branch `claude/scrub-quick-wins`
+
+Base: `origin/dafin-edition` (12a00cb). Two commits: the code (8d10dd6) and this note.
+The first commit is ALREADY on GitHub as `origin/claude/scrub-quick-wins` (pushed before the user
+asked for no pushes; its Tests run 48508604082 started then, result not checked here). This note's
+commit is NOT pushed. The user asked for files for a push chat.
+
+## Done (audit `docs/audit/AUDIT-B-perf-stability.md`: B-08, B-12, B-16, B-24)
+- B-08 scrubbing: `PlaybackEngine::frameShortcuts(playing, scrubbing, scrubSeeks, pausedUsesOriginal)`
+  decides `allowProxies`, `approximateSeek`, `throttleScopes`. Steps passing through a scrub (2nd
+  seek on, until the 180 ms settle or endScrub resets the count) read proxies, decode approximately
+  and read scopes back at most every 100 ms. Tap and settled frame: exact, original.
+  Filmstrip/waveform caches suspended while `AppController::m_scrubbing` (`scrubbingChanged` ->
+  `updateFrameCacheSuspension`). Autosave tick skipped while scrubbing. Fullscreen seek bar
+  (`PreviewPanel.qml`) calls beginScrub/endScrub (also on hide and destruction mid-drag).
+- B-12: `ClipReaderPool::resetVideoDecoders` posts queued resets under the lock (was
+  BlockingQueued per worker with `m_mutex` held). Reads are queued on the same worker, so they run
+  after the reset.
+- B-16: `core/base/FileStamp.h` (header-only, `drift::filestamp::of/forget/forgetAll`), stat kept
+  1 s per path. Used by `decodedStillImage`, `maskMediaDurationUs` (FrameCompositor) and
+  `paramImageTexture` (GlRuntime). `AppController::forgetChangedMediaSource` forgets the path.
+- B-24: `frameToRgba` scales upright frames (width % 4 == 0) into an av_malloc buffer (+256 bytes
+  slack for SIMD overrun) owned by the returned QImage (cleanup av_free). Stride stays width*4, as
+  copy() gave. Rotated or other widths: old path.
+- `PlaybackEngine` befriends `EditorStateTest` (test reads `playbackRenderOptions`).
+- Tests: `scrubStepsTakeThePlaybackShortcuts`, `scrubbingSuspendsFilmstripAndWaveformDecoding`
+  (tst_editorstate), `fileStampIsKeptForASecondAndForgetRereads` (tst_core).
+- DAFIN.md row "Scrubbing and the decoder quick wins"; status line in the audit.
+
+## NOT run (IMPLEMENTED_UNTESTED)
+- No Qt or FFmpeg here: nothing compiled or run. First compile and test run = CI.
+- Not profiled. To measure: `DRIFT_PERF_LOG=1`, scrub a 4K/HEVC clip that has a proxy
+  (`decode.wait`, `seek.engine`, `composite.work`).
+- Things to look at: flicker when a scrub switches between proxy and original frames; filmstrips
+  stay placeholders while a playhead drag auto-scrolls the timeline (they fill on release); a file
+  rewritten by another program shows in the preview up to 1 s late.
+
+## Next (same audit, not done)
+- B-04 (pressure trim closes playing decoders on the GUI thread), B-10, B-11, B-19 (caches),
+  B-15 (open audio ahead), B-14 (preview snapshot copy per edit, measure first).
+
+---
+
 # HANDOFF: long-session memory and per-edit cost on huge timelines, branch `claude/edit-scaling`
 
 ## Round 3 (same branch): a game started while Dafin exports
