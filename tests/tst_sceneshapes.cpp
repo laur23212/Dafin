@@ -223,13 +223,17 @@ private slots:
     void repeaterMatricesFollowTheSpec()
     {
         QString err;
-        const auto spec = shapes::parsePath(
-            pathActor({{"operators", QJsonArray{op("repeater", {{"count", 3},
-                                                                {"positionStep", QJsonArray{10, 5}},
-                                                                {"rotationStepDeg", 90},
-                                                                {"scaleStep", 0.5},
-                                                                {"opacityStep", -0.5}})}}}}),
-            2, &err);
+        QJsonObject repeaterArgs;
+        repeaterArgs.insert(QStringLiteral("count"), 3);
+        repeaterArgs.insert(QStringLiteral("positionStep"), QJsonArray{10, 5});
+        repeaterArgs.insert(QStringLiteral("rotationStepDeg"), 90);
+        repeaterArgs.insert(QStringLiteral("scaleStep"), 0.5);
+        repeaterArgs.insert(QStringLiteral("opacityStep"), -0.5);
+        QJsonArray repeaterOps;
+        repeaterOps.append(op("repeater", repeaterArgs));
+        QJsonObject repeaterOverrides;
+        repeaterOverrides.insert(QStringLiteral("operators"), repeaterOps);
+        const auto spec = shapes::parsePath(pathActor(repeaterOverrides), 2, &err);
         QVERIFY2(spec, qPrintable(err));
         const auto c = shapes::repeaterCopies(spec->ops.first(), 1.0, QPointF(0, 0), 0.0);
         QCOMPARE(c.size(), 3);

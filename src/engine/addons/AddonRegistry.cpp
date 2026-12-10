@@ -351,7 +351,9 @@ bool forgetInstalledAddon(const QString &id, QString *error)
     ensureLoadedLocked();
 
     g_addons.removeIf([&](const InstalledAddon &addon) { return addon.id == id; });
-    g_offline.removeIf([&](const QJsonValue &v) { return v.toObject().value(QStringLiteral("id")).toString() == id; });
+    for (int i = g_offline.size() - 1; i >= 0; --i)
+        if (g_offline.at(i).toObject().value(QStringLiteral("id")).toString() == id)
+            g_offline.removeAt(i);
     const bool ok = writeRegistryLocked(error);
     if (ok)
         setAddonInstallDir(id, QString());
