@@ -35,6 +35,7 @@
 #endif
 #include "app/online/addons/AddonManager.h"
 #include "app/online/addons/LinkedLibraries.h"
+#include "app/platform/StorageUsage.h"
 #include "app/bin/AssetLibrary.h"
 #include "app/editor/EditorState.h"
 #include "app/platform/FileDialogs.h"
@@ -1072,6 +1073,7 @@ int main(int argc, char *argv[])
     static AddonManager addonManager;
     // Dafin: folders of Filmora effects shown as Dafin's own (Settings › Asset Providers).
     static LinkedLibraries linkedLibraries(&addonManager);
+    static StorageUsage storageUsage;
     static UpdateChecker updateChecker;
     static LayoutStore layoutStore;
     static WorkspaceStore workspaceStore;
@@ -1111,6 +1113,7 @@ int main(int argc, char *argv[])
     qmlRegisterSingletonInstance("Drift", 1, 0, "Diagnostics", &diagnostics);
     qmlRegisterSingletonInstance("Drift", 1, 0, "Addons", &addonManager);
     qmlRegisterSingletonInstance("Drift", 1, 0, "LinkedLibraries", &linkedLibraries);
+    qmlRegisterSingletonInstance("Drift", 1, 0, "StorageUsage", &storageUsage);
     qmlRegisterSingletonInstance("Drift", 1, 0, "StockInstaller", &market.stock);
     qmlRegisterSingletonInstance("Drift", 1, 0, "CommunityInstaller", &market.community);
     qmlRegisterSingletonInstance("Drift", 1, 0, "MarketInstall", &market.router);

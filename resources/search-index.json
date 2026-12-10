@@ -1781,6 +1781,12 @@
       "keywords": "asset providers accounts login api key stock music stickers 3d coverr pixabay freesound jamendo openverse wikimedia archive nasa iconify lottiefiles giphy dicebear sketchfab poly pizza"
     },
     {
+      "id": "storage",
+      "context": "SettingsPane",
+      "source": "Storage",
+      "keywords": "storage disk space size gb uninstall delete remove bin cache models add-ons extras free up"
+    },
+    {
       "id": "network",
       "context": "SettingsPane",
       "source": "Network",

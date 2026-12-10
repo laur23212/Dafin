@@ -40,6 +40,8 @@ Item {
         { id: "assetproviders", title: qsTr("Asset Providers"), keywords: "asset providers accounts login api key stock music stickers 3d coverr pixabay freesound jamendo openverse wikimedia archive nasa iconify lottiefiles giphy dicebear sketchfab poly pizza" },
         // Dafin: learning mode, where the learned style is kept, and export / import.
         { id: "style", title: qsTr("Style"), keywords: "learn my style learning ai taste category tutorial wedding amv export import backup" },
+        // Dafin: how much room Dafin takes, by category, with a bin for what can be uninstalled.
+        { id: "storage", title: qsTr("Storage"), keywords: "storage disk space size gb uninstall delete remove bin cache models add-ons extras free up" },
         { id: "network", title: qsTr("Network"), keywords: "proxy http socks internet firewall" },
         // Dafin: its own page, so checking for a new version is one click from the sidebar.
         { id: "updates", title: qsTr("Updates"), keywords: "update check version release new download install github" },
@@ -50,7 +52,7 @@ Item {
 
     readonly property bool searchHasMatches: {
         for (const slot of [generalSlot, appearanceSlot, layoutSlot, workspacesSlot, timelineSlot, toolbarSlot, keymapSlot,
-                            previewSlot, screenshotSlot, performanceSlot, audioSlot, aiSlot, assetProvidersSlot, styleSlot, networkSlot,
+                            previewSlot, screenshotSlot, performanceSlot, audioSlot, aiSlot, assetProvidersSlot, styleSlot, storageSlot, networkSlot,
                             updatesSlot, aboutSlot]) {
             if (slot.hasMatches)
                 return true
@@ -286,6 +288,12 @@ Item {
                 id: styleSlot
                 pageId: "style"
                 sourceComponent: SettingsStylePage { query: root.query }
+            }
+
+            PageSlot {
+                id: storageSlot
+                pageId: "storage"
+                sourceComponent: SettingsStoragePage { query: root.query }
             }
 
             PageSlot {

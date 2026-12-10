@@ -577,7 +577,7 @@ Item {
                                     anchors.verticalCenter: parent.verticalCenter
                                     variant: "primary"
                                     text: qsTr("Choose a model…")
-                                    onClicked: ShellBridge.dialogRequested("localAi", ({}))
+                                    onClicked: localAiDialogLoader.show()
                                 }
                             }
                         }
@@ -760,5 +760,25 @@ Item {
         anchors.right: parent.right
         anchors.bottom: parent.bottom
         store: root
+    }
+
+    // Dafin local AI: "Choose a model…" opens the picker inside THIS window. Extras is a window of
+    // its own on desktop, so the editor's shared picker (ShellBridge "localAi", in the main
+    // window's overlay) opened behind it and the button looked dead.
+    Loader {
+        id: localAiDialogLoader
+        active: false
+        sourceComponent: Component { LocalAiDialog { } }
+        function show() {
+            active = true
+            item.open()
+        }
+    }
+    Connections {
+        target: LocalAi
+        function onFirstModelReady() {
+            if (localAiDialogLoader.item)
+                localAiDialogLoader.item.close()
+        }
     }
 }

@@ -1534,6 +1534,8 @@ qt_add_executable(drift
     src/app/platform/FileDialogs.cpp
     src/app/platform/Haptics.h
     src/app/platform/Haptics.cpp
+    src/app/platform/StorageUsage.h
+    src/app/platform/StorageUsage.cpp
     src/app/platform/PointerDevices.h
     src/app/platform/PointerDevices.cpp
     src/app/platform/ReducedMotion.h
@@ -3240,6 +3242,7 @@ qt_add_qml_module(drift
         src/qml/components/shell/SettingsGroupHeader.qml
         src/qml/components/shell/SettingsKeymapPage.qml
         src/qml/components/shell/SettingsNetworkPage.qml
+        src/qml/components/shell/SettingsStoragePage.qml
         src/qml/components/shell/SettingsStylePage.qml
         src/qml/components/shell/SettingsScreenshotPage.qml
         src/qml/components/shell/SettingsAssetProvidersPage.qml
