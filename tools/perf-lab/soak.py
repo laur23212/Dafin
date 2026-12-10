@@ -30,6 +30,8 @@ for flag in ("--ops", "--seed", "--exe"):
         elif flag == "--seed": SEED = int(v)
         else: EXE = v
 PROJECT, LABEL = args[0], args[1]
+if not PROJECT.endswith(".drift"):
+    PROJECT += ".drift"
 OUT = os.path.join(r"C:\perf\results", LABEL); os.makedirs(OUT, exist_ok=True)
 WORK = os.path.join(r"C:\perf\work", f"soak-{LABEL}-{PROJECT}")
 CRASH = os.path.join(os.environ["LOCALAPPDATA"], "Dafin", "crash")

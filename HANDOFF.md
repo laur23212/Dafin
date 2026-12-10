@@ -1,8 +1,25 @@
 # HANDOFF: perf lab baseline on the user's PC, branch `claude/perf-lab-baseline`
 
 Stacked on the eight local patches (`claude/perf-recorder` and the docs handoff, next sections),
-one commit, docs and scripts only (no app code). NOT pushed: the user asked for files for a push
-chat. Made by a Claude Code session on the user's Windows PC (first chat that ran Dafin for real).
+three commits: 0009 the lab and baseline (docs, scripts), 0010 and 0011 app fixes found with it.
+NOT pushed: the user asked for files for a push chat. Made by a Claude Code session on the user's
+Windows PC (first chat that ran Dafin for real). **No compiler on that PC: 0010/0011 were never
+built. CI is their first compile and test run.**
+
+## App fixes (0010, 0011), each measured on the installed 4.8.1 before
+- **4.6-5.0 s freeze ~40 s after every start**: `FilmoraLibraryImporter` read its own
+  `library.json` (11.9 MB) and sticker `pack.json` (5.4 MB) under the 2 MB settings-file cap, so a
+  big linked folder was re-converted on every start and six catalogs reloaded on the GUI thread.
+  New cap for own outputs. Test `aLargeIndexIsStillReadOnTheNextScan`.
+- **Stickers tab 927 ms to open, 224 ms per category**: 12,284 of 13,582 linked stickers were
+  Filmora store previews (`thumbnail.png` / `previewVideo.mp4` in `<digits>_<name>` folders), in
+  11,609 categories. Skipped. Test `storePreviewsAreNotStickers`. `addStickerClip` reads the catalog
+  directly.
+- **Editor at ~0.8 core and ~138 fps during every export**: progress posted per frame restarted two
+  Canvas ring animations. Now per 1 %.
+- **Exports composited on the integrated Intel GPU** on a hybrid laptop: `--export-worker` and
+  `--bench-run` returned from `main()` before the Optimus/PowerXpress request. Now asked for too.
+  Compose is 75-88 % of export time (`dafin --bench`).
 
 ## Done
 - `tools/perf-lab/`: Python (stdlib) MCP client, project builders, `bench.py` (S1-S7 of
@@ -16,17 +33,21 @@ chat. Made by a Claude Code session on the user's Windows PC (first chat that ra
 - Exact seeks across 4K clips: private memory 4 → 14 GB, back after 10 s idle. `ClipReaderPool` has
   no cap on open decoders, only the 10 s idle release; not addressed by round 2 on a 32 GB PC.
 - 4K exact seeks decode-bound, 600-900 ms p95.
-- One 4.1-4.5 s GUI freeze ~42 s after every start; source not found yet.
+- One 4.1-5.0 s GUI freeze ~42 s after every start: found and fixed (above).
 - ~40-60 ms per edit regardless of project size (edit.finish ~42 ms, edit.tracks ~28 ms).
 - 4K export 0.3-0.5× real time.
-- Stickers: whole catalog to QVariantList on tab creation, JS re-filter per keystroke/category,
-  `addStickerClip` converts the whole catalog to find one id.
+- Stickers: measured and fixed (above). Still: the tab builds a JS array of every sticker and
+  re-filters it per keystroke; a C++ list model is the next step if ~1,300 stickers is still slow.
+- Soak (300 random ops × 2 projects): no crash, all undo/redo exact, save/reopen keeps clips,
+  duration, history. Save/reopen time grows with history: 136 s / 82 s at 340 states on 900 clips.
+  The history hash changes once on the first reopen, then is stable (one-time normalisation).
 - Audit B-01/B-02/B-03 already fixed on `dafin-edition`.
 
 ## NOT done
 - "After" build not measured: it needs the push chat + a GitHub Windows build of these patches.
-- Soak, sticker/titles tab timings, the 42 s freeze isolation: the PC was in use; next session.
-- No app code changed: the leads above are for a chat that can build and measure.
+- Titles tab not timed. Decoder cap (14 GB) not implemented: design work for a chat that can build.
+- Gain of the GPU fix not measured: run `dafin --bench --project … --only export` with the fixed
+  build (its summary must say NVIDIA as Renderer).
 
 ---
 

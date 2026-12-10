@@ -184,6 +184,24 @@ extern "C" {
 __declspec(dllexport) unsigned long NvOptimusEnablement = 0;
 __declspec(dllexport) int AmdPowerXpressRequestHighPerformance = 0;
 }
+
+// Dafin: the GPU the editor asks for (main(), before QApplication), asked for in the processes
+// that render without it: the export worker and the benchmark runs. They returned before the
+// editor's request, so on a hybrid laptop in Auto every export composited on the integrated GPU
+// (dafin --bench on the RTX 3070 laptop: "Renderer: Intel(R) UHD Graphics", compose 75-88 % of
+// the export) while the editor itself ran on the NVIDIA card. Reads the stored preference only:
+// the registry entry is the editor's to write.
+static void requestEditorGpuForWorker()
+{
+    QCoreApplication::setApplicationName(QStringLiteral("Dafin"));
+    QCoreApplication::setOrganizationName(QStringLiteral("Dafin"));
+    const drift::gpu::Preference preference = drift::gpu::storedPreference();
+    if (preference == drift::gpu::Preference::HighPerformance
+        || (preference == drift::gpu::Preference::Auto && !drift::resources::onBattery())) {
+        NvOptimusEnablement = 1;
+        AmdPowerXpressRequestHighPerformance = 1;
+    }
+}
 #endif
 
 namespace {
@@ -645,12 +663,20 @@ int main(int argc, char *argv[])
     // crash report: a crash there is reported by the editor, and the report's message box would
     // only keep the dead worker open and overwrite the editor's dafin-log.txt.
     for (int i = 1; i < argc; ++i) {
-        if (qstrcmp(argv[i], "--export-worker") == 0)
+        if (qstrcmp(argv[i], "--export-worker") == 0) {
+#ifdef Q_OS_WIN
+            requestEditorGpuForWorker();
+#endif
             return drift::worker::runExportWorker(argc, argv);
+        }
         // Dafin: the CUDA benchmark (BenchTool.h, docs/cuda-benchmark.md). --bench-run is one of
         // its measured runs, started by --bench; like the export worker, the driver reports a crash.
-        if (qstrcmp(argv[i], "--bench-run") == 0)
+        if (qstrcmp(argv[i], "--bench-run") == 0) {
+#ifdef Q_OS_WIN
+            requestEditorGpuForWorker();
+#endif
             return drift::worker::runBenchChild(argc, argv);
+        }
         if (qstrcmp(argv[i], "--bench") == 0)
             return drift::worker::runBenchTool(argc, argv);
     }

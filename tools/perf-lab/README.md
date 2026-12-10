@@ -20,6 +20,7 @@ or last-session path.
 | `bench.py` | The benchmark: `python -I bench.py <project> <label> [--exe PATH]` |
 | `compare.py` | `python -I compare.py base1 base2 [after1 …]` → `results\compare-*.md` |
 | `soak.py` | Reliability soak: `python -I soak.py <project> <label> [--ops 400] [--seed 1]` |
+| `fixedpoint.py` | Save → reopen three times with no edits and print the history hash each time: `python -I fixedpoint.py <copy.drift>` |
 
 ## bench.py scenarios (same order, times and waits every run; ~10 min)
 S1 open (until the registry says loaded and `inspect` reports the path) + 15 s idle · S2 60 exact
