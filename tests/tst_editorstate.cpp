@@ -19645,6 +19645,7 @@ void EditorStateTest::resourceBudgetFollowsTheHardware()
     QCOMPARE(reference.cardFrameCacheBytes, 128ll << 20);
     QCOMPARE(reference.timelineTextureBytes, 64ll << 20);
     QCOMPARE(reference.stillImageEntries, 32);
+    QCOMPARE(reference.stillImageBytes, 384ll << 20);
     QCOMPARE(reference.undoLimit, 200);
     QCOMPARE(reference.keptAssetTabs, 3);
     QCOMPARE(reference.decoderIdleReleaseMs, 10'000);
@@ -19655,6 +19656,7 @@ void EditorStateTest::resourceBudgetFollowsTheHardware()
     QCOMPARE(office.cardFrameCacheBytes, 32ll << 20);
     QCOMPARE(office.timelineTextureBytes, 24ll << 20);
     QCOMPARE(office.undoLimit, 100);
+    QCOMPARE(office.stillImageBytes, 128ll << 20); // floor: a few photos at full size
     QCOMPARE(office.keptAssetTabs, 2);
     QCOMPARE(office.decoderIdleReleaseMs, 5'000);
     QCOMPARE(budgetFor(machine(4, 0, true), Preference::Auto).keptAssetTabs, 1);
@@ -19668,6 +19670,7 @@ void EditorStateTest::resourceBudgetFollowsTheHardware()
     // ... but never more than an eighth of the graphics card's memory.
     QCOMPARE(budgetFor(machine(128, 2 * gib), Preference::Auto).timelineTextureBytes, 256ll << 20);
     QCOMPARE(workstation.undoLimit, 1000);
+    QCOMPARE(workstation.stillImageBytes, 3072ll << 20);
     QCOMPARE(workstation.keptAssetTabs, 5);
     QCOMPARE(workstation.decoderIdleReleaseMs, 30'000);
     QCOMPARE(workstation.tier, 3);

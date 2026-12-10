@@ -58,8 +58,20 @@ void ClipReaderPool::idleSweepLoop()
 {
     constexpr auto kInterval = std::chrono::seconds(5);
     std::unique_lock<std::mutex> lock(m_sweepMutex);
-    while (!m_sweepCv.wait_for(lock, kInterval, [this] { return m_sweepStop; })) {
+    for (;;) {
+        // Dafin: also woken by releaseInactive() with workers to stop.
+        m_sweepCv.wait_for(lock, kInterval, [this] { return m_sweepStop || !m_pendingStop.empty(); });
+        std::vector<std::unique_ptr<WorkerEntry>> pending = std::move(m_pendingStop);
+        m_pendingStop.clear();
+        const bool stop = m_sweepStop;
         lock.unlock();
+        for (const std::unique_ptr<WorkerEntry> &entry : pending)
+            stopWorkerEntry(*entry);
+        if (!pending.empty())
+            drift::resources::releaseFreedMemory();
+        pending.clear();
+        if (stop)
+            return;
         sweepIdleWorkersOnce();
         lock.lock();
     }
@@ -235,6 +247,50 @@ void ClipReaderPool::releaseAll()
     }
     for (const std::unique_ptr<WorkerEntry> &entry : evicted)
         stopWorkerEntry(*entry);
+}
+
+int ClipReaderPool::releaseInactive()
+{
+    std::vector<std::unique_ptr<WorkerEntry>> evicted;
+    {
+        QMutexLocker lock(&m_mutex);
+        evicted = detachIdleLocked(
+            m_videoWorkers,
+            [this](const VideoKey &key, const WorkerEntry &entry) { return keepVideoWorkerLocked(key, entry); },
+            kPressureKeepMs);
+        std::vector<std::unique_ptr<WorkerEntry>> audio = detachIdleLocked(
+            m_audioWorkers,
+            [this](const QString &path, const WorkerEntry &) { return m_activeAudioPaths.contains(path); },
+            kPressureKeepMs);
+        evicted.insert(evicted.end(), std::make_move_iterator(audio.begin()),
+                       std::make_move_iterator(audio.end()));
+        // A warm-up queued for a closed worker would just open it again.
+        if (!evicted.empty())
+            m_upcomingVideoWarm.clear();
+    }
+    const int count = int(evicted.size());
+    if (count == 0)
+        return 0;
+    {
+        std::lock_guard<std::mutex> sweepLock(m_sweepMutex);
+        if (m_sweepStop) {
+            // Shutting down: nobody left to hand them to.
+        } else {
+            for (std::unique_ptr<WorkerEntry> &entry : evicted)
+                m_pendingStop.push_back(std::move(entry));
+            evicted.clear();
+        }
+    }
+    m_sweepCv.notify_all();
+    for (const std::unique_ptr<WorkerEntry> &entry : evicted)
+        stopWorkerEntry(*entry);
+    return count;
+}
+
+bool ClipReaderPool::hasAudioWorker(const QString &path)
+{
+    QMutexLocker lock(&m_mutex);
+    return m_audioWorkers.find(path) != m_audioWorkers.end();
 }
 
 void ClipReaderPool::trimCaches()

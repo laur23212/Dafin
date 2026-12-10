@@ -158,6 +158,8 @@ Budget budgetFor(const Hardware &hardware, Preference preference)
     b.clipThumbnailBytes = scaled(48 * kMiB, scale, 16 * kMiB, 2 * kGiB);
     b.onlineThumbnailBytes = scaled(48 * kMiB, scale, 12 * kMiB, 1 * kGiB);
     b.stillImageEntries = std::clamp(int(std::lround(32 * scale)), 8, 512);
+    // Dafin: the count alone let 32 photos at 4K hold ~1 GB (8 of them ~265 MB on a 4 GB PC).
+    b.stillImageBytes = scaled(384 * kMiB, scale, 128 * kMiB, 4 * kGiB);
     // Undo steps share what they did not change, so depth is cheap; still, less on small machines.
     b.undoLimit = int(std::lround(200 * std::clamp(scale, 0.5, 5.0)));
     b.keptAssetTabs = hardware.lowSpec ? 1 : scale < 0.75 ? 2 : scale < 3.0 ? 3 : 5;

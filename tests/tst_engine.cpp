@@ -368,6 +368,7 @@ private slots:
     void approximatePreviewBackwardHitsCache();
     void approximatePreviewForwardStepIsBounded();
     void readerHandoffKeepsDecoderPosition();
+    void pressureReleaseKeepsDecodersInUse();
     void upcomingClipWarmsFirstFrameAcrossRepeatedCuts();
     void activePreviewWarmDoesNotQueueObsoleteFrames();
     void previewReadAheadYieldsToPlayback();
@@ -14936,6 +14937,37 @@ void EngineTest::retimedAudioPreservesPitch()
 
 // Playback raises the caches' abort flag so a batch already decoding gives the CPU back. A raised
 // flag has to stop both decodes before they produce anything, not just keep the next batch off.
+// Dafin: under memory pressure the pool closed every decoder not inside a read at that instant,
+// the ones playing included, and joined their threads on the GUI thread. releaseInactive() keeps
+// the active set and anything used in the last two seconds, and stops the rest on its own thread.
+void EngineTest::pressureReleaseKeepsDecodersInUse()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    // No decodable file is needed: a worker exists from the moment it is asked for.
+    const QString playing = dir.filePath(QStringLiteral("playing.wav"));
+    const QString passed = dir.filePath(QStringLiteral("passed.wav"));
+    ClipReaderPool &pool = ClipReaderPool::instance();
+
+    pool.retainActivePaths({}, {playing, passed});
+    QVERIFY(pool.hasAudioWorker(playing));
+    QVERIFY(pool.hasAudioWorker(passed));
+    // Both just used: nothing of these two goes, even though `passed` is about to leave the set.
+    pool.releaseInactive();
+    QVERIFY(pool.hasAudioWorker(playing));
+    QVERIFY(pool.hasAudioWorker(passed));
+
+    pool.retainActivePaths({}, {playing});
+    QTest::qWait(int(ClipReaderPool::kPressureKeepMs) + 300);
+    QVERIFY(pool.releaseInactive() >= 1);
+    QVERIFY(pool.hasAudioWorker(playing)); // still mixed: kept
+    QVERIFY(!pool.hasAudioWorker(passed)); // out of the pool at once, stopped on the sweep thread
+
+    pool.retainActivePaths({}, {});
+    pool.releasePath(playing);
+    QVERIFY(!pool.hasAudioWorker(playing));
+}
+
 void EngineTest::backgroundDecodesStopWhenAborted()
 {
     QTemporaryDir dir;

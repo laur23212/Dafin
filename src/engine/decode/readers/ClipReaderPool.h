@@ -131,6 +131,16 @@ public:
     // is mid-decode is not skipped: it leaves the pool at once, so the next read of the path opens
     // the file afresh, and is stopped by whichever reader finishes with it last.
     void releasePath(const QString &path);
+    // Dafin: for low memory. Closes the workers that are neither in the active set (the clips under
+    // the playhead, the audio being mixed) nor used in the last kPressureKeepMs, and stops them
+    // on the pool's sweep thread: the caller (the GUI's memory watch) never waits for a decoder.
+    // releaseAll closed the playing decoders too and joined each thread on the GUI thread, so
+    // playback stalled, audio dropped out and the window froze, every 30 s while memory was low.
+    // Returns how many workers it took out.
+    int releaseInactive();
+    static constexpr qint64 kPressureKeepMs = 2000;
+    // For the tests: whether an audio worker for `path` is in the pool.
+    bool hasAudioWorker(const QString &path);
 
 private:
     ClipReaderPool();
@@ -204,6 +214,8 @@ private:
     std::mutex m_sweepMutex;
     std::condition_variable m_sweepCv;
     bool m_sweepStop = false;
+    // Protected by m_sweepMutex. Detached by releaseInactive(), stopped by the sweep thread.
+    std::vector<std::unique_ptr<WorkerEntry>> m_pendingStop;
 };
 
 // Blocks MediaCodec surface decoding for its lifetime, and resets every open video decoder on the

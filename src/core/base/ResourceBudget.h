@@ -53,6 +53,7 @@ struct Budget
     qint64 clipThumbnailBytes = 48ll << 20;      // timeline clip thumbnails
     qint64 onlineThumbnailBytes = 48ll << 20;    // online library thumbnails
     int stillImageEntries = 32;                  // decoded stills kept by the compositor
+    qint64 stillImageBytes = 384ll << 20;        // Dafin: and their bytes (a 4K photo is ~33 MB)
     int undoLimit = 200;
     int keptAssetTabs = 3;                       // assets panel tabs kept built while hidden
     int decoderIdleReleaseMs = 10'000;           // idle decoders are closed after this

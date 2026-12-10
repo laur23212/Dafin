@@ -820,19 +820,28 @@ struct StillKeyHash
 
 QMutex g_stillMutex;
 std::unordered_map<StillKey, QImage, StillKeyHash> g_stillCache;
-// Least-recently-used first. Entries are scaled *up* to the render canvas when the source is
-// smaller, so a sticker costs as much as a full frame — 32 of them is ~265 MB of RGBA8888 at
-// 1080p export scale. The count cap alone never noticed that.
+// Least-recently-used first. Entries are only ever scaled down (to the render canvas), but a
+// photo at 4K is still ~33 MB of RGBA8888, so the count cap alone never noticed what they cost.
 QList<StillKey> g_stillLru;
 qint64 g_stillBytes = 0;
-// Dafin: how many stills are kept comes from drift::resources (32 on a 16 GB machine).
+// Dafin: how many stills are kept, and how many bytes they may add up to, come from
+// drift::resources (32 and 384 MB on a 16 GB machine, 8 and 128 MB on a 4 GB one), the bytes
+// scaled down further while memory is tight (resources::cacheBytes). Sized so a timeline's stills
+// at preview size all fit; a 4K export of many large photos decodes some again per frame rather
+// than taking the memory of a small machine.
 #ifdef Q_OS_ANDROID
-// Phones only. A desktop canvas at 4K makes one entry ~33 MB, so any fixed byte cap worth having
-// there would cut the cache to a handful of entries and put per-frame still decoding back — the
-// exact cost this cache exists to avoid. Desktop keeps the count cap it always had; the LRU
-// eviction below is still an improvement on the wholesale clear it replaced.
+// Phones keep their fixed cap.
 constexpr qint64 kMaxStillBytes = 48LL * 1024 * 1024;
 #endif
+
+qint64 stillCacheByteLimit()
+{
+#ifdef Q_OS_ANDROID
+    return kMaxStillBytes;
+#else
+    return drift::resources::cacheBytes(drift::resources::current().stillImageBytes);
+#endif
+}
 
 // Still images never change frame to frame, but decodeClipMediaFrame used to
 // re-read and re-decode the file on every composited frame. Cache the scaled
@@ -870,12 +879,10 @@ QImage decodedStillImage(const QString &path, int maxWidth, int maxHeight)
         g_stillBytes -= qint64(g_stillCache[key].sizeInBytes());
         g_stillCache.erase(key);
     }
+    const qint64 byteLimit = stillCacheByteLimit();
     while (!g_stillLru.isEmpty()
            && (g_stillCache.size() >= size_t(drift::resources::current().stillImageEntries)
-#ifdef Q_OS_ANDROID
-               || g_stillBytes + imageBytes > kMaxStillBytes
-#endif
-               )) {
+               || g_stillBytes + imageBytes > byteLimit)) {
         const StillKey oldest = g_stillLru.takeFirst();
         g_stillBytes -= qint64(g_stillCache[oldest].sizeInBytes());
         g_stillCache.erase(oldest);

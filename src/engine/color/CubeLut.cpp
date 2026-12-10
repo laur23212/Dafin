@@ -1,4 +1,5 @@
 #include "engine/color/CubeLut.h"
+#include "core/base/FileStamp.h"
 
 #include <QDateTime>
 #include <QDebug>
@@ -13,6 +14,7 @@
 #include <cfloat>
 #include <cmath>
 #include <cstdint>
+#include <iterator>
 #include <utility>
 
 namespace drift {
@@ -135,7 +137,14 @@ struct CachedLut
     // Both null: the file failed to parse at this mtime.
     std::shared_ptr<const CubeLut> lut;
     std::shared_ptr<const QByteArray> baked;
+    // Dafin: g_useTick at the last read, for the bound below.
+    quint64 lastUse = 0;
 };
+
+// Dafin: looks kept at once. Each is ~0.57 MB (the 33^3 resample plus the baked tile), and
+// scrolling a pack of 500 looks used to keep all of them for the session (~290 MB). The look
+// thumbnails beside it are already bounded at 256 pictures.
+constexpr int kMaxCachedLuts = 64;
 
 constexpr qint64 kResolveTrustMs = 1000;
 
@@ -167,6 +176,8 @@ QHash<QString, CachedLut> &cacheSlot()
 // Counts invalidations, guarded by cacheMutex(). Files are read outside the lock, so a read that
 // started before an invalidation must not be cached after it.
 quint64 g_generation = 0;
+// Dafin: guarded by cacheMutex(); orders the cached looks by last use.
+quint64 g_useTick = 0;
 
 } // namespace
 
@@ -440,15 +451,18 @@ CachedLut loadLutForPath(const QString &lookId, const QString &path, quint64 gen
 {
     if (path.isEmpty())
         return {};
-    const QFileInfo info(path);
-    if (!info.isFile())
+    // Dafin: stat cached for a second (drift::filestamp); a graded clip asked on every frame.
+    const drift::filestamp::Stamp info = drift::filestamp::of(path);
+    if (!info.isFile)
         return {};
-    const qint64 modifiedMs = info.lastModified().toMSecsSinceEpoch();
+    const qint64 modifiedMs = info.modifiedMs;
     {
         QMutexLocker lock(&cacheMutex());
-        const auto it = cacheSlot().constFind(path);
-        if (it != cacheSlot().constEnd() && it->modifiedMs == modifiedMs)
+        const auto it = cacheSlot().find(path);
+        if (it != cacheSlot().end() && it->modifiedMs == modifiedMs) {
+            it->lastUse = ++g_useTick;
             return *it;
+        }
     }
 
     CachedLut entry;
@@ -464,8 +478,20 @@ CachedLut loadLutForPath(const QString &lookId, const QString &path, quint64 gen
     }
 
     QMutexLocker lock(&cacheMutex());
-    if (generation == g_generation)
-        cacheSlot().insert(path, entry);
+    if (generation == g_generation) {
+        QHash<QString, CachedLut> &cache = cacheSlot();
+        cache.remove(path);
+        while (cache.size() >= kMaxCachedLuts) {
+            auto oldest = cache.begin();
+            for (auto it = cache.begin(); it != cache.end(); ++it) {
+                if (it->lastUse < oldest->lastUse)
+                    oldest = it;
+            }
+            cache.erase(oldest);
+        }
+        entry.lastUse = ++g_useTick;
+        cache.insert(path, entry);
+    }
     return entry;
 }
 
@@ -493,7 +519,23 @@ CachedLut cachedLutForId(const QString &lookId, QString *outPath = nullptr)
         resolved.entry = loadLutForPath(lookId, resolved.path, generation);
         QMutexLocker lock(&cacheMutex());
         if (generation == g_generation) {
-            resolvedSlot().insert(lookId, resolved);
+            // Dafin: each answer holds its look's data, so this map kept every look ever asked for
+            // even once the parsed cache let it go. Answers past their second are never served
+            // (they are checked again), so they can go; a burst of fresh ones is cut by age.
+            QHash<QString, ResolvedLook> &answers = resolvedSlot();
+            if (answers.size() >= kMaxCachedLuts) {
+                for (auto it = answers.begin(); it != answers.end();)
+                    it = now - it->checkedMs >= kResolveTrustMs ? answers.erase(it) : std::next(it);
+                while (answers.size() >= 2 * kMaxCachedLuts) {
+                    auto oldest = answers.begin();
+                    for (auto it = answers.begin(); it != answers.end(); ++it) {
+                        if (it->checkedMs < oldest->checkedMs)
+                            oldest = it;
+                    }
+                    answers.erase(oldest);
+                }
+            }
+            answers.insert(lookId, resolved);
             break;
         }
     }
@@ -504,6 +546,12 @@ CachedLut cachedLutForId(const QString &lookId, QString *outPath = nullptr)
 
 } // namespace
 
+int cachedLutCount()
+{
+    QMutexLocker lock(&cacheMutex());
+    return int(cacheSlot().size());
+}
+
 void invalidateLutLookups()
 {
     QMutexLocker lock(&cacheMutex());
@@ -511,6 +559,8 @@ void invalidateLutLookups()
     resolvedSlot().clear();
     // A replaced file can keep its path and mtime, so parsed files go too.
     cacheSlot().clear();
+    // Dafin: and the one-second stat cache, so a look file added or replaced counts at once.
+    drift::filestamp::forgetAll();
 }
 
 std::shared_ptr<const QByteArray> bakedLutForId(const QString &lookId, QString *outPath)

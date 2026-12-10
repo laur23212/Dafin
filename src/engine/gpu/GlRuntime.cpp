@@ -1299,8 +1299,64 @@ void GlRuntime::releaseCaches()
         if (auto *gl = functions()) {
             destroyGlModels(*this, gl);
             destroyGlSplats(*this, gl);
+            // Dafin: the asset textures too; they were kept until shutdown.
+            destroyAssetTextures(gl);
         }
     });
+}
+
+void GlRuntime::destroyAssetTextures(QOpenGLExtraFunctions *gl)
+{
+    for (const auto &entry : staticTextures) {
+        if (entry.second)
+            gl->glDeleteTextures(1, &entry.second);
+    }
+    staticTextures.clear();
+    for (const auto &entry : paramImages) {
+        if (entry.second.texture)
+            gl->glDeleteTextures(1, &entry.second.texture);
+    }
+    paramImages.clear();
+    for (const MaskTexture &entry : maskTextures) {
+        if (entry.texture)
+            gl->glDeleteTextures(1, &entry.texture);
+    }
+    maskTextures.clear();
+    for (const auto &entry : faceSwapPhotos) {
+        if (entry.second.texture)
+            gl->glDeleteTextures(1, &entry.second.texture);
+        if (entry.second.lowFreq)
+            gl->glDeleteTextures(1, &entry.second.lowFreq);
+    }
+    faceSwapPhotos.clear();
+}
+
+void GlRuntime::trimForMemoryPressure()
+{
+    QObject *owner = nullptr;
+    {
+        QMutexLocker lock(&m_initMutex);
+        if (!m_ok || !m_glOwner)
+            return;
+        owner = m_glOwner;
+    }
+    // Queued: the memory watch must not wait behind a composite or an export frame.
+    QMetaObject::invokeMethod(
+        owner,
+        [this] {
+            if (QOpenGLContext::currentContext() != context.get() && !context->makeCurrent(surface.get()))
+                return;
+            auto *gl = functions();
+            if (!gl)
+                return;
+            destroyAssetTextures(gl);
+            // Free framebuffers only: the ones in use are not in the pool.
+            m_targetPool.clear();
+            m_pooledTargets = 0;
+            m_pooledTargetBytes = 0;
+            context->functions()->glFlush();
+        },
+        Qt::QueuedConnection);
 }
 
 void GlRuntime::shutdown()
@@ -1347,19 +1403,10 @@ void GlRuntime::shutdown()
             if (auto *gl = context->extraFunctions()) {
                 destroyGlModels(*this, gl);
                 destroyGlSplats(*this, gl);
-                for (const auto &entry : staticTextures) {
-                    GLuint tex = entry.second;
-                    gl->glDeleteTextures(1, &tex);
-                }
-                staticTextures.clear();
+                destroyAssetTextures(gl);
                 for (const DepthTexture &entry : depthTextures)
                     gl->glDeleteTextures(1, &entry.texture);
                 depthTextures.clear();
-                for (const auto &entry : paramImages) {
-                    if (entry.second.texture)
-                        gl->glDeleteTextures(1, &entry.second.texture);
-                }
-                paramImages.clear();
                 for (const BakedLookup &entry : bakedLookups)
                     gl->glDeleteTextures(1, &entry.texture);
                 bakedLookups.clear();
@@ -1387,13 +1434,6 @@ void GlRuntime::shutdown()
                     sunShadowTexture = 0;
                     sunShadowSize = 0;
                 }
-                for (const auto &entry : faceSwapPhotos) {
-                    if (entry.second.texture)
-                        gl->glDeleteTextures(1, &entry.second.texture);
-                    if (entry.second.lowFreq)
-                        gl->glDeleteTextures(1, &entry.second.lowFreq);
-                }
-                faceSwapPhotos.clear();
                 if (vbo) {
                     gl->glDeleteBuffers(1, &vbo);
                     vbo = 0;
@@ -3896,11 +3936,29 @@ GLuint paramImageTexture(GlRuntime &rt, QOpenGLExtraFunctions *gl, const QString
     if (!info.isFile)
         return transparentTexture(rt, gl);
     const qint64 modifiedMs = info.modifiedMs;
+    const quint64 tick = ++rt.paramImageUseTick;
     const auto it = rt.paramImages.find(path);
-    if (it != rt.paramImages.end() && it->second.modifiedMs == modifiedMs)
+    if (it != rt.paramImages.end() && it->second.modifiedMs == modifiedMs) {
+        it->second.lastUse = tick;
         return it->second.texture ? it->second.texture : transparentTexture(rt, gl);
-    if (it != rt.paramImages.end() && it->second.texture)
-        gl->glDeleteTextures(1, &it->second.texture);
+    }
+    if (it != rt.paramImages.end()) {
+        if (it->second.texture)
+            gl->glDeleteTextures(1, &it->second.texture);
+        rt.paramImages.erase(it);
+    }
+    // Dafin: bounded. Every image parameter ever bound stayed uploaded for the session. The one
+    // being bound is never the oldest, and the others of this pass were touched this pass.
+    while (rt.paramImages.size() >= GlRuntime::kMaxParamImages) {
+        auto oldest = rt.paramImages.begin();
+        for (auto candidate = rt.paramImages.begin(); candidate != rt.paramImages.end(); ++candidate) {
+            if (candidate->second.lastUse < oldest->second.lastUse)
+                oldest = candidate;
+        }
+        if (oldest->second.texture)
+            gl->glDeleteTextures(1, &oldest->second.texture);
+        rt.paramImages.erase(oldest);
+    }
 
     GLuint tex = 0;
     QImage image;
@@ -3909,7 +3967,7 @@ GLuint paramImageTexture(GlRuntime &rt, QOpenGLExtraFunctions *gl, const QString
     } else {
         qWarning("GlRuntime: failed to load image param '%s'", qPrintable(path));
     }
-    rt.paramImages[path] = {modifiedMs, tex};
+    rt.paramImages[path] = {modifiedMs, tex, tick};
     return tex ? tex : transparentTexture(rt, gl);
 }
 

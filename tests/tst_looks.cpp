@@ -106,6 +106,7 @@ private slots:
     void failedRendersDoNotStall();
     void throwingSnapshotDoesNotStall();
     void retireWaitsOnlyForItsOwnRender();
+    void lutCacheKeepsTheMostRecentLooks();
 };
 
 void LooksTest::cleanup()
@@ -489,6 +490,28 @@ void LooksTest::retireWaitsOnlyForItsOwnRender()
     service.reset();
     releaseOther = true;
     other.waitForFinished();
+}
+
+// Dafin: scrolling a big look pack kept every parsed look (~0.57 MB each) for the session. The
+// cache now keeps the 64 most recently used.
+void LooksTest::lutCacheKeepsTheMostRecentLooks()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    constexpr int kLooks = 80;
+    for (int i = 0; i < kLooks; ++i)
+        QVERIFY(put(dir.filePath(QStringLiteral("look%1.cube").arg(i)), solidCube(i % 2, 0, 1)));
+    drift::setLutResolver([&dir](const QString &id) { return dir.filePath(id + QStringLiteral(".cube")); });
+    drift::invalidateLutLookups();
+
+    for (int i = 0; i < kLooks; ++i)
+        QVERIFY(drift::resampledLutForId(QStringLiteral("look%1").arg(i)));
+    QCOMPARE(drift::cachedLutCount(), 64);
+    QVERIFY(drift::resampledLutForId(QStringLiteral("look%1").arg(kLooks - 1)));
+
+    drift::setLutResolver(&drift::lookCubePathForId);
+    drift::invalidateLutLookups();
+    QCOMPARE(drift::cachedLutCount(), 0);
 }
 
 QTEST_MAIN(LooksTest)

@@ -1,4 +1,5 @@
 #include "app/workers/ExportWorker.h"
+#include "engine/gpu/GlRuntime.h"
 #include "app/workers/WorkerChannel.h"
 
 #include "core/base/LowSpec.h"
@@ -48,7 +49,13 @@ public:
     MemoryWatch()
     {
         m_trimIds.append(drift::resources::addTrimHandler([] { FrameCompositor::clearStillImageCache(); }));
-        m_trimIds.append(drift::resources::addTrimHandler([] { ClipReaderPool::instance().trimCaches(); }));
+        m_trimIds.append(drift::resources::addTrimHandler([] { drift::gl::runtime().trimForMemoryPressure(); }));
+        m_trimIds.append(drift::resources::addTrimHandler([] {
+            // Dafin: the decoders of clips the export has passed close too; the ones it is reading
+            // stay (ClipReaderPool::releaseInactive).
+            ClipReaderPool::instance().releaseInactive();
+            ClipReaderPool::instance().trimCaches();
+        }));
         m_thread = std::thread([this] {
             drift::resources::PressureWatch watch;
             std::unique_lock lock(m_mutex);

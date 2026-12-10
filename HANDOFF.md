@@ -1,3 +1,43 @@
+# HANDOFF: memory on small PCs, branch `claude/memory-caps`
+
+Stacked on `claude/scrub-quick-wins` (its two commits, see the next section), then one code commit
+and this note. NOT pushed: the user asked for files for a push chat. Base `origin/dafin-edition`
+12a00cb (unchanged when this was packaged).
+
+## Done (audit B-04, B-10, B-11, B-19)
+- B-04: `ClipReaderPool::releaseInactive()` replaces `releaseAll()` in the editor's pressure trim
+  (main.cpp) and is added to the export worker's. Keeps `keepVideoWorkerLocked` /
+  `m_activeAudioPaths` and anything used in the last `kPressureKeepMs` (2 s); detached workers go to
+  `m_pendingStop` and the sweep thread stops them (its wait now also wakes for that).
+  `releaseAll` is unchanged (Android background, project switch, bench).
+- B-10: `GlRuntime::trimForMemoryPressure()` (queued on the GL thread; registered as a trim handler
+  in the editor and the export worker) runs `destroyAssetTextures` (staticTextures, paramImages,
+  maskTextures, faceSwapPhotos) and clears the idle FBO pool. `releaseCaches` and `shutdown` use
+  `destroyAssetTextures` too. `paramImages` capped at 32 (LRU by `paramImageUseTick`).
+- Found on the way: `maskTexture` (GpuCompositor) cached rasterized masks in `staticTextures` keyed by
+  the resolved parameters; an animated/tracked mask (`Mask::resolvedAt`) made a new key, so a new
+  canvas-sized texture, every frame, never evicted. Now `GlRuntime::maskTextures`, LRU of 16.
+- B-11: CubeLut `cacheSlot` LRU of 64 (`g_useTick`), and `resolvedSlot` (which held each look's
+  shared data per id forever) pruned past its trust second. Look stat via `drift::filestamp`;
+  `invalidateLutLookups` also forgets the stamps. `drift::cachedLutCount()` for the test.
+- B-19: `Budget::stillImageBytes` (scaled 384 MB, floor 128 MB, ceiling 4 GB), applied on desktop
+  through `resources::cacheBytes` (pressure). Android keeps its 48 MB.
+- Tests: `pressureReleaseKeepsDecodersInUse` (tst_engine, waits 2.3 s), `lutCacheKeepsTheMostRecentLooks`
+  (tst_looks), three `stillImageBytes` checks in the existing budget test (tst_editorstate).
+
+## NOT run (IMPLEMENTED_UNTESTED)
+- Nothing compiled or run here (no Qt, FFmpeg or GPU). First compile and test run = CI.
+- No GL test for the mask and param-image caches (needs a GPU context). To check by hand: play a
+  clip with a keyframed mask for 30 s and watch GPU memory stay flat.
+- `DAFIN_SIMULATE_FREE_FILE` (HANDOFF round 2 of edit-scaling) can force low memory to watch the
+  trim during playback: playback and sound should carry on.
+
+## Next (same audit, not done)
+- B-15 (open audio workers ahead of the playhead), B-14 (preview snapshot copy per edit: measure
+  `snapshot.copy` first), panels: Titles filters to C++, Stickers first-open stall.
+
+---
+
 # HANDOFF: scrub and decoder quick wins, branch `claude/scrub-quick-wins`
 
 Base: `origin/dafin-edition` (12a00cb). Two commits: the code (8d10dd6) and this note.

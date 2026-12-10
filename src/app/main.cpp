@@ -942,10 +942,15 @@ int main(int argc, char *argv[])
                                                   QSettings().value(QLatin1String(drift::resources::kSettingKey)).toString()));
         qWarning().noquote() << "Resources:" << drift::resources::describe();
         drift::resources::addTrimHandler([] { FrameCompositor::clearStillImageCache(); });
+        // Dafin: GPU textures of assets and the idle framebuffer pool (system RAM on an integrated
+        // GPU). Queued onto the GL thread, so this thread does not wait.
+        drift::resources::addTrimHandler([] { drift::gl::runtime().trimForMemoryPressure(); });
         drift::resources::addTrimHandler([] {
-            ClipReaderPool::instance().releaseAll();
-            // Dafin: the decoders still in use (playing, or the frame on screen) keep running,
-            // but cut their caches to the reduced budget now rather than at their next frame.
+            // Dafin: closes only decoders out of use (releaseAll closed the playing ones too, and
+            // waited for each on this thread); they stop on the pool's own thread.
+            ClipReaderPool::instance().releaseInactive();
+            // The decoders still in use (playing, or the frame on screen) keep running, but cut
+            // their caches to the reduced budget now rather than at their next frame.
             ClipReaderPool::instance().trimCaches();
         });
         // Free system memory is checked every few seconds; when it runs low, every cache that

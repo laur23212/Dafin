@@ -221,8 +221,22 @@ public:
     {
         qint64 modifiedMs = 0; // file mtime at upload; a changed file re-uploads
         GLuint texture = 0;    // 0: unreadable, binds the shared transparent texture
+        quint64 lastUse = 0;   // Dafin: paramImageUseTick at the last bind
     };
     std::map<QString, ParamImage> paramImages; // absolute path -> upload
+    // Dafin: least recently used past this many go (each can be a full photo).
+    static constexpr size_t kMaxParamImages = 32;
+    quint64 paramImageUseTick = 0;
+    // Dafin: rasterized parametric mask shapes (GpuCompositor maskTexture), most recent first.
+    // They lived in staticTextures, which never evicts, but an animated or tracked mask resolves to
+    // new parameters every frame: each frame of playback kept another canvas-sized texture.
+    struct MaskTexture
+    {
+        QString key;
+        GLuint texture = 0; // 0: nothing to draw for that key
+    };
+    std::list<MaskTexture> maskTextures;
+    static constexpr size_t kMaxMaskTextures = 16;
     struct BakedLookup
     {
         QString key; // "gradient|<json>" or "curve|<json>"
@@ -343,6 +357,12 @@ public:
     // application-state handler; a no-op when GL was never brought up. Call from the GUI thread
     // (or any non-GL thread) — exec() blocks on the GL thread.
     void releaseCaches();
+    // Dafin: for low memory, from any thread without waiting. Queued onto the GL thread: drops the
+    // asset textures (package images, image parameters, Face Swap photos, mask shapes) and the
+    // idle framebuffer pool. Unlike releaseCaches it leaves the video upload state the preview is
+    // using alone, so playback does not hitch. Every one of these is uploaded again on next use.
+    // On an integrated GPU this memory is system RAM, which the memory watch thought it had freed.
+    void trimForMemoryPressure();
 
     // Set by the paused-preview render for the duration of one composite; everything else
     // (playback, export, thumbnails) leaves it clear. GL thread only.
@@ -384,6 +404,8 @@ private:
     // Only the limited-preview Intel parts need it — see m_limitedPreviewGpu.
     bool waitLatestVideoUploads(QOpenGLExtraFunctions *gl, int count);
     void destroyImageUploadCache();
+    // Dafin: GL thread, context current. The textures trimForMemoryPressure() drops.
+    void destroyAssetTextures(QOpenGLExtraFunctions *gl);
     void destroyVideoUploadState();
     void destroyExportNv12State();
     void destroyExportNv12Slot(int slot);

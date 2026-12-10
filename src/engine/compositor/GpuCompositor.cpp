@@ -409,20 +409,28 @@ GLuint maskTexture(GlRuntime &rt, QOpenGLExtraFunctions *gl, const QList<drift::
     for (const drift::Mask &mask : masks)
         key += QLatin1Char('|') + maskCacheKey(mask);
 
-    const auto it = rt.staticTextures.find(key);
-    if (it != rt.staticTextures.end())
-        return it->second;
-
-    const QImage alpha = drift::maskAlphaMap(masks, size.width(), size.height());
-    if (alpha.isNull()) {
-        rt.staticTextures[key] = 0;
-        return 0;
+    // Dafin: a bounded cache of its own (GlRuntime::maskTextures). In staticTextures, which never
+    // evicts, an animated or tracked mask left one canvas-sized texture behind per frame played.
+    const auto it = std::find_if(rt.maskTextures.begin(), rt.maskTextures.end(),
+                                 [&key](const GlRuntime::MaskTexture &entry) { return entry.key == key; });
+    if (it != rt.maskTextures.end()) {
+        rt.maskTextures.splice(rt.maskTextures.begin(), rt.maskTextures, it);
+        return rt.maskTextures.front().texture;
     }
 
+    const QImage alpha = drift::maskAlphaMap(masks, size.width(), size.height());
     // Layer textures are FBO-backed (v=0 == image top); a plain upload puts row 0
     // at v=0 too, so no flip is needed to line the mask up with the layer.
-    const GLuint tex = uploadTexture(gl, alpha.convertToFormat(QImage::Format_RGBA8888));
-    rt.staticTextures[key] = tex;
+    const GLuint tex =
+        alpha.isNull() ? 0 : uploadTexture(gl, alpha.convertToFormat(QImage::Format_RGBA8888));
+    // The texture returned is the newest entry, so the trim below never deletes it before the
+    // caller has drawn with it.
+    rt.maskTextures.push_front({key, tex});
+    while (rt.maskTextures.size() > GlRuntime::kMaxMaskTextures) {
+        if (rt.maskTextures.back().texture)
+            gl->glDeleteTextures(1, &rt.maskTextures.back().texture);
+        rt.maskTextures.pop_back();
+    }
     return tex;
 }
 

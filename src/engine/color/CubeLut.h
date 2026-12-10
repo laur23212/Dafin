@@ -54,6 +54,8 @@ QString resolveLutPath(const QString &lookId);
 std::shared_ptr<const QByteArray> bakedLutForId(const QString &lookId, QString *outPath = nullptr);
 // Forget every resolved id and parsed file; call when the look catalog changes.
 void invalidateLutLookups();
+// Dafin: how many parsed looks are cached (at most 64, least recently used go first). For tests.
+int cachedLutCount();
 // The same look resampled to 33^3, for CPU previews. Shares bakedLutForId's cache.
 std::shared_ptr<const CubeLut> resampledLutForId(const QString &lookId);
 
