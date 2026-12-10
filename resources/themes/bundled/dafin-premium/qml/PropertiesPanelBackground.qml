@@ -14,7 +14,7 @@ Rectangle {
 
     Gradient {
         id: panelGradient
-        GradientStop { position: 0.0; color: "#161D30" }
-        GradientStop { position: 1.0; color: "#0F1524" }
+        GradientStop { position: 0.0; color: Qt.lighter(Theme.panelBackground, 1.08) }
+        GradientStop { position: 1.0; color: Qt.darker(Theme.panelBackground, 1.1) }
     }
 }

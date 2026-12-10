@@ -186,9 +186,10 @@ Item {
 
         Column {
             id: column
-            width: Math.min(1060, flick.width - Theme.spacing3xl * 2)
+            width: Math.min(1000, flick.width - Theme.spacing3xl * 2)
             anchors.horizontalCenter: parent.horizontalCenter
-            y: Math.max(Theme.spacing3xl, Math.min(flick.height * 0.12, 112))
+            // Close to the top: the old 12% (up to 112 px) left a band of empty space above the title.
+            y: Math.max(Theme.spacing3xl, Math.min(flick.height * 0.06, 48))
             spacing: Theme.spacing3xl
 
             Column {

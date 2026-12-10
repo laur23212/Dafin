@@ -14,7 +14,7 @@ Rectangle {
     readonly property int ease: control && control.easeDuration !== undefined ? control.easeDuration : 250
 
     radius: height / 2
-    color: "#232C42"
+    color: Theme.border
     clip: true
 
     Rectangle {
@@ -26,8 +26,8 @@ Rectangle {
         clip: true
         gradient: Gradient {
             orientation: Gradient.Horizontal
-            GradientStop { position: 0.0; color: "#30C48D" }
-            GradientStop { position: 1.0; color: "#3E9BFF" }
+            GradientStop { position: 0.0; color: Theme.primary }
+            GradientStop { position: 1.0; color: Theme.exportGlow }
         }
 
         Behavior on width {
@@ -72,8 +72,8 @@ Rectangle {
         x: -width
         gradient: Gradient {
             orientation: Gradient.Horizontal
-            GradientStop { position: 0.0; color: "#30C48D" }
-            GradientStop { position: 1.0; color: "#3E9BFF" }
+            GradientStop { position: 0.0; color: Theme.primary }
+            GradientStop { position: 1.0; color: Theme.exportGlow }
         }
         SequentialAnimation on x {
             running: root.animated && root.indeterminate

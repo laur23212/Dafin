@@ -8,7 +8,7 @@ Rectangle {
     property var control
 
     gradient: Gradient {
-        GradientStop { position: 0.0; color: "#151C2E" }
-        GradientStop { position: 1.0; color: "#111726" }
+        GradientStop { position: 0.0; color: Qt.lighter(Theme.panelBackground, 1.06) }
+        GradientStop { position: 1.0; color: Theme.panelBackground }
     }
 }

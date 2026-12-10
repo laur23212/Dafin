@@ -2069,7 +2069,8 @@ qt_add_resources(drift "drift_themes"
 # catalog.json gives display names and groups. ThemeManager reads :/themes/bundled.
 file(GLOB_RECURSE DAFIN_BUNDLED_THEME_FILES RELATIVE "${CMAKE_SOURCE_DIR}" CONFIGURE_DEPENDS
      "resources/themes/bundled/*.json"
-     "resources/themes/bundled/*.qml")
+     "resources/themes/bundled/*.qml"
+     "resources/themes/bundled/*/skin")
 qt_add_resources(drift "dafin_bundled_themes"
     PREFIX "/themes/bundled"
     BASE resources/themes/bundled

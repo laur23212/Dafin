@@ -189,3 +189,9 @@ The archive is rejected outright when any entry is absolute, contains `..`, cont
 | `docs/themes/frosted` | Extends dark, translucent app/panel/accent, `window.translucent` and `backdrop: "blur"`. |
 | `docs/themes/high-contrast` | Extends dark with white foreground, white borders, yellow primary. |
 | `docs/themes/override-example` | Extends dark and replaces `ThemedButtonBackground` via `control`. |
+
+
+## Style families and shared skins (Dafin Premium)
+
+- `catalog.json` entries may carry `"family": "premium" | "legacy" | "both"`. Without it, built-in and colour-only bundled themes are Legacy, bundled QML skins are `both`, and installed themes are `both`. Appearance lists colour themes of the chosen style only (`ThemeManager.styleFamily`, saved as `Theme/family`); skins with family `both` always show.
+- A bundled theme folder without a `qml/` folder may hold a one-line file `skin` naming another bundled theme; it then uses that theme's slots. The Dafin Premium palettes do this, so their slots read colours from `Theme.*` tokens instead of fixed hex values. User themes ignore `skin`.

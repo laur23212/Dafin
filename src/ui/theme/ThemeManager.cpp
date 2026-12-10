@@ -1038,6 +1038,43 @@ void ThemeManager::setAccentColor(const QString &color)
     reload();
 }
 
+QString ThemeManager::styleFamily() const
+{
+    QSettings settings;
+    const QString saved = settings.value(QStringLiteral("Theme/family")).toString();
+    if (saved == QLatin1String("premium") || saved == QLatin1String("legacy"))
+        return saved;
+    return m_selection.startsWith(QLatin1String("dafin-premium")) ? QStringLiteral("premium")
+                                                                  : QStringLiteral("legacy");
+}
+
+void ThemeManager::setStyleFamily(const QString &family)
+{
+    if (family != QLatin1String("premium") && family != QLatin1String("legacy"))
+        return;
+    const bool changed = styleFamily() != family;
+    QSettings settings;
+    settings.setValue(QStringLiteral("Theme/family"), family);
+    if (changed)
+        emit styleFamilyChanged();
+    // A theme that belongs to the other look moves to this look's default. QML skins, which
+    // belong to both, stay selected.
+    QString selectedFamily = QStringLiteral("both");
+    const QVariantList rows = themes();
+    for (const QVariant &row : rows) {
+        const QVariantMap map = row.toMap();
+        if (map.value(QStringLiteral("id")).toString() == m_selection) {
+            selectedFamily = map.value(QStringLiteral("family")).toString();
+            break;
+        }
+    }
+    const bool system = m_selection == QLatin1String("system");
+    if (system && family == QLatin1String("premium"))
+        selectedFamily = QStringLiteral("legacy");
+    if (selectedFamily != QLatin1String("both") && selectedFamily != family)
+        select(family == QLatin1String("premium") ? QStringLiteral("dafin-premium") : QStringLiteral("filmora"));
+}
+
 void ThemeManager::refreshOverrideCache()
 {
     m_overrideDir.clear();
@@ -1230,7 +1267,19 @@ QString ThemeManager::themeQmlDirectory(const QString &themeJsonPath) const
         return {};
     if (themeJsonPath.startsWith(QLatin1Char(':')) && !isUnderBundledRoot(themeJsonPath))
         return {};
-    return info.dir().absoluteFilePath(QStringLiteral("qml"));
+    const QString own = info.dir().absoluteFilePath(QStringLiteral("qml"));
+    // A shipped colour variant can borrow another shipped theme's skin: a `skin` file in its
+    // folder holds that theme's id. Only bundled folders honour it, so user themes are unchanged.
+    if (themeJsonPath.startsWith(QLatin1Char(':')) && !QDir(own).exists()) {
+        QFile marker(info.dir().absoluteFilePath(QStringLiteral("skin")));
+        if (marker.open(QIODevice::ReadOnly | QIODevice::Text)) {
+            const QString id = QString::fromUtf8(marker.readAll()).trimmed();
+            static const QRegularExpression safeId(QStringLiteral("^[a-z0-9][a-z0-9-]*$"));
+            if (safeId.match(id).hasMatch())
+                return bundledRootStorage() + QLatin1Char('/') + id + QStringLiteral("/qml");
+        }
+    }
+    return own;
 }
 
 bool ThemeManager::isFolderTheme(const QString &themeJsonPath) const
@@ -1726,7 +1775,23 @@ QVariantMap ThemeManager::themeRecord(const QString &id, const QString &path, bo
     row.insert(QStringLiteral("trusted"), bundled || readTrustedThemes().contains(id));
     row.insert(QStringLiteral("bundled"), bundled);
     row.insert(QStringLiteral("removable"), !builtIn && !bundled);
-    row.insert(QStringLiteral("kind"), slotNames.isEmpty() ? QStringLiteral("color") : QStringLiteral("qml"));
+    // Appearance shows the Dafin Premium and Legacy colour themes separately. "family" says where a
+    // theme belongs: "premium", "legacy", or "both" (QML skins, and themes the user installed).
+    // The catalog can state it; otherwise built-in and colour-only shipped themes are Legacy.
+    QString family = info.value(QStringLiteral("family")).toString();
+    if (family != QLatin1String("premium") && family != QLatin1String("legacy") && family != QLatin1String("both")) {
+        if (builtIn)
+            family = QStringLiteral("legacy");
+        else if (bundled)
+            family = slotNames.isEmpty() ? QStringLiteral("legacy") : QStringLiteral("both");
+        else
+            family = QStringLiteral("both");
+    }
+    // A Premium palette that borrows the Premium skin is a colour theme (its catalog kind says
+    // "color"); everything with skin files and no such statement is a QML theme.
+    const bool qmlKind = !slotNames.isEmpty() && info.value(QStringLiteral("kind")).toString() != QLatin1String("color");
+    row.insert(QStringLiteral("family"), family);
+    row.insert(QStringLiteral("kind"), qmlKind ? QStringLiteral("qml") : QStringLiteral("color"));
     row.insert(QStringLiteral("label"), label);
     row.insert(QStringLiteral("group"), group);
     row.insert(QStringLiteral("path"), builtIn ? path : QFileInfo(path).absoluteFilePath());

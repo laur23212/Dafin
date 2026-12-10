@@ -11,7 +11,7 @@ Rectangle {
     readonly property bool dragging: !!(control && control.pressed === true)
 
     radius: height / 2
-    color: "#34405E"
+    color: Theme.sliderTrack
 
     Rectangle {
         width: Math.max(root.height, root.position * root.width)
@@ -20,8 +20,8 @@ Rectangle {
         visible: root.position > 0
         gradient: Gradient {
             orientation: Gradient.Horizontal
-            GradientStop { position: 0.0; color: "#30C48D" }
-            GradientStop { position: 1.0; color: "#3E9BFF" }
+            GradientStop { position: 0.0; color: Theme.primary }
+            GradientStop { position: 1.0; color: Theme.exportGlow }
         }
         // Follows programmatic changes smoothly, but never trails a drag.
         Behavior on width {

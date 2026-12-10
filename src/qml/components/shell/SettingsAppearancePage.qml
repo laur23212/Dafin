@@ -54,8 +54,88 @@ SettingsPage {
         return null
     }
 
+    readonly property string family: ThemeManager.styleFamily
+    readonly property bool premium: family === "premium"
+
     SettingsGroupHeader {
-        text: qsTr("Color themes")
+        text: qsTr("Style")
+        query: page.query
+    }
+
+    SettingsRow {
+        stacked: true
+        title: qsTr("Choose a style")
+        searchId: "appearance-style"
+        description: qsTr("Dafin Premium has its own color themes. Legacy keeps the classic ones. QML themes work with either.")
+        keywords: "style premium legacy classic look"
+        query: page.query
+
+        Row {
+            width: parent.width
+            spacing: Theme.spacingMd
+
+            Repeater {
+                model: [
+                    { id: "premium", title: qsTr("Dafin Premium"), note: qsTr("Rounded, polished, custom title bar") },
+                    { id: "legacy", title: qsTr("Legacy"), note: qsTr("The classic Dafin look") }
+                ]
+                delegate: Rectangle {
+                    id: styleTile
+                    required property var modelData
+                    readonly property bool active: page.family === modelData.id
+                    width: Math.floor((parent.width - Theme.spacingMd) / 2)
+                    height: styleColumn.implicitHeight + Theme.spacingLg * 2
+                    radius: Theme.radiusMd
+                    color: Theme.raisedBackground
+                    border.width: active || styleArea.containsMouse || activeFocus ? 2 : 1
+                    border.color: active || activeFocus ? Theme.primary
+                                  : styleArea.containsMouse ? Theme.mutedForeground : Theme.panelBorder
+                    activeFocusOnTab: true
+                    Accessible.role: Accessible.RadioButton
+                    Accessible.name: modelData.title
+                    Accessible.checked: active
+                    Keys.onReturnPressed: ThemeManager.styleFamily = modelData.id
+                    Keys.onSpacePressed: ThemeManager.styleFamily = modelData.id
+
+                    Column {
+                        id: styleColumn
+                        anchors.left: parent.left
+                        anchors.right: parent.right
+                        anchors.verticalCenter: parent.verticalCenter
+                        anchors.margins: Theme.spacingLg
+                        spacing: Theme.spacingXs
+
+                        Text {
+                            text: styleTile.modelData.title
+                            color: Theme.foreground
+                            font.family: Theme.fontFamily
+                            font.pixelSize: Theme.fontSizeBase
+                            font.bold: true
+                        }
+                        Text {
+                            width: parent.width
+                            text: styleTile.modelData.note
+                            wrapMode: Text.WordWrap
+                            color: Theme.mutedForeground
+                            font.family: Theme.fontFamily
+                            font.pixelSize: Theme.fontSizeXs
+                        }
+                    }
+
+                    MouseArea {
+                        id: styleArea
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: ThemeManager.styleFamily = styleTile.modelData.id
+                    }
+                }
+            }
+        }
+    }
+
+    SettingsGroupHeader {
+        text: page.premium ? qsTr("Dafin Premium color themes") : qsTr("Legacy color themes")
         query: page.query
     }
 
@@ -63,7 +143,8 @@ SettingsPage {
         stacked: true
         title: qsTr("Choose a color theme")
         searchId: "appearance-color-theme"
-        description: qsTr("Colors, corners and spacing. System follows your light or dark setting.")
+        description: page.premium ? qsTr("Color combinations made for Dafin Premium. Switch the style above to see the Legacy ones.")
+                                  : qsTr("Colors, corners and spacing. System follows your light or dark setting.")
         keywords: "dark light color theme palette"
         query: page.query
 
@@ -80,6 +161,7 @@ SettingsPage {
 
             SettingsThemeList {
                 kind: "color"
+                family: page.family
                 filter: page.themeFilter
                 onThemeChosen: (themeId) => page.chooseTheme(themeId)
             }
@@ -105,6 +187,7 @@ SettingsPage {
 
             SettingsThemeList {
                 kind: "qml"
+                family: page.family
                 filter: page.themeFilter
                 onThemeChosen: (themeId) => page.chooseTheme(themeId)
             }

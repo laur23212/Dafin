@@ -8,8 +8,8 @@ Rectangle {
     property var control
 
     gradient: Gradient {
-        GradientStop { position: 0.0; color: "#151C2E" }
-        GradientStop { position: 1.0; color: "#090D16" }
+        GradientStop { position: 0.0; color: Qt.lighter(Theme.panelBackground, 1.06) }
+        GradientStop { position: 1.0; color: Qt.darker(Theme.appBackground, 1.1) }
     }
 
     Rectangle {
@@ -20,8 +20,8 @@ Rectangle {
         y: -height * 0.45
         opacity: 0.10
         gradient: Gradient {
-            GradientStop { position: 0.0; color: "#30C48D" }
-            GradientStop { position: 1.0; color: "#0030C48D" }
+            GradientStop { position: 0.0; color: Theme.primary }
+            GradientStop { position: 1.0; color: Qt.alpha(Theme.primary, 0) }
         }
     }
     Rectangle {
@@ -32,8 +32,8 @@ Rectangle {
         y: root.height - height * 0.6
         opacity: 0.10
         gradient: Gradient {
-            GradientStop { position: 0.0; color: "#3E9BFF" }
-            GradientStop { position: 1.0; color: "#003E9BFF" }
+            GradientStop { position: 0.0; color: Theme.exportGlow }
+            GradientStop { position: 1.0; color: Qt.alpha(Theme.exportGlow, 0) }
         }
     }
 }

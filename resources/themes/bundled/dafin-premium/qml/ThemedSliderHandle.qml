@@ -16,7 +16,7 @@ Item {
         width: parent.width + 10
         height: width
         radius: width / 2
-        color: "#3E9BFF"
+        color: Theme.exportGlow
         opacity: root.pressed ? 0.28 : (root.hovered ? 0.16 : 0)
         Behavior on opacity {
             NumberAnimation { duration: Theme.durationFast; easing.type: Theme.easing }
@@ -26,9 +26,9 @@ Item {
     Rectangle {
         anchors.fill: parent
         radius: width / 2
-        color: "#F4F7FB"
+        color: Theme.accentForeground
         border.width: 2
-        border.color: root.pressed ? "#3E9BFF" : "#30C48D"
+        border.color: root.pressed ? Theme.exportGlow : Theme.primary
         Behavior on border.color {
             ColorAnimation { duration: Theme.durationFast; easing.type: Theme.easing }
         }

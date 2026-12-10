@@ -10,10 +10,10 @@ Rectangle {
 
     radius: Theme.radiusLg
     border.width: 1
-    border.color: "#2C3650"
+    border.color: Theme.panelBorder
     gradient: Gradient {
-        GradientStop { position: 0.0; color: "#1B2337" }
-        GradientStop { position: 1.0; color: "#0E131F" }
+        GradientStop { position: 0.0; color: Theme.raisedBackground }
+        GradientStop { position: 1.0; color: Qt.darker(Theme.raisedBackground, 1.5) }
     }
 
     // Soft shadow: a few faint rounded layers behind the card (no effects module needed).

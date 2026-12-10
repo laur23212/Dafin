@@ -70,8 +70,9 @@ ApplicationWindow {
             return
         window.startCompact = true
         // Dafin: room for three project cards across, as in Filmora's launcher.
-        const w = Math.min(1280, Screen.width - 80)
-        const h = Math.min(820, Screen.height - 80)
+        // Kept snug (1120 x 700): at 1280 x 820 the screen was mostly empty margin.
+        const w = Math.min(1120, Screen.width - 80)
+        const h = Math.min(700, Screen.height - 80)
         window.visibility = Window.Windowed
         window.width = w
         window.height = h

@@ -12,9 +12,9 @@ Rectangle {
     readonly property bool pressed: !!(control && control.down === true)
 
     radius: height / 2
-    color: "#2A344E"
+    color: Theme.panelMuted
     border.width: 1
-    border.color: root.on ? "transparent" : "#3A4768"
+    border.color: root.on ? "transparent" : Theme.scrollbarHandle
     opacity: control && control.enabled === false ? 0.5 : 1
 
     Rectangle {
@@ -23,8 +23,8 @@ Rectangle {
         opacity: root.on ? 1 : 0
         gradient: Gradient {
             orientation: Gradient.Horizontal
-            GradientStop { position: 0.0; color: "#2BB884" }
-            GradientStop { position: 1.0; color: "#3A8DF0" }
+            GradientStop { position: 0.0; color: Theme.exportGradientTop }
+            GradientStop { position: 1.0; color: Theme.exportGradientBottom }
         }
         Behavior on opacity {
             NumberAnimation { duration: Theme.durationFast; easing.type: Theme.easing }
@@ -38,7 +38,7 @@ Rectangle {
         width: parent.height - 6
         height: width
         radius: width / 2
-        color: "#F4F7FB"
+        color: Theme.accentForeground
         scale: root.pressed ? 0.9 : 1.0
         Behavior on x {
             NumberAnimation { duration: Theme.durationFast; easing.type: Theme.easingInOut }

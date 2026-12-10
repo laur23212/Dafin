@@ -8,8 +8,8 @@ Rectangle {
     property var control
 
     gradient: Gradient {
-        GradientStop { position: 0.0; color: "#121828" }
-        GradientStop { position: 1.0; color: "#0D1220" }
+        GradientStop { position: 0.0; color: Theme.panelBackground }
+        GradientStop { position: 1.0; color: Qt.darker(Theme.panelBackground, 1.2) }
     }
 
     Rectangle {
@@ -17,6 +17,6 @@ Rectangle {
         anchors.right: parent.right
         anchors.bottom: parent.bottom
         height: 1
-        color: "#232C42"
+        color: Theme.border
     }
 }

@@ -9,9 +9,9 @@ Rectangle {
 
     radius: Theme.c.assetsPanel.radius
     border.width: Theme.c.assetsPanel.borderWidth
-    border.color: "#2C3650"
+    border.color: Theme.panelBorder
     gradient: Gradient {
-        GradientStop { position: 0.0; color: "#161D30" }
-        GradientStop { position: 1.0; color: "#0F1524" }
+        GradientStop { position: 0.0; color: Qt.lighter(Theme.panelBackground, 1.08) }
+        GradientStop { position: 1.0; color: Qt.darker(Theme.panelBackground, 1.1) }
     }
 }

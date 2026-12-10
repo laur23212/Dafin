@@ -22,13 +22,13 @@ Rectangle {
         if (root.primary)
             return "transparent"
         if (root.flat)
-            return root.pressed ? "#2A344E" : (root.hovered && root.enabledState ? "#26304A" : "transparent")
+            return root.pressed ? Theme.panelMuted : (root.hovered && root.enabledState ? Theme.popoverHover : "transparent")
         if (!root.enabledState)
-            return "#1B2337"
-        return root.pressed ? "#2A344E" : (root.hovered ? "#2D3856" : "#252E44")
+            return Theme.raisedBackground
+        return root.pressed ? Theme.panelMuted : (root.hovered ? Qt.lighter(Theme.panelMuted, 1.1) : Qt.darker(Theme.panelMuted, 1.1))
     }
     border.width: root.focused ? 2 : (root.primary || root.flat ? 0 : 1)
-    border.color: root.focused ? Theme.c.themedButton.focusBorder : "#303B58"
+    border.color: root.focused ? Theme.c.themedButton.focusBorder : Qt.lighter(Theme.panelMuted, 1.15)
     opacity: root.enabledState ? 1 : 0.6
 
     Behavior on color {
@@ -43,8 +43,8 @@ Rectangle {
         opacity: !root.enabledState ? 0.5 : (root.pressed ? 0.7 : (root.hovered ? 0.88 : 1))
         gradient: Gradient {
             orientation: Gradient.Horizontal
-            GradientStop { position: 0.0; color: "#2BB884" }
-            GradientStop { position: 1.0; color: "#3A8DF0" }
+            GradientStop { position: 0.0; color: Theme.exportGradientTop }
+            GradientStop { position: 1.0; color: Theme.exportGradientBottom }
         }
         Behavior on opacity {
             NumberAnimation { duration: Theme.durationFast; easing.type: Theme.easing }

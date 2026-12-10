@@ -53,6 +53,10 @@ class ThemeManager : public QObject
     // Dafin: accent colour picked in Appearance, laid over whichever theme is on screen
     // (semantic.primary and its foreground). Empty means the theme's own. Theme/accent.
     Q_PROPERTY(QString accentColor READ accentColor WRITE setAccentColor NOTIFY accentColorChanged)
+    // Dafin: the look chosen at the top of Appearance, "premium" or "legacy". It decides which colour
+    // themes the page lists (QML skins show under both). Theme/family; when unset it follows the
+    // selected theme. Switching it moves a theme of the other look to that look's default.
+    Q_PROPERTY(QString styleFamily READ styleFamily WRITE setStyleFamily NOTIFY styleFamilyChanged)
 
 public:
     // Bump when a release adds tokens a theme author should know about or changes
@@ -91,6 +95,8 @@ public:
     void setHotReload(bool enabled);
     QString accentColor() const { return m_accentColor; }
     void setAccentColor(const QString &color);
+    QString styleFamily() const;
+    void setStyleFamily(const QString &family);
 
     // Dafin: themes shipped inside the app (resources/themes/bundled, compiled to
     // :/themes/bundled). They behave like installed themes but cannot be removed,
@@ -157,6 +163,7 @@ signals:
     void lastErrorChanged();
     void lastWarningChanged();
     void accentColorChanged();
+    void styleFamilyChanged();
 
 private:
     struct Loaded {

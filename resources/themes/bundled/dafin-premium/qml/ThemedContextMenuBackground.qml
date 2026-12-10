@@ -28,10 +28,10 @@ Item {
         anchors.fill: parent
         radius: root.cornerRadius
         border.width: 1
-        border.color: "#2C3650"
+        border.color: Theme.panelBorder
         gradient: Gradient {
-            GradientStop { position: 0.0; color: "#1B2337" }
-            GradientStop { position: 1.0; color: "#121828" }
+            GradientStop { position: 0.0; color: Theme.raisedBackground }
+            GradientStop { position: 1.0; color: Theme.panelBackground }
         }
     }
 }

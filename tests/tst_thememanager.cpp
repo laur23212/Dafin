@@ -42,6 +42,7 @@ private slots:
     void builtinsLoadDarkAndLight();
     void bundledThemesAllLoad();
     void bundledThemesStayPut();
+    void styleFamilySwitchesDefaults();
     void themeListIsCachedUntilRefresh();
     void accentColorOverridesPrimary();
     void graphiteAndFrostAreBuiltins();
@@ -1561,7 +1562,7 @@ void ThemeManagerTest::bundledThemesAllLoad()
 {
     ThemeManager::setBundledThemesRoot(QStringLiteral(DAFIN_BUNDLED_THEMES_DIR));
     const QJsonArray catalog = bundledCatalog();
-    QCOMPARE(catalog.size(), 85);
+    QCOMPARE(catalog.size(), 95);
 
     ThemeManager manager;
     const QStringList available = manager.availableThemes();
@@ -1601,10 +1602,23 @@ void ThemeManagerTest::bundledThemesAllLoad()
                 QVERIFY2(!url.isEmpty(), qPrintable(id + QLatin1Char('/') + slot));
                 QVERIFY2(QFileInfo::exists(url.toLocalFile()), qPrintable(url.toString()));
             }
+        } else if (entry.value(QStringLiteral("family")).toString() == QLatin1String("premium")) {
+            // A Premium palette borrows the Dafin Premium skin (its folder holds a `skin` file).
+            QVERIFY2(slotNames == manager.overrideSlots(QStringLiteral("dafin-premium")), qPrintable(id));
+            const QUrl url = manager.overrideUrl(QStringLiteral("ThemedButtonBackground"));
+            QVERIFY2(!url.isEmpty(), qPrintable(id));
+            QVERIFY2(url.toString().contains(QStringLiteral("dafin-premium/qml/")), qPrintable(url.toString()));
         } else {
             QVERIFY2(slotNames.isEmpty(), qPrintable(id));
             QVERIFY(manager.overrideUrl(QStringLiteral("ThemedButtonBackground")).isEmpty());
         }
+        const QString family = entry.value(QStringLiteral("family")).toString();
+        if (!family.isEmpty())
+            QCOMPARE(row.value(QStringLiteral("family")).toString(), family);
+        else
+            QVERIFY2(row.value(QStringLiteral("family")).toString() == (kind == QLatin1String("qml")
+                                                                           ? QStringLiteral("both") : QStringLiteral("legacy")),
+                     qPrintable(id));
         if (row.value(QStringLiteral("hasVariants")).toBool()) {
             manager.setVariant(QStringLiteral("light"));
             QCOMPARE(manager.selection(), id);
@@ -1710,6 +1724,30 @@ void ThemeManagerTest::accentColorOverridesPrimary()
     QCOMPARE(tokenColor(manager, "semantic.primary"), themePrimary);
     manager.setAccentColor(QStringLiteral("not a colour"));
     QCOMPARE(manager.accentColor(), QString());
+}
+
+// Appearance lists Premium and Legacy colour themes separately. Switching the style moves a theme
+// of the other style to that style's default and leaves QML skins (family "both") alone.
+void ThemeManagerTest::styleFamilySwitchesDefaults()
+{
+    ThemeManager::setBundledThemesRoot(QStringLiteral(DAFIN_BUNDLED_THEMES_DIR));
+    ThemeManager manager;
+    QVERIFY(manager.select(QStringLiteral("dafin-premium-ocean-depth")));
+    QCOMPARE(rowFor(manager, QStringLiteral("dafin-premium-ocean-depth")).value(QStringLiteral("family")).toString(),
+             QStringLiteral("premium"));
+    QCOMPARE(rowFor(manager, QStringLiteral("filmora")).value(QStringLiteral("family")).toString(), QStringLiteral("legacy"));
+    QCOMPARE(rowFor(manager, QStringLiteral("dafin-qml-v6-abyss-lantern")).value(QStringLiteral("family")).toString(),
+             QStringLiteral("both"));
+    manager.setStyleFamily(QStringLiteral("legacy"));
+    QCOMPARE(manager.styleFamily(), QStringLiteral("legacy"));
+    QCOMPARE(manager.selection(), QStringLiteral("filmora"));
+    QVERIFY(manager.select(QStringLiteral("dafin-qml-v6-abyss-lantern")));
+    manager.setStyleFamily(QStringLiteral("premium"));
+    QCOMPARE(manager.selection(), QStringLiteral("dafin-qml-v6-abyss-lantern"));
+    QVERIFY(manager.select(QStringLiteral("dark")));
+    manager.setStyleFamily(QStringLiteral("legacy"));
+    manager.setStyleFamily(QStringLiteral("premium"));
+    QCOMPARE(manager.selection(), QStringLiteral("dafin-premium"));
 }
 
 QTEST_MAIN(ThemeManagerTest)
