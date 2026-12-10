@@ -1022,7 +1022,9 @@ qt_add_executable(tst_scenemotionui
     ../src/core/scene/SceneMaskKernel.cpp
     ../src/core/scene/SceneMaskEdit.cpp
     ../src/core/scene/SceneMaskUi.cpp
-    ../src/core/scene/SceneKeycaps.cpp)
+    ../src/core/scene/SceneKeycaps.cpp
+    ../src/core/scene/SceneShapes.cpp
+    ../src/core/scene/SceneShapesEdit.cpp)
 target_include_directories(tst_scenemotionui PRIVATE ../src)
 target_compile_definitions(tst_scenemotionui PRIVATE DAFIN_SOURCE_DIR="${CMAKE_SOURCE_DIR}"
     DRIFT_TEST_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/data")
@@ -1047,7 +1049,9 @@ qt_add_executable(tst_scenemask
     ../src/core/scene/SceneMaskKernel.cpp
     ../src/core/scene/SceneMaskEdit.cpp
     ../src/core/scene/SceneMaskUi.cpp
-    ../src/core/scene/SceneKeycaps.cpp)
+    ../src/core/scene/SceneKeycaps.cpp
+    ../src/core/scene/SceneShapes.cpp
+    ../src/core/scene/SceneShapesEdit.cpp)
 target_include_directories(tst_scenemask PRIVATE ../src)
 target_compile_definitions(tst_scenemask PRIVATE DAFIN_SOURCE_DIR="${CMAKE_SOURCE_DIR}"
     DRIFT_TEST_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/data")
@@ -1072,7 +1076,9 @@ qt_add_executable(tst_scenefx
     ../src/core/scene/SceneMaskKernel.cpp
     ../src/core/scene/SceneMaskEdit.cpp
     ../src/core/scene/SceneMaskUi.cpp
-    ../src/core/scene/SceneKeycaps.cpp)
+    ../src/core/scene/SceneKeycaps.cpp
+    ../src/core/scene/SceneShapes.cpp
+    ../src/core/scene/SceneShapesEdit.cpp)
 target_include_directories(tst_scenefx PRIVATE ../src)
 target_compile_definitions(tst_scenefx PRIVATE DAFIN_SOURCE_DIR="${CMAKE_SOURCE_DIR}"
     DRIFT_TEST_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/data")
@@ -1117,7 +1123,8 @@ qt_add_executable(tst_sceneshapes
     ../src/core/scene/SceneMotion.cpp
     ../src/core/scene/SceneShapes.cpp
     ../src/core/scene/SceneShapesEdit.cpp
-    ../src/core/scene/SceneKeycaps.cpp)
+    ../src/core/scene/SceneKeycaps.cpp
+    ../src/core/scene/SceneFx.cpp)
 target_include_directories(tst_sceneshapes PRIVATE ../src)
 target_compile_definitions(tst_sceneshapes PRIVATE DAFIN_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
 if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
