@@ -10,6 +10,8 @@
 // caches have no other owner outside src/engine to ask. A one-line forwarder on GpuCompositor
 // would restore the boundary.
 #include "engine/encode/MediaEditor.h"
+#include <atomic>
+#include <memory>
 
 
 using namespace drift::appdetail;
@@ -1496,14 +1498,20 @@ bool AppController::flattenComposite(int trackIndex, int clipIndex)
                              durationUs]() {
         Exporter::BackgroundHold hold(QStringLiteral("Flattening composite"), /*cancellable=*/true);
         QString error;
-        const auto report = [this](double fraction) {
-            QMetaObject::invokeMethod(
-                this,
-                [this, fraction]() {
-                    m_exportProgress = fraction;
-                    emit exportProgressChanged();
-                },
-                Qt::QueuedConnection);
+        // Dafin: posted per 1 % rather than per frame (see startExportJob in AppControllerProject.cpp).
+        const auto lastPosted = std::make_shared<std::atomic<double>>(-1.0);
+        const auto report = [this, lastPosted](double fraction) {
+            const double last = lastPosted->load(std::memory_order_relaxed);
+            if (fraction >= 1.0 || fraction < last || fraction - last >= 0.01) {
+                lastPosted->store(fraction, std::memory_order_relaxed);
+                QMetaObject::invokeMethod(
+                    this,
+                    [this, fraction]() {
+                        m_exportProgress = fraction;
+                        emit exportProgressChanged();
+                    },
+                    Qt::QueuedConnection);
+            }
             return m_exportCancel.loadRelaxed() == 0 && !Exporter::BackgroundHold::cancelRequested();
         };
         const bool ok = Exporter::run(source, settings, outputPath, &error, report);

@@ -860,13 +860,14 @@ void AppController::relinkAdjustment(int trackIndex, int clipIndex, int mediaTra
 
 void AppController::addStickerClip(const QString &stickerId, double atSeconds, int trackIndex)
 {
+    // Dafin: looked up in the catalog itself. Going through builtinStickers() built a QVariantMap
+    // for every sticker (13,000+ with a linked Filmora folder) to find one.
     QString path;
     QString label;
-    for (const QVariant &item : builtinStickers()) {
-        const QVariantMap sticker = item.toMap();
-        if (sticker.value(QStringLiteral("id")).toString() == stickerId) {
-            path = sticker.value(QStringLiteral("path")).toString();
-            label = sticker.value(QStringLiteral("label")).toString();
+    for (const StickerEntry &entry : ::stickers()) {
+        if (entry.id == stickerId) {
+            path = entry.path;
+            label = entry.label;
             break;
         }
     }

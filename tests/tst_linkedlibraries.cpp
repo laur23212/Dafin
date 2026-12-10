@@ -392,6 +392,45 @@ private slots:
         QVERIFY(!QFileInfo::exists(o.filePath(QStringLiteral("effects/fm-1001"))));
     }
 
+    // A big linked library (17,000 items) has a library.json of ~12 MB. Read under the 2 MB cap
+    // for Filmora's own settings files it came back empty, and every start re-converted the
+    // folder and reloaded every catalog on the GUI thread.
+    void aLargeIndexIsStillReadOnTheNextScan()
+    {
+        QTemporaryDir source;
+        QTemporaryDir out;
+        QVERIFY(source.isValid() && out.isValid());
+        const QDir src(source.path());
+        writeShaderItem(src.filePath(QStringLiteral("Filter/3_Wobble")), 1001, 3, QStringLiteral("Color Wobble"),
+                        QStringLiteral("VFX Text"), kFilterFrag, filterConf(true), false);
+        const QString element = src.filePath(QStringLiteral("Element/7_Chat"));
+        writeResinfo(element, 1004, 7, QStringLiteral("Chat Bubble"), QStringLiteral("Social Media"));
+        writeFile(QDir(element).filePath(QStringLiteral("Data/Chat Bubble.webm")), "webm");
+
+        ImportReport report = importFilmoraFolder(source.path(), out.path());
+        QVERIFY(report.error.isEmpty());
+        QVERIFY(report.changedKinds.contains(QStringLiteral("effects")));
+
+        // The same index, grown past 2 MB the way a large library grows it.
+        const QString indexPath = QDir(out.path()).filePath(QStringLiteral("library.json"));
+        QJsonObject index = readJson(indexPath);
+        QVERIFY(!index.value(QStringLiteral("items")).toObject().isEmpty());
+        index.insert(QStringLiteral("padding"), QString(3 * 1024 * 1024, QLatin1Char('x')));
+        QFile file(indexPath);
+        QVERIFY(file.open(QIODevice::WriteOnly | QIODevice::Truncate));
+        file.write(QJsonDocument(index).toJson(QJsonDocument::Compact));
+        file.close();
+        QVERIFY(QFileInfo(indexPath).size() > 2 * 1024 * 1024);
+        const QDateTime effectWritten =
+            QFileInfo(QDir(out.path()).filePath(QStringLiteral("effects/fm-1001/effect.json"))).lastModified();
+
+        report = importFilmoraFolder(source.path(), out.path());
+        QVERIFY2(report.changedKinds.isEmpty(), qPrintable(report.changedKinds.join(QLatin1Char(','))));
+        QCOMPARE(report.effects, 1);
+        QCOMPARE(QFileInfo(QDir(out.path()).filePath(QStringLiteral("effects/fm-1001/effect.json"))).lastModified(),
+                 effectWritten);
+    }
+
     void duplicatesAndLooseFilesAreHandled()
     {
         QTemporaryDir source;
@@ -449,6 +488,32 @@ private slots:
 
         const QJsonObject pack = readJson(o.filePath(QStringLiteral("stickers/linked-%1/pack.json").arg(o.dirName())));
         QCOMPARE(pack.value(QStringLiteral("stickers")).toArray().size(), 1);
+        QCOMPARE(pack.value(QStringLiteral("categories")).toArray().at(0).toObject()
+                     .value(QStringLiteral("label")).toString(),
+                 QStringLiteral("Arrows"));
+    }
+
+    // Filmora's Download/Temp keeps a preview of every store item it listed: thumbnail.png and
+    // previewVideo.mp4 in a <type>_<name> folder. Linking Filmora's folder made ~12,000 of them
+    // stickers called "thumbnail". A real image in a plain folder is still a sticker.
+    void storePreviewsAreNotStickers()
+    {
+        QTemporaryDir source;
+        QTemporaryDir out;
+        const QDir src(source.path());
+        writeFile(src.filePath(QStringLiteral("Temp/element/7_Fireworks_Element_04/thumbnail.png")), "png a");
+        writeFile(src.filePath(QStringLiteral("Temp/element/7_Fireworks_Element_04/previewVideo.mp4")), "mp4 a");
+        writeFile(src.filePath(QStringLiteral("Temp/arstickers/16_AI_Beautify/thumbnail.png")), "png b");
+        writeFile(src.filePath(QStringLiteral("Arrows/arrow_up.webm")), "a real sticker");
+
+        const ImportReport report = importFilmoraFolder(source.path(), out.path());
+        QVERIFY(report.error.isEmpty());
+        QCOMPARE(report.stickers, 1);
+        const QJsonObject pack = readJson(QDir(out.path()).filePath(
+            QStringLiteral("stickers/linked-%1/pack.json").arg(QDir(out.path()).dirName())));
+        const QJsonArray stickers = pack.value(QStringLiteral("stickers")).toArray();
+        QCOMPARE(stickers.size(), 1);
+        QCOMPARE(pack.value(QStringLiteral("categories")).toArray().size(), 1);
         QCOMPARE(pack.value(QStringLiteral("categories")).toArray().at(0).toObject()
                      .value(QStringLiteral("label")).toString(),
                  QStringLiteral("Arrows"));

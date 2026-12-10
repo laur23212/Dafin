@@ -60,6 +60,9 @@
 #include <QThread>
 #include <QRegularExpression>
 
+#include <atomic>
+#include <memory>
+
 #if !defined(Q_OS_ANDROID) && !defined(Q_OS_WASM)
 #include "app/workers/WorkerSupervisor.h"
 
@@ -1109,14 +1112,24 @@ void AppController::startExportJob(const drift::Project &snapshot, const QVarian
         // holds are refcounted, so the inner one nests without restarting the service.
         Exporter::BackgroundHold hold(QStringLiteral("Exporting"), /*cancellable=*/true);
         QString error;
-        const auto report = [this](double fraction) {
-            QMetaObject::invokeMethod(
-                this,
-                [this, fraction]() {
-                    m_exportProgress = fraction;
-                    emit exportProgressChanged();
-                },
-                Qt::QueuedConnection);
+        // Dafin: the exporter reports every frame. Each report restarted the progress rings'
+        // easing (a Canvas repainted in JS on every tick), so the editor redrew at the display's
+        // rate for the whole export, ~0.8 of a core taken from the export on the RTX 3070 laptop.
+        // The percentage shown is a whole number: post a change of 1 % or more, a restart (a lower
+        // value) and the end.
+        const auto lastPosted = std::make_shared<std::atomic<double>>(-1.0);
+        const auto report = [this, lastPosted](double fraction) {
+            const double last = lastPosted->load(std::memory_order_relaxed);
+            if (fraction >= 1.0 || fraction < last || fraction - last >= 0.01) {
+                lastPosted->store(fraction, std::memory_order_relaxed);
+                QMetaObject::invokeMethod(
+                    this,
+                    [this, fraction]() {
+                        m_exportProgress = fraction;
+                        emit exportProgressChanged();
+                    },
+                    Qt::QueuedConnection);
+            }
             // Either route into the same stop: the in-app Cancel button sets m_exportCancel, the
             // notification's action sets the service flag.
             return m_exportCancel.loadRelaxed() == 0 && !Exporter::BackgroundHold::cancelRequested();

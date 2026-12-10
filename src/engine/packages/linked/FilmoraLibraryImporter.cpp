@@ -47,6 +47,11 @@ constexpr int kImporterVersion = 8;
 // Failsafe caps: a folder that is not what it seems (a whole drive, a damaged file) must not
 // stall or exhaust the import.
 constexpr qint64 kMaxSettingsFile = 2 * 1024 * 1024; // resinfo, conf, filter.xml, shader
+// Dafin: what this importer writes itself (library.json, the sticker pack) grows with the folder:
+// ~12 MB and ~5 MB for a 17,000-item library. Read under kMaxSettingsFile they came back empty, so
+// every start re-converted the whole folder and reloaded every catalog on the GUI thread (a ~5 s
+// freeze ~40 s after start, measured on the RTX 3070 laptop). Still a cap, for a damaged file.
+constexpr qint64 kMaxOwnOutputFile = 256 * 1024 * 1024;
 constexpr qint64 kMaxFontFile = 64 * 1024 * 1024;
 constexpr qint64 kMaxLottieFile = 20 * 1024 * 1024;
 constexpr int kMaxFilesPerItem = 2000;
@@ -84,9 +89,9 @@ QByteArray readSmall(const QString &path, qint64 maxBytes = kMaxSettingsFile)
     return file.readAll();
 }
 
-QJsonObject readObject(const QString &path)
+QJsonObject readObject(const QString &path, qint64 maxBytes = kMaxSettingsFile)
 {
-    return QJsonDocument::fromJson(readSmall(path)).object();
+    return QJsonDocument::fromJson(readSmall(path, maxBytes)).object();
 }
 
 bool writeBytes(const QString &path, const QByteArray &bytes)
@@ -100,6 +105,22 @@ bool writeBytes(const QString &path, const QByteArray &bytes)
         return false;
     }
     return file.commit();
+}
+
+// Dafin: Filmora keeps a preview (thumbnail.png, previewVideo.mp4) of every store item it has
+// listed, downloaded or not, in an item-shaped folder (<type>_<name>) with nothing else in it
+// (Download/Temp/element/7_.../thumbnail.png). Linking Filmora's whole folder turned ~12,000 of
+// them into stickers named "thumbnail", each in a category of its own (11,600 categories), which
+// made the Stickers tab slow. They are previews of something else, not stickers.
+bool isItemPreviewOnly(const QString &path)
+{
+    const QFileInfo info(path);
+    const QString base = info.completeBaseName();
+    if (base.compare(QLatin1String("thumbnail"), Qt::CaseInsensitive) != 0
+        && base.compare(QLatin1String("previewVideo"), Qt::CaseInsensitive) != 0)
+        return false;
+    static const QRegularExpression itemFolder(QStringLiteral("^\\d+_."));
+    return itemFolder.match(info.absoluteDir().dirName()).hasMatch();
 }
 
 // An item's output: a package folder, or a single file (a title template).
@@ -1830,7 +1851,8 @@ ImportReport importFilmoraFolder(const QString &sourceRoot, const QString &outRo
     }
     QDir().mkpath(outRoot);
     const QString indexPath = QDir(outRoot).filePath(QStringLiteral("library.json"));
-    const QJsonObject oldIndex = readObject(indexPath); // a damaged index just means a full rescan
+    // A damaged index just means a full rescan.
+    const QJsonObject oldIndex = readObject(indexPath, kMaxOwnOutputFile);
     const QJsonObject oldItems = oldIndex.value(QStringLiteral("items")).toObject();
     const QString packId = QStringLiteral("linked-") + QDir(outRoot).dirName();
     const QString libraryName = source.dirName().isEmpty() ? QStringLiteral("Linked") : source.dirName();
@@ -1946,6 +1968,8 @@ ImportReport importFilmoraFolder(const QString &sourceRoot, const QString &outRo
                 break;
         }
         if (inItem)
+            continue;
+        if (isItemPreviewOnly(path))
             continue;
         const QString suffix = QFileInfo(path).suffix().toLower();
         if (kFontSuffixes.contains(suffix) || suffix == QLatin1String("cube")
@@ -2255,7 +2279,7 @@ ImportReport importFilmoraFolder(const QString &sourceRoot, const QString &outRo
                                     {QStringLiteral("categories"), categories},
                                     {QStringLiteral("stickers"), stickers}})
               .toJson(QJsonDocument::Indented);
-    if (pack != readSmall(packPath)) {
+    if (pack != readSmall(packPath, kMaxOwnOutputFile)) {
         QDir(packDir).removeRecursively();
         if (!pack.isEmpty())
             writeBytes(packPath, pack);
