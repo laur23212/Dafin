@@ -154,20 +154,22 @@ Item {
         toolbar.speedControlEligible
         && EditorState.speedControlVisible(EditorState.selectedTrack, EditorState.selectedClip))
     // ...and the playhead is on the selected video clip, outside a freeze frame: freeze frame can act.
+    // Dafin: these two read the inspector playhead (exact when stopped, every 100 ms while playing
+    // or scrubbing): on the live one they ran, with a C++ call, on every frame and scrub step.
     readonly property bool freezeFrameAvailable: {
         const data = toolbar.selectedData
         const start = data.start || 0
         return EditorState.selectedTrack >= 0 && data.kind === "video"
-               && EditorState.playheadSeconds >= start
-               && EditorState.playheadSeconds < start + (data.duration || 0)
+               && EditorState.inspectorPlayheadSeconds >= start
+               && EditorState.inspectorPlayheadSeconds < start + (data.duration || 0)
     }
 
     // The playhead sits on a keyframe of the selected clip: the keyframe button lights up and
     // a click removes that keyframe instead of adding one (as Filmora's diamonds do).
-    readonly property bool keyframeAtPlayhead: (toolbar.selectedData, EditorState.playheadSeconds,
+    readonly property bool keyframeAtPlayhead: (toolbar.selectedData, EditorState.inspectorPlayheadSeconds,
         EditorState.selectedTrack >= 0 && EditorState.selectedClip >= 0
         && EditorState.clipHasKeyframeAt(EditorState.selectedTrack, EditorState.selectedClip,
-                                         EditorState.playheadSeconds))
+                                         EditorState.inspectorPlayheadSeconds))
 
     function triggerAction(id) {
         switch (id) {

@@ -536,19 +536,19 @@ void PlaybackEngine::setPlaybackRate(double rate)
         qWarning("PlaybackEngine: ignoring unsupported playback rate %f", rate);
         return;
     }
-    if (qFuzzyCompare(m_playbackRate, *match))
+    if (qFuzzyCompare(playbackRate(), *match))
         return;
 
     // Every position the clock reports is derived from its total rendered sample count, so a rate
     // applied mid-flight would rescale audio that has already been played. Restart the transport
-    // from where it sits instead, exactly as a mode change does. Pausing first is also what makes
-    // the assignment safe: fillAudio reads the rate on the audio thread, and pause() does not
-    // return until the sink has stopped.
+    // from where it sits instead, exactly as a mode change does. Dafin: fillAudio reads the rate
+    // on the audio thread, and pause() leaves the sink running (it pulls silence), so the rate is
+    // an atomic: a buffer reads the old rate or the new one, never a torn value.
     const bool wasPlaying = m_playing;
     if (wasPlaying)
         pause();
 
-    m_playbackRate = *match;
+    m_playbackRate.store(*match, std::memory_order_relaxed);
     emit playbackRateChanged();
 
     if (wasPlaying)
@@ -562,7 +562,7 @@ void PlaybackEngine::stepPlaybackRate(int direction)
 
     // m_playbackRate is only ever assigned from kPlaybackRates, so this always finds a match.
     const auto current = std::find_if(kPlaybackRates.begin(), kPlaybackRates.end(),
-                                      [this](double candidate) { return qFuzzyCompare(candidate, m_playbackRate); });
+                                      [this](double candidate) { return qFuzzyCompare(candidate, playbackRate()); });
     const int index = static_cast<int>(std::distance(kPlaybackRates.begin(), current));
     const int next = qBound(0, index + direction, static_cast<int>(kPlaybackRates.size()) - 1);
     setPlaybackRate(kPlaybackRates[next]);
@@ -782,7 +782,7 @@ void PlaybackEngine::play()
 
     m_mixer.resetClipAudioState();
     m_audioStreamGeneration.fetch_add(1, std::memory_order_release);
-    m_clock.setRate(m_playbackRate);
+    m_clock.setRate(playbackRate());
     m_clock.reset(m_playheadUs, m_sampleRate);
     m_playing = true;
     m_compositor.setPlaybackActive(true);
@@ -828,7 +828,7 @@ void PlaybackEngine::syncDisplayCadence()
     // milliseconds still cannot express 16.67, which is why the display, not this timer,
     // drives playback whenever a window is telling us its refresh rate.
     const int tickMs =
-        qMax(1, static_cast<int>(std::lround(frameMs * qMax(1.0, 1.0 / m_playbackRate))));
+        qMax(1, static_cast<int>(std::lround(frameMs * qMax(1.0, 1.0 / playbackRate()))));
     // Watchdog interval when the display is driving: long enough that it only fires once the
     // swap stream has genuinely stopped (hidden window, no compositor throttling, headless).
     m_compositeTimer.start(m_refreshRate > 0.0 ? tickMs * 2 : tickMs);
@@ -1230,7 +1230,9 @@ int PlaybackEngine::fillAudio(float *buffer, int sampleCount)
     // then anchor the visible playhead to what the sink has actually played so
     // video follows audio rather than leading it by the buffer depth.
     const qint64 mixStartNs = PlaybackClock::nowNs();
-    if (qFuzzyCompare(m_playbackRate, 1.0)) {
+    // Dafin: read once per buffer (it is an atomic written from the GUI thread).
+    const double rate = m_playbackRate.load(std::memory_order_relaxed);
+    if (qFuzzyCompare(rate, 1.0)) {
         m_mixer.mix(m_clock.produceTimeUs(), sampleCount, m_sampleRate, buffer);
     } else {
         // Off 1x, the whole mix is treated as one source and stretched, which keeps the pitch and
@@ -1243,7 +1245,7 @@ int PlaybackEngine::fillAudio(float *buffer, int sampleCount)
         block.sampleRate = m_sampleRate;
         block.timelineStartUs = m_clock.renderedFramesUs();
         block.sourceStartUs = m_clock.produceTimeUs();
-        block.tempo = m_playbackRate;
+        block.tempo = rate;
 
         m_rateRetimer.process(
             block,

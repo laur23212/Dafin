@@ -140,7 +140,7 @@ public:
     // Timeline seconds covered per real second. Audio keeps its pitch at every rate; see fillAudio.
     // Only the values the preview offers are accepted, so a typo in QML cannot put the transport
     // somewhere the stretcher has never been tested.
-    double playbackRate() const { return m_playbackRate; }
+    double playbackRate() const { return m_playbackRate.load(std::memory_order_relaxed); }
     void setPlaybackRate(double rate);
     // Move one entry along the offered rates, clamped at both ends. Keeping the walk in here
     // rather than handing the list out means a held-down key cannot wrap 4x round to 0.25x,
@@ -341,7 +341,8 @@ private:
     bool m_zeroCopyWarned = false;
     // Not persisted, unlike quality: a session left at 4x would otherwise come back at 4x
     // with nothing to explain why playback runs away.
-    double m_playbackRate = 1.0;
+    // Dafin: atomic, since fillAudio reads it on the audio thread (see setPlaybackRate).
+    std::atomic<double> m_playbackRate{1.0};
     // Global retiming for non-1x rates. Touched only from the audio thread; the GUI thread asks for
     // a restart by bumping the generation below rather than reaching into its state.
     drift::ClipAudioRetimer m_rateRetimer;

@@ -1922,6 +1922,9 @@ void AppController::endScrub()
     emit scrubbingChanged();
     // The throttle may have swallowed the last position of the gesture.
     emit inspectorPlayheadChanged();
+    // Dafin: auto-select under the playhead waited for the release (see playheadSecondsChanged).
+    if (!m_playing && m_preferences->autoSelectUnderPlayhead())
+        selectClipUnderPlayhead();
 }
 
 void AppController::togglePlayback()

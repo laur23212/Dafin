@@ -482,8 +482,8 @@ Item {
                         enabled: {
                             void root.clipDataRevision
                             const start = root.clipData.start || 0
-                            return EditorState.playheadSeconds >= start
-                                   && EditorState.playheadSeconds < start + (root.clipData.duration || 0)
+                            return EditorState.inspectorPlayheadSeconds >= start
+                                   && EditorState.inspectorPlayheadSeconds < start + (root.clipData.duration || 0)
                         }
                         onClicked: EditorState.insertFreezeFrame(EditorState.selectedTrack, EditorState.selectedClip,
                                                                  root.freezeSeconds)
@@ -562,8 +562,8 @@ Item {
                             void root.clipDataRevision
                             const start = root.clipData.start || 0
                             return root.clipData.kind === "video"
-                                   && EditorState.playheadSeconds >= start
-                                   && EditorState.playheadSeconds < start + (root.clipData.duration || 0)
+                                   && EditorState.inspectorPlayheadSeconds >= start
+                                   && EditorState.inspectorPlayheadSeconds < start + (root.clipData.duration || 0)
                         }
                         tooltip: qsTr("Freeze frame — holds the frame at the playhead for %1 s; the rest of the clip moves later")
                                      .arg(root.freezeSeconds)

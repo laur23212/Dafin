@@ -1,3 +1,35 @@
+# HANDOFF: per-frame bindings while playing or scrubbing, branch `claude/scrub-bindings`
+
+Stacked on `claude/edit-snapshot` (next section), one code commit. NOT pushed: the user asked
+for files for a push chat. Base `origin/dafin-edition` 12a00cb.
+
+## Done
+- Nov 19 audit item 4: bindings moved from `EditorState.playheadSeconds` to
+  `EditorState.inspectorPlayheadSeconds` (100 ms throttle while playing/scrubbing, exact when
+  stopped, emitted again at stop and at endScrub): `TimelineToolbar` `freezeFrameAvailable` and
+  `keyframeAtPlayhead` (calls `clipHasKeyframeAt`), `TimelineKeyframeMarkers.playheadRel` (per
+  keyframed clip), `SpeedFadeInspector` two freeze `enabled`, `AiTranscriptView` line `current`,
+  `TransformLayerCard.liveChildren` (calls `transformLayerCoveredClips`). Visual playhead lines
+  (graphs, timecode, overlays) stay on the live playhead.
+- Auto-select under playhead: skipped while `m_scrubbing`, applied once in `endScrub()`.
+- B-23 (safe half): `PlaybackEngine::m_playbackRate` is `std::atomic<double>`; `fillAudio` reads it
+  once per buffer; the setPlaybackRate comment corrected (pause() does not stop the sink).
+- Test: `autoSelectUnderPlayheadWaitsForTheScrubToEnd` (tst_editorstate; assumes the two text clips
+  are found by `selectClipUnderPlayhead`, i.e. on the selected track or a Video track).
+
+## NOT run (IMPLEMENTED_UNTESTED)
+- Nothing compiled or run. QML: the toolbar keyframe button and the transcript highlight now trail
+  playback by up to 100 ms.
+
+## Left for a decision
+- Nov 19 item 3b (long-GOP H.264 as a proxy reason): MediaProbe has no keyframe interval; reading
+  packets at import and offering proxies for many more clips is a product choice.
+- B-23 second half: stopping the audio sink after some seconds paused (battery vs start latency).
+- Nov 19 item 3 (lower preview scale while scrubbing): the code warns that scale changes rebuilt
+  the present ring and flashed black; needs a real GPU to check.
+
+---
+
 # HANDOFF: per-edit snapshot and history save, branch `claude/edit-snapshot`
 
 Stacked on `claude/panels-and-audio` (next section), one code commit. NOT pushed: the user asked

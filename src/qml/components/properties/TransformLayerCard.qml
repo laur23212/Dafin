@@ -18,10 +18,12 @@ Column {
     }
     readonly property var liveChildren: {
         void revision
-        void EditorState.playheadSeconds
+        // Dafin: the inspector playhead; on the live one this list and its C++ call were rebuilt
+        // every frame of playback.
+        void EditorState.inspectorPlayheadSeconds
         const out = []
         const covered = layerTrack >= 0 ? EditorState.transformLayerCoveredClips(layerTrack, EditorState.selectedClip) : []
-        const t = EditorState.playheadSeconds
+        const t = EditorState.inspectorPlayheadSeconds
         for (let i = 0; i < covered.length; ++i) {
             const clip = (tracks[covered[i].track].clips || [])[covered[i].clip]
             if (clip && t >= clip.start && t < clip.start + clip.duration)

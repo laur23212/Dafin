@@ -252,6 +252,7 @@ private slots:
     void scrubStepsTakeThePlaybackShortcuts();
     void scrubbingSuspendsFilmstripAndWaveformDecoding();
     void inlineTypingDoesNotRefreshTheTimelinePerKey();
+    void autoSelectUnderPlayheadWaitsForTheScrubToEnd();
     void addTextClipEmptyUsesPlaceholder();
     void addTextClipWithTextDoesNotRequestEdit();
     void addTextClipWithPresetAppliesStyle();
@@ -937,6 +938,33 @@ void EditorStateTest::inlineTypingDoesNotRefreshTheTimelinePerKey()
     state.endInlineTextEdit(true);
     QVERIFY(tracks.count() >= 1);
     QCOMPARE(state.clipAt(track, clip).value(QStringLiteral("textContent")).toString(), typed);
+}
+
+// Dafin: with "select the clip under the playhead" on, every scrub step re-selected (and rebuilt
+// the Properties panel). It now happens once, where the scrub ends.
+void EditorStateTest::autoSelectUnderPlayheadWaitsForTheScrubToEnd()
+{
+    AssetLibrary library;
+    AppController state(&library);
+    const bool previous = state.preferences()->autoSelectUnderPlayhead();
+    state.preferences()->setAutoSelectUnderPlayhead(true);
+    const auto restore = qScopeGuard([&] { state.preferences()->setAutoSelectUnderPlayhead(previous); });
+
+    state.addTextClip(QStringLiteral("First"), 0.0);
+    const int firstTrack = state.selectedTrack();
+    const int firstClip = state.selectedClip();
+    state.addTextClip(QStringLiteral("Later"), 20.0);
+    const auto selectedText = [&] {
+        return state.clipAt(state.selectedTrack(), state.selectedClip()).value(QStringLiteral("textContent")).toString();
+    };
+    state.selectClip(firstTrack, firstClip);
+    QCOMPARE(selectedText(), QStringLiteral("First"));
+
+    state.beginScrub();
+    state.setPlayheadSeconds(20.5);
+    QCOMPARE(selectedText(), QStringLiteral("First")); // not per step
+    state.endScrub();
+    QCOMPARE(selectedText(), QStringLiteral("Later")); // once, at the end
 }
 
 // Adding with no text drops in a placeholder clip and asks the preview to open

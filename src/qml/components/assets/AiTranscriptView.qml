@@ -124,8 +124,9 @@ ListView {
 
         // A row being removed reports index -1, which must never match "no row is being edited".
         readonly property bool editing: line.index >= 0 && view.editingIndex === line.index
-        readonly property bool current: EditorState.playheadSeconds >= line.start
-                                        && EditorState.playheadSeconds < line.end
+        // Dafin: the inspector playhead: every line of a long transcript re-ran this per frame.
+        readonly property bool current: EditorState.inspectorPlayheadSeconds >= line.start
+                                        && EditorState.inspectorPlayheadSeconds < line.end
 
         function startEdit() {
             if (view.editingIndex >= 0 && view.editingIndex !== line.index)

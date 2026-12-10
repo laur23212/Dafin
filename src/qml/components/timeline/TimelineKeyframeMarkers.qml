@@ -23,7 +23,9 @@ Item {
     readonly property real size: 9                // the square before it is turned 45°
     readonly property real hitSlop: 5
     readonly property real centreY: height - size * 0.71 - 3
-    readonly property real playheadRel: EditorState.playheadSeconds - clipStart
+    // Dafin: the inspector playhead, so every keyframed clip does not re-check its diamonds on each
+    // frame and scrub step (exact when stopped).
+    readonly property real playheadRel: EditorState.inspectorPlayheadSeconds - clipStart
     readonly property real tolerance: 1 / 30
     property int menuIndex: -1
     property real menuTime: 0

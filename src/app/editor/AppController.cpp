@@ -914,7 +914,8 @@ AppController::AppController(AssetLibrary *assetLibrary, QObject *parent)
     // Stopped only: during playback the selection would be rebuilt every frame. Stopping emits
     // this once more, which applies the selection for where playback ended.
     connect(this, &AppController::playheadSecondsChanged, this, [this] {
-        if (!m_playing && m_preferences->autoSelectUnderPlayhead())
+        // Dafin: not per scrub step either; endScrub() applies it once for where the scrub ended.
+        if (!m_playing && !m_scrubbing && m_preferences->autoSelectUnderPlayhead())
             selectClipUnderPlayhead();
     });
     connect(this, &AppController::playheadSecondsChanged, this, [this] {
