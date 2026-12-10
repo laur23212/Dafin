@@ -1,3 +1,26 @@
+# HANDOFF: Dafin Perf Recorder, branch `claude/perf-recorder`
+
+Stacked on `claude/scrub-bindings` (next section), one commit. NOT pushed. The built exe was sent
+to the user directly; it is not committed (build it with the command in the README).
+
+## Done
+- `tools/perf-recorder/`: `main_windows.go` (find dafin.exe: dragged file, own folder, the
+  installer's Uninstall `InstallLocation` for both AppIds, Program Files / LocalAppData\Programs;
+  refuses while dafin.exe runs; env `DRIFT_PERF_LOG=1`, `DRIFT_PLAYBACK_STATS=1`,
+  `QT_FORCE_STDERR_LOGGING=1`; stdout/stderr stamped into session.log; Ctrl+Alt+M marks via
+  RegisterHotKey on a locked thread; per-second samples of the process family through Toolhelp,
+  K32GetProcessMemoryInfo, GetProcessTimes, GlobalMemoryStatusEx; zip to the Known Folder desktop),
+  `winapi_windows.go`, `summary.go` (+ `summary_test.go`, run with `go test` anywhere),
+  `main_other.go` (stub so tests build off Windows), README.
+- Cross-compiled here with Go 1.24 (`GOOS=windows`); `go vet` clean for windows and linux.
+
+## NOT run
+- No Windows or Wine here: the exe has never been started. First real run = the user's.
+- If session.log has no DafinPerf lines (Qt messages not reaching the pipe), the summary falls back
+  to `%LOCALAPPDATA%\Dafin\crash\dafin-log.txt`, which Dafin writes itself.
+
+---
+
 # HANDOFF: per-frame bindings while playing or scrubbing, branch `claude/scrub-bindings`
 
 Stacked on `claude/edit-snapshot` (next section), one code commit. NOT pushed: the user asked
