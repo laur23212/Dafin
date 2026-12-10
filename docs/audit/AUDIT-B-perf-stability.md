@@ -10,6 +10,10 @@ Scope: `src/` (C++ and QML). Prompt A's exact exclusions were not in this chat, 
 `transitions/`, `looks/`, `presets/`, fonts, `asset-library/`) and generated code. The Drift names
 (`drift::`, `DRIFT_*`, `.drift`, `Drift` QML module) are left alone everywhere, including in the fixes.
 
+Status 2026-12-10: B-08, B-12, B-16 and B-24 are fixed on `claude/scrub-quick-wins` (see the DAFIN.md row
+"Scrubbing and the decoder quick wins"). B-02 and B-25 are largely covered since segmented exports moved into the
+export worker (HANDOFF.md, round 3 of `claude/edit-scaling`).
+
 ## Check first: what already exists
 
 | Area | Status | What exists |

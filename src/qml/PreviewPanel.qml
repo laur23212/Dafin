@@ -338,6 +338,27 @@ PanelFrame {
 
                 onMoved: EditorState.playheadSeconds = value
 
+                // Dafin: a drag is a scrub, like the timeline's: the steps in between take the
+                // approximate, proxy-reading path and the frame it rests on is exact.
+                property bool scrubbing: false
+                function finishScrub() {
+                    if (!scrubbing)
+                        return
+                    scrubbing = false
+                    EditorState.endScrub()
+                }
+                onPressedChanged: {
+                    if (pressed) {
+                        scrubbing = true
+                        EditorState.beginScrub()
+                    } else {
+                        finishScrub()
+                    }
+                }
+                // Leaving fullscreen mid-drag hides the bar without a release.
+                onVisibleChanged: if (!visible) finishScrub()
+                Component.onDestruction: finishScrub()
+
                 // Dragging assigns `value` directly, which would clobber a plain
                 // binding to the playhead. Reasserting it only while released lets
                 // playback drive the handle without fighting the drag.

@@ -568,8 +568,10 @@ AppController::~AppController()
 
 void AppController::updateFrameCacheSuspension()
 {
-    const bool suspended =
-        m_playback.isPlaying() || m_assetPreview->playing() || m_speedCurve->playing();
+    // Dafin: scrubbing too. The filmstrip and waveform decoders compete with the preview decoder
+    // for the same cores, disk and hardware decoder; their queues resume on release, newest first.
+    const bool suspended = m_playback.isPlaying() || m_scrubbing || m_assetPreview->playing()
+                           || m_speedCurve->playing();
     m_filmstripTiles.setSuspended(suspended);
     m_waveformBlocks.setSuspended(suspended);
 }
@@ -943,6 +945,8 @@ AppController::AppController(AssetLibrary *assetLibrary, QObject *parent)
     connect(m_assetPreview, &AssetPreviewController::playingChanged, this,
             &AppController::updateFrameCacheSuspension);
     connect(m_speedCurve, &SpeedCurveController::playingChanged, this,
+            &AppController::updateFrameCacheSuspension);
+    connect(this, &AppController::scrubbingChanged, this,
             &AppController::updateFrameCacheSuspension);
     // The extra snap targets are the beat grid, the bookmarks and the work area — none of which
     // a timeline edit can move. Driven off the signals rather than the two dozen call sites that

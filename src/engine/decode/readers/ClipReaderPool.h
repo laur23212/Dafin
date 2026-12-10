@@ -86,7 +86,8 @@ public:
     // Preview toolbar: Auto (per clip), Software, or Hardware on a named backend.
     // Drops every open video decoder so the next read opens on the chosen path.
     // Drop every open video decoder so the next read reopens on whatever the current decode
-    // settings say. Blocking: it returns once every worker has actually let go.
+    // settings say. Queued: it does not wait for a frame being decoded, but every read asked for
+    // after it runs on a reset decoder (reads go through each worker's event queue, in order).
     void resetVideoDecoders();
 
     void setHardwareDecodeMode(ClipReader::HardwareDecodeMode mode,

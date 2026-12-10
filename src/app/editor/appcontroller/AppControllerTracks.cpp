@@ -13,6 +13,7 @@
 #include "ui/preview/PreviewController.h"
 
 #include "engine/decode/readers/ClipReaderPool.h"
+#include "core/base/FileStamp.h"
 #include "engine/packages/effects/EffectTemplateCatalog.h"
 // Engine-internal by its own header comment, and included here only for releaseCaches(): the GPU
 // caches have no other owner outside src/engine to ask. A one-line forwarder on GpuCompositor
@@ -2251,6 +2252,8 @@ void AppController::forgetChangedMediaSource(const QString &path, bool beforeRep
         return;
     // Skips a decoder that is mid-read; the second call, after the re-probe, catches it.
     ClipReaderPool::instance().releasePath(path);
+    // Dafin: the compositor's one-second stat cache, so the next frame sees the new file.
+    drift::filestamp::forget(path);
     m_waveformBlocks.forgetSource(path);
     m_filmstripTiles.forgetSource(path);
     m_waveformCache.remove(path);

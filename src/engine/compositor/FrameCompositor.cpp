@@ -1,5 +1,6 @@
 #include "engine/compositor/FrameCompositor.h"
 #include "core/base/ResourceBudget.h"
+#include "core/base/FileStamp.h"
 
 #include "engine/audio/analysis/AudioFrameAnalysis.h"
 #include "engine/decode/probe/StillImage.h"
@@ -203,21 +204,22 @@ drift::TimeUs maskMediaDurationUs(const QString &path)
     static QMutex mutex;
     static std::unordered_map<QString, Entry> cache;
 
-    const QFileInfo info(path);
-    if (!info.exists())
+    // Dafin: the stat is cached for a second too (drift::filestamp); it ran on every frame.
+    const drift::filestamp::Stamp info = drift::filestamp::of(path);
+    if (!info.exists)
         return 0;
 
     const QMutexLocker lock(&mutex);
     const auto it = cache.find(path);
-    if (it != cache.end() && it->second.mtimeMs == info.lastModified().toMSecsSinceEpoch()
-        && it->second.fileSize == info.size()) {
+    if (it != cache.end() && it->second.mtimeMs == info.modifiedMs
+        && it->second.fileSize == info.size) {
         return it->second.durationUs;
     }
 
     const MediaInfo probed = MediaProbe::probe(path);
     Entry entry;
-    entry.mtimeMs = info.lastModified().toMSecsSinceEpoch();
-    entry.fileSize = info.size();
+    entry.mtimeMs = info.modifiedMs;
+    entry.fileSize = info.size;
     entry.durationUs = drift::TimeUs(probed.durationUs);
     cache[path] = entry;
     return entry.durationUs;
@@ -837,8 +839,10 @@ constexpr qint64 kMaxStillBytes = 48LL * 1024 * 1024;
 // result per (path, size).
 QImage decodedStillImage(const QString &path, int maxWidth, int maxHeight)
 {
-    const QFileInfo info(path);
-    const StillKey key{path, info.lastModified().toMSecsSinceEpoch(), info.size(), maxWidth, maxHeight};
+    // Dafin: the stat is cached for a second (drift::filestamp); it ran for every still on every
+    // frame, a wait on the file system each time on a hard disk, USB stick or network folder.
+    const drift::filestamp::Stamp info = drift::filestamp::of(path);
+    const StillKey key{path, info.modifiedMs, info.size, maxWidth, maxHeight};
     {
         QMutexLocker lock(&g_stillMutex);
         const auto it = g_stillCache.find(key);

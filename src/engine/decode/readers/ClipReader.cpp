@@ -52,6 +52,7 @@ extern "C" {
 #include <libavutil/error.h>
 #include <libavutil/hwcontext.h>
 #include <libavutil/log.h>
+#include <libavutil/mem.h>
 #ifdef Q_OS_ANDROID
 #include <libavutil/hwcontext_mediacodec.h>
 #endif
@@ -162,6 +163,29 @@ QImage frameToRgba(const AVFrame *frame, SwsContext *&sws, int targetWidth, int 
     if (!sws)
         return {};
     drift::configureSwsRange(sws, frame, 1 /* full-range RGB */);
+
+    // Dafin: upright frames are scaled straight into the buffer of the QImage that is returned.
+    // Going through an AVFrame cost a second full-frame allocation and a copy per frame (8 MB at
+    // 1080p, 33 MB at 4K) on the CPU path: exports without a GPU, thumbnails, tools. Rows stay
+    // width * 4 bytes, as copy() made them. swscale wants rows on 16 bytes (widths that are a
+    // multiple of 4; others keep the old path), and its SIMD output can write a few pixels past a
+    // row's end: on the rows above that lands in the next row, written after it, and past the last
+    // row in kSlack. av_malloc aligns the start.
+    if (rotation == 0 && targetWidth % 4 == 0) {
+        constexpr size_t kSlack = 256;
+        const qsizetype stride = qsizetype(targetWidth) * 4;
+        const size_t bytes = size_t(stride) * size_t(targetHeight);
+        if (auto *buffer = static_cast<uint8_t *>(av_malloc(bytes + kSlack))) {
+            uint8_t *dstData[4] = {buffer, nullptr, nullptr, nullptr};
+            const int dstLinesize[4] = {int(stride), 0, 0, 0};
+            sws_scale(sws, frame->data, frame->linesize, 0, frame->height, dstData, dstLinesize);
+            QImage direct(buffer, targetWidth, targetHeight, stride, QImage::Format_RGBA8888,
+                          [](void *data) { av_free(data); }, buffer);
+            if (!direct.isNull())
+                return direct;
+            av_free(buffer);
+        }
+    }
 
     AVFrame *rgba = av_frame_alloc();
     if (!rgba)

@@ -307,9 +307,15 @@ void ClipReaderPool::resetVideoDecoders()
 {
     QMutexLocker lock(&m_mutex);
     m_upcomingVideoWarm.clear();
+    // Dafin: queued, not blocking. Blocking waited, with m_mutex held, for each worker to finish
+    // the frame it was decoding (a slow software 4K frame, say), so the GUI froze and the audio
+    // thread, which takes m_mutex for every read, dropped out. Every read reaches a worker through
+    // its own event queue, so a read asked for after this still finds the decoder reset; one
+    // already under way finishes on the old path. Posting under the lock keeps the worker alive.
     for (auto &entry : m_videoWorkers) {
-        QMetaObject::invokeMethod(entry.second->worker, "resetVideoDecoders",
-                                  Qt::BlockingQueuedConnection);
+        if (entry.second->worker)
+            QMetaObject::invokeMethod(entry.second->worker, "resetVideoDecoders",
+                                      Qt::QueuedConnection);
     }
 }
 

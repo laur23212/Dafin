@@ -160,10 +160,10 @@ ProjectFileController::ProjectFileController(AppController *app, QObject *parent
     connect(m_autosaveTimer, &QTimer::timeout, this, [this] {
         if (!m_dirty)
             return;
-        // Dafin: not while the picture is playing or an export is rendering — the snapshot's
-        // GUI-thread part (session state, undo history) is small but is a frame lost for nothing.
-        // The next tick (or the first one after playback stops) takes it.
-        if (m_app->m_playing || m_app->m_exportInProgress)
+        // Dafin: not while the picture is playing, scrubbed or an export is rendering — the
+        // snapshot's GUI-thread part (session state, undo history) is small but is a frame lost
+        // for nothing. The next tick takes it.
+        if (m_app->m_playing || m_app->m_scrubbing || m_app->m_exportInProgress)
             return;
         // Dafin: nothing edited since the snapshot on disk was taken.
         if (m_recoveryCurrent && m_recoveryDirtyRevision == m_dirtyRevision)

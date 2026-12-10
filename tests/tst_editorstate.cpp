@@ -249,6 +249,8 @@ private slots:
     void previewDropCentresOverlayInOneUndo();
     void previewClipAtCanvasPointPicksTopmost();
     void compositorRequestDedupKeepsEveryOption();
+    void scrubStepsTakeThePlaybackShortcuts();
+    void scrubbingSuspendsFilmstripAndWaveformDecoding();
     void addTextClipEmptyUsesPlaceholder();
     void addTextClipWithTextDoesNotRequestEdit();
     void addTextClipWithPresetAppliesStyle();
@@ -9339,6 +9341,82 @@ void EditorStateTest::compositorRequestDedupKeepsEveryOption()
     FrameCompositor::RenderOptions noProxies = exact;
     noProxies.allowProxies = false;
     QVERIFY(!CompositorService::isRedundantRequest(1000, noProxies, 1000, exact));
+}
+
+// Dafin: a scrub used to count as paused, so every step read the full-size original (never the
+// proxy) and read the scopes back. The steps passing through now take playback's shortcuts; a tap
+// and the frame the finger rests on stay exact, from the original when the setting asks for it.
+void EditorStateTest::scrubStepsTakeThePlaybackShortcuts()
+{
+    using S = PlaybackEngine::FrameShortcuts;
+    const auto shortcuts = [](bool playing, bool scrubbing, int seeks, bool pausedUsesOriginal) {
+        return PlaybackEngine::frameShortcuts(playing, scrubbing, seeks, pausedUsesOriginal);
+    };
+
+    // Paused, "Use original when paused" on: exact, original, every scope frame.
+    S s = shortcuts(false, false, 0, true);
+    QVERIFY(!s.allowProxies);
+    QVERIFY(!s.approximateSeek);
+    QVERIFY(!s.throttleScopes);
+
+    // The first step of a scrub (a tap on the ruler) is the same.
+    s = shortcuts(false, true, 1, true);
+    QVERIFY(!s.allowProxies);
+    QVERIFY(!s.approximateSeek);
+    QVERIFY(!s.throttleScopes);
+
+    // From the second step: proxy, approximate, scopes throttled.
+    s = shortcuts(false, true, 2, true);
+    QVERIFY(s.allowProxies);
+    QVERIFY(s.approximateSeek);
+    QVERIFY(s.throttleScopes);
+
+    // The settle timer resets the count: the resting frame is exact and from the original.
+    s = shortcuts(false, true, 0, true);
+    QVERIFY(!s.allowProxies);
+    QVERIFY(!s.approximateSeek);
+
+    // Playing: proxies and throttled scopes, never an approximate seek.
+    s = shortcuts(true, true, 5, true);
+    QVERIFY(s.allowProxies);
+    QVERIFY(!s.approximateSeek);
+    QVERIFY(s.throttleScopes);
+
+    // With the setting off, paused frames read proxies too.
+    QVERIFY(shortcuts(false, false, 0, false).allowProxies);
+
+    // The engine applies it: a scrub of several steps leaves proxies on until it settles.
+    AssetLibrary library;
+    AppController state(&library);
+    PlaybackEngine *playback = state.playback();
+    playback->setPausedUsesOriginal(true);
+    state.beginScrub();
+    playback->setPlayheadUs(100'000);
+    QVERIFY(!playback->playbackRenderOptions().allowProxies);
+    playback->setPlayheadUs(200'000);
+    QVERIFY(playback->playbackRenderOptions().allowProxies);
+    QVERIFY(playback->playbackRenderOptions().approximateSeek);
+    state.endScrub();
+    QVERIFY(!playback->playbackRenderOptions().allowProxies);
+    QVERIFY(!playback->playbackRenderOptions().approximateSeek);
+}
+
+// Dafin: the filmstrip and waveform decoders stood down for playback but kept competing with the
+// preview decoder while scrubbing. They wait for the release now, and pick up where they were.
+void EditorStateTest::scrubbingSuspendsFilmstripAndWaveformDecoding()
+{
+    AssetLibrary library;
+    AppController state(&library);
+    QVERIFY(!state.m_filmstripTiles.isSuspended());
+    QVERIFY(!state.m_waveformBlocks.isSuspended());
+
+    state.beginScrub();
+    QVERIFY(state.m_filmstripTiles.isSuspended());
+    QVERIFY(state.m_waveformBlocks.isSuspended());
+
+    state.endScrub();
+    QVERIFY(!state.m_filmstripTiles.isSuspended());
+    QVERIFY(!state.m_waveformBlocks.isSuspended());
 }
 
 // One worker serves both preview streams: whichever has something to draw goes next after the
