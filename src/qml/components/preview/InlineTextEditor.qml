@@ -104,7 +104,8 @@ Item {
     }
 
     // scenePos (optional): where the click that opened the editor landed; the caret goes there.
-    function start(trackIndex, clipIndex, selectAllText, scenePos) {
+    // selectWord (optional): select the word under scenePos instead of putting the caret there.
+    function start(trackIndex, clipIndex, selectAllText, scenePos, selectWord) {
         const data = EditorState.clipAt(trackIndex, clipIndex)
         if (!data || data.kind !== "text")
             return
@@ -139,6 +140,10 @@ Item {
         root.flush()
         if (scenePos !== undefined && scenePos !== null && !selectAllText)
             root.moveCaret(root.hitAt(root.mapFromItem(null, scenePos.x, scenePos.y)), false)
+        if (selectWord && scenePos !== undefined && scenePos !== null && !selectAllText) {
+            const w = EditorState.inlineWordAt(root.hitAt(root.mapFromItem(null, scenePos.x, scenePos.y)))
+            proxy.select(w.start, w.end)
+        }
         if (root.touchMode)
             Qt.inputMethod.show()
         // Whatever took focus in the same gesture gets it back; focus lost after this is the
@@ -258,9 +263,11 @@ Item {
                                     <= Qt.styleHints.startDragDistance * 2
         root._openTapTime = 0
         const hit = root.hitAt(pos)
-        if (count >= 3 || completesOpening) {
+        // Settings > Controls: what a double-click does (Filmora: select all).
+        const dbl = EditorState.preferences.controls.textDoubleClick
+        if (count >= 3 || (completesOpening && dbl === "all") || (count === 2 && dbl === "all")) {
             proxy.selectAll()
-        } else if (count === 2) {
+        } else if ((count === 2 || completesOpening) && dbl === "word") {
             const w = EditorState.inlineWordAt(hit)
             proxy.select(w.start, w.end)
         } else {

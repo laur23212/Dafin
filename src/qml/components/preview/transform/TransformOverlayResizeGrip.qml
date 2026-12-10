@@ -23,7 +23,10 @@ Item {
     // Footage has a real aspect to protect, so its corners hold
     // the ratio unless Shift asks for a stretch. Boxes that exist
     // to be reshaped (text, subtitles, shapes) work the other way.
-    readonly property bool lockByDefault: grip.target.box.kind === "video"
+    // Settings > Controls: which corners keep their proportions without Shift.
+    readonly property bool lockByDefault: EditorState.preferences.controls.resizeRatio === "all" ? true
+                                          : EditorState.preferences.controls.resizeRatio === "none" ? false
+                                          : grip.target.box.kind === "video"
                                           || grip.target.box.kind === "image"
                                           || grip.target.box.kind === "composite"
 
@@ -126,7 +129,7 @@ Item {
         // Only the moving edge sticks; the anchor is already fixed.
         let guideX = -1
         let guideY = -1
-        if (grip.target.canSnap && !(modifiers & Qt.ControlModifier)) {
+        if (grip.target.canSnap && ((modifiers & Qt.ControlModifier) !== 0) === (EditorState.preferences.controls.moveSnap === "off")) {
             // Each moving edge is snapped as it projects, through the pose,
             // parents and camera.
             const snapped = EditorState.preview.snapResize(grip.startBox, w, h, dxSign, dySign,
@@ -178,14 +181,18 @@ Item {
         grip.target.liveY = y
         grip.target.liveW = w
         grip.target.liveH = h
-        if (grip.target.isText) {
+        // Settings > Controls: with "text follows the box" off, only a corner scales the glyphs.
+        const fitText = EditorState.preferences.controls.textResizeFit !== "off"
+        if (grip.target.isText && (fitText || grip.isCorner)) {
             // Dafin: the text follows the box, as in Filmora, instead of being cut off by it. The
             // box is the wrap width; the glyphs shrink until the wrapped text is no taller than the
             // box (any handle, edges too). They only grow back when the box gets bigger in both
             // directions, by the same ratio, and never past what fits.
             const grow = Math.max(1, Math.min(w / Math.max(1, grip.target.dragStartW),
                                               h / Math.max(1, grip.target.dragStartH)))
-            const size = EditorState.fitTextPixelSize(
+            const size = !fitText
+                ? Math.round(grip.target.dragStartPixelSize * h / Math.max(1, grip.target.dragStartH))
+                : EditorState.fitTextPixelSize(
                 grip.target.box.track,
                 grip.target.box.clip,
                 w, h, Math.round(grip.target.dragStartPixelSize * grow))

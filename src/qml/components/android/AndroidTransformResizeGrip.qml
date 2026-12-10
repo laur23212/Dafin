@@ -155,14 +155,18 @@ Item {
         frameItem.liveY = y
         frameItem.liveW = w
         frameItem.liveH = h
-        if (frameItem.isText) {
+        // Settings > Controls: with "text follows the box" off, only a corner scales the glyphs.
+        const fitText = EditorState.preferences.controls.textResizeFit !== "off"
+        if (frameItem.isText && (fitText || grip.isCorner)) {
             // Dafin: the text follows the box, as in Filmora, instead of being cut off by it. The
             // box is the wrap width; the glyphs shrink until the wrapped text is no taller than the
             // box (any handle, edges too). They only grow back when the box gets bigger in both
             // directions, by the same ratio, and never past what fits.
             const grow = Math.max(1, Math.min(w / Math.max(1, frameItem.dragStartW),
                                               h / Math.max(1, frameItem.dragStartH)))
-            const size = EditorState.fitTextPixelSize(
+            const size = !fitText
+                ? Math.round(frameItem.dragStartPixelSize * h / Math.max(1, frameItem.dragStartH))
+                : EditorState.fitTextPixelSize(
                 frameItem.box.track,
                 frameItem.box.clip,
                 w, h, Math.round(frameItem.dragStartPixelSize * grow))

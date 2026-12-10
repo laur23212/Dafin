@@ -31,6 +31,7 @@ FILE_TARGETS = {
     "SettingsTimelinePage.qml": "settings:timeline",
     "SettingsToolbarPage.qml": "settings:toolbar",
     "SettingsKeymapPage.qml": "settings:keymap",
+    "SettingsControlsPage.qml": "settings:controls",
     "SettingsPreviewPage.qml": "settings:preview",
     "SettingsScreenshotPage.qml": "settings:screenshot",
     "SettingsPerformancePage.qml": "settings:performance",

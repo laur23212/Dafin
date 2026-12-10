@@ -21,7 +21,10 @@ Item {
 
     // A text clip was double-clicked: the panel opens its inline editor. Dafin: scenePos is
     // where the click landed (the caret goes there), selectAll for a double-click (Filmora).
-    signal textEditRequested(int track, int clip, point scenePos, bool selectAll)
+    // selectWord: the double-click chose "select the word" (Settings > Controls).
+    signal textEditRequested(int track, int clip, point scenePos, bool selectAll, bool selectWord)
+    // Dafin: Settings > Controls (EditorState.preferences.controls), Filmora by default.
+    readonly property var controlPrefs: EditorState.preferences.controls
     // Dafin: a click on a selected Lottie clip; the preview offers its text slot, if it has one.
     signal vectorTextEditRequested(int track, int clip)
     // Dafin: a Scene Title's words or keys, edited on the preview (SceneTextEditor).
@@ -776,7 +779,8 @@ Item {
                     const inGroupFrame = root.groupMode
                                          && groupBox.contains(groupBox.mapFromItem(stage, p.x, p.y))
                     // Dafin: Alt + drag on a 360° picture looks, even with the pointer on a title.
-                    if (root.lookAround && (pressDrag.centroid.modifiers & Qt.AltModifier) !== 0) {
+                    if (root.lookAround && (pressDrag.centroid.modifiers & Qt.AltModifier) !== 0
+                            && root.controlPrefs.look360 !== "drag") {
                         root.beginLook(sp, "altdrag")
                         return
                     }
@@ -802,7 +806,7 @@ Item {
                         return
                     }
                     // Dafin: empty 360° picture: grab it and look (Shift or Ctrl still box-selects).
-                    if (root.lookAround && !hitsBox && !inGroupFrame
+                    if (root.lookAround && !hitsBox && !inGroupFrame && root.controlPrefs.look360 !== "alt"
                             && (pressDrag.centroid.modifiers & (Qt.ShiftModifier | Qt.ControlModifier)) === 0) {
                         root.beginLook(sp, "drag")
                         return
@@ -1093,7 +1097,7 @@ Item {
                     // landed flush against a canvas edge, dead-centre or in line with another clip
                     // by feel. Ctrl passes straight through (Alt is the window drag on most Linux
                     // desktops, so it is not usable here).
-                    const snap = handle.canSnap && !(modifiers & Qt.ControlModifier)
+                    const snap = handle.canSnap && ((modifiers & Qt.ControlModifier) !== 0) === (root.controlPrefs.moveSnap === "off")
                     const extra = snap ? root.moveSnapLines(nowX - handle.movePressPx, nowY - handle.movePressPy)
                                        : ({})
                     const moved = EditorState.preview.snapMove(handle.moveStartBox, handle.movePressPx,
@@ -1162,6 +1166,7 @@ Item {
                     // 3D view as well. While words are being typed into a title, the text editor
                     // holds the keyboard, so this never sees those keys.
                     if ((event.key === Qt.Key_Delete || event.key === Qt.Key_Backspace)
+                            && root.controlPrefs.previewDelete !== "off"
                             && (handle.selected || handle.inGroup)
                             && !(event.modifiers & (Qt.ControlModifier | Qt.AltModifier | Qt.MetaModifier))) {
                         EditorState.deleteSelectedClip()
@@ -1170,7 +1175,8 @@ Item {
                     }
                     if (!(handle.selected || handle.inGroup) || root.mode3d)
                         return
-                    const step = (event.modifiers & Qt.ShiftModifier) ? 10 : 1
+                    const base = parseInt(root.controlPrefs.nudgeStep) || 1
+                    const step = (event.modifiers & Qt.ShiftModifier) ? base * 10 : base
                     let dx = 0
                     let dy = 0
                     switch (event.key) {
@@ -1258,10 +1264,17 @@ Item {
                         // where it lands. A click on the title that is already selected edits with
                         // the caret where it landed; a quick second click there completes a
                         // double-click and selects all (InlineTextEditor, `_openTapTime`).
-                        const editGesture = doubleTap || (tapCount === 1 && boxTap.pressedSelected)
+                        // Settings > Controls: Filmora leaves a click on a selected title at that (the
+                        // box stays selected; a drag moves it) and a double-click selects all.
+                        const dbl = root.controlPrefs.textDoubleClick
+                        const editGesture = doubleTap
+                                            || (tapCount === 1 && boxTap.pressedSelected
+                                                && root.controlPrefs.textClickSelected === "caret")
                         if (editGesture && handle.isText && !root.mode3d)
                             root.textEditRequested(handle.box.track, handle.box.clip,
-                                                   eventPoint.scenePosition, doubleTap)
+                                                   eventPoint.scenePosition,
+                                                   doubleTap && dbl === "all",
+                                                   doubleTap && dbl === "word")
                         // Dafin: a Lottie title's words (its text slot) are edited the same way.
                         else if (editGesture && handle.box.kind === "vector" && !root.mode3d)
                             root.vectorTextEditRequested(handle.box.track, handle.box.clip)

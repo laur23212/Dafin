@@ -42,7 +42,8 @@ Item {
     rotation: liveRotation
 
     Keys.onPressed: function(event) {
-        const step = (event.modifiers & Qt.ShiftModifier) ? 10 : 1
+        const base = parseInt(EditorState.preferences.controls.nudgeStep) || 1
+        const step = (event.modifiers & Qt.ShiftModifier) ? base * 10 : base
         let dx = 0
         let dy = 0
         switch (event.key) {
@@ -259,7 +260,7 @@ Item {
                 if (!active)
                     return
                 let deg = group.overlay.normalizeDeg(rotateDrag.pointerAngle() - rotateDrag.startAngle)
-                if (!(rotateDrag.centroid.modifiers & Qt.ControlModifier))
+                if (((rotateDrag.centroid.modifiers & Qt.ControlModifier) !== 0) === (EditorState.preferences.controls.rotateSnap === "off"))
                     deg = group.overlay.snapAngle(deg)
                 group.liveRotation = deg
                 EditorState.preview.applyGroupTransform(group.startBoxes, rotateDrag.pivot.x,

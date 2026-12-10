@@ -32,6 +32,8 @@ Item {
         { id: "timeline", title: qsTr("Timeline"), keywords: "scroll wheel horizontal vertical crossfade transition overview minimap" },
         { id: "toolbar", title: qsTr("Toolbars"), keywords: "toolbar buttons customize move drag rearrange order reset" },
         { id: "keymap", title: qsTr("Keyboard shortcuts"), keywords: "keymap keys hotkeys bindings" },
+        // Dafin: how clicks, drags and keys behave on the preview (Filmora by default).
+        { id: "controls", title: qsTr("Controls"), keywords: "mouse pointer click double click drag alt text title caret select delete pilot camera 360 look filmora gestures" },
         { id: "preview", title: qsTr("Preview"), keywords: "quality resolution decode proxies guides background graphics gpu" },
         { id: "screenshot", title: qsTr("Screenshot"), keywords: "screenshot snapshot picture capture image png jpg folder thumbnail remember choice" },
         { id: "performance", title: qsTr("Performance"), keywords: "advanced tuning cache memory ram vram read-ahead buffer drop frames hardware encoder export pool" },
@@ -52,6 +54,7 @@ Item {
 
     readonly property bool searchHasMatches: {
         for (const slot of [generalSlot, appearanceSlot, layoutSlot, workspacesSlot, timelineSlot, toolbarSlot, keymapSlot,
+                            controlsSlot,
                             previewSlot, screenshotSlot, performanceSlot, audioSlot, aiSlot, assetProvidersSlot, styleSlot, storageSlot, networkSlot,
                             updatesSlot, aboutSlot]) {
             if (slot.hasMatches)
@@ -246,6 +249,12 @@ Item {
                 pageId: "keymap"
                 allowed: !root.mobile
                 sourceComponent: SettingsKeymapPage { query: root.query }
+            }
+
+            PageSlot {
+                id: controlsSlot
+                pageId: "controls"
+                sourceComponent: SettingsControlsPage { query: root.query }
             }
 
             PageSlot {

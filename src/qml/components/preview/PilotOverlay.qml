@@ -149,16 +149,23 @@ Item {
         cursorShape: pressed ? Qt.ClosedHandCursor : Qt.OpenHandCursor
         property point last
         property bool bending: false
+        // Dafin: Settings > Controls > Pilot look drag: drag, Alt + drag, or either.
+        property bool lookAllowed: true
 
         onPressed: (mouse) => {
             pilot.forceActiveFocus()
             last = Qt.point(mouse.x, mouse.y)
             bending = mouse.button === Qt.RightButton
+            const how = EditorState.preferences.controls.pilotLook
+            const alt = (mouse.modifiers & Qt.AltModifier) !== 0
+            lookAllowed = how === "both" || (how === "alt" ? alt : !alt)
         }
         onPositionChanged: (mouse) => {
             const dx = mouse.x - last.x
             const dy = mouse.y - last.y
             last = Qt.point(mouse.x, mouse.y)
+            if (!bending && !lookAllowed)
+                return
             if (bending)
                 EditorState.preview.pilotBend(dx, dy, pilot.canvasRect.height, (mouse.modifiers & Qt.ShiftModifier) !== 0)
             else

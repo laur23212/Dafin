@@ -39,6 +39,10 @@ class PreferencesController : public QObject
     // (drag, Alt + drag, scroll). It turns itself off once every way has been used, or from its ×.
     Q_PROPERTY(bool view360HintVisible READ view360HintVisible
                    WRITE setView360HintVisible NOTIFY view360HintVisibleChanged)
+    // Dafin: Settings > Controls. One map of every pointer/keyboard gesture choice on the preview
+    // (key -> chosen value; see controlChoices() for the keys, values and defaults). The default is
+    // how Filmora behaves. QML reads `controls.textDoubleClick` and writes with setControl().
+    Q_PROPERTY(QVariantMap controls READ controls NOTIFY controlsChanged)
     // Dafin: empty rows of space kept above the top track and below the bottom one (0-8), as in
     // Filmora, so a drag-select can start in empty space and sweep over every clip, and a clip
     // dropped there lands on a new track of its own kind.
@@ -219,6 +223,12 @@ public:
     void setTimelineOverviewVisible(bool visible);
     bool cutToolHintVisible() const { return m_cutToolHintVisible; }
     void setCutToolHintVisible(bool visible);
+    QVariantMap controls() const;
+    Q_INVOKABLE QString control(const QString &key) const;
+    Q_INVOKABLE void setControl(const QString &key, const QString &value);
+    // Every key with its allowed values (first = default), for the Settings page and the tests.
+    Q_INVOKABLE QVariantMap controlChoices() const;
+    Q_INVOKABLE void resetControls();
     bool view360HintVisible() const { return m_view360HintVisible; }
     void setView360HintVisible(bool visible);
     int timelineSpareRows() const { return m_timelineSpareRows; }
@@ -398,6 +408,7 @@ signals:
     void timelineOverviewVisibleChanged();
     void cutToolHintVisibleChanged();
     void view360HintVisibleChanged();
+    void controlsChanged();
     void timelineSpareRowsChanged();
     void exportWhenDoneChanged();
     void screenshotFormatChanged();
@@ -444,6 +455,7 @@ private:
     bool m_timelineOverviewVisible = false;
     bool m_cutToolHintVisible = true;
     bool m_view360HintVisible = true;
+    QVariantMap m_controls;
     int m_timelineSpareRows = 2;
     QString m_exportWhenDone = QStringLiteral("sound");
     QString m_screenshotFormat = QStringLiteral("png");

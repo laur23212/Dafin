@@ -135,7 +135,7 @@ Item {
                 return
             let deg = rotateHandle.overlay.normalizeDeg(rotateDrag.pointerAngle()
                                                         + rotateHandle.target.rotateGrabOffset)
-            if (!(rotateDrag.centroid.modifiers & Qt.ControlModifier))
+            if (((rotateDrag.centroid.modifiers & Qt.ControlModifier) !== 0) === (EditorState.preferences.controls.rotateSnap === "off"))
                 deg = rotateHandle.overlay.snapAngle(deg)
             rotateHandle.target.liveRotation = deg
             EditorState.previewSetClipRotation(

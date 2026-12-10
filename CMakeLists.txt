@@ -3328,6 +3328,7 @@ qt_add_qml_module(drift
         src/qml/components/shell/SettingsLayoutPage.qml
         src/qml/components/shell/SettingsPage.qml
         src/qml/components/shell/SettingsPerformancePage.qml
+        src/qml/components/shell/SettingsControlsPage.qml
         src/qml/components/shell/SettingsPreviewPage.qml
         src/qml/components/shell/SafeModeBanner.qml
         src/qml/components/shell/SettingsRow.qml

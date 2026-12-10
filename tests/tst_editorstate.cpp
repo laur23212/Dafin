@@ -373,6 +373,7 @@ private slots:
     void textStyleBlendModeKeyframesAndEffects();
     void previewSetTextRectScalesPixelSize();
     void fitTextPixelSizeFollowsTheBox();
+    void controlsDefaultToFilmoraAndValidate();
     void previewDragUndoEdges();
     void fontCatalogIsExposedToQml();
     void effectBrowserCategoriesAndApply();
@@ -7278,6 +7279,37 @@ void EditorStateTest::fitTextPixelSizeFollowsTheBox()
     QCOMPARE(state.fitTextPixelSize(track, clip, 4000.0, 4000.0, base / 2), base / 2);
     QCOMPARE(state.fitTextPixelSize(-1, -1, 600.0, 100.0, base), base);
 #endif
+}
+
+void EditorStateTest::controlsDefaultToFilmoraAndValidate()
+{
+    AssetLibrary library;
+    AppController state(&library);
+    PreferencesController *prefs = state.preferences();
+    QVERIFY(prefs);
+    prefs->resetControls();
+    // Every key starts at the first of its choices, which is how Filmora behaves.
+    const QVariantMap choices = prefs->controlChoices();
+    QVERIFY(choices.size() >= 6);
+    for (auto it = choices.constBegin(); it != choices.constEnd(); ++it)
+        QCOMPARE(prefs->control(it.key()), it.value().toStringList().first());
+    QCOMPARE(prefs->control(QStringLiteral("textClickSelected")), QStringLiteral("select"));
+    QCOMPARE(prefs->control(QStringLiteral("textDoubleClick")), QStringLiteral("all"));
+
+    // A valid choice sticks and is announced once; an unknown key or value changes nothing.
+    QSignalSpy changed(prefs, &PreferencesController::controlsChanged);
+    prefs->setControl(QStringLiteral("textDoubleClick"), QStringLiteral("word"));
+    QCOMPARE(prefs->control(QStringLiteral("textDoubleClick")), QStringLiteral("word"));
+    QCOMPARE(prefs->controls().value(QStringLiteral("textDoubleClick")).toString(), QStringLiteral("word"));
+    QCOMPARE(changed.count(), 1);
+    prefs->setControl(QStringLiteral("textDoubleClick"), QStringLiteral("nonsense"));
+    prefs->setControl(QStringLiteral("noSuchKey"), QStringLiteral("on"));
+    prefs->setControl(QStringLiteral("textDoubleClick"), QStringLiteral("word"));
+    QCOMPARE(changed.count(), 1);
+    QCOMPARE(prefs->control(QStringLiteral("textDoubleClick")), QStringLiteral("word"));
+
+    prefs->resetControls();
+    QCOMPARE(prefs->control(QStringLiteral("textDoubleClick")), QStringLiteral("all"));
 }
 
 void EditorStateTest::fontCatalogIsExposedToQml()

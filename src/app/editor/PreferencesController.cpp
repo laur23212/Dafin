@@ -301,6 +301,16 @@ PreferencesController::PreferencesController(QObject *parent)
         settings.value(QStringLiteral("ui/view360HintVisible"), true).toBool();
     m_timelineSpareRows =
         qBound(0, settings.value(QStringLiteral("ui/timelineSpareRows"), 2).toInt(), 8);
+    {
+        // Dafin: Settings > Controls; an unknown or stale stored value falls back to the default.
+        const QVariantMap choices = controlChoices();
+        for (auto it = choices.constBegin(); it != choices.constEnd(); ++it) {
+            const QStringList allowed = it.value().toStringList();
+            const QString stored =
+                settings.value(QStringLiteral("controls/") + it.key()).toString();
+            m_controls.insert(it.key(), allowed.contains(stored) ? stored : allowed.first());
+        }
+    }
     m_exportWhenDone = settings.value(QStringLiteral("export/whenDone"), QStringLiteral("sound")).toString();
     if (m_exportWhenDone != QLatin1String("none") && m_exportWhenDone != QLatin1String("folder")
         && m_exportWhenDone != QLatin1String("soundfolder"))
@@ -429,6 +439,80 @@ void PreferencesController::clearWorkspaceLayoutPreference()
     QSettings settings;
     settings.remove(QStringLiteral("ui/workspaceLayout"));
     emit workspaceLayoutPreferenceChanged();
+}
+
+// Dafin: the first value of each list is the default, and it is how Filmora behaves.
+QVariantMap PreferencesController::controlChoices() const
+{
+    return {
+        // A click on a title that is already selected: nothing more (Filmora), or edit with the caret
+        // where it landed.
+        {QStringLiteral("textClickSelected"), QStringList{QStringLiteral("select"), QStringLiteral("caret")}},
+        // A double-click on a title: edit with every word selected (Filmora), with the caret where it
+        // landed, or with the word under it selected.
+        {QStringLiteral("textDoubleClick"),
+         QStringList{QStringLiteral("all"), QStringLiteral("caret"), QStringLiteral("word")}},
+        // Delete / Backspace on a box in the preview removes the selection.
+        {QStringLiteral("previewDelete"), QStringList{QStringLiteral("on"), QStringLiteral("off")}},
+        // Dragging a handle of a text box makes its words follow the box (Filmora), or only re-wraps
+        // them (corners still scale).
+        {QStringLiteral("textResizeFit"), QStringList{QStringLiteral("on"), QStringLiteral("off")}},
+        // Looking around 360° video: drag on empty picture, Alt + drag from anywhere, or either.
+        {QStringLiteral("look360"),
+         QStringList{QStringLiteral("both"), QStringLiteral("drag"), QStringLiteral("alt")}},
+        // Moving or resizing snaps to guides and edges; Ctrl does the opposite of this setting.
+        {QStringLiteral("moveSnap"), QStringList{QStringLiteral("on"), QStringLiteral("off")}},
+        // Turning a box snaps to round angles; Ctrl does the opposite of this setting.
+        {QStringLiteral("rotateSnap"), QStringList{QStringLiteral("on"), QStringLiteral("off")}},
+        // Which corner handles keep the box's proportions without Shift (Shift always flips it).
+        {QStringLiteral("resizeRatio"),
+         QStringList{QStringLiteral("footage"), QStringLiteral("all"), QStringLiteral("none")}},
+        // Pixels an arrow key moves the selected box (Shift moves ten times as far).
+        {QStringLiteral("nudgeStep"),
+         QStringList{QStringLiteral("1"), QStringLiteral("2"), QStringLiteral("5"), QStringLiteral("10")}},
+        // The Pilot camera: the same three choices for its look drag.
+        {QStringLiteral("pilotLook"),
+         QStringList{QStringLiteral("both"), QStringLiteral("drag"), QStringLiteral("alt")}},
+    };
+}
+
+QVariantMap PreferencesController::controls() const
+{
+    return m_controls;
+}
+
+QString PreferencesController::control(const QString &key) const
+{
+    return m_controls.value(key).toString();
+}
+
+void PreferencesController::setControl(const QString &key, const QString &value)
+{
+    const QVariantMap choices = controlChoices();
+    if (!choices.contains(key) || !choices.value(key).toStringList().contains(value)
+        || m_controls.value(key).toString() == value)
+        return;
+    m_controls.insert(key, value);
+    QSettings settings;
+    settings.setValue(QStringLiteral("controls/") + key, value);
+    emit controlsChanged();
+}
+
+void PreferencesController::resetControls()
+{
+    QSettings settings;
+    const QVariantMap choices = controlChoices();
+    bool changed = false;
+    for (auto it = choices.constBegin(); it != choices.constEnd(); ++it) {
+        const QString def = it.value().toStringList().first();
+        settings.remove(QStringLiteral("controls/") + it.key());
+        if (m_controls.value(it.key()).toString() != def) {
+            m_controls.insert(it.key(), def);
+            changed = true;
+        }
+    }
+    if (changed)
+        emit controlsChanged();
 }
 
 void PreferencesController::setView360HintVisible(bool visible)
