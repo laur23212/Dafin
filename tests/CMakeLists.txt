@@ -777,6 +777,8 @@ set(DAFIN_ASSET_LIBRARY_SOURCES
     ../src/app/online/library/providers/PixabayProvider.cpp
     ../src/app/online/library/providers/CoverrProvider.cpp
     ../src/app/online/library/providers/ArchiveProviders.cpp
+    ../src/app/online/library/providers/PublicDomainProviders.cpp
+    ../src/app/online/library/providers/PolyHavenProvider.cpp
     ../src/app/online/library/providers/StickerProviders.cpp
     ../src/app/online/library/providers/ModelProviders.cpp)
 qt_add_executable(tst_onlineassets tst_onlineassets.cpp ${DAFIN_ASSET_LIBRARY_SOURCES}
@@ -788,6 +790,21 @@ if(WIN32)
     target_link_libraries(tst_onlineassets PRIVATE crypt32)
 endif()
 add_test(NAME OnlineAssets COMMAND tst_onlineassets)
+
+# Dafin: museum / archive providers and Poly Haven (parsers on stored answers), and Google Fonts (list +
+# file picking; the font store is stubbed in the test).
+qt_add_executable(tst_publicdomain tst_publicdomain.cpp ${DAFIN_ASSET_LIBRARY_SOURCES}
+    ../src/core/base/ResourceBudget.cpp)
+target_include_directories(tst_publicdomain PRIVATE ../src)
+target_link_libraries(tst_publicdomain PRIVATE Qt6::Test Qt6::Core Qt6::Network Qt6::Gui Qt6::Quick Qt6::Concurrent)
+if(WIN32)
+    target_link_libraries(tst_publicdomain PRIVATE crypt32)
+endif()
+add_test(NAME PublicDomain COMMAND tst_publicdomain)
+qt_add_executable(tst_googlefonts tst_googlefonts.cpp ../src/app/online/fonts/GoogleFonts.cpp)
+target_include_directories(tst_googlefonts PRIVATE ../src)
+target_link_libraries(tst_googlefonts PRIVATE Qt6::Test Qt6::Core Qt6::Network Qt6::Gui)
+add_test(NAME GoogleFonts COMMAND tst_googlefonts)
 
 # Long-press drag reordering of the header, preview transport and timeline toolbar buttons.
 find_package(Qt6 COMPONENTS QuickTest QUIET)
@@ -1126,6 +1143,14 @@ target_include_directories(tst_confinedpath PRIVATE ../src)
 target_link_libraries(tst_confinedpath PRIVATE Qt6::Test Qt6::Core Qt6::Gui driftcore)
 add_test(NAME ConfinedPath COMMAND tst_confinedpath)
 set_tests_properties(ConfinedPath PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 120)
+# Dafin: the native .exr / .hdr reader (every EXR compression Poly Haven uses, Radiance RGBE, tone mapping).
+# Compiles HdrImage.cpp itself; the fixtures are tests/data/hdr (made by make_fixtures.py).
+qt_add_executable(tst_hdrimage tst_hdrimage.cpp ../src/engine/decode/probe/HdrImage.cpp)
+target_include_directories(tst_hdrimage PRIVATE ../src)
+target_compile_definitions(tst_hdrimage PRIVATE DAFIN_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
+target_link_libraries(tst_hdrimage PRIVATE Qt6::Test Qt6::Core Qt6::Gui)
+add_test(NAME HdrImage COMMAND tst_hdrimage)
+set_tests_properties(HdrImage PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 120)
 # Dafin: tutorial content — tutorial.json is valid, feature ids are unique, and every tour target
 # is an element in the QML sources or on tests/tutorial/known_missing.txt. Plain Python, no Qt.
 find_package(Python3 QUIET COMPONENTS Interpreter)

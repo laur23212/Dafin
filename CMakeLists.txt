@@ -1079,6 +1079,8 @@ add_library(driftengine STATIC
     src/engine/media/thumbnails/MediaThumbnail.cpp
     src/engine/decode/probe/StillImage.h
     src/engine/decode/probe/StillImage.cpp
+    src/engine/decode/probe/HdrImage.h
+    src/engine/decode/probe/HdrImage.cpp
     src/engine/decode/hw/MediaCodecImagePool.h
     src/engine/decode/hw/MediaCodecImagePool.cpp
     src/engine/media/thumbnails/FilmstripTileCache.h
@@ -1679,6 +1681,12 @@ target_sources(driftapp PRIVATE
     src/app/online/library/providers/CoverrProvider.cpp
     src/app/online/library/providers/ArchiveProviders.h
     src/app/online/library/providers/ArchiveProviders.cpp
+    src/app/online/library/providers/PublicDomainProviders.h
+    src/app/online/library/providers/PublicDomainProviders.cpp
+    src/app/online/library/providers/PolyHavenProvider.h
+    src/app/online/library/providers/PolyHavenProvider.cpp
+    src/app/online/fonts/GoogleFonts.h
+    src/app/online/fonts/GoogleFonts.cpp
     src/app/online/library/providers/StickerProviders.h
     src/app/online/library/providers/StickerProviders.cpp
     src/app/online/library/providers/ModelProviders.h
@@ -2569,6 +2577,7 @@ qt_add_qml_module(drift
         src/qml/components/properties/FontPickerPackBanner.qml
         src/qml/components/properties/FontPickerFamilyRow.qml
         src/qml/components/properties/FontPickerAddRow.qml
+        src/qml/components/properties/FontPickerGoogleRow.qml
         src/qml/components/properties/FadeCurveToolbarRule.qml
         src/qml/components/properties/FadeCurvePlotFrame.qml
         src/qml/components/properties/FadeCurveCanvas.qml

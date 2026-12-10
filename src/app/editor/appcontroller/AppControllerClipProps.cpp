@@ -7,6 +7,7 @@
 
 #include "core/text/TextPresetStore.h"
 #include "engine/packages/assets/FontCatalog.h"
+#include "app/online/fonts/GoogleFonts.h"
 // Engine-internal by its own header comment, and included here only for releaseCaches(): the GPU
 // caches have no other owner outside src/engine to ask. A one-line forwarder on GpuCompositor
 // would restore the boundary.
@@ -1625,6 +1626,45 @@ QStringList AppController::importFontFile(const QUrl &fileUrl)
     emit userFontsChanged();
     setLastMessage(tr("Added %1").arg(families.join(QStringLiteral(", "))), QStringLiteral("success"));
     return families;
+}
+
+dafin::fonts::GoogleFonts *AppController::googleFonts()
+{
+    if (!m_googleFonts) {
+        m_googleFonts = new dafin::fonts::GoogleFonts(this);
+        connect(m_googleFonts, &dafin::fonts::GoogleFonts::listLoaded, this, &AppController::googleFontsReady);
+        connect(m_googleFonts, &dafin::fonts::GoogleFonts::installed, this, &AppController::finishFontInstall);
+        connect(m_googleFonts, &dafin::fonts::GoogleFonts::failed, this,
+                [this](const QString &message) { setLastMessage(message, QStringLiteral("error")); });
+    }
+    return m_googleFonts;
+}
+
+void AppController::finishFontInstall(const QStringList &families)
+{
+    drift::text::clearLayoutCache();
+#ifdef DRIFT_WITH_SKIA
+    drift::skia::clearTextGeometryCache();
+#endif
+    emitPreviewFrame();
+    emit userFontsChanged();
+    setLastMessage(tr("Added %1").arg(families.join(QStringLiteral(", "))), QStringLiteral("success"));
+    emit googleFontInstalled(families);
+}
+
+void AppController::googleFontsPrepare()
+{
+    googleFonts()->ensureLoaded();
+}
+
+QString AppController::googleFontMatch(const QString &typed) const
+{
+    return m_googleFonts ? m_googleFonts->match(typed).family : QString();
+}
+
+void AppController::googleFontInstall(const QString &typed)
+{
+    googleFonts()->install(typed);
 }
 
 bool AppController::removeUserFont(const QString &family)

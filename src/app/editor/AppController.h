@@ -40,6 +40,7 @@ struct EffectTemplateEntry;
 struct MediaInfo;
 
 class AssetLibrary;
+namespace dafin::fonts { class GoogleFonts; }
 class CloudProviders;
 class MediaBinController;
 class SourceLabController;
@@ -1257,6 +1258,12 @@ public:
     // The families the file provides (empty on failure, with a toast).
     Q_INVOKABLE QStringList importFontFile(const QUrl &fileUrl);
     Q_INVOKABLE bool removeUserFont(const QString &family);
+    // Dafin: Google Fonts. Prepare loads the family list (once); match returns the family a typed
+    // name stands for ("" when none); install fetches it and adds it like "Add font file…" does,
+    // ending with googleFontInstalled(families) or a toast.
+    Q_INVOKABLE void googleFontsPrepare();
+    Q_INVOKABLE QString googleFontMatch(const QString &typed) const;
+    Q_INVOKABLE void googleFontInstall(const QString &typed);
     Q_INVOKABLE void setClipBlendMode(int trackIndex, int clipIndex, const QString &mode);
     Q_INVOKABLE bool setClipSpeed(int trackIndex, int clipIndex, double speed);
     Q_INVOKABLE void setClipReverse(int trackIndex, int clipIndex, bool reverse);
@@ -2226,6 +2233,8 @@ public:
 
 signals:
     void scenePenChanged();
+    void googleFontsReady();
+    void googleFontInstalled(const QStringList &families);
     void userTextAnimationPresetsChanged();
     void easingPresetsChanged();
 
@@ -2784,6 +2793,7 @@ protected:
     static void pruneHistorySnapshots();
 
     AssetLibrary *m_assetLibrary = nullptr;
+    dafin::fonts::GoogleFonts *m_googleFonts = nullptr; // created on first use, child of this
     AddonManager *m_addonManager = nullptr;
     McpMarketContext m_marketplace;
     JobRegistry *m_jobs = nullptr;
@@ -3132,6 +3142,8 @@ protected:
     bool m_quietSelection = false;
     void writeClipSourceFrame(int t, int c, const QRectF &frame, double turn);
     void emitPreviewFrame();
+    dafin::fonts::GoogleFonts *googleFonts(); // created on first use
+    void finishFontInstall(const QStringList &families);
     void emitPreviewEdit(int trackIndex, int clipIndex, const QStringList &keys);
     void beginImplicitPreviewDrag(const QString &undoText);
     struct ClipboardItem

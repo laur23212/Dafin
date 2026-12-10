@@ -14,6 +14,8 @@ const QStringList &imageExtensions()
         // iPhone camera actually writes, so leaving them out meant the phone's own photos
         // could not be imported.
         QStringLiteral("heic"), QStringLiteral("heif"), QStringLiteral("avif"),
+        // Dafin: high-dynamic-range pictures (Poly Haven HDRIs and maps), read by engine/decode/probe/HdrImage.
+        QStringLiteral("exr"),  QStringLiteral("hdr"),
     };
     return extensions;
 }

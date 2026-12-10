@@ -34,6 +34,21 @@ Item {
     readonly property bool showsMyList: AssetGroups.isMyList(view)
     onViewChanged: root.refresh()
 
+    // The Google family the typed text names ("" = none); recomputed on typing and when the list lands.
+    property string googleMatch: ""
+    function updateGoogleMatch() {
+        googleMatch = filter === "" ? "" : EditorState.googleFontMatch(filter)
+    }
+    onFilterChanged: updateGoogleMatch()
+    Connections {
+        target: EditorState
+        function onGoogleFontsReady() { root.updateGoogleMatch() }
+        function onGoogleFontInstalled(families) {
+            if (families.length > 0)
+                root.familyPicked(families[0])
+        }
+    }
+
     function addFont() {
         const url = FileDialogs.openFile(qsTr("Add font"), [qsTr("Fonts (*.ttf *.otf *.ttc *.otc)")])
         if (url.toString().length === 0)
@@ -202,7 +217,10 @@ Item {
     Popup {
         id: popup
 
-        onAboutToShow: root.ensureBuilt()
+        onAboutToShow: {
+            root.ensureBuilt()
+            EditorState.googleFontsPrepare()
+        }
         onOpened: {
             let idx = -1;
             for (let i = 0; i < familyModel.count; ++i) {
@@ -240,6 +258,13 @@ Item {
 
             FontPickerAddRow {
                 onAddRequested: root.addFont()
+            }
+
+            // Dafin: Google Fonts, by the name typed in the search box.
+            FontPickerGoogleRow {
+                typed: filterField.text.trim()
+                match: root.googleMatch
+                onInstallRequested: (name) => EditorState.googleFontInstall(name)
             }
 
             // Dafin: All fonts · ⭐ Favorites · the user's groups · + New group.

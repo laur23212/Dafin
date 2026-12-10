@@ -204,7 +204,14 @@ void DownloadManager::transfer(const QString &key, const DownloadSpec &spec)
         fail(key, ProviderError::make(ProviderError::Code::Forbidden, tr("Unsupported download address.")));
         return;
     }
-    const QString path = targetPath(job.item, spec.suggestedFileName);
+    QString path = targetPath(job.item, spec.suggestedFileName);
+    if (!spec.companions.isEmpty()) {
+        // A model with sidecar files gets a folder of its own, named after the main file.
+        const QFileInfo info(path);
+        const QString folder = info.absolutePath() + QLatin1Char('/') + info.completeBaseName();
+        QDir().mkpath(folder);
+        path = folder + QLatin1Char('/') + info.fileName();
+    }
     job.partPath = path + QStringLiteral(".part");
     job.resumeFrom = QFileInfo(job.partPath).size();
     job.gotHeaders = false;
@@ -256,7 +263,7 @@ void DownloadManager::transfer(const QString &key, const DownloadSpec &spec)
             bump();
         }
     });
-    connect(reply, &QNetworkReply::finished, this, [this, key, reply, path]() {
+    connect(reply, &QNetworkReply::finished, this, [this, key, reply, path, companions = spec.companions]() {
         reply->deleteLater();
         auto it = m_jobs.find(key);
         if (it == m_jobs.end())
@@ -305,7 +312,61 @@ void DownloadManager::transfer(const QString &key, const DownloadSpec &spec)
             return;
         }
         it->partPath.clear();
+        if (!companions.isEmpty()) {
+            fetchCompanions(key, QFileInfo(path).absolutePath(), companions, 0,
+                            [this, key, path, bytes]() { complete(key, path, bytes); });
+            return;
+        }
         complete(key, path, bytes);
+    });
+}
+
+void DownloadManager::fetchCompanions(const QString &key, const QString &dir, const QList<QPair<QString, QUrl>> &list,
+                                      int index, std::function<void()> done)
+{
+    if (!m_jobs.contains(key))
+        return; // cancelled meanwhile
+    if (index >= list.size()) {
+        done();
+        return;
+    }
+    const QString relative = QDir::cleanPath(list.at(index).first);
+    const QUrl url = list.at(index).second;
+    // A companion lands inside the model's folder and nowhere else, and only over https.
+    if (relative.isEmpty() || relative.startsWith(QLatin1Char('/')) || relative.startsWith(QLatin1String(".."))
+        || relative.contains(QLatin1Char(':')) || url.scheme() != QLatin1String("https")) {
+        fail(key, ProviderError::make(ProviderError::Code::BadResponse, tr("The provider listed a file this model cannot use.")));
+        return;
+    }
+    QNetworkRequest request(url);
+    request.setRawHeader("User-Agent", m_registry ? m_registry->userAgent() : QByteArray("Dafin"));
+    request.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::NoLessSafeRedirectPolicy);
+    QNetworkReply *reply = m_network->get(request);
+    auto *stall = new QTimer(reply);
+    stall->setSingleShot(true);
+    stall->setInterval(kStallMs);
+    connect(stall, &QTimer::timeout, reply, [reply]() { reply->abort(); });
+    connect(reply, &QNetworkReply::readyRead, stall, qOverload<>(&QTimer::start));
+    stall->start();
+    connect(reply, &QNetworkReply::finished, this, [this, key, dir, list, index, done, reply, relative]() {
+        reply->deleteLater();
+        if (!m_jobs.contains(key))
+            return;
+        const QByteArray body = reply->error() == QNetworkReply::NoError ? reply->readAll() : QByteArray();
+        if (reply->error() != QNetworkReply::NoError || body.isEmpty() || body.size() > kMaxBytes) {
+            fail(key, ProviderError::make(reply->error() == QNetworkReply::NoError ? ProviderError::Code::BadResponse
+                                                                                  : ProviderError::Code::Offline,
+                                          tr("Download interrupted. Check your connection.")));
+            return;
+        }
+        const QString target = dir + QLatin1Char('/') + relative;
+        QDir().mkpath(QFileInfo(target).absolutePath());
+        QSaveFile file(target);
+        if (!file.open(QIODevice::WriteOnly) || file.write(body) != body.size() || !file.commit()) {
+            fail(key, ProviderError::make(ProviderError::Code::Storage, tr("Could not save the file. Is the disk full?")));
+            return;
+        }
+        fetchCompanions(key, dir, list, index + 1, done);
     });
 }
 

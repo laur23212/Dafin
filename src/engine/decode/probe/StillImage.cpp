@@ -1,6 +1,7 @@
 #include "engine/decode/probe/StillImage.h"
 
 #include "engine/decode/readers/ClipReader.h"
+#include "engine/decode/probe/HdrImage.h"
 #include "engine/decode/probe/MediaProbe.h"
 
 #include <QFileInfo>
@@ -57,6 +58,13 @@ bool qtCanDecodeStill(const QString &path)
 
 QImage decodeStillImage(const QString &path, int maxWidth, int maxHeight)
 {
+    // Dafin: .exr / .hdr (Poly Haven HDRIs and maps) go to the native reader first: FFmpeg's EXR
+    // decoder returns a near-black picture for float PIZ files. A file it cannot read falls through.
+    if (isHdrStillSuffix(path)) {
+        const QImage hdr = decodeHdrImage(path, maxWidth, maxHeight, nullptr);
+        if (!hdr.isNull())
+            return hdr;
+    }
     QImageReader reader(path);
     // Phone cameras write the orientation to EXIF rather than rotating the pixels. Every other
     // caller of QImageReader in the project sets this; decodedStillImage() did not, which is why
@@ -83,6 +91,11 @@ QImage decodeStillImage(const QString &path, int maxWidth, int maxHeight)
 
 QSize stillImageSize(const QString &path)
 {
+    if (isHdrStillSuffix(path)) {
+        const QSize hdr = hdrImageSize(path, nullptr);
+        if (hdr.isValid() && !hdr.isEmpty())
+            return hdr;
+    }
     QImageReader reader(path);
     reader.setAutoTransform(true);
     QSize size = reader.size();

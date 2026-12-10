@@ -101,6 +101,9 @@ private:
     void start(const QString &key);
     void transfer(const QString &key, const DownloadSpec &spec);
     void complete(const QString &key, const QString &path, qint64 bytes);
+    // Fetches `list[index..]` into `dir` one after another, then calls done(); fails the job otherwise.
+    void fetchCompanions(const QString &key, const QString &dir, const QList<QPair<QString, QUrl>> &list,
+                         int index, std::function<void()> done);
     void fail(const QString &key, const ProviderError &error);
     void cleanupJob(Job &job);
     void bump();

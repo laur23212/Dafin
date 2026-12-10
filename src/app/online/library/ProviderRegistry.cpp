@@ -12,6 +12,8 @@
 #include "app/online/library/providers/JamendoProvider.h"
 #include "app/online/library/providers/OpenverseProvider.h"
 #include "app/online/library/providers/PixabayProvider.h"
+#include "app/online/library/providers/PolyHavenProvider.h"
+#include "app/online/library/providers/PublicDomainProviders.h"
 
 #include <QCoreApplication>
 #include <QFile>
@@ -46,6 +48,14 @@ void ProviderRegistry::registerBuiltins()
     add(std::make_unique<WikimediaCommonsProvider>(this));
     add(std::make_unique<InternetArchiveProvider>(this));
     add(std::make_unique<NasaProvider>(this));
+    // Dafin: museum and archive collections, and Poly Haven. Each has its own section.
+    add(std::make_unique<MetMuseumProvider>(this));
+    add(std::make_unique<SmithsonianProvider>(this));
+    add(std::make_unique<LibraryOfCongressProvider>(this));
+    add(std::make_unique<EuropeanaProvider>(this));
+    add(std::make_unique<ClevelandMuseumProvider>(this));
+    add(std::make_unique<ArtInstituteChicagoProvider>(this));
+    add(std::make_unique<PolyHavenProvider>(this));
     add(std::make_unique<IconifyProvider>(this));
     add(std::make_unique<LottieFilesProvider>(this));
     add(std::make_unique<GiphyProvider>(this));

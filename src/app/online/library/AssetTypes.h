@@ -183,6 +183,10 @@ struct DownloadSpec
     QNetworkRequest request;
     QString suggestedFileName; // without directory; extension included when known
     qint64 expectedBytes = -1;
+    // Dafin: files that belong with the main one and sit beside it, "<relative path>" -> URL (a glTF
+    // model's .bin and textures). With any, the whole set goes into a folder named after the main
+    // file, and the download counts as done once every one has arrived.
+    QList<QPair<QString, QUrl>> companions;
 };
 
 } // namespace dafin::assets

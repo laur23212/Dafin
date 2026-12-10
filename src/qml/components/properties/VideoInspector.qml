@@ -760,7 +760,7 @@ Item {
                                 if (id === "media") {
                                     const url = FileDialogs.openFile(
                                         qsTr("Choose a mask image or video"),
-                                        [qsTr("Media files (*.png *.jpg *.jpeg *.webp *.heic *.heif *.avif *.tif *.tiff *.bmp *.gif *.mp4 *.mov *.mkv *.webm)"),
+                                        [qsTr("Media files (*.png *.jpg *.jpeg *.webp *.heic *.heif *.avif *.tif *.tiff *.exr *.hdr *.bmp *.gif *.mp4 *.mov *.mkv *.webm)"),
                                          qsTr("All files (*)")])
                                     if (url && url.toString() !== "")
                                         EditorState.addMediaMaskToClip(root.trackIndex, root.clipIndex, url)
