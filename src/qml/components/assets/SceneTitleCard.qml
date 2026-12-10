@@ -54,7 +54,7 @@ Column {
         AssetDragSource {
             id: sceneDrag
             hasContextMenu: true
-            onContextMenuRequested: cardMenu.popup()
+            onContextMenuRequested: cardMenuLoader.popupMenu()
             anchors.fill: parent
             kind: "sceneTitle"
             payload: root.modelData.id
@@ -94,19 +94,33 @@ Column {
             onClicked: sceneDrag.tapped()
         }
 
-        ThemedContextMenu {
-            id: cardMenu
-            ThemedMenuItem {
-                text: qsTr("Add at playhead")
-                icon.name: Theme.icons.plus
-                onTriggered: sceneDrag.tapped()
+        // Dafin: built on first use. Each card of a grid built its menu up front, a few dozen
+        // objects, again for every card a scroll or a tab switch brought in.
+        Loader {
+            id: cardMenuLoader
+            active: false
+            readonly property bool menuVisible: item ? item.visible : false
+            function popupMenu() {
+                active = true
+                if (item)
+                    item.popup()
             }
-            ThemedMenuItem {
-                visible: root.modelData.origin === "installed"
-                height: visible ? implicitHeight : 0
-                text: qsTr("Remove")
-                icon.name: Theme.icons.trash
-                onTriggered: root.deleteRequested(root.modelData)
+            sourceComponent: Component {
+                ThemedContextMenu {
+                    id: cardMenu
+                    ThemedMenuItem {
+                        text: qsTr("Add at playhead")
+                        icon.name: Theme.icons.plus
+                        onTriggered: sceneDrag.tapped()
+                    }
+                    ThemedMenuItem {
+                        visible: root.modelData.origin === "installed"
+                        height: visible ? implicitHeight : 0
+                        text: qsTr("Remove")
+                        icon.name: Theme.icons.trash
+                        onTriggered: root.deleteRequested(root.modelData)
+                    }
+                }
             }
         }
     }

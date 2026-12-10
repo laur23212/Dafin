@@ -12,7 +12,7 @@ Scope: `src/` (C++ and QML). Prompt A's exact exclusions were not in this chat, 
 
 Status 2026-12-10: B-08, B-12, B-16 and B-24 are fixed on `claude/scrub-quick-wins` (see the DAFIN.md row
 "Scrubbing and the decoder quick wins"); B-04, B-10, B-11 and B-19 on `claude/memory-caps` (row "Memory on small
-PCs: what low memory frees"), which also found animated masks filling the GPU cache one texture per frame. B-02 and B-25 are largely covered since segmented exports moved into the
+PCs: what low memory frees"), which also found animated masks filling the GPU cache one texture per frame; B-15 on `claude/panels-and-audio`. B-02 and B-25 are largely covered since segmented exports moved into the
 export worker (HANDOFF.md, round 3 of `claude/edit-scaling`).
 
 ## Check first: what already exists

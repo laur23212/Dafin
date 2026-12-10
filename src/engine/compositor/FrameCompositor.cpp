@@ -2271,6 +2271,15 @@ bool FrameCompositor::prepare(drift::TimeUs timelineUs, const RenderOptions &opt
     QSet<QString> videoPaths;
     QSet<QString> audioPaths;
     collectActivePaths(m_project, timelineUs, videoPaths, audioPaths);
+    // Dafin: while frames have a deadline (playback, export), the audio of clips starting within
+    // the lookahead is retained too, so its worker opens the file now. Otherwise the audio thread's
+    // first read of a new file waited behind avformat_find_stream_info: a gap on slow disks.
+    // Sampled twice so a clip shorter than the lookahead is not stepped over.
+    if (options.readAheadUs > 0) {
+        QSet<QString> upcomingVideo;
+        collectActivePaths(m_project, timelineUs + kClipLookaheadUs / 2, upcomingVideo, audioPaths);
+        collectActivePaths(m_project, timelineUs + kClipLookaheadUs, upcomingVideo, audioPaths);
+    }
     ClipReaderPool::instance().retainActivePaths(videoPaths, audioPaths);
     ClipReaderPool::instance().setReadAheadUs(options.readAheadUs);
 

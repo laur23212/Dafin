@@ -369,6 +369,7 @@ private slots:
     void approximatePreviewForwardStepIsBounded();
     void readerHandoffKeepsDecoderPosition();
     void pressureReleaseKeepsDecodersInUse();
+    void playbackOpensUpcomingAudioAhead();
     void upcomingClipWarmsFirstFrameAcrossRepeatedCuts();
     void activePreviewWarmDoesNotQueueObsoleteFrames();
     void previewReadAheadYieldsToPlayback();
@@ -14966,6 +14967,56 @@ void EngineTest::pressureReleaseKeepsDecodersInUse()
     pool.retainActivePaths({}, {});
     pool.releasePath(playing);
     QVERIFY(!pool.hasAudioWorker(playing));
+}
+
+// Dafin: the audio thread's first read of a file it had not opened waited for the open
+// (avformat_find_stream_info), a gap on slow disks. While frames have a deadline the compositor
+// now retains the audio of clips starting within the next second, so the worker opens it early.
+void EngineTest::playbackOpensUpcomingAudioAhead()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    // A worker exists as soon as it is asked for; no decodable file is needed for that.
+    const QString music = dir.filePath(QStringLiteral("music.wav"));
+    const QString later = dir.filePath(QStringLiteral("later.wav"));
+
+    drift::Project project;
+    project.setResolution(64, 64);
+    project.tracks().clear();
+    project.tracks().append(drift::Track{.type = drift::TrackType::Audio});
+    project.ensureTrackIds();
+    const auto audioClip = [](const QString &id, const QString &path, double startSeconds) {
+        drift::Clip clip;
+        clip.id = id;
+        clip.type = drift::ClipType::Audio;
+        clip.path = path;
+        clip.timelineStart = drift::secondsToUs(startSeconds);
+        clip.timelineDuration = drift::secondsToUs(2.0);
+        clip.srcOut = clip.timelineDuration;
+        return clip;
+    };
+    project.tracks()[0].clips.append(audioClip(QStringLiteral("music"), music, 2.0));
+    project.tracks()[0].clips.append(audioClip(QStringLiteral("later"), later, 10.0));
+
+    FrameCompositor compositor;
+    compositor.setProject(&project);
+    ClipReaderPool &pool = ClipReaderPool::instance();
+
+    // Paused (no read-ahead): only what is under the playhead.
+    GpuScene scene;
+    compositor.buildSceneAt(drift::secondsToUs(1.2), {}, &scene);
+    QVERIFY(!pool.hasAudioWorker(music));
+
+    // Playing, 0.8 s before the clip: its file is opened now; one 8 s away is not.
+    FrameCompositor::RenderOptions playing;
+    playing.readAheadUs = drift::secondsToUs(0.5);
+    compositor.buildSceneAt(drift::secondsToUs(1.2), playing, &scene);
+    QVERIFY(pool.hasAudioWorker(music));
+    QVERIFY(!pool.hasAudioWorker(later));
+
+    pool.retainActivePaths({}, {});
+    pool.releasePath(music);
+    compositor.setProject(nullptr);
 }
 
 void EngineTest::backgroundDecodesStopWhenAborted()

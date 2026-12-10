@@ -48,7 +48,7 @@ Column {
             label: root.modelData.label || ""
             glyph: Theme.icons.layers
             hasContextMenu: true
-            onContextMenuRequested: stackMenu.popup()
+            onContextMenuRequested: stackMenuLoader.popupMenu()
             onTapped: applyRequested(root.modelData)
         }
 
@@ -97,33 +97,47 @@ Column {
             anchors.top: parent.top
             anchors.right: parent.right
             anchors.margins: 2
-            visible: cardDrag.hovered || stackMenu.visible
+            visible: cardDrag.hovered || stackMenuLoader.menuVisible
             glyph: Theme.icons.ellipsis
             variant: "ghost"
             buttonSize: 20
             iconSize: 12
             tooltip: qsTr("Preset options")
-            onClicked: stackMenu.popup()
+            onClicked: stackMenuLoader.popupMenu()
         }
 
-        ThemedContextMenu {
-            id: stackMenu
+        // Dafin: built on first use. Each card of a grid built its menu up front, a few dozen
+        // objects, again for every card a scroll or a tab switch brought in.
+        Loader {
+            id: stackMenuLoader
+            active: false
+            readonly property bool menuVisible: item ? item.visible : false
+            function popupMenu() {
+                active = true
+                if (item)
+                    item.popup()
+            }
+            sourceComponent: Component {
+                ThemedContextMenu {
+                    id: stackMenu
 
-            ThemedMenuItem {
-                text: qsTr("Rename…")
-                icon.name: Theme.icons.pencil
-                onTriggered: renameRequested(root.modelData)
-            }
-            ThemedMenuItem {
-                text: qsTr("Export…")
-                icon.name: Theme.icons.folderOutput
-                onTriggered: exportRequested(root.modelData)
-            }
-            ThemedMenuSeparator { }
-            ThemedMenuItem {
-                text: qsTr("Delete")
-                icon.name: Theme.icons.trash
-                onTriggered: deleteRequested(root.modelData)
+                    ThemedMenuItem {
+                        text: qsTr("Rename…")
+                        icon.name: Theme.icons.pencil
+                        onTriggered: root.renameRequested(root.modelData)
+                    }
+                    ThemedMenuItem {
+                        text: qsTr("Export…")
+                        icon.name: Theme.icons.folderOutput
+                        onTriggered: root.exportRequested(root.modelData)
+                    }
+                    ThemedMenuSeparator { }
+                    ThemedMenuItem {
+                        text: qsTr("Delete")
+                        icon.name: Theme.icons.trash
+                        onTriggered: root.deleteRequested(root.modelData)
+                    }
+                }
             }
         }
     }

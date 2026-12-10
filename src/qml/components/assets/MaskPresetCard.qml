@@ -93,7 +93,7 @@ Column {
         AssetDragSource {
             id: maskDrag
             hasContextMenu: true
-            onContextMenuRequested: cardMenu.popup()
+            onContextMenuRequested: cardMenuLoader.popupMenu()
             anchors.fill: parent
             kind: "mask"
             payload: root.modelData.id
@@ -118,14 +118,28 @@ Column {
             onClicked: maskDrag.tapped()
         }
 
-        ThemedContextMenu {
-            id: cardMenu
+        // Dafin: built on first use. Each card of a grid built its menu up front, a few dozen
+        // objects, again for every card a scroll or a tab switch brought in.
+        Loader {
+            id: cardMenuLoader
+            active: false
+            readonly property bool menuVisible: item ? item.visible : false
+            function popupMenu() {
+                active = true
+                if (item)
+                    item.popup()
+            }
+            sourceComponent: Component {
+                ThemedContextMenu {
+                    id: cardMenu
 
-            ThemedMenuItem {
-                text: qsTr("Apply to selected clip")
-                icon.name: Theme.icons.plus
-                enabled: hasVisualSelection
-                onTriggered: maskDrag.tapped()
+                    ThemedMenuItem {
+                        text: qsTr("Apply to selected clip")
+                        icon.name: Theme.icons.plus
+                        enabled: root.hasVisualSelection
+                        onTriggered: maskDrag.tapped()
+                    }
+                }
             }
         }
     }

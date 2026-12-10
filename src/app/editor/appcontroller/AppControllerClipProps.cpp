@@ -905,8 +905,14 @@ void AppController::updateInlineTextEdit(int trackIndex, int clipIndex, const QS
     }
     // One render: a text change goes out with the project edit, a caret move on its own.
     m_playback.setTextEditDecor(decor, !textChanged);
+    // Dafin: a keystroke inside the edit's preview drag re-renders the clip only. emitPreviewFrame
+    // (notifyTracksChanged) rebuilt the timeline models and every inspector per key, which on a
+    // big project was a visible lag while typing; they catch up once when the edit commits
+    // (commitPreviewDrag) or is cancelled, as for any other preview drag.
     if (grewBox)
-        emitPreviewEdit(trackIndex, clipIndex, {QStringLiteral("height")});
+        emitPreviewEdit(trackIndex, clipIndex, {QStringLiteral("textContent"), QStringLiteral("height")});
+    else if (textChanged && m_previewDragActive)
+        emitPreviewEdit(trackIndex, clipIndex, {QStringLiteral("textContent")});
     else if (textChanged)
         emitPreviewFrame();
     emit inlineEditGeometryChanged();

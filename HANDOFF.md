@@ -1,3 +1,35 @@
+# HANDOFF: typing, upcoming audio, card menus, branch `claude/panels-and-audio`
+
+Stacked on `claude/memory-caps` (next section), one code commit. NOT pushed: the user asked for
+files for a push chat. Base `origin/dafin-edition` 12a00cb.
+
+## Done
+- Inline title typing (`AppController::updateInlineTextEdit`): a text change inside the edit's
+  preview drag goes out through `emitPreviewEdit` (keys `textContent`, plus `height` when the box
+  grew) instead of `emitPreviewFrame` (`notifyTracksChanged`: timeline models, selectedClipData,
+  inspectors per key). `commitTextEdit` -> `commitPreviewDrag` -> `finishEdit` and
+  `cancelPreviewDrag` refresh once at the end. Outside a preview drag it still uses emitPreviewFrame.
+- B-15: `FrameCompositor::prepare` also collects the audio paths at +0.5 s and +1 s
+  (`kClipLookaheadUs`) when `readAheadUs > 0`, so `retainActivePaths` opens their workers early.
+  Video paths of those instants are discarded (video already warms through `collectVideoRequests`).
+- `MaskPresetCard`, `SceneTitleCard`, `EffectStackCard`: context menus in a Loader built on first
+  use (`cardMenuLoader` / `stackMenuLoader`, `popupMenu()`; EffectStackCard's ellipsis button reads
+  `stackMenuLoader.menuVisible`). Outer names qualified with `root.`.
+- Tests: `inlineTypingDoesNotRefreshTheTimelinePerKey` (tst_editorstate),
+  `playbackOpensUpcomingAudioAhead` (tst_engine).
+
+## NOT run (IMPLEMENTED_UNTESTED)
+- Nothing compiled or run here. QML not run: check the three cards' right-click menus and the
+  effect stack's ... button once.
+- While typing inline, a Properties text field showing the same title and the clip's label on the
+  timeline update when the edit ends, not per key (as during other preview drags).
+
+## Left on purpose
+- Titles tab JS filters (`TextAssetsTab.qml`) to C++: a few hundred items, likely a few ms; the
+  ~350 ms first open is more likely the cards. Profile on a real build (`qmlprofiler`) first.
+
+---
+
 # HANDOFF: memory on small PCs, branch `claude/memory-caps`
 
 Stacked on `claude/scrub-quick-wins` (its two commits, see the next section), then one code commit

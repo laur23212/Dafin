@@ -251,6 +251,7 @@ private slots:
     void compositorRequestDedupKeepsEveryOption();
     void scrubStepsTakeThePlaybackShortcuts();
     void scrubbingSuspendsFilmstripAndWaveformDecoding();
+    void inlineTypingDoesNotRefreshTheTimelinePerKey();
     void addTextClipEmptyUsesPlaceholder();
     void addTextClipWithTextDoesNotRequestEdit();
     void addTextClipWithPresetAppliesStyle();
@@ -911,6 +912,31 @@ void EditorStateTest::inlineTextEditCommitsOneUndoStepAndCancelRestores()
     QCOMPARE(textOf(), QStringLiteral("Hello"));
     state.undo();
     QVERIFY(state.clipAt(track, clip).isEmpty());
+}
+
+// Dafin: each key typed into a title on the preview rebuilt the timeline and every inspector
+// (tracksChanged). Keys now only re-render the clip; the timeline catches up when the edit ends.
+void EditorStateTest::inlineTypingDoesNotRefreshTheTimelinePerKey()
+{
+    AssetLibrary library;
+    AppController state(&library);
+    state.addTextClip(QStringLiteral("Hi"), 0.0);
+    const int track = state.selectedTrack();
+    const int clip = state.selectedClip();
+    state.beginInlineTextEdit(track, clip);
+
+    QSignalSpy tracks(&state, &AppController::tracksChanged);
+    QSignalSpy previewed(&state, &AppController::clipPropertiesPreviewed);
+    const QString typed = QStringLiteral("Hi there");
+    for (int n = 3; n <= typed.size(); ++n)
+        state.updateInlineTextEdit(track, clip, typed.left(n), n, -1, -1, QString());
+    QCOMPARE(tracks.count(), 0);
+    QVERIFY(previewed.count() >= 1);
+    QCOMPARE(state.clipAt(track, clip).value(QStringLiteral("textContent")).toString(), typed);
+
+    state.endInlineTextEdit(true);
+    QVERIFY(tracks.count() >= 1);
+    QCOMPARE(state.clipAt(track, clip).value(QStringLiteral("textContent")).toString(), typed);
 }
 
 // Adding with no text drops in a placeholder clip and asks the preview to open
