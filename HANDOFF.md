@@ -1,3 +1,35 @@
+# HANDOFF: perf lab baseline on the user's PC, branch `claude/perf-lab-baseline`
+
+Stacked on the eight local patches (`claude/perf-recorder` and the docs handoff, next sections),
+one commit, docs and scripts only (no app code). NOT pushed: the user asked for files for a push
+chat. Made by a Claude Code session on the user's Windows PC (first chat that ran Dafin for real).
+
+## Done
+- `tools/perf-lab/`: Python (stdlib) MCP client, project builders, `bench.py` (S1-S7 of
+  `docs/perf-lab-handoff.md`), `compare.py`, `soak.py` (reliability). README there.
+- Baseline of the installed Dafin 4.8.1, two runs × three projects (stress-900, media-real with the
+  user's 4K camera clips, media-heavy with a 24-min 4K clip and 6 long WAVs):
+  `docs/perf/2026-12-10-baseline.md`. Raw results stay on the PC in `C:\perf\results`.
+
+## Found (details and code references in the baseline doc)
+- Save-as with ~196 history states on stress-900: ~100 s, reproducible (round 4's target).
+- Exact seeks across 4K clips: private memory 4 → 14 GB, back after 10 s idle. `ClipReaderPool` has
+  no cap on open decoders, only the 10 s idle release; not addressed by round 2 on a 32 GB PC.
+- 4K exact seeks decode-bound, 600-900 ms p95.
+- One 4.1-4.5 s GUI freeze ~42 s after every start; source not found yet.
+- ~40-60 ms per edit regardless of project size (edit.finish ~42 ms, edit.tracks ~28 ms).
+- 4K export 0.3-0.5× real time.
+- Stickers: whole catalog to QVariantList on tab creation, JS re-filter per keystroke/category,
+  `addStickerClip` converts the whole catalog to find one id.
+- Audit B-01/B-02/B-03 already fixed on `dafin-edition`.
+
+## NOT done
+- "After" build not measured: it needs the push chat + a GitHub Windows build of these patches.
+- Soak, sticker/titles tab timings, the 42 s freeze isolation: the PC was in use; next session.
+- No app code changed: the leads above are for a chat that can build and measure.
+
+---
+
 # HANDOFF: Dafin Perf Recorder, branch `claude/perf-recorder`
 
 Stacked on `claude/scrub-bindings` (next section), one commit. NOT pushed. The built exe was sent
