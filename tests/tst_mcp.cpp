@@ -59,6 +59,7 @@
 #include "app/mcp/transport/McpBridge.h"
 #include "app/platform/RunningInstances.h"
 #include "app/mcp/transport/McpStdio.h"
+#include "engine/addons/AddonRegistry.h"
 #include "engine/addons/AddonPackage.h"
 #include "engine/packages/audio/AudioEffectCatalog.h"
 #include "engine/ml/audio/AstClassifier.h"

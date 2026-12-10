@@ -58,7 +58,7 @@ Item {
     }
 
     // ---- the layer's own homography (a camera or parent moves the layer; mask points live in its own space) ----
-    readonly property var H: {
+    readonly property var layerH: {
         void ctx.rev
         const d = ctx.ask("describe", { t: ctx.t }) || ({})
         const row = d.matrices && d.matrices.length ? (d.matrices[0].actors || ({}))[actor] : null
@@ -77,8 +77,8 @@ Item {
                 (d * hh - e * g) / det, (b * g - a * hh) / det, (a * e - b * d) / det]
     }
     // Pointer (item px) -> the layer's own design px, and back.
-    function toLayer(p) { const q = through(inverse(H), p.x / sx, p.y / sx); return [q[0], q[1]] }
-    function toScreen(a) { return through(H, a[0], a[1]) }
+    function toLayer(p) { const q = through(inverse(layerH), p.x / sx, p.y / sx); return [q[0], q[1]] }
+    function toScreen(a) { return through(layerH, a[0], a[1]) }
     function screenPoly(points, close) { return poly((points || []).map(a => root.toScreen(a)), close) }
 
     // ---- gestures in progress ----
