@@ -11,6 +11,7 @@
 #include <QStandardPaths>
 
 #include "core/animation/ClipAnimation.h"
+#include "core/base/FileStamp.h"
 #include "core/project/media/ImageSequence.h"
 #include "core/animation/Keyframe.h"
 #include "core/animation/SpeedRamp.h"
@@ -274,6 +275,7 @@ private slots:
     void applyMulticamSwitchMergesAdjacentSameCamera();
     void applyMulticamSwitchRejectsEdges();
     void sliceClipToTimelineRangeKeepsSourceInSync();
+    void fileStampIsKeptForASecondAndForgetRereads();
 };
 
 void CoreTest::timeConversion()
@@ -9285,6 +9287,50 @@ void CoreTest::captionsFollowCutRetimeAndReread()
     project.tracks()[1].clips[0].subtitleCues = {cue(0.2, 0.4, QStringLiteral("Hello"), QStringLiteral("a"))};
     QVERIFY(drift::captionsFollowCut(project, media, {sec(10.1, 10.5)}, transcript.get()));
     QVERIFY(project.tracks().at(1).clips.isEmpty());
+}
+
+
+// Dafin: the compositor stats each still, mask and image parameter once a second, not per frame.
+// A file rewritten in place shows up after kTtlMs, or at once after forget().
+void CoreTest::fileStampIsKeptForASecondAndForgetRereads()
+{
+    namespace fs = drift::filestamp;
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString path = dir.filePath(QStringLiteral("sticker.png"));
+    fs::forgetAll();
+
+    const qint64 t0 = 1'000'000;
+    QVERIFY(!fs::of(path, t0).exists);
+
+    QFile file(path);
+    QVERIFY(file.open(QIODevice::WriteOnly));
+    file.write(QByteArray(10, 'a'));
+    file.close();
+    // Still the answer from before the file existed: within the second nobody asks the disk.
+    QVERIFY(!fs::of(path, t0 + 500).exists);
+    // A second later it does.
+    const fs::Stamp first = fs::of(path, t0 + fs::kTtlMs);
+    QVERIFY(first.exists);
+    QVERIFY(first.isFile);
+    QCOMPARE(first.size, qint64(10));
+
+    QVERIFY(file.open(QIODevice::WriteOnly | QIODevice::Truncate));
+    file.write(QByteArray(25, 'b'));
+    file.close();
+    QCOMPARE(fs::of(path, t0 + fs::kTtlMs + 10).size, qint64(10));
+    fs::forget(path);
+    QCOMPARE(fs::of(path, t0 + fs::kTtlMs + 20).size, qint64(25));
+
+    // A folder exists but is not a file (image parameters need a file).
+    const fs::Stamp folder = fs::of(dir.path(), t0);
+    QVERIFY(folder.exists);
+    QVERIFY(!folder.isFile);
+
+    // A clock that went back (another test's time) never serves a stale entry.
+    QVERIFY(QFile::remove(path));
+    QVERIFY(!fs::of(path, t0).exists);
+    fs::forgetAll();
 }
 
 

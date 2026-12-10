@@ -1130,12 +1130,15 @@ FrameCompositor::RenderOptions PlaybackEngine::playbackRenderOptions(PreviewStre
     if (!m_playing)
         options.textEdit = m_textEditDecor;
 
-    options.allowProxies = m_playing || !m_pausedUsesOriginal;
+    const FrameShortcuts shortcuts =
+        frameShortcuts(m_playing, m_scrubbing, m_scrubSeeks, m_pausedUsesOriginal);
+    options.allowProxies = shortcuts.allowProxies;
     options.deferAudioAnalysis = true;
     options.editor = streamState.editorView;
     options.maskView = m_maskView;
     if (m_scopeConsumers > 0
-        && (!m_playing || !m_scopeTimer.isValid() || m_scopeTimer.hasExpired(kScopeIntervalMs)))
+        && (!shortcuts.throttleScopes || !m_scopeTimer.isValid()
+            || m_scopeTimer.hasExpired(kScopeIntervalMs)))
         options.scopeReadbackWidth = kScopeReadbackWidth;
     // The 3D view fills the panel, and is antialiased by rendering it at twice the panel's
     // resolution, which the scene graph's linear filter averages back down. Orbiting re-renders
@@ -1148,12 +1151,25 @@ FrameCompositor::RenderOptions PlaybackEngine::playbackRenderOptions(PreviewStre
                                       qMax(1, int(std::lround(streamState.renderHeight * factor))));
     }
 
-    // The first seek of a scrub is often all there is (a tap on the ruler), so it stays exact;
-    // the ones after it are passing through.
-    if (m_scrubbing && !m_playing && m_scrubSeeks >= 2) {
-        options.approximateSeek = true;
-    }
+    options.approximateSeek = shortcuts.approximateSeek;
     return options;
+}
+
+PlaybackEngine::FrameShortcuts PlaybackEngine::frameShortcuts(bool playing, bool scrubbing,
+                                                              int scrubSeeks, bool pausedUsesOriginal)
+{
+    // The first seek of a scrub is often all there is (a tap on the ruler), so it stays exact;
+    // the ones after it are passing through. The settle timer and endScrub() reset the count, so
+    // the frame the finger rests on is exact again, from the original.
+    const bool passingThrough = scrubbing && !playing && scrubSeeks >= 2;
+    FrameShortcuts shortcuts;
+    // Dafin: a scrub used to count as paused and so read the full-size original on every step:
+    // the slowest decode for exactly the 4K/HEVC clips proxies are made for.
+    shortcuts.allowProxies = playing || passingThrough || !pausedUsesOriginal;
+    shortcuts.approximateSeek = passingThrough;
+    // Each scope readback stalls the GPU for a copy; between steps nobody reads the scopes.
+    shortcuts.throttleScopes = playing || passingThrough;
+    return shortcuts;
 }
 
 void PlaybackEngine::setStreamEditorView(PreviewStream stream,

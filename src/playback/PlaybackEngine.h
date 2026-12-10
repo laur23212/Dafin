@@ -24,6 +24,8 @@ class AudioOutputChannel;
 class PlaybackEngine : public QObject
 {
     Q_OBJECT
+    // Dafin: the tests read the render options a composite would get (playbackRenderOptions).
+    friend class EditorStateTest;
 
     // The composited frame lives in GPU memory; the preview item wraps this
     // texture directly rather than uploading a QImage every frame.
@@ -84,6 +86,17 @@ public:
     void beginScrub();
     void endScrub();
     bool isScrubbing() const { return m_scrubbing; }
+    // Dafin: the shortcuts one preview composite may take. Seeks passing through a scrub (from
+    // the second one until the finger rests) read proxies, decode approximately and read the
+    // scopes back at most every 100 ms, as playback does; a tap and the settled frame stay exact
+    // and read the original when "Use original when paused" is on. Pure, for the tests.
+    struct FrameShortcuts {
+        bool allowProxies = false;
+        bool approximateSeek = false;
+        bool throttleScopes = false;
+    };
+    static FrameShortcuts frameShortcuts(bool playing, bool scrubbing, int scrubSeeks,
+                                         bool pausedUsesOriginal);
     // setPlayheadUs without the composite, for a caller whose edit already schedules one.
     void resyncAudioAt(drift::TimeUs us);
     drift::TimeUs playheadUs() const { return m_playheadUs; }

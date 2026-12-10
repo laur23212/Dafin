@@ -1,4 +1,5 @@
 #include "engine/gpu/GlRuntime.h"
+#include "core/base/FileStamp.h"
 #include "engine/diagnostics/BenchPhases.h"
 #include "engine/diagnostics/RouteStats.h"
 #include "engine/gpu/CudaGlInterop.h"
@@ -3890,10 +3891,11 @@ GLuint transparentTexture(GlRuntime &rt, QOpenGLExtraFunctions *gl)
 // missing paths show transparent black.
 GLuint paramImageTexture(GlRuntime &rt, QOpenGLExtraFunctions *gl, const QString &path)
 {
-    const QFileInfo info(path);
-    if (!info.isFile())
+    // Dafin: the stat is cached for a second (drift::filestamp); it ran on every frame per image.
+    const drift::filestamp::Stamp info = drift::filestamp::of(path);
+    if (!info.isFile)
         return transparentTexture(rt, gl);
-    const qint64 modifiedMs = info.lastModified().toMSecsSinceEpoch();
+    const qint64 modifiedMs = info.modifiedMs;
     const auto it = rt.paramImages.find(path);
     if (it != rt.paramImages.end() && it->second.modifiedMs == modifiedMs)
         return it->second.texture ? it->second.texture : transparentTexture(rt, gl);
