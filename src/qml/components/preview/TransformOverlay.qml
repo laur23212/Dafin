@@ -1103,6 +1103,18 @@ Item {
                             return
                         }
                     }
+                    // Dafin: Delete removes what is selected in the preview, as it does on the
+                    // timeline (Backspace too: a MacBook's Delete key sends it). It acts on the
+                    // selection, so a group of selected boxes goes together, and it works in the
+                    // 3D view as well. While words are being typed into a title, the text editor
+                    // holds the keyboard, so this never sees those keys.
+                    if ((event.key === Qt.Key_Delete || event.key === Qt.Key_Backspace)
+                            && (handle.selected || handle.inGroup)
+                            && !(event.modifiers & (Qt.ControlModifier | Qt.AltModifier | Qt.MetaModifier))) {
+                        EditorState.deleteSelectedClip()
+                        event.accepted = true
+                        return
+                    }
                     if (!(handle.selected || handle.inGroup) || root.mode3d)
                         return
                     const step = (event.modifiers & Qt.ShiftModifier) ? 10 : 1

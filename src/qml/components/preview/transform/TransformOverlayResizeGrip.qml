@@ -178,11 +178,17 @@ Item {
         grip.target.liveY = y
         grip.target.liveW = w
         grip.target.liveH = h
-        if (grip.target.isText && grip.isCorner) {
-            // Height drives the glyph scale; an edge drag just
-            // re-wraps, since the box is the wrap width.
-            const size = Math.round(grip.target.dragStartPixelSize
-                                    * h / Math.max(1, grip.target.dragStartH))
+        if (grip.target.isText) {
+            // Dafin: the text follows the box, as in Filmora, instead of being cut off by it. The
+            // box is the wrap width; the glyphs shrink until the wrapped text is no taller than the
+            // box (any handle, edges too). They only grow back when the box gets bigger in both
+            // directions, by the same ratio, and never past what fits.
+            const grow = Math.max(1, Math.min(w / Math.max(1, grip.target.dragStartW),
+                                              h / Math.max(1, grip.target.dragStartH)))
+            const size = EditorState.fitTextPixelSize(
+                grip.target.box.track,
+                grip.target.box.clip,
+                w, h, Math.round(grip.target.dragStartPixelSize * grow))
             EditorState.previewSetTextRect(
                 grip.target.box.track,
                 grip.target.box.clip,

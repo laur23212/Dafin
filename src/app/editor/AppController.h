@@ -891,6 +891,12 @@ public:
     // Text resizes scale the glyphs along with the box, so the size rides with the rect.
     Q_INVOKABLE void previewSetTextRect(int trackIndex, int clipIndex, double xPixels, double yPixels,
                                         double widthPixels, double heightPixels, int pixelSize);
+    // Dafin: the glyph size a text box of this size should get while it is dragged smaller or larger,
+    // like Filmora: the largest pixel size, up to `maxPixelSize`, at which the text wrapped to
+    // `widthPixels` is no taller than `heightPixels` (8 at the least), so the text follows the box
+    // instead of being cut off by it.
+    Q_INVOKABLE int fitTextPixelSize(int trackIndex, int clipIndex, double widthPixels, double heightPixels,
+                                     int maxPixelSize) const;
     Q_INVOKABLE void previewSetClipRotation(int trackIndex, int clipIndex, double degrees);
     Q_INVOKABLE void previewSetClipKeyframe(int trackIndex, int clipIndex, const QString &prop,
                                             double atSeconds, double value);

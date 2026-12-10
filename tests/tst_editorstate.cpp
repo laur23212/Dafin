@@ -368,6 +368,7 @@ private slots:
     void exportDestinationHelpers();
     void textStyleBlendModeKeyframesAndEffects();
     void previewSetTextRectScalesPixelSize();
+    void fitTextPixelSizeFollowsTheBox();
     void previewDragUndoEdges();
     void fontCatalogIsExposedToQml();
     void effectBrowserCategoriesAndApply();
@@ -7189,6 +7190,38 @@ void EditorStateTest::previewSetTextRectScalesPixelSize()
     state.undo();
     after = state.selectedClipData().value(QStringLiteral("textStyle")).toMap();
     QCOMPARE(after.value(QStringLiteral("pixelSize")).toInt(), basePixelSize);
+}
+
+void EditorStateTest::fitTextPixelSizeFollowsTheBox()
+{
+#ifndef DRIFT_WITH_SKIA
+    QSKIP("text is measured with DRIFT_WITH_SKIA");
+#else
+    AssetLibrary library;
+    AppController state(&library);
+    state.addTextClip(QStringLiteral("Did you know this wraps onto several lines"), 0.0);
+    const int track = state.selectedTrack();
+    const int clip = state.selectedClip();
+    const int base = state.selectedClipData().value(QStringLiteral("textStyle")).toMap()
+                         .value(QStringLiteral("pixelSize")).toInt();
+    QVERIFY(base > 8);
+
+    // A box with room to spare keeps the size it was given.
+    QCOMPARE(state.fitTextPixelSize(track, clip, 4000.0, 4000.0, base), base);
+
+    // A box shorter than a single line of text makes the glyphs smaller, never below 8, and the text
+    // then fits (nothing is cut off); a shorter box gives smaller or equal glyphs.
+    const int shorter = state.fitTextPixelSize(track, clip, 600.0, double(base) * 0.8, base);
+    const int shortest = state.fitTextPixelSize(track, clip, 600.0, double(base) * 0.4, base);
+    QVERIFY(shorter < base);
+    QVERIFY(shorter >= 8);
+    QVERIFY(shortest <= shorter);
+    QVERIFY(shortest >= 8);
+
+    // The cap wins when the box is big, and a missing clip gives the cap back.
+    QCOMPARE(state.fitTextPixelSize(track, clip, 4000.0, 4000.0, base / 2), base / 2);
+    QCOMPARE(state.fitTextPixelSize(-1, -1, 600.0, 100.0, base), base);
+#endif
 }
 
 void EditorStateTest::fontCatalogIsExposedToQml()

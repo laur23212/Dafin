@@ -1676,6 +1676,53 @@ void AppController::previewSetTextRect(int trackIndex, int clipIndex, double xPi
                      QStringLiteral("height"), QStringLiteral("text.pixelSize")});
 }
 
+int AppController::fitTextPixelSize(int trackIndex, int clipIndex, double widthPixels, double heightPixels,
+                                    int maxPixelSize) const
+{
+    // Same limits as previewSetTextRect, which stores what this returns.
+    constexpr int kMinSize = 8;
+    const int cap = qBound(kMinSize, maxPixelSize, 800);
+#ifdef DRIFT_WITH_SKIA
+    if (trackIndex < 0 || trackIndex >= m_project.tracks().size() || widthPixels <= 0.0 || heightPixels <= 0.0)
+        return cap;
+    const drift::Track &track = m_project.tracks().at(trackIndex);
+    if (clipIndex < 0 || clipIndex >= track.clips.size())
+        return cap;
+    const drift::Clip &clip = track.clips.at(clipIndex);
+    if (clip.type != drift::ClipType::Text)
+        return cap;
+    const QString shown = drift::applyTextCase(clip.textContent, clip.textStyle.textCase);
+    if (shown.trimmed().isEmpty())
+        return cap;
+
+    // The wrapped height only grows with the glyph size, so the biggest size that still fits is
+    // found by halving. Layouts are cached, and a drag asks about a handful of sizes per move.
+    drift::TextStyle style = clip.textStyle;
+    const auto fits = [&](int size) {
+        style.pixelSize = size;
+        const double needed = drift::text::contentHeightFor(shown, style, widthPixels, 1.0);
+        return needed <= 0.0 || needed <= heightPixels + 0.5;
+    };
+    if (fits(cap))
+        return cap;
+    if (!fits(kMinSize))
+        return kMinSize;
+    int lo = kMinSize; // fits
+    int hi = cap;      // does not fit
+    while (hi - lo > 1) {
+        const int mid = lo + (hi - lo) / 2;
+        (fits(mid) ? lo : hi) = mid;
+    }
+    return lo;
+#else
+    Q_UNUSED(trackIndex);
+    Q_UNUSED(clipIndex);
+    Q_UNUSED(widthPixels);
+    Q_UNUSED(heightPixels);
+    return cap;
+#endif
+}
+
 void AppController::setClipBlendMode(int trackIndex, int clipIndex, const QString &mode)
 {
     if (trackIndex < 0 || trackIndex >= m_project.tracks().size())
