@@ -502,6 +502,7 @@ endif()
 
 qt_add_executable(tst_mcp
     tst_mcp.cpp
+    ../src/app/online/fonts/GoogleFonts.cpp
     ../src/app/mcp/protocol/McpSession.cpp
     ../src/app/platform/RunningInstances.cpp
     ../src/app/platform/StaleMouseGuard.cpp
