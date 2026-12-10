@@ -134,6 +134,8 @@ signals:
     void downloaded(const QString &key, const QString &binAssetId);
     void downloadFailed(const QString &key, const QString &message);
     void previewReady(const QString &key, const QString &path);
+    // Dafin: a Lottie preview could not be fetched or read (a favorite that is gone online).
+    void previewFailed(const QString &key);
     void detailsReady(const QVariantMap &item);
     void notice(const QString &message);
     void userLibraryChanged();

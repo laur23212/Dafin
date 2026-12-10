@@ -469,7 +469,11 @@ void DownloadManager::fetchPreview(const AssetItem &item)
         }
     }
     const QUrl url = item.previewUrl.isValid() ? item.previewUrl : item.downloadUrl;
-    if (!url.isValid() || m_previewReplies.value(key))
+    if (!url.isValid()) {
+        emit previewFailed(key);
+        return;
+    }
+    if (m_previewReplies.value(key))
         return;
     // The user's own Lottie files (My Lotties) were checked when they were added: drawn in place.
     if (url.isLocalFile()) {
@@ -497,6 +501,8 @@ void DownloadManager::fetchPreview(const AssetItem &item)
             QFile::setPermissions(dest, QFile::ReadOwner | QFile::WriteOwner);
             m_previews.insert(key, dest);
             emit previewReady(key, dest);
+        } else {
+            emit previewFailed(key);
         }
         return;
     }
@@ -512,23 +518,31 @@ void DownloadManager::fetchPreview(const AssetItem &item)
     connect(reply, &QNetworkReply::finished, this, [this, reply, key]() {
         reply->deleteLater();
         m_previewReplies.remove(key);
-        if (reply->error() != QNetworkReply::NoError)
+        if (reply->error() != QNetworkReply::NoError) {
+            emit previewFailed(key);
             return;
+        }
         const QByteArray bytes = reply->readAll();
-        if (!looksLikeLottie(bytes))
+        if (!looksLikeLottie(bytes)) {
+            emit previewFailed(key);
             return;
+        }
         const QString dest = sessionRoot() + QStringLiteral("/previews/")
                            + QString::fromLatin1(QCryptographicHash::hash(key.toUtf8(), QCryptographicHash::Sha1).toHex().left(16))
                            + (bytes.startsWith("PK") ? QStringLiteral(".lottie") : QStringLiteral(".json"));
         QDir().mkpath(QFileInfo(dest).absolutePath());
         QSaveFile f(dest);
+        bool saved = false;
         if (f.open(QIODevice::WriteOnly)) {
             f.write(bytes);
             if (f.commit()) {
                 m_previews.insert(key, dest);
                 emit previewReady(key, dest);
+                saved = true;
             }
         }
+        if (!saved)
+            emit previewFailed(key);
     });
 }
 

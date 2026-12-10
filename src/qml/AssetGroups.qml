@@ -46,8 +46,19 @@ QtObject {
     }
 
     // True when the tab has at least one favorite: tabs open on Favorites only then.
+    // Dafin: online stickers starred in the Dafin / Online sections share the stickers list but
+    // are not cards of the Emoji tab, so they do not count: that tab must not open on an empty
+    // Favorites.
     function hasFavorites(tabId) {
-        return EditorState.assetListItems(tabId, favoritesId).length > 0
+        const ids = EditorState.assetListItems(tabId, favoritesId)
+        if (ids.length === 0)
+            return false
+        const online = _onlineRead(tabId)
+        for (let i = 0; i < ids.length; ++i) {
+            if (!online[ids[i]])
+                return true
+        }
+        return false
     }
 
     function isRecent(listId) {
@@ -148,6 +159,82 @@ QtObject {
             if (id.length > 0 && done)
                 done(id)
         })
+    }
+
+    // ─── Favorites of online stickers (the Dafin library, GIPHY, Iconify…) ─────────────────────
+    // A built-in card is found again by its id, but an online one is not in any list the app holds
+    // until a search brings it back, and a GIPHY result may never come back. So the star keeps a
+    // small snapshot of the item (what the card needs to draw itself) next to the id in the
+    // tab's ordinary favorites list; the id is the item's key ("giphy:abc"). The Emoji tab skips
+    // ids it has no card for, so the two kinds of favorite never show in each other's place.
+    // Snapshots are one JSON object per tab in LayoutMemory (key -> {item, thumbnail}); a damaged
+    // value reads as empty and never throws.
+    property var _onlineSnapshots: ({})
+
+    function _onlineStoreKey(tabId) {
+        return "assets/" + tabId + "/onlineFavorites"
+    }
+
+    function _onlineRead(tabId) {
+        if (_onlineSnapshots[tabId])
+            return _onlineSnapshots[tabId]
+        const map = {}
+        try {
+            const parsed = JSON.parse(LayoutMemory.layoutString(_onlineStoreKey(tabId), "{}"))
+            if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+                for (const key in parsed) {
+                    const entry = parsed[key]
+                    if (entry && typeof entry === "object" && entry.item && typeof entry.item === "object"
+                            && entry.item.key === key)
+                        map[key] = { "item": entry.item, "thumbnail": typeof entry.thumbnail === "string" ? entry.thumbnail : "" }
+                }
+            }
+        } catch (e) {
+            // Unreadable: start empty. The ids in the favorites list stay, so nothing else is lost.
+        }
+        _onlineSnapshots[tabId] = map
+        return map
+    }
+
+    function _onlineWrite(tabId) {
+        try {
+            LayoutMemory.setLayoutString(_onlineStoreKey(tabId), JSON.stringify(_onlineRead(tabId)))
+        } catch (e) {
+            // Could not serialise: the favorite still works for this session.
+        }
+    }
+
+    // Stars or un-stars an online card's item. `thumbnail` is the card's image source.
+    function toggleOnlineFavorite(tabId, item, thumbnail) {
+        if (!tabId || !item || typeof item.key !== "string" || item.key.length === 0)
+            return
+        const map = _onlineRead(tabId)
+        if (EditorState.isAssetFavorite(tabId, item.key)) {
+            EditorState.toggleAssetFavorite(tabId, item.key)
+            delete map[item.key]
+        } else {
+            // Written before the toggle: the toggle announces the change, and the Favorites view
+            // reads the snapshot when it hears it.
+            map[item.key] = { "item": item, "thumbnail": thumbnail || "" }
+            _onlineWrite(tabId)
+            EditorState.toggleAssetFavorite(tabId, item.key)
+            return
+        }
+        _onlineWrite(tabId)
+    }
+
+    // The starred online items of a tab, in the user's order: [{key, item, thumbnail}]. A starred
+    // id with no snapshot (starred before snapshots, or a damaged value) is skipped, not removed.
+    function onlineFavorites(tabId) {
+        void tick
+        const map = _onlineRead(tabId)
+        const out = []
+        for (const key of EditorState.assetListItems(tabId, favoritesId)) {
+            const entry = map[key]
+            if (entry)
+                out.push({ "key": key, "item": entry.item, "thumbnail": entry.thumbnail })
+        }
+        return out
     }
 
     property Component _nameDialog: Component {

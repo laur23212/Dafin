@@ -33,7 +33,47 @@ Item {
     property string activeCategory: ""
     // A chip under a sub-category ("" = all of it); cleared when the category changes.
     property string activeSub: ""
-    onActiveCategoryChanged: activeSub = ""
+    onActiveCategoryChanged: {
+        activeSub = ""
+        favoritesOpen = false
+    }
+
+    // ─── Dafin: favorites of online stickers ────────────────────────────────────────────────
+    // The tab whose favorites this browser's cards join: Stickers only ("" = no stars).
+    readonly property string favoritesTab: root.kinds.length === 1 && root.kinds[0] === "sticker" ? "stickers" : ""
+    readonly property string favoritesId: "__favorites__"
+    // True while the Favorites list is open (a chip in the pinned Dafin section, a row in the
+    // Online sidebar). The search is left as it was, so opening Favorites asks nothing of the
+    // network; the cards of the list are drawn from their saved snapshots.
+    property bool favoritesOpen: false
+    // Favorites whose picture or animation could not be had this visit (removed at the source, a
+    // dead link, no network): the list leaves them out. They stay saved and are tried again the
+    // next time the list is opened.
+    property var unavailableKeys: ({})
+    property int unavailableTick: 0
+    readonly property var savedFavorites: root.favoritesTab.length > 0 ? AssetGroups.onlineFavorites(root.favoritesTab) : []
+    readonly property var shownFavorites: {
+        void root.unavailableTick
+        return root.savedFavorites.filter(e => !root.unavailableKeys[e.key])
+    }
+    onFavoritesOpenChanged: {
+        if (!favoritesOpen)
+            return
+        root.unavailableKeys = ({})
+        root.unavailableTick++
+    }
+    function markUnavailable(key) {
+        if (root.unavailableKeys[key])
+            return
+        root.unavailableKeys[key] = true
+        // Several cards can fail together (offline): one rebuild of the list for all of them.
+        unavailableTimer.restart()
+    }
+    Timer {
+        id: unavailableTimer
+        interval: 150
+        onTriggered: root.unavailableTick++
+    }
     // The card whose preview is playing: starting another one stops it.
     property string playingKey: ""
     readonly property var categories: sidebarModel
@@ -47,7 +87,7 @@ Item {
     readonly property string activeProvider: activeCategory.indexOf("|") > 0 ? activeCategory.split("|")[1] : ""
     // The kinds the grid searches: one, or for an own-section source every kind it has here.
     readonly property var searchKinds: {
-        const head = activeCategory.length > 0 ? activeCategory.split("|")[0] : kinds[0]
+        const head = activeCategory.length > 0 && activeCategory !== root.favoritesId ? activeCategory.split("|")[0] : kinds[0]
         if (head !== "*")
             return [head]
         const p = OnlineAssets.provider(root.activeProvider)
@@ -79,7 +119,7 @@ Item {
     // The filters worth showing: those a source in view can apply.
     readonly property var shownFilters: {
         void OnlineAssets.providers
-        if (root.pinned || root.showingUserFiles)
+        if (root.pinned || root.showingUserFiles || root.favoritesOpen)
             return []
         const honoured = {}
         for (const k of root.searchKinds) {
@@ -125,6 +165,7 @@ Item {
         return ""
     }
     readonly property bool showingUserFiles: root.userCollection.length > 0 && root.activeCategory === root.userCategory
+                                             && !root.favoritesOpen
     readonly property int unsavedCount: (OnlineAssets.userLibraryRevision,
                                          root.userCollection.length > 0 ? OnlineAssets.unsavedUserItems(root.userCollection) : 0)
     readonly property int userItemCount: (OnlineAssets.userLibraryRevision,
@@ -170,6 +211,10 @@ Item {
     readonly property var sidebarModel: {
         void OnlineAssets.providers
         const out = []
+        // Dafin: ⭐ Favorites leads the sidebar of a tab that has them (Stickers).
+        if (root.favoritesTab.length > 0)
+            out.push({ id: root.favoritesId, name: qsTr("Favorites"), heading: "", provider: "",
+                       locked: false, favorites: true })
         for (const k of root.kinds) {
             for (const p of OnlineAssets.providersFor(k)) {
                 if (p.userLibrary && p.ownSidebarEntry)
@@ -271,7 +316,8 @@ Item {
                     font.capitalization: Font.AllUppercase
                 }
                 Rectangle {
-                    readonly property bool selected: root.activeCategory === entry.modelData.id
+                    readonly property bool selected: entry.modelData.favorites ? root.favoritesOpen
+                                                     : !root.favoritesOpen && root.activeCategory === entry.modelData.id
                     visible: !entry.modelData.separator
                     x: Theme.spacingSm
                     width: entry.width - Theme.spacingSm * 2
@@ -281,16 +327,16 @@ Item {
 
                     IconGlyph {
                         id: userGlyph
-                        visible: !!entry.modelData.user
+                        visible: !!entry.modelData.user || !!entry.modelData.favorites
                         anchors.verticalCenter: parent.verticalCenter
                         x: Theme.spacingMd
-                        glyph: Theme.icons.folder
+                        glyph: entry.modelData.favorites ? Theme.icons.star : Theme.icons.folder
                         iconSize: 13
                         iconColor: parent.selected ? Theme.primary : Theme.mutedForeground
                     }
                     Text {
                         anchors.verticalCenter: parent.verticalCenter
-                        x: entry.modelData.user ? Theme.spacingMd + userGlyph.width + 6
+                        x: entry.modelData.user || entry.modelData.favorites ? Theme.spacingMd + userGlyph.width + 6
                                                 : entry.modelData.group ? Theme.spacingLg * 2
                                                 : entry.modelData.provider && !entry.modelData.section ? Theme.spacingLg : Theme.spacingMd
                         width: parent.width - x - (entry.modelData.group ? subCount.implicitWidth + 10 : 22)
@@ -298,7 +344,7 @@ Item {
                         text: entry.modelData.name
                         color: parent.selected ? Theme.primary : entry.modelData.locked ? Theme.mutedForeground : Theme.panelForeground
                         font.pixelSize: entry.modelData.group ? Theme.fontSizeSm : Theme.fontSizeBase
-                        font.weight: entry.modelData.provider && !entry.modelData.user && !entry.modelData.section ? Font.Normal : Font.DemiBold
+                        font.weight: entry.modelData.provider && !entry.modelData.user && !entry.modelData.section && !entry.modelData.favorites ? Font.Normal : Font.DemiBold
                     }
                     // How many effects a sub-category holds.
                     Text {
@@ -343,8 +389,12 @@ Item {
                         onTapped: {
                             if (entry.modelData.locked)
                                 ShellBridge.main.openSettings("assetproviders")
-                            else
+                            else if (entry.modelData.favorites)
+                                root.favoritesOpen = true
+                            else {
+                                root.favoritesOpen = false
                                 root.activeCategory = entry.modelData.id
+                            }
                         }
                     }
                     // Dafin: made on the first hover or focus, not with the control. Hundreds were built with every
@@ -403,10 +453,10 @@ Item {
             width: parent.width
             spacing: Theme.spacingXs
 
-            AssetProvidersNotice { width: parent.width; visible: !root.pinned; height: visible ? implicitHeight : 0 }
+            AssetProvidersNotice { width: parent.width; visible: !root.pinned && !root.favoritesOpen; height: visible ? implicitHeight : 0 }
 
             AssetSearchBar {
-                visible: root.browseHint.length === 0
+                visible: root.browseHint.length === 0 && !root.favoritesOpen
                 height: visible ? implicitHeight : 0
                 width: parent.width
                 placeholderText: qsTr("Search %1").arg((root.kindLabels[root.activeKind] || "").toLowerCase())
@@ -416,7 +466,7 @@ Item {
 
             Row {
                 // Not for the built-in sound effects: they are already here.
-                visible: root.allowLinks && !root.pinned && root.activeProvider !== "dafin-sfx"
+                visible: root.allowLinks && !root.pinned && !root.favoritesOpen && root.activeProvider !== "dafin-sfx"
                 width: parent.width
                 spacing: Theme.spacingXs
                 ThemedTextField {
@@ -446,25 +496,49 @@ Item {
                 width: parent.width
                 spacing: Theme.spacingXs
                 Repeater {
-                    model: root.pinned ? [{ id: "", name: qsTr("All") }].concat(root.chips) : []
+                    // Dafin: ⭐ Favorites first (stickers you starred, from any source), then All.
+                    model: root.pinned ? (root.favoritesTab.length > 0 ? [{ id: root.favoritesId, name: qsTr("Favorites"), star: true }] : [])
+                                           .concat([{ id: "", name: qsTr("All") }]).concat(root.chips) : []
                     delegate: Rectangle {
                         required property var modelData
-                        readonly property bool selected: root.chipId === modelData.id
-                        width: pinnedChipLabel.implicitWidth + Theme.spacingMd * 2
+                        readonly property bool selected: modelData.star ? root.favoritesOpen
+                                                         : !root.favoritesOpen && root.chipId === modelData.id
+                        width: pinnedChipRow.implicitWidth + Theme.spacingMd * 2
                         height: 24
                         radius: 12
                         color: selected ? Theme.panelAccent : (pinnedChipHover.hovered ? Theme.c.assetsPanel.optionBackgroundHover : "transparent")
                         border.width: 1
                         border.color: selected ? Theme.primary : Theme.panelBorder
-                        Text {
-                            id: pinnedChipLabel
+                        Row {
+                            id: pinnedChipRow
                             anchors.centerIn: parent
-                            text: parent.modelData.name
-                            color: parent.selected ? Theme.primary : Theme.panelForeground
-                            font.pixelSize: Theme.fontSizeXs
+                            spacing: 4
+                            IconGlyph {
+                                visible: !!parent.parent.modelData.star
+                                anchors.verticalCenter: parent.verticalCenter
+                                glyph: Theme.icons.star
+                                iconSize: 11
+                                iconColor: parent.parent.selected ? Theme.primary : Theme.panelForeground
+                            }
+                            Text {
+                                id: pinnedChipLabel
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: parent.parent.modelData.name
+                                color: parent.parent.selected ? Theme.primary : Theme.panelForeground
+                                font.pixelSize: Theme.fontSizeXs
+                            }
                         }
                         HoverHandler { id: pinnedChipHover; cursorShape: Qt.PointingHandCursor }
-                        TapHandler { onTapped: root.chipId = parent.modelData.id }
+                        TapHandler {
+                            onTapped: {
+                                if (parent.modelData.star) {
+                                    root.favoritesOpen = true
+                                } else {
+                                    root.favoritesOpen = false
+                                    root.chipId = parent.modelData.id
+                                }
+                            }
+                        }
                         Accessible.role: Accessible.RadioButton
                         Accessible.name: modelData.name
                         Accessible.checked: selected
@@ -474,7 +548,7 @@ Item {
 
             // Dafin: the finer kinds inside a sub-category (Air & Soft, Reverse & Build…).
             Flow {
-                visible: !!root.activeGroupInfo && (root.activeGroupInfo.subs || []).length > 1
+                visible: !root.favoritesOpen && !!root.activeGroupInfo && (root.activeGroupInfo.subs || []).length > 1
                 width: parent.width
                 spacing: Theme.spacingXs
                 Repeater {
@@ -639,7 +713,7 @@ Item {
                 width: parent.width
                 spacing: Theme.spacingSm
                 Repeater {
-                    model: results.sources.filter(s => !s.locked && s.attributionText
+                    model: root.favoritesOpen ? [] : results.sources.filter(s => !s.locked && s.attributionText
                                                        && (root.activeProvider === "" ? !s.ownSection : root.activeProvider === s.id))
                     delegate: Text {
                         required property var modelData
@@ -656,7 +730,7 @@ Item {
 
             // Problems from this round (rate limits, outages, expired sign-ins), one line each.
             Repeater {
-                model: results.problems.filter(p => p.code !== "authRequired")
+                model: root.favoritesOpen ? [] : results.problems.filter(p => p.code !== "authRequired")
                 delegate: Rectangle {
                     required property var modelData
                     width: header.width
@@ -697,6 +771,7 @@ Item {
             anchors.topMargin: Theme.spacingSm
             anchors.bottom: parent.bottom
             width: parent.width
+            visible: !root.favoritesOpen
             clip: true
             model: results
             boundsBehavior: Flickable.StopAtBounds
@@ -719,6 +794,7 @@ Item {
                     item: parent.item
                     thumbnail: parent.thumbnail
                     cardWidth: grid.cellWidth - Theme.spacingSm
+                    favoritesTab: root.favoritesTab
                     playingKey: root.playingKey
                     onPreviewStarted: (key) => root.playingKey = key
                     onAdded: root.added()
@@ -744,12 +820,67 @@ Item {
             }
         }
 
+        // ─── Dafin: Favorites. Cards come from the saved snapshots, not from a search; one whose
+        //     picture or animation can't be had leaves the list (markUnavailable) instead of
+        //     showing an empty box or an error. ───
+        GridView {
+            id: favGrid
+            anchors.top: header.bottom
+            anchors.topMargin: Theme.spacingSm
+            anchors.bottom: parent.bottom
+            width: parent.width
+            visible: root.favoritesOpen && root.shownFavorites.length > 0
+            clip: true
+            model: root.favoritesOpen ? root.shownFavorites : []
+            boundsBehavior: Flickable.StopAtBounds
+            cacheBuffer: 300
+            ScrollBar.vertical: AppScrollBar {}
+
+            readonly property int columns: Math.max(1, Math.floor(width / 104))
+            cellWidth: Math.floor(width / columns)
+            cellHeight: Math.round((cellWidth - Theme.spacingSm) * 1.0) + 44
+
+            delegate: Item {
+                required property var modelData
+                width: favGrid.cellWidth
+                height: favGrid.cellHeight
+                OnlineAssetCard {
+                    item: parent.modelData.item
+                    thumbnail: parent.modelData.thumbnail
+                    cardWidth: favGrid.cellWidth - Theme.spacingSm
+                    favoritesTab: root.favoritesTab
+                    inFavorites: true
+                    playingKey: root.playingKey
+                    onPreviewStarted: (key) => root.playingKey = key
+                    onAdded: root.added()
+                    onUnavailable: (key) => root.markUnavailable(key)
+                }
+            }
+        }
+        Column {
+            anchors.centerIn: favGrid
+            width: favGrid.width * 0.85
+            spacing: Theme.spacingSm
+            visible: root.favoritesOpen && root.shownFavorites.length === 0
+
+            Text {
+                width: parent.width
+                horizontalAlignment: Text.AlignHCenter
+                wrapMode: Text.WordWrap
+                color: Theme.mutedForeground
+                font.pixelSize: Theme.fontSizeBase
+                text: root.savedFavorites.length > 0
+                      ? qsTr("None of your favorite stickers can be loaded right now. They come back when their source answers again.")
+                      : qsTr("No favorites yet. Star a sticker to keep it here.")
+            }
+        }
+
         // Empty states
         Column {
             anchors.centerIn: grid
             width: grid.width * 0.85
             spacing: Theme.spacingSm
-            visible: !results.loading && results.count === 0
+            visible: !root.favoritesOpen && !results.loading && results.count === 0
 
             Text {
                 width: parent.width

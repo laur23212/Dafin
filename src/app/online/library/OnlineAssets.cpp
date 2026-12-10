@@ -87,6 +87,7 @@ OnlineAssets::OnlineAssets(QObject *parent)
             [this](const QString &key, const QString &binId, const QString &) { emit downloaded(key, binId); });
     connect(m_downloads.get(), &DownloadManager::failed, this, &OnlineAssets::downloadFailed);
     connect(m_downloads.get(), &DownloadManager::previewReady, this, &OnlineAssets::previewReady);
+    connect(m_downloads.get(), &DownloadManager::previewFailed, this, &OnlineAssets::previewFailed);
 
     // The user's own library: grids reload on add/delete and update one card on save.
     connect(m_userLibrary.get(), &UserLibrary::changed, this, [this](const QString &collection) {

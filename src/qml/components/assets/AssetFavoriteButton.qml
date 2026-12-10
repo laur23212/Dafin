@@ -6,6 +6,10 @@ IconButton {
 
     property string tabId: ""
     property string itemId: ""
+    // Dafin: an online card (the Dafin library, GIPHY…) passes its item map and picture, and the
+    // star keeps a snapshot of it so the Favorites list can draw it without a search.
+    property var onlineItem: null
+    property string onlineThumbnail: ""
 
     // A binding rather than a one-shot read so a card recycled onto another item re-reads it.
     property int _favoritesTick: 0
@@ -28,5 +32,10 @@ IconButton {
         }
     }
 
-    onClicked: EditorState.toggleAssetFavorite(tabId, itemId)
+    onClicked: {
+        if (root.onlineItem)
+            AssetGroups.toggleOnlineFavorite(tabId, root.onlineItem, root.onlineThumbnail)
+        else
+            EditorState.toggleAssetFavorite(tabId, itemId)
+    }
 }

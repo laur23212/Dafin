@@ -73,6 +73,9 @@ signals:
     void downloaded(const QString &key, const QString &binAssetId, const QString &path);
     void failed(const QString &key, const QString &message);
     void previewReady(const QString &key, const QString &path);
+    // Dafin: the preview could not be had (the file is gone, the answer is not a Lottie, a copy
+    // failed). Favorites hide such a card instead of showing an empty box.
+    void previewFailed(const QString &key);
 
 private:
     struct Job

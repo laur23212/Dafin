@@ -26,8 +26,15 @@ Item {
     required property var item           // AssetItem map from AssetSearchModel
     required property string thumbnail   // image://assetthumb/... or ""
     property real cardWidth: 160
+    // Dafin: the tab whose favorites this card can join ("stickers"), or "" for none: no star.
+    property string favoritesTab: ""
+    // Dafin: the card is drawn from a saved favorite. When its picture or animation cannot be had
+    // (removed at the source, a dead link, no network) it says so once, and the Favorites list
+    // stops showing it; nothing is deleted, so it is tried again next time the list is opened.
+    property bool inFavorites: false
 
     signal added()
+    signal unavailable(string key)
     // A saved file of the user's own: the panel confirms before deleting it.
     signal deleteRequested(var item)
     // Dafin: one preview at a time. The grid passes the key of the card that last started
@@ -67,6 +74,11 @@ Item {
     // state, shared by every tab). Non-empty = "ready": the card drags this file to the timeline.
     readonly property string readyPath: dlState === "done" && !isMogrt ? OnlineAssets.downloadedPath(key) : ""
     readonly property bool hovered: hover.hovered
+    // Dafin: the card's own picture can't be loaded (a Lottie that could not be fetched or drawn,
+    // or a picture that failed). Only a favorite acts on it (unavailable).
+    readonly property bool lost: isLottie ? (lottieFailed || frameA.status === Image.Error)
+                                          : (root.thumbnail.length > 0 && thumb.status === Image.Error)
+    onLostChanged: if (lost && inFavorites) unavailable(key)
     property string lottiePath: ""
     property bool lottieFailed: false
     property bool playing: false
@@ -405,6 +417,20 @@ Item {
             }
         }
 
+        // ── Dafin: the favorites star (top-left, as on Titles). Keeps a snapshot of the item, so a
+        //    third-party sticker (GIPHY…) can be shown again without searching for it. ──
+        AssetFavoriteButton {
+            id: favStar
+            visible: root.favoritesTab.length > 0 && !root.userItem && !root.isMogrt
+            anchors.left: parent.left
+            anchors.top: parent.top
+            anchors.margins: 3
+            tabId: root.favoritesTab
+            itemId: root.key
+            onlineItem: root.item
+            onlineThumbnail: root.thumbnail
+        }
+
         // ── badges: resolution + duration (top-left / bottom-left) ──
         Row {
             anchors.left: parent.left
@@ -679,7 +705,11 @@ Item {
                     if (root.item.extra.mood) parts.push(root.item.extra.mood)
                     return parts.join(" · ")
                 }
-                if (root.item.author) parts.push(root.item.author)
+                // Dafin: the Dafin library's stickers carry no credit line (it is the same
+                // "Dafin / ChatGPT" on every card, and Titles has none); the hover tip still has the
+                // attribution and licence where one is required. Other sources keep their author.
+                if (root.item.author && !(root.kind === "sticker" && root.item.providerId === "dafin"))
+                    parts.push(root.item.author)
                 if (root.isAudio && root.item.license) parts.push(root.item.license)
                 return parts.join(" · ")
             }
@@ -689,7 +719,7 @@ Item {
     }
 
     HoverHandler { id: hover }
-    TapHandler { onDoubleTapped: root.startDownload() }
+    TapHandler { onDoubleTapped: if (!favStar.hovered) root.startDownload() }
 
     // Dafin: made on the first hover or focus, not with the control. Hundreds were built with every
     // panel and most never show. visible is bound after creation so the reveal delay still applies.
@@ -725,6 +755,10 @@ Item {
                 return
             root.lottiePath = path
             frameA.source = preview.frameUrl(preview.lottieT)
+        }
+        function onPreviewFailed(key) {
+            if (key === root.key)
+                root.lottieFailed = true
         }
         function onDetailsReady(detailed) {
             if (detailed.key !== root.key)
