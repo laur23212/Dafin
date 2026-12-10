@@ -34,6 +34,7 @@ ThemedDialog {
         AgentAccessControls {
             id: body
             width: contentFlick.width
+            onNavigated: root.close()
         }
     }
 }

@@ -17,6 +17,9 @@ Column {
     property string chatGptAddress: ""
     // The dialog leads with its own explanation; the settings section has a heading above it.
     property bool showIntro: true
+    // Dafin: pressing Ollama or Install built-in AI leaves for another window; the dialog hosting
+    // this closes itself on it.
+    signal navigated()
 
     readonly property var chat: EditorState.mcp.chatGpt
     readonly property string chatState: chat ? chat.state : "idle"
@@ -49,6 +52,42 @@ Column {
         copiedText: qsTr("Copied, now paste it into Claude Code")
         tooltip: qsTr("Copies a command to paste into Claude Code")
         copy: function () { return root.ensureOn() && EditorState.mcp.copyClaudeCommand() }
+    }
+
+    // ---- Dafin: an AI that runs on this computer, no account ----
+
+    ThemedLabel {
+        width: parent.width
+        size: "sm"
+        wrapMode: Text.WordWrap
+        text: qsTr("No account? Use an AI that runs on this computer:")
+    }
+
+    Flow {
+        width: parent.width
+        spacing: Theme.spacingMd
+
+        ThemedButton {
+            variant: "secondary"
+            glyph: Theme.icons.linkTwo
+            text: qsTr("Ollama")
+            tooltip: qsTr("Already run Ollama? Dafin looks for it on this computer and lets you pick one of its models")
+            onClicked: {
+                LocalAi.detectServers()
+                root.navigated()
+                ShellBridge.dialogRequested("localAi", ({}))
+            }
+        }
+        ThemedButton {
+            variant: "secondary"
+            glyph: Theme.icons.puzzle
+            text: qsTr("Install built-in AI (Qwen)")
+            tooltip: qsTr("Opens Extras, where you choose and install the Qwen model that comes with Dafin. Free, offline, no account.")
+            onClicked: {
+                root.navigated()
+                ShellBridge.main.openExtrasTarget("addon:llm.qwen35-4b")
+            }
+        }
     }
 
     // ---- Other assistants ----
