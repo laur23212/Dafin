@@ -36,6 +36,9 @@ public:
     // Serialising a snapshot and running SHA-256 over it is the cost of identifying a state, so it
     // is paid on first ask rather than on every edit.
     QString hash() const;
+    // Dafin: the same hash, building the JSON with `clipsCache` when it is not known yet (a history
+    // being written hashes its new states one after another, and they share most clips).
+    QString hash(ClipsJsonCache *clipsCache) const;
     QStringList mediaPaths(const std::function<QStringList(const Project &)> &compute) const;
 
 private:

@@ -5,6 +5,7 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QJsonArray>
+#include <QJsonDocument>
 #include <QJsonObject>
 #include <QPointF>
 #include <QSet>
@@ -276,6 +277,8 @@ private slots:
     void applyMulticamSwitchRejectsEdges();
     void sliceClipToTimelineRangeKeepsSourceInSync();
     void fileStampIsKeptForASecondAndForgetRereads();
+    void snapshotReusesUnchangedTracksAndSharesNothingLive();
+    void historyClipsJsonCacheGivesTheSameJson();
 };
 
 void CoreTest::timeConversion()
@@ -9331,6 +9334,111 @@ void CoreTest::fileStampIsKeptForASecondAndForgetRereads()
     QVERIFY(QFile::remove(path));
     QVERIFY(!fs::of(path, t0).exists);
     fs::forgetAll();
+}
+
+
+// Dafin: the preview's snapshot after an edit deep-copied the whole project. Tracks the edit did
+// not touch now take the previous snapshot's clip buffer; nothing may be shared with the live
+// project, which keeps being written.
+void CoreTest::snapshotReusesUnchangedTracksAndSharesNothingLive()
+{
+    drift::Project live;
+    live.tracks().clear();
+    live.tracks().append(drift::Track{.type = drift::TrackType::Video});
+    live.tracks().append(drift::Track{.type = drift::TrackType::Video});
+    live.ensureTrackIds();
+    for (int t = 0; t < 2; ++t) {
+        for (int c = 0; c < 3; ++c) {
+            drift::Clip clip;
+            clip.id = QStringLiteral("t%1c%2").arg(t).arg(c);
+            clip.type = drift::ClipType::Image;
+            clip.timelineStart = drift::secondsToUs(c);
+            clip.timelineDuration = drift::secondsToUs(1.0);
+            clip.opacity.setKeyframe(0, 0.5);
+            live.tracks()[t].clips.append(clip);
+        }
+    }
+
+    const drift::Project first = live.detachedCopy();
+    // An edit to one clip of the second track.
+    live.tracks()[1].clips[1].opacity.setKeyframe(0, 0.25);
+    const drift::Project second = live.detachedCopyReusing(first);
+
+    // Same content as the live project.
+    QCOMPARE(second.tracks().size(), 2);
+    QVERIFY(second.tracks().at(0).clips == live.tracks().at(0).clips);
+    QVERIFY(second.tracks().at(1).clips == live.tracks().at(1).clips);
+    // The untouched track is the first snapshot's buffer; the edited one is a copy of its own.
+    QVERIFY(second.tracks().at(0).clips.isSharedWith(first.tracks().at(0).clips));
+    QVERIFY(!second.tracks().at(1).clips.isSharedWith(first.tracks().at(1).clips));
+    // Nothing with the live project.
+    QVERIFY(!second.tracks().at(0).clips.isSharedWith(live.tracks().at(0).clips));
+    QVERIFY(!second.tracks().at(1).clips.isSharedWith(live.tracks().at(1).clips));
+
+    // Writing the live project afterwards, through references bound before, never reaches it.
+    drift::Clip &liveClip = live.tracks()[0].clips[0];
+    liveClip.opacity.setKeyframe(0, 0.9);
+    liveClip.timelineStart = drift::secondsToUs(9.0);
+    live.tracks()[1].clips[1].opacity.setKeyframe(0, 0.1);
+    QCOMPARE(second.tracks().at(0).clips.at(0).opacity.evaluateAt(0), 0.5);
+    QCOMPARE(second.tracks().at(0).clips.at(0).timelineStart, drift::TimeUs(0));
+    QCOMPARE(second.tracks().at(1).clips.at(1).opacity.evaluateAt(0), 0.25);
+    QCOMPARE(first.tracks().at(1).clips.at(1).opacity.evaluateAt(0), 0.5);
+
+    // A track the previous snapshot did not have is copied whole.
+    live.tracks().append(drift::Track{.type = drift::TrackType::Audio});
+    live.ensureTrackIds();
+    const drift::Project third = live.detachedCopyReusing(second);
+    QCOMPARE(third.tracks().size(), 3);
+    QVERIFY(third.tracks().at(0).clips == live.tracks().at(0).clips);
+    QVERIFY(!third.tracks().at(0).clips.isSharedWith(second.tracks().at(0).clips)); // it changed
+}
+
+
+// Dafin: writing an undo history built the JSON of every state's clips again, though states share
+// the clip lists an edit did not touch. Those are reused now; the text must not change by a byte.
+void CoreTest::historyClipsJsonCacheGivesTheSameJson()
+{
+    drift::Project base;
+    base.tracks().clear();
+    base.tracks().append(drift::Track{.type = drift::TrackType::Video});
+    base.tracks().append(drift::Track{.type = drift::TrackType::Video});
+    base.ensureTrackIds();
+    for (int t = 0; t < 2; ++t) {
+        for (int c = 0; c < 4; ++c) {
+            drift::Clip clip;
+            clip.id = QStringLiteral("t%1c%2").arg(t).arg(c);
+            clip.type = drift::ClipType::Image;
+            clip.timelineStart = drift::secondsToUs(c);
+            clip.timelineDuration = drift::secondsToUs(1.0);
+            clip.opacity.setKeyframe(0, 0.5);
+            base.tracks()[t].clips.append(clip);
+        }
+    }
+    // Two neighbouring undo states: the second changed one clip of track 1.
+    const drift::HistoryState first(base.detachedCopy());
+    drift::Project edited = first.project();
+    edited.tracks()[1].clips[2].opacity.setKeyframe(0, 0.75);
+    const drift::HistoryState second(edited, &first);
+    QVERIFY(second.project().tracks().at(0).clips.isSharedWith(first.project().tracks().at(0).clips));
+
+    const auto compact = [](const QJsonObject &json) { return QJsonDocument(json).toJson(QJsonDocument::Compact); };
+    drift::ClipsJsonCache cache;
+    cache.nextState();
+    QCOMPARE(compact(first.project().toJson(false, &cache)), compact(first.project().toJson(false)));
+    cache.nextState();
+    // Track 0 is the same buffer: found. Track 1 changed: not.
+    QVERIFY(cache.find(second.project().tracks().at(0).clips));
+    QVERIFY(!cache.find(second.project().tracks().at(1).clips));
+    QCOMPARE(compact(second.project().toJson(false, &cache)), compact(second.project().toJson(false)));
+    // The hash with the cache is the hash without it.
+    drift::ClipsJsonCache hashCache;
+    QCOMPARE(drift::HistoryState(edited, &first).hash(&hashCache), second.project().contentHash());
+
+    // Only the lists the previous state used are kept.
+    cache.nextState();
+    cache.nextState();
+    QCOMPARE(cache.size(), 0);
 }
 
 

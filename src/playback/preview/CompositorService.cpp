@@ -83,11 +83,15 @@ void CompositorService::setProject(const drift::Project *project)
 {
     m_project = project;
     invalidateSnapshot();
+    m_reuseBase.reset();
+    m_snapshotHasOverrides = false;
 }
 
 void CompositorService::invalidateSnapshot()
 {
     ++m_liveGeneration;
+    if (m_sharedSnapshot)
+        m_reuseBase = std::move(m_sharedSnapshot);
     m_sharedSnapshot.reset();
     // Forget what was last drawn. An edit changes the picture without moving the playhead, so
     // dispatchPending would otherwise recognise the incoming request as one it has already
@@ -210,7 +214,18 @@ std::shared_ptr<const drift::Project> CompositorService::snapshot()
         // the shared_ptr. Plain Project copy would keep sharing QMap/QList with
         // the live tree — unsafe once the GUI mutates while the worker reads.
         const drift::perf::Scope perfScope("snapshot.copy");
-        auto snapshot = std::make_shared<drift::Project>(m_project->detachedCopy());
+        // Dafin: tracks the edit did not touch take the previous snapshot's clip buffers instead of
+        // a deep copy (Project::detachedCopyReusing). Not when either snapshot carries the preview
+        // overrides below: those clips differ from the live ones on purpose, and comparing against
+        // them would re-apply an override to a reused clip.
+        const bool overrides = (!m_bypassClipIds.isEmpty() && !m_bypassCatalogIds.isEmpty())
+                               || !m_trialClipId.isEmpty();
+        const std::shared_ptr<const drift::Project> base = m_sharedSnapshot ? m_sharedSnapshot : m_reuseBase;
+        const bool reuse = base && !overrides && !m_snapshotHasOverrides;
+        auto snapshot = std::make_shared<drift::Project>(reuse ? m_project->detachedCopyReusing(*base)
+                                                               : m_project->detachedCopy());
+        m_reuseBase.reset();
+        m_snapshotHasOverrides = overrides;
         if (!m_bypassClipIds.isEmpty() && !m_bypassCatalogIds.isEmpty()) {
             for (drift::Track &track : snapshot->tracks()) {
                 for (drift::Clip &clip : track.clips) {

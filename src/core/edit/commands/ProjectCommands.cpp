@@ -1,5 +1,6 @@
 #include "core/edit/commands/ProjectCommands.h"
 
+#include <QCryptographicHash>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QSet>
@@ -11,6 +12,23 @@ QString HistoryState::hash() const
     const QMutexLocker lock(&m_mutex);
     if (m_hash.isEmpty())
         m_hash = m_project.contentHash();
+    return m_hash;
+}
+
+QString HistoryState::hash(ClipsJsonCache *clipsCache) const
+{
+    const QMutexLocker lock(&m_mutex);
+    if (m_hash.isEmpty()) {
+        if (!clipsCache) {
+            m_hash = m_project.contentHash();
+        } else {
+            // Byte for byte what Project::contentHash() hashes. A new state for the cache only
+            // when one is built: states already hashed must not age the entries out.
+            clipsCache->nextState();
+            const QByteArray json = QJsonDocument(m_project.toJson(false, clipsCache)).toJson(QJsonDocument::Compact);
+            m_hash = QString::fromLatin1(QCryptographicHash::hash(json, QCryptographicHash::Sha256).toHex());
+        }
+    }
     return m_hash;
 }
 
@@ -134,13 +152,16 @@ HistoryDocument historyToJson(const HistoryCapture &capture)
 
     QJsonArray states;
     QHash<QString, int> stateIndex;
+    // Dafin: as in writeHistoryJson; here the arrays are also shared inside the document.
+    ClipsJsonCache clipsCache;
     const auto stateFor = [&](const HistoryStatePtr &state) {
         const QString hash = state->hash();
         const auto it = stateIndex.constFind(hash);
         if (it != stateIndex.constEnd())
             return it.value();
         const int index = states.size();
-        states.append(state->project().toJson(false));
+        clipsCache.nextState();
+        states.append(state->project().toJson(false, &clipsCache));
         stateIndex.insert(hash, index);
         document.states.append(state);
         return index;
@@ -187,8 +208,9 @@ bool writeHistoryJson(const HistoryCapture &capture,
     // Indexes first, from the states' cached hashes, exactly as historyToJson assigns them.
     QList<HistoryStatePtr> states;
     QHash<QString, int> stateIndex;
+    ClipsJsonCache hashCache; // Dafin: for the states not hashed yet
     const auto stateFor = [&](const HistoryStatePtr &state) {
-        const QString hash = state->hash();
+        const QString hash = state->hash(&hashCache);
         const auto it = stateIndex.constFind(hash);
         if (it != stateIndex.constEnd())
             return it.value();
@@ -209,11 +231,14 @@ bool writeHistoryJson(const HistoryCapture &capture,
     if (!write("{\"index\":" + QByteArray::number(capture.index) + ",\"states\":["))
         return false;
     QSet<QString> media;
+    // Dafin: the clip arrays of tracks a state shares with the one before are not built again.
+    ClipsJsonCache clipsCache;
     for (int i = 0; i < states.size(); ++i) {
         const HistoryState &state = *states.at(i);
         QByteArray text;
         {
-            const QJsonObject json = state.project().toJson(false);
+            clipsCache.nextState();
+            const QJsonObject json = state.project().toJson(false, &clipsCache);
             if (eachObject)
                 eachObject(json);
             text = QJsonDocument(json).toJson(QJsonDocument::Compact);

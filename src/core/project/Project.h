@@ -66,6 +66,33 @@ inline BackgroundKind backgroundKindFromString(const QString &kind)
     return BackgroundKind::Color;
 }
 
+// Dafin: clip arrays Project::toJson() has already built, reused while one undo history is written.
+// Undo states share the clip lists an edit did not touch (Project::shareUnchangedClipsWith), so
+// writing 200 states of a 900-clip project serialised the same clips about 200 times. A list is
+// recognised by its shared buffer, never by content. Only what the previous state used is kept,
+// so memory stays at about two states' worth (writing a history one state at a time is what kept
+// saving from needing gigabytes). Not thread-safe: one per write.
+class ClipsJsonCache
+{
+public:
+    // Before each state: forgets the lists the state before the previous one used.
+    void nextState();
+    // The array built for this very buffer, or null.
+    const QJsonArray *find(const QList<Clip> &clips);
+    void store(const QList<Clip> &clips, const QJsonArray &json);
+    int size() const { return int(m_entries.size()); }
+
+private:
+    struct Entry
+    {
+        QList<Clip> keep; // holds the buffer, so its address cannot be reused meanwhile
+        QJsonArray json;
+        quint64 lastState = 0;
+    };
+    QHash<const Clip *, Entry> m_entries;
+    quint64 m_state = 0;
+};
+
 // A track list that never shares its buffer with the list it was copied from.
 //
 // Project has value semantics on purpose: the undo stack and every edit path snapshot it by
@@ -350,6 +377,13 @@ public:
     // QMap/QList payloads via implicit sharing; mutating either side while another thread
     // reads the other is a use-after-free. Call this before handing a snapshot to a worker.
     Project detachedCopy() const;
+    // Dafin: detachedCopy() for a snapshot that replaces `previous`, another snapshot no thread
+    // writes to. A track whose clips equal the same track's (by id) in `previous` takes
+    // `previous`'s clip buffer instead of a deep copy, so an edit to one clip of a 900-clip project
+    // copies one track, and the preview's live, compositor and audio snapshots hold one copy of
+    // what did not change. Never pass the live project as `previous`: the result must share
+    // nothing with a project that is written to.
+    Project detachedCopyReusing(const Project &previous) const;
     // Dafin: for undo history only. Points every track's clip list that is equal in content to the
     // same track's (by id) in `other` at `other`'s buffer, so two snapshots hold one copy of what
     // an edit did not touch. Each snapshot used to own a full copy of every clip: 200 undo steps
@@ -379,6 +413,8 @@ public:
 
     static Project fromJson(const QJsonObject &object, QString *errorOut = nullptr);
     QJsonObject toJson(bool includeTranscripts = true) const;
+    // Dafin: the same, taking clip arrays from `clipsCache` (and adding to it) when given.
+    QJsonObject toJson(bool includeTranscripts, ClipsJsonCache *clipsCache) const;
     // Compact JSON of toJson(false); SHA-256 hex of those bytes. Undo history and on-disk
     // history snapshots share this so a file named <hash>.json hashes back to <hash>.
     // Transcripts are left out: they are not undoable state, and hashing hundreds of KB of

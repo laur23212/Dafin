@@ -160,6 +160,11 @@ private:
     // Reused across ticks until the live project pointer changes or the GUI
     // asks for a fresh snapshot after edits (generation bump via invalidateSnapshot).
     std::shared_ptr<const drift::Project> m_sharedSnapshot;
+    // Dafin: m_sharedSnapshot was built with bypassed or trial effects; the next is copied whole.
+    bool m_snapshotHasOverrides = false;
+    // Dafin: the snapshot invalidateSnapshot() let go, kept until the next one is built so that one
+    // can reuse its unchanged tracks (Project::detachedCopyReusing). Released right after.
+    std::shared_ptr<const drift::Project> m_reuseBase;
     int m_snapshotGeneration = 0;
     int m_liveGeneration = 0;
     quint64 m_snapshotSerial = 0;

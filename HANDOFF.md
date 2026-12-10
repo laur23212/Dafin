@@ -1,3 +1,36 @@
+# HANDOFF: per-edit snapshot and history save, branch `claude/edit-snapshot`
+
+Stacked on `claude/panels-and-audio` (next section), one code commit. NOT pushed: the user asked
+for files for a push chat. Base `origin/dafin-edition` 12a00cb.
+
+## Done
+- B-14: `Project::detachedCopyReusing(previous)`: as `detachedCopy()`, but for `m_tracks`,
+  `m_rootTracks` and each sequence a track whose clips equal (`operator==`) the same-id track of
+  `previous` takes `previous`'s clip buffer; changed and new tracks get `detachTrack`. Transitions,
+  workspaces and the rest are detached as before. `CompositorService::snapshot()` uses it against
+  `m_sharedSnapshot`, or `m_reuseBase` (what `invalidateSnapshot()` let go, released after the next
+  build). Not used while bypassed/trial effects are applied, nor right after a snapshot that had
+  them (`m_snapshotHasOverrides`): those clips differ from live on purpose.
+  Thread safety: `previous` is an immutable snapshot (shared_ptr<const Project>); sharing its
+  buffers only bumps atomic refcounts, and nothing is ever shared with the live project.
+- History save: `ClipsJsonCache` (Project.h) keyed by clip-list buffer (kept alive by the entry;
+  `isSharedWith` + size checked), entries kept only if the previous state used them.
+  `Project::toJson(bool, ClipsJsonCache *)`; `writeHistoryJson`, `historyToJson` and the new
+  `HistoryState::hash(ClipsJsonCache *)` (unhashed states in writeHistoryJson) use it. Output and
+  hashes unchanged byte for byte.
+- Tests: `snapshotReusesUnchangedTracksAndSharesNothingLive`, `historyClipsJsonCacheGivesTheSameJson`
+  (tst_core).
+
+## NOT run (IMPLEMENTED_UNTESTED)
+- Nothing compiled or run, nothing measured. To measure: `DRIFT_PERF_LOG=1` (`snapshot.copy`) on
+  the worst-case project (HANDOFF edit-scaling), and the save/autosave time at 200 states.
+- The comparison walks unchanged clips (read-only) instead of copying them; expected cheaper than
+  the allocation-heavy deep copy, but that is the thing to confirm.
+- The text conversion (`QJsonDocument::toJson`) per state is untouched; it is the next cost of a
+  save after this.
+
+---
+
 # HANDOFF: typing, upcoming audio, card menus, branch `claude/panels-and-audio`
 
 Stacked on `claude/memory-caps` (next section), one code commit. NOT pushed: the user asked for

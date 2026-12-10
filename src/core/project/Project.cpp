@@ -1000,6 +1000,73 @@ void Project::shareUnchangedClipsWith(const Project &other)
     }
 }
 
+namespace {
+
+// Detaches `mine` (fresh from a copy of the live project) track by track, taking the clip buffer of
+// the equal track in `previous` instead of deep-copying it. Transitions are always detached; they
+// are few.
+void detachTracksReusing(QList<Track> &mine, const QList<Track> &previous)
+{
+    QHash<QString, const Track *> byId;
+    for (const Track &track : previous)
+        if (!track.id.isEmpty())
+            byId.insert(track.id, &track);
+    mine.detach();
+    for (int i = 0; i < mine.size(); ++i) {
+        Track &track = mine[i];
+        const Track *before = track.id.isEmpty() ? nullptr : byId.value(track.id);
+        if (before && std::as_const(track).clips == before->clips) {
+            track.clips = before->clips; // plain QList: shares the snapshot's buffer
+            track.transitions.detach();
+            for (Transition &transition : track.transitions) {
+                transition.parameters.detach();
+                for (auto it = transition.parameters.begin(); it != transition.parameters.end(); ++it)
+                    it.value().detach();
+            }
+        } else {
+            detachTrack(track);
+        }
+    }
+}
+
+} // namespace
+
+Project Project::detachedCopyReusing(const Project &previous) const
+{
+    // As detachedCopy(), with the three timelines that can hold many clips reusing `previous`.
+    Project out = *this;
+    detachTracksReusing(out.m_tracks, previous.m_tracks);
+    detachTracksReusing(out.m_rootTracks, previous.m_rootTracks);
+    out.m_sequences.detach();
+    for (auto it = out.m_sequences.begin(); it != out.m_sequences.end(); ++it) {
+        const auto before = previous.m_sequences.constFind(it.key());
+        if (before != previous.m_sequences.cend()) {
+            detachTracksReusing(it->tracks, before->tracks);
+        } else {
+            it->tracks.detach();
+            for (Track &track : it->tracks)
+                detachTrack(track);
+        }
+    }
+    out.m_openSequenceTabs.detach();
+    out.m_bookmarks.detach();
+    out.m_assetOrder.detach();
+    out.m_assetsById.detach();
+    out.m_binFolderOrder.detach();
+    out.m_binFoldersById.detach();
+    out.m_transcripts.detach();
+    out.m_workspaces.detach();
+    out.m_protectedRanges.detach();
+    for (TimelineWorkspace &workspace : out.m_workspaces) {
+        workspace.tracks.detach();
+        for (Track &track : workspace.tracks)
+            detachTrack(track);
+        workspace.bookmarks.detach();
+        workspace.selectedClipIds.detach();
+    }
+    return out;
+}
+
 Project Project::detachedCopy() const
 {
     Project out = *this;
@@ -1622,7 +1689,37 @@ Project Project::fromJson(const QJsonObject &object, QString *errorOut)
     return project;
 }
 
+void ClipsJsonCache::nextState()
+{
+    ++m_state;
+    for (auto it = m_entries.begin(); it != m_entries.end();)
+        it = it->lastState + 1 < m_state ? m_entries.erase(it) : std::next(it);
+}
+
+const QJsonArray *ClipsJsonCache::find(const QList<Clip> &clips)
+{
+    if (clips.isEmpty())
+        return nullptr;
+    const auto it = m_entries.find(clips.constData());
+    if (it == m_entries.end() || !it->keep.isSharedWith(clips) || it->keep.size() != clips.size())
+        return nullptr;
+    it->lastState = m_state;
+    return &it->json;
+}
+
+void ClipsJsonCache::store(const QList<Clip> &clips, const QJsonArray &json)
+{
+    if (clips.isEmpty())
+        return;
+    m_entries.insert(clips.constData(), Entry{clips, json, m_state});
+}
+
 QJsonObject Project::toJson(bool includeTranscripts) const
+{
+    return toJson(includeTranscripts, nullptr);
+}
+
+QJsonObject Project::toJson(bool includeTranscripts, ClipsJsonCache *clipsCache) const
 {
     QJsonArray assetsArray;
     for (const QString &id : m_assetOrder) {
@@ -1649,12 +1746,18 @@ QJsonObject Project::toJson(bool includeTranscripts) const
         }
     }
 
-    const auto tracksToJson = [](const QList<Track> &tracks) {
+    const auto tracksToJson = [clipsCache](const QList<Track> &tracks) {
         QJsonArray tracksArray;
         for (const Track &track : tracks) {
             QJsonArray clipsArray;
-            for (const Clip &clip : track.clips)
-                clipsArray.append(clipToJson(clip));
+            if (const QJsonArray *cached = clipsCache ? clipsCache->find(track.clips) : nullptr) {
+                clipsArray = *cached;
+            } else {
+                for (const Clip &clip : track.clips)
+                    clipsArray.append(clipToJson(clip));
+                if (clipsCache)
+                    clipsCache->store(track.clips, clipsArray);
+            }
 
             QJsonArray transitionsArray;
             for (const Transition &transition : track.transitions)
