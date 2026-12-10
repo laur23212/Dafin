@@ -79,6 +79,198 @@
       "family": "premium"
     },
     {
+      "id": "dafin-premium-midnight-indigo",
+      "label": "Midnight Indigo",
+      "group": "Dafin Premium",
+      "kind": "color",
+      "family": "premium"
+    },
+    {
+      "id": "dafin-premium-neon-lime",
+      "label": "Neon Lime",
+      "group": "Dafin Premium",
+      "kind": "color",
+      "family": "premium"
+    },
+    {
+      "id": "dafin-premium-cherry-blossom",
+      "label": "Cherry Blossom",
+      "group": "Dafin Premium",
+      "kind": "color",
+      "family": "premium"
+    },
+    {
+      "id": "dafin-premium-copper-bronze",
+      "label": "Copper Bronze",
+      "group": "Dafin Premium",
+      "kind": "color",
+      "family": "premium"
+    },
+    {
+      "id": "dafin-premium-glacier-blue",
+      "label": "Glacier Blue",
+      "group": "Dafin Premium",
+      "kind": "color",
+      "family": "premium"
+    },
+    {
+      "id": "dafin-premium-jade-garden",
+      "label": "Jade Garden",
+      "group": "Dafin Premium",
+      "kind": "color",
+      "family": "premium"
+    },
+    {
+      "id": "dafin-premium-lava-flow",
+      "label": "Lava Flow",
+      "group": "Dafin Premium",
+      "kind": "color",
+      "family": "premium"
+    },
+    {
+      "id": "dafin-premium-twilight-teal",
+      "label": "Twilight Teal",
+      "group": "Dafin Premium",
+      "kind": "color",
+      "family": "premium"
+    },
+    {
+      "id": "dafin-premium-oled-black",
+      "label": "OLED Black",
+      "group": "Dafin Premium",
+      "kind": "color",
+      "family": "premium"
+    },
+    {
+      "id": "dafin-premium-lilac-mist",
+      "label": "Lilac Mist",
+      "group": "Dafin Premium",
+      "kind": "color",
+      "family": "premium"
+    },
+    {
+      "id": "dafin-premium-mustard-ink",
+      "label": "Mustard Ink",
+      "group": "Dafin Premium",
+      "kind": "color",
+      "family": "premium"
+    },
+    {
+      "id": "dafin-premium-coral-reef",
+      "label": "Coral Reef",
+      "group": "Dafin Premium",
+      "kind": "color",
+      "family": "premium"
+    },
+    {
+      "id": "dafin-premium-deep-sea",
+      "label": "Deep Sea",
+      "group": "Dafin Premium",
+      "kind": "color",
+      "family": "premium"
+    },
+    {
+      "id": "dafin-premium-mulberry",
+      "label": "Mulberry",
+      "group": "Dafin Premium",
+      "kind": "color",
+      "family": "premium"
+    },
+    {
+      "id": "dafin-premium-sage-stone",
+      "label": "Sage Stone",
+      "group": "Dafin Premium",
+      "kind": "color",
+      "family": "premium"
+    },
+    {
+      "id": "dafin-premium-tangerine-dream",
+      "label": "Tangerine Dream",
+      "group": "Dafin Premium",
+      "kind": "color",
+      "family": "premium"
+    },
+    {
+      "id": "dafin-premium-orchid-night",
+      "label": "Orchid Night",
+      "group": "Dafin Premium",
+      "kind": "color",
+      "family": "premium"
+    },
+    {
+      "id": "dafin-premium-graphite-gold",
+      "label": "Graphite Gold",
+      "group": "Dafin Premium",
+      "kind": "color",
+      "family": "premium"
+    },
+    {
+      "id": "dafin-skin-northern-lights",
+      "label": "Northern Lights",
+      "group": "Premium Skins",
+      "kind": "qml"
+    },
+    {
+      "id": "dafin-skin-handheld-dmg",
+      "label": "Handheld DMG",
+      "group": "Exotic",
+      "kind": "qml"
+    },
+    {
+      "id": "dafin-skin-tokyo-neon-rain",
+      "label": "Tokyo Neon Rain",
+      "group": "Exotic",
+      "kind": "qml"
+    },
+    {
+      "id": "dafin-skin-deep-space-nebula",
+      "label": "Deep Space Nebula",
+      "group": "Premium Skins",
+      "kind": "qml"
+    },
+    {
+      "id": "dafin-skin-vaporwave-sunset",
+      "label": "Vaporwave Sunset",
+      "group": "Exotic",
+      "kind": "qml"
+    },
+    {
+      "id": "dafin-skin-glass-aurora",
+      "label": "Glass Aurora",
+      "group": "Premium Skins",
+      "kind": "qml"
+    },
+    {
+      "id": "dafin-skin-obsidian-gold",
+      "label": "Obsidian Gold",
+      "group": "Premium Skins",
+      "kind": "qml"
+    },
+    {
+      "id": "dafin-skin-kodachrome-1974",
+      "label": "Kodachrome 1974",
+      "group": "Exotic",
+      "kind": "qml"
+    },
+    {
+      "id": "dafin-skin-trinitron-broadcast",
+      "label": "Trinitron Broadcast",
+      "group": "Exotic",
+      "kind": "qml"
+    },
+    {
+      "id": "dafin-skin-frutiger-skies",
+      "label": "Frutiger Aero Skies",
+      "group": "Exotic",
+      "kind": "qml"
+    },
+    {
+      "id": "dafin-skin-matrix-rain",
+      "label": "Matrix Rain",
+      "group": "Exotic",
+      "kind": "qml"
+    },
+    {
       "id": "dafin-laurel-signature",
       "label": "Laurel Signature",
       "group": "Studio",
@@ -193,18 +385,6 @@
       "kind": "color"
     },
     {
-      "id": "dafin-persona-peachy-sunshine",
-      "label": "Peachy Sunshine",
-      "group": "Soft & Playful",
-      "kind": "color"
-    },
-    {
-      "id": "dafin-persona-starlight-pop",
-      "label": "Starlight Pop",
-      "group": "Soft & Playful",
-      "kind": "color"
-    },
-    {
       "id": "dafin-persona-beige-desktop-95",
       "label": "Beige Desktop 95",
       "group": "Retro & Nostalgic",
@@ -223,38 +403,14 @@
       "kind": "color"
     },
     {
-      "id": "dafin-persona-y2k-liquid-metal",
-      "label": "Y2K Liquid Metal",
-      "group": "Retro & Nostalgic",
-      "kind": "color"
-    },
-    {
       "id": "dafin-persona-pixel-orchard",
       "label": "Pixel Orchard",
       "group": "Retro & Nostalgic",
       "kind": "color"
     },
     {
-      "id": "dafin-persona-brasswork-steampunk",
-      "label": "Brasswork Steampunk",
-      "group": "Industrial & Fantasy",
-      "kind": "color"
-    },
-    {
       "id": "dafin-persona-clockwork-parchment",
       "label": "Clockwork Parchment",
-      "group": "Industrial & Fantasy",
-      "kind": "color"
-    },
-    {
-      "id": "dafin-persona-diesel-forge",
-      "label": "Diesel Forge",
-      "group": "Industrial & Fantasy",
-      "kind": "color"
-    },
-    {
-      "id": "dafin-persona-gothic-velvet",
-      "label": "Gothic Velvet",
       "group": "Industrial & Fantasy",
       "kind": "color"
     },
@@ -265,50 +421,14 @@
       "kind": "color"
     },
     {
-      "id": "dafin-persona-cottagecore-fern",
-      "label": "Cottagecore Fern",
-      "group": "Artistic & Lifestyle",
-      "kind": "color"
-    },
-    {
-      "id": "dafin-persona-coastal-sketchbook",
-      "label": "Coastal Sketchbook",
-      "group": "Artistic & Lifestyle",
-      "kind": "color"
-    },
-    {
-      "id": "dafin-persona-dark-academia",
-      "label": "Dark Academia",
-      "group": "Artistic & Lifestyle",
-      "kind": "color"
-    },
-    {
       "id": "dafin-persona-comic-colorblock",
       "label": "Comic Colorblock",
       "group": "Artistic & Lifestyle",
       "kind": "color"
     },
     {
-      "id": "dafin-persona-blueprint-precision",
-      "label": "Blueprint Precision",
-      "group": "Artistic & Lifestyle",
-      "kind": "color"
-    },
-    {
-      "id": "dafin-persona-desert-clay",
-      "label": "Desert Clay",
-      "group": "Artistic & Lifestyle",
-      "kind": "color"
-    },
-    {
       "id": "dafin-persona-celestial-observatory",
       "label": "Celestial Observatory",
-      "group": "Artistic & Lifestyle",
-      "kind": "color"
-    },
-    {
-      "id": "dafin-persona-zen-ink",
-      "label": "Zen Ink",
       "group": "Artistic & Lifestyle",
       "kind": "color"
     },

@@ -1,0 +1,61 @@
+{
+  "name": "dafin-skin-handheld-dmg",
+  "schemaVersion": 1,
+  "extends": "dafin-premium",
+  "variant": "light",
+  "label": "Handheld DMG",
+  "palette": {
+    "appBackground": "#8BAC0F",
+    "panelBackground": "#9BBC0F",
+    "raisedBackground": "#9BBC0F",
+    "border": "#306230",
+    "panelBorder": "#306230",
+    "accent": "#8BAC0F",
+    "panelAccent": "#8BAC0F",
+    "popoverHover": "#8BAC0F",
+    "panelMuted": "#8BAC0F",
+    "foreground": "#0F380F",
+    "panelForeground": "#0F380F",
+    "accentForeground": "#0F380F",
+    "panelAccentForeground": "#0F380F",
+    "mutedForeground": "#306230",
+    "primary": "#0F380F",
+    "primaryForeground": "#9BBC0F",
+    "accentOnPanel": "#0F380F",
+    "searchHighlight": "#4C0F380F",
+    "sliderTrack": "#295429",
+    "scrollbarTrack": "#9BBC0F",
+    "scrollbarHandle": "#306230",
+    "scrollbarHandleHover": "#1F401F",
+    "scrollbarHandlePressed": "#0E1E0E",
+    "skeleton": "#9BBC0F",
+    "skeletonHighlight": "#84A00D",
+    "panelSecondaryBg": "#8FAE0E",
+    "panelSecondaryBorder": "#306230",
+    "panelSecondaryForeground": "#306230",
+    "exportGradientTop": "#0F380F",
+    "exportGradientBottom": "#306230",
+    "exportGlow": "#306230",
+    "snapGuide": "#306230",
+    "transitionOverlap": "#306230",
+    "clipVideoPlaceholder": "#9BBC0F",
+    "previewLetterbox": "#74900D",
+    "textStylePreviewBg": "#9BBC0F",
+    "textStylePreviewBorder": "#306230"
+  },
+  "semantic": {
+    "focusRing": "#306230",
+    "surface": {
+      "raised": "$palette.raisedBackground"
+    }
+  },
+  "metrics": {
+    "radius": {
+      "xs": 0,
+      "sm": 0,
+      "md": 0,
+      "lg": 0,
+      "pill": 0
+    }
+  }
+}

@@ -1,0 +1,61 @@
+{
+  "name": "dafin-skin-frutiger-skies",
+  "schemaVersion": 1,
+  "extends": "dafin-premium",
+  "variant": "light",
+  "label": "Frutiger Aero Skies",
+  "palette": {
+    "appBackground": "#BFE4F7",
+    "panelBackground": "#EAF7FF",
+    "raisedBackground": "#FFFFFF",
+    "border": "#8CC3E4",
+    "panelBorder": "#8CC3E4",
+    "accent": "#D2EBFA",
+    "panelAccent": "#D2EBFA",
+    "popoverHover": "#D2EBFA",
+    "panelMuted": "#CBE6F7",
+    "foreground": "#0D3350",
+    "panelForeground": "#0D3350",
+    "accentForeground": "#0D3350",
+    "panelAccentForeground": "#0D3350",
+    "mutedForeground": "#4B7893",
+    "primary": "#1E9BE8",
+    "primaryForeground": "#FFFFFF",
+    "accentOnPanel": "#1E9BE8",
+    "searchHighlight": "#4C1E9BE8",
+    "sliderTrack": "#7BBAE0",
+    "scrollbarTrack": "#EAF7FF",
+    "scrollbarHandle": "#8CC3E4",
+    "scrollbarHandleHover": "#63ADDA",
+    "scrollbarHandlePressed": "#3998D1",
+    "skeleton": "#FFFFFF",
+    "skeletonHighlight": "#F0F0F0",
+    "panelSecondaryBg": "#DBF1FF",
+    "panelSecondaryBorder": "#5CB946",
+    "panelSecondaryForeground": "#5CB946",
+    "exportGradientTop": "#46B8F5",
+    "exportGradientBottom": "#1782D6",
+    "exportGlow": "#5CB946",
+    "snapGuide": "#5CB946",
+    "transitionOverlap": "#5CB946",
+    "clipVideoPlaceholder": "#FFFFFF",
+    "previewLetterbox": "#A4D9F4",
+    "textStylePreviewBg": "#EAF7FF",
+    "textStylePreviewBorder": "#8CC3E4"
+  },
+  "semantic": {
+    "focusRing": "#5CB946",
+    "surface": {
+      "raised": "$palette.raisedBackground"
+    }
+  },
+  "metrics": {
+    "radius": {
+      "xs": 6,
+      "sm": 10,
+      "md": 14,
+      "lg": 20,
+      "pill": 999
+    }
+  }
+}
