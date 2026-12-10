@@ -103,8 +103,12 @@ ProjectScanner::Info infoFromJson(const QString &path, const QJsonObject &o)
     info.sizeBytes = qint64(o.value(QStringLiteral("size")).toDouble());
     info.durationUs = qint64(o.value(QStringLiteral("durationUs")).toDouble());
     info.cover = o.value(QStringLiteral("cover")).toString();
-    // A picture someone cleared from a cache is made again.
-    info.inspected = info.cover.isEmpty() || QFileInfo::exists(info.cover);
+    // A picture someone cleared from a cache is made again. So is one that was never made: an
+    // empty cover used to count as "read, nothing to show" for good, so a project whose media
+    // was on an unplugged drive, or whose frame could not be decoded that once, stayed without
+    // a picture for ever. Reading it again at start-up is one manifest per project, on the
+    // scan's own thread, and within a session `inspect` is not repeated.
+    info.inspected = !info.cover.isEmpty() && QFileInfo::exists(info.cover);
     return info;
 }
 
@@ -467,6 +471,31 @@ void ProjectScanner::rescan()
     // `this` outlives the worker: the destructor cancels and waits for it. Calls queued on
     // `this` after it is gone are dropped by Qt.
     m_scan = QtConcurrent::run([this, roots, extras, cache, thumbs, cancel]() {
+        // The recents first. Walking the folders can take minutes on a big drive, and until it
+        // was done the recent projects on the start screen had no picture or length at all.
+        QSet<QString> readFirst;
+        {
+            QList<Info> early;
+            for (const QString &path : extras) {
+                if (cancel->load())
+                    return;
+                const QFileInfo file(path);
+                if (!file.isFile() || readFirst.contains(path))
+                    continue;
+                const auto it = cache.constFind(path);
+                if (it != cache.constEnd() && stillCurrent(*it, file))
+                    continue;
+                readFirst.insert(path);
+                early.append(inspect(path, thumbs));
+                if (early.size() >= kBatchSize) {
+                    QMetaObject::invokeMethod(this, [this, early]() { applyInfos(early); }, Qt::QueuedConnection);
+                    early.clear();
+                }
+            }
+            if (!early.isEmpty())
+                QMetaObject::invokeMethod(this, [this, early]() { applyInfos(early); }, Qt::QueuedConnection);
+        }
+
         const QStringList found = findProjectFiles(roots, kMaxDepth, kMaxFiles, cancel.get());
         if (cancel->load())
             return;
@@ -479,6 +508,8 @@ void ProjectScanner::rescan()
             const QFileInfo file(path);
             if (!file.isFile())
                 continue;
+            if (readFirst.contains(path))
+                continue;  // already read and shown above
             const auto it = cache.constFind(path);
             if (it != cache.constEnd() && stillCurrent(*it, file)) {
                 stubs.append(*it);
