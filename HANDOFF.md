@@ -19,7 +19,8 @@ built. CI is their first compile and test run.**
   Canvas ring animations. Now per 1 %.
 - **Exports composited on the integrated Intel GPU** on a hybrid laptop: `--export-worker` and
   `--bench-run` returned from `main()` before the Optimus/PowerXpress request. Now asked for too.
-  Compose is 75-88 % of export time (`dafin --bench`).
+  Compose is 75-88 % of export time (`dafin --bench`). Measured with Windows' per-app High
+  performance as a stand-in: 20 s 4K→1080p export 38.5 → 19.9 s (x264), 30.3 → 11.6 s (NVENC).
 
 ## Done
 - `tools/perf-lab/`: Python (stdlib) MCP client, project builders, `bench.py` (S1-S7 of
@@ -46,8 +47,8 @@ built. CI is their first compile and test run.**
 ## NOT done
 - "After" build not measured: it needs the push chat + a GitHub Windows build of these patches.
 - Titles tab not timed. Decoder cap (14 GB) not implemented: design work for a chat that can build.
-- Gain of the GPU fix not measured: run `dafin --bench --project … --only export` with the fixed
-  build (its summary must say NVIDIA as Renderer).
+- GPU fix on the real build: `dafin --bench --project … --only export` must say NVIDIA as Renderer
+  with Windows' per-app setting on "Let Windows decide".
 
 ---
 
