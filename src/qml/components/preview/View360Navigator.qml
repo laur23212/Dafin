@@ -9,8 +9,10 @@ import Drift
 //   The pad turns the view the way its knob is pushed, faster the further it goes.
 //   The arrows turn 15° a click (hold to keep turning); the slider and its buttons zoom.
 //   Front faces forward again; the fold button tucks it away to a small "360°" button.
-// On the picture: drag empty picture to look (dragging a title still moves it), middle-drag looks
-// from anywhere, the wheel zooms (TransformOverlay and Preview2DMode).
+// On the picture: drag empty picture to look (dragging a title still moves it), Alt + drag looks
+// from anywhere, middle-drag too, the wheel or Alt + wheel zooms (TransformOverlay, Preview2DMode).
+// So they can be found: a hint across the top of the picture names them until each has been used
+// (or its × is clicked; Settings › Preview brings it back), and "?" opens the full sheet of controls.
 // What a look means is the controller's (view360.kind): your own view in a 360° project (never
 // saved), the camera's turn in a flat project (one undo step a gesture), the Pilot's camera.
 Item {
@@ -31,6 +33,17 @@ Item {
     readonly property bool panelShown: !folded && (!compact || opened)
     // Looked once this session: the hint gives way to what a look does here.
     property bool learned: false
+    // The sheet of every control, from "?" or the hint's "All controls".
+    property bool helpOpen: false
+    // The hint's × this session (it also turns the preference off).
+    property bool hintClosed: false
+    readonly property var used: EditorState.preview.view360Learned
+    readonly property bool usedDrag: used.indexOf("drag") >= 0
+    readonly property bool usedAltDrag: used.indexOf("altdrag") >= 0 || used.indexOf("middle") >= 0
+    readonly property bool usedZoom: used.indexOf("zoom") >= 0
+    readonly property bool hintShown: available && !raised && !hintClosed
+                                      && EditorState.preferences.view360HintVisible
+    readonly property string altKey: Theme.platformShortcutText("Alt")
     property var markers: []
     property string hoverName: ""
 
@@ -79,6 +92,15 @@ Item {
             learned = true
         scheduleMarkers()
     }
+    onUsedChanged: if (used.length > 0) learned = true
+    // Every way has been used: the hint has done its job, for good.
+    readonly property bool allUsed: usedDrag && usedAltDrag && usedZoom
+    onAllUsedChanged: if (allUsed && EditorState.preferences.view360HintVisible) retireHint.restart()
+    Timer {
+        id: retireHint
+        interval: 1500
+        onTriggered: EditorState.preferences.view360HintVisible = false
+    }
     onAvailableChanged: refreshMarkers()
     Component.onCompleted: refreshMarkers()
     // The dots move with the playhead and with edits; at most eight refreshes a second.
@@ -103,6 +125,78 @@ Item {
         buttonSize: 22
         iconSize: 14
         focusPolicy: Qt.NoFocus
+    }
+    // A key or gesture, drawn as a key cap.
+    component KeyCap: Rectangle {
+        property alias text: capText.text
+        implicitWidth: capText.implicitWidth + 10
+        implicitHeight: 18
+        radius: 4
+        color: Qt.rgba(1, 1, 1, 0.10)
+        border.width: 1
+        border.color: Qt.rgba(1, 1, 1, 0.28)
+        Text {
+            id: capText
+            anchors.centerIn: parent
+            font.family: Theme.fontFamily
+            font.pixelSize: Theme.fontSizeXs
+            font.weight: Font.Medium
+            color: Theme.c.preview3DFlyHint.foreground
+        }
+    }
+    // A gesture spelled as key caps: ["Alt", "+", "Drag"] (a "+" is drawn plain, between caps).
+    component KeyRow: Row {
+        id: keysRow
+        property var keys: []
+        spacing: 3
+        Repeater {
+            model: keysRow.keys
+            delegate: Item {
+                id: keyItem
+                required property string modelData
+                readonly property bool plus: modelData === "+"
+                width: plus ? plusText.implicitWidth : cap.implicitWidth
+                height: 18
+                KeyCap {
+                    id: cap
+                    visible: !keyItem.plus
+                    text: keyItem.modelData
+                }
+                Text {
+                    id: plusText
+                    visible: keyItem.plus
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: "+"
+                    font.family: Theme.fontFamily
+                    font.pixelSize: Theme.fontSizeXs
+                    color: Theme.c.preview3DFlyHint.foreground
+                    opacity: 0.7
+                }
+            }
+        }
+    }
+    // One way of looking in the hint: its keys and what it does, dimmed once it has been used.
+    component HintItem: Row {
+        property alias keys: hintKeys.keys
+        property alias text: hintText.text
+        property bool done: false
+        spacing: Theme.spacingSm
+        height: 22
+        opacity: done ? 0.45 : 1
+        Behavior on opacity {
+            NumberAnimation { duration: Theme.durationSlow }
+        }
+        KeyRow {
+            id: hintKeys
+            anchors.verticalCenter: parent.verticalCenter
+        }
+        Text {
+            id: hintText
+            anchors.verticalCenter: parent.verticalCenter
+            font.family: Theme.fontFamily
+            font.pixelSize: Theme.fontSizeXs
+            color: Theme.c.cropOverlayHint.foreground
+        }
     }
     // An arrow: turns a step a click and keeps turning while held.
     component Turn: NavButton {
@@ -157,7 +251,7 @@ Item {
         }
         ThemedToolTip {
             visible: foldedArea.containsMouse
-            text: qsTr("Look around: open the 360° navigator. You can also drag the picture, middle-drag anywhere, and zoom with the wheel")
+            text: qsTr("Look around: open the 360° navigator. On the picture: drag to look, %1 + drag even over a title, scroll to zoom").arg(nav.altKey)
         }
     }
 
@@ -182,8 +276,9 @@ Item {
             anchors.fill: parent
             acceptedButtons: Qt.AllButtons
             onWheel: (wheel) => {
-                if (wheel.angleDelta.y !== 0)
-                    EditorState.preview.view360Zoom(wheel.angleDelta.y / 120)
+                const d = wheel.angleDelta.y !== 0 ? wheel.angleDelta.y : wheel.angleDelta.x
+                if (d !== 0)
+                    EditorState.preview.view360Zoom(d / 120)
                 wheel.accepted = true
             }
         }
@@ -224,6 +319,13 @@ Item {
                         tooltip: nav.v.kind === "view" ? qsTr("Front: face forward, level, as the camera sees it")
                                                        : qsTr("Front: face forward, level")
                         onClicked: { EditorState.preview.view360Reset(); EditorState.preview.view360GestureEnd() }
+                    }
+                    NavButton {
+                        objectName: "view360HelpButton"
+                        glyph: "circle-help"
+                        active: nav.helpOpen
+                        tooltip: qsTr("All the ways to look around")
+                        onClicked: nav.helpOpen = !nav.helpOpen
                     }
                     NavButton {
                         glyph: "minimize"
@@ -445,7 +547,7 @@ Item {
                             glyph: "zoom-out"
                             autoRepeat: true
                             enabled: Number(nav.v.fov || 0) < Number(nav.v.maxFov || 140) - 0.5
-                            tooltip: qsTr("Zoom out (wheel on the picture)")
+                            tooltip: qsTr("Zoom out (or scroll on the picture)")
                             onClicked: EditorState.preview.view360Zoom(-1)
                             onReleased: EditorState.preview.view360GestureEnd()
                         }
@@ -474,7 +576,7 @@ Item {
                             glyph: "zoom-in"
                             autoRepeat: true
                             enabled: Number(nav.v.fov || 0) > Number(nav.v.minFov || 10) + 0.5
-                            tooltip: qsTr("Zoom in (wheel on the picture)")
+                            tooltip: qsTr("Zoom in (or scroll on the picture)")
                             onClicked: EditorState.preview.view360Zoom(1)
                             onReleased: EditorState.preview.view360GestureEnd()
                         }
@@ -495,13 +597,211 @@ Item {
                     if (nav.v.canLook === false)
                         return qsTr("Pause playback to turn the camera")
                     if (!nav.learned)
-                        return qsTr("Drag the picture to look around · drag a title to move it · wheel zooms")
+                        return qsTr("Drag the picture to look around (%1 + drag over a title) · drag a title to move it · scroll zooms").arg(nav.altKey)
                     if (nav.v.kind === "view")
                         return qsTr("Your view only: the 360° export keeps every direction")
                     if (nav.v.kind === "camera")
                         return qsTr("Turns the camera, so this is the shot · Ctrl+Z undoes a look")
                     return qsTr("Turns the Pilot's camera · K keys it")
                 }
+            }
+        }
+    }
+
+    // ---- The hint across the top of the picture ---------------------------------------------------
+    // The ways to look, each dimmed once it has been used; gone for good when all have been (or from
+    // its ×; Settings › Preview brings it back). Hidden while the Pilot flies (it has its own help).
+    Rectangle {
+        id: hint
+        objectName: "view360Hint"
+        readonly property real maxWidth: Math.max(180, nav.shownRect.width - Theme.spacingLg * 2)
+        opacity: nav.hintShown ? 1 : 0
+        visible: opacity > 0
+        Behavior on opacity {
+            NumberAnimation { duration: Theme.durationSlow; easing.type: Theme.easing }
+        }
+        width: Math.min(maxWidth, hintFlow.implicitWidth + Theme.spacingLg + Theme.spacingSm)
+        height: hintFlow.implicitHeight + Theme.spacingSm * 2
+        x: nav.shownRect.x + (nav.shownRect.width - width) / 2
+        y: nav.shownRect.y + Theme.spacingLg
+        radius: Theme.c.cropOverlayHint.radius
+        color: Theme.c.cropOverlayHint.background
+        border.width: Theme.c.cropOverlayHint.borderWidth
+        border.color: Theme.c.cropOverlayHint.border
+
+        // Presses on the hint stay on it.
+        MouseArea {
+            anchors.fill: parent
+            acceptedButtons: Qt.AllButtons
+        }
+
+        Flow {
+            id: hintFlow
+            x: Theme.spacingLg
+            y: Theme.spacingSm
+            width: hint.maxWidth - Theme.spacingLg - Theme.spacingSm
+            spacing: Theme.spacingLg
+
+            HintItem {
+                keys: [qsTr("Drag")]
+                text: qsTr("the picture to look around")
+                done: nav.usedDrag
+            }
+            HintItem {
+                keys: [nav.altKey, "+", qsTr("Drag")]
+                text: qsTr("to look, even over a title")
+                done: nav.usedAltDrag
+            }
+            HintItem {
+                keys: [qsTr("Scroll")]
+                text: qsTr("to zoom")
+                done: nav.usedZoom
+            }
+            Row {
+                height: 22
+                spacing: Theme.spacingXs
+                Text {
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: qsTr("All controls")
+                    font.family: Theme.fontFamily
+                    font.pixelSize: Theme.fontSizeXs
+                    font.underline: allControlsArea.containsMouse
+                    color: Theme.accent
+                    MouseArea {
+                        id: allControlsArea
+                        anchors.fill: parent
+                        anchors.margins: -4
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: nav.helpOpen = true
+                    }
+                }
+                NavButton {
+                    anchors.verticalCenter: parent.verticalCenter
+                    glyph: "x"
+                    buttonSize: 20
+                    iconSize: 12
+                    tooltip: qsTr("Hide this hint (Settings › Preview brings it back)")
+                    onClicked: {
+                        nav.hintClosed = true
+                        EditorState.preferences.view360HintVisible = false
+                    }
+                }
+            }
+        }
+    }
+
+    // ---- Every control ------------------------------------------------------------------------------
+    Rectangle {
+        id: help
+        objectName: "view360Help"
+        visible: nav.helpOpen && nav.available
+        readonly property real inner: 300
+        readonly property real keysWidth: 112
+        // Beside the navigator: above it, or below it while it sits at the top (the Pilot's deck).
+        readonly property Item anchorItem: nav.panelShown ? panel : foldedButton
+        width: inner + Theme.spacingMd * 2
+        height: helpBody.implicitHeight + Theme.spacingMd * 2
+        x: Math.max(nav.shownRect.x + Theme.spacingMd, anchorItem.x + anchorItem.width - width)
+        y: nav.raised ? anchorItem.y + anchorItem.height + Theme.spacingSm
+                      : Math.max(nav.shownRect.y + Theme.spacingMd, anchorItem.y - height - Theme.spacingSm)
+        radius: Theme.c.preview3DFlyHint.radius
+        color: Theme.c.preview3DFlyHint.background
+        border.width: Theme.c.preview3DFlyHint.borderWidth
+        border.color: Theme.c.preview3DFlyHint.border
+
+        MouseArea {
+            anchors.fill: parent
+            acceptedButtons: Qt.AllButtons
+            onWheel: (wheel) => { wheel.accepted = true }
+        }
+
+        Column {
+            id: helpBody
+            x: Theme.spacingMd
+            y: Theme.spacingMd
+            width: help.inner
+            spacing: Theme.spacingSm
+
+            Item {
+                width: parent.width
+                height: 22
+                NavText {
+                    anchors.left: parent.left
+                    anchors.verticalCenter: parent.verticalCenter
+                    font.pixelSize: Theme.fontSizeSm
+                    font.weight: Font.Medium
+                    text: qsTr("Looking around 360°")
+                }
+                NavButton {
+                    anchors.right: parent.right
+                    anchors.verticalCenter: parent.verticalCenter
+                    glyph: "x"
+                    tooltip: qsTr("Close")
+                    onClicked: nav.helpOpen = false
+                }
+            }
+
+            Repeater {
+                model: [
+                    { keys: [qsTr("Drag")], text: qsTr("Look around: the picture follows the pointer") },
+                    { keys: [nav.altKey, "+", qsTr("Drag")], text: qsTr("Look, even with the pointer on a title") },
+                    { keys: [qsTr("Middle-drag")], text: qsTr("Look too (pans instead while the preview is zoomed in)") },
+                    { keys: [qsTr("Scroll")], text: qsTr("Zoom the view (%1 + scroll too)").arg(nav.altKey) },
+                    { keys: [qsTr("Drag a title")], text: qsTr("Move it, as in any video") },
+                    { keys: [Theme.platformShortcutText("Shift"), "+", qsTr("Drag")], text: qsTr("Select several clips") },
+                    { keys: [Theme.platformShortcutText("Ctrl"), "+", qsTr("Scroll")], text: qsTr("Zoom the preview itself") },
+                    { keys: [qsTr("Map")], text: qsTr("Click or drag to look there. The dots are titles: click one to face it") },
+                    { keys: [qsTr("Pad"), qsTr("Arrows")], text: qsTr("Turn that way; hold to keep turning") },
+                    { keys: [qsTr("Front")], text: qsTr("Face forward again") }
+                ]
+                delegate: Row {
+                    id: helpRow
+                    required property var modelData
+                    spacing: Theme.spacingSm
+                    Item {
+                        width: help.keysWidth
+                        height: Math.max(rowKeys.height, rowText.height)
+                        KeyRow {
+                            id: rowKeys
+                            keys: helpRow.modelData.keys
+                        }
+                    }
+                    NavText {
+                        id: rowText
+                        width: help.inner - help.keysWidth - Theme.spacingSm
+                        wrapMode: Text.WordWrap
+                        text: helpRow.modelData.text
+                    }
+                }
+            }
+
+            Rectangle {
+                width: parent.width
+                height: 1
+                color: Theme.c.preview3DFlyHint.border
+            }
+
+            // What a look does in this project.
+            NavText {
+                width: parent.width
+                wrapMode: Text.WordWrap
+                opacity: 0.85
+                text: {
+                    if (nav.v.kind === "view")
+                        return qsTr("In a 360° project the view is yours alone: it is never saved, adds nothing to Undo and never changes the export. Titles go where you look.")
+                    if (nav.v.kind === "camera")
+                        return Theme.platformShortcutText(qsTr("Here a look turns the camera, so it is the shot. Each look is one step: Ctrl+Z undoes it."))
+                    return qsTr("While the Pilot flies, looking turns its camera. K keys it.")
+                }
+            }
+            // Many Linux desktops move the window on Alt + drag before the app ever sees it.
+            NavText {
+                visible: Qt.platform.os === "linux"
+                width: parent.width
+                wrapMode: Text.WordWrap
+                opacity: 0.7
+                text: qsTr("If %1 + drag moves the window instead, your desktop keeps %1 for itself: use middle-drag, or change that key in the desktop's settings.").arg(nav.altKey)
             }
         }
     }

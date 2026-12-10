@@ -1404,6 +1404,15 @@
       "descriptionSource": "Alignment guides drawn over the preview."
     },
     {
+      "id": "preview-view360-hint",
+      "target": "settings:preview#preview-view360-hint",
+      "context": "SettingsPreviewPage",
+      "source": "Show how to look around 360° video",
+      "keywords": "360 vr panorama look around navigate drag alt scroll zoom hint help tip controls",
+      "needs": [],
+      "descriptionSource": "A line across the top of a 360° picture: drag to look, Alt + drag even over a title, scroll to zoom. It hides itself once you have used each one. The ? on the 360° navigator always shows every control."
+    },
+    {
       "id": "preview-guide-sets",
       "target": "settings:preview#preview-guide-sets",
       "context": "SettingsPreviewPage",

@@ -268,6 +268,7 @@ Also new:
 - **360° sky formats**: 180°, top-bottom / side-by-side VR, merged / both eyes / red-cyan, read from the file's tags.
 - **Video › Output 360° / 180° / VR stereo**: a world-aligned equirectangular export stitched from six 90° views, so titles are undistorted in 360° players. Each eye is rendered from its own position, and the file is tagged sv3d / st3d.
 - **Looking around 360° video while editing normally** (second commit): drag empty picture to look (dragging a title still moves it; the 360° clip no longer has a canvas box), middle-drag looks at fit, the wheel zooms the view. A **navigator** in the picture's corner has a map with the view box and the titles as dots, a look pad, arrows, a zoom slider and Front, and folds to a "360°" button. In a 360° project the view is preview-only (never saved, no undo, export unchanged) and the handles follow it. In a flat project with a 360° clip, a look turns the camera (one undo step, turn and lens only). MCP `set_view_360` / `get_view_360`.
+- **Alt + drag / Alt + scroll and making the controls findable** (third commit): Alt + drag looks even over a title, Alt + scroll zooms, an open-hand cursor over the 360° picture, a hint across the top of the picture that names each way to look and dims it once used (retires for good when all are used; Settings › Preview brings it back), and a "?" sheet on the navigator with every control as key caps.
 
 **Status, honestly:**
 - The maths is plain C++ and tested here: `tst_pilotflight`, 8,671 checks, including the shaders' GLSL compiled as C++ and compared. It passes with g++ and clang at `-Werror`, and under ASan/UBSan.
@@ -275,7 +276,8 @@ Also new:
 - **First thing in CI:** build, then `ctest -R "PilotFlight|Mcp"`, then try Alt+P on a project with a title and a 360° clip, and drag the picture of a 360° project.
 
 Watch for:
-- Inline QML components (`HudBox`, `SkyChoice`, `NavText`, `NavButton`, `Turn`).
+- Inline QML components (`HudBox`, `SkyChoice`, `NavText`, `NavButton`, `KeyCap`, `KeyRow`, `HintItem`, `Turn`).
+- `scripts/gen-search-index.py` stops on `AudioToolsSection.qml` (older, not K9: no search target). The 360° hint's search entry was added to `resources/search-index.json` by hand; rerun the script once that file has a target.
 - Outside 360° content nothing changes: every new gesture is gated on `view360.available`, so empty-canvas drags still box-select, middle-drag still pans and the plain wheel still passes through. The only change to existing behaviour is that a 360° sky clip no longer gets a canvas box in the preview (it drew at infinity; its heading stays in the inspector).
 - `av_packet_side_data_add` / `av_spherical_alloc` / `av_stereo3d_alloc` on the CI FFmpeg (6.1+ assumed, as `coded_side_data` already requires).
 - The new GL programs `__layer_bend__`, `__layer_depth_bend__`, `__layer_blend_bend__`, `__sky_v2__`, `__panorama__`, `__eye_copy__`.

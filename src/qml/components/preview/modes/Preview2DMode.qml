@@ -5,8 +5,8 @@ import Drift
 // clip handles; in crop mode CropOverlay has the same gestures and takes them first.
 // Dafin: with 360° content at the playhead (EditorState.preview.view360, docs/pilot-keyframe-camera.md
 // "Looking around"), middle-drag looks around while the preview is at fit (zoomed in, it still
-// pans), the plain wheel zooms the view as a 360° player does, and while the picture plays (the
-// clip handles are away) a left-drag looks too.
+// pans), the wheel or Alt + wheel zooms the view as a 360° player does, and while the picture plays
+// (the clip handles are away) a left-drag looks too.
 Item {
     id: mode
 
@@ -31,6 +31,8 @@ Item {
             lastX = mouse.x
             lastY = mouse.y
             looking = mode.lookAround && !(mode.viewport && mode.viewport.viewMoved)
+            if (looking)
+                EditorState.preview.view360Learn("middle")
         }
         onPositionChanged: (mouse) => {
             if (!pressed)
@@ -58,10 +60,14 @@ Item {
         // Ctrl-less scrolls are explicitly rejected so they keep propagating: a MouseArea accepts
         // wheel events even with no onWheel bound.
         onWheel: (wheel) => {
-            // Dafin: the plain wheel zooms a 360° view (the controller writes a flat project's
-            // camera once the wheel settles).
-            if (mode.lookAround && wheel.modifiers === Qt.NoModifier && wheel.angleDelta.y !== 0) {
-                EditorState.preview.view360Zoom(wheel.angleDelta.y / 120)
+            // Dafin: the wheel, or Alt + wheel, zooms a 360° view (the controller writes a flat
+            // project's camera once the wheel settles). With Alt held some platforms turn the
+            // wheel sideways, so either axis counts.
+            const lookDelta = wheel.angleDelta.y !== 0 ? wheel.angleDelta.y : wheel.angleDelta.x
+            if (mode.lookAround && lookDelta !== 0
+                    && (wheel.modifiers === Qt.NoModifier || wheel.modifiers === Qt.AltModifier)) {
+                EditorState.preview.view360Zoom(lookDelta / 120)
+                EditorState.preview.view360Learn("zoom")
                 wheel.accepted = true
                 return
             }
@@ -82,10 +88,12 @@ Item {
         enabled: mode.lookAround && !EditorState.preview.handlesVisible && EditorState.preview.activeTool === "transform"
         property point last: Qt.point(0, 0)
         onActiveChanged: {
-            if (active)
+            if (active) {
                 last = centroid.scenePressPosition
-            else
+                EditorState.preview.view360Learn((centroid.modifiers & Qt.AltModifier) ? "altdrag" : "drag")
+            } else {
                 EditorState.preview.view360GestureEnd()
+            }
         }
         onCentroidChanged: {
             if (!active)

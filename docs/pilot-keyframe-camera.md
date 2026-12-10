@@ -159,9 +159,15 @@ ordinary, undistorted picture: titles keep their handles and move, scale and rot
   drag still box-selects. The 360° clip itself no longer has a canvas box: it is drawn at infinity
   all round, so a box at the canvas plane meant nothing and swallowed every click (its heading is
   still the inspector's Rotation).
-- **Middle-drag** looks from anywhere, even over a title, while the preview is at fit. Zoomed in
-  (Ctrl+wheel), middle-drag pans as before.
-- **The wheel** zooms the view (the lens); Ctrl+wheel still zooms the preview itself.
+- **Alt + drag** looks from anywhere, even with the pointer on a title (it never moves or selects
+  the title). Many Linux desktops move the window on Alt + drag before the app sees it; the
+  controls sheet says so there and points to middle-drag.
+- **Middle-drag** looks from anywhere too, while the preview is at fit. Zoomed in (Ctrl+wheel),
+  middle-drag pans as before.
+- **The wheel, or Alt + wheel,** zooms the view (the lens); Ctrl+wheel still zooms the preview
+  itself. With Alt held some platforms turn the wheel sideways, so either axis counts.
+- Over empty 360° picture the pointer is an **open hand** (a closed one while looking); over a
+  title it stays the move cursor.
 - While the picture **plays**, a left drag looks too (the clip handles are away then).
 - **The navigator** sits in the picture's bottom-right corner (top right while the Pilot flies,
   clear of its deck): a **map** of the whole picture unrolled, front in the middle, with the view as
@@ -174,6 +180,20 @@ ordinary, undistorted picture: titles keep their handles and move, scale and rot
   last line says how to look; after, it says what a look does here.
 - No keyboard look: Alt+arrows were the obvious keys, but they already nudge clips and jump between
   edits.
+
+So the controls can be found without reading anything else:
+
+- **A hint across the top of the picture** names the three ways to look as key caps ("Drag the
+  picture to look around · Alt + Drag to look, even over a title · Scroll to zoom · All controls ·
+  ×"). Each one dims once it has been used (`PreviewController::view360Learned`, this session);
+  when all three have been, the hint retires for good (`Preferences.view360HintVisible`, saved).
+  Its × retires it too, and **Settings › Preview › Show how to look around 360° video** brings it
+  back. It hides while the Pilot flies, which has its own help.
+- **"?" on the navigator** (and the hint's "All controls") opens the full sheet: every gesture as
+  key caps with what it does (drag, Alt + drag, middle-drag, scroll, drag a title, Shift + drag,
+  Ctrl + scroll, the map, pad and arrows, Front), then what a look does in this project, and on
+  Linux the window-manager note.
+- Modifier names follow the platform (⌥ for Alt on a Mac, `Theme.platformShortcutText`).
 
 What a look **means** depends on the project (`view360.kind`):
 
@@ -231,6 +251,10 @@ for `set_keyframe` and friends.
 - QML: `PreviewPanel.qml` (the button, the navigator), `components/preview/PilotOverlay.qml`,
   `components/preview/View360Navigator.qml`, `TransformOverlay.qml` (drag the picture to look),
   `modes/Preview2DMode.qml` (middle-drag, wheel, drag while playing), `PreviewToolHost.qml`,
-  `Transform3dInspector.qml` (format, bend, thickness), `VideoSizeControls.qml` (Output).
+  `Transform3dInspector.qml` (format, bend, thickness), `VideoSizeControls.qml` (Output),
+  `shell/SettingsPreviewPage.qml` (the 360° hint switch).
+- The 360° hint's saved switch: `app/editor/PreferencesController.*` (`ui/view360HintVisible`), and
+  its search entry in `resources/search-index.json` (added by hand: `scripts/gen-search-index.py`
+  currently stops on `AudioToolsSection.qml`, an older file with no search target).
 - MCP: `McpCatalogExtendedOps.inl`, `McpDispatcherExtended.cpp`; Qt tests
   `McpTest::pilotAndPanoramaTools` and `McpTest::view360Tools`.

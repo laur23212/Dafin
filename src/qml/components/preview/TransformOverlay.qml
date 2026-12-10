@@ -54,7 +54,8 @@ Item {
     property int viewport: 0
     readonly property bool mode3d: viewport === 1
     // Dafin: 360° content at the playhead (docs/pilot-keyframe-camera.md, "Looking around"): the
-    // canvas is the 360° picture, so a drag across it looks around instead of box-selecting.
+    // canvas is the 360° picture, so a drag across it looks around instead of box-selecting, and
+    // Alt + drag looks from anywhere, a title included.
     readonly property bool lookAround: !mode3d && EditorState.preview.view360.available === true
                                        && EditorState.preview.view360.canLook !== false
 
@@ -63,8 +64,16 @@ Item {
     // Move & size box is on a 3D tool (EditorState.preview.objectTools); the 3D view always does.
     // While posing, the joints own the pointer and the model stays put.
     readonly property bool posing: EditorState.preview.poseMode !== ""
-    // Whether a press at scene point (sx, sy) is the overlay's own (a gizmo handle), so a
-    // navigation that also starts on the left button (the 3D view's Game scheme) leaves it alone.
+    // Dafin: a look drag starts at scene point `sp` ("drag" on empty picture, "altdrag" anywhere).
+    // It is never a click: a release over a title does not select it.
+    function beginLook(sp, how) {
+        root._pressMoved = true
+        pressDrag.started = false
+        pressDrag.looking = true
+        pressDrag.lastLook = sp
+        EditorState.preview.view360Learn(how)
+        root.lookStep()
+    }
     // Dafin: one step of a look drag across the 360° picture: the pointer's travel since the last
     // step turns the view, the picture following the pointer as in a 360° player.
     function lookStep() {
@@ -73,6 +82,8 @@ Item {
                                         Math.max(1, stage.height))
         pressDrag.lastLook = q
     }
+    // Whether a press at scene point (sx, sy) is the overlay's own (a gizmo handle), so a
+    // navigation that also starts on the left button (the 3D view's Game scheme) leaves it alone.
     function ownsScenePoint(sx, sy) {
         if (!gizmo.visible)
             return false
@@ -723,6 +734,13 @@ Item {
         width: root.canvas ? root.canvas.width : root.width
         height: root.canvas ? root.canvas.height : root.height
 
+        // Dafin: over a 360° picture an open hand says "drag to look"; each clip's own move cursor
+        // still shows over it (the clips are the stage's children, so theirs wins).
+        HoverHandler {
+            enabled: root.lookAround
+            cursorShape: Qt.OpenHandCursor
+        }
+
         // Presses that no grip, rotate handle or group frame takes. Below every box handler.
         // Dafin: a press on a clip that is then dragged moves that clip, selected or not, from the
         // very point that was grabbed (Filmora); a drag across empty canvas box-selects.
@@ -742,6 +760,8 @@ Item {
             // Dafin: looking around a 360° picture (lookAround), from this scene point.
             property bool looking: false
             property point lastLook: Qt.point(0, 0)
+            // A closed hand while looking; otherwise whatever is under the pointer shows.
+            cursorShape: pressDrag.looking ? Qt.ClosedHandCursor : undefined
 
             onActiveChanged: {
                 if (active) {
@@ -755,6 +775,11 @@ Item {
                     // it on another clip moves that clip (and the selection becomes that clip).
                     const inGroupFrame = root.groupMode
                                          && groupBox.contains(groupBox.mapFromItem(stage, p.x, p.y))
+                    // Dafin: Alt + drag on a 360° picture looks, even with the pointer on a title.
+                    if (root.lookAround && (pressDrag.centroid.modifiers & Qt.AltModifier) !== 0) {
+                        root.beginLook(sp, "altdrag")
+                        return
+                    }
                     let target = null
                     if (root.mode3d) {
                         const owner = hitsBox ? root.tapOwner(p.x / sx, p.y / sy) : null
@@ -779,10 +804,7 @@ Item {
                     // Dafin: empty 360° picture: grab it and look (Shift or Ctrl still box-selects).
                     if (root.lookAround && !hitsBox && !inGroupFrame
                             && (pressDrag.centroid.modifiers & (Qt.ShiftModifier | Qt.ControlModifier)) === 0) {
-                        pressDrag.started = false
-                        pressDrag.looking = true
-                        pressDrag.lastLook = sp
-                        root.lookStep()
+                        root.beginLook(sp, "drag")
                         return
                     }
                     pressDrag.started = !hitsBox
@@ -1181,7 +1203,7 @@ Item {
                 // Dafin: every clip can be grabbed and moved, so each shows the move cursor.
                 HoverHandler {
                     enabled: !root.posing && (!root.mode3d || root.gameMoves(handle.box))
-                             && (!handle.isTransform || handle.selected)
+                             && (!handle.isTransform || handle.selected) && !pressDrag.looking
                     // Dafin: an open hand over a 3D model that slides along the floor.
                     cursorShape: root.gameMoves(handle.box) ? Qt.OpenHandCursor : Qt.SizeAllCursor
                 }

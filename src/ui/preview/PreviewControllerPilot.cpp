@@ -1277,6 +1277,14 @@ void PreviewController::view360GestureEnd()
     view360Commit();
 }
 
+void PreviewController::view360Learn(const QString &how)
+{
+    if (how.isEmpty() || m_view360Learned.contains(how))
+        return;
+    m_view360Learned.append(how);
+    emit view360LearnedChanged();
+}
+
 QVariantList PreviewController::view360Markers() const
 {
     QVariantList out;

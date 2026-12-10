@@ -297,6 +297,8 @@ PreferencesController::PreferencesController(QObject *parent)
         settings.value(QStringLiteral("ui/timelineOverviewVisible"), false).toBool();
     m_cutToolHintVisible =
         settings.value(QStringLiteral("ui/cutToolHintVisible"), true).toBool();
+    m_view360HintVisible =
+        settings.value(QStringLiteral("ui/view360HintVisible"), true).toBool();
     m_timelineSpareRows =
         qBound(0, settings.value(QStringLiteral("ui/timelineSpareRows"), 2).toInt(), 8);
     m_exportWhenDone = settings.value(QStringLiteral("export/whenDone"), QStringLiteral("sound")).toString();
@@ -427,6 +429,16 @@ void PreferencesController::clearWorkspaceLayoutPreference()
     QSettings settings;
     settings.remove(QStringLiteral("ui/workspaceLayout"));
     emit workspaceLayoutPreferenceChanged();
+}
+
+void PreferencesController::setView360HintVisible(bool visible)
+{
+    if (m_view360HintVisible == visible)
+        return;
+    m_view360HintVisible = visible;
+    QSettings settings;
+    settings.setValue(QStringLiteral("ui/view360HintVisible"), m_view360HintVisible);
+    emit view360HintVisibleChanged();
 }
 
 void PreferencesController::setCutToolHintVisible(bool visible)

@@ -35,6 +35,10 @@ class PreferencesController : public QObject
     // On by default. A one-line hint in the timeline toolbar while the cut / trim tool is active.
     Q_PROPERTY(bool cutToolHintVisible READ cutToolHintVisible
                    WRITE setCutToolHintVisible NOTIFY cutToolHintVisibleChanged)
+    // Dafin: on by default. The line across the top of a 360° picture that says how to look around
+    // (drag, Alt + drag, scroll). It turns itself off once every way has been used, or from its ×.
+    Q_PROPERTY(bool view360HintVisible READ view360HintVisible
+                   WRITE setView360HintVisible NOTIFY view360HintVisibleChanged)
     // Dafin: empty rows of space kept above the top track and below the bottom one (0-8), as in
     // Filmora, so a drag-select can start in empty space and sweep over every clip, and a clip
     // dropped there lands on a new track of its own kind.
@@ -215,6 +219,8 @@ public:
     void setTimelineOverviewVisible(bool visible);
     bool cutToolHintVisible() const { return m_cutToolHintVisible; }
     void setCutToolHintVisible(bool visible);
+    bool view360HintVisible() const { return m_view360HintVisible; }
+    void setView360HintVisible(bool visible);
     int timelineSpareRows() const { return m_timelineSpareRows; }
     void setTimelineSpareRows(int rows);
     QString exportWhenDone() const { return m_exportWhenDone; }
@@ -391,6 +397,7 @@ signals:
     void workspaceLayoutPreferenceChanged();
     void timelineOverviewVisibleChanged();
     void cutToolHintVisibleChanged();
+    void view360HintVisibleChanged();
     void timelineSpareRowsChanged();
     void exportWhenDoneChanged();
     void screenshotFormatChanged();
@@ -436,6 +443,7 @@ private:
     QString m_workspaceLayoutPreferred = QStringLiteral("landscape");
     bool m_timelineOverviewVisible = false;
     bool m_cutToolHintVisible = true;
+    bool m_view360HintVisible = true;
     int m_timelineSpareRows = 2;
     QString m_exportWhenDone = QStringLiteral("sound");
     QString m_screenshotFormat = QStringLiteral("png");

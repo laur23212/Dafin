@@ -10,6 +10,7 @@
 #include <QObject>
 #include <functional>
 #include <QPointF>
+#include <QStringList>
 #include <QVariantList>
 #include <QVariantMap>
 
@@ -157,6 +158,9 @@ class PreviewController : public QObject
     // camera aims at a clip it follows, so only the lens changes), canLook (false while a flat
     // project plays: its camera turns are edits, written with the playhead still)}.
     Q_PROPERTY(QVariantMap view360 READ view360 NOTIFY view360Changed)
+    // Dafin: the ways of looking used this session ("drag", "altdrag", "middle", "zoom"), so the
+    // 360° hint can dim each one once it has been tried.
+    Q_PROPERTY(QStringList view360Learned READ view360Learned NOTIFY view360LearnedChanged)
 
 public:
     explicit PreviewController(AppController &app, QObject *parent = nullptr);
@@ -526,6 +530,9 @@ public:
     Q_INVOKABLE void view360Reset();
     // A look gesture ended: a camera turn in a flat project is written now, as one undo step.
     Q_INVOKABLE void view360GestureEnd();
+    QStringList view360Learned() const { return m_view360Learned; }
+    // A gesture site reports which way of looking it saw ("drag", "altdrag", "middle", "zoom").
+    Q_INVOKABLE void view360Learn(const QString &how);
     // The titles and clips at the playhead as dots on the map: [{x, y (0..1), yaw, pitch, track,
     // clip, name, selected, outside (behind a 180° picture)}]. Click one to look at it.
     Q_INVOKABLE QVariantList view360Markers() const;
@@ -557,6 +564,7 @@ signals:
     // Dafin: a short line for the HUD (what was keyed, a camera made, a refusal).
     void pilotMessage(const QString &text);
     void view360Changed();
+    void view360LearnedChanged();
 
 private:
     // ---- Dafin: Pilot keyframe camera ------------------------------------------------------------
@@ -619,6 +627,7 @@ private:
         quint64 revision = 0;
     };
     View360State m_view;
+    QStringList m_view360Learned;
     View360Kind view360Kind() const;
     // 360, or 180 for a 180° project or 180° clip; 0 when there is nothing to look round.
     int view360Span() const;

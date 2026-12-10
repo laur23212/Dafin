@@ -46,6 +46,20 @@ SettingsPage {
         }
     }
 
+    // Dafin: the 360° look-around hint (View360Navigator).
+    SettingsRow {
+        title: qsTr("Show how to look around 360° video")
+        searchId: "preview-view360-hint"
+        description: Theme.platformShortcutText(qsTr("A line across the top of a 360° picture: drag to look, Alt + drag even over a title, scroll to zoom. It hides itself once you have used each one. The ? on the 360° navigator always shows every control."))
+        keywords: "360 vr panorama look around navigate drag alt scroll zoom hint help tip controls"
+        query: page.query
+
+        ThemedSwitch {
+            checked: EditorState.preferences.view360HintVisible
+            onToggled: EditorState.preferences.view360HintVisible = checked
+        }
+    }
+
     SettingsRow {
         title: qsTr("Guide sets")
         searchId: "preview-guide-sets"
