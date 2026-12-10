@@ -119,8 +119,13 @@ void WorkspacesTest::savedAndReopened()
     other.playheadUs = 2500000;
     other.zoom = 3.0;
     other.selectedClipIds = {QStringLiteral("c1")};
+    other.layoutId = QStringLiteral("layout-timeline");
     const QString otherId = project.addWorkspace(other);
     project.setRenderTimelineCount(1);
+    // Dafin: the open timeline remembers its layout too; the file keeps both.
+    QVERIFY(project.setWorkspaceLayout(project.activeWorkspaceId(), QStringLiteral("filmora-classic")));
+    QVERIFY(!project.setWorkspaceLayout(project.activeWorkspaceId(), QStringLiteral("filmora-classic")));
+    QVERIFY(!project.setWorkspaceLayout(QStringLiteral("no-such-timeline"), QStringLiteral("x")));
 
     // Undo states (compact JSON) leave workspaces out; the file keeps them.
     QVERIFY(!project.toJson(false).contains(QStringLiteral("workspaces")));
@@ -136,6 +141,8 @@ void WorkspacesTest::savedAndReopened()
     QCOMPARE(back.playheadUs, drift::TimeUs(2500000));
     QCOMPARE(back.zoom, 3.0);
     QCOMPARE(back.selectedClipIds, QStringList{QStringLiteral("c1")});
+    QCOMPARE(back.layoutId, QStringLiteral("layout-timeline"));
+    QCOMPARE(reopened.workspaceLayout(reopened.activeWorkspaceId()), QStringLiteral("filmora-classic"));
     QCOMPARE(clipCount(back.tracks), 1);
     QVERIFY(reopened.activateWorkspace(otherId));
     QCOMPARE(clipCount(reopened.tracks()), 1);

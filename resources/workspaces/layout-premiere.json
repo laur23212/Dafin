@@ -1,0 +1,77 @@
+{
+  "id": "layout-premiere",
+  "name": "Dafin \u00b7 Premiere Pro",
+  "builtin": true,
+  "order": -1,
+  "menu": false,
+  "layoutOf": "filmora",
+  "layoutName": "Premiere Pro",
+  "layoutOrder": 7,
+  "like": "Adobe Premiere Pro \u00b7 Editing",
+  "description": "Properties and the program monitor on top; the project bin at the bottom left and the timeline beside it.",
+  "windows": [
+    {
+      "id": "main",
+      "root": {
+        "split": "v",
+        "sizes": [
+          0.56,
+          0.44
+        ],
+        "children": [
+          {
+            "split": "h",
+            "sizes": [
+              0.3,
+              0.7
+            ],
+            "children": [
+              {
+                "panels": [
+                  {
+                    "type": "properties"
+                  }
+                ],
+                "active": 0
+              },
+              {
+                "panels": [
+                  {
+                    "type": "preview"
+                  }
+                ],
+                "active": 0
+              }
+            ]
+          },
+          {
+            "split": "h",
+            "sizes": [
+              0.3,
+              0.7
+            ],
+            "children": [
+              {
+                "panels": [
+                  {
+                    "type": "assets",
+                    "tab": "media"
+                  }
+                ],
+                "active": 0
+              },
+              {
+                "panels": [
+                  {
+                    "type": "timeline"
+                  }
+                ],
+                "active": 0
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

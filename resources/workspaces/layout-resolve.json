@@ -1,0 +1,78 @@
+{
+  "id": "layout-resolve",
+  "name": "Dafin \u00b7 DaVinci Resolve",
+  "builtin": true,
+  "order": -1,
+  "menu": false,
+  "layoutOf": "filmora",
+  "layoutName": "DaVinci Resolve",
+  "layoutOrder": 8,
+  "like": "DaVinci Resolve \u00b7 Edit page",
+  "description": "Media pool, a source viewer and the timeline viewer side by side, the inspector at the right, the timeline below.",
+  "windows": [
+    {
+      "id": "main",
+      "root": {
+        "split": "v",
+        "sizes": [
+          0.5,
+          0.5
+        ],
+        "children": [
+          {
+            "split": "h",
+            "sizes": [
+              0.22,
+              0.26,
+              0.3,
+              0.22
+            ],
+            "children": [
+              {
+                "panels": [
+                  {
+                    "type": "assets",
+                    "tab": "media"
+                  }
+                ],
+                "active": 0
+              },
+              {
+                "panels": [
+                  {
+                    "type": "sourceViewer"
+                  }
+                ],
+                "active": 0
+              },
+              {
+                "panels": [
+                  {
+                    "type": "preview"
+                  }
+                ],
+                "active": 0
+              },
+              {
+                "panels": [
+                  {
+                    "type": "properties"
+                  }
+                ],
+                "active": 0
+              }
+            ]
+          },
+          {
+            "panels": [
+              {
+                "type": "timeline"
+              }
+            ],
+            "active": 0
+          }
+        ]
+      }
+    }
+  ]
+}

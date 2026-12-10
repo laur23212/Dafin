@@ -1,0 +1,77 @@
+{
+  "id": "layout-default",
+  "name": "Dafin \u00b7 Default",
+  "builtin": true,
+  "order": -1,
+  "menu": false,
+  "layoutOf": "filmora",
+  "layoutName": "Default",
+  "layoutOrder": 1,
+  "like": "Filmora \u00b7 Default",
+  "description": "Library and preview on top, the timeline below them, and Properties as a tall column at the right.",
+  "windows": [
+    {
+      "id": "main",
+      "root": {
+        "split": "h",
+        "sizes": [
+          0.74,
+          0.26
+        ],
+        "children": [
+          {
+            "split": "v",
+            "sizes": [
+              0.58,
+              0.42
+            ],
+            "children": [
+              {
+                "split": "h",
+                "sizes": [
+                  0.42,
+                  0.58
+                ],
+                "children": [
+                  {
+                    "panels": [
+                      {
+                        "type": "assets",
+                        "tab": "media"
+                      }
+                    ],
+                    "active": 0
+                  },
+                  {
+                    "panels": [
+                      {
+                        "type": "preview"
+                      }
+                    ],
+                    "active": 0
+                  }
+                ]
+              },
+              {
+                "panels": [
+                  {
+                    "type": "timeline"
+                  }
+                ],
+                "active": 0
+              }
+            ]
+          },
+          {
+            "panels": [
+              {
+                "type": "properties"
+              }
+            ],
+            "active": 0
+          }
+        ]
+      }
+    }
+  ]
+}

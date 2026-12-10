@@ -3,6 +3,12 @@
   "name": "Dafin Classic",
   "builtin": true,
   "order": -1,
+  "menu": false,
+  "layoutOf": "filmora",
+  "layoutName": "Dafin Classic",
+  "layoutOrder": 5,
+  "like": "Dafin's earlier layout",
+  "description": "Library, properties and preview in one row on top, the timeline across the full width below.",
   "windows": [
     {
       "id": "main",

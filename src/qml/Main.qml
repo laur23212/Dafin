@@ -437,6 +437,31 @@ ApplicationWindow {
     readonly property bool portraitWorkspace: window.effectiveWorkspaceId !== Workspaces.activeId
                                               || window.effectiveWorkspaceId === "edit-portrait"
 
+    // Dafin: each timeline remembers the editor layout it is edited in (Settings > Layout). The
+    // layout on screen is recorded into the open timeline; opening another timeline, or a project,
+    // puts that timeline's layout back. A timeline with none yet keeps what is on screen.
+    property string _layoutTimelineId: ""
+    Connections {
+        target: Workspaces
+        function onActiveIdChanged() {
+            EditorState.workspaces.rememberLayout(Workspaces.activeId)
+        }
+    }
+    Connections {
+        target: EditorState.workspaces
+        function onChanged() {
+            const timeline = EditorState.workspaces.activeId
+            if (timeline === window._layoutTimelineId)
+                return
+            window._layoutTimelineId = timeline
+            const wanted = EditorState.workspaces.layoutId
+            if (wanted && wanted !== Workspaces.activeId && Workspaces.workspace(wanted).id === wanted)
+                Workspaces.activeId = wanted
+            else
+                EditorState.workspaces.rememberLayout(Workspaces.activeId)
+        }
+    }
+
     function configureAndAddAsset(assetIndex, runner) {
         if (!EditorState.shouldConfigureProjectForAsset(assetIndex)) {
             runner()
@@ -1944,17 +1969,18 @@ ApplicationWindow {
             return
         }
         if (id === "workspace.next" || id === "workspace.prev") {
-            const list = Workspaces.workspaces
+            // The menu's workspaces; the layouts of Dafin are chosen in Settings > Layout.
+            const list = Workspaces.menuWorkspaces
             const step = id === "workspace.next" ? 1 : -1
-            const index = list.findIndex(w => w.id === Workspaces.activeId)
+            const index = list.findIndex(w => w.id === Workspaces.activeMenuId)
             if (list.length > 0)
-                Workspaces.activeId = list[(index + step + list.length) % list.length].id
+                Workspaces.activeId = Workspaces.entryFor(list[(index + step + list.length) % list.length].id)
             return
         }
         if (/^workspace\.[1-9]$/.test(id)) {
-            const ws = Workspaces.workspaces[Number(id.slice(10)) - 1]
+            const ws = Workspaces.menuWorkspaces[Number(id.slice(10)) - 1]
             if (ws)
-                Workspaces.activeId = ws.id
+                Workspaces.activeId = Workspaces.entryFor(ws.id)
             return
         }
         EditorState.triggerAction(id)

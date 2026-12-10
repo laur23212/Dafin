@@ -267,18 +267,22 @@ Platform.MenuBar {
         title: qsTr("&Window")
 
         Instantiator {
-            model: Workspaces.workspaces
+            model: Workspaces.menuWorkspaces
 
             Platform.MenuItem {
                 required property var modelData
                 text: modelData.name
                 checkable: true
-                checked: modelData.id === Workspaces.activeId
-                onTriggered: Workspaces.activeId = modelData.id
+                checked: modelData.id === Workspaces.activeMenuId
+                onTriggered: Workspaces.activeId = Workspaces.entryFor(modelData.id)
             }
 
             onObjectAdded: (index, object) => windowMenu.insertItem(index, object)
             onObjectRemoved: (index, object) => windowMenu.removeItem(object)
+        }
+        Platform.MenuItem {
+            text: qsTr("Change Layout…")
+            onTriggered: Qt.callLater(() => menuBar.appWindow.openSettings("layout"))
         }
         Platform.MenuItem {
             text: qsTr("Customize Layouts in Settings…")

@@ -15,6 +15,7 @@ namespace {
 
 constexpr auto kListKey = "ui/workspaces/list";
 constexpr auto kActiveKey = "ui/workspaces/active";
+constexpr auto kLastLayoutKey = "ui/workspaces/lastLayout"; // + "/<menu entry id>"
 constexpr auto kDefaultId = "filmora"; // Filmora-style layout is the default for this fork
 constexpr auto kPresetDir = ":/workspaces";
 
@@ -282,6 +283,41 @@ bool workspaceHasPanel(const QVariantMap &ws, const QString &type)
     return false;
 }
 
+// Dafin: the leaves of a split tree as rectangles in 0..1, for the Layout page's pictures.
+void collectRects(const QVariantMap &node, double x, double y, double w, double h, QVariantList &out)
+{
+    if (isSplit(node)) {
+        const QVariantList children = node.value(QStringLiteral("children")).toList();
+        const QVariantList sizes = normalizedSizes(node.value(QStringLiteral("sizes")).toList(),
+                                                   int(children.size()));
+        const bool sideBySide = node.value(QStringLiteral("split")).toString() != QLatin1String("v");
+        double at = 0;
+        for (int i = 0; i < children.size(); ++i) {
+            const double part = sizes.at(i).toDouble();
+            if (sideBySide)
+                collectRects(children.at(i).toMap(), x + at * w, y, part * w, h, out);
+            else
+                collectRects(children.at(i).toMap(), x, y + at * h, w, part * h, out);
+            at += part;
+        }
+        return;
+    }
+    const QVariantList panels = node.value(QStringLiteral("panels")).toList();
+    if (panels.isEmpty())
+        return;
+    const int active = std::clamp(node.value(QStringLiteral("active")).toInt(), 0, int(panels.size()) - 1);
+    out << QVariantMap{{QStringLiteral("x"), x},
+                       {QStringLiteral("y"), y},
+                       {QStringLiteral("w"), w},
+                       {QStringLiteral("h"), h},
+                       {QStringLiteral("type"),
+                        panels.at(active).toMap().value(QStringLiteral("type")).toString()},
+                       {QStringLiteral("tabs"), int(panels.size())}};
+}
+
+// Keys that describe a built-in layout variant. A saved copy of the preset keeps the preset's.
+const char *const kLayoutKeys[] = {"menu", "layoutOf", "layoutName", "layoutOrder", "like", "description"};
+
 QVariantMap parseJson(const QByteArray &data)
 {
     return QJsonDocument::fromJson(data).object().toVariantMap();
@@ -343,6 +379,18 @@ void WorkspaceStore::loadUser()
             continue;
         ids.insert(id);
         ws[QStringLiteral("builtin")] = m_presets.contains(id);
+        // Dafin: a copy saved before the layouts existed (every divider drag saves one) lacks the
+        // keys that make a preset a layout; they always come from the preset.
+        if (m_presets.contains(id)) {
+            const QVariantMap preset = m_presets.value(id);
+            for (const char *key : kLayoutKeys) {
+                const QString k = QLatin1String(key);
+                if (preset.contains(k))
+                    ws[k] = preset.value(k);
+                else
+                    ws.remove(k);
+            }
+        }
         m_user << ws;
     }
 }
@@ -548,12 +596,77 @@ QVariantList WorkspaceStore::workspaces() const
     return out;
 }
 
+QVariantList WorkspaceStore::menuWorkspaces() const
+{
+    QVariantList out;
+    for (const QVariant &v : workspaces()) {
+        if (v.toMap().value(QStringLiteral("menu"), true).toBool())
+            out << v;
+    }
+    return out;
+}
+
+QString WorkspaceStore::menuIdOf(const QString &id) const
+{
+    const QString parent = effective(id).value(QStringLiteral("layoutOf")).toString();
+    return !parent.isEmpty() && parent != id && exists(parent) ? parent : id;
+}
+
+QString WorkspaceStore::entryFor(const QString &menuId) const
+{
+    const QString last = QSettings().value(QLatin1String(kLastLayoutKey) + QLatin1Char('/') + menuId).toString();
+    return !last.isEmpty() && exists(last) && menuIdOf(last) == menuId ? last : menuId;
+}
+
+QVariantList WorkspaceStore::layoutsFor(const QString &menuId) const
+{
+    QVariantList found;
+    for (const QVariant &v : workspaces()) {
+        const QVariantMap ws = v.toMap();
+        const QString id = ws.value(QStringLiteral("id")).toString();
+        if (id == menuId || ws.value(QStringLiteral("layoutOf")).toString() == menuId)
+            found << ws;
+    }
+    // The menu entry first when no order says otherwise; ties keep the list's order.
+    std::stable_sort(found.begin(), found.end(), [&](const QVariant &a, const QVariant &b) {
+        const auto rank = [&](const QVariant &v) {
+            const QVariantMap ws = v.toMap();
+            return ws.value(QStringLiteral("layoutOrder"),
+                            ws.value(QStringLiteral("id")).toString() == menuId ? 0 : 100).toInt();
+        };
+        return rank(a) < rank(b);
+    });
+
+    QVariantList out;
+    for (const QVariant &v : std::as_const(found)) {
+        const QVariantMap ws = v.toMap();
+        QVariantList rects;
+        const QVariantList windows = ws.value(QStringLiteral("windows")).toList();
+        if (!windows.isEmpty())
+            collectRects(windows.first().toMap().value(QStringLiteral("root")).toMap(), 0, 0, 1, 1, rects);
+        const QString name = ws.value(QStringLiteral("name")).toString();
+        out << QVariantMap{
+            {QStringLiteral("id"), ws.value(QStringLiteral("id"))},
+            {QStringLiteral("name"), ws.value(QStringLiteral("layoutName"), name)},
+            {QStringLiteral("fullName"), name},
+            {QStringLiteral("description"), ws.value(QStringLiteral("description"))},
+            {QStringLiteral("like"), ws.value(QStringLiteral("like"))},
+            {QStringLiteral("windows"), int(windows.size())},
+            {QStringLiteral("thumb"), rects},
+        };
+    }
+    return out;
+}
+
 void WorkspaceStore::setActiveId(const QString &id)
 {
     if (id == m_activeId || !exists(id))
         return;
     m_activeId = id;
-    QSettings().setValue(QLatin1String(kActiveKey), id);
+    QSettings settings;
+    settings.setValue(QLatin1String(kActiveKey), id);
+    // Dafin: the layout of its menu entry that is open now, for entryFor().
+    settings.setValue(QLatin1String(kLastLayoutKey) + QLatin1Char('/') + menuIdOf(id), id);
     emit activeIdChanged();
 }
 
@@ -600,12 +713,15 @@ QString WorkspaceStore::workspaceWithPanel(const QString &type) const
 {
     if (workspaceHasPanel(effective(m_activeId), type))
         return m_activeId;
+    // Dafin: a layout variant (Settings > Layout) is never picked on the user's behalf, so a
+    // panel is looked for in the workspaces of the menu; the open workspace was tried above.
     for (const QString &id : m_presetOrder) {
-        if (workspaceHasPanel(effective(id), type))
+        const QVariantMap ws = effective(id);
+        if (ws.value(QStringLiteral("menu"), true).toBool() && workspaceHasPanel(ws, type))
             return id;
     }
     for (const QVariant &v : m_user) {
-        if (workspaceHasPanel(v.toMap(), type))
+        if (v.toMap().value(QStringLiteral("menu"), true).toBool() && workspaceHasPanel(v.toMap(), type))
             return v.toMap().value(QStringLiteral("id")).toString();
     }
     return {};
@@ -650,10 +766,20 @@ QString WorkspaceStore::saveWorkspace(const QVariantMap &input)
             ws[QStringLiteral("portraitAlternative")] = preset.value(QStringLiteral("portraitAlternative"));
         else
             ws.remove(QStringLiteral("portraitAlternative"));
+        // Dafin: a variant stays a variant (hidden from the menu) however it was rearranged.
+        for (const char *key : kLayoutKeys) {
+            const QString k = QLatin1String(key);
+            if (preset.contains(k))
+                ws[k] = preset.value(k);
+            else
+                ws.remove(k);
+        }
     } else {
         ws[QStringLiteral("builtin")] = false;
         ws.remove(QStringLiteral("modified"));
         ws.remove(QStringLiteral("order"));
+        for (const char *key : kLayoutKeys)
+            ws.remove(QLatin1String(key));
     }
 
     store(ws);
@@ -675,6 +801,9 @@ QString WorkspaceStore::duplicate(const QString &id)
     ws.remove(QStringLiteral("modified"));
     ws.remove(QStringLiteral("order"));
     ws.remove(QStringLiteral("portraitAlternative"));
+    // Dafin: a copy of a layout variant is the user's own workspace, so it is listed in the menu.
+    for (const char *key : kLayoutKeys)
+        ws.remove(QLatin1String(key));
     store(ws);
     emit workspacesChanged();
     return copy;

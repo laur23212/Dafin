@@ -15,6 +15,9 @@ MenuItem {
     // Group label for a menu that mixes several settings (the header's Settings
     // menu). Not an entry: it never highlights and never takes a click.
     property bool sectionHeader: false
+    // Dafin: a short muted note after the label (the Workspace menu's "Right-click to change
+    // layout"). Elided before it can push the label out.
+    property string hintText: ""
     enabled: !sectionHeader
 
     // Dafin: the entry's keyboard shortcut, drawn at the right edge. Empty draws nothing.
@@ -59,6 +62,18 @@ MenuItem {
             font.family: Theme.fontFamily
             font.pixelSize: Theme.fontSizeXs
             font.weight: root.sectionHeader ? Font.DemiBold : Font.Normal
+            elide: Text.ElideRight
+        }
+
+        Text {
+            anchors.verticalCenter: parent.verticalCenter
+            visible: root.hintText.length > 0
+            text: root.hintText
+            color: Theme.c.themedMenuItem.sectionForeground
+            opacity: root.enabled ? 1 : 0.5
+            font.family: Theme.fontFamily
+            font.pixelSize: Theme.fontSizeXs - 1
+            font.italic: true
             elide: Text.ElideRight
         }
     }

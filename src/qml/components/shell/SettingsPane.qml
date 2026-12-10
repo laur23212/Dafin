@@ -17,7 +17,7 @@ Item {
     property string currentPage: "general"
     // The phone shell has no workspaces, timeline toolbar or keyboard to configure.
     property bool mobile: false
-    readonly property var mobileHiddenPages: ["workspaces", "toolbar", "keymap", "updates"]
+    readonly property var mobileHiddenPages: ["layout", "workspaces", "toolbar", "keymap", "updates"]
     readonly property string query: searchField.text.trim().toLowerCase()
     readonly property bool narrow: width < 640
     readonly property real sidebarWidth: 220
@@ -26,6 +26,8 @@ Item {
     readonly property var pages: [
         { id: "general", title: qsTr("General"), keywords: "language locale startup autosave recovery cache backup" },
         { id: "appearance", title: qsTr("Appearance"), keywords: "theme dark light color workspace layout translucency" },
+        // Dafin: the layouts (Short Video, Organize, Premiere Pro ...), picked per timeline.
+        { id: "layout", title: qsTr("Layout"), keywords: "layout arrangement panels preview timeline library properties big classic organize short video dual premiere davinci resolve filmora each timeline" },
         { id: "workspaces", title: qsTr("Workspaces"), keywords: "workspace layout panel window monitor screen dock preset" },
         { id: "timeline", title: qsTr("Timeline"), keywords: "scroll wheel horizontal vertical crossfade transition overview minimap" },
         { id: "toolbar", title: qsTr("Toolbars"), keywords: "toolbar buttons customize move drag rearrange order reset" },
@@ -47,7 +49,7 @@ Item {
         (page) => !(mobile && mobileHiddenPages.includes(page.id)))
 
     readonly property bool searchHasMatches: {
-        for (const slot of [generalSlot, appearanceSlot, workspacesSlot, timelineSlot, toolbarSlot, keymapSlot,
+        for (const slot of [generalSlot, appearanceSlot, layoutSlot, workspacesSlot, timelineSlot, toolbarSlot, keymapSlot,
                             previewSlot, screenshotSlot, performanceSlot, audioSlot, aiSlot, assetProvidersSlot, styleSlot, networkSlot,
                             updatesSlot, aboutSlot]) {
             if (slot.hasMatches)
@@ -208,6 +210,13 @@ Item {
                 id: appearanceSlot
                 pageId: "appearance"
                 sourceComponent: SettingsAppearancePage { query: root.query }
+            }
+
+            PageSlot {
+                id: layoutSlot
+                pageId: "layout"
+                allowed: !root.mobile
+                sourceComponent: SettingsLayoutPage { query: root.query }
             }
 
             PageSlot {

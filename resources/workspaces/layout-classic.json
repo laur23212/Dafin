@@ -1,0 +1,63 @@
+{
+  "id": "layout-classic",
+  "name": "Dafin \u00b7 Classic (library + preview)",
+  "builtin": true,
+  "order": -1,
+  "menu": false,
+  "layoutOf": "filmora",
+  "layoutName": "Classic",
+  "layoutOrder": 4,
+  "like": "Filmora \u00b7 Classic, iMovie, Clipchamp",
+  "description": "Library and Properties share one tab beside a big preview, with the timeline across the full width.",
+  "windows": [
+    {
+      "id": "main",
+      "root": {
+        "split": "v",
+        "sizes": [
+          0.58,
+          0.42
+        ],
+        "children": [
+          {
+            "split": "h",
+            "sizes": [
+              0.42,
+              0.58
+            ],
+            "children": [
+              {
+                "panels": [
+                  {
+                    "type": "assets",
+                    "tab": "media"
+                  },
+                  {
+                    "type": "properties"
+                  }
+                ],
+                "active": 0
+              },
+              {
+                "panels": [
+                  {
+                    "type": "preview"
+                  }
+                ],
+                "active": 0
+              }
+            ]
+          },
+          {
+            "panels": [
+              {
+                "type": "timeline"
+              }
+            ],
+            "active": 0
+          }
+        ]
+      }
+    }
+  ]
+}

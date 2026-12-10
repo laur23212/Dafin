@@ -3,6 +3,10 @@
   "name": "Dafin",
   "builtin": true,
   "order": -1,
+  "layoutName": "Short Video",
+  "layoutOrder": 0,
+  "like": "Filmora \u00b7 Short Video (Dafin's default)",
+  "description": "The preview is a tall column at the right, with the timeline beside it. Dafin's default.",
   "windows": [
     {
       "id": "main",

@@ -2085,6 +2085,13 @@ qt_add_resources(drift "drift_workspaces"
     FILES
         resources/workspaces/filmora.json
         resources/workspaces/filmora-classic.json
+        resources/workspaces/layout-default.json
+        resources/workspaces/layout-organize.json
+        resources/workspaces/layout-timeline.json
+        resources/workspaces/layout-classic.json
+        resources/workspaces/layout-dual.json
+        resources/workspaces/layout-premiere.json
+        resources/workspaces/layout-resolve.json
         resources/workspaces/edit.json
         resources/workspaces/edit-portrait.json
         resources/workspaces/source-lab.json
@@ -3237,6 +3244,8 @@ qt_add_qml_module(drift
         src/qml/components/shell/SettingsScreenshotPage.qml
         src/qml/components/shell/SettingsAssetProvidersPage.qml
         src/qml/components/shell/AssetProviderSettingsCard.qml
+        src/qml/components/shell/LayoutCard.qml
+        src/qml/components/shell/SettingsLayoutPage.qml
         src/qml/components/shell/SettingsPage.qml
         src/qml/components/shell/SettingsPerformancePage.qml
         src/qml/components/shell/SettingsPreviewPage.qml

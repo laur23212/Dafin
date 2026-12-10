@@ -67,10 +67,11 @@ Rectangle {
                                           : Theme.c.editorHeaderSearchField.borderWidth
     border.color: Theme.c.editorHeaderSearchField.border
 
+    // Dafin: the menu entry of the open workspace; one of Dafin's layouts (Settings > Layout) shows as Dafin.
     readonly property string activeWorkspaceName: {
-        const list = Workspaces.workspaces
+        const list = Workspaces.menuWorkspaces
         for (let i = 0; i < list.length; ++i) {
-            if (list[i].id === Workspaces.activeId)
+            if (list[i].id === Workspaces.activeMenuId)
                 return list[i].name
         }
         return ""
@@ -152,18 +153,44 @@ Rectangle {
             onClicked: workspaceMenu.popup(0, searchBox.height + Theme.spacingMd)
         }
 
+        // Dafin: right-click Dafin in the menu above for this; the layouts themselves live on the
+        // Layout page of Settings, so the menu stays a short list of workspaces.
+        ThemedContextMenu {
+            id: layoutMenu
+            implicitWidth: 188
+
+            ThemedMenuItem {
+                text: qsTr("Change layout…")
+                icon.name: Theme.icons.sliders
+                onTriggered: Qt.callLater(() => ShellBridge.main.openSettings("layout"))
+            }
+        }
+
         ThemedContextMenu {
             id: workspaceMenu
-            implicitWidth: 248
+            implicitWidth: 340
 
             Instantiator {
-                model: Workspaces.workspaces
+                model: Workspaces.menuWorkspaces
 
                 ThemedMenuItem {
+                    id: entry
                     required property var modelData
+                    // An entry that has layouts to pick from says how, next to its name.
+                    readonly property bool hasLayouts: Workspaces.layoutsFor(modelData.id).length > 1
                     text: modelData.name
-                    icon.name: modelData.id === Workspaces.activeId ? Theme.icons.check : ""
-                    onTriggered: Workspaces.activeId = modelData.id
+                    hintText: hasLayouts ? qsTr("Right-click to change layout") : ""
+                    icon.name: modelData.id === Workspaces.activeMenuId ? Theme.icons.check : ""
+                    onTriggered: Workspaces.activeId = Workspaces.entryFor(modelData.id)
+
+                    TapHandler {
+                        acceptedButtons: Qt.RightButton
+                        enabled: entry.hasLayouts
+                        onTapped: {
+                            workspaceMenu.close()
+                            Qt.callLater(() => layoutMenu.popup())
+                        }
+                    }
                 }
 
                 onObjectAdded: (index, object) => workspaceMenu.insertItem(index, object)

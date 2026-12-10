@@ -6,6 +6,7 @@
 #include "core/project/Project.h"
 
 #include <QSignalBlocker>
+#include <QStringList>
 #include <QVariantMap>
 
 WorkspaceController::WorkspaceController(AppController *app, QObject *parent)
@@ -39,12 +40,73 @@ void WorkspaceController::forgetSession()
 {
     m_histories.clear();
     m_unsaved.clear();
+    m_implicitLayout.clear();
     bump();
 }
 
 void WorkspaceController::ensureEntries()
 {
-    m_app->m_project.ensureWorkspaces(tr("Main timeline"));
+    drift::Project &project = m_app->m_project;
+    const bool implicitOnly = project.workspaceIndex(project.activeWorkspaceId()) < 0;
+    project.ensureWorkspaces(tr("Main timeline"));
+    if (implicitOnly && !m_implicitLayout.isEmpty())
+        project.setWorkspaceLayout(project.activeWorkspaceId(), m_implicitLayout);
+    m_implicitLayout.clear();
+}
+
+QString WorkspaceController::layoutId() const
+{
+    const drift::Project &project = m_app->m_project;
+    return project.workspaceIndex(project.activeWorkspaceId()) < 0
+               ? m_implicitLayout
+               : project.workspaceLayout(project.activeWorkspaceId());
+}
+
+void WorkspaceController::rememberLayout(const QString &layoutId)
+{
+    drift::Project &project = m_app->m_project;
+    if (project.workspaceIndex(project.activeWorkspaceId()) < 0) {
+        if (m_implicitLayout == layoutId)
+            return;
+        m_implicitLayout = layoutId;
+    } else if (!project.setWorkspaceLayout(project.activeWorkspaceId(), layoutId)) {
+        return;
+    }
+    emit layoutChanged();
+}
+
+QString WorkspaceController::layoutOf(const QString &id) const
+{
+    const drift::Project &project = m_app->m_project;
+    if (id.isEmpty() || id == project.activeWorkspaceId())
+        return layoutId();
+    return project.workspaceLayout(id);
+}
+
+void WorkspaceController::setLayoutOf(const QString &id, const QString &layoutId)
+{
+    drift::Project &project = m_app->m_project;
+    if (id.isEmpty() || id == project.activeWorkspaceId()) {
+        rememberLayout(layoutId);
+        return;
+    }
+    if (project.setWorkspaceLayout(id, layoutId))
+        bump();
+}
+
+void WorkspaceController::rememberLayoutForAll(const QString &layoutId)
+{
+    drift::Project &project = m_app->m_project;
+    // The ids first: setting a layout writes into the list that is being walked.
+    QStringList ids;
+    for (const drift::TimelineWorkspace &workspace : project.workspaces())
+        ids.append(workspace.id);
+    bool any = false;
+    for (const QString &id : std::as_const(ids))
+        any = project.setWorkspaceLayout(id, layoutId) || any;
+    rememberLayout(layoutId);
+    if (any)
+        bump();
 }
 
 QVariantList WorkspaceController::workspaces() const
@@ -57,7 +119,8 @@ QVariantList WorkspaceController::workspaces() const
                                 {QStringLiteral("active"), true},
                                 {QStringLiteral("unsaved"), false},
                                 {QStringLiteral("render"), false},
-                                {QStringLiteral("renderNumber"), 0}});
+                                {QStringLiteral("renderNumber"), 0},
+                                {QStringLiteral("layout"), m_implicitLayout}});
         return list;
     }
     for (const drift::TimelineWorkspace &workspace : project.workspaces()) {
@@ -66,7 +129,8 @@ QVariantList WorkspaceController::workspaces() const
                                 {QStringLiteral("active"), workspace.id == project.activeWorkspaceId()},
                                 {QStringLiteral("unsaved"), hasUnsavedChanges(workspace.id)},
                                 {QStringLiteral("render"), workspace.renderNumber > 0},
-                                {QStringLiteral("renderNumber"), workspace.renderNumber}});
+                                {QStringLiteral("renderNumber"), workspace.renderNumber},
+                                {QStringLiteral("layout"), workspace.layoutId}});
     }
     return list;
 }

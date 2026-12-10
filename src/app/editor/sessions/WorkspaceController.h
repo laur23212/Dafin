@@ -27,6 +27,11 @@ class Project;
 // render itself works from its own frozen snapshot, so editing or closing the workspace never
 // touches it.
 //
+// Each timeline also remembers the editor layout it is edited in (the Layout page of Settings), so
+// four timelines can have four arrangements. The layouts themselves are WorkspaceStore's; this holds
+// only the id per timeline, saved in the project file. The QML shell records the layout on screen
+// with rememberLayout() and puts a timeline's layout back when it is opened (see Main.qml).
+//
 // Reached from QML as EditorState.workspaces.
 class WorkspaceController : public QObject
 {
@@ -37,6 +42,8 @@ class WorkspaceController : public QObject
     Q_PROPERTY(QString activeName READ activeName NOTIFY changed)
     Q_PROPERTY(int count READ count NOTIFY changed)
     Q_PROPERTY(int revision READ revision NOTIFY changed)
+    // The open timeline's layout id; empty until one has been recorded for it.
+    Q_PROPERTY(QString layoutId READ layoutId NOTIFY layoutChanged)
 
 public:
     explicit WorkspaceController(AppController *app, QObject *parent = nullptr);
@@ -70,6 +77,16 @@ public:
     // The same, from the main timeline as it is now (the snapshot an export takes).
     Q_INVOKABLE QString addRenderTimelineFromOpen();
 
+    QString layoutId() const;
+    // Records `layoutId` as the open timeline's layout. Not an edit: no undo step, and the project
+    // is not marked as changed (it is saved with the next save, like the zoom).
+    Q_INVOKABLE void rememberLayout(const QString &layoutId);
+    // The layout of another timeline (or of the open one), for the Layout page's list of timelines.
+    Q_INVOKABLE QString layoutOf(const QString &id) const;
+    Q_INVOKABLE void setLayoutOf(const QString &id, const QString &layoutId);
+    // Every timeline gets this layout.
+    Q_INVOKABLE void rememberLayoutForAll(const QString &layoutId);
+
     // The timeline panel's zoom and scroll, recorded into the open workspace before a switch.
     Q_INVOKABLE void rememberView(double zoom, double scrollX);
 
@@ -78,6 +95,9 @@ public:
 
 signals:
     void changed();
+    // The open timeline's layout id was recorded or changed (not announced by changed(), which
+    // makes the shell put the open timeline's layout on screen).
+    void layoutChanged();
     // Before the open workspace is stored: the timeline panel answers with rememberView().
     void aboutToSwitch();
     // After a switch: the timeline panel shows the workspace at this zoom (0 = leave as is).
@@ -96,4 +116,7 @@ private:
     // Set while this controller rebuilds the undo stack, so that is not taken for an edit.
     bool m_swapping = false;
     int m_revision = 0;
+    // The layout of a project that has no timeline entries yet (one implicit timeline); handed to
+    // the first entry when one is made, so the file only carries it once there are several.
+    QString m_implicitLayout;
 };

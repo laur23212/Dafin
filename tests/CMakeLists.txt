@@ -726,6 +726,13 @@ qt_add_resources(tst_workspacestore "workspace_presets"
     FILES
         ../resources/workspaces/filmora.json
         ../resources/workspaces/filmora-classic.json
+        ../resources/workspaces/layout-default.json
+        ../resources/workspaces/layout-organize.json
+        ../resources/workspaces/layout-timeline.json
+        ../resources/workspaces/layout-classic.json
+        ../resources/workspaces/layout-dual.json
+        ../resources/workspaces/layout-premiere.json
+        ../resources/workspaces/layout-resolve.json
         ../resources/workspaces/edit.json
         ../resources/workspaces/edit-portrait.json
         ../resources/workspaces/source-lab.json

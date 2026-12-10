@@ -1,0 +1,72 @@
+{
+  "id": "layout-dual",
+  "name": "Dafin \u00b7 Dual",
+  "builtin": true,
+  "order": -1,
+  "menu": false,
+  "layoutOf": "filmora",
+  "layoutName": "Dual",
+  "layoutOrder": 6,
+  "like": "Filmora \u00b7 Dual (for two screens)",
+  "description": "The preview opens in its own window, so you can put it on a second screen. Drag the window where you want it; Dafin remembers.",
+  "windows": [
+    {
+      "id": "main",
+      "root": {
+        "split": "v",
+        "sizes": [
+          0.58,
+          0.42
+        ],
+        "children": [
+          {
+            "split": "h",
+            "sizes": [
+              0.5,
+              0.5
+            ],
+            "children": [
+              {
+                "panels": [
+                  {
+                    "type": "assets",
+                    "tab": "media"
+                  }
+                ],
+                "active": 0
+              },
+              {
+                "panels": [
+                  {
+                    "type": "properties"
+                  }
+                ],
+                "active": 0
+              }
+            ]
+          },
+          {
+            "panels": [
+              {
+                "type": "timeline"
+              }
+            ],
+            "active": 0
+          }
+        ]
+      }
+    },
+    {
+      "id": "preview",
+      "title": "Preview",
+      "root": {
+        "panels": [
+          {
+            "type": "preview"
+          }
+        ],
+        "active": 0
+      }
+    }
+  ]
+}

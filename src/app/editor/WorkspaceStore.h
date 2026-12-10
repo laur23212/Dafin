@@ -22,18 +22,36 @@ class WorkspaceStore : public QObject
     Q_OBJECT
 
     Q_PROPERTY(QVariantList workspaces READ workspaces NOTIFY workspacesChanged)
+    // Dafin: the workspaces the Workspace menus list. A layout variant of another workspace
+    // (Dafin's Organize, Timeline, Classic ... arrangements) is left out, because it is picked on
+    // the Layout page of Settings; the menu shows its parent instead (activeMenuId).
+    Q_PROPERTY(QVariantList menuWorkspaces READ menuWorkspaces NOTIFY workspacesChanged)
     Q_PROPERTY(QString activeId READ activeId WRITE setActiveId NOTIFY activeIdChanged)
+    Q_PROPERTY(QString activeMenuId READ activeMenuId NOTIFY activeIdChanged)
     Q_PROPERTY(QVariantList panelTypes READ panelTypes CONSTANT)
 
 public:
     explicit WorkspaceStore(QObject *parent = nullptr);
 
     QVariantList workspaces() const;
+    QVariantList menuWorkspaces() const;
     QString activeId() const { return m_activeId; }
+    QString activeMenuId() const { return menuIdOf(m_activeId); }
     void setActiveId(const QString &id);
     QVariantList panelTypes() const;
 
     Q_INVOKABLE QVariantMap workspace(const QString &id) const;
+    // Dafin: the workspace a menu shows for `id`: the one it is a layout variant of (its
+    // "layoutOf"), or `id` itself.
+    Q_INVOKABLE QString menuIdOf(const QString &id) const;
+    // Dafin: what picking `menuId` in a Workspace menu should open: the layout of that entry the
+    // user used last (Organize, say, after a visit to Color), else the entry itself.
+    Q_INVOKABLE QString entryFor(const QString &menuId) const;
+    // Dafin: the layouts the Layout page offers for the menu entry `menuId`: the entry itself,
+    // then each workspace that is a variant of it, in "layoutOrder". Each is {id, name,
+    // fullName, description, like, windows, thumb}; `thumb` is the arrangement as rectangles
+    // {x, y, w, h, type, tabs} in 0..1 of the main window, for drawing a small picture.
+    Q_INVOKABLE QVariantList layoutsFor(const QString &menuId) const;
     Q_INVOKABLE QString workspaceWithPanel(const QString &type) const;
     Q_INVOKABLE QString validate(const QVariantMap &ws) const;
     Q_INVOKABLE QString saveWorkspace(const QVariantMap &ws);

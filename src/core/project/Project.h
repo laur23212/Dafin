@@ -176,6 +176,10 @@ struct TimelineWorkspace
     double zoom = 0.0;
     double scrollX = 0.0;
     QStringList selectedClipIds;
+    // Dafin: the editor layout (a workspace id of the editor's WorkspaceStore) this timeline is
+    // edited in; empty = whatever is on screen. A view setting like zoom: not undoable, and
+    // changing it does not mark the project as having unsaved changes.
+    QString layoutId;
 };
 
 // Root project document: tracks, assets, output settings.
@@ -319,6 +323,10 @@ public:
     bool activateWorkspace(const QString &id);
     // The active entry, to record its view before switching away; null when there is none.
     TimelineWorkspace *activeWorkspace();
+    // Dafin: the editor layout a timeline is edited in (TimelineWorkspace::layoutId). Empty for an
+    // unknown id; false when the id is unknown or the layout is already that.
+    QString workspaceLayout(const QString &id) const;
+    bool setWorkspaceLayout(const QString &id, const QString &layoutId);
     // How many render timelines have been made, for the next one's number.
     int renderTimelineCount() const { return m_renderTimelineCount; }
     void setRenderTimelineCount(int count) { m_renderTimelineCount = qMax(0, count); }

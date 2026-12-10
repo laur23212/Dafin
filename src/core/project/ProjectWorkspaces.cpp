@@ -61,6 +61,21 @@ bool Project::renameWorkspace(const QString &id, const QString &name)
     return true;
 }
 
+QString Project::workspaceLayout(const QString &id) const
+{
+    const int index = workspaceIndex(id);
+    return index < 0 ? QString() : m_workspaces.at(index).layoutId;
+}
+
+bool Project::setWorkspaceLayout(const QString &id, const QString &layoutId)
+{
+    const int index = workspaceIndex(id);
+    if (index < 0 || m_workspaces.at(index).layoutId == layoutId)
+        return false;
+    m_workspaces[index].layoutId = layoutId;
+    return true;
+}
+
 TimelineWorkspace *Project::activeWorkspace()
 {
     const int index = workspaceIndex(m_activeWorkspaceId);
@@ -165,6 +180,7 @@ void workspacesFromJson(Project &project, const QJsonObject &object,
             continue;
         workspace.name = entry.value(QStringLiteral("name")).toString();
         workspace.renderNumber = qMax(0, entry.value(QStringLiteral("renderNumber")).toInt(0));
+        workspace.layoutId = entry.value(QStringLiteral("layout")).toString();
         if (workspace.id != activeId) {
             workspace.tracks = tracksFromJson(entry.value(QStringLiteral("tracks")).toArray());
             if (workspace.tracks.isEmpty())
@@ -221,6 +237,8 @@ void workspacesToJson(const Project &project, QJsonObject &root,
         };
         if (workspace.renderNumber > 0)
             entry.insert(QStringLiteral("renderNumber"), workspace.renderNumber);
+        if (!workspace.layoutId.isEmpty())
+            entry.insert(QStringLiteral("layout"), workspace.layoutId);
         if (workspace.id != project.m_activeWorkspaceId) {
             entry.insert(QStringLiteral("tracks"), tracksToJson(workspace.tracks));
             QJsonArray bookmarks;

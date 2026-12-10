@@ -1392,7 +1392,7 @@
       "source": "Preview layout",
       "keywords": "size big large small classic tall column timeline workspace arrangement",
       "needs": [],
-      "descriptionSource": "Big: the preview is a tall column at the right, beside the timeline. Classic: the preview sits above the timeline, which spans the whole width. Switches the Dafin layout; the others stay as they are."
+      "descriptionSource": "Where the preview sits is part of the editor layout: a tall column at the right (Short Video, the default), above the timeline (Classic) and more. Layouts are picked on the Layout page, per timeline."
     },
     {
       "id": "preview-show-guides",
@@ -1671,6 +1671,33 @@
       "descriptionSource": "This build of Drift doesn't check for updates."
     },
     {
+      "id": "layout-pick",
+      "target": "settings:layout#layout-pick",
+      "context": "SettingsLayoutPage",
+      "source": "Layout",
+      "keywords": "layout arrangement panels preview timeline library properties big preview short video default organize classic dual premiere pro davinci resolve filmora change",
+      "needs": [],
+      "descriptionSource": "Pick how the library, properties, preview and timeline are arranged. Each timeline in a project keeps its own layout."
+    },
+    {
+      "id": "layout-timelines",
+      "target": "settings:layout#layout-timelines",
+      "context": "SettingsLayoutPage",
+      "source": "Layout of each timeline",
+      "keywords": "timelines project each separate different layout apply all",
+      "needs": [],
+      "descriptionSource": "Every timeline in this project and the layout it opens with."
+    },
+    {
+      "id": "layout-custom",
+      "target": "settings:layout#layout-custom",
+      "context": "SettingsLayoutPage",
+      "source": "Your own layouts",
+      "keywords": "workspace designer custom create arrange dock split window monitor",
+      "needs": [],
+      "descriptionSource": "Move, split and dock panels yourself, or arrange them across several windows. Built-in layouts keep a copy of the original, so Reset brings them back."
+    },
+    {
       "id": "workspaces-layout-designer",
       "target": "settings:workspaces#workspaces-layout-designer",
       "context": "SettingsWorkspacesPage",
@@ -1692,6 +1719,12 @@
       "context": "SettingsPane",
       "source": "Appearance",
       "keywords": "theme dark light color workspace layout translucency"
+    },
+    {
+      "id": "layout",
+      "context": "SettingsPane",
+      "source": "Layout",
+      "keywords": "layout arrangement panels preview timeline library properties big classic organize short video dual premiere davinci resolve filmora each timeline"
     },
     {
       "id": "workspaces",

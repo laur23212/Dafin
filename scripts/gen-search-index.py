@@ -26,6 +26,7 @@ OUT_PATH = ROOT / "resources" / "search-index.json"
 FILE_TARGETS = {
     "SettingsGeneralPage.qml": "settings:general",
     "SettingsAppearancePage.qml": "settings:appearance",
+    "SettingsLayoutPage.qml": "settings:layout",
     "SettingsWorkspacesPage.qml": "settings:workspaces",
     "SettingsTimelinePage.qml": "settings:timeline",
     "SettingsToolbarPage.qml": "settings:toolbar",

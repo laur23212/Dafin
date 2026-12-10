@@ -1,0 +1,69 @@
+{
+  "id": "layout-timeline",
+  "name": "Dafin \u00b7 Timeline",
+  "builtin": true,
+  "order": -1,
+  "menu": false,
+  "layoutOf": "filmora",
+  "layoutName": "Timeline",
+  "layoutOrder": 3,
+  "like": "Filmora \u00b7 Timeline",
+  "description": "A small preview row and a tall timeline across the whole width, for editing with many tracks.",
+  "windows": [
+    {
+      "id": "main",
+      "root": {
+        "split": "v",
+        "sizes": [
+          0.42,
+          0.58
+        ],
+        "children": [
+          {
+            "split": "h",
+            "sizes": [
+              0.3,
+              0.4,
+              0.3
+            ],
+            "children": [
+              {
+                "panels": [
+                  {
+                    "type": "assets",
+                    "tab": "media"
+                  }
+                ],
+                "active": 0
+              },
+              {
+                "panels": [
+                  {
+                    "type": "preview"
+                  }
+                ],
+                "active": 0
+              },
+              {
+                "panels": [
+                  {
+                    "type": "properties"
+                  }
+                ],
+                "active": 0
+              }
+            ]
+          },
+          {
+            "panels": [
+              {
+                "type": "timeline"
+              }
+            ],
+            "active": 0
+          }
+        ]
+      }
+    }
+  ]
+}

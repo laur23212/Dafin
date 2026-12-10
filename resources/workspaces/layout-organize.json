@@ -1,0 +1,77 @@
+{
+  "id": "layout-organize",
+  "name": "Dafin \u00b7 Organize",
+  "builtin": true,
+  "order": -1,
+  "menu": false,
+  "layoutOf": "filmora",
+  "layoutName": "Organize",
+  "layoutOrder": 2,
+  "like": "Filmora \u00b7 Organize",
+  "description": "The library is a tall column at the left, so many files stay in view; preview and Properties on top of the timeline.",
+  "windows": [
+    {
+      "id": "main",
+      "root": {
+        "split": "h",
+        "sizes": [
+          0.27,
+          0.73
+        ],
+        "children": [
+          {
+            "panels": [
+              {
+                "type": "assets",
+                "tab": "media"
+              }
+            ],
+            "active": 0
+          },
+          {
+            "split": "v",
+            "sizes": [
+              0.58,
+              0.42
+            ],
+            "children": [
+              {
+                "split": "h",
+                "sizes": [
+                  0.62,
+                  0.38
+                ],
+                "children": [
+                  {
+                    "panels": [
+                      {
+                        "type": "preview"
+                      }
+                    ],
+                    "active": 0
+                  },
+                  {
+                    "panels": [
+                      {
+                        "type": "properties"
+                      }
+                    ],
+                    "active": 0
+                  }
+                ]
+              },
+              {
+                "panels": [
+                  {
+                    "type": "timeline"
+                  }
+                ],
+                "active": 0
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}
