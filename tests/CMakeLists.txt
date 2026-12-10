@@ -415,6 +415,9 @@ qt_add_executable(tst_engine
 )
 target_include_directories(tst_engine PRIVATE ../src)
 target_link_libraries(tst_engine PRIVATE Qt6::Test Qt6::Gui Qt6::OpenGL driftengine driftcore)
+if(MSVC)
+    target_compile_options(tst_engine PRIVATE /bigobj)
+endif()
 target_compile_definitions(tst_engine PRIVATE
     DRIFT_TEST_EFFECTS_DIR="${CMAKE_SOURCE_DIR}/effects"
     # Beauty / makeup packages live in the effects.core addon (drift-addons staging), not the
