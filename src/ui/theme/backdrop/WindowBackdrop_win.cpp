@@ -143,4 +143,32 @@ void applyNative(QWindow *window, const QString &backdrop, bool darkVariant)
     extendFrame(hwnd, false);
 }
 
+// A frameless window (Dafin's own title bar) is created as a bare popup, without the minimize,
+// maximize and system-menu styles. Without them Windows does not minimize it from its taskbar
+// button, Win+D or Win+Down the way it does other programs' windows, and it can feel as if it never
+// goes away. Gives it those styles, and makes sure it is not a topmost window, so it stays under
+// the Explorer window it was minimized to reach.
+void normalizeWindow(QWindow *window)
+{
+    if (!window)
+        return;
+    const HWND hwnd = reinterpret_cast<HWND>(window->winId());
+    if (!hwnd)
+        return;
+
+    if (window->flags() & Qt::FramelessWindowHint) {
+        const LONG_PTR style = GetWindowLongPtr(hwnd, GWL_STYLE);
+        const LONG_PTR wanted = style | WS_MINIMIZEBOX | WS_MAXIMIZEBOX | WS_SYSMENU;
+        if (wanted != style) {
+            SetWindowLongPtr(hwnd, GWL_STYLE, wanted);
+            SetWindowPos(hwnd, nullptr, 0, 0, 0, 0,
+                         SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);
+        }
+    }
+
+    if (GetWindowLongPtr(hwnd, GWL_EXSTYLE) & WS_EX_TOPMOST) {
+        SetWindowPos(hwnd, HWND_NOTOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+    }
+}
+
 } // namespace drift::backdrop

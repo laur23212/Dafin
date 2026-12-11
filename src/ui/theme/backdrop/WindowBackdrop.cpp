@@ -15,6 +15,7 @@ class QWindow;
 
 namespace drift::backdrop {
 void applyNative(QWindow *window, const QString &backdrop, bool darkVariant);
+void normalizeWindow(QWindow *window);
 }
 
 namespace {
@@ -73,6 +74,7 @@ bool readTranslucentSetting()
 #if !defined(Q_OS_WIN) && !defined(Q_OS_MACOS)
 namespace drift::backdrop {
 void applyNative(QWindow *, const QString &, bool) {}
+void normalizeWindow(QWindow *) {}
 }
 #endif
 
@@ -198,11 +200,17 @@ void WindowBackdrop::attach(QQuickWindow *window)
         m_windows->windows.removeAll(watched);
     });
     connect(window, &QWindow::visibilityChanged, this, [this, watched](QWindow::Visibility visibility) {
-        if (watched && visibility != QWindow::Hidden)
+        if (watched && visibility != QWindow::Hidden) {
+            // Not only when translucent: a frameless window (own title bar) has to behave like
+            // any other program's window whatever the backdrop.
+            drift::backdrop::normalizeWindow(watched);
             applyTo(watched);
+        }
     });
-    if (window->isVisible() || window->visibility() != QWindow::Hidden)
+    if (window->isVisible() || window->visibility() != QWindow::Hidden) {
+        drift::backdrop::normalizeWindow(window);
         applyTo(window);
+    }
 }
 
 QString WindowBackdrop::resolveBackdrop() const

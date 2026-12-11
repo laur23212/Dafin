@@ -158,4 +158,7 @@ void applyNative(QWindow *window, const QString &backdrop, bool darkVariant)
                                                                    : NSAppearanceNameAqua)];
 }
 
+// Windows only: the Mac keeps its own window frame and stacking.
+void normalizeWindow(QWindow *) {}
+
 } // namespace drift::backdrop
