@@ -76,6 +76,8 @@ Item {
                 tooltip: qsTr("Install a custom transition or effect from a .driftfx or zip made in Drift Forge")
                 onClicked: ShellBridge.main.importUserPackage("")
             }
+
+            AssetDensityControl { id: density; key: "transitions" }
         }
 
         Item { width: 1; height: Theme.spacingSm }
@@ -161,7 +163,8 @@ Item {
                 id: transitionGrid
                 // As many columns as fit at the nominal card size, rounded, with the cards stretched or
                 // squeezed a little to fill the row — a fixed card left a column's worth of empty space.
-                readonly property int columnCount: Math.max(1, Math.round(width / (Theme.assetCardWidth + Theme.assetCardGap)))
+                readonly property int columnCount: density.columns > 0 ? density.columns
+                                                                : Math.max(1, Math.round(width / (Theme.assetCardWidth + Theme.assetCardGap)))
                 readonly property real cardSize: Math.floor(width / columnCount) - Theme.assetCardGap
                 // One trailing gap wider than the padded area, so the last column's gap
                 // fits and the cards pack from the left exactly as the old Grid did.

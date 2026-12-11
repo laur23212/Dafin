@@ -1207,6 +1207,7 @@ PanelFrame {
                         builtinLabel: qsTr("Text styles")
                         builtinFirst: true
                         densityKey: "text"
+                        densityDefault: 2
                         allowLinks: false
                         onAdded: root.addCompleted()
                         builtin: Component {
@@ -1278,6 +1279,7 @@ PanelFrame {
                 sourceComponent: Component {
                     OnlineAssetBrowser {
                         kinds: ["video", "image"]
+                        densityKey: "stock"
                         onAdded: root.addCompleted()
                     }
                 }
@@ -1309,6 +1311,7 @@ PanelFrame {
                             anchors.right: parent.right
                             anchors.bottom: parent.bottom
                             kinds: ["model3d"]
+                            densityKey: "models3d"
                             onAdded: root.addCompleted()
                         }
                     }
@@ -1328,6 +1331,7 @@ PanelFrame {
                     OnlineSwitchTab {
                         tabId: "sounds"
                         onlineKinds: ["music", "sfx"]
+                        densityKey: "sounds"
                         builtinLabel: qsTr("Audio effects")
                         onAdded: root.addCompleted()
                         builtin: Component {
@@ -1356,6 +1360,7 @@ PanelFrame {
                     OnlineSwitchTab {
                         tabId: "stickers"
                         onlineKinds: ["sticker"]
+                        densityKey: "stickers"
                         builtinLabel: qsTr("Emoji")
                         onAdded: root.addCompleted()
                         originals: Component {

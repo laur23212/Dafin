@@ -49,20 +49,34 @@ Item {
         anchors.fill: parent
         spacing: 0
 
-        Text {
-            id: tip
-            width: parent.width - Theme.pagePadding * 2
-            x: Theme.pagePadding
-            topPadding: Theme.spacingSm
-            bottomPadding: Theme.spacingSm
-            wrapMode: Text.WordWrap
-            horizontalAlignment: Text.AlignHCenter
-            text: root.hasVisualSelection
-                  ? qsTr("Click to apply to the selection, or drag onto a clip")
-                  : qsTr("Select a clip, or drag a mask onto one")
-            color: Theme.c.masksTab.foregroundMuted
-            font.family: Theme.fontFamily
-            font.pixelSize: Theme.fontSizeXs
+        // Dafin: the hint leaves its right end to the 1 2 3 4 cards-per-row control; the row is no taller.
+        Item {
+            width: parent.width
+            height: tip.height
+
+            Text {
+                id: tip
+                width: parent.width - Theme.pagePadding * 2 - density.width - Theme.spacingSm
+                x: Theme.pagePadding
+                topPadding: Theme.spacingSm
+                bottomPadding: Theme.spacingSm
+                wrapMode: Text.WordWrap
+                horizontalAlignment: Text.AlignHCenter
+                text: root.hasVisualSelection
+                      ? qsTr("Click to apply to the selection, or drag onto a clip")
+                      : qsTr("Select a clip, or drag a mask onto one")
+                color: Theme.c.masksTab.foregroundMuted
+                font.family: Theme.fontFamily
+                font.pixelSize: Theme.fontSizeXs
+            }
+
+            AssetDensityControl {
+                id: density
+                key: "masks"
+                anchors.right: parent.right
+                anchors.rightMargin: Theme.pagePadding
+                anchors.verticalCenter: parent.verticalCenter
+            }
         }
 
         // Segmentation needs a source clip and a prompting surface, so it stays a button that
@@ -189,7 +203,8 @@ Item {
                 width: parent.width - Theme.pagePadding * 2
                 // Columns fill the width: rounded to the nearest count at the nominal card size,
                 // the cards stretched or squeezed to take up the slack.
-                columns: Math.max(1, Math.round((width + Theme.assetCardGap) / (Theme.assetCardWidth + Theme.assetCardGap)))
+                columns: density.columns > 0 ? density.columns
+                                             : Math.max(1, Math.round((width + Theme.assetCardGap) / (Theme.assetCardWidth + Theme.assetCardGap)))
                 readonly property real cardSize: Math.floor((width + Theme.assetCardGap) / columns) - Theme.assetCardGap
                 columnSpacing: Theme.assetCardGap
                 rowSpacing: Theme.assetCardGap

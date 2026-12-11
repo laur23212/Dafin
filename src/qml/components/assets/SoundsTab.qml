@@ -8,6 +8,8 @@ Item {
     property alias searchText: browser.searchText
     property alias activeCategory: browser.activeCategory
     property alias categories: browser.categories
+    // Dafin: cards per row from the header's 1 2 3 4 control; 0 = as many as fit.
+    property alias columns: browser.columns
 
     AudioEffectBrowser {
         id: browser

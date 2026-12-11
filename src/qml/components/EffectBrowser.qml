@@ -135,6 +135,8 @@ Column {
                 tooltip: qsTr("Install a custom effect or transition from a .driftfx or zip made in Drift Forge")
                 onClicked: ShellBridge.main.importUserPackage("")
             }
+
+            AssetDensityControl { id: density; key: "effects" }
         }
 
         Item {
@@ -215,7 +217,8 @@ Column {
                 id: presetGrid
                 // As many columns as fit at the nominal card size, rounded, with the cards stretched or
                 // squeezed a little to fill the row — a fixed card left a column's worth of empty space.
-                readonly property int columnCount: Math.max(1, Math.round(width / (Theme.assetCardWidth + Theme.assetCardGap)))
+                readonly property int columnCount: density.columns > 0 ? density.columns
+                                                                : Math.max(1, Math.round(width / (Theme.assetCardWidth + Theme.assetCardGap)))
                 readonly property real cardSize: Math.floor(width / columnCount) - Theme.assetCardGap
                 x: 12
                 width: parent.width - 24 + Theme.assetCardGap

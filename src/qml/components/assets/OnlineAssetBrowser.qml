@@ -25,6 +25,11 @@ Item {
     readonly property bool pinned: root.onlyBundled.length > 0
     // Dafin: online titles per row, the Titles panel's density choice (OnlineSwitchTab densityKey).
     property int titleColumns: 2
+    // Dafin: cards per row for every other kind, 0 = as many as fit. Set by OnlineSwitchTab's
+    // 1 2 3 4 control, or by this browser's own when it stands alone (Stock Media, 3D) and is
+    // given a densityKey.
+    property string densityKey: ""
+    property int columns: density.columns
     property string searchText: ""
     // "<kind>" = everything of that kind, "<kind>|<providerId>" = one provider,
     // "<kind>|<providerId>|<group>" = one of the provider's own sub-categories (Dafin Sound Effects).
@@ -462,6 +467,14 @@ Item {
                 placeholderText: qsTr("Search %1").arg((root.kindLabels[root.activeKind] || "").toLowerCase())
                 text: root.searchText
                 onTextChanged: root.searchText = text
+
+                // Dafin: in the search bar's empty end, only when this browser is not inside a tab
+                // that already has one in its header.
+                AssetDensityControl {
+                    id: density
+                    visible: root.densityKey.length > 0
+                    key: root.densityKey
+                }
             }
 
             Row {
@@ -780,7 +793,8 @@ Item {
 
             readonly property bool audio: root.activeKind === "music" || root.activeKind === "sfx"
             readonly property real minCell: root.activeKind === "sticker" ? 104 : audio ? 230 : root.activeKind === "model3d" ? 132 : 156
-            readonly property int columns: root.activeKind === "title" ? Math.max(1, root.titleColumns) : Math.max(1, Math.floor(width / minCell))
+            readonly property int columns: root.activeKind === "title" ? Math.max(1, root.titleColumns)
+                                                                  : root.columns > 0 ? root.columns : Math.max(1, Math.floor(width / minCell))
             readonly property real aspect: root.activeKind === "sticker" || root.activeKind === "model3d" ? 1.0 : audio ? 0.42 : 9 / 16
             cellWidth: Math.floor(width / columns)
             cellHeight: Math.round((cellWidth - Theme.spacingSm) * aspect) + 44

@@ -12,6 +12,9 @@ Item {
     // AssetsPanel owns the emoji picker; the button for it lives in this tab's search bar.
     signal emojiPickerRequested()
     property bool emojiPickerOpen: false
+    // Dafin: cards per row from the 1 2 3 4 control in the tab's header (OnlineSwitchTab densityKey);
+    // 0 = as many as fit.
+    property int columns: 0
 
     readonly property string favoritesId: "__favorites__"
     // Dafin: the list opens on "All" (every sticker), then the user browses the categories.
@@ -154,7 +157,8 @@ Item {
                 id: stickerGrid
                 // As many columns as fit at the nominal card size, rounded, with the cards stretched or
                 // squeezed a little to fill the row — a fixed card left a column's worth of empty space.
-                readonly property int columnCount: Math.max(1, Math.round(width / (Theme.assetCardWidth + Theme.assetCardGap)))
+                readonly property int columnCount: root.columns > 0 ? root.columns
+                                                                : Math.max(1, Math.round(width / (Theme.assetCardWidth + Theme.assetCardGap)))
                 readonly property real cardSize: Math.floor(width / columnCount) - Theme.assetCardGap
                 x: Theme.pagePadding
                 width: parent.width - Theme.pagePadding * 2 + Theme.assetCardGap

@@ -55,6 +55,8 @@ Item {
         AssetSearchBar {
             id: search
             placeholderText: qsTr("Search shapes")
+
+            AssetDensityControl { id: density; key: "shapes" }
         }
 
         Item {
@@ -107,7 +109,8 @@ Item {
                 id: shapeGrid
                 // As many columns as fit at the nominal card size, rounded, with the cards stretched or
                 // squeezed a little to fill the row — a fixed card left a column's worth of empty space.
-                readonly property int columnCount: Math.max(1, Math.round(width / (Theme.assetCardWidth + Theme.assetCardGap)))
+                readonly property int columnCount: density.columns > 0 ? density.columns
+                                                                : Math.max(1, Math.round(width / (Theme.assetCardWidth + Theme.assetCardGap)))
                 readonly property real cardSize: Math.floor(width / columnCount) - Theme.assetCardGap
                 x: Theme.pagePadding
                 width: parent.width - Theme.pagePadding * 2 + Theme.assetCardGap

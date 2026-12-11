@@ -9,6 +9,9 @@ Row {
     property bool treeMode: false
     property bool sortByKind: false
 
+    // Dafin: cards per row (0 = as many as fit); only the grid view has cards to count.
+    readonly property alias columns: density.columns
+
     signal sortToggled()
 
     spacing: Theme.spacingSm
@@ -42,5 +45,12 @@ Row {
         variant: "ghost"
         tooltip: root.sortByKind ? qsTr("Sort by name") : qsTr("Sort by type")
         onClicked: root.sortToggled()
+    }
+
+    AssetDensityControl {
+        id: density
+        key: "media"
+        enabled: root.gridMode
+        anchors.verticalCenter: parent.verticalCenter
     }
 }

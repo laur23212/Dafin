@@ -646,7 +646,8 @@ Item {
         id: grid
         // As many columns as fit at the nominal card size, rounded, with the cards stretched or
         // squeezed a little to fill the row — a fixed card left a column's worth of empty space.
-        readonly property int columnCount: Math.max(1, Math.round(width / (Theme.assetCardWidth + Theme.assetCardGap)))
+        readonly property int columnCount: viewControls.columns > 0 ? viewControls.columns
+                                                                   : Math.max(1, Math.round(width / (Theme.assetCardWidth + Theme.assetCardGap)))
         readonly property real cardSize: Math.floor(width / columnCount) - Theme.assetCardGap
         visible: root.gridMode && root.combinedItems.length > 0
 

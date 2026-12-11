@@ -14,6 +14,9 @@ Column {
     readonly property string allId: "__all__"
     // Bumped when an addon changes the audio effects on disk (an imported .driftfx, a pack install).
     property int catalogTick: 0
+    // Dafin: cards per row from the 1 2 3 4 control in the tab's header (OnlineSwitchTab densityKey);
+    // 0 = as many as fit.
+    property int columns: 0
     readonly property var categories: {
         void catalogTick
         const base = EditorState.audioEffectCategories()
@@ -171,7 +174,8 @@ Column {
                 id: presetGrid
                 // As many columns as fit at the nominal card size, rounded, with the cards stretched or
                 // squeezed a little to fill the row — a fixed card left a column's worth of empty space.
-                readonly property int columnCount: Math.max(1, Math.round(width / (Theme.assetCardWidth + Theme.assetCardGap)))
+                readonly property int columnCount: root.columns > 0 ? root.columns
+                                                                : Math.max(1, Math.round(width / (Theme.assetCardWidth + Theme.assetCardGap)))
                 readonly property real cardSize: Math.floor(width / columnCount) - Theme.assetCardGap
                 x: 12
                 width: parent.width - 24 + Theme.assetCardGap

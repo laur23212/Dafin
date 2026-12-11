@@ -88,13 +88,27 @@ Item {
             topPadding: Theme.pagePadding
             spacing: Theme.spacingLg
 
-            Text {
+            // Dafin: the intro leaves its right end to the 1 2 3 4 cards-per-row control; the row is no taller.
+            Item {
                 width: gridColumn.width
-                wrapMode: Text.WordWrap
-                text: qsTr("AI tools that run on this computer. Nothing is uploaded and no account is needed. Each tool downloads what it needs the first time you use it.")
-                color: Theme.c.subtitlesTab.foregroundMuted
-                font.family: Theme.fontFamily
-                font.pixelSize: Theme.fontSizeXs
+                height: Math.max(intro.implicitHeight, density.height)
+
+                Text {
+                    id: intro
+                    width: parent.width - density.width - Theme.spacingSm
+                    wrapMode: Text.WordWrap
+                    text: qsTr("AI tools that run on this computer. Nothing is uploaded and no account is needed. Each tool downloads what it needs the first time you use it.")
+                    color: Theme.c.subtitlesTab.foregroundMuted
+                    font.family: Theme.fontFamily
+                    font.pixelSize: Theme.fontSizeXs
+                }
+
+                AssetDensityControl {
+                    id: density
+                    key: "ai"
+                    anchors.right: parent.right
+                    anchors.top: parent.top
+                }
             }
 
             Text {
@@ -113,7 +127,8 @@ Item {
                 spacing: Theme.spacingMd
 
                 readonly property real minCardWidth: 150
-                readonly property int columns: Math.max(1, Math.floor((width + spacing) / (minCardWidth + spacing)))
+                readonly property int columns: density.columns > 0 ? density.columns
+                                                                   : Math.max(1, Math.floor((width + spacing) / (minCardWidth + spacing)))
                 readonly property real cardWidth: Math.floor((width - spacing * (columns - 1)) / columns)
 
                 Repeater {
