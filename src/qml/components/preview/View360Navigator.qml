@@ -200,13 +200,13 @@ Item {
     }
     // An arrow: turns a step a click and keeps turning while held.
     component Turn: NavButton {
-        property real right: 0
-        property real up: 0
+        property real turnRight: 0
+        property real turnUp: 0
         autoRepeat: true
         autoRepeatDelay: 350
         autoRepeatInterval: 110
         enabled: EditorState.preview.view360.lookLocked !== true && EditorState.preview.view360.canLook !== false
-        onClicked: EditorState.preview.view360Look(right, up)
+        onClicked: EditorState.preview.view360Look(turnRight, turnUp)
         onReleased: EditorState.preview.view360GestureEnd()
     }
 
@@ -535,10 +535,10 @@ Item {
 
                     Row {
                         spacing: 2
-                        Turn { glyph: "chevron-left"; right: -15; tooltip: qsTr("Turn left 15° (hold to keep turning)") }
-                        Turn { glyph: "chevron-up"; up: 15; tooltip: qsTr("Look up 15°") }
-                        Turn { glyph: "chevron-down"; up: -15; tooltip: qsTr("Look down 15°") }
-                        Turn { glyph: "chevron-right"; right: 15; tooltip: qsTr("Turn right 15° (hold to keep turning)") }
+                        Turn { glyph: "chevron-left"; turnRight: -15; tooltip: qsTr("Turn left 15° (hold to keep turning)") }
+                        Turn { glyph: "chevron-up"; turnUp: 15; tooltip: qsTr("Look up 15°") }
+                        Turn { glyph: "chevron-down"; turnUp: -15; tooltip: qsTr("Look down 15°") }
+                        Turn { glyph: "chevron-right"; turnRight: 15; tooltip: qsTr("Turn right 15° (hold to keep turning)") }
                     }
 
                     Row {
