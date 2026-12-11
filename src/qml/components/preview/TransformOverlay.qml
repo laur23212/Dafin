@@ -922,7 +922,8 @@ Item {
                 // Tilted or pushed in depth: the box is drawn through the clip's perspective
                 // transform, so its outline and grips land on the rendered quad.
                 readonly property bool is3d: (poseRotX !== 0 || poseRotY !== 0 || poseZ !== 0
-                                              || box.anchorX !== undefined || box.anchorY !== undefined)
+                                              || box.anchorX !== undefined || box.anchorY !== undefined
+                                              || box.skewX !== undefined || box.skewY !== undefined)
                 // A camera reframes every box, flat ones included, so the outline and grips have to go
                 // through the pose matrix rather than straight onto the canvas.
                 readonly property bool viaCamera: box.cameraActive === true

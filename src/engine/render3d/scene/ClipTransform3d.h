@@ -36,13 +36,19 @@ struct ClipPose3d
     double anchorX = 0.0;
     double anchorY = 0.0;
     double anchorZ = 0.0; // px along +z from the layer's plane
+    // Dafin: skew in the layer's own plane about the anchor (Clip::skewX / skewY), degrees, within
+    // +-80: + skewX leans the side edges so the bottom edge slides right, + skewY leans the top and
+    // bottom edges so the right edge slides down. Applied before the turn, so it stays in the plane.
+    double skewX = 0.0;
+    double skewY = 0.0;
 
     bool anchored() const { return hasAnchorX || hasAnchorY; }
+    bool skewed() const { return !qFuzzyIsNull(skewX) || !qFuzzyIsNull(skewY); }
 
     bool isActive() const
     {
         return !qFuzzyIsNull(rotationX) || !qFuzzyIsNull(rotationY) || !qFuzzyIsNull(positionZ)
-               || anchored();
+               || anchored() || skewed();
     }
 
     // The anchor in the layer's own px, from the rect's top-left corner.
@@ -79,6 +85,9 @@ inline double defaultClipPerspective(double projectHeight)
 // What a clip's perspective was before the default followed the project height. Stored on clips
 // that were saved with the field empty, so they keep their eye distance.
 inline constexpr double kDefaultClipPerspective = 2000.0;
+
+// Dafin: the most a clip is skewed either way, degrees (the same limit as pilot::kMaxSkew).
+inline constexpr double kMaxClipSkew = 80.0;
 
 // Nearest the eye a point may get, as a fraction of the perspective distance.
 inline constexpr double kClipNearFraction = 0.02;

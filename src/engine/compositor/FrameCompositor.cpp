@@ -1946,6 +1946,8 @@ drift::Clip pilotedClip(const drift::Clip &clip, const drift::pilot::ObjectPose 
     hold(out.bendV, pose.bendV);
     hold(out.twist, pose.twist);
     hold(out.thickness, pose.thickness);
+    hold(out.skewX, pose.skewX);
+    hold(out.skewY, pose.skewY);
     out.layer3d = true;
     return out;
 }

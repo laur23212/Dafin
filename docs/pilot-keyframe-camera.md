@@ -23,17 +23,22 @@ but has not been built. **Build it and run `ctest` before pushing.**
 | W / S | forward / back on the **level heading** (looking down never dives) | farther / nearer, along the camera's heading |
 | A / D | left / right, level | left / right as seen from the camera |
 | E / Q (Page Up / Down, C) | straight up / down | up / down |
-| drag | look around, grabbing the picture like a 360° video player (the **invert** setting gives game-style look) | turn (drag right turns its face right) and tilt |
+| drag on empty space, middle-drag anywhere | look around, grabbing the picture like a 360° video player (the **invert** setting gives game-style look) | the camera looks around (the clip stays picked) |
+| drag on the clip | — | the chosen element tool: Move, Depth, Turn, Skew or Bend (below) |
+| Shift+drag / Ctrl+drag an edge | — | turn and tilt / skew by that edge |
 | right-drag / Shift+right-drag | — | bend across and along / twist |
-| wheel / + − | zoom the lens (6–600 mm) | zoom the lens |
+| wheel / + − | zoom the lens (6–600 mm) | over the clip: pull it nearer (up) / push it away (down); elsewhere the lens |
 | Ctrl+wheel / Alt+wheel | — / speed | size / speed |
 | [ ] | — | thinner / thicker |
 | Shift / Alt held | 4× faster / ¼ speed | same |
 | K, Enter, Alt+K | key at the playhead, then move the playhead on (**After a key**: stay, +0.5, +1, +2, +5 s) | same |
 | R | revert the moves not keyed yet | same |
 | Tab | fly the selected clip | back to the camera |
-| double-click | fly the clip under the pointer | — |
-| F | — | pin it in the middle of the view, facing the camera, one lens-length away (same size as on the flat canvas) |
+| click | fly the clip under the pointer | on empty space: back to the camera |
+| 1–5 | — | element tool: Move, Depth, Turn, Skew, Bend |
+| G, then a click | — | stick it onto the element clicked |
+| H, ?, F1 | every control, grouped (Esc closes) | same |
+| F | — | bring it here: the middle of the view, facing the camera, one lens-length away (same size as on the flat canvas) |
 | Space | play / pause (not captured) | |
 
 **Helicopter** mode (the default) keeps W/S level and E/Q vertical. **Free** mode flies where you
@@ -64,6 +69,58 @@ playback stops, the flight becomes the fewest linear keys that reproduce it with
 
 The path dots on the preview are the camera's keyed eye positions seen from where you are. The
 current key is filled.
+
+## Element tools: move, depth, skew, stick, arrange
+
+A click picks a title, picture, video or model (a dashed outline shows it), and a toolbar over the
+Pilot's controls says what a drag on it does. Clicking empty space flies the camera again. Every
+move is preview-only until **K**, like the rest of the Pilot.
+
+- **1 Move**: the element slides across the view at its own distance from the camera, so the
+  point grabbed stays under the pointer (`dragObjectAcross`).
+- **2 Depth**: dragging up pushes it away and dragging down pulls it toward the camera, along the
+  line of sight, so it stays where it is on screen and only gets smaller or bigger (`pushObject`,
+  1.15× the distance a step, never nearer than a twentieth of the lens). The wheel over the
+  element does the same with any tool, and so do the two zoom buttons in the toolbar.
+- **3 Turn** (or Shift+drag): turn and tilt, as the old drag did.
+- **4 Skew** (or Ctrl+drag an edge with any tool): the edge nearest the pointer slides along
+  itself and the opposite edge stays put, as an image editor's skew handle does (`skewByEdge`).
+  Keyframable clip tracks `skewX` and `skewY` (degrees, ±80), in the Transform 3D inspector and over
+  MCP. The skew is a shear in the clip's own plane about its anchor, applied before the turn
+  (`ClipPose3d::skewX/Y`, `ClipTransform3d.cpp`), so every path that places a clip (the GPU quad,
+  bend grid, thickness slices, handles, hit tests, the camera) has it. A skewed clip is drawn
+  through the 3D path, like a bent one. "Unskew" in the toolbar squares it again.
+- **5 Bend** (or right-drag): bend, Shift twists.
+- **Stick onto…** (G, then a click): the element lies flat on the other element under the click,
+  at that spot, with that element's turn and 2 px in front of it so they never fight over depth
+  (`stickOnto`; the spot is found by inverting the target's projected quad). Key it there with K,
+  fly it elsewhere, stick it onto a second element and key again: an arrow that leaves one video
+  and lands on another. It does not follow the target if the target moves later.
+- **Bring here** (F): the middle of the view, facing you.
+
+**Dropping media while the camera looks elsewhere.** With the Pilot on, or under a camera clip,
+media dropped on the preview no longer lands on the original canvas plane (where it covered the
+first video). It is placed in front of the camera, facing it and upright to the view: a video
+fills the view as it would fill the flat frame, a sticker, shape, emoji or title sits under the
+drop point (`placeInView`, one lens-length away, so it keeps its flat size). The add and the
+placement are one undo step. With the camera at rest this is exactly the flat placement, so
+nothing changes for projects without a moved camera. Media dropped on the **timeline** still
+lands on the canvas plane: pick it in the Pilot and press F.
+
+**Arrange** (two or more clips selected, flying the camera): lays them out round the camera as one
+undo step (`arrange`): **Tunnel** (the inside of a corridor ahead, left wall, right wall, ceiling,
+floor, then the next slot; as wide as the widest clip and as tall as the tallest; ceiling and floor
+read upright when you look up or down), **Ring** (a level circle round you, each facing you),
+**Wall** (a grid pushed back until it fills the view) and **Row** (one behind the other ahead).
+Fly in with W. The values are written as an edit writes them (keys where animated).
+
+**Readable controls.** The bars wrap to the picture's width, the line of keys is short, and
+**? All controls** (or H) opens every control in four groups, scrolling in a small preview.
+
+Known limits: the element tools treat the clip's centre as its pivot (a clip with an anchor set
+moves about its centre here); the 2D transform handles follow a skewed clip's outline but resize
+it in its unskewed axes; the 3D view's gizmo ignores skew; `turnFacing` and `pinHere` can differ
+by the in-plane turn for a view that is both turned and tilted (pin keeps its old maths).
 
 ## Bend, twist, thickness (any title, picture or video)
 

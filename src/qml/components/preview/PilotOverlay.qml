@@ -6,12 +6,17 @@ import Drift
 // pointer and the keyboard:
 //   W/S forward and back (on the level heading: a helicopter without the wobble), A/D left and
 //   right, E/Q (or Page Up/Down) straight up and down, Shift faster, Alt slower;
-//   drag looks around like a 360° video player (a clip being flown turns instead), right-drag
-//   bends a clip, Shift+right-drag twists it; wheel zooms the lens, Ctrl+wheel sizes a clip,
-//   Alt+wheel sets the speed; [ and ] thin and thicken a clip;
+//   a click on an element picks it (the element tools then work on it), a click on empty space goes
+//   back to the camera; drag on empty space looks around like a 360° video player;
+//   drag on the picked element uses the chosen tool (1 Move across the view, 2 Depth: up pushes it
+//   away, down pulls it near, 3 Turn, 4 Skew by the nearest edge, 5 Bend); Shift + drag turns it,
+//   Ctrl + drag an edge skews it, right-drag bends it, Shift + right-drag twists it;
+//   wheel over the element pulls it toward the camera (up) or pushes it away (down), elsewhere the
+//   wheel zooms the lens; Ctrl+wheel sizes it, Alt+wheel sets the speed; [ and ] thin and thicken;
+//   G then a click sticks it onto another element; F brings it in front of the camera;
 //   K or Enter keys what is flown at the playhead and moves on, R reverts unkeyed moves, Tab flies
-//   the selected clip (or back to the camera), double-click flies the clip under the pointer,
-//   F pins it in the middle of the view, Esc (or the helicopter button) finishes, keeping the view.
+//   the selected clip (or back to the camera), H or ? shows every control, Esc (or Done) finishes,
+//   keeping the view.
 // Space still plays, so a recorded flight can be flown while the timeline runs.
 Item {
     id: pilot
@@ -38,6 +43,51 @@ Item {
     property var held: ({})
     property string toast: ""
     property var markers: []
+    // Dafin: the element tools. What a drag on the picked element does, whether the next click
+    // sticks it onto another element, and whether the full controls panel is open.
+    property string tool: "move"
+    property bool sticking: false
+    property bool helpOpen: false
+    readonly property var tools: [
+        { "id": "move", "key": "1", "glyph": "move-3d", "name": qsTr("Move"),
+          "tip": qsTr("Drag the element across the view; it stays at its distance (1)") },
+        { "id": "depth", "key": "2", "glyph": "zoom-in", "name": qsTr("Depth"),
+          "tip": qsTr("Drag up to push it away, down to pull it toward the camera. The wheel over it does the same (2)") },
+        { "id": "turn", "key": "3", "glyph": "rotate-3d", "name": qsTr("Turn"),
+          "tip": qsTr("Drag to turn it in 3D; Shift + drag turns it with any tool (3)") },
+        { "id": "skew", "key": "4", "glyph": "italic", "name": qsTr("Skew"),
+          "tip": qsTr("Drag near an edge to slide that edge; the opposite edge stays. Ctrl + drag an edge skews with any tool (4)") },
+        { "id": "bend", "key": "5", "glyph": "spline", "name": qsTr("Bend"),
+          "tip": qsTr("Drag to bend it, Shift + drag to twist it. Right-drag bends with any tool (5)") }
+    ]
+    readonly property bool hasQuad: flyingClip && !!st.quad && st.quad.length === 4
+    // The element's outline in this item's px.
+    readonly property var quadPoints: {
+        if (!hasQuad)
+            return []
+        const out = []
+        for (let i = 0; i < 4; ++i)
+            out.push(Qt.point(canvasRect.x + st.quad[i].x * perCanvas, canvasRect.y + st.quad[i].y * perCanvas))
+        return out
+    }
+    function toCanvasX(x) { return (x - canvasRect.x) / perCanvas }
+    function toCanvasY(y) { return (y - canvasRect.y) / perCanvas }
+    function setTool(id) {
+        tool = id
+        sticking = false
+        const entry = tools.find(t => t.id === id)
+        if (entry)
+            showToast(entry.tip)
+    }
+    function startSticking() {
+        if (!flyingClip) {
+            showToast(qsTr("Click the element to stick first, then Stick onto"))
+            return
+        }
+        sticking = !sticking
+        if (sticking)
+            showToast(qsTr("Click the element to stick it onto (Esc cancels)"))
+    }
 
     function refreshMarkers() {
         markers = EditorState.preview.pilotPathMarkers()
@@ -49,7 +99,9 @@ Item {
                 || key === Qt.Key_K || key === Qt.Key_Return || key === Qt.Key_Enter || key === Qt.Key_R
                 || key === Qt.Key_Tab || key === Qt.Key_F || key === Qt.Key_Escape || key === Qt.Key_Plus
                 || key === Qt.Key_Equal || key === Qt.Key_Minus || key === Qt.Key_BracketLeft
-                || key === Qt.Key_BracketRight
+                || key === Qt.Key_BracketRight || key === Qt.Key_G || key === Qt.Key_H
+                || key === Qt.Key_Question || key === Qt.Key_F1
+                || (key >= Qt.Key_1 && key <= Qt.Key_5)
     }
     function setHeld(key, down) {
         const next = Object.assign({}, held)
@@ -86,7 +138,22 @@ Item {
     Keys.onPressed: (event) => {
         const key = event.key
         if (key === Qt.Key_Escape) {
-            EditorState.preview.pilot = false
+            // Esc closes what is open first: the controls panel, then a stick waiting for its click.
+            if (pilot.helpOpen)
+                pilot.helpOpen = false
+            else if (pilot.sticking)
+                pilot.sticking = false
+            else
+                EditorState.preview.pilot = false
+        } else if (key === Qt.Key_H || key === Qt.Key_Question || key === Qt.Key_F1) {
+            if (!event.isAutoRepeat)
+                pilot.helpOpen = !pilot.helpOpen
+        } else if (key === Qt.Key_G) {
+            if (!event.isAutoRepeat)
+                pilot.startSticking()
+        } else if (key >= Qt.Key_1 && key <= Qt.Key_5) {
+            if (!event.isAutoRepeat)
+                pilot.setTool(pilot.tools[key - Qt.Key_1].id)
         } else if (key === Qt.Key_K || key === Qt.Key_Return || key === Qt.Key_Enter) {
             if (!event.isAutoRepeat)
                 EditorState.preview.pilotKey()
@@ -144,48 +211,194 @@ Item {
     MouseArea {
         id: lookArea
         anchors.fill: parent
-        acceptedButtons: Qt.LeftButton | Qt.RightButton
-        hoverEnabled: false
-        cursorShape: pressed ? Qt.ClosedHandCursor : Qt.OpenHandCursor
+        acceptedButtons: Qt.LeftButton | Qt.RightButton | Qt.MiddleButton
+        hoverEnabled: true
         property point last
-        property bool bending: false
+        property point pressedAt
+        property bool moved: false
+        // What this press does: "look", "move", "depth", "turn", "skew", "bend" or "stick".
+        property string mode: "look"
+        property int edge: -1
+        // What the pointer is over while nothing is pressed: "", "element" or "edge".
+        property string hover: ""
         // Dafin: Settings > Controls > Pilot look drag: drag, Alt + drag, or either.
         property bool lookAllowed: true
+
+        cursorShape: {
+            if (pressed)
+                return mode === "move" ? Qt.SizeAllCursor : mode === "skew" ? Qt.SizeHorCursor : Qt.ClosedHandCursor
+            if (pilot.sticking)
+                return Qt.PointingHandCursor
+            if (hover === "edge")
+                return Qt.SizeHorCursor
+            if (hover === "element")
+                return Qt.SizeAllCursor
+            return Qt.OpenHandCursor
+        }
+
+        function edgeTolerance() {
+            // About 18 px on screen, in canvas px.
+            return 18 / Math.max(1e-6, pilot.perCanvas)
+        }
 
         onPressed: (mouse) => {
             pilot.forceActiveFocus()
             last = Qt.point(mouse.x, mouse.y)
-            bending = mouse.button === Qt.RightButton
-            const how = EditorState.preferences.controls.pilotLook
+            pressedAt = last
+            moved = false
+            edge = -1
+            const cx = pilot.toCanvasX(mouse.x)
+            const cy = pilot.toCanvasY(mouse.y)
+            const shift = (mouse.modifiers & Qt.ShiftModifier) !== 0
+            const ctrl = (mouse.modifiers & Qt.ControlModifier) !== 0
             const alt = (mouse.modifiers & Qt.AltModifier) !== 0
+            const how = EditorState.preferences.controls.pilotLook
             lookAllowed = how === "both" || (how === "alt" ? alt : !alt)
+            const onElement = pilot.flyingClip && EditorState.preview.pilotOnTarget(cx, cy)
+            // The middle button always looks around, even when the picked element fills the view.
+            if (mouse.button === Qt.MiddleButton) {
+                mode = "look"
+                lookAllowed = true
+                return
+            }
+            if (mouse.button === Qt.RightButton) {
+                mode = pilot.flyingClip ? "bend" : "look"
+                return
+            }
+            if (pilot.sticking) {
+                mode = "stick"
+                return
+            }
+            if (pilot.flyingClip && ctrl) {
+                // Ctrl + drag an edge skews, inside the element or just outside it.
+                edge = EditorState.preview.pilotEdgeAt(cx, cy, onElement ? 0 : edgeTolerance())
+                if (edge >= 0) {
+                    mode = "skew"
+                    return
+                }
+            }
+            if (onElement) {
+                mode = shift ? "turn" : pilot.tool
+                if (mode === "skew")
+                    edge = EditorState.preview.pilotEdgeAt(cx, cy, 0)
+                return
+            }
+            mode = "look"
         }
         onPositionChanged: (mouse) => {
+            if (!pressed) {
+                // Hover: show what a press here would grab.
+                if (!pilot.flyingClip) {
+                    hover = ""
+                    return
+                }
+                const cx = pilot.toCanvasX(mouse.x)
+                const cy = pilot.toCanvasY(mouse.y)
+                const ctrl = (mouse.modifiers & Qt.ControlModifier) !== 0
+                if ((ctrl || pilot.tool === "skew") && EditorState.preview.pilotEdgeAt(cx, cy, edgeTolerance()) >= 0)
+                    hover = "edge"
+                else
+                    hover = EditorState.preview.pilotOnTarget(cx, cy) ? "element" : ""
+                return
+            }
             const dx = mouse.x - last.x
             const dy = mouse.y - last.y
             last = Qt.point(mouse.x, mouse.y)
-            if (!bending && !lookAllowed)
+            if (!moved && Math.abs(mouse.x - pressedAt.x) + Math.abs(mouse.y - pressedAt.y) < 4)
                 return
-            if (bending)
-                EditorState.preview.pilotBend(dx, dy, pilot.canvasRect.height, (mouse.modifiers & Qt.ShiftModifier) !== 0)
-            else
-                EditorState.preview.pilotLook(dx, dy, pilot.canvasRect.height)
+            moved = true
+            const k = 1 / Math.max(1e-6, pilot.perCanvas)
+            const h = pilot.canvasRect.height
+            const shift = (mouse.modifiers & Qt.ShiftModifier) !== 0
+            switch (mode) {
+            case "move":
+                EditorState.preview.pilotSlide(dx * k, dy * k)
+                break
+            case "depth":
+                // Up pushes it away, down pulls it near: a step for every 30 px.
+                EditorState.preview.pilotPush(-dy / 30)
+                break
+            case "turn":
+                EditorState.preview.pilotTurn(dx, dy, h)
+                break
+            case "skew":
+                EditorState.preview.pilotSkewEdge(edge, dx * k, dy * k)
+                break
+            case "bend":
+                EditorState.preview.pilotBend(dx, dy, h, shift)
+                break
+            case "look":
+                if (lookAllowed)
+                    EditorState.preview.pilotLookAround(dx, dy, h)
+                break
+            }
         }
-        onDoubleClicked: (mouse) => {
-            if (mouse.button !== Qt.LeftButton)
+        onReleased: (mouse) => {
+            if (moved || mouse.button !== Qt.LeftButton)
                 return
-            EditorState.preview.pilotTargetAt((mouse.x - pilot.canvasRect.x) / pilot.perCanvas,
-                                              (mouse.y - pilot.canvasRect.y) / pilot.perCanvas)
+            const cx = pilot.toCanvasX(mouse.x)
+            const cy = pilot.toCanvasY(mouse.y)
+            if (mode === "stick") {
+                if (EditorState.preview.pilotStickAt(cx, cy))
+                    pilot.sticking = false
+                return
+            }
+            // A click (no drag) off the picked element picks what is under it, or the camera.
+            if (mode === "look")
+                EditorState.preview.pilotTargetAt(cx, cy)
         }
+        onExited: hover = ""
         onWheel: (wheel) => {
             const steps = wheel.angleDelta.y / 120
+            const cx = pilot.toCanvasX(wheel.x)
+            const cy = pilot.toCanvasY(wheel.y)
             if (wheel.modifiers & Qt.ControlModifier)
                 EditorState.preview.pilotScale(steps)
             else if (wheel.modifiers & Qt.AltModifier)
                 EditorState.preview.pilotSpeedSteps(steps)
+            else if (pilot.flyingClip && EditorState.preview.pilotOnTarget(cx, cy))
+                EditorState.preview.pilotPush(-steps) // wheel up pulls it toward you
             else
                 EditorState.preview.pilotZoom(steps)
             wheel.accepted = true
+        }
+    }
+
+    // Dafin: the picked element's outline, its edges' middles (the skew grips) and what Ctrl or the
+    // Skew tool would grab.
+    Canvas {
+        id: outline
+        anchors.fill: parent
+        visible: pilot.hasQuad
+        readonly property var pts: pilot.quadPoints
+        readonly property bool showGrips: pilot.tool === "skew" || lookArea.hover === "edge"
+        onPtsChanged: requestPaint()
+        onShowGripsChanged: requestPaint()
+        onPaint: {
+            const ctx = getContext("2d")
+            ctx.reset()
+            if (pts.length !== 4)
+                return
+            ctx.lineWidth = 1.5
+            ctx.strokeStyle = String(pilot.sticking ? Theme.warning : Theme.accent)
+            ctx.setLineDash([6, 4])
+            ctx.beginPath()
+            ctx.moveTo(pts[0].x, pts[0].y)
+            for (let i = 1; i < 4; ++i)
+                ctx.lineTo(pts[i].x, pts[i].y)
+            ctx.closePath()
+            ctx.stroke()
+            ctx.setLineDash([])
+            if (!showGrips)
+                return
+            ctx.fillStyle = String(Theme.accent)
+            for (let e = 0; e < 4; ++e) {
+                const a = pts[e]
+                const b = pts[(e + 1) % 4]
+                ctx.beginPath()
+                ctx.arc((a.x + b.x) / 2, (a.y + b.y) / 2, 4.5, 0, Math.PI * 2)
+                ctx.fill()
+            }
         }
     }
 
@@ -304,19 +517,137 @@ Item {
         }
     }
 
-    // Bottom: the controls, then the keys.
+    // Bottom: the element tools (when one is picked), the main controls, then a short line of keys.
+    // Everything wraps to the picture's width, so nothing is cut off in a small preview.
+    readonly property real barMaxWidth: Math.max(160, canvasRect.width - Theme.spacingMd * 2)
+    function flowWidth(flow) {
+        let w = 0
+        let n = 0
+        for (let i = 0; i < flow.children.length; ++i) {
+            const c = flow.children[i]
+            if (!c.visible || c.width <= 0)
+                continue
+            w += c.width
+            ++n
+        }
+        return Math.min(pilot.barMaxWidth - Theme.spacingMd * 2, w + Math.max(0, n - 1) * flow.spacing)
+    }
+
     Column {
+        id: bottomDeck
         x: pilot.canvasRect.x + (pilot.canvasRect.width - width) / 2
         y: pilot.canvasRect.y + pilot.canvasRect.height - height - Theme.spacingMd
         spacing: Theme.spacingSm
 
+        // The picked element: what a drag on it does, and what else can be done to it.
+        HudBox {
+            visible: pilot.flyingClip
+            anchors.horizontalCenter: parent.horizontalCenter
+            width: elementTools.width + Theme.spacingMd * 2
+            height: elementTools.height + Theme.spacingSm * 2
+            Flow {
+                id: elementTools
+                anchors.centerIn: parent
+                width: pilot.flowWidth(elementTools)
+                spacing: Theme.spacingSm
+
+                HudText {
+                    height: Theme.controlHeightSm
+                    verticalAlignment: Text.AlignVCenter
+                    font.weight: Font.Medium
+                    text: qsTr("Drag it to:")
+                }
+                Repeater {
+                    model: pilot.tools
+                    delegate: ThemedChip {
+                        required property var modelData
+                        variant: "outline"
+                        selected: pilot.tool === modelData.id && !pilot.sticking
+                        text: modelData.key + " " + modelData.name
+                        tooltip: modelData.tip
+                        enabled: !(pilot.st.isModel && (modelData.id === "skew" || modelData.id === "bend"))
+                        onClicked: { pilot.setTool(modelData.id); pilot.forceActiveFocus() }
+                    }
+                }
+                IconButton {
+                    glyph: "zoom-in"
+                    tooltip: qsTr("Pull it toward the camera (wheel up over it)")
+                    onClicked: { EditorState.preview.pilotPush(-1); pilot.forceActiveFocus() }
+                }
+                IconButton {
+                    glyph: "zoom-out"
+                    tooltip: qsTr("Push it away from the camera (wheel down over it)")
+                    onClicked: { EditorState.preview.pilotPush(1); pilot.forceActiveFocus() }
+                }
+                ThemedChip {
+                    variant: "outline"
+                    selected: pilot.sticking
+                    text: qsTr("Stick onto…")
+                    tooltip: qsTr("Then click another title, picture or video: it lies flat on it where you click (G). K keys it there")
+                    onClicked: { pilot.startSticking(); pilot.forceActiveFocus() }
+                }
+                ThemedChip {
+                    variant: "outline"
+                    visible: Math.abs(pilot.st.skewX || 0) > 0.05 || Math.abs(pilot.st.skewY || 0) > 0.05
+                    text: qsTr("Unskew")
+                    tooltip: qsTr("Square it again")
+                    onClicked: {
+                        EditorState.preview.pilotSkew(-(pilot.st.skewX || 0), -(pilot.st.skewY || 0))
+                        pilot.forceActiveFocus()
+                    }
+                }
+                ThemedChip {
+                    variant: "outline"
+                    text: qsTr("Back to camera")
+                    tooltip: qsTr("Fly the camera again (Tab, or click empty space)")
+                    onClicked: { EditorState.preview.pilotTarget("camera"); pilot.forceActiveFocus() }
+                }
+            }
+        }
+
+        // Several clips selected: lay them out round the camera.
+        HudBox {
+            visible: !pilot.flyingClip && (pilot.st.selectionCount || 0) >= 2
+            anchors.horizontalCenter: parent.horizontalCenter
+            width: arrangeRow.width + Theme.spacingMd * 2
+            height: arrangeRow.height + Theme.spacingSm * 2
+            Flow {
+                id: arrangeRow
+                anchors.centerIn: parent
+                width: pilot.flowWidth(arrangeRow)
+                spacing: Theme.spacingSm
+                HudText {
+                    height: Theme.controlHeightSm
+                    verticalAlignment: Text.AlignVCenter
+                    font.weight: Font.Medium
+                    text: qsTr("Arrange the %n selected clips:", "", pilot.st.selectionCount || 0)
+                }
+                Repeater {
+                    model: [
+                        { "id": "tunnel", "name": qsTr("Tunnel"), "tip": qsTr("Line a tunnel ahead (left, right, ceiling, floor), then fly in with W") },
+                        { "id": "ring", "name": qsTr("Ring"), "tip": qsTr("A circle round you, each facing you: turn to see them") },
+                        { "id": "wall", "name": qsTr("Wall"), "tip": qsTr("A grid in front of you that fills the view") },
+                        { "id": "row", "name": qsTr("Row"), "tip": qsTr("One behind the other, straight ahead: fly through them") }
+                    ]
+                    delegate: ThemedChip {
+                        required property var modelData
+                        variant: "outline"
+                        text: modelData.name
+                        tooltip: modelData.tip
+                        onClicked: { EditorState.preview.pilotArrange(modelData.id); pilot.forceActiveFocus() }
+                    }
+                }
+            }
+        }
+
         HudBox {
             anchors.horizontalCenter: parent.horizontalCenter
-            width: controls.implicitWidth + Theme.spacingMd * 2
-            height: controls.implicitHeight + Theme.spacingSm * 2
-            Row {
+            width: controls.width + Theme.spacingMd * 2
+            height: controls.height + Theme.spacingSm * 2
+            Flow {
                 id: controls
                 anchors.centerIn: parent
+                width: pilot.flowWidth(controls)
                 spacing: Theme.spacingSm
 
                 ThemedButton {
@@ -358,12 +689,12 @@ Item {
                     variant: "outline"
                     selected: pilot.flyingClip
                     text: pilot.flyingClip ? qsTr("Flying: %1").arg(pilot.st.targetName) : qsTr("Fly selected clip")
-                    tooltip: qsTr("Fly the selected title or clip instead of the camera (Tab). Double-click a clip to fly it")
+                    tooltip: qsTr("Fly the selected title or clip instead of the camera (Tab). Or just click it in the picture")
                     onClicked: { EditorState.preview.pilotToggleTarget(); pilot.forceActiveFocus() }
                 }
                 IconButton {
                     glyph: "crosshair"
-                    tooltip: qsTr("Pin the clip in the middle of the view, facing you (F)")
+                    tooltip: qsTr("Bring here: the element in the middle of the view, facing you (F)")
                     onClicked: { EditorState.preview.pilotPinHere(); pilot.forceActiveFocus() }
                 }
                 IconButton {
@@ -401,17 +732,172 @@ Item {
             }
         }
 
+        // The few keys that matter now; "?" opens all of them.
         HudBox {
             anchors.horizontalCenter: parent.horizontalCenter
-            width: help.implicitWidth + Theme.spacingLg * 2
-            height: help.implicitHeight + Theme.spacingSm * 2
-            HudText {
-                id: help
+            width: Math.min(pilot.barMaxWidth, helpRow.implicitWidth + Theme.spacingLg * 2)
+            height: helpRow.implicitHeight + Theme.spacingSm * 2
+            Row {
+                id: helpRow
                 anchors.centerIn: parent
+                spacing: Theme.spacingSm
+                HudText {
+                    id: help
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: Math.min(implicitWidth, pilot.barMaxWidth - Theme.spacingLg * 2 - helpButton.width - helpRow.spacing)
+                    wrapMode: Text.WordWrap
+                    horizontalAlignment: Text.AlignHCenter
+                    font.pixelSize: Theme.fontSizeXs
+                    text: pilot.sticking
+                          ? qsTr("Click the element to stick it onto · Esc cancels")
+                          : pilot.flyingClip
+                            ? qsTr("Drag it · wheel over it: nearer / farther · W A S D E Q fly it · K key · Esc done")
+                            : qsTr("W A S D move · E Q up/down · drag to look · click an element to pick it · K key · Esc done")
+                }
+                ThemedChip {
+                    id: helpButton
+                    anchors.verticalCenter: parent.verticalCenter
+                    variant: "outline"
+                    selected: pilot.helpOpen
+                    text: qsTr("? All controls")
+                    tooltip: qsTr("Every Pilot control, by what it does (H)")
+                    onClicked: { pilot.helpOpen = !pilot.helpOpen; pilot.forceActiveFocus() }
+                }
+            }
+        }
+    }
+
+    // Dafin: every control in one place, in groups, sized to the picture and scrollable when it is
+    // small. H, ? or F1 opens and closes it; Esc closes it.
+    HudBox {
+        id: helpPanel
+        visible: pilot.helpOpen
+        readonly property real maxW: Math.min(760, pilot.canvasRect.width - Theme.spacingMd * 2)
+        readonly property real maxH: pilot.canvasRect.height - Theme.spacingMd * 2
+        width: maxW
+        height: Math.min(maxH, helpFlick.contentHeight + Theme.spacingLg * 2)
+        x: pilot.canvasRect.x + (pilot.canvasRect.width - width) / 2
+        y: pilot.canvasRect.y + (pilot.canvasRect.height - height) / 2
+        z: 10
+
+        // Clicks on the panel stay on the panel.
+        MouseArea { anchors.fill: parent; onWheel: (wheel) => { wheel.accepted = true } }
+
+        IconButton {
+            anchors.top: parent.top
+            anchors.right: parent.right
+            anchors.margins: Theme.spacingSm
+            z: 2
+            glyph: "x"
+            tooltip: qsTr("Close (Esc)")
+            onClicked: { pilot.helpOpen = false; pilot.forceActiveFocus() }
+        }
+
+        Flickable {
+            id: helpFlick
+            anchors.fill: parent
+            anchors.margins: Theme.spacingLg
+            clip: true
+            contentWidth: width
+            contentHeight: helpColumns.height
+            boundsBehavior: Flickable.StopAtBounds
+
+            Flow {
+                id: helpColumns
+                width: helpFlick.width
+                spacing: Theme.spacingLg
+
+                Repeater {
+                    model: [
+                        { "title": qsTr("Fly the camera"), "rows": [
+                            [qsTr("W / S"), qsTr("forward / back (level)")],
+                            [qsTr("A / D"), qsTr("left / right")],
+                            [qsTr("E / Q"), qsTr("up / down")],
+                            [qsTr("Drag empty space"), qsTr("look around")],
+                            [qsTr("Middle-drag"), qsTr("look around, even over an element")],
+                            [qsTr("Wheel, + / −"), qsTr("zoom the lens")],
+                            [qsTr("Shift / Alt held"), qsTr("4× faster / ¼ speed")],
+                            [qsTr("Alt + wheel"), qsTr("cruising speed")] ] },
+                        { "title": qsTr("Pick an element"), "rows": [
+                            [qsTr("Click it"), qsTr("pick it (the tools below work on it)")],
+                            [qsTr("Click empty space"), qsTr("back to the camera")],
+                            [qsTr("Tab"), qsTr("the timeline's selected clip ⇄ camera")],
+                            [qsTr("F"), qsTr("bring it in front of you")],
+                            [qsTr("G, then click"), qsTr("stick it onto another element")] ] },
+                        { "title": qsTr("Shape and place it"), "rows": [
+                            [qsTr("Drag it"), qsTr("the chosen tool (1–5)")],
+                            [qsTr("1 Move"), qsTr("across the view, same distance")],
+                            [qsTr("2 Depth"), qsTr("drag up: away · down: nearer")],
+                            [qsTr("Wheel over it"), qsTr("up: nearer · down: farther")],
+                            [qsTr("3 Turn, Shift + drag"), qsTr("turn it in 3D")],
+                            [qsTr("4 Skew, Ctrl + drag an edge"), qsTr("slide that edge")],
+                            [qsTr("5 Bend, right-drag"), qsTr("bend · Shift: twist")],
+                            [qsTr("Ctrl + wheel"), qsTr("bigger / smaller")],
+                            [qsTr("[ ]"), qsTr("thinner / thicker")],
+                            [qsTr("W A S D E Q"), qsTr("fly it like the camera")] ] },
+                        { "title": qsTr("Keys and time"), "rows": [
+                            [qsTr("K, Enter"), qsTr("key it at the playhead, then move on")],
+                            [qsTr("R"), qsTr("undo the moves not keyed yet")],
+                            [qsTr("Space"), qsTr("play / pause")],
+                            [qsTr("● button"), qsTr("record a flight while playing")],
+                            [qsTr("Several clips selected"), qsTr("Arrange: tunnel, ring, wall, row")],
+                            [qsTr("Esc, Done"), qsTr("finish: the view stays as flown")] ] }
+                    ]
+                    delegate: Column {
+                        required property var modelData
+                        width: helpColumns.width >= 560 ? (helpColumns.width - helpColumns.spacing) / 2 : helpColumns.width
+                        spacing: 3
+                        HudText {
+                            text: modelData.title
+                            font.weight: Font.DemiBold
+                            color: Theme.accent
+                            bottomPadding: 2
+                        }
+                        Repeater {
+                            model: modelData.rows
+                            delegate: Row {
+                                required property var modelData
+                                width: parent.width
+                                spacing: Theme.spacingMd
+                                HudText {
+                                    width: Math.round(parent.width * 0.42)
+                                    wrapMode: Text.WordWrap
+                                    font.weight: Font.Medium
+                                    text: modelData[0]
+                                }
+                                HudText {
+                                    width: parent.width - Math.round(parent.width * 0.42) - parent.spacing
+                                    wrapMode: Text.WordWrap
+                                    opacity: 0.85
+                                    text: modelData[1]
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // More below: a fade and a word, so a small preview's panel is not taken for all of it.
+        Rectangle {
+            readonly property bool more: helpFlick.contentY + helpFlick.height < helpFlick.contentHeight - 2
+            visible: more
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.bottom: parent.bottom
+            anchors.margins: 1
+            height: 34
+            radius: Theme.c.preview3DFlyHint.radius
+            gradient: Gradient {
+                GradientStop { position: 0.0; color: "transparent" }
+                GradientStop { position: 0.7; color: Theme.c.preview3DFlyHint.background }
+            }
+            HudText {
+                anchors.horizontalCenter: parent.horizontalCenter
+                anchors.bottom: parent.bottom
+                anchors.bottomMargin: 4
                 font.pixelSize: Theme.fontSizeXs
-                text: pilot.flyingClip
-                      ? qsTr("W/S nearer–farther · A/D left–right · E/Q up–down · drag turns · right-drag bends, Shift twists · Ctrl+wheel size · [ ] thickness · K key · Tab camera · Esc done")
-                      : qsTr("W/S forward–back · A/D left–right · E/Q up–down · drag to look · wheel zoom · Shift faster, Alt slower · K key · Tab fly the selected clip · Esc done")
+                text: qsTr("▾ scroll for more")
             }
         }
     }
@@ -421,11 +907,14 @@ Item {
         visible: pilot.toast.length > 0
         x: pilot.canvasRect.x + (pilot.canvasRect.width - width) / 2
         y: pilot.canvasRect.y + Theme.spacingMd
-        width: toastText.implicitWidth + Theme.spacingLg * 2
-        height: toastText.implicitHeight + Theme.spacingSm * 2
+        width: toastText.width + Theme.spacingLg * 2
+        height: toastText.height + Theme.spacingSm * 2
         HudText {
             id: toastText
             anchors.centerIn: parent
+            width: Math.min(implicitWidth, pilot.barMaxWidth - Theme.spacingLg * 2)
+            wrapMode: Text.WordWrap
+            horizontalAlignment: Text.AlignHCenter
             text: pilot.toast
         }
     }

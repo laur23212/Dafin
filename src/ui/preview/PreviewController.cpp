@@ -46,6 +46,8 @@ drift::ClipPose3d previewBoxPose(const QVariantMap &box)
     pose.anchorX = box.value(QStringLiteral("anchorX")).toDouble();
     pose.anchorY = box.value(QStringLiteral("anchorY")).toDouble();
     pose.anchorZ = box.value(QStringLiteral("anchorZ")).toDouble();
+    pose.skewX = box.value(QStringLiteral("skewX")).toDouble();
+    pose.skewY = box.value(QStringLiteral("skewY")).toDouble();
     return pose;
 }
 
@@ -63,6 +65,11 @@ void insertBoxPose(QVariantMap &box, const drift::Clip &clip, drift::TimeUs rela
     if (pose.hasAnchorY)
         box.insert(QStringLiteral("anchorY"), pose.anchorY);
     box.insert(QStringLiteral("anchorZ"), pose.anchorZ);
+    // Dafin: a skewed box is drawn through the pose matrix, so its outline leans with the clip.
+    if (pose.skewed()) {
+        box.insert(QStringLiteral("skewX"), pose.skewX);
+        box.insert(QStringLiteral("skewY"), pose.skewY);
+    }
 }
 
 drift::gizmo::Pose gizmoPoseFromBox(const QVariantMap &box)
@@ -1796,7 +1803,24 @@ QVariantMap PreviewController::dropAsset(const QString &kind, const QString &pay
     }
 
     if (kind == QLatin1String("media")) {
+        // Dafin: under a camera that looks elsewhere (the Pilot, or a camera clip), the new clip goes
+        // in front of the camera, filling the view as it would fill the flat frame, in the same undo
+        // step as the add.
+        const bool inView = m_pilot.on || drift::cameraClipAt(m_app.m_project.tracks(), m_app.m_playheadUs);
+        if (!inView) {
+            m_app.addClipFromAssetOnNewTrackAt(payload.toInt(), 0, at);
+            return plan;
+        }
+        m_app.mcp()->beginBatch();
         m_app.addClipFromAssetOnNewTrackAt(payload.toInt(), 0, at);
+        if (m_app.m_selectedTrack >= 0 && m_app.m_selectedClip >= 0) {
+            const QSizeF canvas = projectSize();
+            placeNewClipInView(m_app.m_selectedTrack, m_app.m_selectedClip, canvas.width() * 0.5,
+                               canvas.height() * 0.5);
+        }
+        m_app.mcp()->endBatch(AppController::tr("Clip added on new track"), true);
+        if (m_pilot.on)
+            pilotSync();
         return plan;
     }
 
@@ -1825,8 +1849,12 @@ QVariantMap PreviewController::dropAsset(const QString &kind, const QString &pay
         const double x = qBound(-w / 2.0, canvasX - w / 2.0, m_app.m_project.width() - w / 2.0);
         const double y = qBound(-h / 2.0, canvasY - h / 2.0, m_app.m_project.height() - h / 2.0);
         setClipLayoutPixels(added, x, y, w, h);
+        // Dafin: under a camera that looks elsewhere, it goes where it was dropped in the 3D view.
+        placeNewClipInView(m_app.m_selectedTrack, m_app.m_selectedClip, canvasX, canvasY);
     }
     m_app.mcp()->endBatch(AppController::tr("Add to preview"), true);
+    if (m_pilot.on)
+        pilotSync();
     return plan;
 }
 

@@ -181,6 +181,345 @@ ObjectPose bendObject(const ObjectPose &pose, double dxDeg, double dyDeg, double
     return next;
 }
 
+// ---- Placing things in the world as the camera sees them -------------------------------------
+
+namespace {
+
+Vec3 sub(const Vec3 &a, const Vec3 &b)
+{
+    return {a.x - b.x, a.y - b.y, a.z - b.z};
+}
+
+double dot(const Vec3 &a, const Vec3 &b)
+{
+    return a.x * b.x + a.y * b.y + a.z * b.z;
+}
+
+Vec3 cross(const Vec3 &a, const Vec3 &b)
+{
+    return {a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x};
+}
+
+Vec3 normalized(const Vec3 &v, const Vec3 &fallback)
+{
+    const double l = length(v);
+    return l > 1e-12 ? scaled(v, 1.0 / l) : fallback;
+}
+
+// Right-handed rotations as QMatrix4x4::rotate makes them.
+Vec3 rotX(const Vec3 &v, double deg)
+{
+    const double c = std::cos(radians(deg));
+    const double s = std::sin(radians(deg));
+    return {v.x, c * v.y - s * v.z, s * v.y + c * v.z};
+}
+
+Vec3 rotY(const Vec3 &v, double deg)
+{
+    const double c = std::cos(radians(deg));
+    const double s = std::sin(radians(deg));
+    return {c * v.x + s * v.z, v.y, -s * v.x + c * v.z};
+}
+
+Vec3 rotZ(const Vec3 &v, double deg)
+{
+    const double c = std::cos(radians(deg));
+    const double s = std::sin(radians(deg));
+    return {c * v.x - s * v.y, s * v.x + c * v.y, v.z};
+}
+
+ObjectPose turned(const ObjectPose &pose, const Turn &turn)
+{
+    ObjectPose out = pose;
+    out.rotationX = turn.rotationX;
+    out.rotationY = turn.rotationY;
+    out.rotation = turn.rotation;
+    return out;
+}
+
+double tanOf(double deg)
+{
+    return std::tan(radians(std::clamp(deg, -kMaxSkew, kMaxSkew)));
+}
+
+} // namespace
+
+ViewBasis viewBasis(const CameraPose &camera)
+{
+    // C = Ry(yaw) · Rx(pitch) · Rz(roll): the frame's right and down are C's x and y columns.
+    const Vec3 right0 = levelRight(camera.yaw);
+    const double y = radians(camera.yaw);
+    const double p = radians(camera.pitch);
+    const Vec3 down0{std::sin(p) * std::sin(y), std::cos(p), std::sin(p) * std::cos(y)};
+    const double c = std::cos(radians(camera.roll));
+    const double s = std::sin(radians(camera.roll));
+    ViewBasis b;
+    b.right = add(scaled(right0, c), scaled(down0, s));
+    b.down = add(scaled(right0, -s), scaled(down0, c));
+    b.forward = lookDirection(camera.yaw, camera.pitch);
+    return b;
+}
+
+Vec3 turnVector(const Turn &turn, const Vec3 &v)
+{
+    return rotX(rotY(rotZ(v, turn.rotation), turn.rotationY), turn.rotationX);
+}
+
+Turn turnFacing(const Vec3 &facing, const Vec3 &down)
+{
+    const Vec3 f = normalized(facing, {0.0, 0.0, -1.0});
+    // `down` made square to the face; a down along the face falls back to the world's, then forward.
+    Vec3 d = sub(down, scaled(f, dot(down, f)));
+    if (length(d) < 1e-6) {
+        const Vec3 world{0.0, 1.0, 0.0};
+        d = sub(world, scaled(f, dot(world, f)));
+        if (length(d) < 1e-6) {
+            const Vec3 ahead{0.0, 0.0, 1.0};
+            d = sub(ahead, scaled(f, dot(ahead, f)));
+        }
+    }
+    d = normalized(d, {0.0, 1.0, 0.0});
+    const Vec3 back = scaled(f, -1.0); // the card's local +Z
+    const Vec3 right = cross(d, back);
+    // R's columns are the card's x, y and z in the world: R = Rx(a) · Ry(b) · Rz(c).
+    const double r02 = back.x;
+    const double r12 = back.y;
+    const double r22 = back.z;
+    const double r00 = right.x;
+    const double r01 = d.x;
+    const double r11 = d.y;
+    const double r21 = d.z;
+    Turn t;
+    const double b = std::asin(std::clamp(r02, -1.0, 1.0));
+    t.rotationY = degrees(b);
+    if (std::abs(std::cos(b)) > 1e-6) {
+        t.rotationX = degrees(std::atan2(-r12, r22));
+        t.rotation = degrees(std::atan2(-r01, r00));
+    } else {
+        // Face along the world's x: the in-plane turn and the tilt share an axis; keep the turn 0.
+        t.rotationX = degrees(std::atan2(r21, r11));
+        t.rotation = 0.0;
+    }
+    return t;
+}
+
+Turn turnOf(const ObjectPose &pose)
+{
+    return {pose.rotationX, pose.rotationY, pose.rotation};
+}
+
+Vec3 objectCentre(const ObjectPose &pose)
+{
+    return {pose.x + pose.width * 0.5, pose.y + pose.height * 0.5, pose.z};
+}
+
+ObjectPose withCentre(const ObjectPose &pose, const Vec3 &centre)
+{
+    ObjectPose out = pose;
+    out.x = centre.x - pose.width * 0.5;
+    out.y = centre.y - pose.height * 0.5;
+    out.z = centre.z;
+    return out;
+}
+
+double depthOf(const CameraPose &camera, const Vec3 &point)
+{
+    return dot(sub(point, camera.eye), lookDirection(camera.yaw, camera.pitch));
+}
+
+Vec3 pointOnScreen(const CameraPose &camera, double canvasX, double canvasY, double canvasW, double canvasH,
+                   double depth)
+{
+    const ViewBasis b = viewBasis(camera);
+    const double k = depth / std::max(1.0, camera.zoom);
+    Vec3 p = add(camera.eye, scaled(b.forward, depth));
+    p = add(p, scaled(b.right, (canvasX - canvasW * 0.5) * k));
+    return add(p, scaled(b.down, (canvasY - canvasH * 0.5) * k));
+}
+
+ObjectPose dragObjectAcross(const ObjectPose &pose, const CameraPose &camera, double dxCanvas, double dyCanvas)
+{
+    const Vec3 centre = objectCentre(pose);
+    const double depth = depthOf(camera, centre);
+    if (!(depth > 1.0) || !std::isfinite(dxCanvas) || !std::isfinite(dyCanvas))
+        return pose;
+    const ViewBasis b = viewBasis(camera);
+    const double k = depth / std::max(1.0, camera.zoom);
+    const Vec3 move = add(scaled(b.right, dxCanvas * k), scaled(b.down, dyCanvas * k));
+    return withCentre(pose, add(centre, move));
+}
+
+ObjectPose pushObject(const ObjectPose &pose, const CameraPose &camera, double steps, double minDistance)
+{
+    if (!std::isfinite(steps) || steps == 0.0)
+        return pose;
+    const double nearest = std::max(1.0, minDistance);
+    const Vec3 centre = objectCentre(pose);
+    const Vec3 v = sub(centre, camera.eye);
+    const double distance = length(v);
+    if (!(depthOf(camera, centre) > 1e-6)) {
+        // Behind (or level with) the eye: brought round to straight ahead, as far as it was.
+        const Vec3 ahead = lookDirection(camera.yaw, camera.pitch);
+        return withCentre(pose, add(camera.eye, scaled(ahead, std::max(nearest, distance))));
+    }
+    const double next = std::clamp(distance * std::pow(1.15, steps), nearest, 1e9);
+    return withCentre(pose, add(camera.eye, scaled(v, next / distance)));
+}
+
+ObjectPose skewObject(const ObjectPose &pose, double dSkewXDeg, double dSkewYDeg)
+{
+    ObjectPose out = pose;
+    if (std::isfinite(dSkewXDeg))
+        out.skewX = std::clamp(pose.skewX + dSkewXDeg, -kMaxSkew, kMaxSkew);
+    if (std::isfinite(dSkewYDeg))
+        out.skewY = std::clamp(pose.skewY + dSkewYDeg, -kMaxSkew, kMaxSkew);
+    return out;
+}
+
+ObjectPose skewByEdge(const ObjectPose &pose, int edge, double along)
+{
+    if (edge < 0 || edge > 3 || !std::isfinite(along) || along == 0.0)
+        return pose;
+    // The edge's side of the centre: top and left are the - side of their axis.
+    const bool horizontalEdge = edge == 0 || edge == 2;
+    const double side = (edge == 0 || edge == 3) ? -1.0 : 1.0;
+    const double span = std::max(1.0, horizontalEdge ? pose.height : pose.width);
+    // About the centre the edge moves side * dTan * span / 2; the centre's own shift by half the
+    // way makes it `along` and holds the opposite edge still.
+    const double limit = tanOf(kMaxSkew);
+    const double before = horizontalEdge ? tanOf(pose.skewX) : tanOf(pose.skewY);
+    const double after = std::clamp(before + side * along / span, -limit, limit);
+    const double moved = side * (after - before) * span; // the edge's travel, clamp included
+    ObjectPose out = pose;
+    const double deg = degrees(std::atan(after));
+    if (horizontalEdge)
+        out.skewX = deg;
+    else
+        out.skewY = deg;
+    const Vec3 axis = turnVector(turnOf(pose), horizontalEdge ? Vec3{1.0, 0.0, 0.0} : Vec3{0.0, 1.0, 0.0});
+    return withCentre(out, add(objectCentre(pose), scaled(axis, moved * 0.5)));
+}
+
+double dragAlongAxis(const ObjectPose &pose, const CameraPose &camera, int axis, double dxCanvas, double dyCanvas)
+{
+    const double depth = depthOf(camera, objectCentre(pose));
+    if (!(depth > 1.0) || !std::isfinite(dxCanvas) || !std::isfinite(dyCanvas))
+        return 0.0;
+    const Vec3 a = turnVector(turnOf(pose), axis == 0 ? Vec3{1.0, 0.0, 0.0} : Vec3{0.0, 1.0, 0.0});
+    const ViewBasis b = viewBasis(camera);
+    // Canvas px per card px along the axis, as the frame shows it near the card's centre.
+    const double k = std::max(1.0, camera.zoom) / depth;
+    const double sx = dot(a, b.right) * k;
+    const double sy = dot(a, b.down) * k;
+    const double floor = 0.04 * k * k; // a fifth of the axis' full length, squared
+    return (dxCanvas * sx + dyCanvas * sy) / std::max(sx * sx + sy * sy, floor);
+}
+
+ObjectPose placeInView(const ObjectPose &pose, const CameraPose &camera, double canvasX, double canvasY,
+                       double canvasW, double canvasH, double depth)
+{
+    const ViewBasis b = viewBasis(camera);
+    const Vec3 centre = pointOnScreen(camera, canvasX, canvasY, canvasW, canvasH, std::max(1.0, depth));
+    return turned(withCentre(pose, centre), turnFacing(scaled(b.forward, -1.0), b.down));
+}
+
+Vec3 objectPoint(const ObjectPose &pose, double u, double v)
+{
+    const double lx = u * pose.width * 0.5;
+    const double ly = v * pose.height * 0.5;
+    const Vec3 local{lx + tanOf(pose.skewX) * ly, ly + tanOf(pose.skewY) * lx, 0.0};
+    return add(objectCentre(pose), turnVector(turnOf(pose), local));
+}
+
+ObjectPose stickOnto(const ObjectPose &pose, const ObjectPose &target, const Vec3 &point, double gap)
+{
+    const Turn turn = turnOf(target);
+    const Vec3 front = turnVector(turn, {0.0, 0.0, -1.0});
+    return turned(withCentre(pose, add(point, scaled(front, gap))), turn);
+}
+
+std::vector<ObjectPose> arrange(const std::vector<ObjectPose> &cards, const CameraPose &camera,
+                                Arrangement arrangement, double canvasW, double canvasH)
+{
+    std::vector<ObjectPose> out;
+    out.reserve(cards.size());
+    if (cards.empty())
+        return out;
+    double w = 1.0;
+    double h = 1.0;
+    for (const ObjectPose &card : cards) {
+        w = std::max(w, card.width);
+        h = std::max(h, card.height);
+    }
+    const Vec3 worldDown{0.0, 1.0, 0.0};
+    const Vec3 ahead = levelForward(camera.yaw);
+    const Vec3 side = levelRight(camera.yaw);
+    const double lens = std::max(1.0, camera.zoom);
+    const ViewBasis view = viewBasis(camera);
+    const size_t n = cards.size();
+    for (size_t i = 0; i < n; ++i) {
+        const ObjectPose &card = cards[i];
+        Vec3 centre;
+        Turn turn;
+        switch (arrangement) {
+        case Arrangement::Tunnel: {
+            // Four cards to a slot (left, right, ceiling, floor), one card-width deep, the first slot
+            // half a width ahead so the mouth of the tunnel is in view.
+            const double along = w * 0.5 + double(i / 4) * w + w * 0.5;
+            const Vec3 axis = add(camera.eye, scaled(ahead, along));
+            switch (i % 4) {
+            case 0: // left wall, facing right into the tunnel
+                centre = add(axis, scaled(side, -w * 0.5));
+                turn = turnFacing(side, worldDown);
+                break;
+            case 1: // right wall
+                centre = add(axis, scaled(side, w * 0.5));
+                turn = turnFacing(scaled(side, -1.0), worldDown);
+                break;
+            case 2: // ceiling, facing down; reads upright when you look up
+                centre = add(axis, scaled(worldDown, -h * 0.5));
+                turn = turnFacing(worldDown, ahead);
+                break;
+            default: // floor, facing up; reads upright when you look down
+                centre = add(axis, scaled(worldDown, h * 0.5));
+                turn = turnFacing(scaled(worldDown, -1.0), scaled(ahead, -1.0));
+                break;
+            }
+            break;
+        }
+        case Arrangement::Ring: {
+            const double radius = std::max(lens, double(n) * w * 1.08 / (2.0 * kPi));
+            const Vec3 dir = levelForward(camera.yaw + 360.0 * double(i) / double(n));
+            centre = add(camera.eye, scaled(dir, radius));
+            turn = turnFacing(scaled(dir, -1.0), worldDown);
+            break;
+        }
+        case Arrangement::Wall: {
+            const int cols = std::max(1, int(std::ceil(std::sqrt(double(n)))));
+            const int rows = int((n + size_t(cols) - 1) / size_t(cols));
+            const double cellW = w * 1.08;
+            const double cellH = h * 1.08;
+            const double fit = std::max(double(cols) * cellW / std::max(1.0, canvasW),
+                                        double(rows) * cellH / std::max(1.0, canvasH));
+            const double depth = lens * std::max(1.0, fit * 1.05);
+            const double cx = (double(int(i) % cols) - double(cols - 1) * 0.5) * cellW;
+            const double cy = (double(int(i) / cols) - double(rows - 1) * 0.5) * cellH;
+            centre = add(add(add(camera.eye, scaled(view.forward, depth)), scaled(view.right, cx)),
+                         scaled(view.down, cy));
+            turn = turnFacing(scaled(view.forward, -1.0), view.down);
+            break;
+        }
+        case Arrangement::Row: {
+            centre = add(camera.eye, scaled(view.forward, lens * double(i + 1)));
+            turn = turnFacing(scaled(view.forward, -1.0), view.down);
+            break;
+        }
+        }
+        out.push_back(turned(withCentre(card, centre), turn));
+    }
+    return out;
+}
+
 double zoomedLens(double zoom, double steps, double height)
 {
     // zoom = height / 24 mm * focal, the 36 x 24 mm film back SceneCamera3d uses.

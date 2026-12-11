@@ -296,6 +296,11 @@ struct Clip
     // Dafin: the card's thickness in px, + behind its face: the picture is extruded into a solid
     // slab with shaded sides, so a flat title reads as a 3D object, in VR stereo too. Empty is flat.
     KeyframeTrack<double> thickness;
+    // Dafin: skew in the clip's own plane, degrees (ClipTransform3d.h ClipPose3d::skewX / skewY):
+    // skewX leans the side edges (+ slides the bottom edge right), skewY the top and bottom ones (+
+    // slides the right edge down). Empty is square. Drawn through the 3D path, like a bend.
+    KeyframeTrack<double> skewX;
+    KeyframeTrack<double> skewY;
     // Discrete pixel-orientation correction (0/90/180/270), applied losslessly at decode time —
     // distinct from `rotation` above, which is a free decorative spin effect. Relative, not
     // absolute: added on top of whatever display-matrix rotation the file actually being decoded

@@ -2252,6 +2252,24 @@ QJsonObject McpDispatcher::applyOneExtended(const QString &tool, const QJsonObje
             preview->pilotBend(num("twist"), 0.0, 180.0, true);
         if (num("thickness") != 0.0)
             preview->pilotThickness(num("thickness") / 4.0);
+        // Dafin: the element tools.
+        if (num("skewX") != 0.0 || num("skewY") != 0.0)
+            preview->pilotSkew(num("skewX"), num("skewY"));
+        if (num("slideX") != 0.0 || num("slideY") != 0.0)
+            preview->pilotSlide(num("slideX"), num("slideY"));
+        if (num("push") != 0.0)
+            preview->pilotPush(num("push"));
+        if (args.contains(QStringLiteral("stickAt"))) {
+            const QJsonObject at = args.value(QStringLiteral("stickAt")).toObject();
+            if (!preview->pilotStickAt(at.value(QStringLiteral("x")).toDouble(), at.value(QStringLiteral("y")).toDouble()))
+                return err("bad_state", QStringLiteral("stickAt needs a flown clip and another title, picture or video "
+                                                       "under the point"));
+        }
+        if (args.contains(QStringLiteral("arrange"))) {
+            const QVariantMap done = preview->pilotArrange(args.value(QStringLiteral("arrange")).toString());
+            if (!done.value(QStringLiteral("ok")).toBool())
+                return err("bad_state", done.value(QStringLiteral("error")).toString());
+        }
         return ok(state());
     }
     if (tool == QLatin1String("set_view_360") || tool == QLatin1String("get_view_360")) {

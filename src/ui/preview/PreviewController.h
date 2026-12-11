@@ -10,6 +10,7 @@
 #include <QObject>
 #include <functional>
 #include <QPointF>
+#include <QPolygonF>
 #include <QStringList>
 #include <QVariantList>
 #include <QVariantMap>
@@ -513,6 +514,36 @@ public:
     // Playback stopped: a recording becomes keys (one undo step).
     Q_INVOKABLE void pilotFinishRecording();
 
+    // Dafin: the Pilot's element tools (PreviewControllerPilot.cpp, "Element tools"). Canvas points
+    // and drags are in project px of the frame on screen. All of them move the flown clip only, and
+    // nothing is keyed until K (Arrange is the exception: it writes, as one undo step).
+    // Whether the point is on the flown clip as the preview shows it.
+    Q_INVOKABLE bool pilotOnTarget(double canvasX, double canvasY) const;
+    // The flown clip's edge nearest the point within `tolerance` px (0 top, 1 right, 2 bottom,
+    // 3 left), -1 for none; a tolerance of 0 or less takes the nearest edge at any distance.
+    Q_INVOKABLE int pilotEdgeAt(double canvasX, double canvasY, double tolerance) const;
+    // A drag turns the camera to look around, whatever is flown.
+    Q_INVOKABLE void pilotLookAround(double dxPx, double dyPx, double viewportHeight);
+    // A drag turns the flown clip (drag right turns its face right).
+    Q_INVOKABLE void pilotTurn(double dxPx, double dyPx, double viewportHeight);
+    // A drag slides the flown clip across the view at its own depth, so it stays under the pointer.
+    Q_INVOKABLE void pilotSlide(double dxCanvas, double dyCanvas);
+    // Pushes the flown clip away (+ steps) or pulls it toward the camera (-), along the line of
+    // sight, so it stays where it is on screen and only looks farther or nearer.
+    Q_INVOKABLE void pilotPush(double steps);
+    // Ctrl + drag on an edge: that edge slides along itself and the opposite one holds (a skew).
+    Q_INVOKABLE void pilotSkewEdge(int edge, double dxCanvas, double dyCanvas);
+    // Skew added in degrees (MCP and tests).
+    Q_INVOKABLE void pilotSkew(double dSkewXDeg, double dSkewYDeg);
+    // Sticks the flown clip onto the element under the point: its turn, on its face where clicked.
+    Q_INVOKABLE bool pilotStickAt(double canvasX, double canvasY);
+    // Lays the selected clips out round the camera: "tunnel", "ring", "wall" or "row". Written as one
+    // undo step (values, or keys where animated). {ok, count, error}.
+    Q_INVOKABLE QVariantMap pilotArrange(const QString &shape);
+    // A clip just added while a camera shows the scene from elsewhere (the Pilot, or a camera clip):
+    // put it in front of that camera, under the canvas point, facing it. False when nothing moved.
+    bool placeNewClipInView(int trackIndex, int clipIndex, double canvasX, double canvasY);
+
     // Dafin: the 360° navigator. Every call does nothing when view360.available is false.
     QVariantMap view360() const;
     // Turns the view by degrees (+ right, + up): the look pad and the arrows.
@@ -607,6 +638,13 @@ private:
     bool pilotWriteCamera(drift::TimeUs atUs, const drift::pilot::CameraPose &pose, bool force,
                           bool *createdCamera, bool lookOnly = false);
     bool pilotWriteObject(bool force);
+    // Dafin: any clip's pose written the same way (`sized`: its width and height too).
+    bool pilotWritePose(const QString &clipId, const drift::pilot::ObjectPose &pose, bool force, bool sized);
+    bool pilotTargetIsModel() const;
+    // The flown pose's unit quad -> homogeneous canvas px through the pilot's camera, and its four
+    // corners (empty when one is behind the eye).
+    QMatrix4x4 pilotObjectToCanvas(const drift::pilot::ObjectPose &pose) const;
+    QPolygonF pilotObjectQuad(const drift::pilot::ObjectPose &pose) const;
     // A camera clip covering `atUs`, made when there is none: over the whole timeline on a new
     // camera track, or the gap it falls in on the existing one. Returns its indices.
     bool pilotEnsureCamera(drift::TimeUs atUs, int *trackIndex, int *clipIndex);

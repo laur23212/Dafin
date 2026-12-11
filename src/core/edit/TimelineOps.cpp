@@ -1977,6 +1977,8 @@ void forEachKeyframeTrack(Clip &clip, Fn &&fn)
     fn(clip.bendV);
     fn(clip.twist);
     fn(clip.thickness);
+    fn(clip.skewX);
+    fn(clip.skewY);
     fn(clip.volume);
     const auto visitMap = [&fn](QMap<QString, KeyframeTrack<double>> &tracks) {
         for (auto it = tracks.begin(); it != tracks.end(); ++it)

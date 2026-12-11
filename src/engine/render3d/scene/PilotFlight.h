@@ -47,7 +47,14 @@ struct ObjectPose
     double bendV = 0.0;
     double twist = 0.0;
     double thickness = 0.0; // px, the card extruded behind its face
+    // Dafin: skew (Clip::skewX / skewY), degrees, in the card's own plane about its anchor: + skewX
+    // leans the side edges so the bottom edge slides right, + skewY leans the top and bottom edges
+    // so the right edge slides down. Within +-kMaxSkew.
+    double skewX = 0.0;
+    double skewY = 0.0;
 };
+
+inline constexpr double kMaxSkew = 80.0;
 
 enum class FlightMode
 {
@@ -100,6 +107,102 @@ ObjectPose scaleObject(const ObjectPose &pose, double factor);
 // The object bent by drag: `dxDeg` adds to the horizontal bend, `dyDeg` to the vertical one, and
 // `twistDeg` to the twist, each clamped to CardBend's range.
 ObjectPose bendObject(const ObjectPose &pose, double dxDeg, double dyDeg, double twistDeg);
+
+// --- Placing things in the world as the camera sees them ------------------------------------
+// The pieces the Pilot's element tools share: the camera's screen axes, a canvas point taken to a
+// depth in front of the camera, a card's turn from where it faces, and moves that keep a card under
+// the pointer. Canvas points are project px of the frame the camera renders (top-left origin).
+
+// A camera's screen axes in the world: right and down as the frame shows them (roll included) and
+// the look. right x down = forward, like the world's x, y and z.
+struct ViewBasis
+{
+    Vec3 right;
+    Vec3 down;
+    Vec3 forward;
+};
+ViewBasis viewBasis(const CameraPose &camera);
+
+// A card's turn in its own tracks (Clip::rotationX, rotationY, rotation): the intrinsic X, then Y,
+// then in-plane rotations ClipTransform3d applies, R = Rx · Ry · Rz.
+struct Turn
+{
+    double rotationX = 0.0;
+    double rotationY = 0.0;
+    double rotation = 0.0;
+};
+// R · v.
+Vec3 turnVector(const Turn &turn, const Vec3 &v);
+// The turn that makes a card's face look toward `facing` (its front, the side a viewer at rest sees,
+// is local -Z) with its top-to-bottom along `down`. `down` is made square to `facing` first; when
+// the two are parallel the world's down (or forward) stands in.
+Turn turnFacing(const Vec3 &facing, const Vec3 &down);
+Turn turnOf(const ObjectPose &pose);
+
+// Where the card's pivot is: its rect centre at its depth (the rotations turn about it when the clip
+// has no anchor set), and the same pose moved so the centre lands on `centre`.
+Vec3 objectCentre(const ObjectPose &pose);
+ObjectPose withCentre(const ObjectPose &pose, const Vec3 &centre);
+
+// How far in front of the camera a point is, along the look (<= 0: level with or behind the eye).
+double depthOf(const CameraPose &camera, const Vec3 &point);
+
+// The world point drawn at canvas (canvasX, canvasY) of a `canvasW` x `canvasH` frame, `depth` px in
+// front of the camera: the ray through the pixel, taken that far along the look.
+Vec3 pointOnScreen(const CameraPose &camera, double canvasX, double canvasY, double canvasW, double canvasH,
+                   double depth);
+
+// A drag of (dx, dy) canvas px slides the card across the view at its own depth, so the point
+// grabbed stays under the pointer. A card level with or behind the eye does not move.
+ObjectPose dragObjectAcross(const ObjectPose &pose, const CameraPose &camera, double dxCanvas, double dyCanvas);
+
+// Pushes the card away (+ steps) or pulls it toward the camera (-) along the line from the eye to its
+// centre, 1.15x the distance per step, so it stays where it is on screen and only looks nearer or
+// farther. Never nearer than `minDistance` px; a card behind the eye comes round in front first.
+ObjectPose pushObject(const ObjectPose &pose, const CameraPose &camera, double steps, double minDistance);
+
+// Skew added in degrees, each kept within +-kMaxSkew.
+ObjectPose skewObject(const ObjectPose &pose, double dSkewXDeg, double dSkewYDeg);
+
+// Ctrl + drag on an edge, the way an image editor's skew handle works: the edge under the pointer
+// slides `along` px (the card's own px, + toward its right for the top and bottom edges, + toward its
+// bottom for the left and right ones) and the opposite edge stays put. `edge`: 0 top, 1 right,
+// 2 bottom, 3 left. The skew is clamped and the card's centre moves half the way.
+ObjectPose skewByEdge(const ObjectPose &pose, int edge, double along);
+
+// A canvas drag (dx, dy) read along one of the card's own axes (`axis` 0: its width, 1: its height),
+// in its own px: how far the pointer moved along that edge as the camera shows it. Axes seen almost
+// end-on are treated as a fifth of their length so a drag never jumps.
+double dragAlongAxis(const ObjectPose &pose, const CameraPose &camera, int axis, double dxCanvas, double dyCanvas);
+
+// A card put in the view: centred on the ray through the canvas point, `depth` px ahead, upright to
+// the view and facing the camera. With depth = the lens (camera.zoom) it keeps the size it has on the
+// flat canvas. Size, bend, skew and thickness are kept.
+ObjectPose placeInView(const ObjectPose &pose, const CameraPose &camera, double canvasX, double canvasY,
+                       double canvasW, double canvasH, double depth);
+
+// The world point at (u, v) of the card's rect, both -1 .. 1 from the centre (bend ignored, skew
+// and turn included).
+Vec3 objectPoint(const ObjectPose &pose, double u, double v);
+
+// "Stick onto": the card lies on the target's face: the target's turn, centred on `point` (a point
+// of the target, see objectPoint) and `gap` px in front of it, so it never fights it for depth.
+ObjectPose stickOnto(const ObjectPose &pose, const ObjectPose &target, const Vec3 &point, double gap);
+
+// Arranging several cards round the camera, so a group can be flown through.
+enum class Arrangement
+{
+    Tunnel, // the inside of a box corridor ahead: left wall, right wall, ceiling, floor, then on
+    Ring,   // a level circle round the eye, each card facing it, the first straight ahead
+    Wall,   // a grid square to the view, as far away as it needs to fill it
+    Row,    // one behind the other along the heading, each facing the camera
+};
+// The cards' new poses, in order, for a camera rendering a `canvasW` x `canvasH` frame. Sizes, bend,
+// skew and thickness are kept. The tunnel runs along the level heading from just ahead of the eye;
+// it is as wide as the widest card and as tall as the tallest, so the cards line it edge to edge.
+// The wall is pushed back until the whole grid is in the frame (never nearer than the lens).
+std::vector<ObjectPose> arrange(const std::vector<ObjectPose> &cards, const CameraPose &camera,
+                                Arrangement arrangement, double canvasW, double canvasH);
 
 // The lens after `steps` wheel steps (+ zooms in, 1.1x per step), clamped to a 6 mm .. 600 mm
 // equivalent for a frame `height` px tall.

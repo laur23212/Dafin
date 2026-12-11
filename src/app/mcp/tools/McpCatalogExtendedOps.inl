@@ -834,7 +834,12 @@
           "degrees: the camera turns its view (right, up), a clip turns (its face toward the right, its "
           "top edge away). zoom: lens steps (+ in, 1.1x each). pin:true puts the clip in the middle of "
           "the view facing the camera. bendH / bendV / twist / thickness add to a clip's bend (degrees) "
-          "and thickness (px). Nothing is keyed: call pilot_key. Returns the pilot state.",
+          "and thickness (px). skewX / skewY add skew (degrees, +-80). slideX / slideY slide the clip "
+          "across the view in canvas px (it stays at its distance); push: steps away (+) or toward the "
+          "camera (-), 1.15x the distance each, along the line of sight. stickAt {x, y} (canvas px) lays "
+          "the clip flat on the other element under that point. arrange (tunnel, ring, wall, row) lays the "
+          "selected clips out round the camera, written as one undo step. Nothing else is keyed: call "
+          "pilot_key. Returns the pilot state.",
           objectSchema({{QStringLiteral("forward"), numberProp(QStringLiteral("px forward (- back)"))},
                         {QStringLiteral("right"), numberProp(QStringLiteral("px right (- left)"))},
                         {QStringLiteral("up"), numberProp(QStringLiteral("px up (- down)"))},
@@ -845,7 +850,17 @@
                         {QStringLiteral("bendH"), numberProp(QStringLiteral("Degrees to add"))},
                         {QStringLiteral("bendV"), numberProp(QStringLiteral("Degrees to add"))},
                         {QStringLiteral("twist"), numberProp(QStringLiteral("Degrees to add"))},
-                        {QStringLiteral("thickness"), numberProp(QStringLiteral("px to add"))}}) },
+                        {QStringLiteral("thickness"), numberProp(QStringLiteral("px to add"))},
+                        {QStringLiteral("skewX"), numberProp(QStringLiteral("Degrees to add"))},
+                        {QStringLiteral("skewY"), numberProp(QStringLiteral("Degrees to add"))},
+                        {QStringLiteral("slideX"), numberProp(QStringLiteral("Canvas px right (- left)"))},
+                        {QStringLiteral("slideY"), numberProp(QStringLiteral("Canvas px down (- up)"))},
+                        {QStringLiteral("push"), numberProp(QStringLiteral("Steps away (- toward the camera)"))},
+                        {QStringLiteral("stickAt"), objectSchema({{QStringLiteral("x"), numberProp(QStringLiteral("Canvas px"))},
+                                                                  {QStringLiteral("y"), numberProp(QStringLiteral("Canvas px"))}})},
+                        {QStringLiteral("arrange"), enumProp(QStringLiteral("Lay the selected clips out round the camera"),
+                                                             {QStringLiteral("tunnel"), QStringLiteral("ring"),
+                                                              QStringLiteral("wall"), QStringLiteral("row")})}}) },
         { "pilot_key", "model3d", "Key what the pilot flies at the playhead",
           "Keys every channel the pilot flies (camera: position and turn, the lens when zoomed; clip: "
           "position, depth, turn, and bend / thickness once used) at the playhead, adding a camera over "

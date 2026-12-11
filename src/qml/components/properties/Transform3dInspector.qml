@@ -410,6 +410,29 @@ Item {
             onEdited: (axis, v) => root.setKey(keyNames[axis], v)
             onReset: root.setValues(qsTr("Remove thickness"), keyNames, [0])
         }
+        // Dafin: skew (ClipPose3d::skewX / skewY): the clip leaned in its own plane, like an image
+        // editor's skew. In the Pilot, Ctrl + drag an edge does the same.
+        FieldGroup {
+            width: parent.width
+            visible: root.hasSelection && !root.isCamera && !root.isModel3d && !root.clipData.sky
+                     && root.clipKind !== "audio" && root.clipKind !== "adjustment"
+            title: qsTr("Skew · across · down (°)")
+            labels: ["⇋", "⇵"]
+            values: [root.valueAt("skewX", 0), root.valueAt("skewY", 0)]
+            keyNames: ["skewX", "skewY"]
+            decimals: 1
+            from: -80
+            to: 80
+            unit: "°"
+            resetTip: qsTr("Square the clip again")
+            SearchAnchor {
+                searchId: "transform3d-skew"
+                title: qsTr("Skew")
+                keywords: "skew shear slant lean italic distort parallelogram perspective"
+            }
+            onEdited: (axis, v) => root.setKey(keyNames[axis], v)
+            onReset: root.setValues(qsTr("Remove skew"), keyNames, [0, 0])
+        }
 
         Column {
             width: parent.width

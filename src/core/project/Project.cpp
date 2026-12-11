@@ -433,6 +433,10 @@ QJsonObject clipToJson(const Clip &clip)
         json.insert(QStringLiteral("twist"), keyframesToJson(clip.twist));
     if (!clip.thickness.isEmpty())
         json.insert(QStringLiteral("thickness"), keyframesToJson(clip.thickness));
+    if (!clip.skewX.isEmpty())
+        json.insert(QStringLiteral("skewX"), keyframesToJson(clip.skewX));
+    if (!clip.skewY.isEmpty())
+        json.insert(QStringLiteral("skewY"), keyframesToJson(clip.skewY));
     if (!clip.rotationX.isEmpty())
         json.insert(QStringLiteral("rotationX"), keyframesToJson(clip.rotationX));
     if (!clip.rotationY.isEmpty())
@@ -629,6 +633,8 @@ Clip clipFromJsonV2(const QJsonObject &object, int canvasW = 1920, int canvasH =
     clip.bendV = keyframesFromJson(object.value(QStringLiteral("bendV")).toObject());
     clip.twist = keyframesFromJson(object.value(QStringLiteral("twist")).toObject());
     clip.thickness = keyframesFromJson(object.value(QStringLiteral("thickness")).toObject());
+    clip.skewX = keyframesFromJson(object.value(QStringLiteral("skewX")).toObject());
+    clip.skewY = keyframesFromJson(object.value(QStringLiteral("skewY")).toObject());
     clip.rotationCorrection = object.value(QStringLiteral("rotationCorrection")).toInt(0);
     clip.effects = effectsFromJson(object.value(QStringLiteral("effects")).toArray());
     clip.audioEffects = effectsFromJson(object.value(QStringLiteral("audioEffects")).toArray());
@@ -977,6 +983,8 @@ void detachClip(Clip &clip)
     clip.bendV.detachSharedData();
     clip.twist.detachSharedData();
     clip.thickness.detachSharedData();
+    clip.skewX.detachSharedData();
+    clip.skewY.detachSharedData();
     clip.volume.detachSharedData();
     clip.speedCurve.detachSharedData();
     clip.mask.points.detach();

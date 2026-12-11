@@ -13,7 +13,9 @@
 #include "engine/render3d/scene/SceneCamera3d.h"
 #include "engine/render3d/scene/SkyFormat.h"
 
+#include <QPolygonF>
 #include <QTimer>
+#include <QTransform>
 #include <QVector3D>
 #include <QVector4D>
 
@@ -128,6 +130,8 @@ bool PreviewController::pilotObjectFromProject(const QString &clipId, pl::Object
     pose.bendV = bend.bendV;
     pose.twist = bend.twist;
     pose.thickness = clip.thickness.isEmpty() ? 0.0 : std::max(0.0, clip.thickness.evaluateAt(rel));
+    pose.skewX = clip.skewX.isEmpty() ? 0.0 : std::clamp(clip.skewX.evaluateAt(rel), -pl::kMaxSkew, pl::kMaxSkew);
+    pose.skewY = clip.skewY.isEmpty() ? 0.0 : std::clamp(clip.skewY.evaluateAt(rel), -pl::kMaxSkew, pl::kMaxSkew);
     *out = pose;
     return true;
 }
@@ -256,7 +260,17 @@ QVariantMap PreviewController::pilotState() const
         state.insert(QStringLiteral("bendV"), o.bendV);
         state.insert(QStringLiteral("twist"), o.twist);
         state.insert(QStringLiteral("thickness"), o.thickness);
+        state.insert(QStringLiteral("skewX"), o.skewX);
+        state.insert(QStringLiteral("skewY"), o.skewY);
+        state.insert(QStringLiteral("isModel"), pilotTargetIsModel());
+        // Dafin: the flown clip's outline as the preview shows it (project px, top-left, top-right,
+        // bottom-right, bottom-left), for the element tools; empty when a corner is behind the eye.
+        QVariantList quad;
+        for (const QPointF &p : pilotObjectQuad(o))
+            quad.append(QVariantMap{{QStringLiteral("x"), p.x()}, {QStringLiteral("y"), p.y()}});
+        state.insert(QStringLiteral("quad"), quad);
     }
+    state.insert(QStringLiteral("selectionCount"), m_app.selectionCount());
     return state;
 }
 
@@ -582,6 +596,10 @@ bool PreviewController::pilotTarget(const QString &target)
         pilotObjectFromProject(id, &m_pilot.object);
         if (selectedClipId() != id)
             m_app.selectClipById(id);
+        // Dafin: say what can be done with it now, once, as it is picked.
+        emit pilotMessage(tr("%1 picked: drag it to move it, wheel over it for nearer / farther. "
+                             "Click empty space to fly the camera")
+                              .arg(pilotTargetName()));
     }
     pushPilot();
     emit pilotChanged();
@@ -636,6 +654,322 @@ bool PreviewController::pilotPinHere()
     pushPilot();
     emit pilotChanged();
     return true;
+}
+
+// ---- Element tools --------------------------------------------------------------------------------
+// Dafin: what the Pilot does to the element it flies with the mouse: slide it across the view, push
+// it away or pull it toward the camera, turn it, skew it by an edge, stick it onto another element,
+// and lay several out round the camera. Unkeyed until K, like every other pilot move.
+
+bool PreviewController::pilotTargetIsModel() const
+{
+    int t = -1;
+    int c = -1;
+    return findClipById(m_app.m_project.tracks(), m_pilot.targetClipId, &t, &c)
+           && m_app.m_project.tracks().at(t).clips.at(c).type == drift::ClipType::Model3d;
+}
+
+QMatrix4x4 PreviewController::pilotObjectToCanvas(const pl::ObjectPose &o) const
+{
+    const QSizeF canvas = projectSize();
+    drift::ClipPose3d pose;
+    pose.rotationX = o.rotationX;
+    pose.rotationY = o.rotationY;
+    pose.positionZ = o.z;
+    pose.skewX = o.skewX;
+    pose.skewY = o.skewY;
+    return drift::cameraViewProjection(pilotSceneCamera(m_pilot.camera), canvas)
+           * drift::clipQuadToWorld(QRectF(o.x, o.y, std::max(1.0, o.width), std::max(1.0, o.height)), o.rotation,
+                                    false, false, pose, canvas);
+}
+
+QPolygonF PreviewController::pilotObjectQuad(const pl::ObjectPose &o) const
+{
+    const QMatrix4x4 m = pilotObjectToCanvas(o);
+    QPolygonF quad;
+    for (const QPointF corner : {QPointF(-1, -1), QPointF(1, -1), QPointF(1, 1), QPointF(-1, 1)}) {
+        const QVector4D p = m.map(QVector4D(float(corner.x()), float(corner.y()), 0.f, 1.f));
+        if (p.w() <= 1e-4f)
+            return {};
+        quad << QPointF(p.x() / p.w(), p.y() / p.w());
+    }
+    return quad;
+}
+
+bool PreviewController::pilotOnTarget(double canvasX, double canvasY) const
+{
+    if (!m_pilot.on || m_pilot.targetClipId.isEmpty())
+        return false;
+    const QPolygonF quad = pilotObjectQuad(m_pilot.object);
+    return quad.size() == 4 && quad.containsPoint(QPointF(canvasX, canvasY), Qt::OddEvenFill);
+}
+
+int PreviewController::pilotEdgeAt(double canvasX, double canvasY, double tolerance) const
+{
+    if (!m_pilot.on || m_pilot.targetClipId.isEmpty())
+        return -1;
+    const QPolygonF quad = pilotObjectQuad(m_pilot.object);
+    if (quad.size() != 4)
+        return -1;
+    const QPointF p(canvasX, canvasY);
+    int best = -1;
+    double bestDistance = std::isfinite(tolerance) && tolerance > 0.0 ? tolerance : 1e18;
+    for (int edge = 0; edge < 4; ++edge) {
+        // Edges in quad order: top (0-1), right (1-2), bottom (2-3), left (3-0).
+        const QPointF a = quad.at(edge);
+        const QPointF b = quad.at((edge + 1) % 4);
+        const QPointF ab = b - a;
+        const double len2 = QPointF::dotProduct(ab, ab);
+        const double t = len2 > 1e-9 ? std::clamp(QPointF::dotProduct(p - a, ab) / len2, 0.0, 1.0) : 0.0;
+        const QPointF d = p - (a + ab * t);
+        const double distance = std::sqrt(QPointF::dotProduct(d, d));
+        if (distance <= bestDistance) {
+            bestDistance = distance;
+            best = edge;
+        }
+    }
+    return best;
+}
+
+void PreviewController::pilotLookAround(double dxPx, double dyPx, double viewportHeight)
+{
+    if (!m_pilot.on || (dxPx == 0.0 && dyPx == 0.0))
+        return;
+    // A 360° player grabs the picture: drag right and the view turns left.
+    const double k = pl::lookDegreesPerPixel(viewportHeight, pl::fovFromZoom(m_pilot.camera.zoom, projectSize().height()))
+                     * (m_pilot.invertLook ? -1.0 : 1.0);
+    pl::Stick stick;
+    stick.lookRight = -dxPx * k;
+    stick.lookUp = dyPx * k;
+    m_pilot.camera = pl::flyCamera(m_pilot.camera, stick, 0.0, m_pilot.mode);
+    m_pilot.cameraDirty = true;
+    pushPilot();
+    emit pilotChanged();
+}
+
+void PreviewController::pilotTurn(double dxPx, double dyPx, double viewportHeight)
+{
+    if (!m_pilot.on || m_pilot.targetClipId.isEmpty() || (dxPx == 0.0 && dyPx == 0.0))
+        return;
+    // A clip turns the way it is pushed: half a turn for a drag over the viewport's height.
+    const double k = 180.0 / std::max(1.0, viewportHeight);
+    pl::Stick stick;
+    stick.lookRight = dxPx * k;
+    stick.lookUp = -dyPx * k;
+    m_pilot.object = pl::flyObject(m_pilot.object, stick, 0.0, m_pilot.camera.yaw);
+    m_pilot.objectDirty = true;
+    pushPilot();
+    emit pilotChanged();
+}
+
+void PreviewController::pilotSlide(double dxCanvas, double dyCanvas)
+{
+    if (!m_pilot.on || m_pilot.targetClipId.isEmpty() || (dxCanvas == 0.0 && dyCanvas == 0.0))
+        return;
+    const pl::ObjectPose next = pl::dragObjectAcross(m_pilot.object, m_pilot.camera, dxCanvas, dyCanvas);
+    if (next.x == m_pilot.object.x && next.y == m_pilot.object.y && next.z == m_pilot.object.z) {
+        emit pilotMessage(tr("It is behind you: pull it in front first (wheel over it, or F)"));
+        return;
+    }
+    m_pilot.object = next;
+    m_pilot.objectDirty = true;
+    pushPilot();
+    emit pilotChanged();
+}
+
+void PreviewController::pilotPush(double steps)
+{
+    if (!m_pilot.on || m_pilot.targetClipId.isEmpty() || steps == 0.0 || !std::isfinite(steps))
+        return;
+    // No nearer than a twentieth of the lens: about a hand's breadth on Dafin's 3D scale.
+    const double nearest = std::max(10.0, m_pilot.camera.zoom * 0.05);
+    m_pilot.object = pl::pushObject(m_pilot.object, m_pilot.camera, steps, nearest);
+    m_pilot.objectDirty = true;
+    pushPilot();
+    emit pilotChanged();
+}
+
+void PreviewController::pilotSkewEdge(int edge, double dxCanvas, double dyCanvas)
+{
+    if (!m_pilot.on || m_pilot.targetClipId.isEmpty() || edge < 0 || edge > 3)
+        return;
+    if (pilotTargetIsModel()) {
+        emit pilotMessage(tr("A 3D model keeps its shape; skew works on titles, pictures and videos"));
+        return;
+    }
+    const int axis = (edge == 0 || edge == 2) ? 0 : 1;
+    const double along = pl::dragAlongAxis(m_pilot.object, m_pilot.camera, axis, dxCanvas, dyCanvas);
+    if (along == 0.0)
+        return;
+    m_pilot.object = pl::skewByEdge(m_pilot.object, edge, along);
+    m_pilot.objectDirty = true;
+    pushPilot();
+    emit pilotChanged();
+}
+
+void PreviewController::pilotSkew(double dSkewXDeg, double dSkewYDeg)
+{
+    if (!m_pilot.on || m_pilot.targetClipId.isEmpty() || pilotTargetIsModel())
+        return;
+    m_pilot.object = pl::skewObject(m_pilot.object, dSkewXDeg, dSkewYDeg);
+    m_pilot.objectDirty = true;
+    pushPilot();
+    emit pilotChanged();
+}
+
+bool PreviewController::pilotStickAt(double canvasX, double canvasY)
+{
+    if (!m_pilot.on || m_pilot.targetClipId.isEmpty()) {
+        emit pilotMessage(tr("Pick the element to stick first (click it), then Stick onto"));
+        return false;
+    }
+    // The element under the point, the flown one aside: the boxes follow what is on screen.
+    QString targetId;
+    for (const QVariant &item : clipsAtPlayhead(kCameraViewport)) {
+        const QVariantMap box = item.toMap();
+        if (box.value(QStringLiteral("kind")).toString() == QLatin1String("transform"))
+            continue;
+        const int t = box.value(QStringLiteral("track")).toInt();
+        const int c = box.value(QStringLiteral("clip")).toInt();
+        if (!m_app.isValidClipIndex(t, c))
+            continue;
+        const drift::Clip &clip = m_app.m_project.tracks().at(t).clips.at(c);
+        if (clip.id == m_pilot.targetClipId || clip.type == drift::ClipType::Model3d)
+            continue;
+        if (!boxContainsCanvasPoint(box, canvasX, canvasY))
+            continue;
+        targetId = clip.id;
+        break;
+    }
+    pl::ObjectPose target;
+    if (targetId.isEmpty() || !pilotObjectFromProject(targetId, &target)) {
+        emit pilotMessage(tr("Click on a title, picture or video to stick it onto"));
+        return false;
+    }
+    // Where on the target the point falls: the target's quad is a plane, so its projection is a
+    // homography of the unit square; its inverse gives the spot.
+    const QMatrix4x4 m = pilotObjectToCanvas(target);
+    const QTransform toCanvas(m(0, 0), m(1, 0), m(3, 0), m(0, 1), m(1, 1), m(3, 1), m(0, 3), m(1, 3), m(3, 3));
+    bool invertible = false;
+    const QTransform fromCanvas = toCanvas.inverted(&invertible);
+    double u = 0.0;
+    double v = 0.0;
+    if (invertible) {
+        const QPointF uv = fromCanvas.map(QPointF(canvasX, canvasY));
+        if (std::isfinite(uv.x()) && std::isfinite(uv.y())) {
+            u = std::clamp(uv.x(), -1.0, 1.0);
+            v = std::clamp(uv.y(), -1.0, 1.0);
+        }
+    }
+    // Two px in front of the target's face, so the two never fight over depth.
+    m_pilot.object = pl::stickOnto(m_pilot.object, target, pl::objectPoint(target, u, v), 2.0);
+    m_pilot.objectDirty = true;
+    pushPilot();
+    emit pilotChanged();
+    int t = -1;
+    int c = -1;
+    QString name = tr("the element");
+    if (findClipById(m_app.m_project.tracks(), targetId, &t, &c) && !m_app.m_project.tracks().at(t).clips.at(c).name.isEmpty())
+        name = m_app.m_project.tracks().at(t).clips.at(c).name;
+    emit pilotMessage(tr("Stuck onto %1. K keys it there").arg(name));
+    return true;
+}
+
+QVariantMap PreviewController::pilotArrange(const QString &shape)
+{
+    QVariantMap out{{QStringLiteral("ok"), false}};
+    pl::Arrangement arrangement = pl::Arrangement::Tunnel;
+    if (shape == QLatin1String("ring"))
+        arrangement = pl::Arrangement::Ring;
+    else if (shape == QLatin1String("wall"))
+        arrangement = pl::Arrangement::Wall;
+    else if (shape == QLatin1String("row"))
+        arrangement = pl::Arrangement::Row;
+    else if (shape != QLatin1String("tunnel")) {
+        out.insert(QStringLiteral("error"), tr("Unknown arrangement: %1").arg(shape));
+        return out;
+    }
+    // The selected visual clips under the playhead, in selection order (3D models keep their shape
+    // but can still be placed).
+    QStringList ids;
+    std::vector<pl::ObjectPose> cards;
+    const QList<drift::Track> &tracks = m_app.m_project.tracks();
+    for (const QPair<int, int> &pair : m_app.m_selection) {
+        if (!m_app.isValidClipIndex(pair.first, pair.second))
+            continue;
+        const QString id = tracks.at(pair.first).clips.at(pair.second).id;
+        pl::ObjectPose pose;
+        if (ids.contains(id) || !pilotObjectFromProject(id, &pose))
+            continue;
+        // The flown clip's unkeyed moves are what the user sees: start from them.
+        if (id == m_pilot.targetClipId && m_pilot.objectDirty)
+            pose = m_pilot.object;
+        ids.append(id);
+        cards.push_back(pose);
+    }
+    if (cards.size() < 2) {
+        out.insert(QStringLiteral("error"),
+                   tr("Select two or more titles, pictures or videos under the playhead (Ctrl + click on the timeline)"));
+        emit pilotMessage(out.value(QStringLiteral("error")).toString());
+        return out;
+    }
+    const QSizeF canvas = projectSize();
+    const pl::CameraPose camera = m_pilot.on ? m_pilot.camera : pilotStartPose();
+    const std::vector<pl::ObjectPose> placed = pl::arrange(cards, camera, arrangement, canvas.width(), canvas.height());
+    const drift::Project before = m_app.m_project;
+    int written = 0;
+    for (size_t i = 0; i < placed.size(); ++i) {
+        if (pilotWritePose(ids.at(int(i)), placed[i], false, false))
+            ++written;
+    }
+    if (written == 0) {
+        m_app.m_project = before;
+        out.insert(QStringLiteral("error"), tr("Nothing could be moved (auto keyframes are off on keyed values)"));
+        emit pilotMessage(out.value(QStringLiteral("error")).toString());
+        return out;
+    }
+    if (ids.contains(m_pilot.targetClipId))
+        m_pilot.objectDirty = false;
+    const QString text = tr("Pilot: arrange %1 clips").arg(written);
+    m_app.pushProjectEdit(before, text);
+    m_app.finishEdit(text);
+    pushPilot();
+    pilotSync();
+    out.insert(QStringLiteral("ok"), true);
+    out.insert(QStringLiteral("count"), written);
+    emit pilotMessage(arrangement == pl::Arrangement::Tunnel
+                          ? tr("%1 clips line a tunnel ahead: fly in with W").arg(written)
+                          : tr("%1 clips arranged").arg(written));
+    return out;
+}
+
+bool PreviewController::placeNewClipInView(int trackIndex, int clipIndex, double canvasX, double canvasY)
+{
+    if (!m_app.isValidClipIndex(trackIndex, clipIndex))
+        return false;
+    // Only where a camera shows the scene from somewhere else: the Pilot, or a camera clip.
+    int ct = -1;
+    int cc = -1;
+    const bool cameraHere = pilotCameraClip(m_app.m_playheadUs, &ct, &cc);
+    if (!m_pilot.on && !cameraHere)
+        return false;
+    const drift::Clip &clip = m_app.m_project.tracks().at(trackIndex).clips.at(clipIndex);
+    if (clip.sky || clip.type == drift::ClipType::Audio || clip.type == drift::ClipType::Adjustment)
+        return false;
+    pl::ObjectPose pose;
+    if (!pilotObjectFromProject(clip.id, &pose))
+        return false;
+    const pl::CameraPose camera = m_pilot.on ? m_pilot.camera : pilotStartPose();
+    const QSizeF canvas = projectSize();
+    // A lens away: the size it would have on the flat canvas, square to the view.
+    const pl::ObjectPose placed =
+        pl::placeInView(pose, camera, canvasX, canvasY, canvas.width(), canvas.height(), std::max(1.0, camera.zoom));
+    const auto same = [](double a, double b) { return std::abs(a - b) < 0.01; };
+    if (same(placed.x, pose.x) && same(placed.y, pose.y) && same(placed.z, pose.z)
+        && same(placed.rotationX, pose.rotationX) && same(placed.rotationY, pose.rotationY)
+        && same(placed.rotation, pose.rotation))
+        return false; // the camera is at rest: the flat placement already is the view's
+    return pilotWritePose(clip.id, placed, false, false);
 }
 
 // ---- Keys -----------------------------------------------------------------------------------------
@@ -737,17 +1071,21 @@ bool PreviewController::pilotWriteCamera(drift::TimeUs atUs, const pl::CameraPos
 
 bool PreviewController::pilotWriteObject(bool force)
 {
+    return pilotWritePose(m_pilot.targetClipId, m_pilot.object, force, m_pilot.objectSized);
+}
+
+bool PreviewController::pilotWritePose(const QString &clipId, const pl::ObjectPose &p, bool force, bool sized)
+{
     int t = -1;
     int c = -1;
     QList<drift::Track> &tracks = m_app.m_project.tracks();
-    if (!findClipById(tracks, m_pilot.targetClipId, &t, &c))
+    if (!findClipById(tracks, clipId, &t, &c))
         return false;
     pl::ObjectPose now;
-    if (!pilotObjectFromProject(m_pilot.targetClipId, &now))
+    if (!pilotObjectFromProject(clipId, &now))
         return false;
     drift::Clip &clip = tracks[t].clips[c];
     const drift::TimeUs rel = qMax<drift::TimeUs>(0, m_app.m_playheadUs - clip.timelineStart);
-    const pl::ObjectPose &p = m_pilot.object;
     bool wrote = false;
     bool pose3d = false;
     // A key writes every channel the pilot flies (so the move keys as one pose); keeping writes
@@ -764,7 +1102,7 @@ bool PreviewController::pilotWriteObject(bool force)
     };
     write(clip.transformX, p.x, now.x, "x", true);
     write(clip.transformY, p.y, now.y, "y", true);
-    if (m_pilot.objectSized) {
+    if (sized) {
         write(clip.transformW, p.width, now.width, "width", true);
         write(clip.transformH, p.height, now.height, "height", true);
     }
@@ -777,6 +1115,11 @@ bool PreviewController::pilotWriteObject(bool force)
     write(clip.bendV, p.bendV, now.bendV, "bendV", !clip.bendV.isEmpty());
     write(clip.twist, p.twist, now.twist, "twist", !clip.twist.isEmpty());
     write(clip.thickness, p.thickness, now.thickness, "thickness", !clip.thickness.isEmpty());
+    // Dafin: skew too, once in play (a 3D model keeps its shape).
+    if (clip.type != drift::ClipType::Model3d) {
+        write(clip.skewX, p.skewX, now.skewX, "skewX", !clip.skewX.isEmpty());
+        write(clip.skewY, p.skewY, now.skewY, "skewY", !clip.skewY.isEmpty());
+    }
     if (pose3d && clip.type != drift::ClipType::Model3d)
         clip.layer3d = true;
     return wrote;

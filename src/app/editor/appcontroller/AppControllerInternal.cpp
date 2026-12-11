@@ -1070,6 +1070,11 @@ drift::KeyframeTrack<double> *transformTrackForProp(drift::Clip &clip, const QSt
         return &clip.twist;
     if (prop == QStringLiteral("thickness"))
         return &clip.thickness;
+    // Dafin: skew in the clip's own plane.
+    if (prop == QStringLiteral("skewX"))
+        return &clip.skewX;
+    if (prop == QStringLiteral("skewY"))
+        return &clip.skewY;
     if (prop == QStringLiteral("volume"))
         return &clip.volume;
     return nullptr;

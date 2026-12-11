@@ -2161,6 +2161,8 @@ void AppController::pasteAttributes(const QVariantMap &options)
             targetClip.bendV = rescaleKeyframeTrackTimes(sourceClip.bendV, srcDurationUs, targetDurationUs);
             targetClip.twist = rescaleKeyframeTrackTimes(sourceClip.twist, srcDurationUs, targetDurationUs);
             targetClip.thickness = rescaleKeyframeTrackTimes(sourceClip.thickness, srcDurationUs, targetDurationUs);
+            targetClip.skewX = rescaleKeyframeTrackTimes(sourceClip.skewX, srcDurationUs, targetDurationUs);
+            targetClip.skewY = rescaleKeyframeTrackTimes(sourceClip.skewY, srcDurationUs, targetDurationUs);
             targetClip.anchorZ = rescaleKeyframeTrackTimes(sourceClip.anchorZ, srcDurationUs, targetDurationUs);
             targetClip.layer3d = sourceClip.layer3d && targetClip.type != drift::ClipType::Model3d;
             targetClip.opacity = rescaleKeyframeTrackTimes(sourceClip.opacity, srcDurationUs, targetDurationUs);

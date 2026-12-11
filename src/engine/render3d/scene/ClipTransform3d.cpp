@@ -5,6 +5,8 @@
 #include <QVector4D>
 
 #include <algorithm>
+#include <cmath>
+#include <QtMath>
 
 namespace drift {
 
@@ -17,6 +19,20 @@ constexpr float kNearFraction = float(kClipNearFraction);
 // rotations read as the ClipPose3d conventions: +X tips the top toward the viewer, +Y swings the
 // right edge toward the viewer, +Z (the existing rotation) is clockwise on screen.
 //
+// Dafin: the skew, a shear in the layer's own plane: x += tan(skewX) * y, y += tan(skewY) * x.
+QMatrix4x4 skewMatrix(const ClipPose3d &pose)
+{
+    QMatrix4x4 m;
+    if (!pose.skewed())
+        return m;
+    const auto t = [](double deg) {
+        return float(std::tan(qDegreesToRadians(std::clamp(deg, -kMaxClipSkew, kMaxClipSkew))));
+    };
+    m(0, 1) = t(pose.skewX);
+    m(1, 0) = t(pose.skewY);
+    return m;
+}
+
 // Rect-local px (from the rect's top-left, z = 0 the layer's plane) into the world: the rotations
 // turn about the anchor, which stays at its world position.
 QMatrix4x4 placeLocal(const QRectF &rect, double rotation, const ClipPose3d &pose)
@@ -27,6 +43,7 @@ QMatrix4x4 placeLocal(const QRectF &rect, double rotation, const ClipPose3d &pos
     m.rotate(float(pose.rotationX), 1.f, 0.f, 0.f);
     m.rotate(float(pose.rotationY), 0.f, 1.f, 0.f);
     m.rotate(float(rotation), 0.f, 0.f, 1.f);
+    m *= skewMatrix(pose);
     m.translate(-anchor);
     return m;
 }
@@ -41,6 +58,7 @@ QMatrix4x4 placeQuad(const QRectF &rect, double rotation, const ClipPose3d &pose
     m.rotate(float(pose.rotationX), 1.f, 0.f, 0.f);
     m.rotate(float(pose.rotationY), 0.f, 1.f, 0.f);
     m.rotate(float(rotation), 0.f, 0.f, 1.f);
+    m *= skewMatrix(pose);
     if (anchor != centre)
         m.translate(centre - anchor);
     return m;
@@ -63,6 +81,9 @@ ClipPose3d clipPoseAt(const Clip &clip, TimeUs relativeUs, double renderScale, d
     pose.anchorX = value(clip.anchorX, 0.0) * renderScale;
     pose.anchorY = value(clip.anchorY, 0.0) * renderScale;
     pose.anchorZ = value(clip.anchorZ, 0.0) * renderScale;
+    // Dafin: angles, so the render scale plays no part.
+    pose.skewX = std::clamp(value(clip.skewX, 0.0), -kMaxClipSkew, kMaxClipSkew);
+    pose.skewY = std::clamp(value(clip.skewY, 0.0), -kMaxClipSkew, kMaxClipSkew);
     return pose;
 }
 

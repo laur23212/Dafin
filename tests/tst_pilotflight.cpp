@@ -621,9 +621,338 @@ static void skyFormats()
     CHECK(std::strstr(kSkyFormatGlsl, "half ") == nullptr); // a reserved word in GLSL
 }
 
+
+// Dafin: the element tools: skew, push and pull, slide across the view, facing, sticking and the
+// arrangements. A tiny projection through the pilot's camera checks them as the screen shows them.
+static bool project(const pilot::CameraPose &cam, const pilot::Vec3 &p, double w, double h, double *x, double *y)
+{
+    const pilot::ViewBasis b = pilot::viewBasis(cam);
+    const pilot::Vec3 r{p.x - cam.eye.x, p.y - cam.eye.y, p.z - cam.eye.z};
+    const double depth = r.x * b.forward.x + r.y * b.forward.y + r.z * b.forward.z;
+    if (depth <= 1e-9)
+        return false;
+    *x = w * 0.5 + (r.x * b.right.x + r.y * b.right.y + r.z * b.right.z) * cam.zoom / depth;
+    *y = h * 0.5 + (r.x * b.down.x + r.y * b.down.y + r.z * b.down.z) * cam.zoom / depth;
+    return true;
+}
+
+static double dot3(const pilot::Vec3 &a, const pilot::Vec3 &b)
+{
+    return a.x * b.x + a.y * b.y + a.z * b.z;
+}
+
+static void nearVec(const pilot::Vec3 &a, const pilot::Vec3 &b, double eps)
+{
+    NEAR(a.x, b.x, eps);
+    NEAR(a.y, b.y, eps);
+    NEAR(a.z, b.z, eps);
+}
+
+static void elementTools()
+{
+    const double W = 1920.0;
+    const double H = 1080.0;
+    pilot::CameraPose rest;
+    rest.zoom = H * 0.5 / 0.24;
+    rest.eye = {W * 0.5, H * 0.5, -rest.zoom};
+
+    // The view basis is square and right-handed, and matches lookDirection / levelRight.
+    for (double yaw : {-170.0, -45.0, 0.0, 30.0, 135.0}) {
+        for (double pitch : {-80.0, -20.0, 0.0, 35.0, 85.0}) {
+            for (double roll : {0.0, 25.0, -90.0}) {
+                pilot::CameraPose cam = rest;
+                cam.yaw = yaw;
+                cam.pitch = pitch;
+                cam.roll = roll;
+                const pilot::ViewBasis b = pilot::viewBasis(cam);
+                NEAR(len(b.right), 1.0, 1e-12);
+                NEAR(len(b.down), 1.0, 1e-12);
+                NEAR(dot3(b.right, b.down), 0.0, 1e-12);
+                NEAR(dot3(b.right, b.forward), 0.0, 1e-12);
+                const pilot::Vec3 c{b.right.y * b.down.z - b.right.z * b.down.y,
+                                    b.right.z * b.down.x - b.right.x * b.down.z,
+                                    b.right.x * b.down.y - b.right.y * b.down.x};
+                nearVec(c, b.forward, 1e-12);
+                if (roll == 0.0)
+                    nearVec(b.right, pilot::levelRight(yaw), 1e-12);
+            }
+        }
+    }
+
+    // turnFacing gives back the face and the down it was asked for, gimbal cases included.
+    const pilot::Vec3 facings[] = {{0, 0, -1}, {0, 0, 1}, {1, 0, 0}, {-1, 0, 0}, {0, 1, 0}, {0, -1, 0},
+                                   {0.3, -0.5, 0.8}, {-0.7, 0.2, -0.1}, {0.01, 0.99, 0.02}};
+    const pilot::Vec3 downs[] = {{0, 1, 0}, {0, 0, 1}, {1, 0, 0}, {0.2, 0.9, -0.3}};
+    for (const pilot::Vec3 &f0 : facings) {
+        for (const pilot::Vec3 &d0 : downs) {
+            const pilot::Turn t = pilot::turnFacing(f0, d0);
+            const double fl = len(f0);
+            const pilot::Vec3 f{f0.x / fl, f0.y / fl, f0.z / fl};
+            nearVec(pilot::turnVector(t, {0, 0, -1}), f, 1e-9);
+            const pilot::Vec3 d = pilot::turnVector(t, {0, 1, 0});
+            NEAR(dot3(d, f), 0.0, 1e-9);
+            // Where the asked-for down is not along the face, it is the one kept (made square).
+            const double along = dot3(d0, f);
+            const pilot::Vec3 sq{d0.x - f.x * along, d0.y - f.y * along, d0.z - f.z * along};
+            if (len(sq) > 1e-3) {
+                const double l = len(sq);
+                nearVec(d, {sq.x / l, sq.y / l, sq.z / l}, 1e-9);
+            }
+        }
+    }
+    // At rest a card faces the viewer, upright: no turn at all.
+    {
+        const pilot::Turn t = pilot::turnFacing({0, 0, -1}, {0, 1, 0});
+        NEAR(t.rotationX, 0.0, 1e-9);
+        NEAR(t.rotationY, 0.0, 1e-9);
+        NEAR(t.rotation, 0.0, 1e-9);
+    }
+
+    pilot::ObjectPose card;
+    card.width = 400.0;
+    card.height = 300.0;
+    card.x = 760.0;
+    card.y = 390.0;
+
+    // Placed in an unmoved view, a card lands where the flat canvas has it, with no turn.
+    {
+        const pilot::ObjectPose p = pilot::placeInView(card, rest, 300.0, 200.0, W, H, rest.zoom);
+        NEAR(p.x + p.width * 0.5, 300.0, 1e-6);
+        NEAR(p.y + p.height * 0.5, 200.0, 1e-6);
+        NEAR(p.z, 0.0, 1e-6);
+        NEAR(p.rotationX, 0.0, 1e-9);
+        NEAR(p.rotationY, 0.0, 1e-9);
+        NEAR(p.rotation, 0.0, 1e-9);
+    }
+    // In a turned view, it is drawn under the drop point and faces the camera.
+    for (double yaw : {-120.0, 0.0, 70.0, 180.0}) {
+        for (double pitch : {-60.0, 0.0, 40.0}) {
+            pilot::CameraPose cam = rest;
+            cam.eye = {-500.0, 200.0, 3000.0};
+            cam.yaw = yaw;
+            cam.pitch = pitch;
+            const pilot::ObjectPose p = pilot::placeInView(card, cam, 1500.0, 300.0, W, H, cam.zoom);
+            double x = 0.0;
+            double y = 0.0;
+            CHECK(project(cam, pilot::objectCentre(p), W, H, &x, &y));
+            NEAR(x, 1500.0, 1e-6);
+            NEAR(y, 300.0, 1e-6);
+            const pilot::ViewBasis b = pilot::viewBasis(cam);
+            nearVec(pilot::turnVector(pilot::turnOf(p), {0, 0, -1}), {-b.forward.x, -b.forward.y, -b.forward.z},
+                    1e-9);
+            nearVec(pilot::turnVector(pilot::turnOf(p), {0, 1, 0}), b.down, 1e-9);
+            // At the lens' distance square to the view it keeps its canvas size: its right edge is
+            // half its width to the right on screen.
+            double rx = 0.0;
+            double ry = 0.0;
+            CHECK(project(cam, pilot::objectPoint(p, 1.0, 0.0), W, H, &rx, &ry));
+            NEAR(rx - x, card.width * 0.5, 1e-6);
+            NEAR(ry - y, 0.0, 1e-6);
+        }
+    }
+
+    // A drag slides the card so it stays under the pointer.
+    {
+        pilot::CameraPose cam = rest;
+        cam.yaw = 35.0;
+        cam.pitch = -20.0;
+        cam.eye = {100.0, -50.0, 200.0};
+        pilot::ObjectPose p = pilot::placeInView(card, cam, 900.0, 500.0, W, H, cam.zoom * 2.5);
+        double x0 = 0.0;
+        double y0 = 0.0;
+        CHECK(project(cam, pilot::objectCentre(p), W, H, &x0, &y0));
+        const double d0 = pilot::depthOf(cam, pilot::objectCentre(p));
+        p = pilot::dragObjectAcross(p, cam, 120.0, -45.0);
+        double x1 = 0.0;
+        double y1 = 0.0;
+        CHECK(project(cam, pilot::objectCentre(p), W, H, &x1, &y1));
+        NEAR(x1 - x0, 120.0, 1e-6);
+        NEAR(y1 - y0, -45.0, 1e-6);
+        NEAR(pilot::depthOf(cam, pilot::objectCentre(p)), d0, 1e-6);
+
+        // Pushed and pulled along the line of sight: same place on screen, distance x1.15 a step.
+        const pilot::Vec3 c = pilot::objectCentre(p);
+        const double dist = len({c.x - cam.eye.x, c.y - cam.eye.y, c.z - cam.eye.z});
+        const pilot::ObjectPose far = pilot::pushObject(p, cam, 2.0, 10.0);
+        const pilot::Vec3 cf = pilot::objectCentre(far);
+        NEAR(len({cf.x - cam.eye.x, cf.y - cam.eye.y, cf.z - cam.eye.z}), dist * 1.15 * 1.15, 1e-6);
+        double x2 = 0.0;
+        double y2 = 0.0;
+        CHECK(project(cam, cf, W, H, &x2, &y2));
+        NEAR(x2, x1, 1e-6);
+        NEAR(y2, y1, 1e-6);
+        const pilot::ObjectPose nearer = pilot::pushObject(p, cam, -100.0, 50.0);
+        const pilot::Vec3 cn = pilot::objectCentre(nearer);
+        NEAR(len({cn.x - cam.eye.x, cn.y - cam.eye.y, cn.z - cam.eye.z}), 50.0, 1e-6);
+        CHECK(pilot::pushObject(p, cam, 0.0, 50.0).x == p.x);
+        // Behind the eye: brought round in front, straight ahead.
+        pilot::ObjectPose behind = pilot::withCentre(p, {cam.eye.x - cam.zoom * 0.0, cam.eye.y, cam.eye.z});
+        behind = pilot::withCentre(behind, {cam.eye.x - pilot::lookDirection(cam.yaw, cam.pitch).x * 300.0,
+                                            cam.eye.y - pilot::lookDirection(cam.yaw, cam.pitch).y * 300.0,
+                                            cam.eye.z - pilot::lookDirection(cam.yaw, cam.pitch).z * 300.0});
+        const pilot::ObjectPose back = pilot::pushObject(behind, cam, 1.0, 10.0);
+        CHECK(pilot::depthOf(cam, pilot::objectCentre(back)) > 299.0);
+        // A card behind the eye does not slide.
+        CHECK(pilot::dragObjectAcross(behind, cam, 50.0, 50.0).x == behind.x);
+    }
+
+    // Skew by an edge: the dragged edge slides, the opposite edge holds, the clamp holds both.
+    for (int edge = 0; edge < 4; ++edge) {
+        for (double along : {-90.0, 35.0, 5000.0}) {
+            pilot::ObjectPose p = card;
+            p.rotationY = 30.0;
+            p.rotationX = -15.0;
+            p.rotation = 10.0;
+            p.skewX = 8.0;
+            p.skewY = -4.0;
+            const bool horizontal = edge == 0 || edge == 2;
+            // The two corners of the dragged edge and of the opposite one, as (u, v).
+            const double s = (edge == 0 || edge == 3) ? -1.0 : 1.0;
+            const auto corner = [&](const pilot::ObjectPose &q, double along1, double across) {
+                return horizontal ? pilot::objectPoint(q, along1, across) : pilot::objectPoint(q, across, along1);
+            };
+            const pilot::ObjectPose q = pilot::skewByEdge(p, edge, along);
+            CHECK(std::abs(q.skewX) <= pilot::kMaxSkew + 1e-9);
+            CHECK(std::abs(q.skewY) <= pilot::kMaxSkew + 1e-9);
+            nearVec(corner(q, -1.0, -s), corner(p, -1.0, -s), 1e-6);
+            nearVec(corner(q, 1.0, -s), corner(p, 1.0, -s), 1e-6);
+            const pilot::Vec3 a = pilot::turnVector(pilot::turnOf(p), horizontal ? pilot::Vec3{1, 0, 0}
+                                                                                 : pilot::Vec3{0, 1, 0});
+            const pilot::Vec3 m0 = corner(p, -1.0, s);
+            const pilot::Vec3 m1 = corner(q, -1.0, s);
+            const pilot::Vec3 moved{m1.x - m0.x, m1.y - m0.y, m1.z - m0.z};
+            // Only along the edge.
+            NEAR(len(moved), std::abs(dot3(moved, a)), 1e-6);
+            if (std::abs(along) < 1000.0)
+                NEAR(dot3(moved, a), along, 1e-6);
+            else
+                CHECK(std::abs(horizontal ? q.skewX : q.skewY) > pilot::kMaxSkew - 1e-6);
+        }
+    }
+    {
+        const pilot::ObjectPose q = pilot::skewObject(card, 500.0, -500.0);
+        NEAR(q.skewX, pilot::kMaxSkew, 1e-12);
+        NEAR(q.skewY, -pilot::kMaxSkew, 1e-12);
+        CHECK(pilot::skewByEdge(card, 7, 10.0).skewX == card.skewX);
+    }
+
+    // A drag read along the card's own axes: 1:1 for a card square to the view at the lens' distance.
+    {
+        pilot::ObjectPose p = pilot::placeInView(card, rest, 960.0, 540.0, W, H, rest.zoom);
+        NEAR(pilot::dragAlongAxis(p, rest, 0, 40.0, 7.0), 40.0, 1e-9);
+        NEAR(pilot::dragAlongAxis(p, rest, 1, 7.0, -25.0), -25.0, 1e-9);
+        // Twice as far away: each screen px is two of the card's.
+        p = pilot::pushObject(p, rest, std::log(2.0) / std::log(1.15), 1.0);
+        NEAR(pilot::dragAlongAxis(p, rest, 0, 40.0, 0.0), 80.0, 1e-6);
+        // Turned almost edge-on: bounded, not a jump.
+        p.rotationY = 89.9;
+        CHECK(std::abs(pilot::dragAlongAxis(p, rest, 0, 10.0, 0.0)) < 10.0 * 2.0 / 0.2 * 2.0);
+    }
+
+    // Stuck onto another card: its turn, on its face, a hair in front of it.
+    {
+        pilot::ObjectPose target = card;
+        target.x = 2000.0;
+        target.z = 800.0;
+        target.rotationY = -50.0;
+        target.rotationX = 20.0;
+        target.rotation = 5.0;
+        pilot::ObjectPose arrow;
+        arrow.width = 120.0;
+        arrow.height = 40.0;
+        arrow.skewX = 12.0;
+        const pilot::Vec3 at = pilot::objectPoint(target, 0.5, -0.25);
+        const pilot::ObjectPose stuck = pilot::stickOnto(arrow, target, at, 2.0);
+        NEAR(stuck.rotationX, target.rotationX, 1e-12);
+        NEAR(stuck.rotationY, target.rotationY, 1e-12);
+        NEAR(stuck.rotation, target.rotation, 1e-12);
+        NEAR(stuck.skewX, 12.0, 1e-12);
+        const pilot::Vec3 front = pilot::turnVector(pilot::turnOf(target), {0, 0, -1});
+        const pilot::Vec3 c = pilot::objectCentre(stuck);
+        nearVec({c.x - at.x, c.y - at.y, c.z - at.z}, {front.x * 2.0, front.y * 2.0, front.z * 2.0}, 1e-9);
+    }
+
+    // Arrangements.
+    {
+        std::vector<pilot::ObjectPose> cards(9, card);
+        cards[3].width = 640.0;
+        pilot::CameraPose cam = rest;
+        cam.yaw = 40.0;
+        cam.pitch = 10.0;
+        cam.eye = {300.0, -100.0, 500.0};
+
+        const auto tunnel = pilot::arrange(cards, cam, pilot::Arrangement::Tunnel, W, H);
+        CHECK(tunnel.size() == cards.size());
+        const pilot::Vec3 ahead = pilot::levelForward(cam.yaw);
+        for (size_t i = 0; i < tunnel.size(); ++i) {
+            const pilot::ObjectPose &p = tunnel[i];
+            NEAR(p.width, cards[i].width, 1e-12);
+            const pilot::Vec3 c = pilot::objectCentre(p);
+            const pilot::Vec3 rel{c.x - cam.eye.x, c.y - cam.eye.y, c.z - cam.eye.z};
+            const double along = dot3(rel, ahead);
+            CHECK(along > 0.0);
+            // The axis point level with the card: the card faces it, square to the heading.
+            const pilot::Vec3 toAxis{cam.eye.x + ahead.x * along - c.x, cam.eye.y + ahead.y * along - c.y,
+                                     cam.eye.z + ahead.z * along - c.z};
+            const pilot::Vec3 front = pilot::turnVector(pilot::turnOf(p), {0, 0, -1});
+            NEAR(dot3(front, toAxis), len(toAxis), 1e-6);
+            // Walls stay upright.
+            if (i % 4 < 2)
+                nearVec(pilot::turnVector(pilot::turnOf(p), {0, 1, 0}), {0, 1, 0}, 1e-9);
+            // Later slots are deeper.
+            if (i >= 4)
+                CHECK(along > dot3({pilot::objectCentre(tunnel[i - 4]).x - cam.eye.x,
+                                    pilot::objectCentre(tunnel[i - 4]).y - cam.eye.y,
+                                    pilot::objectCentre(tunnel[i - 4]).z - cam.eye.z},
+                                   ahead));
+        }
+
+        const auto ring = pilot::arrange(cards, cam, pilot::Arrangement::Ring, W, H);
+        double radius = -1.0;
+        for (const pilot::ObjectPose &p : ring) {
+            const pilot::Vec3 c = pilot::objectCentre(p);
+            const pilot::Vec3 rel{c.x - cam.eye.x, c.y - cam.eye.y, c.z - cam.eye.z};
+            if (radius < 0.0)
+                radius = len(rel);
+            NEAR(len(rel), radius, 1e-6);
+            NEAR(rel.y, 0.0, 1e-9);
+            const pilot::Vec3 front = pilot::turnVector(pilot::turnOf(p), {0, 0, -1});
+            NEAR(dot3(front, rel), -len(rel), 1e-6);
+        }
+        CHECK(radius >= cam.zoom - 1e-9);
+        // The first card of a ring is straight ahead.
+        {
+            const pilot::Vec3 c = pilot::objectCentre(ring[0]);
+            NEAR(dot3({c.x - cam.eye.x, c.y - cam.eye.y, c.z - cam.eye.z}, ahead), radius, 1e-6);
+        }
+
+        const auto wall = pilot::arrange(cards, cam, pilot::Arrangement::Wall, W, H);
+        const double depth0 = pilot::depthOf(cam, pilot::objectCentre(wall[0]));
+        CHECK(depth0 >= cam.zoom - 1e-9);
+        for (const pilot::ObjectPose &p : wall) {
+            NEAR(pilot::depthOf(cam, pilot::objectCentre(p)), depth0, 1e-6);
+            // Every corner is inside the frame.
+            for (double u : {-1.0, 1.0}) {
+                for (double v : {-1.0, 1.0}) {
+                    double x = 0.0;
+                    double y = 0.0;
+                    CHECK(project(cam, pilot::objectPoint(p, u, v), W, H, &x, &y));
+                    CHECK(x > -1e-6 && x < W + 1e-6 && y > -1e-6 && y < H + 1e-6);
+                }
+            }
+        }
+
+        const auto row = pilot::arrange(cards, cam, pilot::Arrangement::Row, W, H);
+        for (size_t i = 1; i < row.size(); ++i)
+            CHECK(pilot::depthOf(cam, pilot::objectCentre(row[i])) > pilot::depthOf(cam, pilot::objectCentre(row[i - 1])));
+        CHECK(pilot::arrange({}, cam, pilot::Arrangement::Ring, W, H).empty());
+    }
+}
+
 int main()
 {
     directions();
+    elementTools();
     helicopterFlight();
     objects();
     lensAndSpeed();

@@ -719,6 +719,8 @@ QVariantMap keyframesToMap(const drift::Clip &clip)
         {QStringLiteral("bendV"), keyframeTrackToMap(clip.bendV, clip.timelineStart)},
         {QStringLiteral("twist"), keyframeTrackToMap(clip.twist, clip.timelineStart)},
         {QStringLiteral("thickness"), keyframeTrackToMap(clip.thickness, clip.timelineStart)},
+        {QStringLiteral("skewX"), keyframeTrackToMap(clip.skewX, clip.timelineStart)},
+        {QStringLiteral("skewY"), keyframeTrackToMap(clip.skewY, clip.timelineStart)},
         {QStringLiteral("volume"), keyframeTrackToMap(clip.volume, clip.timelineStart)},
     };
 }
@@ -835,6 +837,8 @@ void remapKeyframesForRetime(drift::Clip &dst, const drift::Clip &src)
     remapKeyframeTrack(dst.bendV, src.bendV, src, dst);
     remapKeyframeTrack(dst.twist, src.twist, src, dst);
     remapKeyframeTrack(dst.thickness, src.thickness, src, dst);
+    remapKeyframeTrack(dst.skewX, src.skewX, src, dst);
+    remapKeyframeTrack(dst.skewY, src.skewY, src, dst);
     remapKeyframeTrack(dst.volume, src.volume, src, dst);
 
     for (int i = 0; i < dst.effects.size() && i < src.effects.size(); ++i) {
