@@ -171,8 +171,15 @@ Item {
         searchText = ""
         target = target || ""
         if (target.indexOf("addon:") === 0) {
-            section = "discover"
-            openDetail(target.slice(6))
+            const wanted = target.slice(6)
+            // An id this computer's catalog doesn't have (no engine build for this OS, a renamed
+            // addon) used to open an empty detail page; show the AI category instead.
+            if (byId[wanted]) {
+                section = "discover"
+                openDetail(wanted)
+            } else {
+                section = (Addons.categories || []).some(c => c.id === "ai-assistant") ? "ai-assistant" : "discover"
+            }
         } else if (target.indexOf("kind:") === 0) {
             section = "discover"
             openDetail(Addons.firstAddonForKind(target.slice(5)))

@@ -85,7 +85,7 @@ Column {
             tooltip: qsTr("Opens Extras, where you choose and install the Qwen model that comes with Dafin. Free, offline, no account.")
             onClicked: {
                 root.navigated()
-                ShellBridge.main.openExtrasTarget("addon:llm.qwen35-4b")
+                ShellBridge.main.openExtrasTarget("addon:dafin.llm.qwen35-4b")
             }
         }
     }
