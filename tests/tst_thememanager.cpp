@@ -1562,7 +1562,7 @@ void ThemeManagerTest::bundledThemesAllLoad()
 {
     ThemeManager::setBundledThemesRoot(QStringLiteral(DAFIN_BUNDLED_THEMES_DIR));
     const QJsonArray catalog = bundledCatalog();
-    QCOMPARE(catalog.size(), 112);
+    QCOMPARE(catalog.size(), 126);
 
     ThemeManager manager;
     const QStringList available = manager.availableThemes();
@@ -1616,9 +1616,7 @@ void ThemeManagerTest::bundledThemesAllLoad()
         if (!family.isEmpty())
             QCOMPARE(row.value(QStringLiteral("family")).toString(), family);
         else
-            QVERIFY2(row.value(QStringLiteral("family")).toString() == (kind == QLatin1String("qml")
-                                                                           ? QStringLiteral("both") : QStringLiteral("legacy")),
-                     qPrintable(id));
+            QVERIFY2(row.value(QStringLiteral("family")).toString() == QStringLiteral("legacy"), qPrintable(id));
         if (row.value(QStringLiteral("hasVariants")).toBool()) {
             manager.setVariant(QStringLiteral("light"));
             QCOMPARE(manager.selection(), id);
@@ -1627,7 +1625,7 @@ void ThemeManagerTest::bundledThemesAllLoad()
             QCOMPARE(manager.effectiveVariant(), QStringLiteral("dark"));
         }
     }
-    QCOMPARE(qmlCount, 57);
+    QCOMPARE(qmlCount, 68);
 }
 
 // Shipped themes cannot be removed, re-imported or shadowed, and a user copy that borrows
@@ -1726,8 +1724,8 @@ void ThemeManagerTest::accentColorOverridesPrimary()
     QCOMPARE(manager.accentColor(), QString());
 }
 
-// Appearance lists Premium and Legacy colour themes separately. Switching the style moves a theme
-// of the other style to that style's default and leaves QML skins (family "both") alone.
+// Appearance lists Premium and Legacy themes separately, colour themes and QML skins alike.
+// Switching the style moves a theme of the other style (a skin too) to that style's default.
 void ThemeManagerTest::styleFamilySwitchesDefaults()
 {
     ThemeManager::setBundledThemesRoot(QStringLiteral(DAFIN_BUNDLED_THEMES_DIR));
@@ -1737,13 +1735,27 @@ void ThemeManagerTest::styleFamilySwitchesDefaults()
              QStringLiteral("premium"));
     QCOMPARE(rowFor(manager, QStringLiteral("filmora")).value(QStringLiteral("family")).toString(), QStringLiteral("legacy"));
     QCOMPARE(rowFor(manager, QStringLiteral("dafin-qml-v6-abyss-lantern")).value(QStringLiteral("family")).toString(),
-             QStringLiteral("both"));
+             QStringLiteral("legacy"));
+    QCOMPARE(rowFor(manager, QStringLiteral("dafin-skin-northern-lights")).value(QStringLiteral("family")).toString(),
+             QStringLiteral("premium"));
+    // Dafin Premium itself is the base of the Premium colour themes.
+    QCOMPARE(rowFor(manager, QStringLiteral("dafin-premium")).value(QStringLiteral("kind")).toString(),
+             QStringLiteral("color"));
     manager.setStyleFamily(QStringLiteral("legacy"));
     QCOMPARE(manager.styleFamily(), QStringLiteral("legacy"));
     QCOMPARE(manager.selection(), QStringLiteral("filmora"));
+    // A Legacy skin stays under Legacy and gives way to Dafin Premium when the style changes.
     QVERIFY(manager.select(QStringLiteral("dafin-qml-v6-abyss-lantern")));
-    manager.setStyleFamily(QStringLiteral("premium"));
+    manager.setStyleFamily(QStringLiteral("legacy"));
     QCOMPARE(manager.selection(), QStringLiteral("dafin-qml-v6-abyss-lantern"));
+    manager.setStyleFamily(QStringLiteral("premium"));
+    QCOMPARE(manager.selection(), QStringLiteral("dafin-premium"));
+    // A Premium skin stays under Premium and gives way to Legacy.
+    QVERIFY(manager.select(QStringLiteral("dafin-skin-northern-lights")));
+    manager.setStyleFamily(QStringLiteral("premium"));
+    QCOMPARE(manager.selection(), QStringLiteral("dafin-skin-northern-lights"));
+    manager.setStyleFamily(QStringLiteral("legacy"));
+    QCOMPARE(manager.selection(), QStringLiteral("filmora"));
     QVERIFY(manager.select(QStringLiteral("dark")));
     manager.setStyleFamily(QStringLiteral("legacy"));
     manager.setStyleFamily(QStringLiteral("premium"));

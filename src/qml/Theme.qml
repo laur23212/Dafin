@@ -169,6 +169,12 @@ QtObject {
         if (ThemeManager.appearanceFollowsTheme) {
             // setVariant only stores the side while a single-variant theme is up.
             ThemeManager.setVariant(side)
+            // Dafin: under the Dafin Premium style the toggle moves between Dafin Premium and
+            // Dafin Premium Light instead of leaving Premium for the Legacy system theme.
+            if (ThemeManager.styleFamily === "premium") {
+                ThemeManager.select(enabled ? "dafin-premium" : "dafin-premium-light")
+                return
+            }
             ThemeManager.select("system")
             return
         }

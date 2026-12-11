@@ -1,0 +1,115 @@
+{
+  "name": "dafin-premium-light",
+  "schemaVersion": 1,
+  "extends": "light",
+  "variant": "light",
+  "palette": {
+    "appBackground": "#EFF2F6",
+    "panelBackground": "#FFFFFF",
+    "raisedBackground": "#FFFFFF",
+    "accent": "#EAEEF4",
+    "panelAccent": "#EBEEF4",
+    "popoverHover": "#ECF0F5",
+    "skeleton": "#E5EAF1",
+    "skeletonHighlight": "#F7F9FB",
+    "border": "#D7DDE8",
+    "panelBorder": "#D4DBE6",
+    "panelMuted": "#DCE1EB",
+    "sliderTrack": "#C9D1E0",
+    "scrollbarTrack": "#EFF2F6",
+    "scrollbarHandle": "#B4BDCB",
+    "scrollbarHandleHover": "#96A2B6",
+    "scrollbarHandlePressed": "#72829D",
+    "foreground": "#121A29",
+    "panelForeground": "#121A29",
+    "accentForeground": "#0E141F",
+    "panelAccentForeground": "#0E141F",
+    "mutedForeground": "#5E6E87",
+    "primary": "#0F9C70",
+    "primaryForeground": "#FFFFFF",
+    "accentOnPanel": "#0D855F",
+    "searchHighlight": "#3D0F9C70",
+    "panelSecondaryBg": "#ECF7F4",
+    "panelSecondaryBorder": "#A4D9C9",
+    "panelSecondaryForeground": "#0C805C",
+    "exportGradientTop": "#0F9C70",
+    "exportGradientBottom": "#2F74EC",
+    "exportGlow": "#2F74EC",
+    "snapGuide": "#2F74EC",
+    "transitionOverlap": "#2F74EC",
+    "clipVideoPlaceholder": "#29303D",
+    "previewLetterbox": "#161B22",
+    "textStylePreviewBg": "#1B1F28",
+    "textStylePreviewBorder": "#313A49",
+    "clipText": "#C08A1E",
+    "clipAudio": "#1FA374",
+    "clipGraphic": "#8452D1",
+    "clipEffect": "#2F6FD0"
+  },
+  "semantic": {
+    "surface": {
+      "raised": "$palette.raisedBackground"
+    },
+    "focusRing": "#2F74EC"
+  },
+  "components": {
+    "themedContextMenu": {
+      "radius": "$metrics.radius.md"
+    },
+    "themedComboBox": {
+      "popupRadius": "$metrics.radius.md"
+    },
+    "themedMenuItem": {
+      "radius": "$metrics.radius.sm"
+    },
+    "themedChip": {
+      "radius": "$metrics.radius.pill"
+    },
+    "toastHost": {
+      "radius": "$metrics.radius.lg"
+    },
+    "editorHeaderSearchField": {
+      "radius": "$metrics.radius.pill"
+    },
+    "recentProjectsPopup": {
+      "radius": "$metrics.radius.lg"
+    },
+    "notificationsPopup": {
+      "radius": "$metrics.radius.lg"
+    },
+    "globalSearchPopup": {
+      "radius": "$metrics.radius.lg"
+    },
+    "startScreenProjectRow": {
+      "radius": "$metrics.radius.lg"
+    },
+    "settingsPane": {
+      "radius": "$metrics.radius.md"
+    }
+  },
+  "metrics": {
+    "radius": {
+      "xs": 6,
+      "sm": 10,
+      "md": 14,
+      "lg": 18,
+      "pill": 999
+    },
+    "panelGap": 10,
+    "spacing": {
+      "xs": 4,
+      "sm": 4,
+      "md": 8,
+      "lg": 8,
+      "xl": 12,
+      "xxl": 16,
+      "xxxl": 24
+    },
+    "timeline": {
+      "clipSelectionRingWidth": 2
+    }
+  },
+  "window": {
+    "customChrome": true
+  }
+}

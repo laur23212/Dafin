@@ -34,12 +34,14 @@ bool prefersLight()
 }
 
 // True when the start-up window should be drawn in the Dafin Premium look: first launch (nothing
-// chosen yet), Premium chosen, or the old default that moves to Premium on this start (see main).
+// chosen yet), a Premium theme or the Premium style chosen, or the old default that moves to
+// Premium on this start (see main).
 bool wantsPremiumLook()
 {
     QSettings settings;
     const QString selection = settings.value(QStringLiteral("Theme/selection")).toString();
-    if (selection.isEmpty() || selection == QLatin1String("dafin-premium"))
+    if (selection.isEmpty() || selection.startsWith(QLatin1String("dafin-premium"))
+        || settings.value(QStringLiteral("Theme/family")).toString() == QLatin1String("premium"))
         return true;
     return selection == QLatin1String("filmora")
            && !settings.value(QStringLiteral("Theme/premiumDefault")).toBool();

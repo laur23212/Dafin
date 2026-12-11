@@ -7,9 +7,10 @@ Rectangle {
     id: root
     property var control
 
+    readonly property bool lightLook: ThemeManager.effectiveVariant === "light"
     gradient: Gradient {
-        GradientStop { position: 0.0; color: Qt.lighter(Theme.panelBackground, 1.06) }
-        GradientStop { position: 1.0; color: Qt.darker(Theme.appBackground, 1.1) }
+        GradientStop { position: 0.0; color: root.lightLook ? Theme.panelBackground : Qt.lighter(Theme.panelBackground, 1.06) }
+        GradientStop { position: 1.0; color: root.lightLook ? Theme.appBackground : Qt.darker(Theme.appBackground, 1.1) }
     }
 
     Rectangle {
@@ -18,7 +19,7 @@ Rectangle {
         radius: width / 2
         x: -width * 0.35
         y: -height * 0.45
-        opacity: 0.10
+        opacity: root.lightLook ? 0.16 : 0.10
         gradient: Gradient {
             GradientStop { position: 0.0; color: Theme.primary }
             GradientStop { position: 1.0; color: Qt.alpha(Theme.primary, 0) }
@@ -30,7 +31,7 @@ Rectangle {
         radius: width / 2
         x: root.width - width * 0.6
         y: root.height - height * 0.6
-        opacity: 0.10
+        opacity: root.lightLook ? 0.16 : 0.10
         gradient: Gradient {
             GradientStop { position: 0.0; color: Theme.exportGlow }
             GradientStop { position: 1.0; color: Qt.alpha(Theme.exportGlow, 0) }

@@ -2156,7 +2156,7 @@ qt_add_resources(drift "drift_themes"
         resources/themes/theme.schema.json
 )
 
-# Dafin: themes that ship with the app (82 of them: palette themes plus QML skins).
+# Dafin: themes that ship with the app (126 of them: palette themes plus QML skins).
 # Each is a folder named after the theme, holding theme.json and optional qml/<Slot>.qml;
 # catalog.json gives display names and groups. ThemeManager reads :/themes/bundled.
 file(GLOB_RECURSE DAFIN_BUNDLED_THEME_FILES RELATIVE "${CMAKE_SOURCE_DIR}" CONFIGURE_DEPENDS

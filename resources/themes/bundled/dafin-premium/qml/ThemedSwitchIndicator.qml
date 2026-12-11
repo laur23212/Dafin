@@ -38,7 +38,7 @@ Rectangle {
         width: parent.height - 6
         height: width
         radius: width / 2
-        color: Theme.accentForeground
+        color: "#FFFFFF"
         scale: root.pressed ? 0.9 : 1.0
         Behavior on x {
             NumberAnimation { duration: Theme.durationFast; easing.type: Theme.easingInOut }

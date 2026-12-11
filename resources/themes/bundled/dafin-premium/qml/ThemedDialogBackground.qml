@@ -8,12 +8,13 @@ Rectangle {
     id: root
     property var control
 
+    readonly property bool lightLook: ThemeManager.effectiveVariant === "light"
     radius: Theme.radiusLg
     border.width: 1
     border.color: Theme.panelBorder
     gradient: Gradient {
         GradientStop { position: 0.0; color: Theme.raisedBackground }
-        GradientStop { position: 1.0; color: Qt.darker(Theme.raisedBackground, 1.5) }
+        GradientStop { position: 1.0; color: root.lightLook ? Qt.darker(Theme.raisedBackground, 1.03) : Qt.darker(Theme.raisedBackground, 1.5) }
     }
 
     // Soft shadow: a few faint rounded layers behind the card (no effects module needed).
@@ -29,7 +30,7 @@ Rectangle {
             height: root.height + 2 * spread
             radius: root.radius + spread
             color: "#000000"
-            opacity: 0.06
+            opacity: root.lightLook ? 0.035 : 0.06
         }
     }
 

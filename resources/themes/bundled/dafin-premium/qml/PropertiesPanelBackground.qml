@@ -8,13 +8,14 @@ Rectangle {
     property var control
 
     readonly property bool sheet: !!(control && control.sheetMode === true)
+    readonly property bool lightLook: ThemeManager.effectiveVariant === "light"
 
     color: "transparent"
     gradient: root.sheet ? null : panelGradient
 
     Gradient {
         id: panelGradient
-        GradientStop { position: 0.0; color: Qt.lighter(Theme.panelBackground, 1.08) }
-        GradientStop { position: 1.0; color: Qt.darker(Theme.panelBackground, 1.1) }
+        GradientStop { position: 0.0; color: root.lightLook ? Theme.panelBackground : Qt.lighter(Theme.panelBackground, 1.08) }
+        GradientStop { position: 1.0; color: root.lightLook ? Qt.darker(Theme.panelBackground, 1.02) : Qt.darker(Theme.panelBackground, 1.1) }
     }
 }

@@ -15,6 +15,7 @@ Rectangle {
     readonly property bool enabledState: !(control && control.enabled === false)
     readonly property bool primary: variant === "primary"
     readonly property bool flat: variant === "ghost" || variant === "destructive"
+    readonly property bool lightLook: ThemeManager.effectiveVariant === "light"
 
     implicitHeight: Theme.controlHeight
     radius: control && control.radius !== undefined ? control.radius : Theme.radiusSm
@@ -25,10 +26,13 @@ Rectangle {
             return root.pressed ? Theme.panelMuted : (root.hovered && root.enabledState ? Theme.popoverHover : "transparent")
         if (!root.enabledState)
             return Theme.raisedBackground
+        if (root.lightLook)
+            return root.pressed ? Theme.panelMuted : (root.hovered ? Theme.popoverHover : Theme.raisedBackground)
         return root.pressed ? Theme.panelMuted : (root.hovered ? Qt.lighter(Theme.panelMuted, 1.1) : Qt.darker(Theme.panelMuted, 1.1))
     }
     border.width: root.focused ? 2 : (root.primary || root.flat ? 0 : 1)
-    border.color: root.focused ? Theme.c.themedButton.focusBorder : Qt.lighter(Theme.panelMuted, 1.15)
+    border.color: root.focused ? Theme.c.themedButton.focusBorder
+                               : (root.lightLook ? Theme.panelBorder : Qt.lighter(Theme.panelMuted, 1.15))
     opacity: root.enabledState ? 1 : 0.6
 
     Behavior on color {

@@ -54,8 +54,9 @@ class ThemeManager : public QObject
     // (semantic.primary and its foreground). Empty means the theme's own. Theme/accent.
     Q_PROPERTY(QString accentColor READ accentColor WRITE setAccentColor NOTIFY accentColorChanged)
     // Dafin: the look chosen at the top of Appearance, "premium" or "legacy". It decides which colour
-    // themes the page lists (QML skins show under both). Theme/family; when unset it follows the
-    // selected theme. Switching it moves a theme of the other look to that look's default.
+    // themes and QML skins the page lists (installed themes show under both). Theme/family; when
+    // unset it follows the selected theme. Switching it moves a theme of the other look to that
+    // look's default.
     Q_PROPERTY(QString styleFamily READ styleFamily WRITE setStyleFamily NOTIFY styleFamilyChanged)
 
 public:

@@ -11,8 +11,9 @@ Column {
     id: root
 
     property string kind: "color"
-    // "premium" or "legacy": the Appearance style. Colour themes of the other style are not listed;
-    // QML skins (family "both") are listed under either. Empty lists every theme.
+    // "premium" or "legacy": the Appearance style. Colour themes and QML skins of the other style
+    // are not listed; themes with family "both" (the ones a person installed) show under either.
+    // Empty lists every theme.
     property string family: ""
     property string filter: ""
 
@@ -47,9 +48,9 @@ Column {
         for (let i = 0; i < installed.length; ++i) {
             const row = installed[i]
             const fam = row.family || "both"
-            // A QML skin usable in both styles has its own section; a Premium skin that is
-            // tied to one style (Dafin Premium itself) sits with that style's colours.
-            const skin = (row.kind || "color") === "qml" && fam === "both"
+            // Each style has its own QML themes. Dafin Premium itself is listed as a colour theme
+            // (the catalog says so), since it is the base the Premium palettes are drawn on.
+            const skin = (row.kind || "color") === "qml"
             if ((root.kind === "qml") !== skin)
                 continue
             if (root.family.length > 0 && fam !== "both" && fam !== root.family)

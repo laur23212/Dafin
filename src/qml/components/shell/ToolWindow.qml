@@ -69,8 +69,13 @@ Item {
             // Same title bar as the editor window when the theme draws its own (Dafin Premium):
             // logo, name, the tool's title and minimize / maximize / close. Other themes keep
             // the system frame, and the content fills the whole window as before.
-            readonly property bool customChrome: ThemeManager.window.customChrome === true
-                                                 && (Qt.platform.os === "windows" || Qt.platform.os === "linux")
+            // Follows the editor window's frame, which is fixed for the session (see
+            // Main.qml framelessChrome): a frame switched on a window already on screen put
+            // clicks out of step with the picture on Windows.
+            readonly property bool customChrome: (ShellBridge.main && ShellBridge.main.framelessChrome !== undefined)
+                                                 ? ShellBridge.main.framelessChrome === true
+                                                 : (ThemeManager.window.customChrome === true
+                                                    && (Qt.platform.os === "windows" || Qt.platform.os === "linux"))
             flags: toolHost.customChrome ? (Qt.Window | Qt.FramelessWindowHint) : Qt.Window
             property alias contentArea: contentArea
 

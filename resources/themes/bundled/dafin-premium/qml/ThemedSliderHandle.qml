@@ -1,7 +1,7 @@
 import QtQuick
 import Drift
 
-// Dafin Premium: a white knob with a soft blue halo that appears on hover and while dragging.
+// Dafin Premium: a white knob (in light and dark themes) with a soft halo that appears on hover and while dragging.
 // Visual only: no input, network or files.
 Item {
     id: root
@@ -26,7 +26,7 @@ Item {
     Rectangle {
         anchors.fill: parent
         radius: width / 2
-        color: Theme.accentForeground
+        color: "#FFFFFF"
         border.width: 2
         border.color: root.pressed ? Theme.exportGlow : Theme.primary
         Behavior on border.color {

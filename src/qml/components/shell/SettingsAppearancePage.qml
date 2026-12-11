@@ -24,7 +24,29 @@ SettingsPage {
         page.applyTheme(themeId)
     }
 
+    // Dafin: the theme is applied right after the click has been handled, not inside it. Applying
+    // a theme rebuilds every themed control in the window; keeping that out of the mouse event
+    // lets the press and release finish first.
     function applyTheme(themeId) {
+        Qt.callLater(page.applyThemeNow, themeId)
+    }
+
+    // The Style tiles. The grid switches at once (shownFamily); the look itself (moving a theme
+    // of the other style to that style's default) follows right after the click.
+    function chooseStyle(familyId) {
+        if (familyId !== "premium" && familyId !== "legacy")
+            return
+        page.shownFamily = familyId
+        Qt.callLater(page.applyStyleNow, familyId)
+    }
+
+    function applyStyleNow(familyId) {
+        if (ThemeManager.styleFamily !== familyId)
+            ThemeManager.styleFamily = familyId
+        page.shownFamily = ""
+    }
+
+    function applyThemeNow(themeId) {
         if (!ThemeManager.select(themeId))
             Toasts.error(ThemeManager.lastError || qsTr("Could not use that theme."))
         else if (ThemeManager.lastWarning)
@@ -54,8 +76,15 @@ SettingsPage {
         return null
     }
 
-    readonly property string family: ThemeManager.styleFamily
+    // Set for the moment between a click on a Style tile and the switch itself.
+    property string shownFamily: ""
+    readonly property string family: shownFamily.length > 0 ? shownFamily : ThemeManager.styleFamily
     readonly property bool premium: family === "premium"
+
+    // The editor window keeps the frame it was opened with (see Main.qml framelessChrome), so a
+    // switch between Premium's own title bar and the system frame finishes after a restart.
+    readonly property var mainWindow: ShellBridge.main
+    readonly property bool chromeRestartPending: !!page.mainWindow && page.mainWindow.chromeRestartPending === true
 
     SettingsGroupHeader {
         text: qsTr("Style")
@@ -66,7 +95,7 @@ SettingsPage {
         stacked: true
         title: qsTr("Choose a style")
         searchId: "appearance-style"
-        description: qsTr("Dafin Premium has its own color themes. Legacy keeps the classic ones. QML themes work with either.")
+        description: qsTr("Dafin Premium and Legacy each have their own color themes and QML themes.")
         keywords: "style premium legacy classic look"
         query: page.query
 
@@ -94,8 +123,8 @@ SettingsPage {
                     Accessible.role: Accessible.RadioButton
                     Accessible.name: modelData.title
                     Accessible.checked: active
-                    Keys.onReturnPressed: ThemeManager.styleFamily = modelData.id
-                    Keys.onSpacePressed: ThemeManager.styleFamily = modelData.id
+                    Keys.onReturnPressed: page.chooseStyle(modelData.id)
+                    Keys.onSpacePressed: page.chooseStyle(modelData.id)
 
                     Column {
                         id: styleColumn
@@ -127,10 +156,28 @@ SettingsPage {
                         anchors.fill: parent
                         hoverEnabled: true
                         cursorShape: Qt.PointingHandCursor
-                        onClicked: ThemeManager.styleFamily = styleTile.modelData.id
+                        onClicked: page.chooseStyle(styleTile.modelData.id)
                     }
                 }
             }
+        }
+    }
+
+    SettingsRow {
+        stacked: true
+        available: page.chromeRestartPending
+        title: page.mainWindow && page.mainWindow.customChrome ? qsTr("The Dafin Premium title bar appears after a restart")
+                                                               : qsTr("The system title bar comes back after a restart")
+        searchId: "appearance-title-bar-restart"
+        description: qsTr("The colors have already changed. The window frame is set when Dafin starts.")
+        keywords: "title bar frame restart premium"
+        query: page.query
+
+        ThemedButton {
+            visible: EditorState.preferences.canRestart
+            variant: "secondary"
+            text: qsTr("Restart now")
+            onClicked: ShellBridge.main.restartToApplyShell()
         }
     }
 
@@ -169,7 +216,7 @@ SettingsPage {
     }
 
     SettingsGroupHeader {
-        text: qsTr("QML themes")
+        text: page.premium ? qsTr("Dafin Premium QML themes") : qsTr("Legacy QML themes")
         query: page.query
     }
 
@@ -177,7 +224,8 @@ SettingsPage {
         stacked: true
         title: qsTr("Choose a QML theme")
         searchId: "appearance-qml-theme"
-        description: qsTr("Skins that also reshape buttons, panels, sliders and switches. The ones that come with Dafin are ready to use; an imported one asks before its QML runs.")
+        description: page.premium ? qsTr("Dafin Premium skins: they also reshape buttons, panels, sliders and switches, and some move. Switch the style above to see the Legacy ones.")
+                                  : qsTr("Legacy skins: they also reshape buttons, panels, sliders and switches. Switch the style above to see the Dafin Premium ones.")
         keywords: "qml skin theme shape retro"
         query: page.query
 
@@ -235,8 +283,11 @@ SettingsPage {
                 visible: ThemeManager.appearanceFollowsTheme
                 wrapMode: Text.WordWrap
                 color: Theme.c.settingsRow.foreground
-                text: qsTr("This theme is %1 only. Light and Dark leave it and return to the system theme.")
-                      .arg(ThemeManager.effectiveVariant === "dark" ? qsTr("dark") : qsTr("light"))
+                text: page.premium
+                      ? qsTr("This theme is %1 only. Light and Dark switch between Dafin Premium Light and Dafin Premium.")
+                        .arg(ThemeManager.effectiveVariant === "dark" ? qsTr("dark") : qsTr("light"))
+                      : qsTr("This theme is %1 only. Light and Dark leave it and return to the system theme.")
+                        .arg(ThemeManager.effectiveVariant === "dark" ? qsTr("dark") : qsTr("light"))
             }
 
             ThemedLabel {

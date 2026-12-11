@@ -1044,8 +1044,13 @@ QString ThemeManager::styleFamily() const
     const QString saved = settings.value(QStringLiteral("Theme/family")).toString();
     if (saved == QLatin1String("premium") || saved == QLatin1String("legacy"))
         return saved;
-    return m_selection.startsWith(QLatin1String("dafin-premium")) ? QStringLiteral("premium")
-                                                                  : QStringLiteral("legacy");
+    if (m_selection.startsWith(QLatin1String("dafin-premium")))
+        return QStringLiteral("premium");
+    // A Premium QML skin (its catalog family) also means the Premium look.
+    ensureIndex();
+    if (m_bundledInfo.value(m_selection).value(QStringLiteral("family")).toString() == QLatin1String("premium"))
+        return QStringLiteral("premium");
+    return QStringLiteral("legacy");
 }
 
 void ThemeManager::setStyleFamily(const QString &family)
@@ -1057,8 +1062,8 @@ void ThemeManager::setStyleFamily(const QString &family)
     settings.setValue(QStringLiteral("Theme/family"), family);
     if (changed)
         emit styleFamilyChanged();
-    // A theme that belongs to the other look moves to this look's default. QML skins, which
-    // belong to both, stay selected.
+    // A theme that belongs to the other look (colour theme or QML skin) moves to this look's
+    // default. Installed themes, which belong to both, stay selected.
     QString selectedFamily = QStringLiteral("both");
     const QVariantList rows = themes();
     for (const QVariant &row : rows) {
@@ -1775,18 +1780,13 @@ QVariantMap ThemeManager::themeRecord(const QString &id, const QString &path, bo
     row.insert(QStringLiteral("trusted"), bundled || readTrustedThemes().contains(id));
     row.insert(QStringLiteral("bundled"), bundled);
     row.insert(QStringLiteral("removable"), !builtIn && !bundled);
-    // Appearance shows the Dafin Premium and Legacy colour themes separately. "family" says where a
-    // theme belongs: "premium", "legacy", or "both" (QML skins, and themes the user installed).
-    // The catalog can state it; otherwise built-in and colour-only shipped themes are Legacy.
+    // Appearance shows the Dafin Premium and Legacy themes separately, colour themes and QML skins
+    // alike. "family" says where a theme belongs: "premium", "legacy", or "both" (themes the user
+    // installed). The catalog states it for shipped themes; a shipped theme it does not cover, and
+    // every built-in, is Legacy.
     QString family = info.value(QStringLiteral("family")).toString();
-    if (family != QLatin1String("premium") && family != QLatin1String("legacy") && family != QLatin1String("both")) {
-        if (builtIn)
-            family = QStringLiteral("legacy");
-        else if (bundled)
-            family = slotNames.isEmpty() ? QStringLiteral("legacy") : QStringLiteral("both");
-        else
-            family = QStringLiteral("both");
-    }
+    if (family != QLatin1String("premium") && family != QLatin1String("legacy") && family != QLatin1String("both"))
+        family = (builtIn || bundled) ? QStringLiteral("legacy") : QStringLiteral("both");
     // A Premium palette that borrows the Premium skin is a colour theme (its catalog kind says
     // "color"); everything with skin files and no such statement is a QML theme.
     const bool qmlKind = !slotNames.isEmpty() && info.value(QStringLiteral("kind")).toString() != QLatin1String("color");

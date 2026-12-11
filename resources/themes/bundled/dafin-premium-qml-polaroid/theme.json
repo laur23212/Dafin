@@ -1,0 +1,58 @@
+{
+  "name": "dafin-premium-qml-polaroid",
+  "schemaVersion": 1,
+  "extends": "dafin-premium-light",
+  "variant": "light",
+  "label": "Polaroid",
+  "palette": {
+    "appBackground": "#F4F0E9",
+    "panelBackground": "#FFFDF8",
+    "raisedBackground": "#FFFEFA",
+    "accent": "#F1EDE4",
+    "panelAccent": "#F2EDE5",
+    "popoverHover": "#F2EEE6",
+    "skeleton": "#EFE9DF",
+    "skeletonHighlight": "#F8F6F2",
+    "border": "#E6DFD1",
+    "panelBorder": "#E4DCCE",
+    "panelMuted": "#E8E2D6",
+    "sliderTrack": "#DDD4C2",
+    "scrollbarTrack": "#F4F0E9",
+    "scrollbarHandle": "#C8C0AE",
+    "scrollbarHandleHover": "#B4A890",
+    "scrollbarHandlePressed": "#9B8B6C",
+    "foreground": "#2B2622",
+    "panelForeground": "#2B2622",
+    "accentForeground": "#201C1A",
+    "panelAccentForeground": "#201C1A",
+    "mutedForeground": "#756951",
+    "primary": "#2F7FC1",
+    "primaryForeground": "#FFFFFF",
+    "accentOnPanel": "#2D7AB9",
+    "searchHighlight": "#3D2F7FC1",
+    "panelSecondaryBg": "#EEF5FA",
+    "panelSecondaryBorder": "#B0CEE7",
+    "panelSecondaryForeground": "#2B74B1",
+    "exportGradientTop": "#2F7FC1",
+    "exportGradientBottom": "#5BAA4A",
+    "exportGlow": "#5BAA4A",
+    "snapGuide": "#5BAA4A",
+    "transitionOverlap": "#5BAA4A",
+    "clipVideoPlaceholder": "#3D3629",
+    "previewLetterbox": "#221E16",
+    "textStylePreviewBg": "#28231B",
+    "textStylePreviewBorder": "#494131"
+  },
+  "semantic": {
+    "focusRing": "#5BAA4A"
+  },
+  "metrics": {
+    "radius": {
+      "xs": 3,
+      "sm": 5,
+      "md": 8,
+      "lg": 10,
+      "pill": 999
+    }
+  }
+}

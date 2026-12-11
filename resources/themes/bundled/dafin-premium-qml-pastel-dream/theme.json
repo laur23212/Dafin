@@ -1,0 +1,58 @@
+{
+  "name": "dafin-premium-qml-pastel-dream",
+  "schemaVersion": 1,
+  "extends": "dafin-premium-light",
+  "variant": "light",
+  "label": "Pastel Dream",
+  "palette": {
+    "appBackground": "#F4F2FB",
+    "panelBackground": "#FFFFFF",
+    "raisedBackground": "#FFFFFF",
+    "accent": "#EFECF9",
+    "panelAccent": "#F0EDFA",
+    "popoverHover": "#F2EEFA",
+    "skeleton": "#EAE6F8",
+    "skeletonHighlight": "#FCFBFE",
+    "border": "#DDD5F1",
+    "panelBorder": "#DAD2F0",
+    "panelMuted": "#E1DBF3",
+    "sliderTrack": "#CFC4EB",
+    "scrollbarTrack": "#F4F2FB",
+    "scrollbarHandle": "#BAB0D7",
+    "scrollbarHandleHover": "#9D8EC6",
+    "scrollbarHandlePressed": "#7965B1",
+    "foreground": "#17102B",
+    "panelForeground": "#17102B",
+    "accentForeground": "#110C20",
+    "panelAccentForeground": "#110C20",
+    "mutedForeground": "#6B608A",
+    "primary": "#8A6CFF",
+    "primaryForeground": "#FFFFFF",
+    "accentOnPanel": "#7653FF",
+    "searchHighlight": "#3D8A6CFF",
+    "panelSecondaryBg": "#F6F3FF",
+    "panelSecondaryBorder": "#D3C7FF",
+    "panelSecondaryForeground": "#724DFF",
+    "exportGradientTop": "#8A6CFF",
+    "exportGradientBottom": "#4FCDBF",
+    "exportGlow": "#4FCDBF",
+    "snapGuide": "#4FCDBF",
+    "transitionOverlap": "#4FCDBF",
+    "clipVideoPlaceholder": "#2E293D",
+    "previewLetterbox": "#191622",
+    "textStylePreviewBg": "#1E1B28",
+    "textStylePreviewBorder": "#373149"
+  },
+  "semantic": {
+    "focusRing": "#4FCDBF"
+  },
+  "metrics": {
+    "radius": {
+      "xs": 8,
+      "sm": 12,
+      "md": 16,
+      "lg": 22,
+      "pill": 999
+    }
+  }
+}

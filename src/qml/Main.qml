@@ -110,10 +110,18 @@ ApplicationWindow {
     // keeps its traffic lights, and phones have no frame at all.
     readonly property bool customChrome: ThemeManager.window.customChrome === true
                                          && (Qt.platform.os === "windows" || Qt.platform.os === "linux")
-    flags: window.customChrome ? (Qt.Window | Qt.FramelessWindowHint) : Qt.Window
+    // The frame is chosen once, when the window is made (the binding is broken in
+    // Component.onCompleted). Switching FramelessWindowHint on a window that is already on screen
+    // left Windows' input out of step with the picture: after Premium -> Legacy, clicks landed
+    // about a title bar's height above the pointer (Settings: a click on Appearance opened General
+    // and the style tiles did nothing). A theme picked later recolours the title bar at once; the frame itself
+    // follows after a restart (Appearance says so and offers Restart now).
+    property bool framelessChrome: window.customChrome
+    readonly property bool chromeRestartPending: window.framelessChrome !== window.customChrome
+    flags: window.framelessChrome ? (Qt.Window | Qt.FramelessWindowHint) : Qt.Window
     header: Item {
         id: titleBarHost
-        visible: window.customChrome && window.visibility !== Window.FullScreen
+        visible: window.framelessChrome && window.visibility !== Window.FullScreen
         height: visible ? titleBar.height : 0
         WindowTitleBar {
             id: titleBar
@@ -1533,6 +1541,8 @@ ApplicationWindow {
     Component.onDestruction: if (ShellBridge.main === window) ShellBridge.main = null
 
     Component.onCompleted: {
+        // Freeze the frame for this session before anything can create the native window.
+        window.framelessChrome = window.customChrome
         WindowBackdrop.attach(window)
         ShellBridge.main = window
         if (EditorState.unfinishedExport && EditorState.unfinishedExport.dir)
@@ -2095,12 +2105,12 @@ ApplicationWindow {
         }
     }
 
-    // Edges that resize a window that has no system frame (see customChrome above).
+    // Edges that resize a window that has no system frame (see framelessChrome above).
     // Parented to the overlay so the strips also cover the title bar, not just the content.
     WindowResizeGrips {
         parent: Overlay.overlay
         appWindow: window
-        visible: window.customChrome && window.visibility === Window.Windowed
+        visible: window.framelessChrome && window.visibility === Window.Windowed
         z: 20000
     }
 
