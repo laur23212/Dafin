@@ -65,6 +65,7 @@
 #include "engine/encode/proxies/PreviewProxyRenderer.h"
 #include "engine/render3d/editor/ClipGizmo.h"
 #include "core/base/CameraEuler.h"
+#include "core/base/FileStamp.h"
 #include "engine/render3d/scene/SceneCamera3d.h"
 #include "engine/compositor/PreviewSnap.h"
 #include "engine/render3d/scene/EditorView3d.h"
@@ -9359,6 +9360,7 @@ void EngineTest::compositorAppliesMultiplyBlendMode()
         image.fill(color);
         const QString path = dir.filePath(name);
         image.save(path, "PNG");
+        drift::filestamp::forget(path);
         return path;
     };
 
@@ -9383,7 +9385,9 @@ void EngineTest::compositorAppliesMultiplyBlendMode()
         drift::Clip bottom;
         bottom.id = QStringLiteral("bottom");
         bottom.type = drift::ClipType::Image;
-        bottom.path = writeSolidImage(QStringLiteral("bottom.png"), background);
+        // One file per background: the still cache keys on the file's stat, which drift::filestamp
+        // keeps for a second, so a bottom.png rewritten in place would still read as the last colour.
+        bottom.path = writeSolidImage(QStringLiteral("bottom-%1.png").arg(background.name().mid(1)), background);
         bottom.timelineStart = 0;
         bottom.timelineDuration = drift::secondsToUs(1.0);
         project.tracks()[1].clips.append(bottom);

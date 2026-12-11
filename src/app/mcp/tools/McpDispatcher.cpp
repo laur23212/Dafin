@@ -1302,8 +1302,12 @@ QJsonObject McpDispatcher::opSceneCamera(const QString &tool, const QJsonObject 
         const QVariantMap q = m_controller->sceneQuery(ref.track, ref.clip, QStringLiteral("describe"), own.toVariantMap());
         if (!q.value(QStringLiteral("ok")).toBool())
             return err("bad_args", q.value(QStringLiteral("error")).toString());
-        const QJsonObject d = QJsonValue::fromVariant(q.value(QStringLiteral("value"))).toObject();
-        return d.value(QStringLiteral("ok")).toBool(true) ? ok(d) : err("bad_args", d.value(QStringLiteral("error")).toString());
+        QJsonObject d = QJsonValue::fromVariant(q.value(QStringLiteral("value"))).toObject();
+        if (!d.value(QStringLiteral("ok")).toBool(true))
+            return err("bad_args", d.value(QStringLiteral("error")).toString());
+        // The shapes tools (scene_*) read the scene's own document from here too: one describe_scene for both.
+        d.insert(QStringLiteral("document"), m_controller->project()->tracks().at(ref.track).clips.at(ref.clip).scene.document);
+        return ok(d);
     }
 
     if (tool == QLatin1String("list_scene_motion")) {

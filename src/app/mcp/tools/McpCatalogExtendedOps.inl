@@ -2511,11 +2511,6 @@
 
         ,
         // --- Dafin: Scene Title v2 shapes and operators (docs/scene-titles.md "Shapes and operators (v2)") ---
-        { "describe_scene", "scenetitle", "Read a scene title's own document",
-          "Returns {document} for a Scene Title clip: its actors (path nodes, stroke, fill, trim, operators), the "
-          "camera and the version. Read it before editing a path; edit with the scene_* tools. (A frame cannot be "
-          "rendered through MCP yet: use the editor preview or tools/renderframe.)",
-          objectSchema(clipRefProps()), true, false, true },
         { "scene_add_path", "scenetitle", "Add a path (the pen tool) to a scene title",
           "Adds a path actor with corner nodes at `points` (design px, 1920x1080 space, [[x,y],...], at least 2, or 3 "
           "when closed): white 8 px outline, round caps and joins, no fill. Bend a corner afterwards with scene_set_node. "

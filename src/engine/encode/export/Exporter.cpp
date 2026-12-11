@@ -72,6 +72,19 @@ extern "C" {
 
 namespace {
 
+// Dafin: FFmpeg 7.1's MP4 muxer also writes Apple's 'vexu'/'eyes' box for a stereo tag whose view is
+// left at av_stereo3d_alloc's default (packed), and its own demuxer then reads the frame packing back as
+// "unspecified" (AV_STEREO3D_UNSPEC) over the st3d box's side-by-side / top-bottom. An unspecified
+// view keeps that box out, so st3d (what YouTube and players read) is the one answer in the file.
+void markStereoViewUnspecified(AVStereo3D *stereo)
+{
+#if LIBAVUTIL_VERSION_INT >= AV_VERSION_INT(59, 27, 100)
+    stereo->view = AV_STEREO3D_VIEW_UNSPEC;
+#else
+    Q_UNUSED(stereo);
+#endif
+}
+
 // Dafin: a 360° / 180° / VR project's file says what it is (Spherical Video V2 'sv3d' / 'st3d' in MP4
 // and MOV, Projection and StereoMode in Matroska/WebM), so YouTube and 360° players show it as one
 // (docs/pilot-keyframe-camera.md, "360° output"). A 180° frame is an equirectangular tile with a
@@ -99,6 +112,7 @@ void attachPanoramaMetadata(AVFormatContext *fmt, AVStream *stream, const drift:
         return;
     if (AVStereo3D *stereo = av_stereo3d_alloc()) {
         stereo->type = project.panoramaStereo() == 1 ? AV_STEREO3D_TOPBOTTOM : AV_STEREO3D_SIDEBYSIDE;
+        markStereoViewUnspecified(stereo);
         if (!av_packet_side_data_add(&stream->codecpar->coded_side_data, &stream->codecpar->nb_coded_side_data,
                                      AV_PKT_DATA_STEREO3D, stereo, sizeof(AVStereo3D), 0))
             av_free(stereo);
@@ -1295,6 +1309,7 @@ bool attachSpatialMetadata(AVFormatContext *fmt, AVStream *stream, const ExportS
             return false;
         }
         stereo->type = topBottom ? AV_STEREO3D_TOPBOTTOM : AV_STEREO3D_SIDEBYSIDE;
+        markStereoViewUnspecified(stereo);
         if (!av_packet_side_data_add(&par->coded_side_data, &par->nb_coded_side_data,
                                      AV_PKT_DATA_STEREO3D, stereo, sizeof(AVStereo3D), 0)) {
             av_free(stereo);

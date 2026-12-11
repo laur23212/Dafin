@@ -2286,7 +2286,9 @@ public:
 
 private:
     // One actor of the sprite2x / mask1x loop, in design px (v1, and v2 under its H).
-    void drawActor(SkCanvas &c, const Actor &a, const Channels &ch, const SkSamplingOptions &sampling, bool sprite) const
+    // `warped`: drawn under a v2 H that is not the identity (drawPlanned), with `sampling` linear.
+    void drawActor(SkCanvas &c, const Actor &a, const Channels &ch, const SkSamplingOptions &sampling, bool sprite,
+                   bool warped = false) const
     {
         if (a.type == QLatin1String("group")) {
             if (a.flatten)
@@ -2302,7 +2304,8 @@ private:
         else if (a.type == QLatin1String("path"))
             drawPath(c, a, ch);
         else if (a.type == QLatin1String("rect"))
-            sprite ? drawSpriteRect(c, a, ch, 0, 0) : drawReplaceRect(c, a, ch);
+            sprite ? (warped ? drawWarpedSpriteRect(c, a, ch, sampling) : drawSpriteRect(c, a, ch, 0, 0))
+                   : drawReplaceRect(c, a, ch);
         else if (a.type == QLatin1String("image"))
             drawImageActor(c, a, ch, sampling);
         else if (a.hasBox)
@@ -2376,7 +2379,7 @@ private:
         c.save();
         c.concat(SkMatrix::MakeAll(SkScalar(H[0] / w), SkScalar(H[1] / w), SkScalar(H[2] / w), SkScalar(H[3] / w),
                                    SkScalar(H[4] / w), SkScalar(H[5] / w), SkScalar(H[6] / w), SkScalar(H[7] / w), 1.0f));
-        drawActor(c, a, ch, SkSamplingOptions(SkFilterMode::kLinear, SkMipmapMode::kNone), true);
+        drawActor(c, a, ch, SkSamplingOptions(SkFilterMode::kLinear, SkMipmapMode::kNone), true, true);
         c.restore();
     }
 
@@ -3328,6 +3331,30 @@ private:
         c.clipRect(SkRect::MakeLTRB(SkScalar(std::trunc(cx0)), SkScalar(std::trunc(cy0)),
                                     SkScalar(std::trunc(cx1) + 1), SkScalar(std::trunc(cy1) + 1)));
         return true;
+    }
+
+    // sprite2x rect under a v2 H that is not the identity. render.py lays the actor out flat and warps that
+    // raster with cv2.warpPerspective (bilinear, transparent border), so its edges are a bilinear ramp. A
+    // plain drawRect under concat(H) has hard, aliased edges instead (SSIM 0.94-0.97 on the 8 px bar of
+    // the motion goldens in CI). The same solid sprite with a 1 px transparent border, drawn as an image
+    // with the H's linear sampling, gives the reference's ramp (SSIM 1.0 against all 28 motion golden frames
+    // in a Skia m148 replay of these calls).
+    void drawWarpedSpriteRect(SkCanvas &c, const Actor &a, const Channels &ch, const SkSamplingOptions &sampling) const
+    {
+        if (ch.opacity <= 0.0 || ch.wipe <= 0.0)
+            return;
+        const double h = std::trunc(a.box[3] - a.box[1] + 1);
+        const double x = roundHalfEven(a.box[0] + ch.dx), y = roundHalfEven(a.box[1] + ch.dy);
+        const int limit = int(roundHalfEven(std::trunc(a.boxWidth() + 1) * qMin(1.0, ch.wipe)));
+        if (limit <= 0 || h <= 0.0)
+            return;
+        SkBitmap bm;
+        if (!bm.tryAllocPixels(SkImageInfo::MakeN32Premul(limit + 2, int(h) + 2)))
+            return;
+        bm.eraseColor(SK_ColorTRANSPARENT);
+        bm.erase(skColor(a.fill, qMin(1.0, ch.opacity)), SkIRect::MakeXYWH(1, 1, limit, int(h)));
+        bm.setImmutable();
+        c.drawImage(bm.asImage(), SkScalar(x - 1), SkScalar(y - 1), sampling, nullptr);
     }
 
     // sprite2x rect: a solid 1x sprite x0..x1 inclusive, whole-pixel offset and wipe.

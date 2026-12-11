@@ -1822,16 +1822,11 @@ QJsonObject McpDispatcher::applyOneExtended(const QString &tool, const QJsonObje
 
     // --- Dafin: Scene Title v2 shapes and operators. Each tool is the AppController::scene* call the
     // editor's pen tool and operator panel make, so UI and MCP edit through the same core. ---
-    if (tool.startsWith(QLatin1String("scene_")) || tool == QLatin1String("describe_scene")) {
+    // (describe_scene is the camera toolbox's, McpDispatcher::opSceneCamera; it carries the document.)
+    if (tool.startsWith(QLatin1String("scene_"))) {
         const ClipRef ref = resolveClip(args);
         if (!ref.valid())
             return clipRefError(args);
-        if (tool == QLatin1String("describe_scene")) {
-            const QVariantMap r = m_controller->sceneDocument(ref.track, ref.clip);
-            if (!r.value(QStringLiteral("ok")).toBool())
-                return err("type_mismatch", r.value(QStringLiteral("error")).toString());
-            return ok(clipFeedback(ref, {{QStringLiteral("document"), QJsonObject::fromVariantMap(r.value(QStringLiteral("document")).toMap())}}));
-        }
         const QString actor = args.value(QStringLiteral("actor")).toString();
         const auto num = [&](const char *k, double def) { return args.contains(QLatin1String(k)) ? jsonNumber(args.value(QLatin1String(k)), def) : def; };
         const auto pair = [&](const char *k, double &x, double &y) {

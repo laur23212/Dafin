@@ -130,6 +130,15 @@ QJsonObject keys(double v0, double v1)
                                                {QStringLiteral("ease"), QStringLiteral("easeOutCubic")}}}}};
 }
 
+// Dafin's white: the scene's own WHITE when its palette has one, else the house white the palette
+// usually holds. Golden scenes such as Beyond have no palette, so a bare "WHITE" would not load there.
+QJsonValue whiteOf(const QJsonObject &doc)
+{
+    if (doc.value(QStringLiteral("palette")).toObject().contains(QStringLiteral("WHITE")))
+        return QStringLiteral("WHITE");
+    return QJsonArray{242, 243, 240};
+}
+
 bool repeaterType(const QJsonValue &v)
 {
     return v.toObject().value(QStringLiteral("type")).toString() == QLatin1String("repeater");
@@ -173,7 +182,7 @@ Result addPath(const QJsonObject &doc, const QList<QPointF> &points, bool closed
                               {QStringLiteral("type"), QStringLiteral("path")},
                               {QStringLiteral("closed"), closed},
                               {QStringLiteral("points"), pts},
-                              {QStringLiteral("stroke"), QJsonObject{{QStringLiteral("color"), QStringLiteral("WHITE")},
+                              {QStringLiteral("stroke"), QJsonObject{{QStringLiteral("color"), whiteOf(doc)},
                                                                       {QStringLiteral("width"), 8},
                                                                       {QStringLiteral("cap"), QStringLiteral("round")},
                                                                       {QStringLiteral("join"), QStringLiteral("round")}}}});
@@ -237,6 +246,8 @@ Result setStroke(const QJsonObject &doc, const QString &actorId, const QJsonObje
     for (auto it = stroke.begin(); it != stroke.end(); ++it) {
         if (it.value().isNull())
             s.remove(it.key()); // back to the default
+        else if (it.key() == QLatin1String("color") && it.value().toString() == QLatin1String("WHITE"))
+            s.insert(it.key(), whiteOf(doc)); // "Reset look" asks for WHITE whether or not the palette has it
         else
             s.insert(it.key(), it.value());
     }

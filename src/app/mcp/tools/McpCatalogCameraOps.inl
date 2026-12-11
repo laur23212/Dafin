@@ -129,7 +129,9 @@
         { "describe_scene", "camera", "Read a Scene Title back as JSON",
           "Read-only. The title at second `t` (default 0): canvas, duration, fps, camera (values, which are keyed, "
           "the visible region), every actor as the layer list shows it (parent, indent, badges, warnings, hidden), "
-          "motion blur, the depth ruler, warnings and the frame matrices. Errors: not_found, bad_args.",
+          "motion blur, the depth ruler, warnings and the frame matrices, plus `document`, the scene's own JSON "
+          "(path nodes, stroke, fill, trim, operators): read it before editing a path with the scene_* tools. "
+          "Errors: not_found, bad_args.",
           objectSchema(mergeProps({{QStringLiteral("t"), propWithDefault(numberProp(QStringLiteral("Title second")), 0.0)}},
                                   clipRefProps())),
           true, false, true },

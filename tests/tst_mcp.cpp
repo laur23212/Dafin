@@ -479,10 +479,11 @@ void McpTest::catalogOpsIncludeWhen()
     QVERIFY(!compact.contains(QStringLiteral("endpoints")));
     QVERIFY(!compact.contains(QStringLiteral("guide")));
     QVERIFY(!compact.contains(QStringLiteral("hint")));
-    // Budgets, not targets: ~290 ops (raised for the safety-gate and usage ops) with one-line "when" hints. Raise only with new ops.
-    QVERIFY(QJsonDocument(compact).toJson(QJsonDocument::Compact).size() < 30000);
+    // Budgets, not targets: ~420 ops (raised for 5.0.0: camera, masks, motion expressions, scene shapes and
+    // Motion Graphics toolboxes, ~29.5 KB / ~14.3 KB) with one-line "when" hints. Raise only with new ops.
+    QVERIFY(QJsonDocument(compact).toJson(QJsonDocument::Compact).size() < 31000);
     QVERIFY(QJsonDocument(drift::mcp::catalogPayload({{QStringLiteral("brief"), true}}))
-                .toJson(QJsonDocument::Compact).size() < 12500);
+                .toJson(QJsonDocument::Compact).size() < 15000);
 
     const QJsonObject cat = drift::mcp::catalogPayload(
         {{QStringLiteral("guide"), true}, {QStringLiteral("endpoints"), true}});
@@ -4487,8 +4488,9 @@ void McpTest::paritySceneSetFill()
     p.seedPath();
     p.a.sceneSetPathClosed(p.ta, p.ca, QStringLiteral("p"), true);
     p.b.sceneSetPathClosed(p.tb, p.cb, QStringLiteral("p"), true);
-    p.check(QStringLiteral("scene_set_fill"), {{QStringLiteral("actor"), QStringLiteral("p")}, {QStringLiteral("fill"), QStringLiteral("AQUA")}},
-            [&] { return p.b.sceneSetPathFill(p.tb, p.cb, QStringLiteral("p"), QStringLiteral("AQUA")); }, QStringLiteral("set_fill"));
+    // Beyond has no palette, so the fill is a hex colour (a palette name it lacks would be refused).
+    p.check(QStringLiteral("scene_set_fill"), {{QStringLiteral("actor"), QStringLiteral("p")}, {QStringLiteral("fill"), QStringLiteral("#7bd1c0")}},
+            [&] { return p.b.sceneSetPathFill(p.tb, p.cb, QStringLiteral("p"), QStringLiteral("#7bd1c0")); }, QStringLiteral("set_fill"));
 }
 
 void McpTest::paritySceneSetTrim()
