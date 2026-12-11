@@ -2114,7 +2114,12 @@ PanelFrame {
                         z: 150
                         acceptedButtons: Qt.MiddleButton
                         preventStealing: true
-                        cursorShape: pressed ? Qt.ClosedHandCursor : Qt.ArrowCursor
+                        // Dafin: no cursor of its own unless a middle-button pan is held. It sits
+                        // over every clip (z 150), and Qt Quick shows the cursor of the topmost
+                        // item that has one, so an idle Qt.ArrowCursor here hid every cursor below:
+                        // the open hand on a clip and the trim pointer on its edges.
+                        // `undefined` resets it (MouseArea's cursorShape has RESET unsetCursor).
+                        cursorShape: pressed ? Qt.ClosedHandCursor : undefined
                         onWheel: (wheel) => root.handleTimelineWheel(wheel)
                         onPressed: (mouse) => root.beginTimelinePan(tracksWheelArea, mouse)
                         onPositionChanged: (mouse) => {
@@ -2537,6 +2542,13 @@ PanelFrame {
                                     y: adjustmentLaneStrips.height
                                     width: trackRow.width
                                     height: Math.max(0, trackRow.height - adjustmentLaneStrips.height)
+                                    // Dafin: above the gap items (z 1) and below the lanes (4), the
+                                    // landing outline (5) and the transition regions (10). A clip's
+                                    // trim strip reaches into the gap beside its edge, and with the gap
+                                    // item on top that outer part showed the gap's arrow and never
+                                    // armed the trim. A right-click in a gap still reaches the gap's
+                                    // menu: the clip overlay takes only the left button.
+                                    z: 2
 
                                     TimelineTrackArea {
                                         id: trackClipsRenderer

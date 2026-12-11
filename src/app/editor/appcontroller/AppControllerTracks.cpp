@@ -26,6 +26,8 @@
 #include <QGuiApplication>
 #include <QPainter>
 #include <QPainterPath>
+#include <QScreen>
+#include <QtMath>
 
 #include <QSettings>
 #include <QStandardPaths>
@@ -41,48 +43,56 @@ namespace {
 QHash<QString, QString> defaultShortcuts();
 
 
-QCursor timelineTrimCursor(int side, int heightPx)
+QCursor timelineTrimCursor(int side, qreal dpr)
 {
-    // Premiere Selection-tool trim pointer: vertical bar sized to the
-    // clip/track, with a solid triangle pointing toward the clip interior.
-    const int h = qBound(18, heightPx, 160);
-    const int w = 22;
-    QPixmap pixmap(w, h);
-    pixmap.fill(Qt::transparent);
+    // Dafin: Filmora's trim pointer. A white bracket on the clip's edge with an arrow pointing
+    // into the clip ("<-]" on an end, "[->" on a start), outlined in black so it reads on every
+    // clip colour and on the dark timeline. It used to be a thin dark bar as tall as the clip,
+    // which was easy to lose against dark clips and the background. Fixed size, drawn at the
+    // screen's pixel ratio so it stays sharp at 125 % and 150 % scaling.
+    const qreal w = 26.0;
+    const qreal h = 24.0;
+    const qreal toClip = side < 0 ? 1.0 : -1.0;
+    // The hotspot is the bracket's bar, so the bar is the clip's edge.
+    const qreal barX = side < 0 ? 8.0 : w - 8.0;
+    const qreal midY = h / 2.0;
+    const qreal top = 3.0;
+    const qreal bot = h - 3.0;
+    const qreal serif = 4.5;
+    const qreal tipX = barX + toClip * 16.0;
+    const qreal headBaseX = tipX - toClip * 6.5;
+    const qreal headHalf = 5.0;
 
+    QPainterPath strokes;
+    strokes.moveTo(barX + toClip * serif, top);
+    strokes.lineTo(barX, top);
+    strokes.lineTo(barX, bot);
+    strokes.lineTo(barX + toClip * serif, bot);
+    strokes.moveTo(barX, midY);
+    strokes.lineTo(headBaseX, midY);
+    QPainterPathStroker stroker;
+    stroker.setWidth(3.0);
+    stroker.setCapStyle(Qt::FlatCap);
+    stroker.setJoinStyle(Qt::MiterJoin);
+    QPainterPath head;
+    head.moveTo(tipX, midY);
+    head.lineTo(headBaseX, midY - headHalf);
+    head.lineTo(headBaseX, midY + headHalf);
+    head.closeSubpath();
+    const QPainterPath shape = stroker.createStroke(strokes).united(head).simplified();
+
+    const qreal ratio = qBound(1.0, dpr, 4.0);
+    QPixmap pixmap(QSize(qCeil(w * ratio), qCeil(h * ratio)));
+    pixmap.setDevicePixelRatio(ratio);
+    pixmap.fill(Qt::transparent);
     QPainter painter(&pixmap);
     painter.setRenderHint(QPainter::Antialiasing, true);
+    // Outline first, then the white on top, so the black only shows outside the shape.
+    painter.strokePath(shape, QPen(QColor(0, 0, 0), 2.4, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+    painter.fillPath(shape, QColor(255, 255, 255));
+    painter.end();
 
-    // Hotspot sits on the bar so it lines up with the clip edge.
-    const qreal barX = side < 0 ? 14.0 : 7.0;
-    const qreal top = 1.0;
-    const qreal bot = h - 2.0;
-    const qreal midY = h * 0.5;
-    // Arrow points into the clip (right on left edge, left on right edge).
-    const qreal tipX = side < 0 ? w - 2.0 : 2.0;
-    const qreal baseX = side < 0 ? barX + 1.0 : barX - 1.0;
-    const qreal arrowH = qBound(5.0, h * 0.18, 9.0);
-
-    QPainterPath arrow;
-    arrow.moveTo(tipX, midY);
-    arrow.lineTo(baseX, midY - arrowH);
-    arrow.lineTo(baseX, midY + arrowH);
-    arrow.closeSubpath();
-
-    // White outline (Premiere contrast on dark/light filmstrips).
-    painter.setPen(QPen(QColor(255, 255, 255), 3.2, Qt::SolidLine, Qt::FlatCap, Qt::MiterJoin));
-    painter.drawLine(QPointF(barX, top), QPointF(barX, bot));
-    painter.setPen(QPen(QColor(255, 255, 255), 2.4, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
-    painter.setBrush(QColor(255, 255, 255));
-    painter.drawPath(arrow);
-
-    // Black fill — Premiere’s classic trim pointer.
-    painter.setPen(QPen(QColor(20, 20, 20), 1.5, Qt::SolidLine, Qt::FlatCap, Qt::MiterJoin));
-    painter.drawLine(QPointF(barX, top), QPointF(barX, bot));
-    painter.setBrush(QColor(20, 20, 20));
-    painter.setPen(Qt::NoPen);
-    painter.drawPath(arrow);
-
+    // Hotspot in device-independent pixels, like the pixmap's logical size.
     return QCursor(pixmap, qRound(barX), qRound(midY));
 }
 
@@ -1611,12 +1621,18 @@ double AppController::selectionEarliestStartSeconds() const
 
 QCursor AppController::trimCursorFor(int side, int heightPx) const
 {
-    const int h = qBound(18, heightPx, 160);
-    const int key = side * 1000 + h;
+    // Dafin: the pointer no longer follows the clip's height (see timelineTrimCursor); it
+    // follows the pixel ratio of the screen the pointer is on.
+    Q_UNUSED(heightPx)
+    const QScreen *screen = QGuiApplication::screenAt(QCursor::pos());
+    if (!screen)
+        screen = QGuiApplication::primaryScreen();
+    const qreal dpr = screen ? screen->devicePixelRatio() : 1.0;
+    const int key = side * 10000 + qRound(dpr * 100.0);
     const auto it = m_trimCursorCache.constFind(key);
     if (it != m_trimCursorCache.constEnd())
         return *it;
-    return *m_trimCursorCache.insert(key, timelineTrimCursor(side, h));
+    return *m_trimCursorCache.insert(key, timelineTrimCursor(side, dpr));
 }
 
 QPointF AppController::cursorGlobalPos() const

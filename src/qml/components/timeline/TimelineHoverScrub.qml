@@ -20,8 +20,9 @@ Item {
     width: parent ? parent.width : 0
     height: panel.totalTracksHeightCached
 
-    readonly property real pointerX: hover.point.position.x
-    readonly property real pointerY: hover.point.position.y
+    // The handler lives on the parent (see below), so its point is in the parent's coordinates.
+    readonly property real pointerX: hover.point.position.x - scrub.x
+    readonly property real pointerY: hover.point.position.y - scrub.y
     readonly property int trackIdx: hover.hovered ? panel.trackIndexAtY(pointerY) : -1
     readonly property int clipIdx: trackIdx >= 0 ? panel.clipIndexAtPosition(trackIdx, pointerX) : -1
     readonly property var clipData: clipIdx >= 0 ? panel.tracks[trackIdx].clips[clipIdx] : null
@@ -55,8 +56,14 @@ Item {
         return m + ":" + (rest < 10 ? "0" : "") + rest.toFixed(1)
     }
 
+    // Dafin: on the parent, which holds the track rows, rather than on this item. This item sits
+    // above every clip (z 260), and in Qt 6.10 a HoverHandler on an item over the clips keeps
+    // the hover from reaching anything under it: the clips' trim strips never saw the pointer, so
+    // an edge could only be trimmed after clicking it, and the open-hand cursor never showed. On
+    // an ancestor the handler hears the pointer after the clips have, and blocks nothing.
     HoverHandler {
         id: hover
+        parent: scrub.parent
     }
 
     Timer {

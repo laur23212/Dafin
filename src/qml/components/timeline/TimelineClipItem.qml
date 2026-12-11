@@ -198,7 +198,7 @@ Item {
             menu.popup()
     }
 
-    // Premiere-style trim pointer (vertical bar + arrow), sized to this clip.
+    // Filmora-style trim pointer (white bracket + arrow into the clip, AppControllerTracks.cpp).
     //
     // A press owns the cursor for the whole gesture. containsMouse goes false the moment the
     // pointer leaves the strip, and during a trim the handle geometry trails the pointer by a

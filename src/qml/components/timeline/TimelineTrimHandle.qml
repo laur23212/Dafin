@@ -173,13 +173,19 @@ Rectangle {
             const p = handle.edge < 0
                     ? EditorState.previewTrimLeft(owner.trackIndex, owner.clipIndex, target)
                     : EditorState.previewTrimRight(owner.trackIndex, owner.clipIndex, target)
+            // Dafin: "unchanged" (outcome 0, TrimNone) means the edge settled exactly where the
+            // clip's edge already is, most often because it snapped back onto the neighbour it
+            // started against. That is still a place to draw it. Skipping it left the preview on
+            // the last step before the snap, a snap distance short of the line, and the edge only
+            // jumped into place on release. A blocked step (outcome 3) keeps the last good one.
+            const settled = p.ok && (p.changed || p.outcome === 0)
             // The engine applies the same snap target to audio and video edges. Show the
             // vertical ruler across every track while this edge is magnetically aligned.
             const edgeSeconds = handle.edge < 0 ? p.start : p.start + p.duration
             owner.panel.snapGuideSeconds = p.ok && EditorState.snapEnabled
                     && p.outcome === 2 && Math.abs(edgeSeconds - target) > 0.0005
                     ? edgeSeconds : -1
-            if (p.ok && p.changed) {
+            if (settled) {
                 owner.trimPreviewStart = p.start
                 owner.trimPreviewDuration = p.duration
                 owner.trimPreviewIn = p.inPoint
