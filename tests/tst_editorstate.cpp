@@ -143,6 +143,7 @@
 #include "TestZip.h"
 #include <QPainter>
 #include "core/effects/Mask.h"
+#include "engine/compositor/layers/MaskApplier.h"
 #include "app/editor/sessions/MaskingController.h"
 #include "core/project/Track.h"
 
@@ -574,6 +575,11 @@ private slots:
     void maskingBrushStrokeCreatesAndUpdatesAMatte();
     void drawMaskPaintsTheClipsOwnMaskAndKeepsItSelected();
     void maskingBrushStrokesChainBeforeSaving();
+    void matteSpaceMapsFramePointsIntoTheMaskRect();
+    void drawMaskStrokeLandsUnderTheCursorInAShrunkMask();
+    void drawMaskStrokeFollowsAnAnimatedMaskRect();
+    void penMaskKeepsItsCurves();
+    void penOnHostReplacesTheClipsOwnMask();
     void freeformPointsCrossToQmlAsNamedFields();
     void trackMovesAndDeletesCarryTheirAdjustmentLanes();
     void projectV3MigratesEffectsOntoAdjustmentLanes();
@@ -14470,6 +14476,237 @@ QVariantMap maskVertex(double x, double y)
     return QVariantMap{{QStringLiteral("x"), x}, {QStringLiteral("y"), y}};
 }
 } // namespace
+
+// Dafin: a frame point lands where the compositor places the media mask: its rect (centre and
+// size normalized to the frame), turned about the rect's centre.
+void EditorStateTest::matteSpaceMapsFramePointsIntoTheMaskRect()
+{
+    drift::Mask mask = drift::fullFrameMediaMask(QStringLiteral("m.png"));
+    mask.x = 0.45;
+    mask.y = 0.45;
+    mask.w = 0.9;
+    mask.h = 0.9;
+    const QSizeF frame(1920, 1080);
+    const QSizeF matte(1000, 500);
+    const drift::masking::MatteSpace space = drift::masking::MatteSpace::of(mask, frame, matte);
+    QVERIFY(!space.coversFrame());
+    const auto near = [](QPointF a, QPointF b) { return std::abs(a.x() - b.x()) < 1e-6 && std::abs(a.y() - b.y()) < 1e-6; };
+    QVERIFY(near(space.toMatte(QPointF(0.0, 0.0)), QPointF(0, 0)));
+    QVERIFY(near(space.toMatte(QPointF(0.45, 0.45)), QPointF(500, 250)));
+    QVERIFY(near(space.toMatte(QPointF(0.9, 0.9)), QPointF(1000, 500)));
+    QCOMPARE(space.matteScale(), 0.5 * (1000.0 / (0.9 * 1920) + 500.0 / (0.9 * 1080)));
+
+    // A quarter turn clockwise: the frame point to the right of the centre comes from the matte's
+    // top edge (y down, so the rect's own "up" now points right).
+    mask.rotation = 90;
+    const drift::masking::MatteSpace turned = drift::masking::MatteSpace::of(mask, frame, matte);
+    const QPointF right = turned.toMatte(QPointF(0.45 + 100.0 / 1920, 0.45));
+    QVERIFY(std::abs(right.x() - 500) < 1e-6);
+    QVERIFY(right.y() < 250);
+
+    const drift::masking::MatteSpace whole = drift::masking::MatteSpace::fullFrame(frame, matte);
+    QVERIFY(whole.coversFrame());
+    QVERIFY(near(whole.toMatte(QPointF(0.25, 0.5)), QPointF(250, 250)));
+}
+
+namespace {
+
+// The gray of the clip's (only) pinned brush matte at a frame point, 0..255, or -1.
+int brushMatteGrayAt(AppController &state, double x, double y)
+{
+    const QList<drift::ClipRef> pinned = drift::linkedMaskAdjustments(*state.project(), 0, 0);
+    if (pinned.size() != 1)
+        return -1;
+    const drift::Mask &mask = state.project()->tracks().at(pinned.constFirst().trackIndex)
+                                  .clips.at(pinned.constFirst().clipIndex).mask;
+    const QImage image = QImage(mask.mediaPath).convertToFormat(QImage::Format_Grayscale8);
+    if (image.isNull())
+        return -1;
+    const int px = std::clamp(int(x * image.width()), 0, image.width() - 1);
+    const int py = std::clamp(int(y * image.height()), 0, image.height() - 1);
+    return image.constScanLine(py)[px];
+}
+
+drift::Mask &onlyPinnedMask(AppController &state)
+{
+    const drift::ClipRef ref = drift::linkedMaskAdjustments(*state.project(), 0, 0).constFirst();
+    return state.project()->tracks()[ref.trackIndex].clips[ref.clipIndex].mask;
+}
+
+} // namespace
+
+// Dafin: Draw Mask on a brush matte whose rect had been shrunk toward the top-left (the bug in the
+// Dec 12 video): the paint went to 0.9 x the cursor's place. Now the matte is redrawn into the whole
+// frame, the rect goes back to it, and the stroke lands under the cursor.
+void EditorStateTest::drawMaskStrokeLandsUnderTheCursorInAShrunkMask()
+{
+    QStandardPaths::setTestModeEnabled(true);
+    const auto restore = qScopeGuard([] { QStandardPaths::setTestModeEnabled(false); });
+
+    AssetLibrary library;
+    AppController state(&library);
+    appendTwoVideoClips(*state.project());
+    state.selectClip(0, 0);
+    state.masking()->setBrushOnHost(true);
+    const auto off = qScopeGuard([&state] { state.masking()->setBrushOnHost(false); });
+
+    // A painted mask, cleared, then its rect shrunk into the top-left 90 %.
+    state.masking()->brushStroke(0, 0, QVariantList{maskVertex(0.1, 0.1), maskVertex(0.12, 0.1)}, false);
+    QVERIFY(state.masking()->waitForBrushSaves());
+    state.masking()->brushFill(0, 0, true);
+    QVERIFY(state.masking()->waitForBrushSaves());
+    {
+        drift::Mask &mask = onlyPinnedMask(state);
+        mask.x = 0.45;
+        mask.y = 0.45;
+        mask.w = 0.9;
+        mask.h = 0.9;
+    }
+
+    state.masking()->brushStroke(0, 0, QVariantList{maskVertex(0.8, 0.8), maskVertex(0.81, 0.8)}, false);
+    QVERIFY(state.masking()->waitForBrushSaves());
+
+    const drift::Mask &after = onlyPinnedMask(state);
+    QCOMPARE(after.x, 0.5);
+    QCOMPARE(after.y, 0.5);
+    QCOMPARE(after.w, 1.0);
+    QCOMPARE(after.h, 1.0);
+    QVERIFY(brushMatteGrayAt(state, 0.8, 0.8) > 200);
+    // Where the old code put it: 0.9 x the cursor's place.
+    QVERIFY(brushMatteGrayAt(state, 0.72, 0.72) < 30);
+
+    // Fill covers the whole clip, not just a shrunk rect.
+    onlyPinnedMask(state).w = 0.5;
+    state.masking()->brushFill(0, 0, false);
+    QVERIFY(state.masking()->waitForBrushSaves());
+    QCOMPARE(onlyPinnedMask(state).w, 1.0);
+    QVERIFY(brushMatteGrayAt(state, 0.99, 0.99) > 200);
+}
+
+// A rect a tracker drives (keyframed) keeps its keys; the stroke is carried into the rect instead.
+void EditorStateTest::drawMaskStrokeFollowsAnAnimatedMaskRect()
+{
+    QStandardPaths::setTestModeEnabled(true);
+    const auto restore = qScopeGuard([] { QStandardPaths::setTestModeEnabled(false); });
+
+    AssetLibrary library;
+    AppController state(&library);
+    appendTwoVideoClips(*state.project());
+    state.selectClip(0, 0);
+    state.masking()->setBrushOnHost(true);
+    const auto off = qScopeGuard([&state] { state.masking()->setBrushOnHost(false); });
+
+    state.masking()->brushStroke(0, 0, QVariantList{maskVertex(0.1, 0.1), maskVertex(0.12, 0.1)}, false);
+    QVERIFY(state.masking()->waitForBrushSaves());
+    state.masking()->brushFill(0, 0, true);
+    QVERIFY(state.masking()->waitForBrushSaves());
+    {
+        drift::Mask &mask = onlyPinnedMask(state);
+        mask.w = 0.5;
+        mask.h = 0.5;
+        drift::KeyframeTrack<double> xs;
+        xs.setKeyframe(0, 0.25);
+        xs.setKeyframe(drift::secondsToUs(10), 0.25);
+        mask.keyframes.insert(QStringLiteral("x"), xs);
+        mask.x = 0.25;
+        mask.y = 0.25;
+    }
+
+    // The frame's centre of the top-left quarter is the matte's centre.
+    state.masking()->brushStroke(0, 0, QVariantList{maskVertex(0.25, 0.25), maskVertex(0.251, 0.25)}, false);
+    QVERIFY(state.masking()->waitForBrushSaves());
+    const drift::Mask &after = onlyPinnedMask(state);
+    QCOMPARE(after.w, 0.5);
+    QVERIFY(!after.keyframes.value(QStringLiteral("x")).isEmpty());
+    QVERIFY(brushMatteGrayAt(state, 0.5, 0.5) > 200);
+    QVERIFY(brushMatteGrayAt(state, 0.25, 0.25) < 30);
+}
+
+// Dafin (Pen tool): a Pen shape is a Freeform mask with curve handles that the rasterizer follows,
+// the project file keeps, and point edits keep in step.
+void EditorStateTest::penMaskKeepsItsCurves()
+{
+    AssetLibrary library;
+    AppController state(&library);
+    appendTwoVideoClips(*state.project());
+
+    // Two corners make no shape.
+    state.masking()->addPenMask(0, 0, QVariantList{maskVertex(0.3, 0.5), maskVertex(0.7, 0.5)},
+                                QVariantList{maskVertex(0, 0), maskVertex(0, 0), maskVertex(0, 0), maskVertex(0, 0)});
+    QCOMPARE(drift::linkedMaskAdjustments(*state.project(), 0, 0).size(), 0);
+
+    // Two smooth points make an oval: out of each point upward or downward.
+    state.masking()->addPenMask(0, 0, QVariantList{maskVertex(0.3, 0.5), maskVertex(0.7, 0.5)},
+                                QVariantList{maskVertex(0, 0.2), maskVertex(0, -0.2),
+                                             maskVertex(0, -0.2), maskVertex(0, 0.2)});
+    const QList<drift::ClipRef> pinned = drift::linkedMaskAdjustments(*state.project(), 0, 0);
+    QCOMPARE(pinned.size(), 1);
+    const drift::ClipRef ref = pinned.constFirst();
+    const drift::Mask mask = state.project()->tracks().at(ref.trackIndex).clips.at(ref.clipIndex).mask;
+    QCOMPARE(mask.shape, drift::MaskShape::Freeform);
+    QVERIFY(mask.hasCurves());
+    QCOMPARE(mask.handles.size(), 4);
+    QCOMPARE(mask.name, QStringLiteral("Pen"));
+    const QRectF bounds = drift::maskPath(mask, 1000, 1000).boundingRect();
+    QVERIFY(bounds.height() > 200);
+    QVERIFY(bounds.width() >= 399);
+
+    // The file keeps the handles.
+    const drift::Project reopened = drift::Project::fromJson(state.project()->toJson());
+    QCOMPARE(reopened.tracks().at(ref.trackIndex).clips.at(ref.clipIndex).mask.handles, mask.handles);
+
+    // A new point is a corner and keeps the handle count in step; removing it brings it back.
+    state.insertMaskPoint(ref.trackIndex, ref.clipIndex, 1, 0.5, 0.2);
+    const drift::Mask inserted = state.project()->tracks().at(ref.trackIndex).clips.at(ref.clipIndex).mask;
+    QCOMPARE(inserted.points.size(), 3);
+    QCOMPARE(inserted.handles.size(), 6);
+    QCOMPARE(inserted.handles.at(2), QPointF(0, 0));
+    QCOMPARE(inserted.handles.at(4), QPointF(0, -0.2));
+    state.removeMaskPoint(ref.trackIndex, ref.clipIndex, 1);
+    QCOMPARE(state.project()->tracks().at(ref.trackIndex).clips.at(ref.clipIndex).mask.handles, mask.handles);
+
+    // Every handle back on its point: a polygon again (three points needed).
+    state.insertMaskPoint(ref.trackIndex, ref.clipIndex, 1, 0.5, 0.2);
+    QVariantList flat;
+    for (int i = 0; i < 6; ++i)
+        flat.append(maskVertex(0, 0));
+    state.masking()->setMaskHandles(ref.trackIndex, ref.clipIndex, flat);
+    QVERIFY(state.project()->tracks().at(ref.trackIndex).clips.at(ref.clipIndex).mask.handles.isEmpty());
+    state.undo();
+    QCOMPARE(state.project()->tracks().at(ref.trackIndex).clips.at(ref.clipIndex).mask.handles.size(), 6);
+}
+
+// The Video tab's Pen replaces the clip's own mask, keeps its invert, and the clip stays selected.
+void EditorStateTest::penOnHostReplacesTheClipsOwnMask()
+{
+    AssetLibrary library;
+    AppController state(&library);
+    appendTwoVideoClips(*state.project());
+    state.selectClip(0, 0);
+    state.setClipMask(0, 0, QVariantMap{{QStringLiteral("shape"), QStringLiteral("rectangle")},
+                                        {QStringLiteral("invert"), true}});
+    QCOMPARE(drift::linkedMaskAdjustments(*state.project(), 0, 0).size(), 1);
+
+    state.masking()->setPenOnHost(true);
+    const auto off = qScopeGuard([&state] { state.masking()->setPenOnHost(false); });
+    state.masking()->addPenMask(0, 0, QVariantList{maskVertex(0.3, 0.5), maskVertex(0.7, 0.5)},
+                                QVariantList{maskVertex(0, 0.2), maskVertex(0, -0.2),
+                                             maskVertex(0, -0.2), maskVertex(0, 0.2)});
+    const QList<drift::ClipRef> pinned = drift::linkedMaskAdjustments(*state.project(), 0, 0);
+    QCOMPARE(pinned.size(), 1);
+    const drift::Mask &mask = state.project()->tracks().at(pinned.constFirst().trackIndex)
+                                  .clips.at(pinned.constFirst().clipIndex).mask;
+    QVERIFY(mask.hasCurves());
+    QVERIFY(mask.invert);
+    QCOMPARE(state.selectedClipData().value(QStringLiteral("kind")).toString(), QStringLiteral("video"));
+    QCOMPARE(state.selectedClipData().value(QStringLiteral("mask")).toMap()
+                 .value(QStringLiteral("handles")).toList().size(),
+             4);
+    state.undo();
+    QCOMPARE(state.project()->tracks().at(pinned.constFirst().trackIndex)
+                 .clips.at(pinned.constFirst().clipIndex).mask.shape,
+             drift::MaskShape::Rectangle);
+}
 
 void EditorStateTest::maskingPolygonMaskIsCreated()
 {

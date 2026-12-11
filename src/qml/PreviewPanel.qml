@@ -214,6 +214,7 @@ PanelFrame {
                 crop: cropTool,
                 guideEdit: guideEditTool,
                 maskDraw: maskDrawTool,
+                maskPen: maskPenTool,
                 maskBrush: maskBrushTool,
                 maskAi: maskAiTool,
                 tracker: trackerTool,
@@ -463,6 +464,12 @@ PanelFrame {
     Component {
         id: maskDrawTool
         MaskDrawOverlay { }
+    }
+
+    // Dafin: the Pen tool (curves with handles) for masks.
+    Component {
+        id: maskPenTool
+        MaskPenOverlay { }
     }
 
     Component {

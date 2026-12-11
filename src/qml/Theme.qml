@@ -745,6 +745,8 @@ QtObject {
         circle: "circle",
         pentagon: "pentagon",
         brush: "brush",
+        eraser: "eraser",
+        penTool: "pen-tool",
         crosshair: "crosshair",
         ratio: "ratio",
 

@@ -47,8 +47,22 @@ QPainterPath maskPath(const Mask &mask, int canvasWidth, int canvasHeight)
         QPainterPath path;
         if (mask.points.isEmpty())
             return path;
+        const auto px = [&](const QPointF &n) { return QPointF(n.x() * canvasWidth, n.y() * canvasHeight); };
+        if (mask.hasCurves()) {
+            // Dafin: the Pen tool's curves, a cubic per edge, closing back to the first point.
+            const int n = mask.points.size();
+            path.moveTo(px(mask.points.at(0)));
+            for (int i = 0; i < n; ++i) {
+                const int j = (i + 1) % n;
+                const QPointF c1 = mask.points.at(i) + mask.handles.at(2 * i + 1);
+                const QPointF c2 = mask.points.at(j) + mask.handles.at(2 * j);
+                path.cubicTo(px(c1), px(c2), px(mask.points.at(j)));
+            }
+            path.closeSubpath();
+            return path;
+        }
         for (int i = 0; i < mask.points.size(); ++i) {
-            const QPointF pt(mask.points.at(i).x() * canvasWidth, mask.points.at(i).y() * canvasHeight);
+            const QPointF pt = px(mask.points.at(i));
             if (i == 0)
                 path.moveTo(pt);
             else

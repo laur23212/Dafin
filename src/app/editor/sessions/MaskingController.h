@@ -7,6 +7,7 @@
 #include <QObject>
 #include <QPair>
 #include <QPointF>
+#include <QRectF>
 #include <QSet>
 #include <QSize>
 #include <QString>
@@ -63,6 +64,9 @@ class MaskingController : public QObject
     // mask pinned to it, the one the Video tab shows), turning a shape mask there into the painted
     // one, and the media clip stays selected instead of the new mask. Off: Drift's Masking panel rules.
     Q_PROPERTY(bool brushOnHost READ brushOnHost WRITE setBrushOnHost NOTIFY brushSettingsChanged)
+    // Dafin: the Video tab's Pen. While on, a finished Pen shape replaces the clip's own mask (as
+    // brushOnHost does for the brush) and the media clip stays selected.
+    Q_PROPERTY(bool penOnHost READ penOnHost WRITE setPenOnHost NOTIFY penOnHostChanged)
     Q_PROPERTY(bool strokeActive READ strokeActive NOTIFY strokePreviewChanged)
     // Strokes released whose matte has not landed yet; BrushStrokeItem index 0.. draws them.
     Q_PROPERTY(int pendingStrokeCount READ pendingStrokeCount NOTIFY strokePreviewChanged)
@@ -86,6 +90,8 @@ public:
     void setBrushErase(bool erase);
     bool brushOnHost() const { return m_brushOnHost; }
     void setBrushOnHost(bool on);
+    bool penOnHost() const { return m_penOnHost; }
+    void setPenOnHost(bool on);
     bool brushPressureSize() const { return m_brushPressureSize; }
     void setBrushPressureSize(bool on);
     bool strokeActive() const { return m_stroke.active; }
@@ -146,6 +152,16 @@ public:
     // target, exactly like addShapeMask does for kinds "clip" / "adjustment" (clip: addLinkedMask +
     // select new adjustment; adjustment: assign its mask directly). Undo text tr("Draw polygon mask").
     Q_INVOKABLE void addPolygonMask(int trackIndex, int clipIndex, const QVariantList &points);
+    // Dafin (Pen tool): a Freeform mask with curves. `handles` holds two {x, y} offsets per point (in
+    // then out, normalized to the frame, see Mask::handles); all zero makes it a polygon (>= 3
+    // points), any curve allows two points. Same target rules and selection as addPolygonMask.
+    // Undo text tr("Draw pen mask").
+    Q_INVOKABLE void addPenMask(int trackIndex, int clipIndex, const QVariantList &points,
+                                const QVariantList &handles);
+    // The curve handles of the Freeform mask adjustment (track, clip), two per point. One undo step
+    // tr("Edit mask curve"); the preview form is a live drag committed by EditorState.commitPreviewDrag().
+    Q_INVOKABLE void setMaskHandles(int trackIndex, int clipIndex, const QVariantList &handles);
+    Q_INVOKABLE void previewSetMaskHandles(int trackIndex, int clipIndex, const QVariantList &handles);
 
     // Paints one stroke (normalized {x,y} points in the target clip's frame) into the target's brush
     // matte and saves it. `erase` true removes coverage (right-button strokes pass true regardless of
@@ -248,6 +264,7 @@ public:
 
 signals:
     void brushSettingsChanged();
+    void penOnHostChanged();
     void brushSavingChanged();
     void strokePreviewChanged();
     // One per brush save, in stroke order, whether it succeeded or not.
@@ -260,21 +277,27 @@ private:
     const drift::MediaAsset *assetAt(int assetIndex) const;
     // The brush matte's pixel size for a clip: its asset's size (else the canvas), longest side <= 2048.
     QSize brushMatteSize(int trackIndex, int clipIndex) const;
+    // Dafin: the clip's frame (transform box) in canvas pixels at the playhead, the space strokes
+    // are normalized to.
+    QSizeF brushFrameSize(int trackIndex, int clipIndex) const;
     // The (track, clip) of the selected brush mask pinned to the target, or {-1, -1}.
     // In brushOnHost mode the clip's own first mask comes first, when it is a brush matte.
     QPair<int, int> selectedBrushMask(int trackIndex, int clipIndex) const;
     // The first mask pinned to the clip when it is a brush matte, else {-1, -1}.
     QPair<int, int> hostBrushMask(int trackIndex, int clipIndex) const;
     // The matte to paint on: the selected brush mask's image, else a black one of the matte's size.
-    QImage brushImage(int trackIndex, int clipIndex) const;
+    // `fromMemory` is set when the copy still waiting for its save (m_brushImage) was returned.
+    QImage brushImage(int trackIndex, int clipIndex, bool *fromMemory = nullptr) const;
     // Saves `image` as a new matte file on m_brushPool and then points the selected brush mask at it, or
-    // creates the mask (finishBrushSave).
+    // creates the mask (finishBrushSave). `resetGeometry`: the image is in the clip's full frame, so the
+    // mask's own rect goes back to the whole frame when the save lands (Dafin: a brush matte whose rect
+    // had been shrunk or moved used to take strokes away from the cursor).
     void commitBrushMatte(int trackIndex, int clipIndex, const QImage &image, const QString &undoText,
-                          quint64 strokeSeq = 0);
+                          quint64 strokeSeq = 0, bool resetGeometry = false);
     // `onHost` is brushOnHost as it was when the stroke was committed, so turning Draw Mask off
     // while a save is in flight cannot send that stroke into a new mask.
     void finishBrushSave(bool ok, const QString &path, const QString &clipId, const QString &undoText,
-                         quint64 strokeSeq, bool onHost = false);
+                         quint64 strokeSeq, bool onHost = false, bool resetGeometry = false);
     void paintStroke(int trackIndex, int clipIndex, const BrushPreviewStroke &stroke, quint64 strokeSeq);
     bool isBrushTarget(int trackIndex, int clipIndex) const;
     // The (track, clip) of the selected AI cutout mask pinned to the target, or {-1, -1}.
@@ -290,6 +313,8 @@ private:
     void applyMaskProperty(int trackIndex, int clipIndex, const QString &key, const QVariant &value);
     // An adjustment whose mask is a Freeform: the only thing the polygon operations act on.
     bool isPolygonAdjustment(int trackIndex, int clipIndex) const;
+    // Writes the handles in place; false when nothing changed or they do not fit the points.
+    bool writeMaskHandles(int trackIndex, int clipIndex, const QVariantList &handles);
     // Half a frame at the project rate: the tolerance for "the same key".
     drift::TimeUs halfFrameUs() const;
 
@@ -303,6 +328,7 @@ private:
     bool m_brushErase = false;
     bool m_brushPressureSize = true;
     bool m_brushOnHost = false;
+    bool m_penOnHost = false;
     struct LiveStroke
     {
         bool active = false;
@@ -331,6 +357,9 @@ private:
     bool m_patchSaveFailed = false;
     // The newest save failed: m_brushImage holds strokes no file has, and the next stroke's save retries them.
     bool m_brushSaveFailed = false;
+    // m_brushImage is in the clip's full frame and a save in flight will put the mask's rect back to
+    // the whole frame; until it lands the project still has the old rect, which must not be used.
+    bool m_brushResetPending = false;
     // Single thread: saves finish in stroke order, so the first commit creates the mask and later ones update it.
     QThreadPool m_brushPool;
 };
@@ -345,5 +374,30 @@ void paintBrushStroke(QImage &image, const QVector<QPointF> &pixelPoints, double
 // Same with a radius per point; dabs between two points take the radius interpolated along the segment.
 void paintBrushStroke(QImage &image, const QVector<QPointF> &pixelPoints, const QVector<double> &radiiPx,
                       double hardness, double opacity, bool erase);
+
+// Dafin: where a media mask's pixels sit in its clip's frame. The mask's rect (x, y, w, h,
+// normalized to the frame) holds the media, fitted by mediaFit, turned by rotation about the
+// rect's centre: the same placement as the compositor's maskMediaRect.
+struct MatteSpace
+{
+    QSizeF frame;   // the clip's frame, px
+    QSizeF matte;   // the media's pixel size
+    QRectF rect;    // the media's rect in the frame, px, before rotation
+    double rotation = 0.0;
+
+    static MatteSpace of(const drift::Mask &mask, const QSizeF &frame, const QSizeF &matte);
+    // The whole frame: what a new brush matte covers.
+    static MatteSpace fullFrame(const QSizeF &frame, const QSizeF &matte);
+    // A point normalized to the frame, in matte pixels.
+    QPointF toMatte(const QPointF &frameNormalized) const;
+    // Matte pixels per frame pixel (the mean of both axes).
+    double matteScale() const;
+    // The media covers the frame exactly, unturned: strokes map straight across.
+    bool coversFrame() const;
+};
+
+// `matte` redrawn into a frame-sized image (`out`, the frame's aspect) where `space` puts it:
+// black outside its rect.
+QImage matteInFullFrame(const QImage &matte, const MatteSpace &space, const QSize &out);
 
 } // namespace drift::masking

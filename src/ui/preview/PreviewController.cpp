@@ -301,6 +301,8 @@ void PreviewController::updateActiveTool()
             tool = QStringLiteral("maskAi");
         else if (m_maskingTool == QLatin1String("tracker"))
             tool = QStringLiteral("tracker");
+        else if (m_maskingTool == QLatin1String("pen"))
+            tool = QStringLiteral("maskPen");
         else
             tool = QStringLiteral("maskDraw");
     } else if (m_sceneTool != QLatin1String("select") && selectedIsSceneTitle())
@@ -2024,6 +2026,7 @@ void PreviewController::setMaskingTool(const QString &tool)
     const QString normalized = tool == QLatin1String("rect") || tool == QLatin1String("ellipse")
                                        || tool == QLatin1String("polygon") || tool == QLatin1String("brush")
                                        || tool == QLatin1String("ai") || tool == QLatin1String("tracker")
+                                       || tool == QLatin1String("pen")
                                    ? tool
                                    : QString();
     if (m_maskingTool == normalized)

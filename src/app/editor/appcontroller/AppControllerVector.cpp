@@ -1379,6 +1379,9 @@ void AppController::insertMaskPoint(int trackIndex, int clipIndex, int pointInde
         const QPointF next = vertices.at(index % n);
         vertices.insert(index, (prev + next) / 2.0);
     }
+    // Dafin: a Pen mask's new point starts as a corner, keeping both neighbours' curves.
+    if (mask.hasCurves())
+        mask.handles.insert(index * 2, 2, QPointF(0, 0));
     mask.points.insert(index, QPointF(x, y));
 
     const drift::Project before = m_project;
@@ -1395,10 +1398,14 @@ void AppController::removeMaskPoint(int trackIndex, int clipIndex, int pointInde
         return;
     // A polygon needs three vertices to enclose anything; removing past that would silently
     // blank the clip with no way back except deleting the mask.
-    if (host->mask.points.size() <= 3 || pointIndex < 0 || pointIndex >= host->mask.points.size())
+    // Dafin: two curved points (a Pen mask) still enclose an area.
+    const int fewest = host->mask.hasCurves() ? 2 : 3;
+    if (host->mask.points.size() <= fewest || pointIndex < 0 || pointIndex >= host->mask.points.size())
         return;
 
     drift::Mask mask = host->mask;
+    if (mask.hasCurves())
+        mask.handles.remove(pointIndex * 2, 2);
     mask.points.remove(pointIndex);
     // The shape keys are vertex lists of their own, so they have to lose the same slot or the
     // counts stop matching and pointsAt() falls back to holding the earlier key.

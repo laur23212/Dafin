@@ -84,6 +84,18 @@ void drawShape(QPainter &p, const QString &shape)
             if (shape == "aiInclude")
                 p.drawLine(QPointF(b.x(), b.y() - 3.5), QPointF(b.x(), b.y() + 3.5));
         });
+    } else if (shape == "pen" || shape == "penClose") {
+        // Dafin: a pen nib, and a small ring when the next click closes the shape.
+        QPainterPath nib;
+        nib.moveTo(b.x(), b.y() + 5);
+        nib.lineTo(b.x() - 3.5, b.y() - 1);
+        nib.lineTo(b.x(), b.y() - 5);
+        nib.lineTo(b.x() + 3.5, b.y() - 1);
+        nib.closeSubpath();
+        strokeTwice(p, [&] { p.drawPath(nib); });
+        if (shape == "penClose") {
+            strokeTwice(p, [&] { p.drawEllipse(QPointF(b.x() + 5.5, b.y() + 5), 2.2, 2.2); });
+        }
     } else if (shape == "trackPlanar") {
         QPolygonF quad;
         quad << QPointF(b.x() - 2, b.y() - 3.5) << QPointF(b.x() + 4.5, b.y() - 3.5)

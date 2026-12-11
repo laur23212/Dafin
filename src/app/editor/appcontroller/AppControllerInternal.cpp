@@ -809,6 +809,20 @@ drift::Mask maskFromMap(const QVariantMap &m)
         if (pair.size() >= 2)
             mask.points.append(QPointF(pair.at(0).toDouble(), pair.at(1).toDouble()));
     }
+    // Dafin: the Pen tool's handles, as {x, y} or [x, y]; kept only when there are two per point.
+    for (const QVariant &value : m.value(QStringLiteral("handles")).toList()) {
+        if (value.canConvert<QVariantMap>() && !value.canConvert<QVariantList>()) {
+            const QVariantMap point = value.toMap();
+            mask.handles.append(QPointF(point.value(QStringLiteral("x")).toDouble(),
+                                        point.value(QStringLiteral("y")).toDouble()));
+            continue;
+        }
+        const QVariantList pair = value.toList();
+        if (pair.size() >= 2)
+            mask.handles.append(QPointF(pair.at(0).toDouble(), pair.at(1).toDouble()));
+    }
+    if (mask.handles.size() != mask.points.size() * 2)
+        mask.handles.clear();
     return mask;
 }
 

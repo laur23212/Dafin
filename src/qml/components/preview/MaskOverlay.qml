@@ -126,6 +126,36 @@ Item {
         Qt.callLater(refreshOverlay)
     }
 
+    // Dafin (Pen tool): point i of a Freeform mask becomes a smooth curve point (handles along the
+    // line between its neighbours, a third of the way to each) or, when it already curves, a corner.
+    function toggleCurve(maskBox, i) {
+        const pts = maskBox.displayPoints
+        const n = pts.length
+        if (n < 2 || i < 0 || i >= n)
+            return
+        const fw = Math.max(1, clipFrame.width)
+        const fh = Math.max(1, clipFrame.height)
+        const hs = []
+        for (let k = 0; k < 2 * n; ++k) {
+            const h = maskBox.curveHandles[k]
+            hs.push(h ? { x: h.x, y: h.y } : { x: 0, y: 0 })
+        }
+        const hin = hs[2 * i], hout = hs[2 * i + 1]
+        if (hin.x !== 0 || hin.y !== 0 || hout.x !== 0 || hout.y !== 0) {
+            hs[2 * i] = { x: 0, y: 0 }
+            hs[2 * i + 1] = { x: 0, y: 0 }
+        } else {
+            const prev = pts[(i - 1 + n) % n], next = pts[(i + 1) % n], p = pts[i]
+            const tx = (next.x - prev.x) * fw, ty = (next.y - prev.y) * fh
+            const tl = Math.hypot(tx, ty) || 1
+            const dIn = Math.hypot((p.x - prev.x) * fw, (p.y - prev.y) * fh) / 3
+            const dOut = Math.hypot((next.x - p.x) * fw, (next.y - p.y) * fh) / 3
+            hs[2 * i] = { x: -tx / tl * dIn / fw, y: -ty / tl * dIn / fh }
+            hs[2 * i + 1] = { x: tx / tl * dOut / fw, y: ty / tl * dOut / fh }
+        }
+        EditorState.masking.setMaskHandles(maskBox.layerTrack, maskBox.layerClip, hs)
+    }
+
     function endInteraction() {
         EditorState.masking.editSession.commit()
         interacting = false
@@ -279,6 +309,10 @@ Item {
                                                         ? session.selectedPoints : []
                 readonly property var displayPoints: live && isFreeform ? session.livePoints
                                                                         : (maskData.points || [])
+                // Dafin (Pen tool): the curve handles, two per point, or [] for straight edges.
+                readonly property var curveHandles: isFreeform && maskData.handles
+                                                    && maskData.handles.length === 2 * displayPoints.length
+                                                    ? maskData.handles : []
 
                 visible: !maskBox.isBars
                 x: (mx - mw / 2) * clipFrame.width
@@ -431,6 +465,22 @@ Item {
                     }
                 }
 
+                // Dafin (Pen tool): a curved mask's outline and handle knobs. Below the vertices, so a
+                // point still wins where a handle sits on it.
+                Item {
+                    parent: clipFrame
+                    anchors.fill: parent
+                    z: 198
+                    visible: maskBox.isSelected && maskBox.isFreeform && maskBox.curveHandles.length > 0
+                             && maskBox.maskData.enabled !== false
+
+                    MaskOverlayCurveHandles {
+                        mask: maskBox
+                        frame: clipFrame
+                        overlay: root
+                    }
+                }
+
                 // Edge midpoints: click one to split that edge.
                 Item {
                     parent: clipFrame
@@ -554,6 +604,6 @@ Item {
         hasFrame: root.hasFrame
         message: Theme.touchInput
                  ? qsTr("Drag points to reshape · Tap ○ on an edge to add a point · Hold a point to delete")
-                 : qsTr("Drag points to reshape · Click ○ on an edge to add a point · Right-click a point to delete")
+                 : qsTr("Drag points to reshape · Double-click a point to curve it · Drag a handle to bend (Ctrl: one side) · Right-click a point to delete")
     }
 }

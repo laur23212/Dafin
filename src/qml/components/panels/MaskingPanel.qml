@@ -47,7 +47,11 @@ PanelFrame {
         { id: "rect", label: qsTr("Rectangle"), action: "gizmoRotate", glyph: Theme.icons.square, clipOnly: false },
         { id: "ellipse", label: qsTr("Ellipse"), action: "gizmoScale", glyph: Theme.icons.circle, clipOnly: false },
         { id: "polygon", label: qsTr("Polygon"), action: "maskingPolygonTool", glyph: Theme.icons.pentagon, clipOnly: false },
-        { id: "brush", label: qsTr("Brush"), action: "bladeTool", glyph: Theme.icons.brush, clipOnly: true },
+        // Dafin: the Pen draws curves (click for a corner, drag for a smooth point).
+        { id: "pen", label: qsTr("Pen: click for corners, drag for curves"), action: "", glyph: Theme.icons.penTool, clipOnly: false },
+        // Dafin: Brush and Eraser are the same preview tool; the Eraser discards what it paints.
+        { id: "brush", erase: false, label: qsTr("Brush: paint what to keep"), action: "bladeTool", glyph: Theme.icons.brush, clipOnly: true },
+        { id: "brush", erase: true, label: qsTr("Eraser: erase what to discard"), action: "maskingBrushToggleErase", glyph: Theme.icons.eraser, clipOnly: true },
         { id: "ai", label: qsTr("AI object"), action: "maskingAiTool", glyph: Theme.icons.wand, clipOnly: true },
         { id: "tracker", label: qsTr("Tracker"), action: "gizmoMove", glyph: Theme.icons.crosshair, clipOnly: false }
     ]
@@ -309,16 +313,18 @@ PanelFrame {
 
                 ThemedToggleButton {
                     Layout.alignment: Qt.AlignVCenter
-                    text: qsTr("Paint")
-                    tooltip: root.withShortcut(qsTr("Left-drag paints"), "maskingBrushToggleErase")
+                    text: qsTr("Brush")
+                    glyph: Theme.icons.brush
+                    tooltip: root.withShortcut(qsTr("Left-drag paints what to keep"), "maskingBrushToggleErase")
                     checked: !EditorState.masking.brushErase
                     onClicked: EditorState.masking.brushErase = false
                 }
 
                 ThemedToggleButton {
                     Layout.alignment: Qt.AlignVCenter
-                    text: qsTr("Erase")
-                    tooltip: root.withShortcut(qsTr("Left-drag erases"), "maskingBrushToggleErase")
+                    text: qsTr("Eraser")
+                    glyph: Theme.icons.eraser
+                    tooltip: root.withShortcut(qsTr("Left-drag erases what to discard"), "maskingBrushToggleErase")
                     checked: EditorState.masking.brushErase
                     onClicked: EditorState.masking.brushErase = true
                 }
@@ -815,9 +821,14 @@ PanelFrame {
                         required property var modelData
                         visible: !(modelData.clipOnly && root.onAdjustment)
                         glyph: modelData.glyph
-                        tooltip: root.withShortcut(modelData.label, modelData.action)
+                        tooltip: modelData.action ? root.withShortcut(modelData.label, modelData.action) : modelData.label
                         active: EditorState.preview.maskingTool === modelData.id
-                        onClicked: EditorState.preview.maskingTool = modelData.id
+                                && (modelData.erase === undefined || modelData.erase === EditorState.masking.brushErase)
+                        onClicked: {
+                            if (modelData.erase !== undefined)
+                                EditorState.masking.brushErase = modelData.erase
+                            EditorState.preview.maskingTool = modelData.id
+                        }
                     }
                 }
             }

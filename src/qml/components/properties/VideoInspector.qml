@@ -164,15 +164,32 @@ Item {
         if (!was)
             EditorState.masking.brushOnHost = false
     }
-    onPageChanged: if (page !== "mask") stopDrawing()
-    onVisibleChanged: if (!visible) stopDrawing()
-    Component.onDestruction: stopDrawing()
+    // Dafin (Pen tool): the Pen draws this clip's own mask, as Draw Mask paints it, and the clip
+    // stays selected; a finished shape drops the tool back to select.
+    readonly property bool maskIsPen: root.maskShape === "freeform" && !!root.mask.handles && root.mask.handles.length > 0
+    readonly property bool penDrawing: EditorState.preview.maskingTool === "pen" && EditorState.masking.penOnHost
+    function startPen() {
+        EditorState.masking.penOnHost = true
+        EditorState.preview.maskingTool = "pen"
+    }
+    function stopPen() {
+        if (!EditorState.masking.penOnHost)
+            return
+        if (EditorState.preview.maskingTool === "pen")
+            EditorState.preview.maskingTool = ""
+        EditorState.masking.penOnHost = false
+    }
+    onPageChanged: if (page !== "mask") { stopDrawing(); stopPen() }
+    onVisibleChanged: if (!visible) { stopDrawing(); stopPen() }
+    Component.onDestruction: { stopDrawing(); stopPen() }
     Connections {
         target: EditorState.preview
         // Another tool took the preview (the Masking panel, crop…): Draw Mask is over.
         function onMaskingToolChanged() {
             if (EditorState.preview.maskingTool !== "brush" && EditorState.masking.brushOnHost)
                 EditorState.masking.brushOnHost = false
+            if (EditorState.preview.maskingTool !== "pen" && EditorState.masking.penOnHost)
+                EditorState.masking.penOnHost = false
         }
     }
 
@@ -676,6 +693,7 @@ Item {
                         { id: "heart", label: qsTr("Heart") },
                         { id: "star", label: qsTr("Star") },
                         { id: "freeform", label: qsTr("Polygon") },
+                        { id: "pen", label: qsTr("Pen — click for corners, drag for curves on the preview") },
                         { id: "brush", label: qsTr("Draw Mask — paint the mask on the preview") },
                         { id: "media", label: qsTr("Import") }
                     ]
@@ -684,7 +702,10 @@ Item {
                         required property var modelData
                         readonly property bool selected: modelData.id === "brush"
                                                          ? root.drawing || root.maskIsBrush
-                                                         : root.maskTile === modelData.id && !root.drawing
+                                                         : modelData.id === "pen"
+                                                           ? root.penDrawing || root.maskIsPen
+                                                           : root.maskTile === modelData.id && !root.drawing
+                                                             && !root.penDrawing && !(modelData.id === "freeform" && root.maskIsPen)
                         width: shapeGrid.tile
                         height: shapeGrid.tile
                         radius: 6
@@ -694,6 +715,7 @@ Item {
 
                         readonly property bool iconTile: modelData.id === "none" || modelData.id === "media"
                                                          || modelData.id === "freeform" || modelData.id === "brush"
+                                                         || modelData.id === "pen"
                         IconGlyph {
                             visible: shapeTile.iconTile
                             anchors.centerIn: parent
@@ -701,6 +723,7 @@ Item {
                             glyph: shapeTile.modelData.id === "none" ? Theme.icons.x
                                  : shapeTile.modelData.id === "media" ? Theme.icons.upload
                                  : shapeTile.modelData.id === "brush" ? Theme.icons.brush
+                                 : shapeTile.modelData.id === "pen" ? Theme.icons.penTool
                                  : Theme.icons.pentagon
                             iconColor: shapeTile.selected ? Theme.primary : Theme.panelForeground
                         }
@@ -750,6 +773,7 @@ Item {
                             onClicked: {
                                 const id = shapeTile.modelData.id
                                 if (id === "brush") {
+                                    root.stopPen()
                                     if (root.drawing)
                                         root.stopDrawing()
                                     else
@@ -757,6 +781,14 @@ Item {
                                     return
                                 }
                                 root.stopDrawing()
+                                if (id === "pen") {
+                                    if (root.penDrawing)
+                                        root.stopPen()
+                                    else
+                                        root.startPen()
+                                    return
+                                }
+                                root.stopPen()
                                 if (id === "media") {
                                     const url = FileDialogs.openFile(
                                         qsTr("Choose a mask image or video"),
@@ -826,17 +858,29 @@ Item {
 
                 Row {
                     spacing: Theme.spacingSm
+                    // Dafin: Brush keeps what it paints, Eraser discards it; either one turns Draw Mask on.
                     ThemedToggleButton {
-                        text: qsTr("Paint")
-                        tooltip: qsTr("Left-drag paints the mask")
+                        text: qsTr("Brush")
+                        glyph: Theme.icons.brush
+                        tooltip: qsTr("Paint what to keep (left-drag)")
                         checked: !EditorState.masking.brushErase
-                        onClicked: EditorState.masking.brushErase = false
+                        onClicked: {
+                            if (!root.drawing)
+                                root.startDrawing()
+                            EditorState.masking.brushErase = false
+                        }
                     }
                     ThemedToggleButton {
-                        text: qsTr("Erase")
-                        tooltip: qsTr("Left-drag erases the mask")
+                        text: qsTr("Eraser")
+                        glyph: Theme.icons.eraser
+                        tooltip: qsTr("Erase what to discard (left-drag). Right-drag or %1 erase with the brush too")
+                                 .arg(EditorState.shortcutFor("maskingBrushToggleErase"))
                         checked: EditorState.masking.brushErase
-                        onClicked: EditorState.masking.brushErase = true
+                        onClicked: {
+                            if (!root.drawing)
+                                root.startDrawing()
+                            EditorState.masking.brushErase = true
+                        }
                     }
                     ThemedButton {
                         text: qsTr("Fill")

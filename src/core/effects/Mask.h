@@ -76,6 +76,16 @@ struct Mask
     double feather = 0.0; // px blur on the alpha edge
     bool invert = false;
     QVector<QPointF> points; // normalized, for Freeform
+    // Dafin (Pen tool): Freeform only. Two per point, the in-handle then the out-handle, each an
+    // offset from its point normalized to the frame; an edge from point i to i+1 is the cubic
+    // through points[i] + handles[2i+1] and points[i+1] + handles[2(i+1)]. Any other size (empty in
+    // every polygon) means straight edges. Handles ride on their points, so dragging a point or a
+    // shape key moving it carries its curve along; they are not keyed themselves.
+    QVector<QPointF> handles;
+    bool hasCurves() const
+    {
+        return shape == MaskShape::Freeform && !points.isEmpty() && handles.size() == points.size() * 2;
+    }
 
     // Media only: an image or video whose pixels are the coverage map.
     QString mediaPath;

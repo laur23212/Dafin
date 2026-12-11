@@ -21,12 +21,14 @@
 #include <QElapsedTimer>
 #include <QFileInfo>
 #include <QList>
+#include <QPainter>
 #include <QPair>
 #include <QScopeGuard>
 #include <QSet>
 #include <QStringList>
 #include <QUuid>
 #include <QtConcurrent>
+#include <QtMath>
 
 #include <algorithm>
 #include <cmath>
@@ -146,6 +148,88 @@ QVariantMap targetMap(const QString &kind, int trackIndex, int clipIndex, const 
 } // namespace
 
 namespace drift::masking {
+
+MatteSpace MatteSpace::of(const drift::Mask &mask, const QSizeF &frame, const QSizeF &matte)
+{
+    MatteSpace space;
+    space.frame = frame;
+    space.matte = matte;
+    space.rotation = mask.rotation;
+    // As GpuCompositor's maskMediaRect: the rect normalized to the frame, then the fit.
+    const double w = mask.w * frame.width();
+    const double h = mask.h * frame.height();
+    const double cx = mask.x * frame.width();
+    const double cy = mask.y * frame.height();
+    QRectF box(cx - w * 0.5, cy - h * 0.5, w, h);
+    if (mask.mediaFit != drift::MaskMediaFit::Stretch && !matte.isEmpty() && !box.isEmpty()) {
+        const double sx = box.width() / matte.width();
+        const double sy = box.height() / matte.height();
+        const double scale = mask.mediaFit == drift::MaskMediaFit::Fill ? std::max(sx, sy) : std::min(sx, sy);
+        const double fw = matte.width() * scale;
+        const double fh = matte.height() * scale;
+        box = QRectF(cx - fw * 0.5, cy - fh * 0.5, fw, fh);
+    }
+    space.rect = box;
+    return space;
+}
+
+MatteSpace MatteSpace::fullFrame(const QSizeF &frame, const QSizeF &matte)
+{
+    MatteSpace space;
+    space.frame = frame;
+    space.matte = matte;
+    space.rect = QRectF(QPointF(0, 0), frame);
+    return space;
+}
+
+QPointF MatteSpace::toMatte(const QPointF &n) const
+{
+    if (rect.width() <= 0.0 || rect.height() <= 0.0)
+        return QPointF(-1e9, -1e9);
+    // Into the rect's own axes: undo the turn about its centre (clockwise on screen, y down).
+    const QPointF c = rect.center();
+    const double px = n.x() * frame.width() - c.x();
+    const double py = n.y() * frame.height() - c.y();
+    const double r = qDegreesToRadians(-rotation);
+    const double lx = px * std::cos(r) - py * std::sin(r);
+    const double ly = px * std::sin(r) + py * std::cos(r);
+    return QPointF((lx / rect.width() + 0.5) * matte.width(), (ly / rect.height() + 0.5) * matte.height());
+}
+
+double MatteSpace::matteScale() const
+{
+    if (rect.width() <= 0.0 || rect.height() <= 0.0)
+        return 1.0;
+    return 0.5 * (matte.width() / rect.width() + matte.height() / rect.height());
+}
+
+bool MatteSpace::coversFrame() const
+{
+    const double tol = 1e-4 * std::max(1.0, std::max(frame.width(), frame.height()));
+    return std::abs(rect.left()) <= tol && std::abs(rect.top()) <= tol
+           && std::abs(rect.right() - frame.width()) <= tol && std::abs(rect.bottom() - frame.height()) <= tol
+           && std::abs(std::remainder(rotation, 360.0)) < 1e-6;
+}
+
+QImage matteInFullFrame(const QImage &matte, const MatteSpace &space, const QSize &out)
+{
+    QImage canvas(out, QImage::Format_RGB32);
+    canvas.fill(Qt::black);
+    if (matte.isNull() || space.frame.isEmpty() || out.isEmpty())
+        return canvas.convertToFormat(QImage::Format_Grayscale8);
+    // `out` has the frame's aspect, so one scale takes frame px to out px and keeps angles.
+    const double k = out.width() / space.frame.width();
+    const QRectF rect(space.rect.x() * k, space.rect.y() * k, space.rect.width() * k, space.rect.height() * k);
+    QPainter painter(&canvas);
+    painter.setRenderHint(QPainter::SmoothPixmapTransform);
+    painter.setRenderHint(QPainter::Antialiasing);
+    painter.translate(rect.center());
+    painter.rotate(space.rotation);
+    painter.translate(-rect.center());
+    painter.drawImage(rect, matte.convertToFormat(QImage::Format_RGB32));
+    painter.end();
+    return canvas.convertToFormat(QImage::Format_Grayscale8);
+}
 
 void paintBrushStroke(QImage &image, const QVector<QPointF> &pixelPoints, double radiusPx, double hardness,
                       double opacity, bool erase)
@@ -694,18 +778,54 @@ void MaskingController::paintStroke(int trackIndex, int clipIndex, const BrushPr
         paintCutoutPatch(m_app->m_project.tracks().at(cutout.first).clips.at(cutout.second).id, stroke, strokeSeq);
         return;
     }
-    QImage image = brushImage(trackIndex, clipIndex);
+    bool fromMemory = false;
+    QImage image = brushImage(trackIndex, clipIndex, &fromMemory);
+    const QSizeF frame = brushFrameSize(trackIndex, clipIndex);
+
+    // Dafin: strokes are normalized to the clip's frame, but a brush matte sits in its mask's own
+    // rect, which the Video tab's sliders (or a fill made when the rect was smaller) can shrink,
+    // move or turn. Painting straight into the matte then put every dab off the cursor, scaled
+    // toward the rect's corner. A still rect is redrawn into the whole frame once (the mask goes
+    // back to full frame when the save lands); an animated one (a tracker driving it) keeps its
+    // rect and the stroke is carried into it instead.
+    drift::masking::MatteSpace space = drift::masking::MatteSpace::fullFrame(frame, image.size());
+    bool resetGeometry = fromMemory && m_brushResetPending;
+    const QPair<int, int> brush = selectedBrushMask(trackIndex, clipIndex);
+    if (!resetGeometry && brush.first >= 0) {
+        const drift::Clip &adjustment = m_app->m_project.tracks().at(brush.first).clips.at(brush.second);
+        const drift::Mask resolved = adjustment.mask.isAnimated()
+                                         ? adjustment.mask.resolvedAt(m_app->m_playheadUs - adjustment.timelineStart)
+                                         : adjustment.mask;
+        const drift::masking::MatteSpace placed = drift::masking::MatteSpace::of(resolved, frame, image.size());
+        if (!placed.coversFrame()) {
+            bool rectAnimated = false;
+            for (const QString &key : {QStringLiteral("x"), QStringLiteral("y"), QStringLiteral("w"),
+                                       QStringLiteral("h"), QStringLiteral("rotation")})
+                rectAnimated = rectAnimated || !adjustment.mask.keyframes.value(key).isEmpty();
+            if (rectAnimated) {
+                space = placed;
+            } else {
+                image = drift::masking::matteInFullFrame(image, placed, brushMatteSize(trackIndex, clipIndex));
+                space = drift::masking::MatteSpace::fullFrame(frame, image.size());
+                resetGeometry = true;
+            }
+        }
+    }
+
     QVector<QPointF> pixels;
     QVector<double> radii;
     pixels.reserve(stroke.points.size());
     radii.reserve(stroke.points.size());
+    // The brush size is a share of the frame's width: the dab is that many frame pixels across on
+    // screen, whatever the matte's resolution or rect.
+    const double radiusFramePx = stroke.size * frame.width() / 2.0;
     for (int i = 0; i < stroke.points.size(); ++i) {
-        pixels.append(QPointF(stroke.points.at(i).x() * image.width(), stroke.points.at(i).y() * image.height()));
-        radii.append(stroke.size * image.width() / 2.0
+        pixels.append(space.toMatte(stroke.points.at(i)));
+        radii.append(radiusFramePx * space.matteScale()
                      * brushPressureScale(stroke.pressures.value(i, 1.0), stroke.pressureSize));
     }
     drift::masking::paintBrushStroke(image, pixels, radii, stroke.hardness, stroke.opacity, stroke.erase);
-    commitBrushMatte(trackIndex, clipIndex, image, tr("Brush stroke"), strokeSeq);
+    commitBrushMatte(trackIndex, clipIndex, image, tr("Brush stroke"), strokeSeq, resetGeometry);
 }
 
 const BrushPreviewStroke *MaskingController::previewStroke(int index) const
@@ -829,9 +949,12 @@ void MaskingController::brushFill(int trackIndex, int clipIndex, bool clear)
     if (clear && !hasSelectedBrushMask(trackIndex, clipIndex))
         return;
 
-    QImage image = brushImage(trackIndex, clipIndex);
+    // Dafin: in the whole frame, and the mask's rect goes back to it, so Fill shows the whole clip
+    // (filling a shrunk rect left a strip uncovered along its edges).
+    QImage image(brushMatteSize(trackIndex, clipIndex), QImage::Format_Grayscale8);
     image.fill(clear ? 0 : 255);
-    commitBrushMatte(trackIndex, clipIndex, image, clear ? tr("Clear mask") : tr("Fill mask"));
+    commitBrushMatte(trackIndex, clipIndex, image, clear ? tr("Clear mask") : tr("Fill mask"), 0,
+                     /*resetGeometry=*/true);
 }
 
 bool MaskingController::isBrushTarget(int trackIndex, int clipIndex) const
@@ -1016,12 +1139,13 @@ void MaskingController::finishPatchSave(bool ok, const QString &path, const QStr
     m_app->finishEdit(tr("Cutout frame fixed"));
 }
 
-QSize MaskingController::brushMatteSize(int trackIndex, int clipIndex) const
+QSizeF MaskingController::brushFrameSize(int trackIndex, int clipIndex) const
 {
     const drift::Project &project = m_app->m_project;
+    if (!m_app->isValidClipIndex(trackIndex, clipIndex))
+        return QSizeF(std::max(1, project.width()), std::max(1, project.height()));
     const drift::Clip &clip = project.tracks().at(trackIndex).clips.at(clipIndex);
-    // The matte is stretched over the clip's frame, not its media, so its aspect has to be the
-    // frame's or round dabs come out oval. Same resolution as PreviewController::maskEditorState.
+    // Same resolution as PreviewController::maskEditorState.
     const drift::TimeUs relative = m_app->m_playheadUs - clip.timelineStart;
     const auto value = [&](const drift::KeyframeTrack<double> &kt, double fallback) {
         return kt.isEmpty() ? fallback : kt.evaluateAt(relative);
@@ -1032,6 +1156,16 @@ QSize MaskingController::brushMatteSize(int trackIndex, int clipIndex) const
         frameW = project.width();
         frameH = project.height();
     }
+    return QSizeF(std::max(1.0, frameW), std::max(1.0, frameH));
+}
+
+QSize MaskingController::brushMatteSize(int trackIndex, int clipIndex) const
+{
+    // The matte is stretched over the clip's frame, not its media, so its aspect has to be the
+    // frame's or round dabs come out oval.
+    const QSizeF frame = brushFrameSize(trackIndex, clipIndex);
+    const double frameW = frame.width();
+    const double frameH = frame.height();
 
     constexpr int kMaxSide = 2048;
     const int width = std::max(1, static_cast<int>(std::lround(std::min<double>(kMaxSide, frameW))));
@@ -1096,13 +1230,18 @@ QPair<int, int> MaskingController::selectedBrushMask(int trackIndex, int clipInd
     return {selTrack, selClip};
 }
 
-QImage MaskingController::brushImage(int trackIndex, int clipIndex) const
+QImage MaskingController::brushImage(int trackIndex, int clipIndex, bool *fromMemory) const
 {
+    if (fromMemory)
+        *fromMemory = false;
     // Saves in flight mean the project's mask still points at an older file, so m_brushImage is the
     // only up-to-date copy. It is also the only copy before the first save creates the mask.
     if ((m_brushSavesInFlight > 0 || m_brushSaveFailed) && !m_brushImage.isNull()
-        && m_app->m_project.tracks().at(trackIndex).clips.at(clipIndex).id == m_brushClipId)
+        && m_app->m_project.tracks().at(trackIndex).clips.at(clipIndex).id == m_brushClipId) {
+        if (fromMemory)
+            *fromMemory = true;
         return m_brushImage;
+    }
 
     const QPair<int, int> brush = selectedBrushMask(trackIndex, clipIndex);
 
@@ -1124,21 +1263,26 @@ QImage MaskingController::brushImage(int trackIndex, int clipIndex) const
 }
 
 void MaskingController::commitBrushMatte(int trackIndex, int clipIndex, const QImage &image, const QString &undoText,
-                                         quint64 strokeSeq)
+                                         quint64 strokeSeq, bool resetGeometry)
 {
     const QString path = QDir(drift::matteCacheDir())
                              .filePath(QUuid::createUuid().toString(QUuid::WithoutBraces) + QStringLiteral(".png"));
     const QString clipId = m_app->m_project.tracks().at(trackIndex).clips.at(clipIndex).id;
+    // A reset still waiting to land stays wanted by every later save of the same clip: their image
+    // is the full-frame one too.
+    m_brushResetPending = resetGeometry || (m_brushResetPending && m_brushClipId == clipId
+                                            && (m_brushSavesInFlight > 0 || m_brushSaveFailed));
+    resetGeometry = m_brushResetPending;
     m_brushImage = image;
     m_brushPendingPath = path;
     m_brushClipId = clipId;
     m_sessionBrushMattes.insert(QFileInfo(path).absoluteFilePath());
     setBrushSavesInFlight(m_brushSavesInFlight + 1);
     const bool onHost = m_brushOnHost;
-    (void)QtConcurrent::run(&m_brushPool, [this, image, path, clipId, undoText, strokeSeq, onHost] {
+    (void)QtConcurrent::run(&m_brushPool, [this, image, path, clipId, undoText, strokeSeq, onHost, resetGeometry] {
         const bool ok = image.convertToFormat(QImage::Format_Grayscale8).save(path, "PNG");
-        QMetaObject::invokeMethod(this, [this, ok, path, clipId, undoText, strokeSeq, onHost] {
-            finishBrushSave(ok, path, clipId, undoText, strokeSeq, onHost);
+        QMetaObject::invokeMethod(this, [this, ok, path, clipId, undoText, strokeSeq, onHost, resetGeometry] {
+            finishBrushSave(ok, path, clipId, undoText, strokeSeq, onHost, resetGeometry);
         }, Qt::QueuedConnection);
     });
 }
@@ -1162,9 +1306,12 @@ bool MaskingController::waitForBrushSaves(int timeoutMs)
 }
 
 void MaskingController::finishBrushSave(bool ok, const QString &path, const QString &clipId, const QString &undoText,
-                                        quint64 strokeSeq, bool onHost)
+                                        quint64 strokeSeq, bool onHost, bool resetGeometry)
 {
     setBrushSavesInFlight(m_brushSavesInFlight - 1);
+    // The newest save landed: the project now has the rect its image was painted in.
+    if (ok && path == m_brushPendingPath)
+        m_brushResetPending = false;
     const auto applied = qScopeGuard([this, &clipId, strokeSeq] {
         for (int i = 0; strokeSeq != 0 && i < m_pendingStrokes.size(); ++i) {
             if (m_pendingStrokes.at(i).seq == strokeSeq) {
@@ -1206,6 +1353,18 @@ void MaskingController::finishBrushSave(bool ok, const QString &path, const QStr
     if (brush.first >= 0) {
         drift::Mask mask = m_app->m_project.tracks().at(brush.first).clips.at(brush.second).mask;
         mask.mediaPath = path;
+        if (resetGeometry) {
+            // The image was painted in the whole frame (paintStroke, brushFill).
+            mask.x = 0.5;
+            mask.y = 0.5;
+            mask.w = 1.0;
+            mask.h = 1.0;
+            mask.rotation = 0.0;
+            mask.mediaFit = drift::MaskMediaFit::Stretch;
+            for (const QString &key : {QStringLiteral("x"), QStringLiteral("y"), QStringLiteral("w"),
+                                       QStringLiteral("h"), QStringLiteral("rotation")})
+                mask.keyframes.remove(key);
+        }
         m_app->writeClipMask(brush.first, brush.second, mask);
         m_app->pushProjectEdit(before, undoText);
         m_app->finishEdit(tr("Mask painted"));
@@ -1335,6 +1494,113 @@ void MaskingController::addPolygonMask(int trackIndex, int clipIndex, const QVar
     m_app->selectClipById(addedId);
 }
 
+void MaskingController::addPenMask(int trackIndex, int clipIndex, const QVariantList &points,
+                                   const QVariantList &handles)
+{
+    if (!m_app->isValidClipIndex(trackIndex, clipIndex))
+        return;
+    drift::Mask mask;
+    mask.shape = drift::MaskShape::Freeform;
+    mask.points = verticesFrom(points);
+    mask.handles = verticesFrom(handles);
+    if (!mask.hasCurves())
+        mask.handles.clear();
+    bool curved = false;
+    for (const QPointF &h : std::as_const(mask.handles))
+        curved = curved || !h.isNull();
+    // Without a single curve this is a polygon, and a polygon needs three corners.
+    if (!curved)
+        mask.handles.clear();
+    if (mask.points.size() < (curved ? 2 : 3))
+        return;
+    mask.name = tr("Pen");
+
+    const drift::Project before = m_app->m_project;
+    if (m_app->m_project.tracks().at(trackIndex).clips.at(clipIndex).type == drift::ClipType::Adjustment) {
+        // Assigned directly: writeClipMask would carry the replaced mask's keyframes onto the new one.
+        m_app->m_project.tracks()[trackIndex].clips[clipIndex].mask = mask;
+        m_app->pushProjectEdit(before, tr("Draw pen mask"));
+        m_app->finishEdit(tr("Mask added"));
+        return;
+    }
+
+    // The Video tab's Pen: the clip's own mask (the first pinned to it) becomes the drawn shape,
+    // keeping its invert, blend and on/off, and the clip stays selected so the tab stays open.
+    if (m_penOnHost) {
+        const drift::ClipRef own = m_app->effectHostRef(trackIndex, clipIndex, drift::AdjustmentKind::Mask,
+                                                        /*create=*/false);
+        if (own.trackIndex >= 0 && !(own.trackIndex == trackIndex && own.clipIndex == clipIndex)) {
+            drift::Clip &host = m_app->m_project.tracks()[own.trackIndex].clips[own.clipIndex];
+            mask.invert = host.mask.invert;
+            mask.op = host.mask.op;
+            mask.enabled = host.mask.enabled;
+            mask.feather = host.mask.feather;
+            // Assigned directly: the old shape's keyframes do not belong to the new one.
+            host.mask = mask;
+            m_app->pushProjectEdit(before, tr("Draw pen mask"));
+            m_app->finishEdit(tr("Mask drawn"));
+            return;
+        }
+    }
+
+    const drift::ClipRef added = drift::addLinkedMask(m_app->m_project, trackIndex, clipIndex, mask);
+    if (added.trackIndex < 0)
+        return;
+    const QString addedId = m_app->m_project.tracks().at(added.trackIndex).clips.at(added.clipIndex).id;
+
+    m_app->pushProjectEdit(before, tr("Draw pen mask"));
+    m_app->finishEdit(tr("Mask added"));
+    if (!m_penOnHost)
+        m_app->selectClipById(addedId);
+}
+
+void MaskingController::setPenOnHost(bool on)
+{
+    if (m_penOnHost == on)
+        return;
+    m_penOnHost = on;
+    emit penOnHostChanged();
+}
+
+bool MaskingController::writeMaskHandles(int trackIndex, int clipIndex, const QVariantList &handles)
+{
+    if (!isPolygonAdjustment(trackIndex, clipIndex))
+        return false;
+    drift::Mask &mask = m_app->m_project.tracks()[trackIndex].clips[clipIndex].mask;
+    QVector<QPointF> next = verticesFrom(handles);
+    if (next.size() != mask.points.size() * 2 || next == mask.handles)
+        return false;
+    // Every handle back on its point: a plain polygon again, which is what the file then says.
+    bool curved = false;
+    for (const QPointF &h : std::as_const(next))
+        curved = curved || !h.isNull();
+    if (!curved && mask.points.size() < 3)
+        return false;
+    mask.handles = curved ? next : QVector<QPointF>();
+    return true;
+}
+
+void MaskingController::setMaskHandles(int trackIndex, int clipIndex, const QVariantList &handles)
+{
+    const drift::Project before = m_app->m_project;
+    if (!writeMaskHandles(trackIndex, clipIndex, handles))
+        return;
+    m_app->pushProjectEdit(before, tr("Edit mask curve"));
+    m_app->finishEdit(tr("Mask curve changed"));
+}
+
+void MaskingController::previewSetMaskHandles(int trackIndex, int clipIndex, const QVariantList &handles)
+{
+    if (!isPolygonAdjustment(trackIndex, clipIndex))
+        return;
+    if (!m_app->previewDragActive())
+        m_app->beginPreviewDrag(tr("Edit mask curve"));
+    if (!writeMaskHandles(trackIndex, clipIndex, handles))
+        return;
+    // Not emitPreviewFrame: see previewSetMaskProperty.
+    m_app->emitPreviewEdit(trackIndex, clipIndex, {QStringLiteral("mask.handles")});
+}
+
 QVariantList MaskingController::maskPathKeyTimes(int trackIndex, int clipIndex) const
 {
     QVariantList out;
@@ -1371,7 +1637,8 @@ void MaskingController::setMaskPathAnimated(int trackIndex, int clipIndex, bool 
 void MaskingController::setMaskPathKey(int trackIndex, int clipIndex, double atSeconds, const QVariantList &points)
 {
     const QVector<QPointF> vertices = verticesFrom(points);
-    if (vertices.size() < 3 || !isPolygonAdjustment(trackIndex, clipIndex))
+    if (!isPolygonAdjustment(trackIndex, clipIndex)
+        || vertices.size() < (m_app->m_project.tracks().at(trackIndex).clips.at(clipIndex).mask.hasCurves() ? 2 : 3))
         return;
 
     const drift::Project before = m_app->m_project;
@@ -1387,7 +1654,8 @@ void MaskingController::previewSetMaskPathKey(int trackIndex, int clipIndex, dou
                                               const QVariantList &points)
 {
     const QVector<QPointF> vertices = verticesFrom(points);
-    if (vertices.size() < 3 || !isPolygonAdjustment(trackIndex, clipIndex))
+    if (!isPolygonAdjustment(trackIndex, clipIndex)
+        || vertices.size() < (m_app->m_project.tracks().at(trackIndex).clips.at(clipIndex).mask.hasCurves() ? 2 : 3))
         return;
 
     if (!m_app->previewDragActive())

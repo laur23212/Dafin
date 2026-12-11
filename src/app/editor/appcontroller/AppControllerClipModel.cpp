@@ -296,6 +296,13 @@ QVariantMap maskToMap(const drift::Mask &m, drift::TimeUs timelineStart)
                                   {QStringLiteral("y"), pt.y()}});
     }
 
+    // Dafin: the Pen tool's curve handles, two per point (Mask::handles). Round-trips like the rest.
+    QVariantList handles;
+    for (const QPointF &pt : m.handles) {
+        handles.append(QVariantMap{{QStringLiteral("x"), pt.x()},
+                                   {QStringLiteral("y"), pt.y()}});
+    }
+
     QVariantMap maskKeyframes;
     for (auto it = m.keyframes.constBegin(); it != m.keyframes.constEnd(); ++it) {
         if (!it->isEmpty())
@@ -318,6 +325,7 @@ QVariantMap maskToMap(const drift::Mask &m, drift::TimeUs timelineStart)
         {QStringLiteral("feather"), m.feather},
         {QStringLiteral("invert"), m.invert},
         {QStringLiteral("points"), points},
+        {QStringLiteral("handles"), handles},
         {QStringLiteral("mediaPath"), m.mediaPath},
         {QStringLiteral("mediaFgrPath"), m.mediaFgrPath},
         {QStringLiteral("mediaSrcOffsetUs"), qint64(m.mediaSrcOffsetUs)},

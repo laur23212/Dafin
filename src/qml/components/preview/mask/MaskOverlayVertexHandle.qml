@@ -113,6 +113,16 @@ Rectangle {
         onReleased: finish()
         onCanceled: finish()
 
+        // Dafin (Pen tool): a double-click turns a corner into a smooth curve point and back, so a
+        // Polygon (or a Pen shape) can be rounded off point by point.
+        onDoubleClicked: (mouse) => {
+            if (mouse.button !== Qt.LeftButton || !vertex.overlay.toggleCurve)
+                return
+            const mask = vertex.mask
+            const i = vertex.index
+            Qt.callLater(() => vertex.overlay.toggleCurve(mask, i))
+        }
+
         // Touch has no right button: hold a vertex still to delete it.
         onPressAndHold: (mouse) => {
             if (!pressedByTouch || !dragging || moved || !(mouse.buttons & Qt.LeftButton))

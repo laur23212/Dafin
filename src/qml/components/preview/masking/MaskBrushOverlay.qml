@@ -28,6 +28,8 @@ Item {
     // A passive handler keeps reporting the pointer whatever the paint area grabs or loses, so the ring
     // cannot stay behind where a stroke ended.
     readonly property bool hovering: (brushHover.hovered || paintArea.pressed) && paintArea.enabled
+    // Dafin: the ring is shown whenever the pointer is over the preview and a stroke could start.
+    readonly property bool ringShown: (hovering || paintArea.containsMouse) && clipTarget && hasFrame
     // A touch stroke waits briefly (or for 6 px of movement) so the first finger of a pinch does not
     // leave a dab; this is where it started.
     property bool touchWaiting: false
@@ -218,17 +220,52 @@ Item {
             layer.samples: 4
         }
 
-        // The circle is the dab's full radius; the inner one marks where the falloff starts.
+        // Dafin: the circle IS the cursor (the system pointer is hidden over the preview, as in
+        // Photoshop), drawn at the dab's real size on screen: it is laid out in the clip's frame,
+        // so preview zoom and the clip's scale carry it. A dark ring under a light one keeps it
+        // visible on bright and dark pictures; the inner one marks where the falloff starts.
         Rectangle {
-            visible: root.hovering && root.clipTarget && root.hasFrame
+            id: brushRing
+            visible: root.ringShown
             width: root.brushDiameter
             height: width
             radius: width / 2
             x: root.hoverPoint.x - width / 2
             y: root.hoverPoint.y - height / 2
             color: "transparent"
-            border.color: root.eraseNow ? Theme.c.maskBrushOverlay.eraseStroke : Theme.c.maskBrushOverlay.cursor
-            border.width: Theme.c.maskBrushOverlay.borderWidth
+            border.color: Qt.rgba(0, 0, 0, 0.55)
+            border.width: Theme.c.maskBrushOverlay.borderWidth + 2
+
+            Rectangle {
+                anchors.fill: parent
+                anchors.margins: 1
+                radius: width / 2
+                color: "transparent"
+                border.color: root.eraseNow ? Theme.c.maskBrushOverlay.eraseStroke : Theme.c.maskBrushOverlay.cursor
+                border.width: Theme.c.maskBrushOverlay.borderWidth
+            }
+
+            // The centre: a dot, or a small cross when the brush is too small to see as a circle.
+            Rectangle {
+                visible: brushRing.width >= 10
+                anchors.centerIn: parent
+                width: 3
+                height: 3
+                radius: 1.5
+                color: root.eraseNow ? Theme.c.maskBrushOverlay.eraseStroke : Theme.c.maskBrushOverlay.cursor
+                border.color: Qt.rgba(0, 0, 0, 0.55)
+                border.width: 0.5
+            }
+            Item {
+                visible: brushRing.width < 10
+                anchors.centerIn: parent
+                width: 13
+                height: 13
+                Rectangle { anchors.centerIn: parent; width: 13; height: 3; color: Qt.rgba(0, 0, 0, 0.55) }
+                Rectangle { anchors.centerIn: parent; width: 3; height: 13; color: Qt.rgba(0, 0, 0, 0.55) }
+                Rectangle { anchors.centerIn: parent; width: 11; height: 1; color: Theme.c.maskBrushOverlay.cursor }
+                Rectangle { anchors.centerIn: parent; width: 1; height: 11; color: Theme.c.maskBrushOverlay.cursor }
+            }
 
             Text {
                 visible: root.eraseNow
@@ -253,7 +290,7 @@ Item {
         }
 
         Rectangle {
-            visible: root.hovering && root.clipTarget && root.hasFrame
+            visible: root.ringShown && width >= 6
             width: root.brushDiameter * EditorState.masking.brushHardness
             height: width
             radius: width / 2
@@ -268,16 +305,13 @@ Item {
     // Fills the whole overlay rather than the clip frame, so a stroke can start outside the frame
     // and the cursor ring survives the pointer leaving it mid-stroke. Positions are mapped into
     // clip-frame pixels, the frame mask coordinates are normalized to.
-    ToolCursor {
-        target: paintArea
-        shape: "brush"
-    }
-
     MouseArea {
         id: paintArea
         anchors.fill: parent
         enabled: root.clipTarget && root.hasFrame
         hoverEnabled: true
+        // Dafin: the ring is the cursor; the system pointer would sit on top of it and hide the centre.
+        cursorShape: enabled ? Qt.BlankCursor : Qt.ArrowCursor
         acceptedButtons: Qt.LeftButton | Qt.RightButton
         // A touch stroke can be taken over by the viewport's pinch.
         preventStealing: !root.touchStroke
@@ -364,7 +398,9 @@ Item {
             text: !root.clipTarget
                   ? qsTr("Select a video or image clip to paint a mask")
                   : root.editorState.inside
-                    ? qsTr("Paint to add · Right-drag or %1 to erase · [ ] or Shift-drag to resize · Ctrl+scroll to zoom").arg(EditorState.shortcutFor("maskingBrushToggleErase"))
+                    ? (EditorState.masking.brushErase
+                       ? qsTr("Eraser: drag over what to discard · %1 back to the brush · [ ] or Shift-drag to resize · Ctrl+scroll to zoom").arg(EditorState.shortcutFor("maskingBrushToggleErase"))
+                       : qsTr("Paint to add · Right-drag or %1 to erase · [ ] or Shift-drag to resize · Ctrl+scroll to zoom").arg(EditorState.shortcutFor("maskingBrushToggleErase")))
                     : qsTr("Move the playhead over the selected clip")
             color: Theme.c.maskDrawOverlay.hintForeground
             font.family: Theme.fontFamily

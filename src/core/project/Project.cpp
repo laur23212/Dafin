@@ -67,6 +67,13 @@ QJsonObject maskToJson(const Mask &m)
         {QStringLiteral("keyframes"), maskKeyframesJson},
         {QStringLiteral("pathKeys"), pathKeys},
     };
+    // Dafin: written only when set, so a polygon project round-trips byte-identically.
+    if (!m.handles.isEmpty()) {
+        QJsonArray handles;
+        for (const QPointF &pt : m.handles)
+            handles.append(QJsonArray{pt.x(), pt.y()});
+        object.insert(QStringLiteral("handles"), handles);
+    }
     if (!m.mediaPatches.isEmpty()) {
         QJsonArray patches;
         for (auto it = m.mediaPatches.constBegin(); it != m.mediaPatches.constEnd(); ++it)
@@ -112,6 +119,12 @@ Mask maskFromJson(const QJsonObject &o)
         const QJsonArray pair = value.toArray();
         if (pair.size() >= 2)
             m.points.append(QPointF(pair.at(0).toDouble(), pair.at(1).toDouble()));
+    }
+
+    for (const QJsonValue &value : o.value(QStringLiteral("handles")).toArray()) {
+        const QJsonArray pair = value.toArray();
+        if (pair.size() >= 2)
+            m.handles.append(QPointF(pair.at(0).toDouble(), pair.at(1).toDouble()));
     }
 
     const QJsonObject maskKeyframesJson = o.value(QStringLiteral("keyframes")).toObject();

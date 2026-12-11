@@ -2455,6 +2455,7 @@ qt_add_qml_module(drift
         src/qml/components/preview/MaskOverlay.qml
         src/qml/components/preview/masking/MaskDrawOverlay.qml
         src/qml/components/preview/masking/MaskBrushOverlay.qml
+        src/qml/components/preview/masking/MaskPenOverlay.qml
         src/qml/components/preview/masking/MaskAiOverlay.qml
         src/qml/components/preview/masking/TrackerOverlay.qml
         src/qml/components/preview/AiFillTargetOverlay.qml
@@ -3079,6 +3080,7 @@ qt_add_qml_module(drift
         src/qml/components/preview/media/MediaPreviewAudioPlaceholder.qml
         src/qml/components/preview/media/MediaPreviewView.qml
         src/qml/components/preview/mask/MaskOverlayVertexHandle.qml
+        src/qml/components/preview/mask/MaskOverlayCurveHandles.qml
         src/qml/components/preview/mask/MaskOverlayRotateHandle.qml
         src/qml/components/preview/mask/MaskOverlayResizeGrip.qml
         src/qml/components/preview/mask/MaskOverlayOutline.qml
