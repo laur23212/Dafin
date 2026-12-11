@@ -12,6 +12,7 @@
 #include "app/mcp/McpController.h"
 #include "app/assistant/AssistantController.h"
 #include "app/assistant/LocalLlm.h"
+#include "app/style/StyleDriveSync.h"
 #include "app/style/StyleLearner.h"
 #include "app/online/library/SecretStore.h"
 #include "engine/packages/assets/EmojiCatalog.h"
@@ -1107,6 +1108,16 @@ int main(int argc, char *argv[])
     // Dafin: learning mode ("Learn my style"). Records nothing until the user switches it on.
     static dafin::style::StyleLearner styleLearner(&editorState);
     qmlRegisterSingletonInstance("Drift", 1, 0, "StyleLearner", &styleLearner);
+    // Dafin: the same learned style on every computer through the user's own Google Drive (Settings
+    // > Style). Does nothing until the user connects an account.
+    static dafin::style::StyleDriveSync styleSync;
+    QObject::connect(&styleLearner, &dafin::style::StyleLearner::styleFilesChanged, &styleSync,
+                     &dafin::style::StyleDriveSync::requestSync);
+    QObject::connect(&styleLearner, &dafin::style::StyleLearner::folderChanged, &styleSync,
+                     &dafin::style::StyleDriveSync::requestSync);
+    QObject::connect(&styleSync, &dafin::style::StyleDriveSync::stylesChanged, &styleLearner,
+                     &dafin::style::StyleLearner::categoriesChanged);
+    qmlRegisterSingletonInstance("Drift", 1, 0, "StyleSync", &styleSync);
     qmlRegisterSingletonInstance("Drift", 1, 0, "EditorState", &editorState);
     qmlRegisterSingletonInstance("Drift", 1, 0, "AppController", &editorState);
     qmlRegisterSingletonInstance("Drift", 1, 0, "FileDialogs", &fileDialogs);

@@ -24,7 +24,7 @@ SettingsPage {
         searchId: "style-learn"
         description: StyleLearner.learning
             ? qsTr("Learning your %1 style: %2 edit(s) so far. Switch off to save it.").arg(StyleLearner.category).arg(StyleLearner.sessionEdits)
-            : qsTr("Off. When it is on, Dafin notes how you edit (which actions, how often you undo, how long your shots are) so you or an AI you connect can read your style. Nothing is recorded while it is off, only numbers and action names are kept, and nothing leaves this computer.")
+            : qsTr("Off. When it is on, Dafin notes how you edit (which actions, how often you undo, how long your shots are) so you or an AI you connect can read your style. Nothing is recorded while it is off, only numbers and action names are kept, and nothing leaves this computer unless you connect Google Drive below.")
         keywords: "learn learning style record teach ai taste editing habits"
         query: page.query
 
@@ -185,6 +185,116 @@ SettingsPage {
     }
 
     SettingsGroupHeader {
+        text: qsTr("Google Drive")
+        available: StyleSync.available
+        query: page.query
+    }
+
+    SettingsRow {
+        title: qsTr("Use my style on every computer")
+        searchId: "style-drive"
+        description: StyleSync.connected
+            ? (StyleSync.account.length > 0 ? qsTr("Connected to Google Drive as %1.").arg(StyleSync.account) : qsTr("Connected to Google Drive."))
+              + " " + qsTr("Dafin keeps a Dafin_my_style folder in your Drive. What you learn here is uploaded to it, and what you learn on your other computers is brought here.")
+              + (StyleSync.lastSync.length > 0 ? " " + qsTr("Last sync: %1.").arg(StyleSync.lastSync) : "")
+            : qsTr("Connect your Google Drive and your learned style follows you from one computer to the next: edit on one laptop, carry on on another. Dafin can only see the Dafin_my_style folder it creates, never the rest of your Drive. Without this, your style stays in the style folder above, as before.")
+        keywords: "google drive cloud sync computers laptops share upload download connect account"
+        available: StyleSync.available
+        stacked: true
+        query: page.query
+
+        Row {
+            spacing: Theme.spacingMd
+
+            ThemedButton {
+                variant: "primary"
+                text: qsTr("Connect Google Drive")
+                visible: !StyleSync.connected && !StyleSync.waitingForBrowser
+                enabled: StyleSync.credentialsReady && !StyleSync.busy
+                onClicked: StyleSync.connectAccount()
+            }
+
+            ThemedButton {
+                variant: "ghost"
+                text: qsTr("Cancel")
+                visible: StyleSync.waitingForBrowser
+                onClicked: StyleSync.cancelConnect()
+            }
+
+            ThemedButton {
+                variant: "secondary"
+                text: StyleSync.busy ? qsTr("Syncing…") : qsTr("Sync now")
+                visible: StyleSync.connected
+                enabled: !StyleSync.busy
+                onClicked: StyleSync.syncNow()
+            }
+
+            ThemedButton {
+                variant: "ghost"
+                text: qsTr("Disconnect")
+                visible: StyleSync.connected
+                onClicked: StyleSync.disconnectAccount()
+            }
+        }
+    }
+
+    SettingsRow {
+        title: qsTr("Sync automatically")
+        searchId: "style-drive-auto"
+        description: qsTr("Syncs a few seconds after a session is saved, when Dafin opens, and every ten minutes while it is open, so another computer picks up what you learned. Off: sync only when you press Sync now.")
+        keywords: "google drive automatic auto sync background"
+        available: StyleSync.available && StyleSync.connected
+        query: page.query
+
+        ThemedSwitch {
+            checked: StyleSync.autoSync
+            onToggled: StyleSync.autoSync = checked
+        }
+    }
+
+    SettingsRow {
+        title: qsTr("Google sign-in details")
+        searchId: "style-drive-client"
+        description: qsTr("Google needs an app of your own for this (free, one time, about five minutes). 1) In console.cloud.google.com create a project and turn on the Google Drive API. 2) Under OAuth consent screen choose External, add yourself as a test user, then press Publish app: an app left in Testing makes Google end the sign-in every 7 days. 3) Under Credentials create an OAuth client ID of type Desktop app. 4) Paste its Client ID and Client secret here, the same on every computer, and press Connect. Google may warn that the app is not verified; it is your own, so you can continue.")
+        keywords: "google client id secret oauth cloud console desktop app credentials api key"
+        available: StyleSync.available && !StyleSync.connected && !StyleSync.builtInClient
+        stacked: true
+        query: page.query
+
+        Column {
+            width: parent.width
+            spacing: Theme.spacingMd
+
+            ThemedTextField {
+                width: parent.width
+                text: StyleSync.clientId
+                placeholderText: qsTr("Client ID (ends in .apps.googleusercontent.com)")
+                Accessible.name: qsTr("Google Client ID")
+                onEditingFinished: StyleSync.clientId = text
+            }
+
+            ThemedTextField {
+                width: parent.width
+                echoMode: TextInput.Password
+                placeholderText: StyleSync.hasClientSecret ? qsTr("Client secret saved. Type to replace it.") : qsTr("Client secret")
+                Accessible.name: qsTr("Google Client secret")
+                onEditingFinished: {
+                    if (text.length > 0)
+                        StyleSync.setClientSecret(text)
+                    text = ""
+                }
+            }
+        }
+    }
+
+    ThemedLabel {
+        width: parent ? parent.width : implicitWidth
+        visible: StyleSync.available && StyleSync.status.length > 0
+        wrapMode: Text.WordWrap
+        text: StyleSync.status
+    }
+
+    SettingsGroupHeader {
         text: qsTr("Export and import")
         query: page.query
     }
@@ -297,6 +407,7 @@ SettingsPage {
         title: qsTr("Delete everything learned")
         searchId: "style-delete"
         description: qsTr("Removes the profiles and session summaries from the style folder. Other files in that folder are not touched. This cannot be undone, so export first if you want a copy.")
+            + (StyleSync.connected ? " " + qsTr("Google Drive is connected: the copy in your Drive is not deleted, and the next sync brings it back here. Disconnect Google Drive first if you want it to stay deleted.") : "")
         keywords: "delete remove erase forget style privacy"
         stacked: true
         query: page.query

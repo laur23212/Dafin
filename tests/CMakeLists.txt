@@ -462,6 +462,19 @@ target_link_libraries(tst_scenetextslots PRIVATE Qt6::Test driftcore)
 target_compile_definitions(tst_scenetextslots PRIVATE DAFIN_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
 add_test(NAME SceneTextSlots COMMAND tst_scenetextslots)
 
+# Dafin: the Google Drive style sync (Settings > Style), against a fake Drive in the test itself.
+qt_add_executable(tst_style_sync tst_style_sync.cpp
+    ../src/app/style/StyleProfile.cpp
+    ../src/app/style/StyleStore.cpp
+    ../src/app/style/StyleSyncPlan.cpp
+    ../src/app/style/StyleDriveClient.cpp
+)
+target_include_directories(tst_style_sync PRIVATE ../src)
+target_link_libraries(tst_style_sync PRIVATE Qt6::Test Qt6::Network driftcore)
+# Lets the client's endpoints be pointed at the fake (compiled only into this test).
+set_source_files_properties(../src/app/style/StyleDriveClient.cpp PROPERTIES COMPILE_DEFINITIONS DAFIN_STYLE_DRIVE_TESTING)
+add_test(NAME StyleSync COMMAND tst_style_sync)
+
 if(DRIFT_WITH_SKIA)
     qt_add_executable(tst_skia tst_skia.cpp)
     target_include_directories(tst_skia PRIVATE ../src)
@@ -631,6 +644,7 @@ qt_add_executable(tst_mcp
     ../src/app/mcp/McpFailureLog.cpp
     ../src/app/style/StyleProfile.cpp
     ../src/app/style/StyleStore.cpp
+    ../src/app/style/StyleSyncPlan.cpp
     ../src/app/online/marketplace/MarketInstall.cpp
     ../src/app/online/marketplace/StockInstaller.cpp
     ../src/app/online/marketplace/MarketSourceBrowser.cpp

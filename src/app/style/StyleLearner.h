@@ -16,8 +16,9 @@ namespace dafin::style {
 // Learning mode. While the user has it switched on, Dafin notes what they do (the labels of their
 // edits, how often they undo, the moments they flag as good) and, when it is switched off, reads
 // numbers from the finished timeline. Nothing is recorded while it is off, and nothing leaves the
-// computer: the summary goes into the style folder (StyleStore), where the user and, over MCP, an
-// AI they have connected can read it. Only edits are noted, never media, names or paths.
+// computer (unless the user connects Google Drive, StyleDriveSync, which copies the style folder
+// into their own Drive): the summary goes into the style folder (StyleStore), where the user and,
+// over MCP, an AI they have connected can read it. Only edits are noted, never media, names or paths.
 //
 // Learning is off on every launch unless the user ticks "Always run ... in the background" in
 // Settings › Style (alwaysLearn, kept in QSettings, off by default). With it on, learning starts by
@@ -86,6 +87,8 @@ signals:
     void folderChanged();
     void sessionChanged();
     void statusChanged();
+    // A session was saved or a style file imported: the style folder holds something new (StyleDriveSync listens).
+    void styleFilesChanged();
 
 private:
     void onHistoryChanged();

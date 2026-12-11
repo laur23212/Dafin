@@ -1,6 +1,7 @@
 #include "app/style/StyleStore.h"
 
 #include "app/style/StyleProfile.h"
+#include "app/style/StyleSyncPlan.h"
 
 #include <QDateTime>
 #include <QDir>
@@ -125,6 +126,58 @@ bool StyleStore::saveSession(const QString &category, const QJsonObject &session
     if (!writeJson(QDir(sessionsDir(cat)).filePath(stamp + QStringLiteral(".json")), session, error))
         return false;
     return writeJson(profilePath(cat), mergeSession(profile(cat), session), error);
+}
+
+QStringList StyleStore::sessionNames(const QString &category) const
+{
+    return QDir(sessionsDir(category)).entryList({QStringLiteral("*.json")}, QDir::Files, QDir::Name);
+}
+
+QStringList StyleStore::sessionCategories() const
+{
+    return QDir(QDir(m_folder).filePath(QStringLiteral("sessions"))).entryList(QDir::Dirs | QDir::NoDotAndDotDot, QDir::Name);
+}
+
+namespace {
+QByteArray readBytes(const QString &path)
+{
+    QFile f(path);
+    if (!f.open(QIODevice::ReadOnly) || f.size() > kMaxImportBytes)
+        return {};
+    return f.readAll();
+}
+} // namespace
+
+QByteArray StyleStore::sessionBytes(const QString &category, const QString &name) const
+{
+    return readBytes(QDir(sessionsDir(category)).filePath(name));
+}
+
+QByteArray StyleStore::profileBytes(const QString &category) const
+{
+    return readBytes(profilePath(category));
+}
+
+bool StyleStore::addSyncedSession(const QString &category, const QString &name, const QJsonObject &sessionIn,
+                                  bool *added, QString *error)
+{
+    *added = false;
+    if (!sync::isSafeSessionName(name)) {
+        setError(error, QStringLiteral("Unsafe session file name: %1").arg(name));
+        return false;
+    }
+    const QString cat = sanitizeCategory(category);
+    const QString path = QDir(sessionsDir(cat)).filePath(name);
+    if (QFileInfo::exists(path))
+        return true; // already here, and already in the profile
+    QJsonObject session = sessionIn;
+    session.insert(QStringLiteral("category"), cat);
+    if (!writeJson(path, session, error))
+        return false;
+    if (!writeJson(profilePath(cat), mergeSession(profile(cat), session), error))
+        return false;
+    *added = true;
+    return true;
 }
 
 bool StyleStore::exportTo(const QString &path, bool includeSessions, const QStringList &categories,

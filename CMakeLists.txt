@@ -1920,7 +1920,22 @@ target_sources(driftapp PRIVATE
     src/app/style/StyleProfile.cpp
     src/app/style/StyleStore.cpp
     src/app/style/StyleLearner.cpp
+    src/app/style/StyleSyncPlan.h
+    src/app/style/StyleSyncPlan.cpp
+    src/app/style/StyleDriveClient.h
+    src/app/style/StyleDriveClient.cpp
+    src/app/style/StyleDriveSync.h
+    src/app/style/StyleDriveSync.cpp
 )
+
+# Dafin: Google Drive style sync. A Google "desktop app" OAuth client can be built in; without one the
+# user pastes their own Client ID and secret in Settings > Style. Keep real values out of the repository.
+set(DAFIN_GOOGLE_CLIENT_ID "" CACHE STRING "Google OAuth client ID for the style sync (optional)")
+set(DAFIN_GOOGLE_CLIENT_SECRET "" CACHE STRING "Google OAuth client secret for the style sync (optional)")
+if(DAFIN_GOOGLE_CLIENT_ID AND DAFIN_GOOGLE_CLIENT_SECRET)
+    set_source_files_properties(src/app/style/StyleDriveSync.cpp PROPERTIES COMPILE_DEFINITIONS
+        "DAFIN_GOOGLE_CLIENT_ID=\"${DAFIN_GOOGLE_CLIENT_ID}\";DAFIN_GOOGLE_CLIENT_SECRET=\"${DAFIN_GOOGLE_CLIENT_SECRET}\"")
+endif()
 
 # The HTTP listener needs QTcpServer, which a browser has no sockets for; McpController does not
 # construct a McpServer under Q_OS_WASM.

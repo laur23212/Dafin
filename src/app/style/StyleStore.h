@@ -34,6 +34,19 @@ public:
     // Writes the session summary and folds it into the category's profile.
     bool saveSession(const QString &category, const QJsonObject &session, QString *error = nullptr);
 
+    // Google Drive sync (StyleDriveSync). The file names of a category's sessions, sorted.
+    QStringList sessionNames(const QString &category) const;
+    // Categories that have a sessions/<category>/ folder, sorted.
+    QStringList sessionCategories() const;
+    // The raw bytes of a session or profile file, for upload. Empty when missing or too large.
+    QByteArray sessionBytes(const QString &category, const QString &name) const;
+    QByteArray profileBytes(const QString &category) const;
+    // A session that arrived from another computer: written under the name it has there and folded
+    // into the category's profile, but only when no session of that name exists here yet, so a
+    // session is never counted twice. *added says whether it was new. The name must be a safe session name.
+    bool addSyncedSession(const QString &category, const QString &name, const QJsonObject &session,
+                          bool *added, QString *error = nullptr);
+
     // One .dafinstyle file (JSON). `categories` empty = all of them.
     bool exportTo(const QString &path, bool includeSessions, const QStringList &categories,
                   QString *error = nullptr) const;

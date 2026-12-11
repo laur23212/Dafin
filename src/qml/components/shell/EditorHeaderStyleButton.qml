@@ -21,7 +21,7 @@ Item {
         active: StyleLearner.learning || popup.opened
         tooltip: StyleLearner.learning
                  ? qsTr("Learning your %1 style — click to change style, make a new one, or stop and save").arg(StyleLearner.category)
-                 : qsTr("Learn my style — click to choose the style you are editing in (now %1), make a new one, and start. Nothing leaves this computer").arg(StyleLearner.category)
+                 : qsTr("Learn my style — click to choose the style you are editing in (now %1), make a new one, and start. Nothing leaves this computer unless you connect Google Drive (Settings › Style)").arg(StyleLearner.category)
         onClicked: popup.opened ? popup.close() : popup.open()
     }
 

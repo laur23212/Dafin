@@ -54,7 +54,7 @@ QtObject {
         // Dafin: learning mode. Off until clicked (or until "Always run ... in the background" is
         // ticked in Settings › Style); while lit, Dafin notes how you edit (nothing leaves this computer).
         "learnStyle": { glyph: Theme.icons.wand, label: qsTr("Learn my style"),
-                       tip: qsTr("Learn my style — off by default. Click to start: Dafin notes how you edit, in the category chosen in Settings › Style. Click again to stop and save it. To keep it on every time Dafin opens, tick Always run in the background in Settings › Style. Nothing is recorded while it is off, and nothing leaves this computer") },
+                       tip: qsTr("Learn my style — off by default. Click to start: Dafin notes how you edit, in the category chosen in Settings › Style. Click again to stop and save it. To keep it on every time Dafin opens, tick Always run in the background in Settings › Style. Nothing is recorded while it is off, and nothing leaves this computer unless you connect Google Drive in Settings › Style") },
         "separateAudio": { glyph: Theme.icons.audioLines, label: qsTr("Show audio on separate track"),
                            shortcut: "separateAudio" },
         "unlink": { glyph: Theme.icons.unlink, label: qsTr("Unlink video and audio"),

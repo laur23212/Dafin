@@ -45,7 +45,7 @@ StyleLearner::StyleLearner(AppController *app, QObject *parent)
     if (m_alwaysLearn) {
         QTimer::singleShot(0, this, [this] {
             if (m_alwaysLearn && !m_learning && start())
-                setStatus(tr("Learning your %1 style in the background (Settings › Style). Nothing leaves this computer.")
+                setStatus(tr("Learning your %1 style in the background (Settings › Style). Nothing leaves this computer unless you connect Google Drive there.")
                               .arg(m_category));
         });
     }
@@ -228,7 +228,7 @@ bool StyleLearner::start(const QString &category)
     beginSession();
     m_learning = true;
     emit learningChanged();
-    setStatus(tr("Learning your %1 style. Nothing leaves this computer.").arg(m_category));
+    setStatus(tr("Learning your %1 style. Nothing leaves this computer unless you connect Google Drive in Settings › Style.").arg(m_category));
     return true;
 }
 
@@ -264,6 +264,8 @@ bool StyleLearner::closeSession(bool skipEmpty, bool *saved)
     StyleStore store(StyleStore::configuredFolder());
     const bool ok = store.saveSession(m_category, sessionSummary(), &m_lastError);
     *saved = ok;
+    if (ok)
+        emit styleFilesChanged();
     return ok;
 }
 
@@ -427,6 +429,7 @@ bool StyleLearner::importStyle(const QUrl &file, bool replace)
     }
     setStatus(tr("Imported %n style category(ies).", nullptr, n));
     emit categoriesChanged();
+    emit styleFilesChanged();
     return true;
 }
 
