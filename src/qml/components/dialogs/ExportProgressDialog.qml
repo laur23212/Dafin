@@ -204,5 +204,11 @@ ThemedDialog {
                 onClicked: EditorState.shareLastExport()
             }
         }
+
+        // Dafin: a quiet link at the bottom, under "When Done" while rendering (and under the
+        // Play / Share buttons once it is finished). Opens the donation window.
+        DonateLink {
+            width: parent.width
+        }
     }
 }

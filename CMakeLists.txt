@@ -2088,6 +2088,21 @@ if(APPLE)
         MACOSX_BUNDLE_INFO_PLIST "${CMAKE_CURRENT_BINARY_DIR}/Info.plist")
 endif()
 
+# Dafin: PayPal and coin icons for the donation window (DonateDialog.qml), simple SVG marks.
+qt_add_resources(drift "drift_donate"
+    PREFIX "/donate"
+    BASE resources/donate
+    FILES
+        resources/donate/paypal.svg
+        resources/donate/bitcoin.svg
+        resources/donate/ethereum.svg
+        resources/donate/usdc.svg
+        resources/donate/solana.svg
+        resources/donate/dogecoin.svg
+        resources/donate/bnb.svg
+        resources/donate/base.svg
+)
+
 # App icon for QApplication::setWindowIcon (all platforms). Rendered from Drift_icon.png,
 # as are resources/windows/drift.ico, the MSIX tiles and the hicolor PNGs: after changing the
 # master, run tools/icons/generate_icons.py to regenerate them all.
@@ -2756,6 +2771,7 @@ qt_add_qml_module(drift
         src/qml/components/subtitles/SubtitleCueGridRow.qml
         src/qml/components/subtitles/SubtitleTime.js
         src/qml/components/dialogs/ExportQualityTiers.js
+        src/qml/components/dialogs/DonationOptions.js
         src/qml/components/dialogs/ExportFormats.js
         src/qml/components/panels/SubtitleTimingPanel.qml
         src/qml/components/keyframes/KeyframesContextMenu.qml
@@ -3012,6 +3028,8 @@ qt_add_qml_module(drift
         src/qml/components/dialogs/AccelerationFailedDialog.qml
         src/qml/components/dialogs/MissingAddonsDialog.qml
         src/qml/components/dialogs/AboutDialog.qml
+        src/qml/components/dialogs/DonateDialog.qml
+        src/qml/components/dialogs/DonateLink.qml
         src/qml/components/dialogs/HelpDialog.qml
         src/qml/components/dialogs/UpdateDialog.qml
         src/qml/components/dialogs/UpdateProgressDialog.qml

@@ -61,6 +61,11 @@ ThemedDialog {
             text: qsTr("While AI tools made this fork possible, Dafin is strictly human-directed—not \"vibe-coded\" or AI slop. This isn't a weekend project; it represents long-term, dedicated development driven by my experience as a YouTuber. My goal is to make Dafin the best editor it can be, and I plan to keep improving it for a long time to come. I hope you enjoy using it and find it valuable for your own projects!")
         }
 
+        // Dafin: the donation window, same link as under the export progress.
+        DonateLink {
+            width: parent.width
+        }
+
         ThemedLabel {
             width: parent.width
             horizontalAlignment: Text.AlignHCenter

@@ -845,6 +845,14 @@ if(TARGET Qt6::QuickTest)
     target_link_libraries(tst_shortcutcapture PRIVATE Qt6::QuickTest Qt6::Test Qt6::Quick Qt6::Qml)
     add_test(NAME ShortcutCapture COMMAND tst_shortcutcapture)
     set_tests_properties(ShortcutCapture PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+    # The donation window's addresses and link, pinned character for character (DonationOptions.js).
+    qt_add_executable(tst_donate tst_donate.cpp)
+    target_compile_definitions(tst_donate PRIVATE
+        QUICK_TEST_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/qml/donate")
+    target_link_libraries(tst_donate PRIVATE Qt6::QuickTest Qt6::Test Qt6::Quick Qt6::Qml)
+    add_test(NAME Donate COMMAND tst_donate)
+    set_tests_properties(Donate PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 endif()
 set_tests_properties(OnlineAssets PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen;DAFIN_PLAIN_SECRETS=1")
 

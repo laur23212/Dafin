@@ -983,6 +983,15 @@
       "descriptionSource": "Open-source video editor by CutWire Studios."
     },
     {
+      "id": "about-support",
+      "target": "settings:about#about-support",
+      "context": "SettingsAboutPage",
+      "source": "Support the creator",
+      "keywords": "donate donation support creator paypal crypto bitcoin ethereum tip",
+      "needs": [],
+      "descriptionSource": "Dafin is free and open source. If it helped you, you can donate with PayPal or crypto. It is completely optional."
+    },
+    {
       "id": "about-debug-info",
       "target": "settings:about#about-debug-info",
       "context": "SettingsAboutPage",

@@ -52,6 +52,20 @@ SettingsPage {
     }
 
     SettingsRow {
+        title: qsTr("Support the creator")
+        searchId: "about-support"
+        description: qsTr("Dafin is free and open source. If it helped you, you can donate with PayPal or crypto. It is completely optional.")
+        keywords: "donate donation support creator paypal crypto bitcoin ethereum tip"
+        query: page.query
+
+        DonateLink {
+            width: 150
+            text: qsTr("Donate…")
+            horizontalAlignment: Text.AlignRight
+        }
+    }
+
+    SettingsRow {
         title: qsTr("Debug info")
         searchId: "about-debug-info"
         description: qsTr("System, playback and codec details for bug reports.")
