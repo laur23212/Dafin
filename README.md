@@ -1,3 +1,7 @@
+<p align="center">
+  <img width="120" height="120" alt="video_editor_icon copy" src="https://github.com/user-attachments/assets/ec300d25-f92d-4cfb-b991-e00a86c05ff7" />
+</p>
+
 Dafin
 
 Dafin is an open-source video editor forked from Dafin by Cutwire Studios, developed by Laurențiu Lucaci using Claude and ChatGPT for code and asset generation.
