@@ -1590,6 +1590,8 @@ void AddonManager::cancel(const QString &id)
 
 void AddonManager::uninstall(const QString &id)
 {
+    if (m_uninstalling.contains(id))
+        return; // already being removed: extra clicks do nothing
     const InstalledAddon *installed = installedAddon(id);
     if (!installed)
         return;
@@ -1598,15 +1600,29 @@ void AddonManager::uninstall(const QString &id)
     for (const InstalledProvide &provide : installed->provides)
         kinds.append(provide.kind);
     const bool custom = installed->custom;
+    const QString dir = installed->dir;
 
-    QString error;
-    QDir(installed->dir).removeRecursively();
-    if (!custom)
-        forgetInstalledAddon(id, &error);
-    reloadAddonRegistry();
-    reloadForKinds(kinds);
-    m_failures.remove(id);
-    emit catalogChanged();
+    // A large model folder takes seconds to delete; doing it on the GUI thread froze the window
+    // and queued every extra click. Delete in the background, show "uninstalling" meanwhile, and
+    // finish the bookkeeping here once the folder is gone.
+    m_uninstalling.insert(id);
+    emit uninstallingChanged();
+
+    auto *watcher = new QFutureWatcher<void>(this);
+    connect(watcher, &QFutureWatcher<void>::finished, this,
+            [this, id, kinds, custom, watcher] {
+                watcher->deleteLater();
+                QString error;
+                if (!custom)
+                    forgetInstalledAddon(id, &error);
+                reloadAddonRegistry();
+                reloadForKinds(kinds);
+                m_failures.remove(id);
+                m_uninstalling.remove(id);
+                emit uninstallingChanged();
+                emit catalogChanged();
+            });
+    watcher->setFuture(QtConcurrent::run([dir] { QDir(dir).removeRecursively(); }));
 }
 
 void AddonManager::reloadForKinds(const QStringList &kinds)

@@ -20,6 +20,9 @@ SettingsPage {
         required property var item
         readonly property bool confirming: page.confirmId === row.item.id
         readonly property bool removable: row.item.kind === "addon" || row.item.kind === "cache"
+        // The folder is being deleted in the background: show a spinner instead of the button.
+        readonly property bool removing: row.item.kind === "addon"
+            && Addons.uninstalling.indexOf(row.item.addonId) >= 0
         readonly property bool busyElsewhere: row.item.kind === "cache"
             ? EditorState.preferences.cacheBusy
             : (EditorState.ai.captioning || EditorState.denoise.running || EditorState.tts.running
@@ -105,7 +108,7 @@ SettingsPage {
             ThemedButton {
                 anchors.right: parent.right
                 anchors.verticalCenter: parent.verticalCenter
-                visible: row.removable
+                visible: row.removable && !row.removing
                 enabled: !row.busyElsewhere
                 variant: row.confirming ? "destructive" : "secondary"
                 glyph: Theme.icons.trash
@@ -129,6 +132,36 @@ SettingsPage {
                     page.confirmId = ""
                     page.removeAddon(row.item)
                 }
+            }
+        }
+
+        Row {
+            anchors.right: parent.right
+            anchors.verticalCenter: parent.verticalCenter
+            spacing: Theme.spacingSm
+            visible: row.removing
+
+            IconGlyph {
+                id: removingGlyph
+                anchors.verticalCenter: parent.verticalCenter
+                glyph: Theme.icons.spinner
+                iconSize: Theme.iconSizeMd
+                iconColor: Theme.c.settingsRow.foregroundMuted
+
+                RotationAnimator on rotation {
+                    running: row.removing
+                    loops: Animation.Infinite
+                    from: 0
+                    to: 360
+                    duration: 900
+                }
+            }
+            Text {
+                anchors.verticalCenter: parent.verticalCenter
+                text: qsTr("Uninstalling…")
+                color: Theme.c.settingsRow.foregroundMuted
+                font.family: Theme.fontFamily
+                font.pixelSize: Theme.fontSizeSm
             }
         }
 

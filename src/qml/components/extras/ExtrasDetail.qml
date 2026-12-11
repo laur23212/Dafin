@@ -17,6 +17,7 @@ Rectangle {
     readonly property bool busy: active || state === "queued"
     readonly property bool installable: state === "available" || state === "failed" || state === "update-available"
     readonly property bool installed: state === "installed" || state === "update-available"
+    readonly property bool removing: Addons.uninstalling.indexOf(addonId) >= 0
     readonly property var transfer: store.transfers[addonId]
     readonly property var alsoInstalls: (plan.added || []).filter(a => a.id !== addonId)
     readonly property bool hasRuntimeKind: {
@@ -195,7 +196,7 @@ Rectangle {
                     }
 
                     Row {
-                        visible: root.state === "installed"
+                        visible: root.state === "installed" && !root.removing
                         height: Theme.controlHeight
                         spacing: Theme.spacingSm
 
@@ -212,8 +213,34 @@ Rectangle {
                         }
                     }
 
+                    Row {
+                        visible: root.removing
+                        height: Theme.controlHeight
+                        spacing: Theme.spacingSm
+
+                        IconGlyph {
+                            id: removingGlyph
+                            anchors.verticalCenter: parent.verticalCenter
+                            glyph: Theme.icons.spinner
+
+                            RotationAnimator on rotation {
+                                running: root.removing
+                                loops: Animation.Infinite
+                                from: 0
+                                to: 360
+                                duration: 900
+                            }
+                        }
+                        ThemedLabel {
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: qsTr("Removing…")
+                            tone: "default"
+                            size: "sm"
+                        }
+                    }
+
                     ThemedButton {
-                        visible: root.installed && !root.busy
+                        visible: root.installed && !root.busy && !root.removing
                         variant: "ghost"
                         text: qsTr("Remove")
                         tooltip: qsTr("Delete this pack's downloaded data")

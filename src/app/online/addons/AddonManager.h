@@ -34,6 +34,9 @@ class AddonManager : public QObject
     Q_PROPERTY(QVariantList collections READ collections NOTIFY catalogChanged)
     // {ids, count, downloadSize, active}: everything pending or running, in install order.
     Q_PROPERTY(QVariantMap queue READ queue NOTIFY queueChanged)
+    // Ids whose folder is being deleted right now (uninstall runs off the GUI thread); the
+    // Storage, AI-models and Extras pages show a spinner on these instead of looking frozen.
+    Q_PROPERTY(QStringList uninstalling READ uninstalling NOTIFY uninstallingChanged)
     Q_PROPERTY(QString status READ status NOTIFY statusChanged)
     Q_PROPERTY(bool refreshing READ refreshing NOTIFY refreshingChanged)
     // Header attention nudge: offer the core video / transitions / audio packs when they are not
@@ -82,7 +85,10 @@ public:
     // The catalog() row for this id, or an empty map.
     Q_INVOKABLE QVariantMap entry(const QString &id) const;
     Q_INVOKABLE void cancel(const QString &id);
+    // Deletes in the background; a second call for an id already being removed does nothing.
     Q_INVOKABLE void uninstall(const QString &id);
+    QStringList uninstalling() const { return m_uninstalling.values(); }
+    Q_INVOKABLE bool isUninstalling(const QString &id) const { return m_uninstalling.contains(id); }
 
     // True when an addon providing this kind is installed — drives the empty states in
     // FontPicker, the stickers tab and subtitle generation.
@@ -171,6 +177,7 @@ public:
 
 signals:
     void catalogChanged();
+    void uninstallingChanged();
     void queueChanged();
     void statusChanged();
     void refreshingChanged();
@@ -247,6 +254,7 @@ private:
     QString m_extractingId;
     QHash<QString, std::shared_ptr<Transfer>> m_transfers;
     QHash<QString, QString> m_failures;
+    QSet<QString> m_uninstalling;
     // Download links expire after an hour, so an install started from a stale cached index gets
     // rejected. Those ids are re-driven once a fresh index lands; the set stops a rejected-twice
     // addon looping forever.

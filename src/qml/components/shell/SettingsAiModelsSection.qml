@@ -98,6 +98,7 @@ Column {
 
             required property var modelData
             readonly property bool confirming: root.confirmId === entry.modelData.id
+            readonly property bool removing: Addons.uninstalling.indexOf(entry.modelData.id) >= 0
 
             width: root.width
             height: Math.max(names.implicitHeight, deleteButton.implicitHeight)
@@ -143,6 +144,7 @@ Column {
                 id: deleteButton
                 anchors.right: parent.right
                 anchors.verticalCenter: parent.verticalCenter
+                visible: !entry.removing
                 enabled: !EditorState.ai.captioning && !EditorState.denoise.running && !EditorState.tts.running
                          && !EditorState.segmentation.running && !EditorState.vocals.running
                 variant: entry.confirming ? "destructive" : "secondary"
@@ -159,6 +161,36 @@ Column {
                     }
                     root.confirmId = ""
                     root.remove(entry.modelData)
+                }
+            }
+
+            Row {
+                anchors.right: parent.right
+                anchors.verticalCenter: parent.verticalCenter
+                spacing: Theme.spacingSm
+                visible: entry.removing
+
+                IconGlyph {
+                    id: removingGlyph
+                    anchors.verticalCenter: parent.verticalCenter
+                    glyph: Theme.icons.spinner
+                    iconSize: Theme.iconSizeMd
+                    iconColor: Theme.c.subtitlesTab.foregroundMuted
+
+                    RotationAnimator on rotation {
+                        running: entry.removing
+                        loops: Animation.Infinite
+                        from: 0
+                        to: 360
+                        duration: 900
+                    }
+                }
+                Text {
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: qsTr("Deleting…")
+                    color: Theme.c.subtitlesTab.foregroundMuted
+                    font.family: Theme.fontFamily
+                    font.pixelSize: Theme.fontSizeSm
                 }
             }
         }
