@@ -1270,7 +1270,7 @@ QString ThemeManager::themeQmlDirectory(const QString &themeJsonPath) const
     const QString own = info.dir().absoluteFilePath(QStringLiteral("qml"));
     // A shipped colour variant can borrow another shipped theme's skin: a `skin` file in its
     // folder holds that theme's id. Only bundled folders honour it, so user themes are unchanged.
-    if (themeJsonPath.startsWith(QLatin1Char(':')) && !QDir(own).exists()) {
+    if ((themeJsonPath.startsWith(QLatin1Char(':')) || isUnderBundledRoot(themeJsonPath)) && !QDir(own).exists()) {
         QFile marker(info.dir().absoluteFilePath(QStringLiteral("skin")));
         if (marker.open(QIODevice::ReadOnly | QIODevice::Text)) {
             const QString id = QString::fromUtf8(marker.readAll()).trimmed();

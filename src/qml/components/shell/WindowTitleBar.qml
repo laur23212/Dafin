@@ -102,14 +102,14 @@ Item {
                 text: "Dafin"
                 color: root.foreground
                 font.family: Theme.fontFamily
-                font.pixelSize: 13.5
+                font.pixelSize: 14
                 font.weight: Font.DemiBold
             }
             Text {
                 text: qsTr("Video Editor")
                 color: root.muted
                 font.family: Theme.fontFamily
-                font.pixelSize: 13.5
+                font.pixelSize: 14
             }
         }
     }
@@ -127,7 +127,7 @@ Item {
         elide: Text.ElideRight
         color: root.muted
         font.family: Theme.fontFamily
-        font.pixelSize: 12.5
+        font.pixelSize: 13
     }
 
     // ---- Window buttons ----------------------------------------------------------------------
