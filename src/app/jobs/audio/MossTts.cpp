@@ -32,11 +32,6 @@ namespace {
 constexpr char kServerKind[] = "moss-tts-server";
 constexpr char kModelKind[] = "tts-moss";
 
-QString tr(const char *text)
-{
-    return QCoreApplication::translate("MossTts", text);
-}
-
 struct Language
 {
     const char *code;
@@ -126,6 +121,15 @@ MossServer::~MossServer()
     kill();
 }
 
+bool MossServer::auxOnProcessor() const
+{
+    const QString env = qEnvironmentVariable("DAFIN_MOSS_AUX_CPU");
+    if (env == QLatin1String("0") || env == QLatin1String("1"))
+        return env == QLatin1String("1");
+    const double gb = m_vramGb ? m_vramGb() : 0.0;
+    return gb < kBothOnCardGb; // unknown (0) counts as small: a failed start costs more than a slow one
+}
+
 void MossServer::touch()
 {
     QMetaObject::invokeMethod(this, [this] {
@@ -169,23 +173,23 @@ void MossServer::start()
         return;
     m_state = Pending;
 #if !QT_CONFIG(process)
-    fail(tr("MOSS speech needs to run a program, which this build of Dafin cannot do."));
+    fail(QCoreApplication::translate("MossTts", "MOSS speech needs to run a program, which this build of Dafin cannot do."));
 #else
     if (drift::lowspec::active()) {
-        fail(tr("MOSS speech is off in low-spec mode."));
+        fail(QCoreApplication::translate("MossTts", "MOSS speech is off in low-spec mode."));
         return;
     }
     const QString exe = mossServerPath();
     const QString model = mossModelPath();
     if (exe.isEmpty() || model.isEmpty()) {
-        fail(exe.isEmpty() ? tr("The MOSS speech engine is not installed. Install \"MOSS speech engine\" from Extras.")
-                           : tr("The MOSS voice model is not installed. Install \"MOSS-TTS v1.5 voices\" from Extras."));
+        fail(exe.isEmpty() ? QCoreApplication::translate("MossTts", "The MOSS speech engine is not installed. Install \"MOSS speech engine\" from Extras.")
+                           : QCoreApplication::translate("MossTts", "The MOSS voice model is not installed. Install \"MOSS-TTS v1.5 voices\" from Extras."));
         return;
     }
     {
         QTcpServer probe;
         if (!probe.listen(QHostAddress::LocalHost, 0)) {
-            fail(tr("Could not find a free port for MOSS speech."));
+            fail(QCoreApplication::translate("MossTts", "Could not find a free port for MOSS speech."));
             return;
         }
         m_port = probe.serverPort();
@@ -196,9 +200,11 @@ void MossServer::start()
     kill();
     m_process = new QProcess(this);
     m_process->setProgram(exe);
-    m_process->setArguments({QStringLiteral("--model"), model, QStringLiteral("--host"),
-                             QStringLiteral("127.0.0.1"), QStringLiteral("--port"),
-                             QString::number(m_port.load()), QStringLiteral("--no-webui")});
+    QStringList args{QStringLiteral("--model"), model, QStringLiteral("--host"), QStringLiteral("127.0.0.1"),
+                     QStringLiteral("--port"), QString::number(m_port.load()), QStringLiteral("--no-webui")};
+    if (auxOnProcessor())
+        args << QStringLiteral("--aux-cpu");
+    m_process->setArguments(args);
     m_process->setWorkingDirectory(QFileInfo(exe).absolutePath());
     QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
     // openmoss's docs/STATUS.md: Vulkan's f16 matrix path gives wrong batched results; f32 costs
@@ -221,15 +227,15 @@ void MossServer::start()
         m_port = 0;
         if (was == Starting) {
             const QStringList lines = m_outputTail.trimmed().split(QLatin1Char('\n'));
-            fail(tr("MOSS speech stopped while loading (code %1). %2")
+            fail(QCoreApplication::translate("MossTts", "MOSS speech stopped while loading (code %1). %2")
                      .arg(code)
                      .arg(lines.isEmpty() ? QString() : lines.last().trimmed().left(200)));
         }
     });
     m_startedAt = QDateTime::currentMSecsSinceEpoch();
     m_state = Starting;
-    qInfo("[moss] starting %s on port %d (%s)", qUtf8Printable(exe), m_port.load(),
-          onGraphicsCard(exe) ? "graphics card" : "processor");
+    qInfo("[moss] starting %s on port %d (%s%s)", qUtf8Printable(exe), m_port.load(),
+          onGraphicsCard(exe) ? "graphics card" : "processor", auxOnProcessor() ? ", audio part on the processor" : "");
     m_process->start();
     m_health.start();
 #endif
@@ -240,7 +246,7 @@ void MossServer::pollHealth()
     if (m_state != Starting || m_port <= 0)
         return;
     if (QDateTime::currentMSecsSinceEpoch() - m_startedAt > kStartTimeoutMs) {
-        fail(tr("MOSS speech took too long to load."));
+        fail(QCoreApplication::translate("MossTts", "MOSS speech took too long to load."));
         kill();
         return;
     }
@@ -353,12 +359,12 @@ std::vector<float> MossTts::synthesize(const QString &text, const QString &lang,
 {
     if (!m_server) {
         if (err)
-            *err = tr("MOSS speech is not available here.");
+            *err = QCoreApplication::translate("MossTts", "MOSS speech is not available here.");
         return {};
     }
     if (!supportedLanguages().contains(lang)) {
         if (err)
-            *err = tr("MOSS speech does not speak this language: %1").arg(lang);
+            *err = QCoreApplication::translate("MossTts", "MOSS speech does not speak this language: %1").arg(lang);
         return {};
     }
     bool cancelled = false;
@@ -447,7 +453,7 @@ std::vector<float> MossTts::synthesize(const QString &text, const QString &lang,
     if (netError != QNetworkReply::NoError || status != 200) {
         if (err) {
             const QString serverText = status >= 400 ? QString::fromUtf8(pcm).trimmed().left(300) : QString();
-            *err = tr("MOSS speech failed: %1").arg(serverText.isEmpty() ? netText : serverText);
+            *err = QCoreApplication::translate("MossTts", "MOSS speech failed: %1").arg(serverText.isEmpty() ? netText : serverText);
         }
         return {};
     }
@@ -470,7 +476,7 @@ std::vector<float> MossTts::synthesize(const QString &text, const QString &lang,
     if (progress)
         progress(1.0);
     if (out.empty() && err)
-        *err = tr("MOSS speech returned no audio.");
+        *err = QCoreApplication::translate("MossTts", "MOSS speech returned no audio.");
     return out;
 }
 

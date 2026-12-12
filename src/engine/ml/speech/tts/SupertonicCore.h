@@ -54,11 +54,21 @@ bool isSupportedLanguage(const std::string &lang);
 // <lang>...</lang>. Empty when nothing speakable is left.
 std::u32string prepareText(const std::u32string &nfkd, const std::string &lang);
 
-// Model ids for prepared text: unicode_indexer.json maps a UTF-16 code unit to an id, -1 for
-// characters the model was never shown. Those are left out (the reference passes -1 on, which the
-// encoder's Gather reads as the last row); `dropped` receives them so the caller can say which.
+// What to do with a character the model has no id for (unicode_indexer.json says -1). Romanian
+// hits this: the alphabet has no breve, so ă (NFKD: a + U+0306) has no full spelling, and it has
+// the cedilla but not the comma below (SupertonicTts folds ș ț into ş ţ for that). Supertone's
+// three official front ends disagree, so it stays switchable until it is settled by ear:
+enum class Unknown
+{
+    Drop,      // leave the mark out: ă reads as a (Dafin's default)
+    LastRow,   // pass -1 on, which the encoder's Gather reads as its last row (py/ and cpp/ examples)
+    Zero,      // id 0 (the web demo on Hugging Face)
+};
+
+// Model ids for prepared text: unicode_indexer.json maps a UTF-16 code unit to an id. `unknown`
+// receives each character without one, once, so the caller can say which.
 std::vector<int64_t> textIds(const std::u32string &prepared, const std::vector<int64_t> &indexer,
-                             std::u32string *dropped = nullptr);
+                             std::u32string *unknown = nullptr, Unknown policy = Unknown::Drop);
 
 struct Sessions
 {

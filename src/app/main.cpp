@@ -1107,6 +1107,8 @@ int main(int argc, char *argv[])
     // The model's memory goes back with the editor, before the event loop is gone.
     QObject::connect(&app, &QCoreApplication::aboutToQuit, &localLlm, &dafin::assistant::LocalLlm::stop);
     qmlRegisterSingletonInstance("Drift", 1, 0, "LocalAi", &localLlm);
+    // Dafin: MOSS speech keeps its audio part on the processor on cards too small for both halves.
+    editorState.tts()->setGraphicsMemory([] { return localLlm.vramGb(); });
     // Dafin: the Speech tab's tone suggestions ask the same local model.
     editorState.tts()->setLocalChat(
         {[] { return localLlm.available(); },

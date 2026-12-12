@@ -20,8 +20,17 @@ Item {
     readonly property bool busy: EditorState.tts.running || EditorState.voices.encoding
 
     function selectVoice(id) {
-        const row = EditorState.voices.indexOfId(id)
-        voiceBox.currentIndex = row >= 0 ? row : 0
+        voiceBox.currentIndex = Math.max(0, voiceBox.indexOfValue(id))
+    }
+
+    // A preset voice's sample clip, when Dafin ships one (Supertonic's voices have no recording).
+    function presetSampleUrl(voice) {
+        const samples = EditorState.tts.voiceSamples(enginePicker.engine.id || "")
+        for (let i = 0; i < samples.length; ++i) {
+            if (samples[i].voice === voice)
+                return samples[i].url
+        }
+        return ""
     }
 
     Component.onCompleted: {
@@ -98,7 +107,7 @@ Item {
                 visible: !root.ready
                 width: speechColumn.contentWidth
                 addonIds: ["tts.chatterbox-multilingual"]
-                purpose: qsTr("Speech needs the voice model. It is free, runs on this computer and is only downloaded if you use it.")
+                purpose: qsTr("Speech needs a voice model. It is free, runs on this computer and is only downloaded if you use it. For Romanian, choose Supertonic 3 or MOSS-TTS in Add-ons for speech below.")
                 buttonText: qsTr("Download voice model")
             }
 
@@ -113,6 +122,8 @@ Item {
                     editable: !EditorState.tts.running
                     voiceId: voiceBox.currentValue || ""
                     language: langBox.currentValue || ""
+                    tonesAvailable: enginePicker.canUseTones
+                    toneLimitation: enginePicker.toneLimitation
                 }
 
                 ThemedLabel {
@@ -130,24 +141,32 @@ Item {
                         width: parent.width - previewButton.width - moreButton.width - parent.spacing * 2
                         anchors.verticalCenter: parent.verticalCenter
                         enabled: !root.busy
-                        model: EditorState.voices
+                        // The engine's own voices (Supertonic) or the voice library (Chatterbox, MOSS).
+                        model: enginePicker.usesPresets ? enginePicker.presets : EditorState.voices
                         textRole: "name"
                         valueRole: "id"
                         Component.onCompleted: root.selectVoice(EditorState.tts.lastVoice)
+                        onModelChanged: root.selectVoice(EditorState.tts.lastVoice)
                     }
 
                     IconButton {
                         id: previewButton
                         anchors.verticalCenter: parent.verticalCenter
                         readonly property bool playing: voicePlayer.playbackState === MediaPlayer.PlayingState
+                        readonly property string presetUrl: enginePicker.usesPresets
+                                                            ? root.presetSampleUrl(voiceBox.currentValue) : ""
+                        enabled: !enginePicker.usesPresets || presetUrl.length > 0
                         glyph: playing ? Theme.icons.pause : Theme.icons.play
-                        tooltip: playing ? qsTr("Stop") : qsTr("Play the voice sample")
+                        tooltip: playing ? qsTr("Stop")
+                                         : (enginePicker.usesPresets ? qsTr("Play an AI-generated sample of this voice")
+                                                                     : qsTr("Play the voice sample"))
                         onClicked: {
                             if (playing) {
                                 voicePlayer.stop()
                                 return
                             }
-                            voicePlayer.source = EditorState.voices.referenceUrl(voiceBox.currentValue)
+                            voicePlayer.source = enginePicker.usesPresets
+                                                 ? presetUrl : EditorState.voices.referenceUrl(voiceBox.currentValue)
                             voicePlayer.play()
                         }
                     }
@@ -159,7 +178,7 @@ Item {
                         readonly property bool own: voiceBox.currentValue !== undefined
                                                     && !EditorState.voices.isBuiltIn(voiceBox.currentValue)
                         tooltip: qsTr("Tone samples, rename or delete this voice")
-                        enabled: voiceBox.currentValue !== undefined && !root.busy
+                        enabled: voiceBox.currentValue !== undefined && !root.busy && !enginePicker.usesPresets
                         onClicked: voiceMenu.popup()
 
                         ThemedContextMenu {
@@ -202,6 +221,7 @@ Item {
 
                 ThemedButton {
                     id: newVoiceButton
+                    visible: enginePicker.canCopyVoices
                     width: parent.width
                     text: qsTr("New voice")
                     variant: "secondary"
@@ -254,8 +274,26 @@ Item {
                     enabled: !EditorState.tts.running
                     textRole: "label"
                     valueRole: "code"
-                    model: EditorState.tts.languageOptions()
+                    model: {
+                        void EditorState.tts.engineRevision
+                        return EditorState.tts.languageOptions()
+                    }
                     Component.onCompleted: currentIndex = Math.max(0, indexOfValue(EditorState.tts.lastLanguage))
+                    onModelChanged: currentIndex = Math.max(0, indexOfValue(EditorState.tts.lastLanguage))
+                }
+
+                SpeechEnginePicker {
+                    id: enginePicker
+                    width: parent.width
+                    language: langBox.currentValue || ""
+                    editable: !EditorState.tts.running
+                }
+
+                AiHint {
+                    visible: enginePicker.usesPresets
+                    width: parent.width
+                    text: qsTr("%1 reads with its own voices and cannot copy one from a recording, so your saved voices are listed for the other engines.")
+                          .arg(enginePicker.engine.name || "")
                 }
 
                 SpeechDelivery {

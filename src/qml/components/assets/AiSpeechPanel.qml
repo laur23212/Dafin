@@ -15,6 +15,10 @@ AiToolPage {
     readonly property bool busy: EditorState.tts.running || EditorState.voices.encoding
     readonly property bool hasText: EditorState.tts.plainText(scriptField.text).trim().length > 0
 
+    function selectVoice(id) {
+        voiceBox.currentIndex = Math.max(0, voiceBox.indexOfValue(id))
+    }
+
     Component.onCompleted: {
         if (root.ready)
             EditorState.tts.warmUp()
@@ -32,7 +36,7 @@ AiToolPage {
         width: root.contentWidth
         visible: !root.ready
         addonIds: ["tts.chatterbox-multilingual"]
-        purpose: qsTr("Text to speech needs the voice model. It is free, runs on this computer and is only downloaded if you use it.")
+        purpose: qsTr("Text to speech needs a voice model. It is free, runs on this computer and is only downloaded if you use it. For Romanian, choose Supertonic 3 or MOSS-TTS in Add-ons for speech below.")
         buttonText: qsTr("Download voice model")
     }
 
@@ -48,6 +52,8 @@ AiToolPage {
             editable: !EditorState.tts.running
             voiceId: voiceBox.currentValue || ""
             language: langBox.currentValue || ""
+            tonesAvailable: enginePicker.canUseTones
+            toneLimitation: enginePicker.toneLimitation
         }
 
         Text {
@@ -61,13 +67,12 @@ AiToolPage {
             id: voiceBox
             width: root.contentWidth
             enabled: !root.busy
-            model: EditorState.voices
+            // The engine's own voices (Supertonic) or the voice library (Chatterbox, MOSS).
+            model: enginePicker.usesPresets ? enginePicker.presets : EditorState.voices
             textRole: "name"
             valueRole: "id"
-            Component.onCompleted: {
-                const row = EditorState.voices.indexOfId(EditorState.tts.lastVoice)
-                currentIndex = row >= 0 ? row : 0
-            }
+            Component.onCompleted: root.selectVoice(EditorState.tts.lastVoice)
+            onModelChanged: root.selectVoice(EditorState.tts.lastVoice)
         }
 
         Text {
@@ -83,11 +88,23 @@ AiToolPage {
             enabled: !EditorState.tts.running
             textRole: "label"
             valueRole: "code"
-            model: EditorState.tts.languageOptions()
+            model: {
+                void EditorState.tts.engineRevision
+                return EditorState.tts.languageOptions()
+            }
             Component.onCompleted: currentIndex = Math.max(0, indexOfValue(EditorState.tts.lastLanguage))
+            onModelChanged: currentIndex = Math.max(0, indexOfValue(EditorState.tts.lastLanguage))
+        }
+
+        SpeechEnginePicker {
+            id: enginePicker
+            width: root.contentWidth
+            language: langBox.currentValue || ""
+            editable: !EditorState.tts.running
         }
 
         AiHint {
+            visible: enginePicker.canCopyVoices
             text: qsTr("New voices and tone samples are made in the Speech tab of the media panel.")
         }
 

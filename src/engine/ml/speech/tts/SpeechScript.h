@@ -1,5 +1,6 @@
 #pragma once
 
+#include <QCoreApplication>
 #include <QList>
 #include <QRegularExpression>
 #include <QString>
@@ -116,6 +117,8 @@ inline QString applyPronunciations(const QString &text, const QString &rules)
 // AI and not yet kept. The voice has one recording per tone or style it can do, and each phrase is
 // spoken from the recording of its innermost mark (a tone inside a style wins).
 
+// Labels and hints are English here and translated in the "SpeechTones" context:
+// QCoreApplication::translate("SpeechTones", tone.label) (speechToneLabel below).
 struct SpeechTone
 {
     const char *id;
@@ -129,24 +132,35 @@ struct SpeechTone
 inline const std::vector<SpeechTone> &speechTones()
 {
     static const std::vector<SpeechTone> tones{
-        {"news", "News anchor", "style", "#4a90d9", true, "Read it like the evening news: clear, even, authoritative."},
-        {"theatre", "Theatre", "style", "#9b59b6", true, "Read it on a stage: big, projected, every word shaped."},
-        {"casual", "Casual", "style", "#26a69a", true, "Say it like you would to a friend, relaxed and loose."},
-        {"story", "Storyteller", "style", "#b5835a", true, "Read it like a bedtime story: warm, slow, with small pauses."},
-        {"cheerful", "Cheerful", "joy", "#f4b860", false, "Smile while you read it."},
-        {"excited", "Excited", "joy", "#f08c00", false, "Read it like the best news you heard all year."},
-        {"calm", "Calm", "calm", "#4dd0e1", false, "Slow and soft, completely at ease."},
-        {"wistful", "Wistful", "sadness", "#8fa8e0", false, "A little sad, remembering something that is gone."},
-        {"sad", "Sad", "sadness", "#5b7be0", false, "Heavy and low, close to tears."},
-        {"irritated", "Irritated", "anger", "#f28b82", false, "Annoyed, short on patience."},
-        {"furious", "Furious", "anger", "#d32f2f", false, "Really angry, sharp and loud."},
-        {"disgusted", "Disgusted", "disgust", "#5fae4f", false, "Like something smells terrible."},
-        {"nervous", "Nervous", "fear", "#b8c2cc", false, "Unsure and a bit shaky."},
-        {"scared", "Scared", "fear", "#8e9bb0", false, "Frightened, quick, breathy."},
-        {"surprised", "Surprised", "surprise", "#f06292", false, "You did not see that coming."},
-        {"sarcastic", "Sarcastic", "irony", "#c6d147", false, "Say the opposite of what you mean."},
+        {"news", QT_TRANSLATE_NOOP("SpeechTones", "News anchor"), "style", "#4a90d9", true, QT_TRANSLATE_NOOP("SpeechTones", "Read it like the evening news: clear, even, authoritative.")},
+        {"theatre", QT_TRANSLATE_NOOP("SpeechTones", "Theatre"), "style", "#9b59b6", true, QT_TRANSLATE_NOOP("SpeechTones", "Read it on a stage: big, projected, every word shaped.")},
+        {"casual", QT_TRANSLATE_NOOP("SpeechTones", "Casual"), "style", "#26a69a", true, QT_TRANSLATE_NOOP("SpeechTones", "Say it like you would to a friend, relaxed and loose.")},
+        {"story", QT_TRANSLATE_NOOP("SpeechTones", "Storyteller"), "style", "#b5835a", true, QT_TRANSLATE_NOOP("SpeechTones", "Read it like a bedtime story: warm, slow, with small pauses.")},
+        {"cheerful", QT_TRANSLATE_NOOP("SpeechTones", "Cheerful"), "joy", "#f4b860", false, QT_TRANSLATE_NOOP("SpeechTones", "Smile while you read it.")},
+        {"excited", QT_TRANSLATE_NOOP("SpeechTones", "Excited"), "joy", "#f08c00", false, QT_TRANSLATE_NOOP("SpeechTones", "Read it like the best news you heard all year.")},
+        {"calm", QT_TRANSLATE_NOOP("SpeechTones", "Calm"), "calm", "#4dd0e1", false, QT_TRANSLATE_NOOP("SpeechTones", "Slow and soft, completely at ease.")},
+        {"wistful", QT_TRANSLATE_NOOP("SpeechTones", "Wistful"), "sadness", "#8fa8e0", false, QT_TRANSLATE_NOOP("SpeechTones", "A little sad, remembering something that is gone.")},
+        {"sad", QT_TRANSLATE_NOOP("SpeechTones", "Sad"), "sadness", "#5b7be0", false, QT_TRANSLATE_NOOP("SpeechTones", "Heavy and low, close to tears.")},
+        {"irritated", QT_TRANSLATE_NOOP("SpeechTones", "Irritated"), "anger", "#f28b82", false, QT_TRANSLATE_NOOP("SpeechTones", "Annoyed, short on patience.")},
+        {"furious", QT_TRANSLATE_NOOP("SpeechTones", "Furious"), "anger", "#d32f2f", false, QT_TRANSLATE_NOOP("SpeechTones", "Really angry, sharp and loud.")},
+        {"disgusted", QT_TRANSLATE_NOOP("SpeechTones", "Disgusted"), "disgust", "#5fae4f", false, QT_TRANSLATE_NOOP("SpeechTones", "Like something smells terrible.")},
+        {"nervous", QT_TRANSLATE_NOOP("SpeechTones", "Nervous"), "fear", "#b8c2cc", false, QT_TRANSLATE_NOOP("SpeechTones", "Unsure and a bit shaky.")},
+        {"scared", QT_TRANSLATE_NOOP("SpeechTones", "Scared"), "fear", "#8e9bb0", false, QT_TRANSLATE_NOOP("SpeechTones", "Frightened, quick, breathy.")},
+        {"surprised", QT_TRANSLATE_NOOP("SpeechTones", "Surprised"), "surprise", "#f06292", false, QT_TRANSLATE_NOOP("SpeechTones", "You did not see that coming.")},
+        {"sarcastic", QT_TRANSLATE_NOOP("SpeechTones", "Sarcastic"), "irony", "#c6d147", false, QT_TRANSLATE_NOOP("SpeechTones", "Say the opposite of what you mean.")},
     };
     return tones;
+}
+
+// The tone's label and hint in the user's language.
+inline QString speechToneLabel(const SpeechTone &tone)
+{
+    return QCoreApplication::translate("SpeechTones", tone.label);
+}
+
+inline QString speechToneHint(const SpeechTone &tone)
+{
+    return QCoreApplication::translate("SpeechTones", tone.hint);
 }
 
 inline int speechToneIndex(const QString &id)
@@ -168,7 +182,16 @@ struct TonedText
     std::vector<int> tone;
     std::vector<bool> styleSuggested;
     std::vector<bool> toneSuggested;
+    // Dafin: [stress]...[/stress], yellow in the editor: said with more weight. Apart from tones and
+    // styles, so a word can be furious and stressed at once.
+    std::vector<bool> stress;
 };
+
+// The emphasis tag's name. Not a tone: it never picks a sample.
+inline QLatin1String speechStressTag()
+{
+    return QLatin1String("stress");
+}
 
 inline const QRegularExpression &speechTagPattern()
 {
@@ -183,6 +206,7 @@ inline TonedText parseToned(const QString &script)
     TonedText out;
     struct Open { int index; bool suggested; };
     std::vector<Open> styles, tones;
+    int stressDepth = 0;
     auto append = [&](const QString &text) {
         for (const QChar c : text) {
             out.plain += c;
@@ -190,12 +214,19 @@ inline TonedText parseToned(const QString &script)
             out.styleSuggested.push_back(!styles.empty() && styles.back().suggested);
             out.tone.push_back(tones.empty() ? -1 : tones.back().index);
             out.toneSuggested.push_back(!tones.empty() && tones.back().suggested);
+            out.stress.push_back(stressDepth > 0);
         }
     };
     qsizetype from = 0;
     auto it = speechTagPattern().globalMatch(script);
     while (it.hasNext()) {
         const auto m = it.next();
+        if (m.captured(3) == speechStressTag() && m.captured(2).isEmpty()) {
+            append(script.mid(from, m.capturedStart() - from));
+            from = m.capturedEnd();
+            stressDepth = m.captured(1).isEmpty() ? stressDepth + 1 : std::max(0, stressDepth - 1);
+            continue;
+        }
         const int index = speechToneIndex(m.captured(3));
         if (index < 0)
             continue;
@@ -217,25 +248,35 @@ inline TonedText parseToned(const QString &script)
     return out;
 }
 
-// Writes the tags back: one style run outside, its tone runs inside.
+// Writes the tags back: one style run outside, its tone runs inside, emphasis innermost.
 inline QString buildToned(const TonedText &t)
 {
     QString out;
     int openStyle = -1, openTone = -1;
-    bool styleSug = false, toneSug = false;
+    bool styleSug = false, toneSug = false, openStress = false;
     auto tag = [](int index, bool suggested, bool close) {
         return QStringLiteral("[%1%2%3]").arg(close ? QStringLiteral("/") : QString(),
                                               suggested ? QStringLiteral("~") : QString(),
                                               QLatin1String(speechTones()[size_t(index)].id));
     };
+    const QString stressOpen = QLatin1Char('[') + speechStressTag() + QLatin1Char(']');
+    const QString stressClose = QStringLiteral("[/") + speechStressTag() + QLatin1Char(']');
     for (qsizetype i = 0; i <= t.plain.size(); ++i) {
         const bool end = i == t.plain.size();
         const int style = end ? -1 : t.style[size_t(i)];
         const bool sSug = !end && style >= 0 && t.styleSuggested[size_t(i)];
         const int tone = end ? -1 : t.tone[size_t(i)];
         const bool tSug = !end && tone >= 0 && t.toneSuggested[size_t(i)];
+        const bool stress = !end && i < qsizetype(t.stress.size()) && t.stress[size_t(i)];
         const bool styleChanges = style != openStyle || (style >= 0 && sSug != styleSug);
-        if (openTone >= 0 && (styleChanges || tone != openTone || tSug != toneSug)) {
+        const bool toneCloses = openTone >= 0 && (styleChanges || tone != openTone || tSug != toneSug);
+        const bool toneOpens = tone >= 0 && (openTone < 0 || toneCloses);
+        // Emphasis is innermost: it closes before anything around it changes, and reopens inside.
+        if (openStress && (!stress || styleChanges || toneCloses || toneOpens)) {
+            out += stressClose;
+            openStress = false;
+        }
+        if (toneCloses) {
             out += tag(openTone, toneSug, true);
             openTone = -1;
         }
@@ -252,6 +293,10 @@ inline QString buildToned(const TonedText &t)
             toneSug = tSug;
             out += tag(tone, tSug, false);
         }
+        if (stress && !openStress) {
+            out += stressOpen;
+            openStress = true;
+        }
         if (!end)
             out += t.plain.at(i);
     }
@@ -261,7 +306,8 @@ inline QString buildToned(const TonedText &t)
 struct ScriptPart
 {
     QString text;
-    QString sample; // tone or style id; empty: the voice's own recording
+    QString sample;      // tone or style id; empty: the voice's own recording
+    bool stress = false; // [stress]: said with more weight
 };
 
 // The script cut where the sample changes. A piece with no letters or digits (", " between two
@@ -273,8 +319,9 @@ inline QList<ScriptPart> splitByTone(const QString &script)
     for (qsizetype i = 0; i < t.plain.size(); ++i) {
         const int index = t.tone[size_t(i)] >= 0 ? t.tone[size_t(i)] : t.style[size_t(i)];
         const QString sample = index >= 0 ? QLatin1String(speechTones()[size_t(index)].id) : QString();
-        if (parts.isEmpty() || parts.last().sample != sample)
-            parts.append({QString(), sample});
+        const bool stress = t.stress[size_t(i)];
+        if (parts.isEmpty() || parts.last().sample != sample || parts.last().stress != stress)
+            parts.append({QString(), sample, stress});
         parts.last().text += t.plain.at(i);
     }
     auto spoken = [](const QString &s) {
@@ -286,10 +333,11 @@ inline QList<ScriptPart> splitByTone(const QString &script)
     };
     QList<ScriptPart> out;
     for (const ScriptPart &part : std::as_const(parts)) {
-        if (!out.isEmpty() && (!spoken(part.text) || out.last().sample == part.sample))
+        const bool same = !out.isEmpty() && out.last().sample == part.sample && out.last().stress == part.stress;
+        if (!out.isEmpty() && (!spoken(part.text) || same))
             out.last().text += part.text;
         else if (!out.isEmpty() && !spoken(out.last().text))
-            out.last() = {out.last().text + part.text, part.sample};
+            out.last() = {out.last().text + part.text, part.sample, part.stress};
         else
             out.append(part);
     }

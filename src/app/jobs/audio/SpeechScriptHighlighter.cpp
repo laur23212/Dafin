@@ -12,25 +12,31 @@
 namespace {
 
 // Across lines a block carries its innermost open style and tone in its state:
-// bits 0-7 style + 1, 8-15 tone + 1, 16 style suggested, 17 tone suggested.
+// bits 0-7 style + 1, 8-15 tone + 1, 16 style suggested, 17 tone suggested, 18 emphasis open.
 struct Marks
 {
     int style = -1;
     int tone = -1;
     bool styleSuggested = false;
     bool toneSuggested = false;
+    bool stress = false;
 
     static Marks fromState(int state)
     {
         if (state < 0)
             return {};
-        return {(state & 0xff) - 1, ((state >> 8) & 0xff) - 1, bool(state & (1 << 16)), bool(state & (1 << 17))};
+        return {(state & 0xff) - 1, ((state >> 8) & 0xff) - 1, bool(state & (1 << 16)), bool(state & (1 << 17)),
+                bool(state & (1 << 18))};
     }
     int toState() const
     {
-        return (style + 1) | ((tone + 1) << 8) | (styleSuggested ? 1 << 16 : 0) | (toneSuggested ? 1 << 17 : 0);
+        return (style + 1) | ((tone + 1) << 8) | (styleSuggested ? 1 << 16 : 0) | (toneSuggested ? 1 << 17 : 0)
+             | (stress ? 1 << 18 : 0);
     }
 };
+
+// Dafin: emphasis is a highlighter-pen yellow behind the words; a tone still colours the letters.
+const QColor kStressColor(255, 214, 0);
 
 class Highlighter : public QSyntaxHighlighter
 {
@@ -54,6 +60,7 @@ protected:
             styles.push_back({start.style, start.styleSuggested});
         if (start.tone >= 0)
             tones.push_back({start.tone, start.toneSuggested});
+        int stressDepth = start.stress ? 1 : 0;
 
         auto paint = [&](qsizetype from, qsizetype to) {
             if (to <= from)
@@ -80,6 +87,13 @@ protected:
                     format.setFontItalic(true);
                 any = true;
             }
+            if (stressDepth > 0) {
+                // Over a style's tint: the yellow wins for these words; the style still applies.
+                QColor color = kStressColor;
+                color.setAlphaF(light ? 0.55 : 0.45);
+                format.setBackground(color);
+                any = true;
+            }
             if (any)
                 setFormat(int(from), int(to - from), format);
         };
@@ -100,6 +114,13 @@ protected:
         auto it = drift::speechTagPattern().globalMatch(text);
         while (it.hasNext()) {
             const auto m = it.next();
+            if (m.captured(3) == drift::speechStressTag() && m.captured(2).isEmpty()) {
+                paint(from, m.capturedStart());
+                setFormat(int(m.capturedStart()), int(m.capturedLength()), tagFormat);
+                from = m.capturedEnd();
+                stressDepth = m.captured(1).isEmpty() ? stressDepth + 1 : std::max(0, stressDepth - 1);
+                continue;
+            }
             const int index = drift::speechToneIndex(m.captured(3));
             if (index < 0)
                 continue;
@@ -127,6 +148,7 @@ protected:
             end.tone = tones.back().index;
             end.toneSuggested = tones.back().suggested;
         }
+        end.stress = stressDepth > 0;
         setCurrentBlockState(end.toState());
     }
 };

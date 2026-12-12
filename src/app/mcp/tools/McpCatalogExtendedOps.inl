@@ -2121,12 +2121,14 @@
           "onto the timeline with place). BILLABLE on the user's account. Needs a key and the user's "
           "consent (errors not_configured / consent_required tell you what to ask for). Async: "
           "returns {job_id}; the job result has {asset, clip?, duration, path}. Voice ids come from "
-          "list_voices; omitted = the default set in Settings. provider \"local\" runs Chatterbox on "
-          "this machine instead: free, no key, needs the tts-model addon (local_tts_status); voice is "
-          "a list_local_voices id, language/exaggeration apply, and place defaults to off (bin only). "
+          "list_voices; omitted = the default set in Settings. provider \"local\" runs this machine's voice "
+          "engine for the language instead (Chatterbox; Supertonic 3 or MOSS-TTS v1.5 for Romanian and others, "
+          "whichever is installed and chosen): free, no key (local_tts_status); voice is a list_local_voices id, "
+          "language/exaggeration apply, and place defaults to off (bin only). "
           "Local text may mark how parts are read with [id]...[/id] (styles news, theatre, casual, story; "
           "tones cheerful, excited, calm, wistful, sad, irritated, furious, disgusted, nervous, scared, "
-          "surprised, sarcastic) and pauses with [pause 1.5s]; a mark the voice has no sample for is read plainly.",
+          "surprised, sarcastic), stress words with [stress]...[/stress], and pauses with [pause 1.5s]; a mark "
+          "the voice or engine has no sample for is read plainly.",
           objectSchema({{QStringLiteral("provider"), propWithDefault(enumProp(QStringLiteral("Voice service"), {QStringLiteral("elevenlabs"), QStringLiteral("fish"), QStringLiteral("local")}), QStringLiteral("elevenlabs"))},
                         {QStringLiteral("text"), stringProp(QStringLiteral("What to say (≤5000 characters)"))},
                         {QStringLiteral("voice"), stringProp(QStringLiteral("Voice id (ElevenLabs voice_id / Fish reference_id / local list_local_voices id)"))},

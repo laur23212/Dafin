@@ -1242,6 +1242,8 @@ add_library(driftengine STATIC
     src/engine/ml/speech/tts/ChatterboxTts.h
     src/engine/ml/speech/tts/SpeechScript.h
     src/engine/ml/speech/tts/ChatterboxTts.cpp
+    src/engine/ml/speech/tts/SpeechEmphasis.h
+    src/engine/ml/speech/tts/SpeechEmphasis.cpp
     src/engine/ml/speech/tts/SupertonicCore.h
     src/engine/ml/speech/tts/SupertonicCore.cpp
     src/engine/ml/speech/tts/SupertonicTts.h
@@ -1480,6 +1482,7 @@ endif()
 # defines drift sets (or that carry QML_ELEMENT) stay in drift and are compiled separately by the
 # test with its own defines.
 add_library(driftapp STATIC)
+target_compile_definitions(driftapp PRIVATE DAFIN_SPEECH_SAMPLES_SOURCE_DIR="${CMAKE_SOURCE_DIR}/speech-samples")
 target_include_directories(driftapp PUBLIC src)
 target_link_libraries(driftapp PUBLIC
     Qt6::Quick
@@ -2697,6 +2700,8 @@ qt_add_qml_module(drift
         src/qml/components/assets/SpeechScriptEditor.qml
         src/qml/components/assets/SpeechNotice.qml
         src/qml/components/assets/SpeechExtras.qml
+        src/qml/components/assets/SpeechSamplePlayer.qml
+        src/qml/components/assets/SpeechEnginePicker.qml
         src/qml/components/assets/StickersTab.qml
         src/qml/components/assets/ShapesTab.qml
         src/qml/components/assets/AssetSearchBar.qml
@@ -3707,6 +3712,8 @@ if(Qt6LinguistTools_FOUND)
             src/core/shapes/ShapeStyle.cpp
             src/core/text/TextStyle.cpp
             src/core/project/SubtitleCue.cpp
+            src/engine/ml/speech/tts/SpeechScript.h
+            src/engine/ml/speech/tts/SupertonicTts.cpp
         # -locations none: source line numbers in .ts files churn on every edit
         # and make i18n/*.ts conflict across PRs. Translators still see context
         # and source text; they lose jump-to-source in Qt Linguist.
@@ -3983,6 +3990,15 @@ if(NOT ANDROID AND NOT EMSCRIPTEN)
     add_custom_command(TARGET drift POST_BUILD
         COMMAND ${CMAKE_COMMAND} -E copy_directory "${CMAKE_SOURCE_DIR}/scene-fonts" "${_dafin_scene_fonts_dest}"
         COMMENT "Copy the Scene Title fonts next to Dafin")
+    # Dafin: clips to hear the voice engines before downloading them (speech-samples/README.md).
+    if(APPLE)
+        set(_dafin_speech_samples_dest "$<TARGET_BUNDLE_CONTENT_DIR:drift>/Resources/speech-samples")
+    else()
+        set(_dafin_speech_samples_dest "$<TARGET_FILE_DIR:drift>/speech-samples")
+    endif()
+    add_custom_command(TARGET drift POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy_directory "${CMAKE_SOURCE_DIR}/speech-samples" "${_dafin_speech_samples_dest}"
+        COMMENT "Copy the speech samples next to Dafin")
 endif()
 
 # Desktop packaging, the headless CLI tools and the QTest binaries. None of it applies to an
@@ -4028,6 +4044,8 @@ else()
             DESTINATION ${CMAKE_INSTALL_BINDIR}/fonts COMPONENT drift)
     install(DIRECTORY ${CMAKE_SOURCE_DIR}/scene-fonts/
             DESTINATION ${CMAKE_INSTALL_BINDIR}/scene-fonts COMPONENT drift)
+    install(DIRECTORY ${CMAKE_SOURCE_DIR}/speech-samples/
+            DESTINATION ${CMAKE_INSTALL_BINDIR}/speech-samples COMPONENT drift)
     foreach(_assetdir effects transitions effect-templates audio-effects looks)
         if(DRIFT_BUNDLE_CORE_PACKAGES_ONLY)
             string(TOUPPER "${_assetdir}" _upper)

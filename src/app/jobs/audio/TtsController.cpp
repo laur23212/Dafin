@@ -2,17 +2,24 @@
 
 #include "app/editor/AppController.h"
 #include "app/jobs/JobRegistry.h"
+#include "app/jobs/audio/MossTts.h"
 #include "app/jobs/audio/VoiceLibrary.h"
 #include "engine/addons/AddonRegistry.h"
 #include "engine/encode/writers/AudioFileWriter.h"
 #include "engine/ml/runtime/OrtRuntime.h"
+#include "engine/ml/speech/SpeechAudio.h"
+#include "engine/ml/speech/transcription/CtcAligner.h"
+#include "engine/ml/speech/tts/SpeechEmphasis.h"
 
+#include <QCoreApplication>
 #include <QDir>
+#include <QFileInfo>
 #include <QFile>
 #include <QLocale>
 #include <QPointer>
 #include <QJsonArray>
 #include <QJsonDocument>
+#include <QJsonObject>
 #include <QNetworkAccessManager>
 #include <QNetworkReply>
 #include <QNetworkRequest>
@@ -42,11 +49,116 @@ QString slugFor(const QString &text)
     return slug.isEmpty() ? QStringLiteral("speech") : slug;
 }
 
-QString speechPath(const QString &text)
+QString speechPath(const QString &text, const QString &engine = QStringLiteral("speech"))
 {
     return QDir(drift::generatedAudioDir())
-        .filePath(QStringLiteral("tts-chatterbox-%1-%2.flac")
-                      .arg(slugFor(text), QUuid::createUuid().toString(QUuid::Id128).left(8)));
+        .filePath(QStringLiteral("tts-%1-%2-%3.flac")
+                      .arg(engine, slugFor(text), QUuid::createUuid().toString(QUuid::Id128).left(8)));
+}
+
+// Mid-sentence joins between parts read from different samples (a tone mark inside a sentence).
+// The pieces are generated separately, so each edge is faded and a short gap left between them:
+// shorter than the 80 ms used before, which made marked words sound cut off. Judged by ear later.
+constexpr int kPartGapMs = 40;
+constexpr int kPartFadeMs = 12;
+
+// Dafin: [stress] prototypes, compared by ear before either gets a switch in the UI:
+// "aligned" (the default where a word aligner for the language is installed) or "separate".
+// DAFIN_EMPHASIS overrides the setting tts/emphasis.
+QString emphasisPreference()
+{
+    const QString env = qEnvironmentVariable("DAFIN_EMPHASIS").toLower();
+    if (env == QLatin1String("aligned") || env == QLatin1String("separate"))
+        return env;
+    const QString saved = QSettings().value(QStringLiteral("tts/emphasis"), QStringLiteral("aligned")).toString();
+    return saved == QLatin1String("separate") ? saved : QStringLiteral("aligned");
+}
+
+// Separate: the stressed words are their own generation, a little more expressive and louder.
+constexpr double kSeparateExtraExpressiveness = 0.35;
+constexpr double kSeparateGainDb = 2.0;
+
+// Aligned: finds the stressed words of `text` in `pcm` with the forced aligner and makes them
+// louder and slower in place. `ranges` are character ranges of `text`. False with *why set when
+// the words could not be found (the audio is then unchanged).
+bool stressAligned(std::vector<float> &pcm, int rate, const QString &text,
+                   const QList<QPair<qsizetype, qsizetype>> &ranges, const QString &lang, QString *why)
+{
+    // Pause marks are not spoken: blank them, keeping the offsets.
+    QString clean = text;
+    static const QRegularExpression pause(QStringLiteral("\\[\\s*pause[^\\]]*\\]"),
+                                          QRegularExpression::CaseInsensitiveOption);
+    for (auto it = pause.globalMatch(text); it.hasNext();) {
+        const auto m = it.next();
+        clean.replace(m.capturedStart(), m.capturedLength(), QString(m.capturedLength(), QLatin1Char(' ')));
+    }
+    QStringList words;
+    QList<bool> stressed;
+    static const QRegularExpression word(QStringLiteral("\\S+"));
+    for (auto it = word.globalMatch(clean); it.hasNext();) {
+        const auto m = it.next();
+        words << m.captured();
+        bool hit = false;
+        for (const auto &r : ranges)
+            hit = hit || (m.capturedStart() < r.second && m.capturedEnd() > r.first);
+        stressed << hit;
+    }
+    if (words.isEmpty() || !stressed.contains(true))
+        return true;
+    // The aligner wants 16 kHz: round-trip through a temporary file, as the captions do.
+    const QString tmp = QDir(QDir::tempPath()).filePath(
+        QStringLiteral("dafin-stress-%1.flac").arg(QUuid::createUuid().toString(QUuid::Id128).left(8)));
+    QString err;
+    if (!VoiceLibrary::writeFlac(tmp, pcm, rate, &err)) {
+        *why = err;
+        return false;
+    }
+    const std::vector<float> pcm16 = drift::readMono16k(tmp, 0, -1);
+    QFile::remove(tmp);
+    if (pcm16.empty() || pcm16.size() > size_t(30 * 16000)) {
+        *why = TtsController::tr("Emphasis: the line is too long to find its words (over 30 s); split it.");
+        return false;
+    }
+    const QList<drift::AlignedWord> found = drift::CtcAligner::instance().align(pcm16.data(), pcm16.size(), words, lang);
+    if (found.size() != words.size()) {
+        *why = TtsController::tr("Emphasis: the stressed words could not be found in the speech.");
+        return false;
+    }
+    // Neighbouring stressed words become one span; applied from the end so offsets stay right.
+    QList<QPair<size_t, size_t>> spans;
+    for (qsizetype i = 0; i < words.size(); ++i) {
+        if (!stressed.at(i) || !found.at(i).aligned)
+            continue;
+        const size_t a = size_t(drift::usToSeconds(found.at(i).startUs) * rate);
+        const size_t b = size_t(drift::usToSeconds(found.at(i).endUs) * rate);
+        if (!spans.isEmpty() && a <= spans.last().second + size_t(rate) / 6)
+            spans.last().second = std::max(spans.last().second, b);
+        else
+            spans.append({a, b});
+    }
+    if (spans.isEmpty()) {
+        *why = TtsController::tr("Emphasis: the stressed words could not be found in the speech.");
+        return false;
+    }
+    for (qsizetype i = spans.size() - 1; i >= 0; --i) {
+        if (!drift::speech::emphasizeSpan(pcm, rate, spans.at(i).first, spans.at(i).second, {}, &err)) {
+            *why = err;
+            return false;
+        }
+    }
+    return true;
+}
+
+void fadeEdges(std::vector<float> &pcm, int rate, bool in, bool out)
+{
+    const size_t n = std::min(pcm.size() / 2, size_t(kPartFadeMs) * size_t(rate) / 1000);
+    for (size_t i = 0; i < n; ++i) {
+        const float g = float(i) / float(n);
+        if (in)
+            pcm[i] *= g;
+        if (out)
+            pcm[pcm.size() - 1 - i] *= g;
+    }
 }
 
 QString jobError(const QJsonObject &job)
@@ -57,13 +169,6 @@ QString jobError(const QJsonObject &job)
                : error.value(QStringLiteral("message")).toString();
 }
 
-// Added to a finished message when marks were read plainly for want of a sample.
-QString missingNote(const QStringList &missing)
-{
-    if (missing.isEmpty())
-        return {};
-    return TtsController::tr(" Read plainly where this voice has no sample: %1.").arg(missing.join(QStringLiteral(", ")));
-}
 
 struct CueSpeech
 {
@@ -80,6 +185,15 @@ TtsController::TtsController(AppController *app, QObject *parent)
     : QObject(parent)
     , m_app(app)
 {
+    // Chatterbox first: it is the default where it speaks the language.
+    m_moss = new dafin::speech::MossServer(this);
+    m_engines.push_back(dafin::speech::makeChatterboxEngine(
+        &m_engine, [this](QString *err) { return ensureLoaded(err); },
+        [this](const QString &voiceId, const QString &tone, QString *err) {
+            return m_voices->conditioning(voiceId, err, tone);
+        }));
+    m_engines.push_back(dafin::speech::makeSupertonicEngine());
+    m_engines.push_back(dafin::speech::makeMossEngine(m_moss));
     m_poll.setInterval(150);
     connect(&m_poll, &QTimer::timeout, this, &TtsController::pollJob);
     refreshAvailability();
@@ -87,11 +201,198 @@ TtsController::TtsController(AppController *app, QObject *parent)
 
 void TtsController::refreshAvailability()
 {
-    const bool now = !drift::resolveChatterboxModelDir().isEmpty() && drift::ort::available();
+    // Any engine will do: Chatterbox, Supertonic or MOSS.
+    bool now = false;
+    for (const auto &e : m_engines)
+        now = now || e->isInstalled();
+    ++m_engineRevision;
+    emit enginesChanged();
     if (now == m_available)
         return;
     m_available = now;
     emit availableChanged();
+}
+
+void TtsController::setGraphicsMemory(std::function<double()> vramGb)
+{
+    m_moss->setGraphicsMemory(std::move(vramGb));
+}
+
+QList<dafin::speech::TtsEngine *> TtsController::engineList() const
+{
+    QList<dafin::speech::TtsEngine *> out;
+    for (const auto &e : m_engines)
+        out.append(e.get());
+    return out;
+}
+
+dafin::speech::TtsEngine *TtsController::engineById(const QString &id) const
+{
+    for (const auto &e : m_engines)
+        if (e->id() == id)
+            return e.get();
+    return nullptr;
+}
+
+dafin::speech::TtsEngine *TtsController::engineForLanguage(const QString &lang) const
+{
+    const QString chosen = QSettings().value(QStringLiteral("tts/engine/") + lang).toString();
+    return dafin::speech::pickEngine(engineList(), lang, chosen);
+}
+
+QVariantMap TtsController::engineRow(const dafin::speech::TtsEngine *engine) const
+{
+    if (!engine)
+        return {};
+    QVariantList presets;
+    for (const dafin::speech::EngineVoice &v : engine->presetVoices())
+        presets.append(QVariantMap{{QStringLiteral("id"), v.id}, {QStringLiteral("name"), v.name}});
+    return {{QStringLiteral("id"), engine->id()},
+            {QStringLiteral("name"), engine->name()},
+            {QStringLiteral("blurb"), engine->blurb()},
+            {QStringLiteral("installed"), engine->isInstalled()},
+            {QStringLiteral("languages"), engine->languages()},
+            {QStringLiteral("canCopyVoices"), engine->canCopyVoices()},
+            {QStringLiteral("canUseToneSamples"), engine->canUseToneSamples()},
+            {QStringLiteral("toneLimitation"), engine->toneLimitation()},
+            {QStringLiteral("presets"), presets},
+            {QStringLiteral("addonIds"), engine->addonIds()}};
+}
+
+QVariantList TtsController::engines() const
+{
+    QVariantList out;
+    for (const auto &e : m_engines)
+        out.append(engineRow(e.get()));
+    return out;
+}
+
+QVariantList TtsController::enginesFor(const QString &lang) const
+{
+    QVariantList out;
+    for (dafin::speech::TtsEngine *e : dafin::speech::enginesFor(engineList(), lang))
+        out.append(engineRow(e));
+    return out;
+}
+
+QVariantMap TtsController::engineFor(const QString &lang) const
+{
+    return engineRow(engineForLanguage(lang));
+}
+
+void TtsController::setEngineFor(const QString &lang, const QString &engineId)
+{
+    if (lang.isEmpty() || !engineById(engineId))
+        return;
+    QSettings().setValue(QStringLiteral("tts/engine/") + lang, engineId);
+    ++m_engineRevision;
+    emit enginesChanged();
+}
+
+bool TtsController::moreLanguagesAvailable() const
+{
+    for (const auto &e : m_engines)
+        if (!e->isInstalled())
+            return true;
+    return false;
+}
+
+namespace {
+
+QString speechSamplesDir()
+{
+    QStringList dirs;
+    if (const QString env = qEnvironmentVariable("DAFIN_SPEECH_SAMPLES_DIR"); !env.isEmpty())
+        dirs << env;
+    const QString app = QCoreApplication::applicationDirPath();
+    dirs << app + QStringLiteral("/speech-samples") << app + QStringLiteral("/../Resources/speech-samples");
+#ifdef DAFIN_SPEECH_SAMPLES_SOURCE_DIR
+    dirs << QStringLiteral(DAFIN_SPEECH_SAMPLES_SOURCE_DIR);
+#endif
+    for (const QString &dir : std::as_const(dirs))
+        if (QFile::exists(QDir(dir).filePath(QStringLiteral("samples.json"))))
+            return dir;
+    return {};
+}
+
+} // namespace
+
+QVariantList TtsController::voiceSamples(const QString &engineId) const
+{
+    const QString dir = speechSamplesDir();
+    if (dir.isEmpty())
+        return {};
+    QFile f(QDir(dir).filePath(QStringLiteral("samples.json")));
+    if (!f.open(QIODevice::ReadOnly))
+        return {};
+    const QJsonObject root = QJsonDocument::fromJson(f.readAll()).object();
+    const QJsonObject texts = root.value(QStringLiteral("text")).toObject();
+    // Names in samples.json are English; the presets' own names are translated.
+    const auto localName = [](const QString &voice, const QString &fallback) {
+        static const QRegularExpression preset(QStringLiteral("^([FM])(\\d+)$"));
+        const auto m = preset.match(voice);
+        if (!m.hasMatch())
+            return voice == QLatin1String("copied") ? tr("Copied voice") : fallback;
+        return m.captured(1) == QLatin1String("F") ? tr("Female %1").arg(m.captured(2))
+                                                   : tr("Male %1").arg(m.captured(2));
+    };
+    // Only files inside the folder, whatever the list says.
+    const auto inside = [&dir](const QString &rel) -> QString {
+        if (rel.isEmpty() || rel.contains(QLatin1String("..")) || QDir::isAbsolutePath(rel))
+            return {};
+        const QString path = QDir(dir).filePath(rel);
+        return QFileInfo(path).isFile() ? path : QString();
+    };
+    QVariantList out;
+    for (const QJsonValue &v : root.value(engineId).toArray()) {
+        const QJsonObject o = v.toObject();
+        const QString path = inside(o.value(QStringLiteral("file")).toString());
+        if (path.isEmpty())
+            continue;
+        const QString lang = o.value(QStringLiteral("lang")).toString();
+        const QString reference = inside(o.value(QStringLiteral("reference")).toString());
+        out.append(QVariantMap{
+            {QStringLiteral("voice"), o.value(QStringLiteral("voice")).toString()},
+            {QStringLiteral("name"), localName(o.value(QStringLiteral("voice")).toString(),
+                                               o.value(QStringLiteral("name")).toString())},
+            {QStringLiteral("lang"), lang},
+            {QStringLiteral("languageName"), QLocale::languageToString(QLocale(lang).language())},
+            {QStringLiteral("text"), texts.value(lang).toString()},
+            {QStringLiteral("url"), QUrl::fromLocalFile(path).toString()},
+            {QStringLiteral("referenceUrl"), reference.isEmpty() ? QString() : QUrl::fromLocalFile(reference).toString()}});
+    }
+    return out;
+}
+
+QString TtsController::noEngineMessage(const QString &lang) const
+{
+    QStringList could;
+    for (const auto &e : m_engines)
+        if (e->languages().contains(lang))
+            could << e->name();
+    const QString language = QLocale::languageToString(QLocale(lang).language());
+    return could.isEmpty() ? tr("No voice engine speaks %1.").arg(language)
+                           : tr("Install %1 from Add-ons for speech to speak %2.")
+                                 .arg(could.join(tr(" or ")), language);
+}
+
+QString TtsController::voiceNameFor(const dafin::speech::TtsEngine *engine, const QString &voiceId) const
+{
+    if (engine)
+        for (const dafin::speech::EngineVoice &v : engine->presetVoices())
+            if (v.id == voiceId)
+                return engine->name() + QStringLiteral(" · ") + v.name;
+    return m_voices->nameFor(voiceId);
+}
+
+QString TtsController::notesText(const SpeakNotes &notes)
+{
+    QString out;
+    if (!notes.missing.isEmpty())
+        out += tr(" Read plainly where this voice has no sample: %1.").arg(notes.missing.join(QStringLiteral(", ")));
+    for (const QString &n : notes.notices)
+        out += QLatin1Char(' ') + n;
+    return out;
 }
 
 QString TtsController::lastVoice() const
@@ -174,7 +475,10 @@ void TtsController::rememberDelivery(const drift::SpeechOptions &options)
 QVariantList TtsController::languageOptions() const
 {
     QVariantList out;
-    for (const QString &code : drift::ChatterboxTts::supportedLanguages()) {
+    QStringList codes = dafin::speech::installedLanguages(engineList());
+    if (codes.isEmpty())
+        codes = drift::ChatterboxTts::supportedLanguages(); // nothing installed yet: what the default speaks
+    for (const QString &code : std::as_const(codes)) {
         out.append(QVariantMap{{QStringLiteral("code"), code},
                                {QStringLiteral("label"), QLocale::languageToString(QLocale(code).language())}});
     }
@@ -234,7 +538,9 @@ void TtsController::endJob()
 
 void TtsController::warmUp()
 {
-    if (!m_available || m_loaded.load() || m_loading.load() || !m_loadJobId.isEmpty())
+    // Only Chatterbox takes a minute to load; the others start when first used.
+    const dafin::speech::TtsEngine *chatterbox = engineById(QStringLiteral("chatterbox"));
+    if (!chatterbox || !chatterbox->isInstalled() || m_loaded.load() || m_loading.load() || !m_loadJobId.isEmpty())
         return;
     m_loading.store(true);
     const QPointer<TtsController> self(this);
@@ -266,76 +572,128 @@ void TtsController::cancel()
         m_app->m_jobs->cancel(m_jobId);
 }
 
-std::vector<float> TtsController::speak(JobContext &ctx, const QString &script, const QString &voiceId,
-                                        const QString &lang, double exaggeration,
+std::vector<float> TtsController::speak(JobContext &ctx, dafin::speech::TtsEngine *engine, const QString &script,
+                                        const QString &voiceId, const QString &lang, double exaggeration,
                                         const drift::SpeechOptions &options, const QString &rules,
-                                        double base, double span, const QString &status,
-                                        QStringList *missing, QString *err)
+                                        double base, double span, const QString &status, SpeakNotes *notes,
+                                        int *rate, QString *err)
 {
+    if (!engine) {
+        *err = noEngineMessage(lang);
+        return {};
+    }
     const QList<drift::ScriptPart> parts = drift::splitByTone(script);
     if (parts.isEmpty()) {
         *err = QStringLiteral("There is nothing to say in this script.");
         return {};
     }
-    // Between two parts read from different samples, in the middle of a sentence.
-    constexpr int kPartGapSamples = drift::ChatterboxTts::kSampleRate * 80 / 1000;
-    QHash<QString, drift::VoiceConditioning> samples;
-    std::vector<float> out;
-    const int count = int(parts.size());
-    for (int i = 0; i < count; ++i) {
-        const drift::ScriptPart &part = parts.at(i);
-        if (!samples.contains(part.sample)) {
-            ctx.progress(base + span * i / count, QStringLiteral("Preparing voice…"));
-            auto voice = m_voices->conditioning(voiceId, err, part.sample);
-            if (!voice && !part.sample.isEmpty()) {
-                const int index = drift::speechToneIndex(part.sample);
-                const QString label = QString::fromUtf8(drift::speechTones()[size_t(index)].label);
-                if (missing && !missing->contains(label))
-                    missing->append(label);
-                err->clear();
-                voice = m_voices->conditioning(voiceId, err);
-            }
-            if (!voice)
-                return {};
-            samples.insert(part.sample, *voice);
-            if (ctx.cancelled())
-                return {};
+    // Emphasis: aligned only where an aligner for the language is installed.
+    bool anyStress = false;
+    for (const drift::ScriptPart &part : parts)
+        anyStress = anyStress || part.stress;
+    const bool aligned = anyStress && emphasisPreference() == QLatin1String("aligned")
+                      && drift::CtcAligner::modelPresent(lang);
+    if (anyStress && !aligned && emphasisPreference() == QLatin1String("aligned") && notes) {
+        notes->notices.append(tr("Emphasis: there is no word aligner for %1, so stressed words were read on their own.")
+                                  .arg(QLocale::languageToString(QLocale(lang).language())));
+    }
+    // What is generated in one go. Aligned: stressed words stay inside their sentence and are
+    // marked by character range; separate: they are their own piece.
+    struct Piece
+    {
+        QString text;   // pronunciations applied
+        QString sample;
+        bool stress = false;
+        QList<QPair<qsizetype, qsizetype>> stressed;
+    };
+    QList<Piece> pieces;
+    for (const drift::ScriptPart &part : parts) {
+        const QString text = drift::applyPronunciations(part.text, rules);
+        if (aligned && !pieces.isEmpty() && pieces.last().sample == part.sample) {
+            Piece &p = pieces.last();
+            if (part.stress)
+                p.stressed.append({p.text.size(), p.text.size() + text.size()});
+            p.text += text;
+            continue;
         }
-        std::vector<float> pcm = m_engine.synthesize(
-            drift::applyPronunciations(part.text, rules), lang, samples.value(part.sample),
-            static_cast<float>(exaggeration),
+        Piece p{text, part.sample, !aligned && part.stress, {}};
+        if (aligned && part.stress)
+            p.stressed.append({0, text.size()});
+        pieces.append(p);
+    }
+
+    std::vector<float> out;
+    const int count = int(pieces.size());
+    for (int i = 0; i < count; ++i) {
+        const Piece &piece = pieces.at(i);
+        // A mark is read from its sample when the engine takes samples and the voice has one.
+        QString tone = piece.sample;
+        if (!tone.isEmpty()
+            && (!engine->canUseToneSamples() || VoiceLibrary::recordingFor(voiceId, tone).isEmpty())) {
+            const int index = drift::speechToneIndex(tone);
+            const QString label = index >= 0 ? drift::speechToneLabel(drift::speechTones()[size_t(index)]) : tone;
+            if (notes && !notes->missing.contains(label))
+                notes->missing.append(label);
+            tone.clear();
+        }
+        ctx.progress(base + span * i / count, status);
+        dafin::speech::SpeakRequest request;
+        request.text = piece.text;
+        request.lang = lang;
+        request.voiceId = voiceId;
+        request.tone = tone;
+        request.delivery = options;
+        // Each piece of a take reads differently but repeatably.
+        if (options.seed != 0)
+            request.delivery.seed = std::max<quint32>(1, options.seed + quint32(i) * 7919u);
+        request.expressiveness = piece.stress ? std::min(2.0, exaggeration + kSeparateExtraExpressiveness) : exaggeration;
+        dafin::speech::SpeakResult result = engine->speak(
+            request,
             [&ctx, base, span, i, count, &status](double p) {
                 ctx.progress(base + span * (i + p) / count, status);
                 return !ctx.cancelled();
             },
-            err, options);
-        if (ctx.cancelled() || pcm.empty())
+            err);
+        if (ctx.cancelled() || result.pcm.empty())
             return {};
+        if (notes && !result.notice.isEmpty() && !notes->notices.contains(result.notice))
+            notes->notices.append(result.notice);
+        if (piece.stress)
+            drift::speech::applyGainDb(result.pcm, kSeparateGainDb);
+        if (!piece.stressed.isEmpty()) {
+            QString why;
+            if (!stressAligned(result.pcm, result.sampleRate, piece.text, piece.stressed, lang, &why) && notes
+                && !why.isEmpty() && !notes->notices.contains(why))
+                notes->notices.append(why);
+        }
+        *rate = result.sampleRate;
+        if (count > 1)
+            fadeEdges(result.pcm, result.sampleRate, i > 0, i + 1 < count);
         if (!out.empty())
-            out.insert(out.end(), size_t(kPartGapSamples), 0.0f);
-        out.insert(out.end(), pcm.begin(), pcm.end());
+            out.insert(out.end(), size_t(kPartGapMs) * size_t(result.sampleRate) / 1000, 0.0f);
+        out.insert(out.end(), result.pcm.begin(), result.pcm.end());
     }
     return out;
 }
 
-void TtsController::synthesize(JobContext &ctx, const QString &script, const QString &voiceId,
-                               const QString &lang, double exaggeration,
+void TtsController::synthesize(JobContext &ctx, dafin::speech::TtsEngine *engine, const QString &script,
+                               const QString &voiceId, const QString &lang, double exaggeration,
                                const drift::SpeechOptions &options, const QString &rules,
-                               const QString &path, QStringList *missing)
+                               const QString &path, SpeakNotes *notes)
 {
     QString err;
-    ctx.progress(0.0, QStringLiteral("Loading voice model…"));
-    if (!ensureLoaded(&err))
-        return ctx.fail(QStringLiteral("internal"), err);
+    ctx.progress(0.0, engine && engine->id() == QLatin1String("chatterbox") ? QStringLiteral("Loading voice model…")
+                                                                            : QStringLiteral("Starting the voice engine…"));
     if (ctx.cancelled())
         return;
-    const std::vector<float> pcm = speak(ctx, script, voiceId, lang, exaggeration, options, rules, 0.02,
-                                         0.95, QStringLiteral("Generating speech…"), missing, &err);
+    int rate = 0;
+    const std::vector<float> pcm = speak(ctx, engine, script, voiceId, lang, exaggeration, options, rules, 0.02,
+                                         0.95, QStringLiteral("Generating speech…"), notes, &rate, &err);
     if (ctx.cancelled())
         return;
     if (pcm.empty())
         return ctx.fail(QStringLiteral("internal"), err.isEmpty() ? QStringLiteral("No speech was produced") : err);
-    if (!VoiceLibrary::writeFlac24k(path, pcm, &err))
+    if (!VoiceLibrary::writeFlac(path, pcm, rate, &err))
         return ctx.fail(QStringLiteral("internal"), err);
     ctx.succeed({});
 }
@@ -347,8 +705,9 @@ QString TtsController::generate(const QString &text, const QString &voiceId, con
     const QString script = text.trimmed();
     if (m_running || script.isEmpty())
         return {};
-    if (!m_available) {
-        emit finished(false, tr("Install the voice model first"));
+    dafin::speech::TtsEngine *engine = engineForLanguage(lang);
+    if (!engine) {
+        emit finished(false, m_available ? noEngineMessage(lang) : tr("Install a voice model first"));
         return {};
     }
     remember(voiceId, lang, exaggeration);
@@ -358,9 +717,9 @@ QString TtsController::generate(const QString &text, const QString &voiceId, con
         rememberDelivery(delivery);
     const QString rules = pronunciations();
     const QString plain = drift::plainSpeechText(script).trimmed();
-    const QString path = speechPath(plain);
-    const QString voiceName = m_voices->nameFor(voiceId);
-    QJsonObject generator{{QStringLiteral("engine"), QStringLiteral("chatterbox")},
+    const QString path = speechPath(plain, engine->id());
+    const QString voiceName = voiceNameFor(engine, voiceId);
+    QJsonObject generator{{QStringLiteral("engine"), engine->id()},
                           {QStringLiteral("voice"), voiceName},
                           {QStringLiteral("lang"), lang},
                           {QStringLiteral("exaggeration"), exaggeration},
@@ -368,7 +727,7 @@ QString TtsController::generate(const QString &text, const QString &voiceId, con
                           {QStringLiteral("text"), plain}};
     if (plain != script)
         generator.insert(QStringLiteral("script"), script);
-    auto missing = std::make_shared<QStringList>();
+    auto notes = std::make_shared<SpeakNotes>();
     m_running = true;
     m_progress = 0.0;
     emit runningChanged();
@@ -376,11 +735,11 @@ QString TtsController::generate(const QString &text, const QString &voiceId, con
     setStatus(tr("Queued"));
     const QPointer<TtsController> self(this);
     m_jobId = m_app->m_jobs->start(
-        QStringLiteral("tts"), QStringLiteral("chatterbox"), JobRegistry::Lane::Model,
-        [this, script, voiceId, lang, exaggeration, delivery, rules, path, missing](JobContext &ctx) {
-            synthesize(ctx, script, voiceId, lang, exaggeration, delivery, rules, path, missing.get());
+        QStringLiteral("tts"), engine->id(), JobRegistry::Lane::Model,
+        [this, engine, script, voiceId, lang, exaggeration, delivery, rules, path, notes](JobContext &ctx) {
+            synthesize(ctx, engine, script, voiceId, lang, exaggeration, delivery, rules, path, notes.get());
         },
-        [self, path, generator, place, atSeconds, track, missing](const QJsonObject &job) {
+        [self, path, generator, place, atSeconds, track, notes](const QJsonObject &job) {
             if (!self)
                 return QJsonObject{};
             self->endJob();
@@ -399,7 +758,7 @@ QString TtsController::generate(const QString &text, const QString &voiceId, con
                 return QJsonObject{};
             }
             self->setStatus((place ? tr("Speech added to the timeline") : tr("Speech added to the media bin"))
-                            + missingNote(*missing));
+                            + notesText(*notes));
             emit self->finished(true, self->m_status);
             QJsonObject result{{QStringLiteral("asset"), imported.assetId}, {QStringLiteral("path"), path}};
             if (imported.durationSeconds >= 0.0)
@@ -413,12 +772,14 @@ QString TtsController::generate(const QString &text, const QString &voiceId, con
 }
 
 QString TtsController::voiceoverFromSubtitles(int trackIndex, int clipIndex, const QString &voiceId,
-                                              const QString &lang, double exaggeration)
+                                              const QString &lang, double exaggeration,
+                                              const QVariantMap &options)
 {
     if (m_running)
         return {};
-    if (!m_available) {
-        emit finished(false, tr("Install the voice model first"));
+    dafin::speech::TtsEngine *engine = engineForLanguage(lang);
+    if (!engine) {
+        emit finished(false, m_available ? noEngineMessage(lang) : tr("Install a voice model first"));
         return {};
     }
     if (!m_app->isValidClipIndex(trackIndex, clipIndex)
@@ -430,17 +791,23 @@ QString TtsController::voiceoverFromSubtitles(int trackIndex, int clipIndex, con
     const drift::TimeUs clipStartUs = clip.timelineStart;
     auto lines = std::make_shared<QList<CueSpeech>>();
     for (const drift::SubtitleCue &cue : clip.subtitleCues) {
+        // Line breaks inside a caption are layout, not pauses; tone marks and [pause] still count.
         const QString text = cue.text.simplified();
-        if (text.isEmpty())
+        if (drift::plainSpeechText(text).trimmed().isEmpty())
             continue;
-        lines->append({speechPath(text), text, cue.startUs, drift::usToSeconds(cue.endUs - cue.startUs), 0.0});
+        lines->append({speechPath(drift::plainSpeechText(text), engine->id()), text, cue.startUs,
+                       drift::usToSeconds(cue.endUs - cue.startUs), 0.0});
     }
     if (lines->isEmpty()) {
         emit finished(false, tr("This subtitle clip has no text to speak"));
         return {};
     }
     remember(voiceId, lang, exaggeration);
-    const QString voiceName = m_voices->nameFor(voiceId);
+    // Dafin: style, pace and line pauses as in the Speech tab (the defaults when none are given).
+    const drift::SpeechOptions delivery = speechOptions(options);
+    const QString voiceName = voiceNameFor(engine, voiceId);
+    const QString engineId = engine->id();
+    auto notes = std::make_shared<SpeakNotes>();
     m_running = true;
     m_progress = 0.0;
     emit runningChanged();
@@ -449,41 +816,29 @@ QString TtsController::voiceoverFromSubtitles(int trackIndex, int clipIndex, con
     const QPointer<TtsController> self(this);
     const QString rules = pronunciations();
     m_jobId = m_app->m_jobs->start(
-        QStringLiteral("tts"), QStringLiteral("chatterbox"), JobRegistry::Lane::Model,
-        [this, lines, voiceId, lang, exaggeration, rules](JobContext &ctx) {
+        QStringLiteral("tts"), engineId, JobRegistry::Lane::Model,
+        [this, engine, lines, voiceId, lang, exaggeration, delivery, rules, notes](JobContext &ctx) {
             QString err;
-            ctx.progress(0.0, QStringLiteral("Loading voice model…"));
-            if (!ensureLoaded(&err))
-                return ctx.fail(QStringLiteral("internal"), err);
-            if (ctx.cancelled())
-                return;
-            ctx.progress(0.02, QStringLiteral("Preparing voice…"));
-            const auto voice = m_voices->conditioning(voiceId, &err);
-            if (!voice)
-                return ctx.fail(QStringLiteral("internal"), err);
             const int count = static_cast<int>(lines->size());
             for (int i = 0; i < count; ++i) {
                 CueSpeech &line = (*lines)[i];
-                const std::vector<float> pcm = m_engine.synthesize(
-                    drift::applyPronunciations(line.text, rules), lang, *voice, static_cast<float>(exaggeration),
-                    [&ctx, i, count](double p) {
-                        ctx.progress(0.05 + 0.95 * (i + p) / count,
-                                     QStringLiteral("Speaking line %1 of %2…").arg(i + 1).arg(count));
-                        return !ctx.cancelled();
-                    },
-                    &err);
+                int rate = 0;
+                const std::vector<float> pcm = speak(
+                    ctx, engine, line.text, voiceId, lang, exaggeration, delivery, rules,
+                    0.02 + 0.97 * i / count, 0.97 / count,
+                    QStringLiteral("Speaking line %1 of %2…").arg(i + 1).arg(count), notes.get(), &rate, &err);
                 if (ctx.cancelled())
                     return;
                 if (pcm.empty())
                     return ctx.fail(QStringLiteral("internal"),
                                     err.isEmpty() ? QStringLiteral("No speech was produced") : err);
-                if (!VoiceLibrary::writeFlac24k(line.path, pcm, &err))
+                if (!VoiceLibrary::writeFlac(line.path, pcm, rate, &err))
                     return ctx.fail(QStringLiteral("internal"), err);
-                line.speechSeconds = static_cast<double>(pcm.size()) / drift::ChatterboxTts::kSampleRate;
+                line.speechSeconds = static_cast<double>(pcm.size()) / rate;
             }
             ctx.succeed({});
         },
-        [self, lines, lang, exaggeration, voiceName, clipStartUs](const QJsonObject &job) {
+        [self, lines, lang, exaggeration, voiceName, engineId, clipStartUs, delivery, notes](const QJsonObject &job) {
             if (!self)
                 return QJsonObject{};
             self->endJob();
@@ -498,11 +853,14 @@ QString TtsController::voiceoverFromSubtitles(int trackIndex, int clipIndex, con
             QList<AppController::GeneratedAudioPlacement> placements;
             int longer = 0;
             for (const CueSpeech &line : std::as_const(*lines)) {
-                const QJsonObject generator{{QStringLiteral("engine"), QStringLiteral("chatterbox")},
-                                            {QStringLiteral("voice"), voiceName},
-                                            {QStringLiteral("lang"), lang},
-                                            {QStringLiteral("exaggeration"), exaggeration},
-                                            {QStringLiteral("text"), line.text}};
+                QJsonObject generator{{QStringLiteral("engine"), engineId},
+                                      {QStringLiteral("voice"), voiceName},
+                                      {QStringLiteral("lang"), lang},
+                                      {QStringLiteral("exaggeration"), exaggeration},
+                                      {QStringLiteral("pace"), delivery.pace},
+                                      {QStringLiteral("text"), drift::plainSpeechText(line.text)}};
+                if (drift::plainSpeechText(line.text) != line.text)
+                    generator.insert(QStringLiteral("script"), line.text);
                 if (!self->m_app->importGeneratedAudio(line.path, generator, false, 0.0, -1).ok)
                     continue;
                 placements.append({line.path, drift::usToSeconds(clipStartUs + line.startUs)});
@@ -518,6 +876,7 @@ QString TtsController::voiceoverFromSubtitles(int trackIndex, int clipIndex, con
             QString message = tr("Generated %n line(s)", nullptr, placed);
             if (longer > 0)
                 message += tr("; %n ran longer than their captions", nullptr, longer);
+            message += notesText(*notes);
             self->setStatus(message);
             emit self->finished(true, message);
             return QJsonObject{{QStringLiteral("placed"), placed}, {QStringLiteral("longer"), longer}};
@@ -529,7 +888,9 @@ QString TtsController::voiceoverFromSubtitles(int trackIndex, int clipIndex, con
 QString TtsController::takeKeyFor(const QString &text, const QString &voiceId, const QString &lang,
                                   double exaggeration, const drift::SpeechOptions &options) const
 {
-    return QStringList{text.trimmed(), voiceId, lang, QString::number(exaggeration, 'f', 3),
+    const dafin::speech::TtsEngine *engine = engineForLanguage(lang);
+    return QStringList{text.trimmed(), engine ? engine->id() : QString(), voiceId, lang,
+                       QString::number(exaggeration, 'f', 3),
                        QString::number(options.pace, 'f', 3), QString::number(options.linePauseMs),
                        pronunciations()}
         .join(QChar(0x1f));
@@ -552,8 +913,9 @@ QString TtsController::preview(const QString &text, const QString &voiceId, cons
     const QString script = text.trimmed();
     if (m_running || script.isEmpty())
         return {};
-    if (!m_available) {
-        emit finished(false, tr("Install the voice model first"));
+    dafin::speech::TtsEngine *engine = engineForLanguage(lang);
+    if (!engine) {
+        emit finished(false, m_available ? noEngineMessage(lang) : tr("Install a voice model first"));
         return {};
     }
     remember(voiceId, lang, exaggeration);
@@ -566,8 +928,8 @@ QString TtsController::preview(const QString &text, const QString &voiceId, cons
     if (!m_takes.isEmpty())
         delivery.seed = QRandomGenerator::global()->bounded(1u, 0x7fffffffu);
     const QString rules = pronunciations();
-    const QString path = speechPath(drift::plainSpeechText(script));
-    auto missing = std::make_shared<QStringList>();
+    const QString path = speechPath(drift::plainSpeechText(script), engine->id());
+    auto notes = std::make_shared<SpeakNotes>();
     m_running = true;
     m_progress = 0.0;
     emit runningChanged();
@@ -575,11 +937,11 @@ QString TtsController::preview(const QString &text, const QString &voiceId, cons
     setStatus(tr("Queued"));
     const QPointer<TtsController> self(this);
     m_jobId = m_app->m_jobs->start(
-        QStringLiteral("tts-preview"), QStringLiteral("chatterbox"), JobRegistry::Lane::Model,
-        [this, script, voiceId, lang, exaggeration, delivery, rules, path, missing](JobContext &ctx) {
-            synthesize(ctx, script, voiceId, lang, exaggeration, delivery, rules, path, missing.get());
+        QStringLiteral("tts-preview"), engine->id(), JobRegistry::Lane::Model,
+        [this, engine, script, voiceId, lang, exaggeration, delivery, rules, path, notes](JobContext &ctx) {
+            synthesize(ctx, engine, script, voiceId, lang, exaggeration, delivery, rules, path, notes.get());
         },
-        [self, path, key, missing, seed = delivery.seed](const QJsonObject &job) {
+        [self, path, key, notes, seed = delivery.seed](const QJsonObject &job) {
             if (!self)
                 return QJsonObject{};
             self->endJob();
@@ -595,7 +957,7 @@ QString TtsController::preview(const QString &text, const QString &voiceId, cons
             self->m_takes.append({path, seed});
             self->m_takesKey = key;
             emit self->takesChanged();
-            self->setStatus(tr("Preview ready") + missingNote(*missing));
+            self->setStatus(tr("Preview ready") + notesText(*notes));
             emit self->previewReady(QUrl::fromLocalFile(path).toString());
             return QJsonObject{{QStringLiteral("path"), path}};
         });
@@ -615,14 +977,16 @@ QString TtsController::insertAtPlayhead(const QString &text, const QString &voic
         && m_takesKey == takeKeyFor(script, voiceId, lang, exaggeration, delivery)) {
         // The project gets its own copy, so the take can still be heard and inserted again.
         const QString plain = drift::plainSpeechText(script).trimmed();
-        const QString path = speechPath(plain);
+        dafin::speech::TtsEngine *engine = engineForLanguage(lang);
+        const QString engineId = engine ? engine->id() : QStringLiteral("speech");
+        const QString path = speechPath(plain, engineId);
         if (!QFile::copy(m_takes.at(take).path, path)) {
             setStatus(tr("Could not add the voiceover"));
             emit finished(false, m_status);
             return {};
         }
-        QJsonObject generator{{QStringLiteral("engine"), QStringLiteral("chatterbox")},
-                              {QStringLiteral("voice"), m_voices->nameFor(voiceId)},
+        QJsonObject generator{{QStringLiteral("engine"), engineId},
+                              {QStringLiteral("voice"), voiceNameFor(engine, voiceId)},
                               {QStringLiteral("lang"), lang},
                               {QStringLiteral("exaggeration"), exaggeration},
                               {QStringLiteral("pace"), delivery.pace},
@@ -652,11 +1016,11 @@ QVariantList TtsController::toneCatalog() const
     QVariantList out;
     for (const drift::SpeechTone &tone : drift::speechTones()) {
         out.append(QVariantMap{{QStringLiteral("id"), QString::fromUtf8(tone.id)},
-                               {QStringLiteral("label"), tr(tone.label)},
+                               {QStringLiteral("label"), drift::speechToneLabel(tone)},
                                {QStringLiteral("family"), QString::fromUtf8(tone.family)},
                                {QStringLiteral("color"), QString::fromUtf8(tone.color)},
                                {QStringLiteral("style"), tone.style},
-                               {QStringLiteral("hint"), tr(tone.hint)}});
+                               {QStringLiteral("hint"), drift::speechToneHint(tone)}});
     }
     return out;
 }
@@ -673,7 +1037,7 @@ QStringList TtsController::missingTones(const QString &script, const QString &vo
     for (const drift::ScriptPart &part : drift::splitByTone(script)) {
         if (part.sample.isEmpty() || have.contains(part.sample))
             continue;
-        const QString label = tr(drift::speechTones()[size_t(drift::speechToneIndex(part.sample))].label);
+        const QString label = drift::speechToneLabel(drift::speechTones()[size_t(drift::speechToneIndex(part.sample))]);
         if (!out.contains(label))
             out << label;
     }

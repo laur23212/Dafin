@@ -164,7 +164,7 @@ std::u32string prepareText(const std::u32string &nfkd, const std::string &lang)
 }
 
 std::vector<int64_t> textIds(const std::u32string &prepared, const std::vector<int64_t> &indexer,
-                             std::u32string *dropped)
+                             std::u32string *unknown, Unknown policy)
 {
     std::vector<int64_t> ids;
     ids.reserve(prepared.size());
@@ -172,9 +172,14 @@ std::vector<int64_t> textIds(const std::u32string &prepared, const std::vector<i
         const int64_t id = size_t(c) < indexer.size() ? indexer[size_t(c)] : -1;
         if (id >= 0) {
             ids.push_back(id);
-        } else if (dropped && dropped->find(c) == std::u32string::npos) {
-            dropped->push_back(c);
+            continue;
         }
+        if (unknown && unknown->find(c) == std::u32string::npos)
+            unknown->push_back(c);
+        if (policy == Unknown::LastRow)
+            ids.push_back(-1);
+        else if (policy == Unknown::Zero)
+            ids.push_back(0);
     }
     return ids;
 }

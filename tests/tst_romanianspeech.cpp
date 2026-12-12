@@ -37,10 +37,10 @@ public:
         : m_id(std::move(id)), m_langs(std::move(langs)), m_installed(installed) {}
     QString id() const override { return m_id; }
     QString name() const override { return m_id; }
-    QString addonId() const override { return m_id; }
+    QString blurb() const override { return {}; }
+    QStringList addonIds() const override { return {m_id}; }
     bool isInstalled() const override { return m_installed; }
     QStringList languages() const override { return m_langs; }
-    QList<dafin::speech::EngineVoice> presetVoices() const override { return {}; }
     bool canCopyVoices() const override { return false; }
     bool canUseToneSamples() const override { return false; }
     dafin::speech::SpeakResult speak(const dafin::speech::SpeakRequest &, const std::function<bool(double)> &,
@@ -96,6 +96,11 @@ private slots:
         const std::vector<int64_t> ids = drift::supertonic::textIds(U"ab̦xa", indexer, &dropped);
         QCOMPARE(ids, (std::vector<int64_t>{1, 2, 1}));
         QCOMPARE(qs(dropped), QStringLiteral("̦x"));
+        // Supertone's Python and C++ examples pass -1 on; its web demo uses 0.
+        QCOMPARE(drift::supertonic::textIds(U"ăb", indexer, nullptr, drift::supertonic::Unknown::LastRow),
+                 (std::vector<int64_t>{1, -1, 2}));
+        QCOMPARE(drift::supertonic::textIds(U"ăb", indexer, nullptr, drift::supertonic::Unknown::Zero),
+                 (std::vector<int64_t>{1, 0, 2}));
     }
 
     void splitsIntoChunksAtSentences()
@@ -148,6 +153,27 @@ private slots:
         const auto le16 = [&](int at) { return qint16(quint8(wav[at]) | (quint8(wav[at + 1]) << 8)); };
         QCOMPARE(le16(44 + 2), qint16(32767));
         QCOMPARE(le16(44 + 4), qint16(-32767));
+    }
+
+    // Engines that read plain sentences get pauses and line breaks from speakWithPauses.
+    void pausesAreSilence()
+    {
+        dafin::speech::SpeakRequest r;
+        r.text = QStringLiteral("Unu.\nDoi. [pause 1s] Trei.");
+        r.delivery.linePauseMs = 250;
+        QStringList heard;
+        QString err;
+        const std::vector<float> pcm = dafin::speech::speakWithPauses(
+            r, 1000, true,
+            [&](const QString &text, double, double, QString *) {
+                heard << text;
+                return std::vector<float>(100, 0.5f);
+            },
+            &err);
+        QCOMPARE(heard, (QStringList{QStringLiteral("Unu."), QStringLiteral("Doi."), QStringLiteral("Trei.")}));
+        // 3 x 100 samples of speech, 250 ms after the line break, 1 s at the pause (1000 Hz).
+        QCOMPARE(pcm.size(), size_t(300 + 250 + 1000));
+        QVERIFY(err.isEmpty());
     }
 
     // The check DirectAddons uses for files Hugging Face publishes no SHA-256 for: git's blob id.

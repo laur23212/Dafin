@@ -204,6 +204,7 @@ private slots:
     void chatterboxVoiceConditioningRoundTrips();
     void speechScriptPausesPronunciationAndTakes();
     void speechScriptToneMarks();
+    void speechScriptStressMarks();
     void chatterboxSynthesizesWithSplitDecoder();
     void matteWriterRoundTripsThroughClipReader();
     void frameGridTimesLandOnTheirFrame();
@@ -742,6 +743,43 @@ void EngineTest::speechScriptToneMarks()
     QVERIFY(drift::mergeToneSuggestion(user, QStringLiteral("I am fine. Really. [scared]Go away now![/scared]"),
                                        {QStringLiteral("furious")}, &merged, &added));
     QCOMPARE(added, 0);
+}
+
+void EngineTest::speechScriptStressMarks()
+{
+    // Emphasis is apart from tones: the tag goes, the word stays, and it never picks a sample.
+    const QString script = QStringLiteral("I said [stress]no[/stress], twice.");
+    QCOMPARE(drift::plainSpeechText(script), QStringLiteral("I said no, twice."));
+    QCOMPARE(drift::buildToned(drift::parseToned(script)), script);
+    const QList<drift::ScriptPart> parts = drift::splitByTone(script);
+    QCOMPARE(parts.size(), 3);
+    QCOMPARE(parts.at(1).text, QStringLiteral("no"));
+    QVERIFY(parts.at(1).stress);
+    QVERIFY(parts.at(1).sample.isEmpty());
+    QVERIFY(!parts.at(0).stress && !parts.at(2).stress);
+
+    // Stacked with a tone: the word is furious and stressed; emphasis is written innermost.
+    const QString both = QStringLiteral("[furious]they [stress]did[/stress] it[/furious]");
+    QCOMPARE(drift::buildToned(drift::parseToned(both)), both);
+    const QList<drift::ScriptPart> bothParts = drift::splitByTone(both);
+    QCOMPARE(bothParts.size(), 3);
+    QCOMPARE(bothParts.at(1).sample, QStringLiteral("furious"));
+    QVERIFY(bothParts.at(1).stress);
+
+    // Written outside a tone, it is rebuilt inside it and still says the same.
+    const QString outside = QStringLiteral("[stress]a [sad]b[/sad][/stress] c");
+    const QString rebuilt = drift::buildToned(drift::parseToned(outside));
+    QCOMPARE(drift::plainSpeechText(rebuilt), QStringLiteral("a b c"));
+    QCOMPARE(rebuilt, QStringLiteral("[stress]a [/stress][sad][stress]b[/stress][/sad] c"));
+
+    // The AI's suggestions keep the user's emphasis; clearing suggestions does too.
+    QString merged;
+    int added = 0;
+    QVERIFY(drift::mergeToneSuggestion(QStringLiteral("Go [stress]now[/stress]!"),
+                                       QStringLiteral("[furious]Go now![/furious]"), {QStringLiteral("furious")},
+                                       &merged, &added));
+    QCOMPARE(merged, QStringLiteral("[~furious]Go [stress]now[/stress]![/~furious]"));
+    QCOMPARE(drift::dropToneSuggestions(merged), QStringLiteral("Go [stress]now[/stress]!"));
 }
 
 void EngineTest::chatterboxSynthesizesWithSplitDecoder()

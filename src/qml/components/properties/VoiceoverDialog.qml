@@ -16,8 +16,8 @@ ThemedDialog {
     function openFor(track, clip) {
         trackIndex = track
         clipIndex = clip
-        voiceBox.currentIndex = Math.max(0, EditorState.voices.indexOfId(EditorState.tts.lastVoice))
         langBox.currentIndex = Math.max(0, langBox.indexOfValue(EditorState.tts.lastLanguage))
+        voiceBox.currentIndex = Math.max(0, voiceBox.indexOfValue(EditorState.tts.lastVoice))
         exaggerationSlider.value = EditorState.tts.lastExaggeration
         open()
     }
@@ -44,9 +44,11 @@ ThemedDialog {
             id: voiceBox
             width: parent.width
             enabled: !EditorState.tts.running
-            model: EditorState.voices
+            // The engine's own voices (Supertonic) or the voice library (Chatterbox, MOSS).
+            model: enginePicker.usesPresets ? enginePicker.presets : EditorState.voices
             textRole: "name"
             valueRole: "id"
+            onModelChanged: currentIndex = Math.max(0, indexOfValue(EditorState.tts.lastVoice))
         }
 
         ThemedLabel {
@@ -59,7 +61,17 @@ ThemedDialog {
             enabled: !EditorState.tts.running
             textRole: "label"
             valueRole: "code"
-            model: EditorState.tts.languageOptions()
+            model: {
+                void EditorState.tts.engineRevision
+                return EditorState.tts.languageOptions()
+            }
+        }
+
+        SpeechEnginePicker {
+            id: enginePicker
+            width: parent.width
+            language: langBox.currentValue || ""
+            editable: !EditorState.tts.running
         }
 
         ThemedLabel {
@@ -79,6 +91,13 @@ ThemedDialog {
         ThemedLabel {
             width: parent.width
             text: qsTr("Higher values sound more dramatic and speak faster")
+        }
+
+        ThemedLabel {
+            width: parent.width
+            wrapMode: Text.WordWrap
+            text: qsTr("Each caption is read like a script: tone marks, [pause], pronunciation, and the pace (%1×) and line pause set in the Speech tab.")
+                  .arg(Number(EditorState.tts.lastPace).toFixed(2))
         }
 
         Column {
@@ -115,7 +134,8 @@ ThemedDialog {
                 enabled: EditorState.tts.available
                 onClicked: EditorState.tts.voiceoverFromSubtitles(
                                root.trackIndex, root.clipIndex, voiceBox.currentValue,
-                               langBox.currentValue, exaggerationSlider.value)
+                               langBox.currentValue, exaggerationSlider.value,
+                               { pace: EditorState.tts.lastPace, linePauseMs: EditorState.tts.lastLinePauseMs })
             }
 
             ThemedButton {

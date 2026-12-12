@@ -1,5 +1,6 @@
 #pragma once
 
+#include "app/jobs/audio/TtsEngine.h"
 #include "engine/ml/speech/tts/ChatterboxTts.h"
 
 #include <QObject>
@@ -20,10 +21,16 @@ class QNetworkReply;
 class JobContext;
 class VoiceLibrary;
 
-// Local Chatterbox text-to-speech, reached from QML as EditorState.tts. Owns the one shared engine:
-// loading it takes about a minute, so it is loaded once on first use (warmUp() starts that early)
-// and kept. Every job that touches it runs on JobRegistry's single model lane, which is what keeps
-// two of them from using the engine at once.
+namespace dafin::speech {
+class MossServer;
+}
+
+// Local text-to-speech, reached from QML as EditorState.tts. Dafin: several voice engines sit behind
+// it (TtsEngine.h): Chatterbox, Supertonic 3 and MOSS-TTS v1.5, each an Extras download. The
+// languages offered are every installed engine's; a script is read by the engine chosen for its
+// language (remembered per language, the first installed one otherwise). Chatterbox is loaded once
+// on first use (warmUp() starts that early) and kept. Every job that touches an engine runs on
+// JobRegistry's single model lane, which is what keeps two of them from using one at once.
 class TtsController : public QObject
 {
     Q_OBJECT
@@ -44,6 +51,8 @@ class TtsController : public QObject
     Q_PROPERTY(QStringList takes READ takes NOTIFY takesChanged)
     // The built-in AI is reading the script to suggest tones.
     Q_PROPERTY(bool suggesting READ suggesting NOTIFY suggestingChanged)
+    // Bumped when an engine is installed or removed, or the engine chosen for a language changes.
+    Q_PROPERTY(int engineRevision READ engineRevision NOTIFY enginesChanged)
 
 public:
     static constexpr int kMaxTakes = 5;
@@ -79,6 +88,8 @@ public:
     QStringList takes() const;
     bool suggesting() const { return m_suggesting; }
     void setLocalChat(LocalChat chat) { m_localChat = std::move(chat); }
+    // The graphics card's memory in GB (LocalLlm's probe), for how MOSS is started.
+    void setGraphicsMemory(std::function<double()> vramGb);
 
     // [{id, label, family, color, style, hint}]: the tones and reading styles a script can mark.
     Q_INVOKABLE QVariantList toneCatalog() const;
@@ -95,8 +106,23 @@ public:
     Q_INVOKABLE QString keepSuggestions(const QString &script) const;
     Q_INVOKABLE QString dropSuggestions(const QString &script) const;
 
-    // [{code, label}] for the languages the model supports.
+    // [{code, label}] for the languages the installed engines speak.
     Q_INVOKABLE QVariantList languageOptions() const;
+    int engineRevision() const { return m_engineRevision; }
+    // Every engine Dafin knows, installed or not: [{id, name, blurb, installed, languages,
+    // canCopyVoices, canUseToneSamples, toneLimitation, presets: [{id, name}], addonIds}].
+    Q_INVOKABLE QVariantList engines() const;
+    // The installed engines that speak `lang`, in the same form; the user picks when there are two.
+    Q_INVOKABLE QVariantList enginesFor(const QString &lang) const;
+    // The engine that will read `lang` (the user's choice, else the first installed); {} when none.
+    Q_INVOKABLE QVariantMap engineFor(const QString &lang) const;
+    Q_INVOKABLE void setEngineFor(const QString &lang, const QString &engineId);
+    // True when a language Chatterbox lacks (Romanian) would come with an engine not installed yet.
+    Q_INVOKABLE bool moreLanguagesAvailable() const;
+    // Short AI-generated clips of an engine's voices, to hear before downloading it
+    // (speech-samples/samples.json): [{voice, name, lang, text, url, referenceUrl}]. Only clips
+    // whose file exists.
+    Q_INVOKABLE QVariantList voiceSamples(const QString &engineId) const;
     Q_INVOKABLE void warmUp();
     Q_INVOKABLE void cancel();
     // `options` in the calls below: {pace: 0.5..2, linePauseMs}; missing keys use the defaults.
@@ -118,8 +144,11 @@ public:
                                          const QVariantMap &options = {}, int take = -1);
 
     // The subtitle clip at (trackIndex, clipIndex): one voiced clip per caption, on new audio tracks.
+    // Each caption is read like a script (tone marks, pauses, pronunciation, pace); `options` as
+    // above, the defaults when empty.
     Q_INVOKABLE QString voiceoverFromSubtitles(int trackIndex, int clipIndex, const QString &voiceId,
-                                               const QString &lang, double exaggeration);
+                                               const QString &lang, double exaggeration,
+                                               const QVariantMap &options = {});
 
     // Model-lane workers only: loads on first use, then reuses the session.
     bool ensureLoaded(QString *err);
@@ -139,6 +168,7 @@ signals:
     void previewReady(const QString &url);
     void takesChanged();
     void suggestingChanged();
+    void enginesChanged();
     void toneSuggestion(const QString &script, int changed);
     void suggestionFailed(const QString &message);
     void pronunciationsChanged();
@@ -149,24 +179,39 @@ private:
         QString path;
         quint32 seed = 0;
     };
-    // Speaks a marked script: each part from its tone's sample, pronunciations applied per part.
-    // Marks the voice has no sample for are read plainly and their labels added to `missing`.
-    // Empty on failure (err set) or when cancelled (err empty).
-    std::vector<float> speak(JobContext &ctx, const QString &script, const QString &voiceId,
-                             const QString &lang, double exaggeration,
+    // What a job learns besides the audio: marks read plainly, and the engine's own notes.
+    struct SpeakNotes
+    {
+        QStringList missing;
+        QStringList notices;
+    };
+    // Speaks a marked script with the engine chosen for `lang`: each part from its tone's sample,
+    // pronunciations applied per part. Marks the voice (or engine) has no sample for are read
+    // plainly and listed in notes->missing. Empty on failure (err set) or when cancelled (err
+    // empty); *rate is the audio's sample rate.
+    std::vector<float> speak(JobContext &ctx, dafin::speech::TtsEngine *engine, const QString &script,
+                             const QString &voiceId, const QString &lang, double exaggeration,
                              const drift::SpeechOptions &options, const QString &rules, double base,
-                             double span, const QString &status, QStringList *missing, QString *err);
+                             double span, const QString &status, SpeakNotes *notes, int *rate, QString *err);
     // The model-lane body shared by generate and preview: speaks `script` into `path`.
-    void synthesize(JobContext &ctx, const QString &script, const QString &voiceId,
-                    const QString &lang, double exaggeration,
+    void synthesize(JobContext &ctx, dafin::speech::TtsEngine *engine, const QString &script,
+                    const QString &voiceId, const QString &lang, double exaggeration,
                     const drift::SpeechOptions &options, const QString &rules,
-                    const QString &path, QStringList *missing);
+                    const QString &path, SpeakNotes *notes);
+    QList<dafin::speech::TtsEngine *> engineList() const;
+    dafin::speech::TtsEngine *engineById(const QString &id) const;
+    dafin::speech::TtsEngine *engineForLanguage(const QString &lang) const;
+    QVariantMap engineRow(const dafin::speech::TtsEngine *engine) const;
+    // Says why nothing can be spoken in `lang`, for finished(false, ...).
+    QString noEngineMessage(const QString &lang) const;
     void finishSuggestion(const QString &script, const QStringList &allowed, const QByteArray &body,
                           const QString &networkError);
     void setSuggesting(bool on);
     static drift::SpeechOptions speechOptions(const QVariantMap &options);
     QString takeKeyFor(const QString &text, const QString &voiceId, const QString &lang,
                        double exaggeration, const drift::SpeechOptions &options) const;
+    static QString notesText(const SpeakNotes &notes);
+    QString voiceNameFor(const dafin::speech::TtsEngine *engine, const QString &voiceId) const;
     void dropTakes();
     void remember(const QString &voiceId, const QString &lang, double exaggeration);
     void rememberDelivery(const drift::SpeechOptions &options);
@@ -196,4 +241,7 @@ private:
     QPointer<QNetworkReply> m_suggestReply;
     bool m_suggesting = false;
     int m_suggestGeneration = 0;
+    dafin::speech::MossServer *m_moss = nullptr;
+    std::vector<std::unique_ptr<dafin::speech::TtsEngine>> m_engines;
+    int m_engineRevision = 0;
 };

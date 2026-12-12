@@ -256,6 +256,30 @@ Rectangle {
                         tooltip: qsTr("Delete this pack's downloaded data")
                         onClicked: root.store.requestRemoval(root.addonId, root.row.name || "")
                     }
+
+                    // Dafin: hear a large download before fetching it.
+                    ThemedButton {
+                        visible: !root.installed && !!root.row.tryOnline && root.isSafeUrl(root.row.tryOnline.url)
+                        variant: "secondary"
+                        glyph: Theme.icons.externalLink
+                        text: root.row.tryOnline ? (root.row.tryOnline.label || qsTr("Try it online first")) : ""
+                        tooltip: root.row.tryOnline ? root.row.tryOnline.url : ""
+                        onClicked: Qt.openUrlExternally(root.row.tryOnline.url)
+                    }
+                }
+
+                SpeechSamplePlayer {
+                    width: parent.width
+                    engineId: root.row.voiceSamples || ""
+                }
+
+                ThemedLabel {
+                    visible: !root.installed && !!root.row.tryOnline && (root.row.tryOnline.note || "").length > 0
+                    width: parent.width
+                    text: root.row.tryOnline ? (root.row.tryOnline.note || "") : ""
+                    tone: "muted"
+                    size: "sm"
+                    wrapMode: Text.WordWrap
                 }
 
                 ThemedProgressBar {

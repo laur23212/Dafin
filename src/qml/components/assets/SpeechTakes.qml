@@ -14,7 +14,8 @@ Column {
     property real exaggeration: 0.5
     property var options: ({})
 
-    readonly property bool hasText: script.trim().length > 0
+    // The words without marks: a script of only [furious][/furious] has nothing to say.
+    readonly property bool hasText: EditorState.tts.plainText(script).trim().length > 0
     readonly property bool busy: EditorState.tts.running || EditorState.voices.encoding
     readonly property string currentKey: JSON.stringify([script.trim(), voiceId, language,
                                                          exaggeration.toFixed(3), options,

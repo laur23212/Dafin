@@ -1,0 +1,77 @@
+{
+  "_comment": "Dafin: short clips to hear a voice engine before downloading it. AI-generated. Made by tools/speech-samples; a clip listed here but missing on disk is not shown.",
+  "text": {
+    "ro": "Bună ziua! Aceasta este o mostră de voce în limba română: o casă mică, o țară frumoasă, pâine caldă și știri de dimineață."
+  },
+  "supertonic": [
+    {
+      "voice": "F1",
+      "name": "Female 1",
+      "lang": "ro",
+      "file": "supertonic/F1-ro.ogg"
+    },
+    {
+      "voice": "F2",
+      "name": "Female 2",
+      "lang": "ro",
+      "file": "supertonic/F2-ro.ogg"
+    },
+    {
+      "voice": "F3",
+      "name": "Female 3",
+      "lang": "ro",
+      "file": "supertonic/F3-ro.ogg"
+    },
+    {
+      "voice": "F4",
+      "name": "Female 4",
+      "lang": "ro",
+      "file": "supertonic/F4-ro.ogg"
+    },
+    {
+      "voice": "F5",
+      "name": "Female 5",
+      "lang": "ro",
+      "file": "supertonic/F5-ro.ogg"
+    },
+    {
+      "voice": "M1",
+      "name": "Male 1",
+      "lang": "ro",
+      "file": "supertonic/M1-ro.ogg"
+    },
+    {
+      "voice": "M2",
+      "name": "Male 2",
+      "lang": "ro",
+      "file": "supertonic/M2-ro.ogg"
+    },
+    {
+      "voice": "M3",
+      "name": "Male 3",
+      "lang": "ro",
+      "file": "supertonic/M3-ro.ogg"
+    },
+    {
+      "voice": "M4",
+      "name": "Male 4",
+      "lang": "ro",
+      "file": "supertonic/M4-ro.ogg"
+    },
+    {
+      "voice": "M5",
+      "name": "Male 5",
+      "lang": "ro",
+      "file": "supertonic/M5-ro.ogg"
+    }
+  ],
+  "moss": [
+    {
+      "voice": "copied",
+      "name": "Copied voice",
+      "lang": "ro",
+      "file": "moss/copied-ro.ogg",
+      "reference": "moss/reference.ogg"
+    }
+  ]
+}

@@ -9,15 +9,34 @@ CollapsibleSection {
     title: qsTr("Add-ons for speech")
     tooltip: qsTr("Downloads the speech tools can use. Only what you install takes up space.")
 
-    // Rows: {id, name, use, how, installed}. Rows for add-ons this build does not offer are left out.
+    // Rows: {id, name, use, how, installed, samples?, tryUrl?, terms?}. Rows for add-ons this build
+    // does not offer (MOSS on macOS) are left out.
     readonly property var rows: {
         void Addons.catalog
         void LocalAi.models
         const out = []
-        out.push({ id: "tts.chatterbox-multilingual", name: qsTr("Voice model"),
-                   use: qsTr("Turns your script into speech and copies a voice from a short recording. Everything in this tab needs it."),
+        void EditorState.tts.engineRevision
+        const engines = EditorState.tts.engines()
+        const installed = id => engines.some(e => e.id === id && e.installed)
+        out.push({ id: "tts.chatterbox-multilingual", name: qsTr("Voice model (Chatterbox)"),
+                   use: qsTr("Turns your script into speech and copies a voice from a short recording, with tone samples. 23 languages; not Romanian."),
                    how: qsTr("Once installed: type a script, pick a voice, press Preview."),
-                   installed: EditorState.tts.available })
+                   installed: installed("chatterbox") })
+        const supertonic = Addons.entry("dafin.tts.supertonic3")
+        if (supertonic.id !== undefined)
+            out.push({ id: "dafin.tts.supertonic3", name: qsTr("Romanian voices: Supertonic 3"),
+                       use: qsTr("31 languages including Romanian, ten ready-made voices, fast on any processor. It cannot copy a voice or use tone samples, and it has no letter ă: it reads ă as a."),
+                       how: qsTr("Once installed: choose Romanian; if MOSS is installed too, pick Supertonic under Voice engine."),
+                       terms: qsTr("Its licence (OpenRAIL-M) forbids some uses: anything you publish with it must say clearly that it was made by AI, and it must not imitate a real person without consent."),
+                       installed: installed("supertonic"), samples: "supertonic",
+                       tryUrl: "https://huggingface.co/spaces/Supertone/supertonic-3" })
+        const moss = Addons.entry("dafin.tts.moss15.local")
+        if (moss.id !== undefined)
+            out.push({ id: "dafin.tts.moss15.local", name: qsTr("Romanian voices: MOSS-TTS v1.5"),
+                       use: qsTr("31 languages including Romanian, read with your own voices and tone samples; says ă properly. Large: 9.1 GB plus its 17 MB engine, and it needs a graphics card with at least 6 GB (under 12 GB, part runs on the processor, more slowly)."),
+                       how: qsTr("Once installed: choose Romanian and a voice; if Supertonic is installed too, pick MOSS under Voice engine."),
+                       installed: installed("moss"), samples: "moss",
+                       tryUrl: "https://huggingface.co/spaces/OpenMOSS-Team/MOSS-TTS-v1.5" })
         const pack = Addons.entry("tts.voices.dafin")
         if (pack.id !== undefined)
             out.push({ id: "tts.voices.dafin", name: qsTr("More voices"),
@@ -77,7 +96,23 @@ CollapsibleSection {
                 }
 
                 AiHint { text: modelData.use }
+                AiHint { visible: !!modelData.terms; text: modelData.terms || ""; warning: true }
                 AiHint { visible: !modelData.installed; text: modelData.how }
+
+                SpeechSamplePlayer {
+                    visible: !modelData.installed && samples.length > 0
+                    width: parent.width
+                    engineId: modelData.samples || ""
+                }
+
+                ThemedButton {
+                    visible: !modelData.installed && !!modelData.tryUrl
+                    text: qsTr("Try it online first")
+                    glyph: Theme.icons.externalLink
+                    variant: "ghost"
+                    tooltip: qsTr("Opens the makers' own demo on Hugging Face in your browser")
+                    onClicked: Qt.openUrlExternally(modelData.tryUrl)
+                }
 
                 ThemedButton {
                     text: modelData.installed ? qsTr("View in Extras") : qsTr("Get it in Extras")

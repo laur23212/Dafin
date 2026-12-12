@@ -481,6 +481,14 @@ Addon supertonicAddon()
          QJsonArray{QJsonObject{{QStringLiteral("label"), QStringLiteral("Supertonic voices")},
                                 {QStringLiteral("location"), QStringLiteral("Speech tab")}}}},
         {QStringLiteral("requires"), QJsonArray{runtimeRequirement()}},
+        {QStringLiteral("voiceSamples"), QStringLiteral("supertonic")},
+        {QStringLiteral("tryOnline"),
+         QJsonObject{{QStringLiteral("url"), QStringLiteral("https://huggingface.co/spaces/Supertone/supertonic-3")},
+                     {QStringLiteral("label"), QStringLiteral("Listen to the voices online")},
+                     {QStringLiteral("note"),
+                      QStringLiteral("Supertone's own demo runs this same model in your browser: pick Romanian, a "
+                                     "voice and type your own text. It has no letter ă (it says casă like casa), so "
+                                     "try a sentence where that matters.")}}},
         {QStringLiteral("order"), 31},
     };
     return a;
@@ -569,14 +577,16 @@ void appendMoss(QList<Addon> &out)
     model.name = QStringLiteral("MOSS-TTS v1.5 voices (31 languages, Romanian, voice copying)");
     model.description = QStringLiteral(
         "Expressive text to speech in 31 languages including Romanian that copies a voice from a short "
-        "recording, so your own voices and tone samples work. Large (9.1 GB) and meant for a graphics card "
-        "with about 10 GB of memory; on the processor it is much slower than real time.");
+        "recording, so your own voices and tone samples work. Large (9.1 GB): it needs a graphics card with "
+        "at least 6 GB; with less than 12 GB part of it runs on the processor, which is slower.");
     model.details = QStringLiteral(
         "MOSS-TTS-Local-Transformer v1.5 by OpenMOSS (Apache-2.0): a Qwen3 4B backbone with a local "
         "transformer for the audio codes, 48 kHz, as 8-bit GGUF for openmoss. Two files: the backbone "
         "(4.6 GB) and its sidecar with the audio heads and codec (4.5 GB). Copying a voice reads the "
-        "recording once per line, which takes a few seconds on a graphics card. It has no speed control, "
-        "so Dafin applies the pace afterwards. Off in low-spec mode.");
+        "recording once per line, which takes a few seconds on a graphics card. On cards with less than 12 GB "
+        "Dafin keeps the sidecar on the processor (openmoss's --aux-cpu), so the backbone alone fits: an "
+        "8 GB card works, more slowly. It has no speed control, so Dafin applies the pace afterwards. Off "
+        "in low-spec mode.");
     model.author = QStringLiteral("OpenMOSS team · GGUF conversion by ilintar");
     model.license = QStringLiteral("Apache-2.0");
     model.licenseText = QString::fromLatin1(kMossNotice);
@@ -607,6 +617,15 @@ void appendMoss(QList<Addon> &out)
          QJsonArray{QJsonObject{{QStringLiteral("label"), QStringLiteral("MOSS voices")},
                                 {QStringLiteral("location"), QStringLiteral("Speech tab")}}}},
         {QStringLiteral("requires"), QJsonArray{mossEngineRequirement()}},
+        {QStringLiteral("voiceSamples"), QStringLiteral("moss")},
+        {QStringLiteral("tryOnline"),
+         QJsonObject{{QStringLiteral("url"), QStringLiteral("https://huggingface.co/spaces/OpenMOSS-Team/MOSS-TTS-v1.5")},
+                     {QStringLiteral("label"), QStringLiteral("Try it with your own voice online")},
+                     {QStringLiteral("note"),
+                      QStringLiteral("OpenMOSS's demo on Hugging Face: upload a short recording of the voice you "
+                                     "want, choose Romanian and type a line, before downloading 9.1 GB. It runs the "
+                                     "larger 8-billion version of MOSS-TTS v1.5, so the download here sounds close "
+                                     "to it but not identical. What you upload goes to Hugging Face, not to Dafin.")}}},
         {QStringLiteral("order"), 32},
     };
     out.append(model);

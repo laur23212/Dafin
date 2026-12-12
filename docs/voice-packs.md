@@ -21,6 +21,10 @@ bar is only usable for a voice that has that sample.
 Each recording: 5 to 20 seconds of one person, no music, no noise, read the way its name says.
 The copied voice follows the mood of its recording, so the sample is what makes the tone.
 
+The same recordings serve both engines that copy voices: Chatterbox and MOSS-TTS v1.5 (which
+copies from the recording itself, at 48 kHz). Supertonic 3 has its own preset voices and does not
+use packs. A voice for Romanian works best when it was recorded in Romanian.
+
 ## Rights
 
 Ship only recordings whose speaker agreed in writing to have their voice copied and distributed

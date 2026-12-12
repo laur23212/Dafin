@@ -96,6 +96,12 @@ public slots:
     void reloadShipped(const QString &kind = QStringLiteral("tts-voices"));
 
     static bool writeFlac24k(const QString &path, const std::vector<float> &pcm, QString *err);
+    // Dafin: mono FLAC at any rate (Supertonic speaks at 44.1 kHz, MOSS at 48 kHz).
+    static bool writeFlac(const QString &path, const std::vector<float> &pcm, int sampleRate, QString *err);
+    // The recording a voice (or its tone sample) is copied from, for engines that copy from the
+    // recording itself (MOSS). Reads only the disk, so worker threads may call it. "Default" is
+    // Chatterbox's own default voice when that model is installed; empty when there is none.
+    static QString recordingFor(const QString &voiceId, const QString &tone = {});
 
 signals:
     void recordingChanged();

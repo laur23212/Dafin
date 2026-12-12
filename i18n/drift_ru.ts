@@ -20566,6 +20566,137 @@ If playback stutters, try another.</source>
     </message>
 </context>
 <context>
+    <name>SpeechTones</name>
+    <message>
+        <source>News anchor</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Read it like the evening news: clear, even, authoritative.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Theatre</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Read it on a stage: big, projected, every word shaped.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Casual</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Say it like you would to a friend, relaxed and loose.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Storyteller</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Read it like a bedtime story: warm, slow, with small pauses.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Cheerful</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Smile while you read it.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Excited</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Read it like the best news you heard all year.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Calm</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Slow and soft, completely at ease.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Wistful</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>A little sad, remembering something that is gone.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Sad</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Heavy and low, close to tears.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Irritated</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Annoyed, short on patience.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Furious</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Really angry, sharp and loud.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Disgusted</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Like something smells terrible.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Nervous</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Unsure and a bit shaky.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Scared</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Frightened, quick, breathy.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Surprised</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>You did not see that coming.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Sarcastic</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Say the opposite of what you mean.</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
     <name>SpeedCurveController</name>
     <message>
         <source>Custom speed works on video and audio clips</source>

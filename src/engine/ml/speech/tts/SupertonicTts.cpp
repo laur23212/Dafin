@@ -84,6 +84,17 @@ QString voiceName(const QString &id)
         : QCoreApplication::translate("SupertonicTts", "Male %1").arg(m.captured(2));
 }
 
+// DAFIN_SUPERTONIC_UNKNOWN=drop|lastrow|zero, for comparing Supertone's front ends by ear.
+supertonic::Unknown unknownPolicy()
+{
+    const QString v = qEnvironmentVariable("DAFIN_SUPERTONIC_UNKNOWN").toLower();
+    if (v == QLatin1String("lastrow"))
+        return supertonic::Unknown::LastRow;
+    if (v == QLatin1String("zero"))
+        return supertonic::Unknown::Zero;
+    return supertonic::Unknown::Drop;
+}
+
 } // namespace
 
 QString resolveSupertonicModelDir()
@@ -161,6 +172,7 @@ bool SupertonicTts::Impl::ensureLoaded(QString *err)
     }
     // Which of the two Romanian marks the model was trained on (NFKD splits ș into s + U+0326 and
     // ş into s + U+0327). Prefer comma-below, Romanian's correct form, whenever the model knows it.
+    // Supertonic 3's alphabet (checked December 2026) has only the cedilla, so ș ț are read as ş ţ.
     const auto known = [&](char32_t c) { return size_t(c) < indexer.size() && indexer[size_t(c)] >= 0; };
     knowsCommaBelow = known(kCommaBelow) || !known(kCedilla);
 
@@ -330,7 +342,7 @@ std::vector<float> SupertonicTts::synthesize(const QString &text, const QString 
             const QList<uint> ucs4 = model.toUcs4();
             const std::u32string nfkd(ucs4.begin(), ucs4.end());
             const std::u32string prepared = supertonic::prepareText(nfkd, lang.toStdString());
-            const std::vector<int64_t> ids = supertonic::textIds(prepared, d->indexer, &dropped);
+            const std::vector<int64_t> ids = supertonic::textIds(prepared, d->indexer, &dropped, unknownPolicy());
             const double base = double(i) / double(chunks.size());
             const double span = 1.0 / double(chunks.size());
             const supertonic::Chunk chunk = supertonic::synthesize(

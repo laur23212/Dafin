@@ -15,6 +15,10 @@ Column {
     property string language: ""
     property bool editable: true
     property real areaHeight: 140
+    // Dafin: false when the engine reading this language cannot use tone samples (Supertonic): the
+    // colouring bar is greyed out and `toneLimitation` says why. Marks already in the text stay.
+    property bool tonesAvailable: true
+    property string toneLimitation: ""
 
     readonly property var catalog: EditorState.tts.toneCatalog()
     readonly property var styles: catalog.filter(t => t.style)
@@ -27,7 +31,7 @@ Column {
     readonly property string plain: EditorState.tts.plainText(area.text)
     readonly property var missing: {
         void EditorState.voices.toneRevision
-        return EditorState.tts.missingTones(area.text, root.voiceId)
+        return root.tonesAvailable ? EditorState.tts.missingTones(area.text, root.voiceId) : []
     }
     readonly property bool suggested: area.text.indexOf("[~") >= 0 && EditorState.tts.hasSuggestions(area.text)
 
@@ -55,7 +59,7 @@ Column {
     }
 
     function clearMarks() {
-        const ids = catalog.map(t => t.id)
+        const ids = catalog.map(t => t.id).concat(["stress"])
         const strip = s => s.replace(/\[\/?~?([a-z]+)\]/g, (m, id) => ids.indexOf(id) >= 0 ? "" : m)
         const start = area.selectionStart
         const end = area.selectionEnd
@@ -127,7 +131,7 @@ Column {
         readonly property bool available: root.have.indexOf(tone.id) >= 0
 
         hoverEnabled: true
-        enabled: root.editable
+        enabled: root.editable && root.tonesAvailable
         implicitHeight: Theme.controlHeightSm
         implicitWidth: chipRow.implicitWidth + Theme.spacingMd * 2
         opacity: enabled ? (available ? 1 : 0.55) : 0.4
@@ -166,7 +170,14 @@ Column {
     }
 
     AiHint {
+        visible: root.tonesAvailable
         text: qsTr("Select words, then pick how to read them. A style tints the background, a tone colours the words; faded ones have no sample for this voice yet.")
+    }
+
+    AiHint {
+        visible: !root.tonesAvailable && root.toneLimitation.length > 0
+        warning: true
+        text: root.toneLimitation
     }
 
     Flow {
@@ -205,7 +216,7 @@ Column {
             text: qsTr("Suggest with AI")
             glyph: Theme.icons.sparkles
             variant: "secondary"
-            enabled: root.editable && root.plain.trim().length > 0
+            enabled: root.editable && root.tonesAvailable && root.plain.trim().length > 0
             tooltip: qsTr("The built-in AI picks tones for what you left uncoloured. Your own colours stay.")
             onClicked: root.suggest()
         }

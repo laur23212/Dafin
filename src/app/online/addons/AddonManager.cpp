@@ -309,6 +309,10 @@ QVariantList AddonManager::catalog() const
         row.insert(QStringLiteral("accent"), entry.value(QStringLiteral("accent")).toString());
         row.insert(QStringLiteral("keywords"), entry.value(QStringLiteral("keywords")).toArray().toVariantList());
         row.insert(QStringLiteral("links"), entry.value(QStringLiteral("links")).toArray().toVariantList());
+        // Dafin: {url, label, note}: an online demo to hear before downloading.
+        row.insert(QStringLiteral("tryOnline"), entry.value(QStringLiteral("tryOnline")).toObject().toVariantMap());
+        // Dafin: the voice engine whose sample clips (speech-samples/) play on this page.
+        row.insert(QStringLiteral("voiceSamples"), entry.value(QStringLiteral("voiceSamples")).toString());
         const QString match = entry.value(QStringLiteral("match")).toString();
         row.insert(QStringLiteral("family"), match.isEmpty() ? id : match);
         row.insert(QStringLiteral("order"), entry.value(QStringLiteral("order")).toInt(1000));

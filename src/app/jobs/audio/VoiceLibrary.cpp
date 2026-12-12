@@ -269,8 +269,32 @@ void VoiceLibrary::setEncoding(bool encoding)
 
 bool VoiceLibrary::writeFlac24k(const QString &path, const std::vector<float> &pcm, QString *err)
 {
+    return writeFlac(path, pcm, drift::ChatterboxTts::kSampleRate, err);
+}
+
+QString VoiceLibrary::recordingFor(const QString &voiceId, const QString &tone)
+{
+    const QString id = voiceId.isEmpty() ? kDefaultId : voiceId;
+    if (!tone.isEmpty())
+        return toneReference(id, tone);
+    if (id == kDefaultId) {
+        const QString dir = drift::resolveChatterboxModelDir();
+        const QString path = dir.isEmpty() ? QString() : QDir(dir).filePath(QStringLiteral("default_voice.wav"));
+        return QFile::exists(path) ? path : QString();
+    }
+    if (id.startsWith(QLatin1String("builtin-"))) {
+        const QString pack = shippedVoiceFolder(id);
+        return pack.isEmpty() ? QString() : firstExisting(pack, QStringLiteral("reference"));
+    }
+    const QString dir = voiceDir(id);
+    const QString path = dir.isEmpty() ? QString() : QDir(dir).filePath(QStringLiteral("reference.flac"));
+    return QFile::exists(path) ? path : QString();
+}
+
+bool VoiceLibrary::writeFlac(const QString &path, const std::vector<float> &pcm, int sampleRate, QString *err)
+{
     drift::AudioFileWriter writer;
-    if (!writer.open(path, drift::ChatterboxTts::kSampleRate, 1, err))
+    if (!writer.open(path, sampleRate, 1, err))
         return false;
     if (!writer.writeFrames(pcm.data(), static_cast<int>(pcm.size()), err)) {
         writer.abort();
@@ -390,19 +414,25 @@ QString VoiceLibrary::addVoice(const QString &mediaPath, double inSeconds, doubl
             QString err;
             QDir(dir).removeRecursively();
             QDir().mkpath(dir);
-            ctx.progress(0.2, QStringLiteral("Loading voice model…"));
-            if (!tts->ensureLoaded(&err)) {
-                outcome->error = err;
-                return ctx.fail(QStringLiteral("internal"), err);
-            }
-            ctx.progress(0.7, QStringLiteral("Learning the voice…"));
-            const auto conditioning = tts->engine().encodeVoice(pcm, &err);
-            if (!conditioning) {
-                outcome->error = err;
-                return ctx.fail(QStringLiteral("internal"), err);
+            // Dafin: MOSS copies from the recording itself, so without Chatterbox the voice is saved
+            // as a recording only; conditioning() encodes it the first time Chatterbox reads it.
+            std::optional<drift::VoiceConditioning> conditioning;
+            if (!drift::resolveChatterboxModelDir().isEmpty()) {
+                ctx.progress(0.2, QStringLiteral("Loading voice model…"));
+                if (!tts->ensureLoaded(&err)) {
+                    outcome->error = err;
+                    return ctx.fail(QStringLiteral("internal"), err);
+                }
+                ctx.progress(0.7, QStringLiteral("Learning the voice…"));
+                conditioning = tts->engine().encodeVoice(pcm, &err);
+                if (!conditioning) {
+                    outcome->error = err;
+                    return ctx.fail(QStringLiteral("internal"), err);
+                }
             }
             if (!writeFlac24k(QDir(dir).filePath(QStringLiteral("reference.flac")), pcm, &err)
-                || !writeBytes(QDir(dir).filePath(QStringLiteral("conditioning.bin")), conditioning->serialize())
+                || (conditioning
+                    && !writeBytes(QDir(dir).filePath(QStringLiteral("conditioning.bin")), conditioning->serialize()))
                 || !writeMeta(dir, {{QStringLiteral("name"), name.trimmed()},
                                     {QStringLiteral("tone"), tone},
                                     {QStringLiteral("created"), created.toString(Qt::ISODate)},
