@@ -4,7 +4,7 @@ import QtQuick.Controls.Basic
 import Drift
 import "DonationOptions.js" as Donations
 
-// Dafin: the "support the creator" window. Stripe and then PayPal are links that open the default
+// Dafin: the "support the creator" window. PayPal and then Stripe are links that open the default
 // browser; each crypto address is selectable text with its own Copy button, next to the coin's icon,
 // and the network each address belongs to is spelled out, because a coin sent on the wrong network may
 // never arrive. Everything shown comes from DonationOptions.js. Opened from DonateLink.qml (the
@@ -50,6 +50,83 @@ ThemedDialog {
                     size: "sm"
                     tone: "default"
                     text: qsTr("Dafin is free and open source. If it helped you, you can support its development with a donation. It is completely optional, and every bit helps. Thank you!")
+                }
+
+                // --- PayPal ---------------------------------------------------------------
+                ThemedLabel {
+                    text: qsTr("PayPal")
+                    size: "sm"
+                    tone: "default"
+                    font.weight: Font.DemiBold
+                }
+
+                Rectangle {
+                    width: parent.width
+                    height: paypalRow.implicitHeight + 2 * Theme.spacingMd
+                    radius: Theme.radiusMd
+                    color: Theme.raisedBackground
+                    border.width: 1
+                    border.color: Theme.border
+
+                    Row {
+                        id: paypalRow
+                        x: Theme.spacingMd
+                        y: Theme.spacingMd
+                        width: parent.width - 2 * Theme.spacingMd
+                        spacing: Theme.spacingMd
+
+                        Image {
+                            id: paypalIcon
+                            source: "qrc:/donate/paypal.svg"
+                            width: 40
+                            height: 40
+                            sourceSize: Qt.size(80, 80)
+                            fillMode: Image.PreserveAspectFit
+                            anchors.verticalCenter: parent.verticalCenter
+                        }
+
+                        Column {
+                            width: parent.width - paypalIcon.width - paypalButton.width - 2 * parent.spacing
+                            anchors.verticalCenter: parent.verticalCenter
+                            spacing: Theme.spacingXs
+
+                            ThemedLabel {
+                                width: parent.width
+                                size: "xs"
+                                text: qsTr("Opens PayPal in your web browser")
+                            }
+
+                            // The hyperlink itself: the real address, so it is clear where it goes.
+                            Text {
+                                id: paypalLink
+                                width: parent.width
+                                wrapMode: Text.WrapAnywhere
+                                textFormat: Text.StyledText
+                                linkColor: Theme.primary
+                                color: Theme.panelForeground
+                                font.family: Theme.fontFamily
+                                font.pixelSize: Theme.fontSizeSm
+                                text: "<a href=\"" + Donations.paypalUrl + "\">" + Donations.paypalShown + "</a>"
+                                onLinkActivated: (link) => Qt.openUrlExternally(link)
+                                Accessible.role: Accessible.Link
+                                Accessible.name: qsTr("Donate with PayPal")
+
+                                HoverHandler {
+                                    cursorShape: paypalLink.hoveredLink.length > 0 ? Qt.PointingHandCursor
+                                                                                   : Qt.ArrowCursor
+                                }
+                            }
+                        }
+
+                        ThemedButton {
+                            id: paypalButton
+                            variant: "primary"
+                            glyph: Theme.icons.externalLink
+                            text: qsTr("Donate")
+                            anchors.verticalCenter: parent.verticalCenter
+                            onClicked: Qt.openUrlExternally(Donations.paypalUrl)
+                        }
+                    }
                 }
 
                 // --- Stripe ---------------------------------------------------------------
@@ -126,83 +203,6 @@ ThemedDialog {
                             text: qsTr("Donate")
                             anchors.verticalCenter: parent.verticalCenter
                             onClicked: Qt.openUrlExternally(Donations.stripeUrl)
-                        }
-                    }
-                }
-
-                // --- PayPal ---------------------------------------------------------------
-                ThemedLabel {
-                    text: qsTr("PayPal")
-                    size: "sm"
-                    tone: "default"
-                    font.weight: Font.DemiBold
-                }
-
-                Rectangle {
-                    width: parent.width
-                    height: paypalRow.implicitHeight + 2 * Theme.spacingMd
-                    radius: Theme.radiusMd
-                    color: Theme.raisedBackground
-                    border.width: 1
-                    border.color: Theme.border
-
-                    Row {
-                        id: paypalRow
-                        x: Theme.spacingMd
-                        y: Theme.spacingMd
-                        width: parent.width - 2 * Theme.spacingMd
-                        spacing: Theme.spacingMd
-
-                        Image {
-                            id: paypalIcon
-                            source: "qrc:/donate/paypal.svg"
-                            width: 40
-                            height: 40
-                            sourceSize: Qt.size(80, 80)
-                            fillMode: Image.PreserveAspectFit
-                            anchors.verticalCenter: parent.verticalCenter
-                        }
-
-                        Column {
-                            width: parent.width - paypalIcon.width - paypalButton.width - 2 * parent.spacing
-                            anchors.verticalCenter: parent.verticalCenter
-                            spacing: Theme.spacingXs
-
-                            ThemedLabel {
-                                width: parent.width
-                                size: "xs"
-                                text: qsTr("Opens PayPal in your web browser")
-                            }
-
-                            // The hyperlink itself: the real address, so it is clear where it goes.
-                            Text {
-                                id: paypalLink
-                                width: parent.width
-                                wrapMode: Text.WrapAnywhere
-                                textFormat: Text.StyledText
-                                linkColor: Theme.primary
-                                color: Theme.panelForeground
-                                font.family: Theme.fontFamily
-                                font.pixelSize: Theme.fontSizeSm
-                                text: "<a href=\"" + Donations.paypalUrl + "\">" + Donations.paypalShown + "</a>"
-                                onLinkActivated: (link) => Qt.openUrlExternally(link)
-                                Accessible.role: Accessible.Link
-                                Accessible.name: qsTr("Donate with PayPal")
-
-                                HoverHandler {
-                                    cursorShape: paypalLink.hoveredLink.length > 0 ? Qt.PointingHandCursor
-                                                                                   : Qt.ArrowCursor
-                                }
-                            }
-                        }
-
-                        ThemedButton {
-                            id: paypalButton
-                            variant: "primary"
-                            glyph: Theme.icons.externalLink
-                            text: qsTr("Donate")
-                            anchors.verticalCenter: parent.verticalCenter
-                            onClicked: Qt.openUrlExternally(Donations.paypalUrl)
                         }
                     }
                 }

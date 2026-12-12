@@ -13,7 +13,7 @@
 // Solana...): the row title then reads "ETH on Base" and a small badge of the network sits on
 // the coin's icon.
 
-// Stripe is listed first in the window, PayPal under it.
+// The window lists PayPal first, Stripe under it.
 var stripeUrl = "https://buy.stripe.com/9B600i60CeS4gMB04D9R601"
 var stripeShown = "buy.stripe.com/9B600i60CeS4gMB04D9R601"
 

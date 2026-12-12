@@ -54,7 +54,7 @@ SettingsPage {
     SettingsRow {
         title: qsTr("Support the creator")
         searchId: "about-support"
-        description: qsTr("Dafin is free and open source. If it helped you, you can donate with Stripe, PayPal or crypto. It is completely optional.")
+        description: qsTr("Dafin is free and open source. If it helped you, you can donate with PayPal, Stripe or crypto. It is completely optional.")
         keywords: "donate donation support creator stripe paypal crypto bitcoin ethereum tip"
         query: page.query
 
