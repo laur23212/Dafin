@@ -13,6 +13,8 @@
 #include "app/assistant/AssistantController.h"
 #include "app/assistant/LocalLlm.h"
 #include "app/style/StyleDriveSync.h"
+#include "app/jobs/audio/TtsController.h"
+#include "app/jobs/audio/SpeechScriptHighlighter.h"
 #include "app/style/StyleLearner.h"
 #include "app/online/library/SecretStore.h"
 #include "engine/packages/assets/EmojiCatalog.h"
@@ -1044,6 +1046,7 @@ int main(int argc, char *argv[])
     drift::ReverseProxyCache::instance().sweep(dafin::proxy::cacheLimitBytes()); // Dafin: user's cap
 
     qmlRegisterType<PreviewItem>("Drift", 1, 0, "PreviewItem");
+    qmlRegisterType<SpeechScriptHighlighter>("Drift", 1, 0, "SpeechScriptHighlighter");
     qmlRegisterType<TimelineViewState>("Drift", 1, 0, "TimelineViewState");
     qmlRegisterType<TimelineTrackItem>("Drift", 1, 0, "TimelineTrackClips");
     qmlRegisterType<KeyframeSelection>("Drift", 1, 0, "KeyframeSelection");
@@ -1104,6 +1107,16 @@ int main(int argc, char *argv[])
     // The model's memory goes back with the editor, before the event loop is gone.
     QObject::connect(&app, &QCoreApplication::aboutToQuit, &localLlm, &dafin::assistant::LocalLlm::stop);
     qmlRegisterSingletonInstance("Drift", 1, 0, "LocalAi", &localLlm);
+    // Dafin: the Speech tab's tone suggestions ask the same local model.
+    editorState.tts()->setLocalChat(
+        {[] { return localLlm.available(); },
+         [](TtsController::LocalChatReady ready) {
+             localLlm.ensureRunning([ready](bool ok, const QString &error) {
+                 if (ok)
+                     localLlm.touch();
+                 ready(ok, localLlm.baseUrl(), localLlm.servedModelName(), error);
+             });
+         }});
     qmlRegisterSingletonInstance("Drift", 1, 0, "Assistant", &assistant);
     // Dafin: learning mode ("Learn my style"). Records nothing until the user switches it on.
     static dafin::style::StyleLearner styleLearner(&editorState);

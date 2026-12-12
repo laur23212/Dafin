@@ -14,8 +14,9 @@
 class AppController;
 class TtsController;
 
-// Voices for Chatterbox: the model's "Default", the voices shipped with Dafin (one folder each under
-// builtin-voices/, with voice.json and reference.flac or .wav), and one folder per cloned voice under
+// Voices for Chatterbox: the model's "Default", voices from voice packs (Extras add-ons of kind
+// "tts-voices", one folder per voice with voice.json and reference.flac or .wav; see
+// docs/voice-packs.md), and one folder per cloned voice under
 // <AppDataLocation>/voices/<uuid>/ holding voice.json, reference.flac (24 kHz mono) and
 // conditioning.bin. The conditioning is a cache of the speech encoder's output; the reference is
 // what is authoritative, so a model update re-encodes it. Reached from QML as EditorState.voices.
@@ -27,6 +28,8 @@ class VoiceLibrary : public QAbstractListModel
     Q_PROPERTY(double recordingSeconds READ recordingSeconds NOTIFY recordingSecondsChanged)
     Q_PROPERTY(double level READ level NOTIFY levelChanged)
     Q_PROPERTY(bool encoding READ encoding NOTIFY encodingChanged)
+    // Bumped whenever a tone sample is added or removed, for bindings on tonesOf().
+    Q_PROPERTY(int toneRevision READ toneRevision NOTIFY tonesChanged)
 
 public:
     enum Roles {
@@ -50,6 +53,7 @@ public:
     double recordingSeconds() const { return m_recorder.recordedSeconds(); }
     double level() const { return m_recorder.audioLevel(); }
     bool encoding() const { return m_encoding; }
+    int toneRevision() const { return m_toneRevision; }
 
     // [inSeconds, outSeconds) of any audio or video file; a longer range keeps its first 20 s.
     // Both return the encode job id, or empty when nothing was started (error() says why). The
@@ -70,8 +74,26 @@ public:
     Q_INVOKABLE void stopRecordingAndAdd(const QString &name);
     Q_INVOKABLE void cancelRecording();
 
+    // Tone and reading-style samples (ids from drift::speechTones()): one more recording of the
+    // same voice, read in that way. A new one replaces the old. Same jobs as a new voice.
+    Q_INVOKABLE QStringList tonesOf(const QString &voiceId) const;
+    Q_INVOKABLE QString addToneFromMedia(const QString &voiceId, const QString &tone, const QString &path,
+                                         double inSeconds, double outSeconds);
+    Q_INVOKABLE QString addToneFromFile(const QString &voiceId, const QString &tone, const QString &path);
+    Q_INVOKABLE void stopRecordingAndAddTone(const QString &voiceId, const QString &tone);
+    // Only samples the user added; a voice pack's own stay.
+    Q_INVOKABLE bool canRemoveTone(const QString &voiceId, const QString &tone) const;
+    Q_INVOKABLE void removeTone(const QString &voiceId, const QString &tone);
+    Q_INVOKABLE QUrl toneReferenceUrl(const QString &voiceId, const QString &tone) const;
+
     // Blocking: loads the model if needed and re-encodes a stale cache. Worker threads only.
-    std::optional<drift::VoiceConditioning> conditioning(const QString &id, QString *err);
+    // `tone` empty: the voice's own recording.
+    std::optional<drift::VoiceConditioning> conditioning(const QString &id, QString *err,
+                                                         const QString &tone = {});
+
+public slots:
+    // Voice packs installed or removed in Extras.
+    void reloadShipped(const QString &kind = QStringLiteral("tts-voices"));
 
     static bool writeFlac24k(const QString &path, const std::vector<float> &pcm, QString *err);
 
@@ -81,6 +103,8 @@ signals:
     void levelChanged();
     void encodingChanged();
     void voiceAdded(const QString &id);
+    void toneAdded(const QString &voiceId, const QString &tone);
+    void tonesChanged();
     void error(const QString &message);
 
 private:
@@ -94,8 +118,10 @@ private:
         QString reference; // shipped voices only
     };
 
+    // `tone` empty: a new voice called `name`; otherwise a tone sample for `voiceId`.
     QString addVoice(const QString &path, double inSeconds, double outSeconds, const QString &name,
-                     const QString &source, bool removeSource);
+                     const QString &source, bool removeSource, const QString &voiceId = {},
+                     const QString &tone = {});
     void setEncoding(bool encoding);
 
     AppController *m_app = nullptr;
@@ -103,5 +129,6 @@ private:
     drift::AudioRecorder m_recorder;
     QList<Entry> m_entries;
     bool m_encoding = false;
+    int m_toneRevision = 0;
     QString m_recordingPath;
 };

@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <iterator>
 #include <random>
 #include <vector>
 
@@ -106,6 +107,289 @@ inline QString applyPronunciations(const QString &text, const QString &rules)
     }
     out += text.mid(from);
     return out;
+}
+
+// ---- Tones and reading styles -------------------------------------------------------------
+//
+// A script marks how a phrase should sound with tags around it: [news]…[/news] for a reading
+// style, [furious]…[/furious] for a tone, nested as needed. [~id] is the same tag suggested by the
+// AI and not yet kept. The voice has one recording per tone or style it can do, and each phrase is
+// spoken from the recording of its innermost mark (a tone inside a style wins).
+
+struct SpeechTone
+{
+    const char *id;
+    const char *label;
+    const char *family;
+    const char *color; // light shade = milder
+    bool style;        // a reading style rather than an emotion
+    const char *hint;  // how to read the sample
+};
+
+inline const std::vector<SpeechTone> &speechTones()
+{
+    static const std::vector<SpeechTone> tones{
+        {"news", "News anchor", "style", "#4a90d9", true, "Read it like the evening news: clear, even, authoritative."},
+        {"theatre", "Theatre", "style", "#9b59b6", true, "Read it on a stage: big, projected, every word shaped."},
+        {"casual", "Casual", "style", "#26a69a", true, "Say it like you would to a friend, relaxed and loose."},
+        {"story", "Storyteller", "style", "#b5835a", true, "Read it like a bedtime story: warm, slow, with small pauses."},
+        {"cheerful", "Cheerful", "joy", "#f4b860", false, "Smile while you read it."},
+        {"excited", "Excited", "joy", "#f08c00", false, "Read it like the best news you heard all year."},
+        {"calm", "Calm", "calm", "#4dd0e1", false, "Slow and soft, completely at ease."},
+        {"wistful", "Wistful", "sadness", "#8fa8e0", false, "A little sad, remembering something that is gone."},
+        {"sad", "Sad", "sadness", "#5b7be0", false, "Heavy and low, close to tears."},
+        {"irritated", "Irritated", "anger", "#f28b82", false, "Annoyed, short on patience."},
+        {"furious", "Furious", "anger", "#d32f2f", false, "Really angry, sharp and loud."},
+        {"disgusted", "Disgusted", "disgust", "#5fae4f", false, "Like something smells terrible."},
+        {"nervous", "Nervous", "fear", "#b8c2cc", false, "Unsure and a bit shaky."},
+        {"scared", "Scared", "fear", "#8e9bb0", false, "Frightened, quick, breathy."},
+        {"surprised", "Surprised", "surprise", "#f06292", false, "You did not see that coming."},
+        {"sarcastic", "Sarcastic", "irony", "#c6d147", false, "Say the opposite of what you mean."},
+    };
+    return tones;
+}
+
+inline int speechToneIndex(const QString &id)
+{
+    const auto &tones = speechTones();
+    for (size_t i = 0; i < tones.size(); ++i) {
+        if (id == QLatin1String(tones[i].id))
+            return int(i);
+    }
+    return -1;
+}
+
+// The script with its tags taken out, and per character the innermost style and tone (an index
+// into speechTones(), or -1) and whether each was only suggested.
+struct TonedText
+{
+    QString plain;
+    std::vector<int> style;
+    std::vector<int> tone;
+    std::vector<bool> styleSuggested;
+    std::vector<bool> toneSuggested;
+};
+
+inline const QRegularExpression &speechTagPattern()
+{
+    static const QRegularExpression re(QStringLiteral("\\[(/?)(~?)([a-z]+)\\]"));
+    return re;
+}
+
+// Tags whose name is not a tone or style ([pause], [note]) are left in the text as they are. A
+// closing tag with no opening one is dropped; an opening one never closed runs to the end.
+inline TonedText parseToned(const QString &script)
+{
+    TonedText out;
+    struct Open { int index; bool suggested; };
+    std::vector<Open> styles, tones;
+    auto append = [&](const QString &text) {
+        for (const QChar c : text) {
+            out.plain += c;
+            out.style.push_back(styles.empty() ? -1 : styles.back().index);
+            out.styleSuggested.push_back(!styles.empty() && styles.back().suggested);
+            out.tone.push_back(tones.empty() ? -1 : tones.back().index);
+            out.toneSuggested.push_back(!tones.empty() && tones.back().suggested);
+        }
+    };
+    qsizetype from = 0;
+    auto it = speechTagPattern().globalMatch(script);
+    while (it.hasNext()) {
+        const auto m = it.next();
+        const int index = speechToneIndex(m.captured(3));
+        if (index < 0)
+            continue;
+        append(script.mid(from, m.capturedStart() - from));
+        from = m.capturedEnd();
+        auto &stack = speechTones()[size_t(index)].style ? styles : tones;
+        if (m.captured(1).isEmpty()) {
+            stack.push_back({index, !m.captured(2).isEmpty()});
+            continue;
+        }
+        for (auto open = stack.rbegin(); open != stack.rend(); ++open) {
+            if (open->index == index) {
+                stack.erase(std::next(open).base());
+                break;
+            }
+        }
+    }
+    append(script.mid(from));
+    return out;
+}
+
+// Writes the tags back: one style run outside, its tone runs inside.
+inline QString buildToned(const TonedText &t)
+{
+    QString out;
+    int openStyle = -1, openTone = -1;
+    bool styleSug = false, toneSug = false;
+    auto tag = [](int index, bool suggested, bool close) {
+        return QStringLiteral("[%1%2%3]").arg(close ? QStringLiteral("/") : QString(),
+                                              suggested ? QStringLiteral("~") : QString(),
+                                              QLatin1String(speechTones()[size_t(index)].id));
+    };
+    for (qsizetype i = 0; i <= t.plain.size(); ++i) {
+        const bool end = i == t.plain.size();
+        const int style = end ? -1 : t.style[size_t(i)];
+        const bool sSug = !end && style >= 0 && t.styleSuggested[size_t(i)];
+        const int tone = end ? -1 : t.tone[size_t(i)];
+        const bool tSug = !end && tone >= 0 && t.toneSuggested[size_t(i)];
+        const bool styleChanges = style != openStyle || (style >= 0 && sSug != styleSug);
+        if (openTone >= 0 && (styleChanges || tone != openTone || tSug != toneSug)) {
+            out += tag(openTone, toneSug, true);
+            openTone = -1;
+        }
+        if (styleChanges) {
+            if (openStyle >= 0)
+                out += tag(openStyle, styleSug, true);
+            openStyle = style;
+            styleSug = sSug;
+            if (style >= 0)
+                out += tag(style, sSug, false);
+        }
+        if (tone >= 0 && openTone < 0) {
+            openTone = tone;
+            toneSug = tSug;
+            out += tag(tone, tSug, false);
+        }
+        if (!end)
+            out += t.plain.at(i);
+    }
+    return out;
+}
+
+struct ScriptPart
+{
+    QString text;
+    QString sample; // tone or style id; empty: the voice's own recording
+};
+
+// The script cut where the sample changes. A piece with no letters or digits (", " between two
+// marks) goes with the piece before it, so it is not spoken on its own.
+inline QList<ScriptPart> splitByTone(const QString &script)
+{
+    const TonedText t = parseToned(script);
+    QList<ScriptPart> parts;
+    for (qsizetype i = 0; i < t.plain.size(); ++i) {
+        const int index = t.tone[size_t(i)] >= 0 ? t.tone[size_t(i)] : t.style[size_t(i)];
+        const QString sample = index >= 0 ? QLatin1String(speechTones()[size_t(index)].id) : QString();
+        if (parts.isEmpty() || parts.last().sample != sample)
+            parts.append({QString(), sample});
+        parts.last().text += t.plain.at(i);
+    }
+    auto spoken = [](const QString &s) {
+        for (const QChar c : s) {
+            if (c.isLetterOrNumber())
+                return true;
+        }
+        return false;
+    };
+    QList<ScriptPart> out;
+    for (const ScriptPart &part : std::as_const(parts)) {
+        if (!out.isEmpty() && (!spoken(part.text) || out.last().sample == part.sample))
+            out.last().text += part.text;
+        else if (!out.isEmpty() && !spoken(out.last().text))
+            out.last() = {out.last().text + part.text, part.sample};
+        else
+            out.append(part);
+    }
+    return out;
+}
+
+inline QString plainSpeechText(const QString &script)
+{
+    return parseToned(script).plain;
+}
+
+// Puts an AI suggestion over the user's script. `suggested` must hold the same words (spacing
+// may differ); returns false when it does not. Marks the user set stay; the AI only fills what is
+// unmarked or was suggested before, and only with ids in `allowed`. Its marks come back as [~id].
+inline bool mergeToneSuggestion(const QString &script, const QString &suggested,
+                                const QStringList &allowed, QString *merged, int *added)
+{
+    TonedText user = parseToned(script);
+    const TonedText ai = parseToned(suggested);
+    std::vector<qsizetype> userPos, aiPos;
+    for (qsizetype i = 0; i < user.plain.size(); ++i)
+        if (!user.plain.at(i).isSpace())
+            userPos.push_back(i);
+    for (qsizetype i = 0; i < ai.plain.size(); ++i)
+        if (!ai.plain.at(i).isSpace())
+            aiPos.push_back(i);
+    if (userPos.size() != aiPos.size())
+        return false;
+    for (size_t k = 0; k < userPos.size(); ++k) {
+        if (user.plain.at(userPos[k]) != ai.plain.at(aiPos[k]))
+            return false;
+    }
+    auto pick = [&](int index) {
+        return index >= 0 && allowed.contains(QLatin1String(speechTones()[size_t(index)].id)) ? index : -1;
+    };
+    std::vector<int> aiStyle(size_t(user.plain.size()), -1), aiTone(size_t(user.plain.size()), -1);
+    for (size_t k = 0; k < userPos.size(); ++k) {
+        aiStyle[size_t(userPos[k])] = pick(ai.style[size_t(aiPos[k])]);
+        aiTone[size_t(userPos[k])] = pick(ai.tone[size_t(aiPos[k])]);
+    }
+    // A space takes the AI's mark only when the characters on both sides have it.
+    for (qsizetype i = 0; i < user.plain.size(); ++i) {
+        if (!user.plain.at(i).isSpace())
+            continue;
+        qsizetype before = i - 1, after = i + 1;
+        while (before >= 0 && user.plain.at(before).isSpace())
+            --before;
+        while (after < user.plain.size() && user.plain.at(after).isSpace())
+            ++after;
+        if (before >= 0 && after < user.plain.size()) {
+            if (aiStyle[size_t(before)] == aiStyle[size_t(after)])
+                aiStyle[size_t(i)] = aiStyle[size_t(before)];
+            if (aiTone[size_t(before)] == aiTone[size_t(after)])
+                aiTone[size_t(i)] = aiTone[size_t(before)];
+        }
+    }
+    int count = 0;
+    for (qsizetype i = 0; i < user.plain.size(); ++i) {
+        const size_t c = size_t(i);
+        if (user.style[c] < 0 || user.styleSuggested[c]) {
+            count += aiStyle[c] >= 0 && aiStyle[c] != user.style[c] ? 1 : 0;
+            user.style[c] = aiStyle[c];
+            user.styleSuggested[c] = aiStyle[c] >= 0;
+        }
+        if (user.tone[c] < 0 || user.toneSuggested[c]) {
+            count += aiTone[c] >= 0 && aiTone[c] != user.tone[c] ? 1 : 0;
+            user.tone[c] = aiTone[c];
+            user.toneSuggested[c] = aiTone[c] >= 0;
+        }
+    }
+    if (merged)
+        *merged = buildToned(user);
+    if (added)
+        *added = count;
+    return true;
+}
+
+// Suggested marks: keep them as the user's own, or drop them.
+inline QString keepToneSuggestions(const QString &script)
+{
+    TonedText t = parseToned(script);
+    std::fill(t.styleSuggested.begin(), t.styleSuggested.end(), false);
+    std::fill(t.toneSuggested.begin(), t.toneSuggested.end(), false);
+    return buildToned(t);
+}
+
+inline QString dropToneSuggestions(const QString &script)
+{
+    TonedText t = parseToned(script);
+    for (size_t i = 0; i < t.style.size(); ++i) {
+        if (t.styleSuggested[i]) {
+            t.style[i] = -1;
+            t.styleSuggested[i] = false;
+        }
+        if (t.toneSuggested[i]) {
+            t.tone[i] = -1;
+            t.toneSuggested[i] = false;
+        }
+    }
+    return buildToned(t);
 }
 
 // Draws one token from the logits: softmax at `temperature`, ignoring tokens less likely than

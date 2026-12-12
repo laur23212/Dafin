@@ -203,6 +203,7 @@ private slots:
     void chatterboxSplitsSentencesForSynthesis();
     void chatterboxVoiceConditioningRoundTrips();
     void speechScriptPausesPronunciationAndTakes();
+    void speechScriptToneMarks();
     void chatterboxSynthesizesWithSplitDecoder();
     void matteWriterRoundTripsThroughClipReader();
     void frameGridTimesLandOnTheirFrame();
@@ -702,6 +703,45 @@ void EngineTest::speechScriptPausesPronunciationAndTakes()
         QVERIFY(pick == 1 || pick == 2);
     }
     QCOMPARE(drift::sampleSpeechToken(scores, 0.0f, 0.05f, a), size_t(1));
+}
+
+void EngineTest::speechScriptToneMarks()
+{
+    // Unknown tags stay as text, a stray closing tag goes, a tone inside a style wins.
+    const QString script = QStringLiteral("Hi. [news]Today [furious]they did it[/furious], again.[/news] "
+                                          "[pause 1s] Bye [bogus]x[/bogus][/sad]");
+    const drift::TonedText t = drift::parseToned(script);
+    QCOMPARE(t.plain, QStringLiteral("Hi. Today they did it, again. [pause 1s] Bye [bogus]x[/bogus]"));
+    QCOMPARE(drift::buildToned(t), script.left(script.size() - 6));
+    const QList<drift::ScriptPart> parts = drift::splitByTone(script);
+    QCOMPARE(parts.size(), 5);
+    QCOMPARE(parts.at(2).sample, QStringLiteral("furious"));
+    QCOMPARE(parts.at(3).text, QStringLiteral(", again."));
+    QCOMPARE(parts.at(3).sample, QStringLiteral("news"));
+
+    // A tone crossing a style's end is closed and reopened, and says the same.
+    const QString crossing = QStringLiteral("[sad]a [story]b[/sad] c[/story]");
+    const QString rebuilt = drift::buildToned(drift::parseToned(crossing));
+    QCOMPARE(drift::plainSpeechText(rebuilt), drift::plainSpeechText(crossing));
+    QCOMPARE(drift::splitByTone(rebuilt).size(), drift::splitByTone(crossing).size());
+
+    // The AI's marks only fill what the user left unmarked, only with tones the voice has, and
+    // are refused when it changed the words.
+    const QString user = QStringLiteral("I am fine. [calm]Really.[/calm] Go away now!");
+    QString merged;
+    int added = 0;
+    QVERIFY(!drift::mergeToneSuggestion(user, QStringLiteral("I am fine. Really. Go away!"), {QStringLiteral("sad")},
+                                        &merged, &added));
+    QVERIFY(drift::mergeToneSuggestion(
+        user, QStringLiteral("I am  fine.\n[sad]Really.[/sad] [furious]Go away now![/furious]"),
+        {QStringLiteral("furious"), QStringLiteral("sad")}, &merged, &added));
+    QCOMPARE(merged, QStringLiteral("I am fine. [calm]Really.[/calm] [~furious]Go away now![/~furious]"));
+    QCOMPARE(drift::keepToneSuggestions(merged),
+             QStringLiteral("I am fine. [calm]Really.[/calm] [furious]Go away now![/furious]"));
+    QCOMPARE(drift::dropToneSuggestions(merged), user);
+    QVERIFY(drift::mergeToneSuggestion(user, QStringLiteral("I am fine. Really. [scared]Go away now![/scared]"),
+                                       {QStringLiteral("furious")}, &merged, &added));
+    QCOMPARE(added, 0);
 }
 
 void EngineTest::chatterboxSynthesizesWithSplitDecoder()

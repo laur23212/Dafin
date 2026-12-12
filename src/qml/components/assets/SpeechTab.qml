@@ -39,6 +39,10 @@ Item {
 
     Connections {
         target: EditorState.voices
+        function onToneAdded(voiceId, tone) {
+            root.resultOk = true
+            root.resultText = qsTr("Tone sample saved")
+        }
         function onVoiceAdded(id) {
             root.selectVoice(id)
             root.resultOk = true
@@ -90,17 +94,12 @@ Item {
                 font.pixelSize: Theme.fontSizeXs
             }
 
-            ThemedButton {
+            AiModelDownload {
                 visible: !root.ready
                 width: speechColumn.contentWidth
-                text: root.runtimeReady
-                      ? qsTr("Download voice model")
-                      : qsTr("Install AI engine first")
-                variant: "primary"
-                glyph: Theme.icons.download
-                tooltip: qsTr("Needed to generate speech")
-                onClicked: ShellBridge.main.openAddonManager(
-                    root.runtimeReady ? "tts-model" : "onnxruntime")
+                addonIds: ["tts.chatterbox-multilingual"]
+                purpose: qsTr("Speech needs the voice model. It is free, runs on this computer and is only downloaded if you use it.")
+                buttonText: qsTr("Download voice model")
             }
 
             Column {
@@ -108,32 +107,12 @@ Item {
                 width: speechColumn.contentWidth
                 spacing: Theme.spacingLg
 
-                ThemedTextArea {
-                    id: scriptField
+                SpeechScriptEditor {
+                    id: scriptEditor
                     width: parent.width
-                    height: 140
-                    enabled: !EditorState.tts.running
-                    placeholderText: qsTr("Type what the voice should say")
-                    placeholderTextColor: Theme.c.speechTab.foregroundMuted
-                }
-
-                Text {
-                    width: parent.width
-                    text: qsTr("%1 characters, about %2 s").arg(scriptField.text.length)
-                          .arg(Math.ceil(scriptField.text.length / 14))
-                    color: Theme.c.speechTab.foregroundMuted
-                    font.family: Theme.fontFamily
-                    font.pixelSize: Theme.fontSizeXs
-                }
-
-                Text {
-                    visible: Math.ceil(scriptField.text.length / 14) > 30
-                    width: parent.width
-                    wrapMode: Text.WordWrap
-                    text: qsTr("Speech longer than 30 seconds often ends in gibberish or silence. Split the script into shorter parts.")
-                    color: Theme.c.speechTab.destructive
-                    font.family: Theme.fontFamily
-                    font.pixelSize: Theme.fontSizeXs
+                    editable: !EditorState.tts.running
+                    voiceId: voiceBox.currentValue || ""
+                    language: langBox.currentValue || ""
                 }
 
                 ThemedLabel {
@@ -177,20 +156,39 @@ Item {
                         id: moreButton
                         anchors.verticalCenter: parent.verticalCenter
                         glyph: Theme.icons.ellipsis
-                        tooltip: qsTr("Rename or delete this voice")
+                        readonly property bool own: voiceBox.currentValue !== undefined
+                                                    && !EditorState.voices.isBuiltIn(voiceBox.currentValue)
+                        tooltip: qsTr("Tone samples, rename or delete this voice")
                         enabled: voiceBox.currentValue !== undefined && !root.busy
-                                 && !EditorState.voices.isBuiltIn(voiceBox.currentValue)
                         onClicked: voiceMenu.popup()
 
                         ThemedContextMenu {
                             id: voiceMenu
                             ThemedMenuItem {
+                                text: qsTr("Add a tone sample from the selected clip")
+                                enabled: root.clipUsable
+                                onTriggered: voiceDialog.openForClip(true)
+                            }
+                            ThemedMenuItem {
+                                text: qsTr("Record a tone sample…")
+                                icon.name: Theme.icons.mic
+                                onTriggered: voiceDialog.openForMic(true)
+                            }
+                            ThemedMenuItem {
+                                text: qsTr("Import a tone sample…")
+                                icon.name: Theme.icons.upload
+                                onTriggered: voiceDialog.openForFile(true)
+                            }
+                            ThemedMenuSeparator { }
+                            ThemedMenuItem {
                                 text: qsTr("Rename…")
                                 icon.name: Theme.icons.pencil
+                                enabled: moreButton.own
                                 onTriggered: renameDialog.openWith(qsTr("Rename voice"), voiceBox.currentText)
                             }
                             ThemedMenuItem {
                                 text: qsTr("Delete")
+                                enabled: moreButton.own
                                 icon.name: Theme.icons.trash
                                 onTriggered: {
                                     voicePlayer.stop()
@@ -268,7 +266,7 @@ Item {
 
                 SpeechTakes {
                     width: parent.width
-                    script: scriptField.text
+                    script: scriptEditor.text
                     voiceId: voiceBox.currentValue || ""
                     language: langBox.currentValue || ""
                     exaggeration: delivery.exaggeration
@@ -285,6 +283,11 @@ Item {
                     font.pixelSize: Theme.fontSizeXs
                 }
             }
+
+            SpeechExtras {
+                width: speechColumn.contentWidth
+                expanded: !root.ready
+            }
         }
     }
 
@@ -297,23 +300,39 @@ Item {
         id: voiceDialog
 
         property string mode: "clip"
+        // A tone sample for the selected voice rather than a new voice.
+        property bool toneMode: false
+        property string toneVoice: ""
+        property string toneVoiceName: ""
+        readonly property var toneChoices: {
+            void EditorState.voices.toneRevision
+            const have = EditorState.voices.tonesOf(toneVoice)
+            return EditorState.tts.toneCatalog().map(t => ({
+                id: t.id, hint: t.hint,
+                label: have.indexOf(t.id) >= 0 ? qsTr("%1 (replace the sample)").arg(t.label) : t.label }))
+        }
+        readonly property var currentTone: toneChoices[Math.max(0, toneBox.currentIndex)]
         property string sourcePath: ""
         property real sourceIn: 0
         property real sourceOut: 0
         property real offset: 0
         readonly property real range: Math.max(0, sourceOut - sourceIn)
         readonly property bool recording: EditorState.voices.recording
-        readonly property bool saveReady: nameField.text.trim().length > 0 && rightsBox.checked
+        readonly property bool saveReady: (toneMode || nameField.text.trim().length > 0) && rightsBox.checked
                                          && (mode !== "mic"
                                              || (recording && EditorState.voices.recordingSeconds >= 3))
 
-        title: mode === "mic" ? qsTr("Record a voice")
-                              : (mode === "file" ? qsTr("Import a voice") : qsTr("Voice from clip"))
+        title: toneMode ? qsTr("Tone sample for %1").arg(toneVoiceName)
+                        : (mode === "mic" ? qsTr("Record a voice")
+                                          : (mode === "file" ? qsTr("Import a voice") : qsTr("Voice from clip")))
         preferredWidth: Theme.dialogWidthMd
         acceptText: qsTr("Save")
         showAccept: saveReady
 
-        function openWithName(defaultName) {
+        function openWithName(defaultName, tone) {
+            toneMode = !!tone
+            toneVoice = voiceBox.currentValue || ""
+            toneVoiceName = voiceBox.currentText
             nameField.text = defaultName
             rightsBox.checked = false
             offset = 0
@@ -322,21 +341,21 @@ Item {
             nameField.selectAll()
         }
 
-        function openForClip() {
+        function openForClip(tone) {
             const data = EditorState.selectedClipData
             mode = "clip"
             sourcePath = data.path
             sourceIn = data.inPoint
             sourceOut = data.outPoint
-            openWithName(data.name || qsTr("My voice"))
+            openWithName(data.name || qsTr("My voice"), tone)
         }
 
-        function openForMic() {
+        function openForMic(tone) {
             mode = "mic"
-            openWithName(qsTr("My voice"))
+            openWithName(qsTr("My voice"), tone)
         }
 
-        function openForFile() {
+        function openForFile(tone) {
             const url = FileDialogs.openFile(qsTr("Import a voice sample"),
                                              [qsTr("Audio files (*.wav *.mp3 *.flac *.ogg *.m4a *.aac *.opus)"),
                                               qsTr("All files (*)")])
@@ -344,10 +363,21 @@ Item {
                 return
             mode = "file"
             sourcePath = url.toString()
-            openWithName(decodeURIComponent(sourcePath.split("/").pop().replace(/\.[^.]*$/, "")))
+            openWithName(decodeURIComponent(sourcePath.split("/").pop().replace(/\.[^.]*$/, "")), tone)
         }
 
         onAccepted: {
+            if (toneMode) {
+                const tone = currentTone.id
+                if (mode === "mic")
+                    EditorState.voices.stopRecordingAndAddTone(toneVoice, tone)
+                else if (mode === "file")
+                    EditorState.voices.addToneFromFile(toneVoice, tone, sourcePath)
+                else
+                    EditorState.voices.addToneFromMedia(toneVoice, tone, sourcePath, sourceIn + offset,
+                                                        Math.min(sourceOut, sourceIn + offset + 20))
+                return
+            }
             const name = nameField.text.trim()
             if (mode === "mic")
                 EditorState.voices.stopRecordingAndAdd(name)
@@ -364,13 +394,49 @@ Item {
             width: parent ? parent.width : 360
 
             ThemedLabel {
+                visible: !voiceDialog.toneMode
                 text: qsTr("Name")
             }
 
             ThemedTextField {
                 id: nameField
+                visible: !voiceDialog.toneMode
                 width: parent.width
                 placeholderText: qsTr("My voice")
+            }
+
+            ThemedLabel {
+                visible: voiceDialog.toneMode
+                text: qsTr("Tone or reading style of this recording")
+            }
+
+            ThemedComboBox {
+                id: toneBox
+                visible: voiceDialog.toneMode
+                width: parent.width
+                textRole: "label"
+                valueRole: "id"
+                model: voiceDialog.toneChoices
+            }
+
+            ThemedLabel {
+                visible: voiceDialog.toneMode
+                width: parent.width
+                wrapMode: Text.WordWrap
+                text: qsTr("Same person as the voice. %1 The copy follows the mood of the recording, so read it the way you want it to sound.")
+                      .arg(voiceDialog.currentTone ? voiceDialog.currentTone.hint : "")
+            }
+
+            ThemedButton {
+                visible: voiceDialog.toneMode && voiceDialog.currentTone !== undefined
+                         && EditorState.voices.canRemoveTone(voiceDialog.toneVoice, voiceDialog.currentTone.id)
+                text: qsTr("Remove this sample")
+                glyph: Theme.icons.trash
+                variant: "ghost"
+                onClicked: {
+                    EditorState.voices.removeTone(voiceDialog.toneVoice, voiceDialog.currentTone.id)
+                    voiceDialog.close()
+                }
             }
 
             ThemedLabel {
@@ -400,7 +466,9 @@ Item {
 
                 ThemedLabel {
                     width: parent.width
-                    text: qsTr("Record 5 to 20 seconds in a quiet room. Read this aloud in your natural voice:")
+                    text: voiceDialog.toneMode
+                          ? qsTr("Record 5 to 20 seconds in a quiet room, read in the way chosen above. Read anything that suits it, or this:")
+                          : qsTr("Record 5 to 20 seconds in a quiet room. Read this aloud in your natural voice:")
                 }
 
                 Text {

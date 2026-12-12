@@ -582,6 +582,8 @@ void AppController::setAddonManager(AddonManager *manager)
     m_addonManager = manager;
     if (manager && m_tts)
         connect(manager, &AddonManager::kindChanged, m_tts, &TtsController::refreshAvailability);
+    if (manager && m_voices)
+        connect(manager, &AddonManager::kindChanged, m_voices, &VoiceLibrary::reloadShipped);
     if (manager && m_color)
         connect(manager, &AddonManager::kindChanged, m_color, &ColorController::refreshForKind);
     if (manager) {

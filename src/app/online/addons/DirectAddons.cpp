@@ -305,6 +305,58 @@ std::optional<Addon> modelFromJson(const QJsonObject &m)
     return a;
 }
 
+// Dafin: the Speech tab's voices, as a zip on a release of Dafin's own GitHub repository (see
+// docs/voice-packs.md). Off until that release exists, so Extras never lists a download that is
+// not there: publish the zip under the tag below, then set this to true.
+constexpr bool kVoicePackPublished = false;
+
+Addon voicePack()
+{
+    Addon a;
+    a.id = QStringLiteral("tts.voices.dafin");
+    a.version = QStringLiteral("1.0.0");
+    a.name = QStringLiteral("Voices for Speech");
+    a.description = QStringLiteral("More ready-made voices for the Speech tab, each with samples for several tones "
+                                   "and reading styles.");
+    a.details = QStringLiteral("Recordings of real people who agreed to have their voice copied and shared with "
+                               "Dafin. The voice model copies each one on this computer; nothing is uploaded.");
+    a.author = QStringLiteral("Dafin");
+    a.license = QStringLiteral("CC-BY-4.0");
+    a.source = QStringLiteral("https://github.com/laur23212/dafin/releases/tag/voices-v1");
+    a.kind = QStringLiteral("tts-voices");
+    a.root = QStringLiteral("voices");
+    a.extract = true;
+    a.resolve.source = Resolve::Source::GitHubRelease;
+    a.resolve.repo = QStringLiteral("laur23212/dafin");
+    a.resolve.tag = QStringLiteral("voices-v1");
+    a.resolve.patterns = {QStringLiteral("^dafin-voices.*\\.zip$")};
+    a.resolve.targetDir = QStringLiteral("download");
+    a.resolve.approxSize = 40ll * 1024 * 1024;
+    QJsonObject prefer;
+    for (const char *platform : {"android-arm64", "linux-arm64", "linux-x64", "osx-arm64", "osx-x64",
+                                 "win-arm64", "win-x64"})
+        prefer.insert(QLatin1String(platform), QStringLiteral("tts.chatterbox-multilingual"));
+    a.catalogEntry = QJsonObject{
+        {QStringLiteral("id"), a.id},
+        {QStringLiteral("tagline"), QStringLiteral("More voices for text to speech")},
+        {QStringLiteral("summary"), a.description},
+        {QStringLiteral("categories"), QJsonArray{QStringLiteral("captions-speech")}},
+        {QStringLiteral("keywords"), QJsonArray{QStringLiteral("voice"), QStringLiteral("tts"), QStringLiteral("speech"),
+                                                QStringLiteral("narration"), QStringLiteral("tone")}},
+        {QStringLiteral("icon"), QStringLiteral("mic")},
+        {QStringLiteral("unlocks"),
+         QJsonArray{QJsonObject{{QStringLiteral("label"), QStringLiteral("More voices")},
+                                {QStringLiteral("location"), QStringLiteral("Speech tab")}}}},
+        {QStringLiteral("requires"),
+         QJsonArray{QJsonObject{{QStringLiteral("kind"), QStringLiteral("tts-model")},
+                                {QStringLiteral("prefer"), prefer},
+                                {QStringLiteral("default"), QStringLiteral("tts.chatterbox-multilingual")},
+                                {QStringLiteral("reason"), QStringLiteral("Speaks with the voice model")}}}},
+        {QStringLiteral("order"), 51},
+    };
+    return a;
+}
+
 void appendLocalAi(QList<Addon> &out)
 {
     // No llama.cpp build for this computer (macOS, Android): no engine, so no models either.
@@ -477,6 +529,8 @@ QList<Addon> buildAddons()
         {QStringLiteral("order"), 20},
     };
     out.append(demucs);
+    if (kVoicePackPublished)
+        out.append(voicePack());
     appendLocalAi(out);
     return out;
 }

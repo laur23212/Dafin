@@ -13,7 +13,7 @@ AiToolPage {
 
     readonly property bool ready: EditorState.tts.available
     readonly property bool busy: EditorState.tts.running || EditorState.voices.encoding
-    readonly property bool hasText: scriptField.text.trim().length > 0
+    readonly property bool hasText: EditorState.tts.plainText(scriptField.text).trim().length > 0
 
     Component.onCompleted: {
         if (root.ready)
@@ -32,7 +32,7 @@ AiToolPage {
         width: root.contentWidth
         visible: !root.ready
         addonIds: ["tts.chatterbox-multilingual"]
-        purpose: qsTr("Text to speech needs the voice model.")
+        purpose: qsTr("Text to speech needs the voice model. It is free, runs on this computer and is only downloaded if you use it.")
         buttonText: qsTr("Download voice model")
     }
 
@@ -41,21 +41,13 @@ AiToolPage {
         spacing: Theme.spacingSm
         visible: root.ready
 
-        ThemedTextArea {
+        SpeechScriptEditor {
             id: scriptField
             width: root.contentWidth
-            height: 120
-            enabled: !EditorState.tts.running
-            placeholderText: qsTr("Type what the voice should say")
-            placeholderTextColor: Theme.c.subtitlesTab.foregroundMuted
-        }
-
-        AiHint {
-            readonly property int seconds: Math.ceil(scriptField.text.length / 14)
-            warning: seconds > 30
-            text: seconds > 30
-                  ? qsTr("About %1 s. Speech longer than 30 seconds often ends in gibberish; split the script into shorter parts.").arg(seconds)
-                  : qsTr("%1 characters, about %2 s").arg(scriptField.text.length).arg(seconds)
+            areaHeight: 120
+            editable: !EditorState.tts.running
+            voiceId: voiceBox.currentValue || ""
+            language: langBox.currentValue || ""
         }
 
         Text {
@@ -96,7 +88,7 @@ AiToolPage {
         }
 
         AiHint {
-            text: qsTr("New voices (record or clone one) are made in the Speech tab of the media panel.")
+            text: qsTr("New voices and tone samples are made in the Speech tab of the media panel.")
         }
 
         SpeechDelivery {
@@ -118,5 +110,10 @@ AiToolPage {
     AiHint {
         visible: root.ready && !root.hasText && !EditorState.tts.running
         text: qsTr("Type a script to preview or insert it.")
+    }
+
+    SpeechExtras {
+        width: root.contentWidth
+        expanded: false
     }
 }

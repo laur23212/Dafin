@@ -1848,6 +1848,8 @@ target_sources(driftapp PRIVATE
     src/app/jobs/audio/TtsController.cpp
     src/app/jobs/audio/VoiceLibrary.h
     src/app/jobs/audio/VoiceLibrary.cpp
+    src/app/jobs/audio/SpeechScriptHighlighter.h
+    src/app/jobs/audio/SpeechScriptHighlighter.cpp
     src/app/bin/AssetLibrary.h
     src/app/bin/AssetLibrary.cpp
     src/app/bin/DafinProxyController.h
@@ -2684,6 +2686,9 @@ qt_add_qml_module(drift
         src/qml/components/assets/SpeechTab.qml
         src/qml/components/assets/SpeechDelivery.qml
         src/qml/components/assets/SpeechTakes.qml
+        src/qml/components/assets/SpeechScriptEditor.qml
+        src/qml/components/assets/SpeechNotice.qml
+        src/qml/components/assets/SpeechExtras.qml
         src/qml/components/assets/StickersTab.qml
         src/qml/components/assets/ShapesTab.qml
         src/qml/components/assets/AssetSearchBar.qml
@@ -3970,15 +3975,6 @@ if(NOT ANDROID AND NOT EMSCRIPTEN)
     add_custom_command(TARGET drift POST_BUILD
         COMMAND ${CMAKE_COMMAND} -E copy_directory "${CMAKE_SOURCE_DIR}/scene-fonts" "${_dafin_scene_fonts_dest}"
         COMMENT "Copy the Scene Title fonts next to Dafin")
-    # Dafin: the voices shipped with the Speech tab (builtin-voices/README.md).
-    if(APPLE)
-        set(_dafin_voices_dest "$<TARGET_BUNDLE_CONTENT_DIR:drift>/Resources/builtin-voices")
-    else()
-        set(_dafin_voices_dest "$<TARGET_FILE_DIR:drift>/builtin-voices")
-    endif()
-    add_custom_command(TARGET drift POST_BUILD
-        COMMAND ${CMAKE_COMMAND} -E copy_directory "${CMAKE_SOURCE_DIR}/builtin-voices" "${_dafin_voices_dest}"
-        COMMENT "Copy the built-in voices next to Dafin")
 endif()
 
 # Desktop packaging, the headless CLI tools and the QTest binaries. None of it applies to an
@@ -4024,8 +4020,6 @@ else()
             DESTINATION ${CMAKE_INSTALL_BINDIR}/fonts COMPONENT drift)
     install(DIRECTORY ${CMAKE_SOURCE_DIR}/scene-fonts/
             DESTINATION ${CMAKE_INSTALL_BINDIR}/scene-fonts COMPONENT drift)
-    install(DIRECTORY ${CMAKE_SOURCE_DIR}/builtin-voices/
-            DESTINATION ${CMAKE_INSTALL_BINDIR}/builtin-voices COMPONENT drift)
     foreach(_assetdir effects transitions effect-templates audio-effects looks)
         if(DRIFT_BUNDLE_CORE_PACKAGES_ONLY)
             string(TOUPPER "${_assetdir}" _upper)

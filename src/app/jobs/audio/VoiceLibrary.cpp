@@ -8,6 +8,7 @@
 #include "engine/encode/writers/AudioFileWriter.h"
 #include "engine/decode/probe/MediaProbe.h"
 #include "engine/ml/speech/SpeechAudio.h"
+#include "engine/ml/speech/tts/SpeechScript.h"
 
 #include <QDir>
 #include <QFile>
@@ -70,6 +71,64 @@ bool writeBytes(const QString &path, const QByteArray &bytes)
 
 constexpr drift::TimeUs kMaxReferenceUs = 20 * drift::kUsPerSecond;
 
+QStringList shippedRoots()
+{
+    return PackageSearchPaths::defaultSearchPaths(QStringLiteral("DAFIN_VOICES_DIR"), QStringLiteral("voices"),
+                                                  QStringLiteral("tts-voices"));
+}
+
+// The folder of a voice-pack voice ("builtin-<folder>"); empty when no pack has it. Reads only the
+// disk, so worker threads can call it.
+QString shippedVoiceFolder(const QString &id)
+{
+    if (!id.startsWith(QLatin1String("builtin-")))
+        return {};
+    const QString folder = id.mid(8);
+    if (folder.isEmpty() || folder.contains(QLatin1Char('/')) || folder.contains(QLatin1Char('\\'))
+        || folder.startsWith(QLatin1Char('.')))
+        return {};
+    for (const QString &root : shippedRoots()) {
+        const QDir dir(QDir(root).filePath(folder));
+        if (QFile::exists(dir.filePath(QStringLiteral("voice.json"))))
+            return dir.path();
+    }
+    return {};
+}
+
+QString firstExisting(const QString &dir, const QString &stem)
+{
+    for (const char *ext : {".flac", ".wav"}) {
+        const QString path = QDir(dir).filePath(stem + QLatin1String(ext));
+        if (QFile::exists(path))
+            return path;
+    }
+    return {};
+}
+
+bool validTone(const QString &tone)
+{
+    return drift::speechToneIndex(tone) >= 0;
+}
+
+// Where a tone sample the user added lives, and its encoded cache (for a pack's sample too).
+QString toneDir(const QString &voiceId, const QString &tone)
+{
+    const QString dir = voiceDir(voiceId);
+    if (dir.isEmpty() || !validTone(tone))
+        return {};
+    return QDir(dir).filePath(QStringLiteral("tones/") + tone);
+}
+
+// The recording behind a voice's tone: the user's own sample first, then the pack's.
+QString toneReference(const QString &voiceId, const QString &tone)
+{
+    const QString own = toneDir(voiceId, tone);
+    if (!own.isEmpty() && QFile::exists(QDir(own).filePath(QStringLiteral("reference.flac"))))
+        return QDir(own).filePath(QStringLiteral("reference.flac"));
+    const QString pack = shippedVoiceFolder(voiceId);
+    return pack.isEmpty() || !validTone(tone) ? QString() : firstExisting(QDir(pack).filePath(QStringLiteral("tones")), tone);
+}
+
 } // namespace
 
 VoiceLibrary::VoiceLibrary(AppController *app, TtsController *tts, QObject *parent)
@@ -84,22 +143,6 @@ VoiceLibrary::VoiceLibrary(AppController *app, TtsController *tts, QObject *pare
     connect(&m_recorder, &drift::AudioRecorder::recordingError, this, &VoiceLibrary::error);
 
     m_entries.append({kDefaultId, tr("Default"), QStringLiteral("builtin"), {}, true, {}});
-    const QStringList roots = PackageSearchPaths::defaultSearchPaths(
-        QStringLiteral("DAFIN_VOICES_DIR"), QStringLiteral("builtin-voices"));
-    for (const QString &root : roots) {
-        const QDir shipped(root);
-        for (const QString &folder : shipped.entryList(QDir::Dirs | QDir::NoDotAndDotDot, QDir::Name)) {
-            const QDir voice(shipped.filePath(folder));
-            const QString id = QStringLiteral("builtin-") + folder;
-            const QString name = readMeta(voice.path()).value(QStringLiteral("name")).toString().trimmed();
-            QString reference = voice.filePath(QStringLiteral("reference.flac"));
-            if (!QFile::exists(reference))
-                reference = voice.filePath(QStringLiteral("reference.wav"));
-            if (name.isEmpty() || !QFile::exists(reference) || indexOfId(id) >= 0)
-                continue;
-            m_entries.append({id, name, QStringLiteral("builtin"), {}, true, reference});
-        }
-    }
     QList<Entry> saved;
     const QDir dir(voicesDir());
     for (const QString &name : dir.entryList(QDir::Dirs | QDir::NoDotAndDotDot)) {
@@ -115,6 +158,39 @@ VoiceLibrary::VoiceLibrary(AppController *app, TtsController *tts, QObject *pare
     }
     std::sort(saved.begin(), saved.end(), [](const Entry &a, const Entry &b) { return a.created < b.created; });
     m_entries.append(saved);
+    reloadShipped();
+}
+
+void VoiceLibrary::reloadShipped(const QString &kind)
+{
+    if (kind != QLatin1String("tts-voices"))
+        return;
+    QList<Entry> shipped;
+    QStringList seen;
+    for (const QString &root : shippedRoots()) {
+        const QDir packs(root);
+        for (const QString &folder : packs.entryList(QDir::Dirs | QDir::NoDotAndDotDot, QDir::Name)) {
+            const QString id = QStringLiteral("builtin-") + folder;
+            const QDir voice(packs.filePath(folder));
+            const QString name = readMeta(voice.path()).value(QStringLiteral("name")).toString().trimmed();
+            const QString reference = firstExisting(voice.path(), QStringLiteral("reference"));
+            if (name.isEmpty() || reference.isEmpty() || seen.contains(id))
+                continue;
+            seen << id;
+            shipped.append({id, name, QStringLiteral("builtin"), {}, true, reference});
+        }
+    }
+    // Default first, then the packs' voices, then the user's own.
+    beginResetModel();
+    QList<Entry> kept;
+    for (const Entry &e : std::as_const(m_entries)) {
+        if (!e.builtIn || e.id == kDefaultId)
+            kept.append(e);
+    }
+    m_entries = kept.mid(0, 1) + shipped + kept.mid(1);
+    endResetModel();
+    ++m_toneRevision;
+    emit tonesChanged();
 }
 
 int VoiceLibrary::rowCount(const QModelIndex &parent) const
@@ -213,8 +289,54 @@ QString VoiceLibrary::addFromFile(const QString &path, const QString &name)
     return addVoice(path, 0.0, -1.0, name, QStringLiteral("file"), false);
 }
 
+QStringList VoiceLibrary::tonesOf(const QString &voiceId) const
+{
+    QStringList out;
+    if (indexOfId(voiceId) < 0)
+        return out;
+    for (const drift::SpeechTone &tone : drift::speechTones()) {
+        const QString id = QLatin1String(tone.id);
+        if (!toneReference(voiceId, id).isEmpty())
+            out << id;
+    }
+    return out;
+}
+
+QString VoiceLibrary::addToneFromMedia(const QString &voiceId, const QString &tone, const QString &path,
+                                       double inSeconds, double outSeconds)
+{
+    return addVoice(path, inSeconds, outSeconds, tone, QStringLiteral("clip"), false, voiceId, tone);
+}
+
+QString VoiceLibrary::addToneFromFile(const QString &voiceId, const QString &tone, const QString &path)
+{
+    return addVoice(path, 0.0, -1.0, tone, QStringLiteral("file"), false, voiceId, tone);
+}
+
+bool VoiceLibrary::canRemoveTone(const QString &voiceId, const QString &tone) const
+{
+    const QString dir = toneDir(voiceId, tone);
+    return !dir.isEmpty() && QFile::exists(QDir(dir).filePath(QStringLiteral("reference.flac")));
+}
+
+void VoiceLibrary::removeTone(const QString &voiceId, const QString &tone)
+{
+    if (!canRemoveTone(voiceId, tone))
+        return;
+    QDir(toneDir(voiceId, tone)).removeRecursively();
+    ++m_toneRevision;
+    emit tonesChanged();
+}
+
+QUrl VoiceLibrary::toneReferenceUrl(const QString &voiceId, const QString &tone) const
+{
+    const QString path = toneReference(voiceId, tone);
+    return path.isEmpty() ? QUrl() : QUrl::fromLocalFile(path);
+}
+
 QString VoiceLibrary::addVoice(const QString &mediaPath, double inSeconds, double outSeconds, const QString &name,
-                               const QString &source, bool removeSource)
+                               const QString &source, bool removeSource, const QString &voiceId,
+                               const QString &tone)
 {
     struct Outcome
     {
@@ -232,7 +354,15 @@ QString VoiceLibrary::addVoice(const QString &mediaPath, double inSeconds, doubl
         emit error(tr("A voice needs a name and a recording"));
         return {};
     }
-    const QString id = QUuid::createUuid().toString(QUuid::WithoutBraces);
+    const bool isTone = !tone.isEmpty();
+    if (isTone && (indexOfId(voiceId) < 0 || !validTone(tone))) {
+        emit error(tr("Pick a voice and a tone first"));
+        return {};
+    }
+    const QString id = isTone ? voiceId : QUuid::createUuid().toString(QUuid::WithoutBraces);
+    // A tone sample is prepared beside the old one and only replaces it once it worked.
+    const QString finalDir = isTone ? toneDir(voiceId, tone) : voiceDir(id);
+    const QString workDir = isTone ? finalDir + QStringLiteral(".new") : finalDir;
     const QDateTime created = QDateTime::currentDateTimeUtc();
     auto outcome = std::make_shared<Outcome>();
     setEncoding(true);
@@ -256,8 +386,9 @@ QString VoiceLibrary::addVoice(const QString &mediaPath, double inSeconds, doubl
             }
             if (ctx.cancelled())
                 return;
-            const QString dir = voiceDir(id);
+            const QString dir = workDir;
             QString err;
+            QDir(dir).removeRecursively();
             QDir().mkpath(dir);
             ctx.progress(0.2, QStringLiteral("Loading voice model…"));
             if (!tts->ensureLoaded(&err)) {
@@ -273,6 +404,7 @@ QString VoiceLibrary::addVoice(const QString &mediaPath, double inSeconds, doubl
             if (!writeFlac24k(QDir(dir).filePath(QStringLiteral("reference.flac")), pcm, &err)
                 || !writeBytes(QDir(dir).filePath(QStringLiteral("conditioning.bin")), conditioning->serialize())
                 || !writeMeta(dir, {{QStringLiteral("name"), name.trimmed()},
+                                    {QStringLiteral("tone"), tone},
                                     {QStringLiteral("created"), created.toString(Qt::ISODate)},
                                     {QStringLiteral("source"), source},
                                     {QStringLiteral("modelId"), kModelId},
@@ -282,16 +414,28 @@ QString VoiceLibrary::addVoice(const QString &mediaPath, double inSeconds, doubl
             }
             ctx.succeed({});
         },
-        [self, id, trimmed, source, created, outcome](const QJsonObject &job) {
+        [self, id, trimmed, source, created, outcome, isTone, tone, workDir, finalDir](const QJsonObject &job) {
             if (!self)
                 return QJsonObject{};
             self->setEncoding(false);
             if (!job.value(QStringLiteral("ok")).toBool()) {
-                QDir(voiceDir(id)).removeRecursively();
+                QDir(workDir).removeRecursively();
                 if (job.value(QStringLiteral("error")).toObject().value(QStringLiteral("code")).toString()
                     != QLatin1String("cancelled"))
                     emit self->error(outcome->error.isEmpty() ? VoiceLibrary::tr("Could not prepare the voice") : outcome->error);
                 return QJsonObject{};
+            }
+            if (isTone) {
+                QDir(finalDir).removeRecursively();
+                if (!QDir().rename(workDir, finalDir)) {
+                    QDir(workDir).removeRecursively();
+                    emit self->error(VoiceLibrary::tr("Could not save the sample"));
+                    return QJsonObject{};
+                }
+                ++self->m_toneRevision;
+                emit self->tonesChanged();
+                emit self->toneAdded(id, tone);
+                return QJsonObject{{QStringLiteral("voice"), id}, {QStringLiteral("tone"), tone}};
             }
             const int row = self->m_entries.size();
             self->beginInsertRows({}, row, row);
@@ -366,29 +510,52 @@ void VoiceLibrary::stopRecordingAndAdd(const QString &name)
     addVoice(path, 0.0, -1.0, name, QStringLiteral("mic"), true);
 }
 
+void VoiceLibrary::stopRecordingAndAddTone(const QString &voiceId, const QString &tone)
+{
+    if (!m_recorder.isRecording())
+        return;
+    drift::TimeUs durationUs = 0;
+    const QString path = m_recorder.stopRecording(&durationUs);
+    if (path.isEmpty())
+        return;
+    if (durationUs < drift::secondsToUs(kMinReferenceSeconds)) {
+        QFile::remove(path);
+        emit error(tr("The recording is too short: record at least %1 seconds").arg(static_cast<int>(kMinReferenceSeconds)));
+        return;
+    }
+    addVoice(path, 0.0, -1.0, tone, QStringLiteral("mic"), true, voiceId, tone);
+}
+
 void VoiceLibrary::cancelRecording()
 {
     if (m_recorder.isRecording())
         m_recorder.cancelRecording();
 }
 
-std::optional<drift::VoiceConditioning> VoiceLibrary::conditioning(const QString &id, QString *err)
+std::optional<drift::VoiceConditioning> VoiceLibrary::conditioning(const QString &id, QString *err,
+                                                                  const QString &tone)
 {
     const QString voiceId = id.isEmpty() ? kDefaultId : id;
-    const QString dir = voiceDir(voiceId);
+    QString dir = voiceDir(voiceId);
     QString reference;
     if (dir.isEmpty()) {
         *err = QStringLiteral("Unknown voice");
         return std::nullopt;
     }
-    if (voiceId == kDefaultId) {
+    if (!tone.isEmpty()) {
+        reference = toneReference(voiceId, tone);
+        dir = toneDir(voiceId, tone);
+        if (!dir.isEmpty())
+            QDir().mkpath(dir);
+    } else if (voiceId == kDefaultId) {
         const QString modelDir = drift::resolveChatterboxModelDir();
         if (!modelDir.isEmpty())
             reference = QDir(modelDir).filePath(QStringLiteral("default_voice.wav"));
         QDir().mkpath(dir);
-    } else if (isBuiltIn(voiceId)) {
-        // Shipped voices are read where they are installed; only the cache is written.
-        reference = m_entries.at(indexOfId(voiceId)).reference;
+    } else if (voiceId.startsWith(QLatin1String("builtin-"))) {
+        // Voice-pack voices are read where the pack is installed; only the cache is written here.
+        const QString pack = shippedVoiceFolder(voiceId);
+        reference = pack.isEmpty() ? QString() : firstExisting(pack, QStringLiteral("reference"));
         QDir().mkpath(dir);
     } else {
         reference = QDir(dir).filePath(QStringLiteral("reference.flac"));

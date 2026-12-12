@@ -11,6 +11,12 @@
 #include <QFile>
 #include <QLocale>
 #include <QPointer>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QNetworkAccessManager>
+#include <QNetworkReply>
+#include <QNetworkRequest>
+#include <QRegularExpression>
 #include <QRandomGenerator>
 #include <QSettings>
 #include <QUrl>
@@ -49,6 +55,14 @@ QString jobError(const QJsonObject &job)
     return error.value(QStringLiteral("code")).toString() == QLatin1String("cancelled")
                ? QString()
                : error.value(QStringLiteral("message")).toString();
+}
+
+// Added to a finished message when marks were read plainly for want of a sample.
+QString missingNote(const QStringList &missing)
+{
+    if (missing.isEmpty())
+        return {};
+    return TtsController::tr(" Read plainly where this voice has no sample: %1.").arg(missing.join(QStringLiteral(", ")));
 }
 
 struct CueSpeech
@@ -252,9 +266,62 @@ void TtsController::cancel()
         m_app->m_jobs->cancel(m_jobId);
 }
 
+std::vector<float> TtsController::speak(JobContext &ctx, const QString &script, const QString &voiceId,
+                                        const QString &lang, double exaggeration,
+                                        const drift::SpeechOptions &options, const QString &rules,
+                                        double base, double span, const QString &status,
+                                        QStringList *missing, QString *err)
+{
+    const QList<drift::ScriptPart> parts = drift::splitByTone(script);
+    if (parts.isEmpty()) {
+        *err = QStringLiteral("There is nothing to say in this script.");
+        return {};
+    }
+    // Between two parts read from different samples, in the middle of a sentence.
+    constexpr int kPartGapSamples = drift::ChatterboxTts::kSampleRate * 80 / 1000;
+    QHash<QString, drift::VoiceConditioning> samples;
+    std::vector<float> out;
+    const int count = int(parts.size());
+    for (int i = 0; i < count; ++i) {
+        const drift::ScriptPart &part = parts.at(i);
+        if (!samples.contains(part.sample)) {
+            ctx.progress(base + span * i / count, QStringLiteral("Preparing voice…"));
+            auto voice = m_voices->conditioning(voiceId, err, part.sample);
+            if (!voice && !part.sample.isEmpty()) {
+                const int index = drift::speechToneIndex(part.sample);
+                const QString label = QString::fromUtf8(drift::speechTones()[size_t(index)].label);
+                if (missing && !missing->contains(label))
+                    missing->append(label);
+                err->clear();
+                voice = m_voices->conditioning(voiceId, err);
+            }
+            if (!voice)
+                return {};
+            samples.insert(part.sample, *voice);
+            if (ctx.cancelled())
+                return {};
+        }
+        std::vector<float> pcm = m_engine.synthesize(
+            drift::applyPronunciations(part.text, rules), lang, samples.value(part.sample),
+            static_cast<float>(exaggeration),
+            [&ctx, base, span, i, count, &status](double p) {
+                ctx.progress(base + span * (i + p) / count, status);
+                return !ctx.cancelled();
+            },
+            err, options);
+        if (ctx.cancelled() || pcm.empty())
+            return {};
+        if (!out.empty())
+            out.insert(out.end(), size_t(kPartGapSamples), 0.0f);
+        out.insert(out.end(), pcm.begin(), pcm.end());
+    }
+    return out;
+}
+
 void TtsController::synthesize(JobContext &ctx, const QString &script, const QString &voiceId,
                                const QString &lang, double exaggeration,
-                               const drift::SpeechOptions &options, const QString &path)
+                               const drift::SpeechOptions &options, const QString &rules,
+                               const QString &path, QStringList *missing)
 {
     QString err;
     ctx.progress(0.0, QStringLiteral("Loading voice model…"));
@@ -262,17 +329,8 @@ void TtsController::synthesize(JobContext &ctx, const QString &script, const QSt
         return ctx.fail(QStringLiteral("internal"), err);
     if (ctx.cancelled())
         return;
-    ctx.progress(0.02, QStringLiteral("Preparing voice…"));
-    const auto voice = m_voices->conditioning(voiceId, &err);
-    if (!voice)
-        return ctx.fail(QStringLiteral("internal"), err);
-    const std::vector<float> pcm = m_engine.synthesize(
-        script, lang, *voice, static_cast<float>(exaggeration),
-        [&ctx](double p) {
-            ctx.progress(0.05 + 0.9 * p, QStringLiteral("Generating speech…"));
-            return !ctx.cancelled();
-        },
-        &err, options);
+    const std::vector<float> pcm = speak(ctx, script, voiceId, lang, exaggeration, options, rules, 0.02,
+                                         0.95, QStringLiteral("Generating speech…"), missing, &err);
     if (ctx.cancelled())
         return;
     if (pcm.empty())
@@ -298,15 +356,19 @@ QString TtsController::generate(const QString &text, const QString &voiceId, con
     const drift::SpeechOptions delivery = speechOptions(options);
     if (!options.isEmpty())
         rememberDelivery(delivery);
-    const QString spokenText = drift::applyPronunciations(script, pronunciations());
-    const QString path = speechPath(script);
+    const QString rules = pronunciations();
+    const QString plain = drift::plainSpeechText(script).trimmed();
+    const QString path = speechPath(plain);
     const QString voiceName = m_voices->nameFor(voiceId);
-    const QJsonObject generator{{QStringLiteral("engine"), QStringLiteral("chatterbox")},
-                                {QStringLiteral("voice"), voiceName},
-                                {QStringLiteral("lang"), lang},
-                                {QStringLiteral("exaggeration"), exaggeration},
-                                {QStringLiteral("pace"), delivery.pace},
-                                {QStringLiteral("text"), script}};
+    QJsonObject generator{{QStringLiteral("engine"), QStringLiteral("chatterbox")},
+                          {QStringLiteral("voice"), voiceName},
+                          {QStringLiteral("lang"), lang},
+                          {QStringLiteral("exaggeration"), exaggeration},
+                          {QStringLiteral("pace"), delivery.pace},
+                          {QStringLiteral("text"), plain}};
+    if (plain != script)
+        generator.insert(QStringLiteral("script"), script);
+    auto missing = std::make_shared<QStringList>();
     m_running = true;
     m_progress = 0.0;
     emit runningChanged();
@@ -315,10 +377,10 @@ QString TtsController::generate(const QString &text, const QString &voiceId, con
     const QPointer<TtsController> self(this);
     m_jobId = m_app->m_jobs->start(
         QStringLiteral("tts"), QStringLiteral("chatterbox"), JobRegistry::Lane::Model,
-        [this, spokenText, voiceId, lang, exaggeration, delivery, path](JobContext &ctx) {
-            synthesize(ctx, spokenText, voiceId, lang, exaggeration, delivery, path);
+        [this, script, voiceId, lang, exaggeration, delivery, rules, path, missing](JobContext &ctx) {
+            synthesize(ctx, script, voiceId, lang, exaggeration, delivery, rules, path, missing.get());
         },
-        [self, path, generator, place, atSeconds, track](const QJsonObject &job) {
+        [self, path, generator, place, atSeconds, track, missing](const QJsonObject &job) {
             if (!self)
                 return QJsonObject{};
             self->endJob();
@@ -336,7 +398,8 @@ QString TtsController::generate(const QString &text, const QString &voiceId, con
                 emit self->finished(false, imported.error);
                 return QJsonObject{};
             }
-            self->setStatus(place ? tr("Speech added to the timeline") : tr("Speech added to the media bin"));
+            self->setStatus((place ? tr("Speech added to the timeline") : tr("Speech added to the media bin"))
+                            + missingNote(*missing));
             emit self->finished(true, self->m_status);
             QJsonObject result{{QStringLiteral("asset"), imported.assetId}, {QStringLiteral("path"), path}};
             if (imported.durationSeconds >= 0.0)
@@ -502,8 +565,9 @@ QString TtsController::preview(const QString &text, const QString &voiceId, cons
     // The first take is the model's most likely reading; the next ones stray from it.
     if (!m_takes.isEmpty())
         delivery.seed = QRandomGenerator::global()->bounded(1u, 0x7fffffffu);
-    const QString spokenText = drift::applyPronunciations(script, pronunciations());
-    const QString path = speechPath(script);
+    const QString rules = pronunciations();
+    const QString path = speechPath(drift::plainSpeechText(script));
+    auto missing = std::make_shared<QStringList>();
     m_running = true;
     m_progress = 0.0;
     emit runningChanged();
@@ -512,10 +576,10 @@ QString TtsController::preview(const QString &text, const QString &voiceId, cons
     const QPointer<TtsController> self(this);
     m_jobId = m_app->m_jobs->start(
         QStringLiteral("tts-preview"), QStringLiteral("chatterbox"), JobRegistry::Lane::Model,
-        [this, spokenText, voiceId, lang, exaggeration, delivery, path](JobContext &ctx) {
-            synthesize(ctx, spokenText, voiceId, lang, exaggeration, delivery, path);
+        [this, script, voiceId, lang, exaggeration, delivery, rules, path, missing](JobContext &ctx) {
+            synthesize(ctx, script, voiceId, lang, exaggeration, delivery, rules, path, missing.get());
         },
-        [self, path, key, seed = delivery.seed](const QJsonObject &job) {
+        [self, path, key, missing, seed = delivery.seed](const QJsonObject &job) {
             if (!self)
                 return QJsonObject{};
             self->endJob();
@@ -531,7 +595,7 @@ QString TtsController::preview(const QString &text, const QString &voiceId, cons
             self->m_takes.append({path, seed});
             self->m_takesKey = key;
             emit self->takesChanged();
-            self->setStatus(tr("Preview ready"));
+            self->setStatus(tr("Preview ready") + missingNote(*missing));
             emit self->previewReady(QUrl::fromLocalFile(path).toString());
             return QJsonObject{{QStringLiteral("path"), path}};
         });
@@ -550,19 +614,22 @@ QString TtsController::insertAtPlayhead(const QString &text, const QString &voic
     if (take >= 0 && take < m_takes.size() && QFile::exists(m_takes.at(take).path)
         && m_takesKey == takeKeyFor(script, voiceId, lang, exaggeration, delivery)) {
         // The project gets its own copy, so the take can still be heard and inserted again.
-        const QString path = speechPath(script);
+        const QString plain = drift::plainSpeechText(script).trimmed();
+        const QString path = speechPath(plain);
         if (!QFile::copy(m_takes.at(take).path, path)) {
             setStatus(tr("Could not add the voiceover"));
             emit finished(false, m_status);
             return {};
         }
-        const QJsonObject generator{{QStringLiteral("engine"), QStringLiteral("chatterbox")},
-                                    {QStringLiteral("voice"), m_voices->nameFor(voiceId)},
-                                    {QStringLiteral("lang"), lang},
-                                    {QStringLiteral("exaggeration"), exaggeration},
-                                    {QStringLiteral("pace"), delivery.pace},
-                                    {QStringLiteral("seed"), qint64(m_takes.at(take).seed)},
-                                    {QStringLiteral("text"), script}};
+        QJsonObject generator{{QStringLiteral("engine"), QStringLiteral("chatterbox")},
+                              {QStringLiteral("voice"), m_voices->nameFor(voiceId)},
+                              {QStringLiteral("lang"), lang},
+                              {QStringLiteral("exaggeration"), exaggeration},
+                              {QStringLiteral("pace"), delivery.pace},
+                              {QStringLiteral("seed"), qint64(m_takes.at(take).seed)},
+                              {QStringLiteral("text"), plain}};
+        if (plain != script)
+            generator.insert(QStringLiteral("script"), script);
         const AppController::GeneratedAudioImport imported = m_app->importGeneratedAudio(
             path, generator, true, m_app->playheadSeconds(), -1);
         if (!imported.ok) {
@@ -578,6 +645,174 @@ QString TtsController::insertAtPlayhead(const QString &text, const QString &voic
     return generate(script, voiceId, lang, exaggeration, true, -1.0, -1,
                     {{QStringLiteral("pace"), delivery.pace},
                      {QStringLiteral("linePauseMs"), delivery.linePauseMs}});
+}
+
+QVariantList TtsController::toneCatalog() const
+{
+    QVariantList out;
+    for (const drift::SpeechTone &tone : drift::speechTones()) {
+        out.append(QVariantMap{{QStringLiteral("id"), QString::fromUtf8(tone.id)},
+                               {QStringLiteral("label"), tr(tone.label)},
+                               {QStringLiteral("family"), QString::fromUtf8(tone.family)},
+                               {QStringLiteral("color"), QString::fromUtf8(tone.color)},
+                               {QStringLiteral("style"), tone.style},
+                               {QStringLiteral("hint"), tr(tone.hint)}});
+    }
+    return out;
+}
+
+QString TtsController::plainText(const QString &script) const
+{
+    return drift::plainSpeechText(script);
+}
+
+QStringList TtsController::missingTones(const QString &script, const QString &voiceId) const
+{
+    const QStringList have = m_voices->tonesOf(voiceId);
+    QStringList out;
+    for (const drift::ScriptPart &part : drift::splitByTone(script)) {
+        if (part.sample.isEmpty() || have.contains(part.sample))
+            continue;
+        const QString label = tr(drift::speechTones()[size_t(drift::speechToneIndex(part.sample))].label);
+        if (!out.contains(label))
+            out << label;
+    }
+    return out;
+}
+
+bool TtsController::hasSuggestions(const QString &script) const
+{
+    return keepSuggestions(script) != drift::buildToned(drift::parseToned(script));
+}
+
+QString TtsController::keepSuggestions(const QString &script) const
+{
+    return drift::keepToneSuggestions(script);
+}
+
+QString TtsController::dropSuggestions(const QString &script) const
+{
+    return drift::dropToneSuggestions(script);
+}
+
+void TtsController::setSuggesting(bool on)
+{
+    if (m_suggesting == on)
+        return;
+    m_suggesting = on;
+    emit suggestingChanged();
+}
+
+void TtsController::cancelSuggestion()
+{
+    ++m_suggestGeneration;
+    if (m_suggestReply)
+        m_suggestReply->abort();
+    setSuggesting(false);
+}
+
+void TtsController::suggestTones(const QString &script, const QString &voiceId, const QString &lang)
+{
+    if (m_suggesting)
+        return;
+    if (!m_localChat.available || !m_localChat.start || !m_localChat.available()) {
+        emit suggestionFailed(tr("Tone suggestions need the built-in AI (Qwen). It is free, runs on this "
+                                 "computer and needs no account: install it in Extras."));
+        return;
+    }
+    const QString plain = drift::plainSpeechText(script);
+    if (plain.trimmed().isEmpty())
+        return;
+    const QStringList allowed = m_voices->tonesOf(voiceId);
+    if (allowed.isEmpty()) {
+        emit suggestionFailed(tr("This voice has no tone or style samples yet, so there is nothing to pick "
+                                 "from. Add one with the … button next to the voice."));
+        return;
+    }
+    QStringList labels;
+    for (const QString &id : allowed) {
+        const drift::SpeechTone &tone = drift::speechTones()[size_t(drift::speechToneIndex(id))];
+        labels << QStringLiteral("- %1: %2 (%3)").arg(id, QString::fromUtf8(tone.label),
+                                                       QString::fromUtf8(tone.hint));
+    }
+    const QString system = QStringLiteral(
+        "You direct a voice actor. You mark how each part of a voice-over script should be read, using "
+        "only these labels:\n%1\n\n"
+        "Wrap a phrase or sentence in [label]...[/label]. A reading style may contain an emotion inside "
+        "it. Leave text unmarked when no label clearly fits; most scripts need only a few marks. Do not "
+        "mark single words. Never add, remove, change or reorder any word, number or punctuation, and "
+        "keep any [pause ...] as it is. Answer with the marked script only, nothing else.")
+                               .arg(labels.join(QLatin1Char('\n')));
+    const QString user = QStringLiteral("Language: %1\n\nScript:\n%2").arg(lang, plain);
+
+    setSuggesting(true);
+    const int generation = ++m_suggestGeneration;
+    const QPointer<TtsController> self(this);
+    m_localChat.start([self, generation, script, allowed, system, user, plain](
+                          bool ok, const QString &baseUrl, const QString &model, const QString &error) {
+        if (!self || generation != self->m_suggestGeneration)
+            return;
+        if (!ok || baseUrl.isEmpty()) {
+            self->setSuggesting(false);
+            emit self->suggestionFailed(tr("The built-in AI could not start: %1").arg(error));
+            return;
+        }
+        if (!self->m_nam)
+            self->m_nam = new QNetworkAccessManager(self);
+        QNetworkRequest request(QUrl(baseUrl + QStringLiteral("/chat/completions")));
+        request.setHeader(QNetworkRequest::ContentTypeHeader, QStringLiteral("application/json"));
+        request.setTransferTimeout(180000);
+        const QJsonObject body{
+            {QStringLiteral("model"), model},
+            {QStringLiteral("temperature"), 0.2},
+            {QStringLiteral("max_tokens"), int(plain.size()) + 512},
+            {QStringLiteral("stream"), false},
+            // As AI Assist does with the local server: no thinking, so a small model answers.
+            {QStringLiteral("chat_template_kwargs"), QJsonObject{{QStringLiteral("enable_thinking"), false}}},
+            {QStringLiteral("messages"),
+             QJsonArray{QJsonObject{{QStringLiteral("role"), QStringLiteral("system")}, {QStringLiteral("content"), system}},
+                        QJsonObject{{QStringLiteral("role"), QStringLiteral("user")}, {QStringLiteral("content"), user}}}},
+        };
+        QNetworkReply *reply = self->m_nam->post(request, QJsonDocument(body).toJson(QJsonDocument::Compact));
+        self->m_suggestReply = reply;
+        QObject::connect(reply, &QNetworkReply::finished, self, [self, reply, generation, script, allowed] {
+            reply->deleteLater();
+            if (!self || generation != self->m_suggestGeneration)
+                return;
+            const QString networkError = reply->error() == QNetworkReply::NoError ? QString() : reply->errorString();
+            self->finishSuggestion(script, allowed, reply->readAll(), networkError);
+        });
+    });
+}
+
+void TtsController::finishSuggestion(const QString &script, const QStringList &allowed, const QByteArray &body,
+                                     const QString &networkError)
+{
+    setSuggesting(false);
+    if (!networkError.isEmpty()) {
+        emit suggestionFailed(tr("The built-in AI did not answer: %1").arg(networkError));
+        return;
+    }
+    const QJsonArray choices = QJsonDocument::fromJson(body).object().value(QStringLiteral("choices")).toArray();
+    QString answer = choices.isEmpty() ? QString()
+                                       : choices.first().toObject().value(QStringLiteral("message")).toObject()
+                                             .value(QStringLiteral("content")).toString();
+    static const QRegularExpression think(QStringLiteral("<think>[\\s\\S]*?</think>"));
+    static const QRegularExpression fence(QStringLiteral("^\\s*```[A-Za-z]*\\s*\\n|\\n?\\s*```\\s*$"));
+    answer.remove(think);
+    answer.remove(fence);
+    QString merged;
+    int changed = 0;
+    if (answer.trimmed().isEmpty() || !drift::mergeToneSuggestion(script, answer, allowed, &merged, &changed)) {
+        emit suggestionFailed(tr("The AI changed the words of the script, so its suggestion was not used. "
+                                 "Try again, or colour the script by hand."));
+        return;
+    }
+    if (changed == 0) {
+        emit suggestionFailed(tr("The AI would read it as it is: nothing to add."));
+        return;
+    }
+    emit toneSuggestion(merged, changed);
 }
 
 #include "moc_TtsController.cpp"

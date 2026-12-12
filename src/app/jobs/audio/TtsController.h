@@ -3,6 +3,7 @@
 #include "engine/ml/speech/tts/ChatterboxTts.h"
 
 #include <QObject>
+#include <QPointer>
 #include <QString>
 #include <QStringList>
 #include <QTimer>
@@ -10,8 +11,12 @@
 #include <QVariantMap>
 
 #include <atomic>
+#include <functional>
+#include <memory>
 
 class AppController;
+class QNetworkAccessManager;
+class QNetworkReply;
 class JobContext;
 class VoiceLibrary;
 
@@ -37,9 +42,21 @@ class TtsController : public QObject
     Q_PROPERTY(QString pronunciations READ pronunciations WRITE setPronunciations NOTIFY pronunciationsChanged)
     // Takes made from the current settings, oldest first, as file: URLs.
     Q_PROPERTY(QStringList takes READ takes NOTIFY takesChanged)
+    // The built-in AI is reading the script to suggest tones.
+    Q_PROPERTY(bool suggesting READ suggesting NOTIFY suggestingChanged)
 
 public:
     static constexpr int kMaxTakes = 5;
+
+    // How the built-in AI (local Qwen, LocalLlm) is reached, set by main.cpp: whether one is
+    // installed, and starting it, which answers with its OpenAI-style address and model name.
+    using LocalChatReady = std::function<void(bool ok, const QString &baseUrl, const QString &model,
+                                              const QString &error)>;
+    struct LocalChat
+    {
+        std::function<bool()> available;
+        std::function<void(LocalChatReady)> start;
+    };
 
     TtsController(AppController *app, QObject *parent = nullptr);
     ~TtsController() override;
@@ -60,6 +77,23 @@ public:
     QString pronunciations() const;
     void setPronunciations(const QString &rules);
     QStringList takes() const;
+    bool suggesting() const { return m_suggesting; }
+    void setLocalChat(LocalChat chat) { m_localChat = std::move(chat); }
+
+    // [{id, label, family, color, style, hint}]: the tones and reading styles a script can mark.
+    Q_INVOKABLE QVariantList toneCatalog() const;
+    // The script's words without marks.
+    Q_INVOKABLE QString plainText(const QString &script) const;
+    // Labels of the marks in `script` this voice has no sample for (they would be read plainly).
+    Q_INVOKABLE QStringList missingTones(const QString &script, const QString &voiceId) const;
+    // Asks the built-in AI to mark what the user left unmarked, using only the tones and styles this
+    // voice has samples for. Answers with toneSuggestion (the script with [~id] marks) or
+    // suggestionFailed. The user's own marks are never changed.
+    Q_INVOKABLE void suggestTones(const QString &script, const QString &voiceId, const QString &lang);
+    Q_INVOKABLE void cancelSuggestion();
+    Q_INVOKABLE bool hasSuggestions(const QString &script) const;
+    Q_INVOKABLE QString keepSuggestions(const QString &script) const;
+    Q_INVOKABLE QString dropSuggestions(const QString &script) const;
 
     // [{code, label}] for the languages the model supports.
     Q_INVOKABLE QVariantList languageOptions() const;
@@ -104,6 +138,9 @@ signals:
     void finished(bool ok, const QString &message);
     void previewReady(const QString &url);
     void takesChanged();
+    void suggestingChanged();
+    void toneSuggestion(const QString &script, int changed);
+    void suggestionFailed(const QString &message);
     void pronunciationsChanged();
 
 private:
@@ -112,10 +149,21 @@ private:
         QString path;
         quint32 seed = 0;
     };
+    // Speaks a marked script: each part from its tone's sample, pronunciations applied per part.
+    // Marks the voice has no sample for are read plainly and their labels added to `missing`.
+    // Empty on failure (err set) or when cancelled (err empty).
+    std::vector<float> speak(JobContext &ctx, const QString &script, const QString &voiceId,
+                             const QString &lang, double exaggeration,
+                             const drift::SpeechOptions &options, const QString &rules, double base,
+                             double span, const QString &status, QStringList *missing, QString *err);
     // The model-lane body shared by generate and preview: speaks `script` into `path`.
     void synthesize(JobContext &ctx, const QString &script, const QString &voiceId,
                     const QString &lang, double exaggeration,
-                    const drift::SpeechOptions &options, const QString &path);
+                    const drift::SpeechOptions &options, const QString &rules,
+                    const QString &path, QStringList *missing);
+    void finishSuggestion(const QString &script, const QStringList &allowed, const QByteArray &body,
+                          const QString &networkError);
+    void setSuggesting(bool on);
     static drift::SpeechOptions speechOptions(const QVariantMap &options);
     QString takeKeyFor(const QString &text, const QString &voiceId, const QString &lang,
                        double exaggeration, const drift::SpeechOptions &options) const;
@@ -143,4 +191,9 @@ private:
     // The takes on offer from preview() and the settings they were made with.
     QList<Take> m_takes;
     QString m_takesKey;
+    LocalChat m_localChat;
+    QNetworkAccessManager *m_nam = nullptr;
+    QPointer<QNetworkReply> m_suggestReply;
+    bool m_suggesting = false;
+    int m_suggestGeneration = 0;
 };
