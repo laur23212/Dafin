@@ -93,7 +93,8 @@ ThemedDialog {
                             ThemedLabel {
                                 width: parent.width
                                 size: "xs"
-                                text: qsTr("Opens Stripe in your web browser")
+                                wrapMode: Text.WordWrap
+                                text: qsTr("Pay by credit or debit card. Stripe is an international payment platform used by millions of businesses. You do not pay inside Dafin: your web browser opens Stripe's secure page, and Dafin never sees your card details.")
                             }
 
                             // The hyperlink itself: the real address, so it is clear where it goes.
