@@ -1,0 +1,91 @@
+{
+  "id": "dafin.tr.prism_leak",
+  "displayName": "Prism Light Leak",
+  "category": "cinematic",
+  "tags": [
+    "light leak",
+    "rainbow",
+    "prism",
+    "flare",
+    "dreamy"
+  ],
+  "order": 11213,
+  "audioCurve": "crossfade",
+  "previewStrip": "preview_strip.webp",
+  "previewFrames": 12,
+  "parameters": [
+    {
+      "identifier": "leakColor",
+      "displayName": "Leak colour",
+      "type": "color",
+      "defaultValue": "#ffd9a8",
+      "swatches": [
+        "#ffffff",
+        "#fff1dc",
+        "#ffd9a8",
+        "#bfe6ff",
+        "#ffb3d1",
+        "#ff9a5c"
+      ],
+      "group": "Look"
+    },
+    {
+      "identifier": "exposure",
+      "displayName": "Exposure",
+      "type": "float",
+      "minValue": 0,
+      "maxValue": 1.5,
+      "defaultValue": 0.9,
+      "group": "Look"
+    },
+    {
+      "identifier": "rainbow",
+      "displayName": "Prism fringe",
+      "type": "float",
+      "minValue": 0,
+      "maxValue": 1,
+      "defaultValue": 0.7,
+      "group": "Look"
+    },
+    {
+      "identifier": "haze",
+      "displayName": "Haze",
+      "type": "float",
+      "minValue": 0,
+      "maxValue": 1,
+      "defaultValue": 0.6,
+      "group": "Look"
+    },
+    {
+      "identifier": "angle",
+      "displayName": "Angle",
+      "type": "float",
+      "minValue": -180,
+      "maxValue": 180,
+      "defaultValue": -20,
+      "group": "Look"
+    }
+  ],
+  "pipeline": {
+    "intermediateBuffers": [],
+    "passes": [
+      {
+        "passIndex": 0,
+        "fragmentShader": "main.frag",
+        "inputs": [
+          {
+            "type": "source_texture",
+            "index": 0
+          },
+          {
+            "type": "source_texture",
+            "index": 1
+          }
+        ],
+        "output": {
+          "type": "canvas"
+        }
+      }
+    ]
+  }
+}

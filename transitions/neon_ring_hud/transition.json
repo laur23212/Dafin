@@ -1,0 +1,87 @@
+{
+  "id": "dafin.tr.neon_ring_hud",
+  "displayName": "Neon Ring HUD",
+  "category": "cinematic",
+  "tags": [
+    "neon",
+    "hud",
+    "rings",
+    "glow",
+    "tech",
+    "sci-fi"
+  ],
+  "order": 11276,
+  "audioCurve": "crossfade",
+  "previewStrip": "preview_strip.webp",
+  "previewFrames": 12,
+  "parameters": [
+    {
+      "identifier": "glow1",
+      "displayName": "First glow",
+      "type": "color",
+      "defaultValue": "#2fffd2",
+      "swatches": [
+        "#2fffd2",
+        "#2f8cff",
+        "#ff2fd2",
+        "#fff02f",
+        "#ffffff"
+      ],
+      "group": "Look"
+    },
+    {
+      "identifier": "glow2",
+      "displayName": "Second glow",
+      "type": "color",
+      "defaultValue": "#2f8cff",
+      "swatches": [
+        "#2fffd2",
+        "#2f8cff",
+        "#ff2fd2",
+        "#fff02f",
+        "#ffffff"
+      ],
+      "group": "Look"
+    },
+    {
+      "identifier": "intensity",
+      "displayName": "Intensity",
+      "type": "float",
+      "minValue": 0,
+      "maxValue": 1.5,
+      "defaultValue": 1,
+      "group": "Look"
+    },
+    {
+      "identifier": "rings",
+      "displayName": "Rings",
+      "type": "int",
+      "minValue": 2,
+      "maxValue": 8,
+      "defaultValue": 6,
+      "group": "Look"
+    }
+  ],
+  "pipeline": {
+    "intermediateBuffers": [],
+    "passes": [
+      {
+        "passIndex": 0,
+        "fragmentShader": "main.frag",
+        "inputs": [
+          {
+            "type": "source_texture",
+            "index": 0
+          },
+          {
+            "type": "source_texture",
+            "index": 1
+          }
+        ],
+        "output": {
+          "type": "canvas"
+        }
+      }
+    ]
+  }
+}

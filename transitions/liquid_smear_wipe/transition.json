@@ -1,0 +1,84 @@
+{
+  "id": "dafin.tr.liquid_smear_wipe",
+  "displayName": "Liquid Smear Wipe",
+  "category": "liquid",
+  "tags": [
+    "ink",
+    "smear",
+    "liquid",
+    "wipe"
+  ],
+  "order": 11233,
+  "audioCurve": "crossfade",
+  "previewStrip": "preview_strip.webp",
+  "previewFrames": 12,
+  "parameters": [
+    {
+      "identifier": "inkColor",
+      "displayName": "Ink colour",
+      "type": "color",
+      "defaultValue": "#0b0b0e",
+      "swatches": [
+        "#0d0d12",
+        "#1b1f2a",
+        "#2b1a3d",
+        "#3a0d0d",
+        "#ffffff",
+        "#ffffff"
+      ],
+      "group": "Colours"
+    },
+    {
+      "identifier": "fill",
+      "displayName": "Fill",
+      "type": "choice",
+      "options": [
+        "Colours",
+        "Clip tinted",
+        "Clip"
+      ],
+      "defaultValue": 0,
+      "group": "Colours"
+    },
+    {
+      "identifier": "angle",
+      "displayName": "Angle",
+      "type": "float",
+      "minValue": -80,
+      "maxValue": 80,
+      "defaultValue": 22,
+      "group": "Shape"
+    },
+    {
+      "identifier": "drips",
+      "displayName": "Drips",
+      "type": "float",
+      "minValue": 0,
+      "maxValue": 1,
+      "defaultValue": 0.7,
+      "group": "Shape"
+    }
+  ],
+  "pipeline": {
+    "intermediateBuffers": [],
+    "passes": [
+      {
+        "passIndex": 0,
+        "fragmentShader": "main.frag",
+        "inputs": [
+          {
+            "type": "source_texture",
+            "index": 0
+          },
+          {
+            "type": "source_texture",
+            "index": 1
+          }
+        ],
+        "output": {
+          "type": "canvas"
+        }
+      }
+    ]
+  }
+}

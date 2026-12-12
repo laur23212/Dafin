@@ -1,0 +1,66 @@
+{
+  "id": "dafin.tr.checker_pop",
+  "displayName": "Checker Pop",
+  "category": "geometric",
+  "tags": [
+    "checkerboard",
+    "squares",
+    "grid",
+    "pop"
+  ],
+  "order": 11277,
+  "audioCurve": "crossfade",
+  "previewStrip": "preview_strip.webp",
+  "previewFrames": 12,
+  "parameters": [
+    {
+      "identifier": "cells",
+      "displayName": "Rows",
+      "type": "int",
+      "minValue": 2,
+      "maxValue": 20,
+      "defaultValue": 6
+    },
+    {
+      "identifier": "origin",
+      "displayName": "Wave from",
+      "type": "choice",
+      "options": [
+        "Centre",
+        "Left",
+        "Top left"
+      ],
+      "defaultValue": 0
+    },
+    {
+      "identifier": "spin",
+      "displayName": "Spin",
+      "type": "float",
+      "minValue": 0,
+      "maxValue": 2,
+      "defaultValue": 0.5
+    }
+  ],
+  "pipeline": {
+    "intermediateBuffers": [],
+    "passes": [
+      {
+        "passIndex": 0,
+        "fragmentShader": "main.frag",
+        "inputs": [
+          {
+            "type": "source_texture",
+            "index": 0
+          },
+          {
+            "type": "source_texture",
+            "index": 1
+          }
+        ],
+        "output": {
+          "type": "canvas"
+        }
+      }
+    ]
+  }
+}

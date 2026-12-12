@@ -1,0 +1,104 @@
+{
+  "id": "dafin.tr.block_glitch_shuffle",
+  "displayName": "Block Glitch Shuffle",
+  "category": "glitch",
+  "tags": [
+    "blocks",
+    "glitch",
+    "digital",
+    "datamosh",
+    "pixel"
+  ],
+  "order": 11261,
+  "audioCurve": "crossfade",
+  "previewStrip": "preview_strip.webp",
+  "previewFrames": 12,
+  "parameters": [
+    {
+      "identifier": "color1",
+      "displayName": "First colour",
+      "type": "color",
+      "defaultValue": "#ff8f57",
+      "swatches": [
+        "#2f86a6",
+        "#f6ad35",
+        "#ff4d6d",
+        "#7b5cff",
+        "#23d18b",
+        "#ffffff",
+        "#111318",
+        "#ff8f57"
+      ],
+      "group": "Colours"
+    },
+    {
+      "identifier": "color2",
+      "displayName": "Second colour",
+      "type": "color",
+      "defaultValue": "#ff4d63",
+      "swatches": [
+        "#2f86a6",
+        "#f6ad35",
+        "#ff4d6d",
+        "#7b5cff",
+        "#23d18b",
+        "#ffffff",
+        "#111318",
+        "#ff4d63"
+      ],
+      "group": "Colours"
+    },
+    {
+      "identifier": "fill",
+      "displayName": "Fill",
+      "type": "choice",
+      "options": [
+        "Colours",
+        "Clip tinted",
+        "Clip"
+      ],
+      "defaultValue": 2,
+      "group": "Colours"
+    },
+    {
+      "identifier": "blockSize",
+      "displayName": "Block size",
+      "type": "float",
+      "minValue": 0.3,
+      "maxValue": 2.5,
+      "defaultValue": 1,
+      "group": "Shape"
+    },
+    {
+      "identifier": "displace",
+      "displayName": "Displacement",
+      "type": "float",
+      "minValue": 0,
+      "maxValue": 1,
+      "defaultValue": 0.6,
+      "group": "Shape"
+    }
+  ],
+  "pipeline": {
+    "intermediateBuffers": [],
+    "passes": [
+      {
+        "passIndex": 0,
+        "fragmentShader": "main.frag",
+        "inputs": [
+          {
+            "type": "source_texture",
+            "index": 0
+          },
+          {
+            "type": "source_texture",
+            "index": 1
+          }
+        ],
+        "output": {
+          "type": "canvas"
+        }
+      }
+    ]
+  }
+}

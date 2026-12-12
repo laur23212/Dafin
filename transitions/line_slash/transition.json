@@ -1,0 +1,79 @@
+{
+  "id": "dafin.tr.line_slash",
+  "displayName": "Line Slash Split",
+  "category": "geometric",
+  "tags": [
+    "slash",
+    "split",
+    "line",
+    "cut",
+    "minimal"
+  ],
+  "order": 11272,
+  "audioCurve": "crossfade",
+  "previewStrip": "preview_strip.webp",
+  "previewFrames": 12,
+  "parameters": [
+    {
+      "identifier": "lineColor",
+      "displayName": "Line colour",
+      "type": "color",
+      "defaultValue": "#ffffff",
+      "swatches": [
+        "#ffffff",
+        "#fff1dc",
+        "#ffd9a8",
+        "#bfe6ff",
+        "#ffb3d1",
+        "#2b3a4a"
+      ],
+      "group": "Look"
+    },
+    {
+      "identifier": "angle",
+      "displayName": "Angle",
+      "type": "float",
+      "minValue": -80,
+      "maxValue": 80,
+      "defaultValue": 35
+    },
+    {
+      "identifier": "gap",
+      "displayName": "Gap",
+      "type": "float",
+      "minValue": 0,
+      "maxValue": 1,
+      "defaultValue": 0.3
+    },
+    {
+      "identifier": "shadow",
+      "displayName": "Shadow",
+      "type": "float",
+      "minValue": 0,
+      "maxValue": 1,
+      "defaultValue": 0.6
+    }
+  ],
+  "pipeline": {
+    "intermediateBuffers": [],
+    "passes": [
+      {
+        "passIndex": 0,
+        "fragmentShader": "main.frag",
+        "inputs": [
+          {
+            "type": "source_texture",
+            "index": 0
+          },
+          {
+            "type": "source_texture",
+            "index": 1
+          }
+        ],
+        "output": {
+          "type": "canvas"
+        }
+      }
+    ]
+  }
+}

@@ -1,0 +1,112 @@
+{
+  "id": "dafin.tr.orbit_arcs",
+  "displayName": "Orbit Arcs",
+  "category": "geometric",
+  "tags": [
+    "arcs",
+    "circles",
+    "orbit",
+    "spin",
+    "flat"
+  ],
+  "order": 11273,
+  "audioCurve": "crossfade",
+  "previewStrip": "preview_strip.webp",
+  "previewFrames": 12,
+  "parameters": [
+    {
+      "identifier": "color1",
+      "displayName": "First colour",
+      "type": "color",
+      "defaultValue": "#ff5a78",
+      "swatches": [
+        "#2f86a6",
+        "#f6ad35",
+        "#ff4d6d",
+        "#7b5cff",
+        "#23d18b",
+        "#ffffff",
+        "#111318",
+        "#ff5a78"
+      ],
+      "group": "Colours"
+    },
+    {
+      "identifier": "color2",
+      "displayName": "Second colour",
+      "type": "color",
+      "defaultValue": "#33ddf0",
+      "swatches": [
+        "#2f86a6",
+        "#f6ad35",
+        "#ff4d6d",
+        "#7b5cff",
+        "#23d18b",
+        "#ffffff",
+        "#111318",
+        "#33ddf0"
+      ],
+      "group": "Colours"
+    },
+    {
+      "identifier": "color3",
+      "displayName": "Third colour",
+      "type": "color",
+      "defaultValue": "#ffd75e",
+      "swatches": [
+        "#2f86a6",
+        "#f6ad35",
+        "#ff4d6d",
+        "#7b5cff",
+        "#23d18b",
+        "#ffffff",
+        "#111318",
+        "#ffd75e"
+      ],
+      "group": "Colours"
+    },
+    {
+      "identifier": "fill",
+      "displayName": "Fill",
+      "type": "choice",
+      "options": [
+        "Colours",
+        "Clip tinted",
+        "Clip"
+      ],
+      "defaultValue": 0,
+      "group": "Colours"
+    },
+    {
+      "identifier": "speed",
+      "displayName": "Spin",
+      "type": "float",
+      "minValue": 0,
+      "maxValue": 2,
+      "defaultValue": 0.8,
+      "group": "Motion"
+    }
+  ],
+  "pipeline": {
+    "intermediateBuffers": [],
+    "passes": [
+      {
+        "passIndex": 0,
+        "fragmentShader": "main.frag",
+        "inputs": [
+          {
+            "type": "source_texture",
+            "index": 0
+          },
+          {
+            "type": "source_texture",
+            "index": 1
+          }
+        ],
+        "output": {
+          "type": "canvas"
+        }
+      }
+    ]
+  }
+}

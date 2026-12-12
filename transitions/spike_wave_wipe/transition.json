@@ -1,0 +1,93 @@
+{
+  "id": "dafin.tr.spike_wave_wipe",
+  "displayName": "Spike Wave Wipe",
+  "category": "geometric",
+  "tags": [
+    "waveform",
+    "spikes",
+    "audio",
+    "jagged",
+    "wipe"
+  ],
+  "order": 11265,
+  "audioCurve": "crossfade",
+  "previewStrip": "preview_strip.webp",
+  "previewFrames": 12,
+  "parameters": [
+    {
+      "identifier": "waveColor",
+      "displayName": "Wave colour",
+      "type": "color",
+      "defaultValue": "#ffffff",
+      "swatches": [
+        "#ffffff",
+        "#fff1dc",
+        "#ffd9a8",
+        "#bfe6ff",
+        "#ffb3d1",
+        "#2f86a6",
+        "#f6ad35",
+        "#ff4d6d",
+        "#7b5cff",
+        "#23d18b",
+        "#ffffff",
+        "#111318"
+      ],
+      "group": "Colours"
+    },
+    {
+      "identifier": "fill",
+      "displayName": "Fill",
+      "type": "choice",
+      "options": [
+        "Colours",
+        "Clip tinted",
+        "Clip"
+      ],
+      "defaultValue": 0,
+      "group": "Colours"
+    },
+    {
+      "identifier": "spikiness",
+      "displayName": "Spikiness",
+      "type": "float",
+      "minValue": 0,
+      "maxValue": 1.5,
+      "defaultValue": 1,
+      "group": "Shape"
+    },
+    {
+      "identifier": "fromTop",
+      "displayName": "Rises from",
+      "type": "choice",
+      "options": [
+        "Bottom",
+        "Top"
+      ],
+      "defaultValue": 0,
+      "group": "Shape"
+    }
+  ],
+  "pipeline": {
+    "intermediateBuffers": [],
+    "passes": [
+      {
+        "passIndex": 0,
+        "fragmentShader": "main.frag",
+        "inputs": [
+          {
+            "type": "source_texture",
+            "index": 0
+          },
+          {
+            "type": "source_texture",
+            "index": 1
+          }
+        ],
+        "output": {
+          "type": "canvas"
+        }
+      }
+    ]
+  }
+}

@@ -15,11 +15,14 @@
 #include "engine/compositor/layers/MaskApplier.h"
 #include "engine/render2d/vector/VectorInspect.h"
 
+#include <QColor>
 #include <QDateTime>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QUuid>
+
+#include <cmath>
 
 using namespace drift::appdetail;
 using drift::mcpdetail::findClipById;
@@ -1593,16 +1596,36 @@ void AppController::setTransitionKind(int trackIndex, const QString &transitionI
 namespace {
 
 
-// Transition parameters are declared floats or bools, matching the effect parameter UI.
+// Transition parameters set from a number: floats, bools, whole numbers and choice indices.
+// Dafin: an int or a choice is rounded (and a choice clamped to its options), so a dropdown or a
+// typed value can never land between two options. Colours go through setTransitionColorParam.
 QVariant coerceTransitionParam(const TransitionPresetEntry *def, const QString &key, double value)
 {
     if (def) {
         for (const drift::EffectParamSpec &param : def->meta.parameters) {
-            if (param.key == key)
-                return param.isBoolean() ? QVariant(value > 0.5) : QVariant(value);
+            if (param.key != key)
+                continue;
+            if (param.isBoolean())
+                return QVariant(value > 0.5);
+            if (param.isEnum())
+                return QVariant(double(qBound(0, int(std::lround(value)), qMax(0, int(param.options.size()) - 1))));
+            if (param.isInt())
+                return QVariant(double(std::lround(qBound(param.min, value, param.max))));
+            return QVariant(value);
         }
     }
     return value;
+}
+
+const drift::EffectParamSpec *transitionParamSpec(const TransitionPresetEntry *def, const QString &key)
+{
+    if (!def)
+        return nullptr;
+    for (const drift::EffectParamSpec &param : def->meta.parameters) {
+        if (param.key == key)
+            return &param;
+    }
+    return nullptr;
 }
 
 } // namespace
@@ -1642,6 +1665,45 @@ bool AppController::setTransitionParam(int trackIndex, const QString &transition
     const drift::Project before = m_project;
     transition->parameters.insert(
         key, coerceTransitionParam(transitionDefForId(transition->kindId), key, value));
+    pushProjectEdit(before, tr("Edit transition"));
+    finishEdit(tr("Transition updated"));
+    emit selectedTransitionDataChanged();
+    return true;
+}
+
+bool AppController::setTransitionColorParam(int trackIndex, const QString &transitionId, const QString &key,
+                                            const QString &hex)
+{
+    if (trackIndex < 0 || trackIndex >= m_project.tracks().size() || key.isEmpty())
+        return false;
+
+    drift::Track &track = m_project.tracks()[trackIndex];
+    drift::Transition *transition = findTransition(track, transitionId);
+    if (!transition)
+        return false;
+
+    const drift::EffectParamSpec *spec = transitionParamSpec(transitionDefForId(transition->kindId), key);
+    if (!spec || !spec->isColor())
+        return false;
+    // Stored like an effect colour: #rrggbb, or #rrggbbaa when the parameter carries alpha
+    // (QColor reads eight digits as #aarrggbb, so the channels are rebuilt by hand).
+    QString text = hex.trimmed().toLower();
+    if (!text.startsWith(QLatin1Char('#')))
+        text.prepend(QLatin1Char('#'));
+    const QString rgb = text.left(7);
+    if (!QColor(rgb).isValid() || (text.size() != 7 && text.size() != 9))
+        return false;
+    QString stored = rgb;
+    if (spec->alpha) {
+        bool ok = false;
+        const int a = text.size() == 9 ? text.mid(7, 2).toInt(&ok, 16) : 255;
+        stored += QStringLiteral("%1").arg(text.size() == 9 && ok ? a : 255, 2, 16, QLatin1Char('0'));
+    }
+    if (transition->parameters.value(key).toString() == stored)
+        return true;
+
+    const drift::Project before = m_project;
+    transition->parameters.insert(key, stored);
     pushProjectEdit(before, tr("Edit transition"));
     finishEdit(tr("Transition updated"));
     emit selectedTransitionDataChanged();

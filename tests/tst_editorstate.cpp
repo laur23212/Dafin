@@ -388,6 +388,7 @@ private slots:
     void addTransitionBetweenAdjacentTextClips();
     void clipAnimationUndoRestoresKind();
     void setTransitionKindAndDurationPersist();
+    void transitionColourAndChoiceParams();
     void replaceTransitionOnDrop();
     void overlapDoesNotAutoApplyCrossfade();
     void trimmingOverlapClampsStaleTransitionDuration();
@@ -9154,6 +9155,48 @@ void EditorStateTest::setTransitionKindAndDurationPersist()
     const QVariantMap transition = state.transitionBetweenClips(0, 0);
     QCOMPARE(transition.value(QStringLiteral("kind")).toString(), QStringLiteral("zoom_in"));
     QCOMPARE(transition.value(QStringLiteral("duration")).toDouble(), 1.25);
+}
+
+// Dafin: a transition's colour parameter takes a swatch (one undo step, normalised hex), a choice
+// is stored as a whole option index, and the panel map carries options, swatches and groups.
+void EditorStateTest::transitionColourAndChoiceParams()
+{
+    AssetLibrary library;
+    AppController state(&library);
+    appendAdjacentShapeClips(*state.project());
+
+    state.addTransition(0, 0, QStringLiteral("dafin.tr.liquid_blob_bloom"), 0.5);
+    const QString id = state.transitionBetweenClips(0, 0).value(QStringLiteral("id")).toString();
+    QVERIFY(!id.isEmpty());
+
+    const auto paramFor = [&](const QString &key) {
+        for (const QVariant &v : state.transitionBetweenClips(0, 0).value(QStringLiteral("params")).toList()) {
+            if (v.toMap().value(QStringLiteral("key")).toString() == key)
+                return v.toMap();
+        }
+        return QVariantMap();
+    };
+
+    const QVariantMap colour = paramFor(QStringLiteral("color1"));
+    QCOMPARE(colour.value(QStringLiteral("type")).toString(), QStringLiteral("color"));
+    QCOMPARE(colour.value(QStringLiteral("value")).toString(), QStringLiteral("#2f86a6"));
+    QVERIFY(!colour.value(QStringLiteral("swatches")).toStringList().isEmpty());
+    QCOMPARE(colour.value(QStringLiteral("group")).toString(), QStringLiteral("Colours"));
+
+    QVERIFY(state.setTransitionColorParam(0, id, QStringLiteral("color1"), QStringLiteral("#FF00AA")));
+    QCOMPARE(paramFor(QStringLiteral("color1")).value(QStringLiteral("value")).toString(), QStringLiteral("#ff00aa"));
+    state.undo();
+    QCOMPARE(paramFor(QStringLiteral("color1")).value(QStringLiteral("value")).toString(), QStringLiteral("#2f86a6"));
+    QVERIFY(!state.setTransitionColorParam(0, id, QStringLiteral("color1"), QStringLiteral("not a colour")));
+    QVERIFY(!state.setTransitionColorParam(0, id, QStringLiteral("wobble"), QStringLiteral("#ffffff")));
+
+    const QVariantMap fill = paramFor(QStringLiteral("fill"));
+    QCOMPARE(fill.value(QStringLiteral("type")).toString(), QStringLiteral("enum"));
+    QCOMPARE(fill.value(QStringLiteral("options")).toStringList().size(), 3);
+    QVERIFY(state.setTransitionParam(0, id, QStringLiteral("fill"), 1.6));
+    QCOMPARE(paramFor(QStringLiteral("fill")).value(QStringLiteral("value")).toDouble(), 2.0);
+    QVERIFY(state.setTransitionParam(0, id, QStringLiteral("fill"), 9.0));
+    QCOMPARE(paramFor(QStringLiteral("fill")).value(QStringLiteral("value")).toDouble(), 2.0);
 }
 
 void EditorStateTest::replaceTransitionOnDrop()
@@ -20436,7 +20479,7 @@ void EditorStateTest::assetHandoffPackagesLoadAndApply()
         QVERIFY2(QFileInfo::exists(def->previewStripPath), qPrintable(id));
         QVERIFY2(def->previewFrames >= 1, qPrintable(id));
     }
-    QCOMPARE(transitionIds.size(), 118);
+    QCOMPARE(transitionIds.size(), 167); // 118 handoff + 49 Dafin Motion Pack
 
     // One clip takes every effect with its defaults.
     {

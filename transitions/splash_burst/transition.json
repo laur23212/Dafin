@@ -1,0 +1,98 @@
+{
+  "id": "dafin.tr.splash_burst",
+  "displayName": "Splash Burst",
+  "category": "liquid",
+  "tags": [
+    "water",
+    "splash",
+    "cartoon",
+    "liquid"
+  ],
+  "order": 11232,
+  "audioCurve": "crossfade",
+  "previewStrip": "preview_strip.webp",
+  "previewFrames": 12,
+  "parameters": [
+    {
+      "identifier": "liquidColor",
+      "displayName": "Liquid colour",
+      "type": "color",
+      "defaultValue": "#29b6e6",
+      "swatches": [
+        "#29b6e6",
+        "#12d0d8",
+        "#2f6df6",
+        "#ffffff",
+        "#8a5cff",
+        "#ff4d8d"
+      ],
+      "group": "Colours"
+    },
+    {
+      "identifier": "foamColor",
+      "displayName": "Foam colour",
+      "type": "color",
+      "defaultValue": "#ffffff",
+      "swatches": [
+        "#ffffff",
+        "#fff1dc",
+        "#ffd9a8",
+        "#bfe6ff",
+        "#ffb3d1"
+      ],
+      "group": "Colours"
+    },
+    {
+      "identifier": "fill",
+      "displayName": "Fill",
+      "type": "choice",
+      "options": [
+        "Colours",
+        "Clip tinted",
+        "Clip"
+      ],
+      "defaultValue": 0,
+      "group": "Colours"
+    },
+    {
+      "identifier": "height",
+      "displayName": "Height",
+      "type": "float",
+      "minValue": 0,
+      "maxValue": 1,
+      "defaultValue": 0.4,
+      "group": "Shape"
+    },
+    {
+      "identifier": "spray",
+      "displayName": "Spray",
+      "type": "float",
+      "minValue": 0,
+      "maxValue": 1,
+      "defaultValue": 0.7,
+      "group": "Shape"
+    }
+  ],
+  "pipeline": {
+    "intermediateBuffers": [],
+    "passes": [
+      {
+        "passIndex": 0,
+        "fragmentShader": "main.frag",
+        "inputs": [
+          {
+            "type": "source_texture",
+            "index": 0
+          },
+          {
+            "type": "source_texture",
+            "index": 1
+          }
+        ],
+        "output": {
+          "type": "canvas"
+        }
+      }
+    ]
+  }
+}

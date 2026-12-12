@@ -1,0 +1,76 @@
+{
+  "id": "dafin.tr.liquid_drip_split",
+  "displayName": "Liquid Drip Split",
+  "category": "liquid",
+  "tags": [
+    "drip",
+    "drop",
+    "liquid",
+    "blob"
+  ],
+  "order": 11235,
+  "audioCurve": "crossfade",
+  "previewStrip": "preview_strip.webp",
+  "previewFrames": 12,
+  "parameters": [
+    {
+      "identifier": "liquidColor",
+      "displayName": "Liquid colour",
+      "type": "color",
+      "defaultValue": "#0a66d6",
+      "swatches": [
+        "#29b6e6",
+        "#12d0d8",
+        "#2f6df6",
+        "#ffffff",
+        "#8a5cff",
+        "#ff4d8d",
+        "#0a66d6"
+      ],
+      "group": "Colours"
+    },
+    {
+      "identifier": "fill",
+      "displayName": "Fill",
+      "type": "choice",
+      "options": [
+        "Colours",
+        "Clip tinted",
+        "Clip"
+      ],
+      "defaultValue": 0,
+      "group": "Colours"
+    },
+    {
+      "identifier": "wobble",
+      "displayName": "Wobble",
+      "type": "float",
+      "minValue": 0,
+      "maxValue": 1,
+      "defaultValue": 0.6,
+      "group": "Shape"
+    }
+  ],
+  "pipeline": {
+    "intermediateBuffers": [],
+    "passes": [
+      {
+        "passIndex": 0,
+        "fragmentShader": "main.frag",
+        "inputs": [
+          {
+            "type": "source_texture",
+            "index": 0
+          },
+          {
+            "type": "source_texture",
+            "index": 1
+          }
+        ],
+        "output": {
+          "type": "canvas"
+        }
+      }
+    ]
+  }
+}

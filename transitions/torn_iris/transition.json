@@ -1,0 +1,72 @@
+{
+  "id": "dafin.tr.torn_iris",
+  "displayName": "Torn Paper Iris",
+  "category": "cinematic",
+  "tags": [
+    "paper",
+    "torn",
+    "iris",
+    "hole",
+    "reveal"
+  ],
+  "order": 11262,
+  "audioCurve": "crossfade",
+  "previewStrip": "preview_strip.webp",
+  "previewFrames": 12,
+  "parameters": [
+    {
+      "identifier": "paperColor",
+      "displayName": "Paper rim",
+      "type": "color",
+      "defaultValue": "#fffaf0",
+      "swatches": [
+        "#ffffff",
+        "#fff1dc",
+        "#ffd9a8",
+        "#bfe6ff",
+        "#ffb3d1"
+      ],
+      "group": "Look"
+    },
+    {
+      "identifier": "fiber",
+      "displayName": "Ragged edge",
+      "type": "float",
+      "minValue": 0,
+      "maxValue": 1,
+      "defaultValue": 0.7,
+      "group": "Look"
+    },
+    {
+      "identifier": "roundness",
+      "displayName": "Stretch to frame",
+      "type": "float",
+      "minValue": 0,
+      "maxValue": 1,
+      "defaultValue": 0.75,
+      "group": "Look"
+    }
+  ],
+  "pipeline": {
+    "intermediateBuffers": [],
+    "passes": [
+      {
+        "passIndex": 0,
+        "fragmentShader": "main.frag",
+        "inputs": [
+          {
+            "type": "source_texture",
+            "index": 0
+          },
+          {
+            "type": "source_texture",
+            "index": 1
+          }
+        ],
+        "output": {
+          "type": "canvas"
+        }
+      }
+    ]
+  }
+}

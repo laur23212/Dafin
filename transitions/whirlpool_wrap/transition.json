@@ -1,0 +1,120 @@
+{
+  "id": "dafin.tr.whirlpool_wrap",
+  "displayName": "Whirlpool Wrap",
+  "category": "liquid",
+  "tags": [
+    "whirlpool",
+    "spiral",
+    "swirl",
+    "vortex"
+  ],
+  "order": 11237,
+  "audioCurve": "crossfade",
+  "previewStrip": "preview_strip.webp",
+  "previewFrames": 12,
+  "parameters": [
+    {
+      "identifier": "color1",
+      "displayName": "Body colour",
+      "type": "color",
+      "defaultValue": "#03141c",
+      "swatches": [
+        "#0d0d12",
+        "#1b1f2a",
+        "#2b1a3d",
+        "#3a0d0d",
+        "#ffffff",
+        "#03141c"
+      ],
+      "group": "Colours"
+    },
+    {
+      "identifier": "color2",
+      "displayName": "Band colour",
+      "type": "color",
+      "defaultValue": "#ff2f6a",
+      "swatches": [
+        "#2f86a6",
+        "#f6ad35",
+        "#ff4d6d",
+        "#7b5cff",
+        "#23d18b",
+        "#ffffff",
+        "#111318",
+        "#ff2f6a"
+      ],
+      "group": "Colours"
+    },
+    {
+      "identifier": "color3",
+      "displayName": "Edge colour",
+      "type": "color",
+      "defaultValue": "#d8c200",
+      "swatches": [
+        "#2f86a6",
+        "#f6ad35",
+        "#ff4d6d",
+        "#7b5cff",
+        "#23d18b",
+        "#ffffff",
+        "#111318",
+        "#d8c200"
+      ],
+      "group": "Colours"
+    },
+    {
+      "identifier": "fill",
+      "displayName": "Fill",
+      "type": "choice",
+      "options": [
+        "Colours",
+        "Clip tinted",
+        "Clip"
+      ],
+      "defaultValue": 0,
+      "group": "Colours"
+    },
+    {
+      "identifier": "turns",
+      "displayName": "Turns",
+      "type": "float",
+      "minValue": 0.3,
+      "maxValue": 3,
+      "defaultValue": 1.2,
+      "group": "Shape"
+    },
+    {
+      "identifier": "spin",
+      "displayName": "Spin",
+      "type": "choice",
+      "options": [
+        "Clockwise",
+        "Counter-clockwise"
+      ],
+      "defaultValue": 0,
+      "group": "Shape"
+    }
+  ],
+  "pipeline": {
+    "intermediateBuffers": [],
+    "passes": [
+      {
+        "passIndex": 0,
+        "fragmentShader": "main.frag",
+        "inputs": [
+          {
+            "type": "source_texture",
+            "index": 0
+          },
+          {
+            "type": "source_texture",
+            "index": 1
+          }
+        ],
+        "output": {
+          "type": "canvas"
+        }
+      }
+    ]
+  }
+}

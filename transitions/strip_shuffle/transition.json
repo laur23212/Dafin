@@ -1,0 +1,83 @@
+{
+  "id": "dafin.tr.strip_shuffle",
+  "displayName": "Strip Shuffle",
+  "category": "geometric",
+  "tags": [
+    "strips",
+    "slices",
+    "columns",
+    "shuffle"
+  ],
+  "order": 11216,
+  "audioCurve": "crossfade",
+  "previewStrip": "preview_strip.webp",
+  "previewFrames": 12,
+  "parameters": [
+    {
+      "identifier": "strips",
+      "displayName": "Strips",
+      "type": "int",
+      "minValue": 2,
+      "maxValue": 24,
+      "defaultValue": 7
+    },
+    {
+      "identifier": "stagger",
+      "displayName": "Stagger",
+      "type": "float",
+      "minValue": 0,
+      "maxValue": 0.6,
+      "defaultValue": 0.3
+    },
+    {
+      "identifier": "mode",
+      "displayName": "Movement",
+      "type": "choice",
+      "options": [
+        "Alternate",
+        "All up",
+        "All down",
+        "Random"
+      ],
+      "defaultValue": 0
+    },
+    {
+      "identifier": "blur",
+      "displayName": "Motion blur",
+      "type": "float",
+      "minValue": 0,
+      "maxValue": 1,
+      "defaultValue": 0.6
+    },
+    {
+      "identifier": "gapShade",
+      "displayName": "Seam shadow",
+      "type": "float",
+      "minValue": 0,
+      "maxValue": 1,
+      "defaultValue": 0.6
+    }
+  ],
+  "pipeline": {
+    "intermediateBuffers": [],
+    "passes": [
+      {
+        "passIndex": 0,
+        "fragmentShader": "main.frag",
+        "inputs": [
+          {
+            "type": "source_texture",
+            "index": 0
+          },
+          {
+            "type": "source_texture",
+            "index": 1
+          }
+        ],
+        "output": {
+          "type": "canvas"
+        }
+      }
+    ]
+  }
+}

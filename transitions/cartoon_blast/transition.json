@@ -1,0 +1,97 @@
+{
+  "id": "dafin.tr.cartoon_blast",
+  "displayName": "Cartoon Blast",
+  "category": "geometric",
+  "tags": [
+    "explosion",
+    "boom",
+    "anime",
+    "cartoon",
+    "fire",
+    "burst"
+  ],
+  "order": 11215,
+  "audioCurve": "crossfade",
+  "previewStrip": "preview_strip.webp",
+  "previewFrames": 12,
+  "parameters": [
+    {
+      "identifier": "coreColor",
+      "displayName": "Core colour",
+      "type": "color",
+      "defaultValue": "#fff59a",
+      "swatches": [
+        "#fff59a",
+        "#ffffff",
+        "#9af7ff",
+        "#d6ff8a"
+      ],
+      "group": "Colours"
+    },
+    {
+      "identifier": "rimColor",
+      "displayName": "Rim colour",
+      "type": "color",
+      "defaultValue": "#ff1f10",
+      "swatches": [
+        "#ff1f10",
+        "#ff7a00",
+        "#7b2cff",
+        "#0066ff"
+      ],
+      "group": "Colours"
+    },
+    {
+      "identifier": "fill",
+      "displayName": "Fill",
+      "type": "choice",
+      "options": [
+        "Colours",
+        "Clip tinted",
+        "Clip"
+      ],
+      "defaultValue": 0,
+      "group": "Colours"
+    },
+    {
+      "identifier": "spikes",
+      "displayName": "Spikes",
+      "type": "int",
+      "minValue": 5,
+      "maxValue": 28,
+      "defaultValue": 13,
+      "group": "Shape"
+    },
+    {
+      "identifier": "roughness",
+      "displayName": "Roughness",
+      "type": "float",
+      "minValue": 0,
+      "maxValue": 1,
+      "defaultValue": 0.5,
+      "group": "Shape"
+    }
+  ],
+  "pipeline": {
+    "intermediateBuffers": [],
+    "passes": [
+      {
+        "passIndex": 0,
+        "fragmentShader": "main.frag",
+        "inputs": [
+          {
+            "type": "source_texture",
+            "index": 0
+          },
+          {
+            "type": "source_texture",
+            "index": 1
+          }
+        ],
+        "output": {
+          "type": "canvas"
+        }
+      }
+    ]
+  }
+}

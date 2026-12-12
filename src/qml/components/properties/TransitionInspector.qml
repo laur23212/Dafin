@@ -289,16 +289,43 @@ Item {
             // Integer model: preview ticks replace params as a new list; a count
             // model keeps the pressed slider alive across those updates.
             // An audio track only hears the transition, so its picture parameters don't apply.
+            // Dafin: colours get a swatch (plus the package's preset shades), choices a dropdown,
+            // and a parameter that starts a new "group" gets a small section heading.
             Repeater {
                 model: root.activeTransition.audioOnly ? 0 : (root.activeTransition.params || []).length
                 delegate: Column {
                     id: trParamRow
                     required property int index
                     readonly property var paramData: (root.activeTransition.params || [])[index] || ({})
+                    readonly property string kind: paramData.type || "float"
+                    readonly property bool isColor: kind === "color"
+                    readonly property bool isChoice: kind === "enum"
+                    readonly property string groupName: paramData.group || ""
+                    readonly property bool startsGroup: {
+                        if (groupName === "")
+                            return false
+                        const prev = index > 0 ? (root.activeTransition.params || [])[index - 1] : null
+                        return !prev || (prev.group || "") !== groupName
+                    }
+                    readonly property string hexValue: {
+                        const v = paramData.value
+                        return typeof v === "string" && v.charAt(0) === "#" ? v : "#ffffff"
+                    }
                     width: root.width
                     spacing: 4
 
+                    Text {
+                        visible: trParamRow.startsGroup
+                        topPadding: trParamRow.index > 0 ? 6 : 0
+                        text: trParamRow.groupName
+                        color: Theme.c.transitionInspector.foreground
+                        font.family: Theme.fontFamily
+                        font.pixelSize: Theme.fontSizeXs
+                        font.bold: true
+                    }
+
                     Row {
+                        visible: !trParamRow.isColor
                         width: parent.width
                         spacing: 8
                         Text {
@@ -312,16 +339,78 @@ Item {
                         }
                         Text {
                             width: 40
+                            visible: !trParamRow.isChoice
                             horizontalAlignment: Text.AlignRight
                             text: trParamRow.paramData.isBoolean
                                   ? (trParamRow.paramData.value ? qsTr("On") : qsTr("Off"))
                                   : Number(trParamSlider.value).toFixed(
-                                        Math.abs(trParamRow.paramData.max - trParamRow.paramData.min) >= 10 ? 1 : 2)
+                                        trParamRow.kind === "int" ? 0
+                                        : Math.abs(trParamRow.paramData.max - trParamRow.paramData.min) >= 10 ? 1 : 2)
                             color: Theme.c.transitionInspector.foreground
                             font.family: Theme.monoFontFamily
                             font.pixelSize: Theme.fontSizeXs
                             anchors.verticalCenter: parent.verticalCenter
                         }
+                    }
+
+                    // Colour: name, picker, then the package's preset shades.
+                    Row {
+                        visible: trParamRow.isColor
+                        width: parent.width
+                        spacing: 8
+                        Text {
+                            width: parent.width - 48
+                            elide: Text.ElideRight
+                            text: trParamRow.paramData.label
+                            color: Theme.c.transitionInspector.foregroundMuted
+                            font.family: Theme.fontFamily
+                            font.pixelSize: Theme.fontSizeXs
+                            anchors.verticalCenter: parent.verticalCenter
+                        }
+                        ColorSwatchField {
+                            anchors.verticalCenter: parent.verticalCenter
+                            hex: trParamRow.hexValue.substring(0, 7)
+                            tooltip: qsTr("Choose %1").arg(trParamRow.paramData.label)
+                            onEdited: value => EditorState.setTransitionColorParam(
+                                          root.transitionEditTrack, root.activeTransition.id,
+                                          trParamRow.paramData.key, value)
+                        }
+                    }
+                    Flow {
+                        visible: trParamRow.isColor && (trParamRow.paramData.swatches || []).length > 0
+                        width: parent.width
+                        spacing: 6
+                        Repeater {
+                            model: trParamRow.isColor ? (trParamRow.paramData.swatches || []) : []
+                            delegate: Rectangle {
+                                required property string modelData
+                                readonly property bool current: trParamRow.hexValue.substring(0, 7).toLowerCase() === modelData
+                                width: 20
+                                height: 20
+                                radius: 4
+                                color: modelData
+                                border.width: current ? 2 : 1
+                                border.color: current ? Theme.c.transitionInspector.foreground
+                                              : Theme.c.transitionInspector.foregroundMuted
+                                MouseArea {
+                                    anchors.fill: parent
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: EditorState.setTransitionColorParam(
+                                                   root.transitionEditTrack, root.activeTransition.id,
+                                                   trParamRow.paramData.key, parent.modelData)
+                                }
+                            }
+                        }
+                    }
+
+                    ThemedComboBox {
+                        visible: trParamRow.isChoice
+                        width: parent.width
+                        model: trParamRow.isChoice ? (trParamRow.paramData.options || []) : []
+                        currentIndex: Math.round(Number(trParamRow.paramData.value) || 0)
+                        onActivated: (index) => EditorState.setTransitionParam(
+                                         root.transitionEditTrack, root.activeTransition.id,
+                                         trParamRow.paramData.key, index)
                     }
 
                     ThemedSwitch {
@@ -336,13 +425,14 @@ Item {
                         id: trParamSlider
                         lockWhilePlaying: true
                         label: trParamRow.paramData.label
-                        visible: !trParamRow.paramData.isBoolean
+                        visible: !trParamRow.paramData.isBoolean && !trParamRow.isColor && !trParamRow.isChoice
                         width: parent.width
                         from: trParamRow.paramData.min
                         to: trParamRow.paramData.max
+                        stepSize: Number(trParamRow.paramData.step) || 0
                         Binding on value {
-                            when: !trParamSlider.pressed
-                            value: trParamRow.paramData.value
+                            when: !trParamSlider.pressed && !trParamRow.isColor
+                            value: Number(trParamRow.paramData.value) || 0
                         }
                         onMoved: EditorState.previewSetTransitionParam(
                                      root.transitionEditTrack, root.activeTransition.id,

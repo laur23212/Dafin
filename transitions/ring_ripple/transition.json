@@ -1,0 +1,112 @@
+{
+  "id": "dafin.tr.ring_ripple",
+  "displayName": "Ring Ripple Pop",
+  "category": "geometric",
+  "tags": [
+    "circle",
+    "rings",
+    "pop",
+    "flat",
+    "motion graphics"
+  ],
+  "order": 11271,
+  "audioCurve": "crossfade",
+  "previewStrip": "preview_strip.webp",
+  "previewFrames": 12,
+  "parameters": [
+    {
+      "identifier": "color1",
+      "displayName": "First colour",
+      "type": "color",
+      "defaultValue": "#33a9ac",
+      "swatches": [
+        "#2f86a6",
+        "#f6ad35",
+        "#ff4d6d",
+        "#7b5cff",
+        "#23d18b",
+        "#ffffff",
+        "#111318",
+        "#33a9ac"
+      ],
+      "group": "Colours"
+    },
+    {
+      "identifier": "color2",
+      "displayName": "Second colour",
+      "type": "color",
+      "defaultValue": "#a4e7b0",
+      "swatches": [
+        "#2f86a6",
+        "#f6ad35",
+        "#ff4d6d",
+        "#7b5cff",
+        "#23d18b",
+        "#ffffff",
+        "#111318",
+        "#a4e7b0"
+      ],
+      "group": "Colours"
+    },
+    {
+      "identifier": "color3",
+      "displayName": "Third colour",
+      "type": "color",
+      "defaultValue": "#ffce54",
+      "swatches": [
+        "#2f86a6",
+        "#f6ad35",
+        "#ff4d6d",
+        "#7b5cff",
+        "#23d18b",
+        "#ffffff",
+        "#111318",
+        "#ffce54"
+      ],
+      "group": "Colours"
+    },
+    {
+      "identifier": "fill",
+      "displayName": "Fill",
+      "type": "choice",
+      "options": [
+        "Colours",
+        "Clip tinted",
+        "Clip"
+      ],
+      "defaultValue": 0,
+      "group": "Colours"
+    },
+    {
+      "identifier": "pop",
+      "displayName": "Overshoot",
+      "type": "float",
+      "minValue": 0,
+      "maxValue": 2,
+      "defaultValue": 0.6,
+      "group": "Motion"
+    }
+  ],
+  "pipeline": {
+    "intermediateBuffers": [],
+    "passes": [
+      {
+        "passIndex": 0,
+        "fragmentShader": "main.frag",
+        "inputs": [
+          {
+            "type": "source_texture",
+            "index": 0
+          },
+          {
+            "type": "source_texture",
+            "index": 1
+          }
+        ],
+        "output": {
+          "type": "canvas"
+        }
+      }
+    ]
+  }
+}

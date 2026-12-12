@@ -1,0 +1,69 @@
+{
+  "id": "dafin.tr.aperture_shutter",
+  "displayName": "Aperture Shutter",
+  "category": "cinematic",
+  "tags": [
+    "aperture",
+    "iris",
+    "camera",
+    "shutter",
+    "lens"
+  ],
+  "order": 11264,
+  "audioCurve": "crossfade",
+  "previewStrip": "preview_strip.webp",
+  "previewFrames": 12,
+  "parameters": [
+    {
+      "identifier": "blades",
+      "displayName": "Blades",
+      "type": "int",
+      "minValue": 5,
+      "maxValue": 12,
+      "defaultValue": 7
+    },
+    {
+      "identifier": "bladeColor",
+      "displayName": "Blade colour",
+      "type": "color",
+      "defaultValue": "#3a3d44",
+      "swatches": [
+        "#3a3d44",
+        "#202124",
+        "#8a8f99",
+        "#b08d57"
+      ],
+      "group": "Look"
+    },
+    {
+      "identifier": "twist",
+      "displayName": "Blade twist",
+      "type": "float",
+      "minValue": 0,
+      "maxValue": 3,
+      "defaultValue": 1.2
+    }
+  ],
+  "pipeline": {
+    "intermediateBuffers": [],
+    "passes": [
+      {
+        "passIndex": 0,
+        "fragmentShader": "main.frag",
+        "inputs": [
+          {
+            "type": "source_texture",
+            "index": 0
+          },
+          {
+            "type": "source_texture",
+            "index": 1
+          }
+        ],
+        "output": {
+          "type": "canvas"
+        }
+      }
+    ]
+  }
+}

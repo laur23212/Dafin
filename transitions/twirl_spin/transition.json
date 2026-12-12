@@ -1,0 +1,74 @@
+{
+  "id": "dafin.tr.twirl_spin",
+  "displayName": "Twirl Spin",
+  "category": "liquid",
+  "tags": [
+    "twirl",
+    "twist",
+    "spin",
+    "paint",
+    "distortion"
+  ],
+  "order": 11270,
+  "audioCurve": "crossfade",
+  "previewStrip": "preview_strip.webp",
+  "previewFrames": 12,
+  "parameters": [
+    {
+      "identifier": "amount",
+      "displayName": "Turns",
+      "type": "float",
+      "minValue": 0,
+      "maxValue": 3,
+      "defaultValue": 1.3
+    },
+    {
+      "identifier": "radius",
+      "displayName": "Radius",
+      "type": "float",
+      "minValue": 0.2,
+      "maxValue": 1.5,
+      "defaultValue": 1
+    },
+    {
+      "identifier": "chroma",
+      "displayName": "Colour fringe",
+      "type": "float",
+      "minValue": 0,
+      "maxValue": 1,
+      "defaultValue": 0.35
+    },
+    {
+      "identifier": "spin",
+      "displayName": "Spin",
+      "type": "choice",
+      "options": [
+        "Clockwise",
+        "Counter-clockwise"
+      ],
+      "defaultValue": 0
+    }
+  ],
+  "pipeline": {
+    "intermediateBuffers": [],
+    "passes": [
+      {
+        "passIndex": 0,
+        "fragmentShader": "main.frag",
+        "inputs": [
+          {
+            "type": "source_texture",
+            "index": 0
+          },
+          {
+            "type": "source_texture",
+            "index": 1
+          }
+        ],
+        "output": {
+          "type": "canvas"
+        }
+      }
+    ]
+  }
+}

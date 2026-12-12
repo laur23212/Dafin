@@ -11128,8 +11128,9 @@ void EngineTest::compositorWipeRightRevealsIncomingClip()
 void EngineTest::transitionCatalogLoadsAllPackages()
 {
     const QStringList ids = transitionPresetIds();
-    // 28 from Drift/Dafin + 118 from the ChatGPT asset handoff + 11 dissolve and fade variants (DAFIN.md "Asset library audit").
-    QCOMPARE(ids.size(), 157);
+    // 28 from Drift/Dafin + 118 from the ChatGPT asset handoff + 11 dissolve and fade variants (DAFIN.md "Asset library audit")
+    // + 49 from the Dafin Motion Pack.
+    QCOMPARE(ids.size(), 206);
 
     // The nine ids the pre-shader enum serialized must all still resolve.
     for (const char *legacy : {"crossfade", "dip", "dip_white", "wipe_left", "wipe_right",

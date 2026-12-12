@@ -1,0 +1,108 @@
+{
+  "id": "dafin.tr.bubble_tear_open",
+  "displayName": "Bubble Tear Open",
+  "category": "liquid",
+  "tags": [
+    "tear",
+    "mouth",
+    "bubbles",
+    "open",
+    "liquid"
+  ],
+  "order": 11236,
+  "audioCurve": "crossfade",
+  "previewStrip": "preview_strip.webp",
+  "previewFrames": 12,
+  "parameters": [
+    {
+      "identifier": "color1",
+      "displayName": "First colour",
+      "type": "color",
+      "defaultValue": "#0f2027",
+      "swatches": [
+        "#0d0d12",
+        "#1b1f2a",
+        "#2b1a3d",
+        "#3a0d0d",
+        "#ffffff",
+        "#0f2027"
+      ],
+      "group": "Colours"
+    },
+    {
+      "identifier": "color2",
+      "displayName": "Second colour",
+      "type": "color",
+      "defaultValue": "#5ec6dd",
+      "swatches": [
+        "#2f86a6",
+        "#f6ad35",
+        "#ff4d6d",
+        "#7b5cff",
+        "#23d18b",
+        "#ffffff",
+        "#111318",
+        "#5ec6dd"
+      ],
+      "group": "Colours"
+    },
+    {
+      "identifier": "color3",
+      "displayName": "Third colour",
+      "type": "color",
+      "defaultValue": "#fff7bf",
+      "swatches": [
+        "#ffffff",
+        "#fff1dc",
+        "#ffd9a8",
+        "#bfe6ff",
+        "#ffb3d1",
+        "#fff7bf"
+      ],
+      "group": "Colours"
+    },
+    {
+      "identifier": "fill",
+      "displayName": "Fill",
+      "type": "choice",
+      "options": [
+        "Colours",
+        "Clip tinted",
+        "Clip"
+      ],
+      "defaultValue": 0,
+      "group": "Colours"
+    },
+    {
+      "identifier": "bubbles",
+      "displayName": "Bubble size",
+      "type": "float",
+      "minValue": 0,
+      "maxValue": 1,
+      "defaultValue": 0.5,
+      "group": "Shape"
+    }
+  ],
+  "pipeline": {
+    "intermediateBuffers": [],
+    "passes": [
+      {
+        "passIndex": 0,
+        "fragmentShader": "main.frag",
+        "inputs": [
+          {
+            "type": "source_texture",
+            "index": 0
+          },
+          {
+            "type": "source_texture",
+            "index": 1
+          }
+        ],
+        "output": {
+          "type": "canvas"
+        }
+      }
+    ]
+  }
+}

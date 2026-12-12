@@ -1,0 +1,111 @@
+{
+  "id": "dafin.tr.liquid_blob_bloom",
+  "displayName": "Liquid Blob Bloom",
+  "category": "liquid",
+  "tags": [
+    "blob",
+    "liquid",
+    "organic",
+    "shape",
+    "motion graphics"
+  ],
+  "order": 11201,
+  "audioCurve": "crossfade",
+  "previewStrip": "preview_strip.webp",
+  "previewFrames": 12,
+  "parameters": [
+    {
+      "identifier": "color1",
+      "displayName": "First colour",
+      "type": "color",
+      "defaultValue": "#2f86a6",
+      "swatches": [
+        "#2f86a6",
+        "#f6ad35",
+        "#ff4d6d",
+        "#7b5cff",
+        "#23d18b",
+        "#ffffff",
+        "#111318"
+      ],
+      "group": "Colours"
+    },
+    {
+      "identifier": "color2",
+      "displayName": "Second colour",
+      "type": "color",
+      "defaultValue": "#f6ad35",
+      "swatches": [
+        "#2f86a6",
+        "#f6ad35",
+        "#ff4d6d",
+        "#7b5cff",
+        "#23d18b",
+        "#ffffff",
+        "#111318"
+      ],
+      "group": "Colours"
+    },
+    {
+      "identifier": "fill",
+      "displayName": "Fill",
+      "type": "choice",
+      "options": [
+        "Colours",
+        "Clip tinted",
+        "Clip"
+      ],
+      "defaultValue": 0,
+      "group": "Colours"
+    },
+    {
+      "identifier": "wobble",
+      "displayName": "Wobble",
+      "type": "float",
+      "minValue": 0.02,
+      "maxValue": 0.5,
+      "defaultValue": 0.22,
+      "group": "Shape"
+    },
+    {
+      "identifier": "layerGap",
+      "displayName": "Layer gap",
+      "type": "float",
+      "minValue": 0.04,
+      "maxValue": 0.3,
+      "defaultValue": 0.15,
+      "group": "Shape"
+    },
+    {
+      "identifier": "detail",
+      "displayName": "Detail",
+      "type": "float",
+      "minValue": 0,
+      "maxValue": 1,
+      "defaultValue": 0.35,
+      "group": "Shape"
+    }
+  ],
+  "pipeline": {
+    "intermediateBuffers": [],
+    "passes": [
+      {
+        "passIndex": 0,
+        "fragmentShader": "main.frag",
+        "inputs": [
+          {
+            "type": "source_texture",
+            "index": 0
+          },
+          {
+            "type": "source_texture",
+            "index": 1
+          }
+        ],
+        "output": {
+          "type": "canvas"
+        }
+      }
+    ]
+  }
+}

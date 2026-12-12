@@ -1,0 +1,106 @@
+{
+  "id": "dafin.tr.heart_tunnel",
+  "displayName": "Heart Tunnel",
+  "category": "geometric",
+  "tags": [
+    "heart",
+    "love",
+    "valentine",
+    "tunnel",
+    "rings"
+  ],
+  "order": 11266,
+  "audioCurve": "crossfade",
+  "previewStrip": "preview_strip.webp",
+  "previewFrames": 12,
+  "parameters": [
+    {
+      "identifier": "color1",
+      "displayName": "First colour",
+      "type": "color",
+      "defaultValue": "#c8352c",
+      "swatches": [
+        "#c8352c",
+        "#dd6b62",
+        "#e7a3a0",
+        "#f6c5d6",
+        "#ef8fb4",
+        "#ffffff"
+      ],
+      "group": "Colours"
+    },
+    {
+      "identifier": "color2",
+      "displayName": "Second colour",
+      "type": "color",
+      "defaultValue": "#dd6b62",
+      "swatches": [
+        "#c8352c",
+        "#dd6b62",
+        "#e7a3a0",
+        "#f6c5d6",
+        "#ef8fb4",
+        "#ffffff"
+      ],
+      "group": "Colours"
+    },
+    {
+      "identifier": "color3",
+      "displayName": "Third colour",
+      "type": "color",
+      "defaultValue": "#e7a3a0",
+      "swatches": [
+        "#c8352c",
+        "#dd6b62",
+        "#e7a3a0",
+        "#f6c5d6",
+        "#ef8fb4",
+        "#ffffff"
+      ],
+      "group": "Colours"
+    },
+    {
+      "identifier": "fill",
+      "displayName": "Fill",
+      "type": "choice",
+      "options": [
+        "Colours",
+        "Clip tinted",
+        "Clip"
+      ],
+      "defaultValue": 0,
+      "group": "Colours"
+    },
+    {
+      "identifier": "ringWidth",
+      "displayName": "Ring width",
+      "type": "float",
+      "minValue": 0,
+      "maxValue": 1,
+      "defaultValue": 0.5,
+      "group": "Shape"
+    }
+  ],
+  "pipeline": {
+    "intermediateBuffers": [],
+    "passes": [
+      {
+        "passIndex": 0,
+        "fragmentShader": "main.frag",
+        "inputs": [
+          {
+            "type": "source_texture",
+            "index": 0
+          },
+          {
+            "type": "source_texture",
+            "index": 1
+          }
+        ],
+        "output": {
+          "type": "canvas"
+        }
+      }
+    ]
+  }
+}

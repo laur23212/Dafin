@@ -1588,6 +1588,10 @@ public:
                                         double value);
     Q_INVOKABLE void previewSetTransitionParam(int trackIndex, const QString &transitionId,
                                                const QString &key, double value);
+    // Dafin: a colour parameter of a transition ("#rrggbb", or "#rrggbbaa" when it has alpha);
+    // one undo step. False when the key is not a colour of that transition or the text is not one.
+    Q_INVOKABLE bool setTransitionColorParam(int trackIndex, const QString &transitionId, const QString &key,
+                                             const QString &hex);
     Q_INVOKABLE QVariantMap transitionBetweenClips(int trackIndex, int clipIndex) const;
     // True when addTransition on this clip would find a right-hand partner to transition into.
     Q_INVOKABLE bool hasTransitionPartner(int trackIndex, int clipIndex) const;

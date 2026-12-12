@@ -109,6 +109,24 @@ float is not a legal ternary condition. Colours ship in `fixedParams` rather tha
 `color` parameter, because that type did not exist at `minAppVersion` 0.1.0 and an older build
 would bind `0.0` to the `vec3` and render black.
 
+## Colours, choices and the Fill convention
+
+Transition parameters may be `float`, `int`, `bool`, `color` (with `swatches`) or `choice`, and any of
+them may set `group`. The transition panel draws a swatch and preset shades for a colour
+(`AppController::setTransitionColorParam`, stored as `#rrggbb`), a dropdown for a choice (stored as the
+option index, rounded and clamped) and a heading where a group starts.
+
+The Dafin Motion Pack's pattern transitions share one choice, `fill`, with three options:
+
+| Index | Option | The pattern layer is |
+|---|---|---|
+| 0 | Colours | the flat colour picked in the panel |
+| 1 | Clip tinted | the incoming clip, toned with that colour |
+| 2 | Clip | the incoming clip itself, each layer a little brighter or darker |
+
+The shared helpers (`layerFill`, `droplets`, `aaInside`, noise, easing) are pasted at the top of every
+Motion Pack `main.frag`, so each package stays self-contained.
+
 ## Previews
 
 ```

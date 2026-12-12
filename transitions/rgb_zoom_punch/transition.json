@@ -1,0 +1,64 @@
+{
+  "id": "dafin.tr.rgb_zoom_punch",
+  "displayName": "RGB Zoom Punch",
+  "category": "glitch",
+  "tags": [
+    "zoom",
+    "punch",
+    "rgb",
+    "chromatic",
+    "impact"
+  ],
+  "order": 11267,
+  "audioCurve": "crossfade",
+  "previewStrip": "preview_strip.webp",
+  "previewFrames": 12,
+  "parameters": [
+    {
+      "identifier": "strength",
+      "displayName": "Zoom blur",
+      "type": "float",
+      "minValue": 0,
+      "maxValue": 1,
+      "defaultValue": 0.8
+    },
+    {
+      "identifier": "chroma",
+      "displayName": "Colour split",
+      "type": "float",
+      "minValue": 0,
+      "maxValue": 1,
+      "defaultValue": 0.7
+    },
+    {
+      "identifier": "punch",
+      "displayName": "Punch",
+      "type": "float",
+      "minValue": 0,
+      "maxValue": 1,
+      "defaultValue": 0.6
+    }
+  ],
+  "pipeline": {
+    "intermediateBuffers": [],
+    "passes": [
+      {
+        "passIndex": 0,
+        "fragmentShader": "main.frag",
+        "inputs": [
+          {
+            "type": "source_texture",
+            "index": 0
+          },
+          {
+            "type": "source_texture",
+            "index": 1
+          }
+        ],
+        "output": {
+          "type": "canvas"
+        }
+      }
+    ]
+  }
+}

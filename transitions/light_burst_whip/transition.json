@@ -1,0 +1,90 @@
+{
+  "id": "dafin.tr.light_burst_whip",
+  "displayName": "Light Burst Whip",
+  "category": "cinematic",
+  "tags": [
+    "whip",
+    "flash",
+    "light",
+    "motion blur",
+    "fast"
+  ],
+  "order": 11207,
+  "audioCurve": "crossfade",
+  "previewStrip": "preview_strip.webp",
+  "previewFrames": 12,
+  "parameters": [
+    {
+      "identifier": "angle",
+      "displayName": "Angle",
+      "type": "float",
+      "minValue": -180,
+      "maxValue": 180,
+      "defaultValue": 25,
+      "group": "Motion"
+    },
+    {
+      "identifier": "travel",
+      "displayName": "Travel",
+      "type": "float",
+      "minValue": 0,
+      "maxValue": 1,
+      "defaultValue": 0.35,
+      "group": "Motion"
+    },
+    {
+      "identifier": "blur",
+      "displayName": "Blur",
+      "type": "float",
+      "minValue": 0,
+      "maxValue": 1,
+      "defaultValue": 0.8,
+      "group": "Motion"
+    },
+    {
+      "identifier": "burst",
+      "displayName": "Light burst",
+      "type": "float",
+      "minValue": 0,
+      "maxValue": 1.5,
+      "defaultValue": 0.9,
+      "group": "Look"
+    },
+    {
+      "identifier": "burstColor",
+      "displayName": "Light colour",
+      "type": "color",
+      "defaultValue": "#f2fbff",
+      "swatches": [
+        "#ffffff",
+        "#fff1dc",
+        "#ffd9a8",
+        "#bfe6ff",
+        "#ffb3d1"
+      ],
+      "group": "Look"
+    }
+  ],
+  "pipeline": {
+    "intermediateBuffers": [],
+    "passes": [
+      {
+        "passIndex": 0,
+        "fragmentShader": "main.frag",
+        "inputs": [
+          {
+            "type": "source_texture",
+            "index": 0
+          },
+          {
+            "type": "source_texture",
+            "index": 1
+          }
+        ],
+        "output": {
+          "type": "canvas"
+        }
+      }
+    ]
+  }
+}

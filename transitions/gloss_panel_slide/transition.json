@@ -1,0 +1,110 @@
+{
+  "id": "dafin.tr.gloss_panel_slide",
+  "displayName": "Gloss Panel Slide",
+  "category": "geometric",
+  "tags": [
+    "slide",
+    "panel",
+    "push",
+    "bar"
+  ],
+  "order": 11202,
+  "audioCurve": "crossfade",
+  "previewStrip": "preview_strip.webp",
+  "previewFrames": 12,
+  "parameters": [
+    {
+      "identifier": "direction",
+      "displayName": "From",
+      "type": "choice",
+      "options": [
+        "Right",
+        "Left",
+        "Bottom",
+        "Top"
+      ],
+      "defaultValue": 0,
+      "group": "Motion"
+    },
+    {
+      "identifier": "parallax",
+      "displayName": "Parallax",
+      "type": "float",
+      "minValue": 0,
+      "maxValue": 1,
+      "defaultValue": 0.5,
+      "group": "Motion"
+    },
+    {
+      "identifier": "skew",
+      "displayName": "Slant",
+      "type": "float",
+      "minValue": -0.4,
+      "maxValue": 0.4,
+      "defaultValue": 0.08,
+      "group": "Motion"
+    },
+    {
+      "identifier": "edgeColor",
+      "displayName": "Gloss colour",
+      "type": "color",
+      "defaultValue": "#ffffff",
+      "swatches": [
+        "#ffffff",
+        "#fff1dc",
+        "#ffd9a8",
+        "#bfe6ff",
+        "#ffb3d1"
+      ],
+      "group": "Colours"
+    },
+    {
+      "identifier": "accentColor",
+      "displayName": "Accent colour",
+      "type": "color",
+      "defaultValue": "#8ef06a",
+      "swatches": [
+        "#2f86a6",
+        "#f6ad35",
+        "#ff4d6d",
+        "#7b5cff",
+        "#23d18b",
+        "#ffffff",
+        "#111318",
+        "#8ef06a"
+      ],
+      "group": "Colours"
+    },
+    {
+      "identifier": "edgeWidth",
+      "displayName": "Bar width",
+      "type": "float",
+      "minValue": 0.005,
+      "maxValue": 0.15,
+      "defaultValue": 0.05,
+      "group": "Colours"
+    }
+  ],
+  "pipeline": {
+    "intermediateBuffers": [],
+    "passes": [
+      {
+        "passIndex": 0,
+        "fragmentShader": "main.frag",
+        "inputs": [
+          {
+            "type": "source_texture",
+            "index": 0
+          },
+          {
+            "type": "source_texture",
+            "index": 1
+          }
+        ],
+        "output": {
+          "type": "canvas"
+        }
+      }
+    ]
+  }
+}

@@ -862,15 +862,21 @@ QVariantMap transitionToMap(const drift::Project &project, const drift::Track &t
     if (def) {
         const QMap<QString, QVariant> resolved = resolvedTransitionParameters(t, *def);
         for (const drift::EffectParamSpec &p : def->meta.parameters) {
+            // Dafin: colours, choices and groups reach the panel too, so a transition can offer a
+            // swatch, a dropdown or a folded section like an effect does (TransitionInspector.qml).
             params.append(QVariantMap{
                 {QStringLiteral("key"), p.key},
                 {QStringLiteral("label"), p.label},
                 {QStringLiteral("min"), p.min},
                 {QStringLiteral("max"), p.max},
-                {QStringLiteral("default"), p.defaultValue},
+                {QStringLiteral("default"), p.defaultVariant()},
                 {QStringLiteral("isBoolean"), p.isBoolean()},
                 {QStringLiteral("type"), p.typeName()},
-                {QStringLiteral("value"), resolved.value(p.key, p.defaultValue)},
+                {QStringLiteral("options"), p.options},
+                {QStringLiteral("swatches"), p.swatches},
+                {QStringLiteral("group"), p.group},
+                {QStringLiteral("step"), p.isInt() ? 1.0 : p.step},
+                {QStringLiteral("value"), resolved.value(p.key, p.defaultVariant())},
             });
         }
     }

@@ -1,0 +1,76 @@
+{
+  "id": "dafin.tr.pixel_stair_wipe",
+  "displayName": "Pixel Stair Wipe",
+  "category": "glitch",
+  "tags": [
+    "pixel",
+    "blocks",
+    "staircase",
+    "8-bit",
+    "retro"
+  ],
+  "order": 11274,
+  "audioCurve": "crossfade",
+  "previewStrip": "preview_strip.webp",
+  "previewFrames": 12,
+  "parameters": [
+    {
+      "identifier": "cells",
+      "displayName": "Rows",
+      "type": "int",
+      "minValue": 3,
+      "maxValue": 30,
+      "defaultValue": 9
+    },
+    {
+      "identifier": "jitter",
+      "displayName": "Jitter",
+      "type": "float",
+      "minValue": 0,
+      "maxValue": 1,
+      "defaultValue": 0.4
+    },
+    {
+      "identifier": "corner",
+      "displayName": "From corner",
+      "type": "choice",
+      "options": [
+        "Top left",
+        "Top right",
+        "Bottom left",
+        "Bottom right"
+      ],
+      "defaultValue": 0
+    },
+    {
+      "identifier": "popScale",
+      "displayName": "Pop",
+      "type": "float",
+      "minValue": 0,
+      "maxValue": 1,
+      "defaultValue": 0.8
+    }
+  ],
+  "pipeline": {
+    "intermediateBuffers": [],
+    "passes": [
+      {
+        "passIndex": 0,
+        "fragmentShader": "main.frag",
+        "inputs": [
+          {
+            "type": "source_texture",
+            "index": 0
+          },
+          {
+            "type": "source_texture",
+            "index": 1
+          }
+        ],
+        "output": {
+          "type": "canvas"
+        }
+      }
+    ]
+  }
+}

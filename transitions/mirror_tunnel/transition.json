@@ -1,0 +1,63 @@
+{
+  "id": "dafin.tr.mirror_tunnel",
+  "displayName": "Mirror Tunnel",
+  "category": "glitch",
+  "tags": [
+    "kaleidoscope",
+    "mirror",
+    "tunnel",
+    "trippy"
+  ],
+  "order": 11269,
+  "audioCurve": "crossfade",
+  "previewStrip": "preview_strip.webp",
+  "previewFrames": 12,
+  "parameters": [
+    {
+      "identifier": "segments",
+      "displayName": "Mirrors",
+      "type": "int",
+      "minValue": 2,
+      "maxValue": 12,
+      "defaultValue": 4
+    },
+    {
+      "identifier": "depth",
+      "displayName": "Tunnel depth",
+      "type": "float",
+      "minValue": 0,
+      "maxValue": 1,
+      "defaultValue": 0.7
+    },
+    {
+      "identifier": "chroma",
+      "displayName": "Colour split",
+      "type": "float",
+      "minValue": 0,
+      "maxValue": 1,
+      "defaultValue": 0.6
+    }
+  ],
+  "pipeline": {
+    "intermediateBuffers": [],
+    "passes": [
+      {
+        "passIndex": 0,
+        "fragmentShader": "main.frag",
+        "inputs": [
+          {
+            "type": "source_texture",
+            "index": 0
+          },
+          {
+            "type": "source_texture",
+            "index": 1
+          }
+        ],
+        "output": {
+          "type": "canvas"
+        }
+      }
+    ]
+  }
+}

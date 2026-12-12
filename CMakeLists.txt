@@ -490,6 +490,19 @@ set(DAFIN_FACE_FUN_EFFECTS
 list(APPEND DRIFT_CORE_EFFECTS ${DAFIN_FACE_FUN_EFFECTS})
 list(APPEND DRIFT_CORE_EFFECTS ${DAFIN_WEATHER_EFFECTS})
 list(APPEND DRIFT_CORE_TRANSITIONS ${DAFIN_HANDOFF_TRANSITIONS})
+# Dafin Motion Pack (docs/gpu-transitions.md "Dafin Motion Pack"): 49 original transitions made from
+# the creator's reference GIFs (zoom distortions, liquid and splash reveals, shape sequences, glitch
+# and light effects). Ship with every build like the handoff ones.
+set(DAFIN_MOTION_TRANSITIONS
+    aperture_shutter block_glitch_shuffle bubble_tear_open camera_pan cartoon_blast checker_pop
+    chroma_tunnel corner_splash diagonal_color_band droplet_splash dry_brush_wipe film_flicker
+    fisheye_punch flame_burst gloss_panel_slide heart_tunnel ink_swirl light_burst_whip line_slash
+    liquid_blob_bloom liquid_drip_split liquid_layer_wipe liquid_lens_warp liquid_smear_wipe
+    liquid_swoosh marker_streaks mirror_tunnel neon_ring_hud orbit_arcs petal_burst pill_bars_wipe
+    pixel_stair_wipe prism_leak rgb_zoom_punch ring_ripple shape_pop smoke_curtain speed_smear
+    spike_wave_wipe spinning_card_wipe splash_burst splat_pop stacked_panel_slide strip_shuffle
+    stripe_rush torn_iris twirl_spin vortex_zoom whirlpool_wrap)
+list(APPEND DRIFT_CORE_TRANSITIONS ${DAFIN_MOTION_TRANSITIONS})
 set(DRIFT_CORE_AUDIO_EFFECTS "")
 # Dafin: the 40 colour looks from ChatGPT batch 11 (looks/<id>/look.cube + look.json), baked into every build.
 set(DRIFT_CORE_LOOKS

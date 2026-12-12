@@ -1,0 +1,89 @@
+{
+  "id": "dafin.tr.splat_pop",
+  "displayName": "Splat Pop",
+  "category": "liquid",
+  "tags": [
+    "splat",
+    "paint",
+    "pop",
+    "cartoon"
+  ],
+  "order": 11240,
+  "audioCurve": "crossfade",
+  "previewStrip": "preview_strip.webp",
+  "previewFrames": 12,
+  "parameters": [
+    {
+      "identifier": "color1",
+      "displayName": "First colour",
+      "type": "color",
+      "defaultValue": "#ffffff",
+      "swatches": [
+        "#ffffff",
+        "#fff1dc",
+        "#ffd9a8",
+        "#bfe6ff",
+        "#ffb3d1"
+      ],
+      "group": "Colours"
+    },
+    {
+      "identifier": "color2",
+      "displayName": "Second colour",
+      "type": "color",
+      "defaultValue": "#38a7ff",
+      "swatches": [
+        "#29b6e6",
+        "#12d0d8",
+        "#2f6df6",
+        "#ffffff",
+        "#8a5cff",
+        "#ff4d8d"
+      ],
+      "group": "Colours"
+    },
+    {
+      "identifier": "fill",
+      "displayName": "Fill",
+      "type": "choice",
+      "options": [
+        "Colours",
+        "Clip tinted",
+        "Clip"
+      ],
+      "defaultValue": 0,
+      "group": "Colours"
+    },
+    {
+      "identifier": "arms",
+      "displayName": "Arms",
+      "type": "int",
+      "minValue": 5,
+      "maxValue": 16,
+      "defaultValue": 9,
+      "group": "Shape"
+    }
+  ],
+  "pipeline": {
+    "intermediateBuffers": [],
+    "passes": [
+      {
+        "passIndex": 0,
+        "fragmentShader": "main.frag",
+        "inputs": [
+          {
+            "type": "source_texture",
+            "index": 0
+          },
+          {
+            "type": "source_texture",
+            "index": 1
+          }
+        ],
+        "output": {
+          "type": "canvas"
+        }
+      }
+    ]
+  }
+}
