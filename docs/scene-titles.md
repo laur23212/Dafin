@@ -172,6 +172,8 @@ and 2/3, which makes x(s) = s. The tests check this to 1e-6.
   - from `t ≥ D − tail` onwards, design time is `he + (t − (D − tail))`;
   - between the two, the actor is at rest.
 - If D is shorter than `hs + tail` (no hold left), the hold-less timeline is scaled uniformly to D.
+- `timing.hold: [start, end]` names the hold directly (a title drawn by one script, whose actor has
+  no in/out blocks: the draft1x Stages 91–103).
 - During the hold every actor must be static. `render.py validate` checks this.
 
 ## Actors
@@ -529,6 +531,78 @@ that reference to be checked against, so it was left for a session that has it.
 86A Vecernie was approved in Kogaion SC FR, whose licence allows personal use only and forbids
 redistribution. Dafin does not ship it: the scene marks the font `optional` with a `fallback` and a
 `notice`. The reference uses Kogaion when the file is installed, otherwise the fallback.
+
+#### Stages 91–103 (the 2026-12-12 handoff)
+
+Thirty titles, approved as external MP4s ("They all pass"): 91B Contratimp, 92A Witching Hour,
+92B Christmas Evergreen, 93C Paschal Vigil, 94C Lily Annunciation, 95A Quiet Hour, 95B Breaking Point,
+95C Field Notes, 96A Fault Line, 96B Monolith, 97A Horizon Fold, 97B Long Exposure, 97C Chapter Reel,
+98A Silver Etch, 98B Imprint, 98C Margin of Meaning, 99A Prism Passage, 99B Focal Planes, 99C Ribbon Cut,
+100A Undercurrent, 100C Counterform, 101A Raking Light, 101B Echo Convergence, 101C Hinge Sequence,
+102A Sidelong, 102B Redacted, 102C Weight Transfer, 103A Iris Gate, 103B Suspension, 103C Tessera.
+None was in the repo before (no id, kind, script or MP4 hash in common with the earlier batches).
+
+Reference: each package's `render/render.py` is kept verbatim in `drafts/<ID>/render/render.py`
+(three titles of a stage share one script that differs only in its first line, `CFG = {…}`), with
+its `settings.json`; `drafts/proof/<asset>.sha256.json` holds the raw RGBA sha256 of each of the 150
+frames the package recorded, `drafts/proof/stage91_approvals.json` the approval overlay (MP4, alpha,
+renderer and source-archive sha256). `drafts.py` (`Stage91_103`) runs a script as its own loop did, at
+the design length 6 s, with the scene's texts (and, for 95–103, colours) in place of the defaults.
+`build_stage91_scenes.py` writes the 30 scenes from the scripts' own settings. `test_drafts91.py`
+checks the reference against the recorded hashes: in this lab every title matches on the sampled
+frames except those whose scripts call OpenCV (97A, 97B, 98B, 99A, 100A, 101C, 102A: OpenCV 5 here,
+the proofs used 4; CI pins 4), 93C (Pillow 13 draws a few anther pixels differently) and 102C (font,
+below).
+
+`timing.hold: [start, end]` (new): the script's own static hold. These titles are one actor without
+in/out blocks, so the hold is named in the scene; the clip stretches there, entrances keep their
+time at the start and exits at the end (the scripts' `duration` argument does the same). Shorter
+than entrance + exit, the timeline is compacted uniformly (the scripts refuse such a clip). 96A and
+96B have no hold on purpose (below).
+
+Editable: the title and the second line (97C: the two-digit chapter number, which the script checks;
+102C: the second word); 95–103 also their two colours (`color`, `accent` params, defaults from the
+script). 91B takes one text: its first word is the small orange line, the rest the large one.
+
+Native (`SceneDraftStage91.h`, `SceneDraftStage91Ops.h`, `SceneDraftStage91Paper.h`): every step of
+the scripts in plain C++, from the kept shaper: their text masks (shaped run, or per-character pens
+from prefix advances when tracked; shrunk to the cap; cropped to the ink), numpy's float rounding
+before Pillow's integer alpha_composite, OpenCV 4's bilinear warps with their fixed-point tables
+(warpAffine 10-bit coordinates, warpPerspective, remap: 5-bit sub-pixel steps, 15-bit weights), so the
+perspective planes (97A, 101C), the shutter samples (97B), the extrusion (98B), the prism (99A) and the
+wave (100A) are the proofs' own pixels; distance fields (98A exact, 101A chamfer 5 × 5), Sobel normals,
+dilate/erode, Pillow's box-blur Gaussian, LANCZOS and bicubic resampling, its bicubic affine and
+rotate (premultiplied on RGBA), ImageDraw's polygons, ellipses, arcs and wide lines written without
+blending. The paper titles (92B, 93C, 94C) build their pieces once from the same seeds (numpy's PCG64
+uniform, integers and ziggurat normals for the grain and the leaf jitter) and place them per frame.
+The static hold is drawn once and reused (`HoldCached`). Results (`gold_check/compare_draft91.py`,
+FreeType + HarfBuzz as Pillow's own 2.14.3 / HarfBuzz builds, through `gold_check/qtlab/`, a test-only
+Qt stand-in): all 30 SSIM 1.000 against the reference on frames 10, 20, 40, 65, 135, also with
+Romanian text, long texts, other colours and chapter numbers; 188 of 224 sampled frames are
+byte-identical to the packages' recorded hashes (the rest differ only in the colour of pixels whose
+alpha is 0–1, and 102A's 8-bit Gaussian, which is a float kernel here: alpha within 1).
+
+Fonts: the exact files, from `scene-fonts/` (eight Noto Display/Condensed cuts added, byte for byte
+the `googlefonts/noto-fonts` files Debian packaged). Three were not available:
+- **Cantarell-VF 0.303 (102C)**: replaced by **Source Sans 3** (variable, OFL, `scene-fonts/source-sans-3/`),
+  a humanist sans whose weight axis (200–900) covers the 280–800 the title animates. The scene names
+  it (`"replaces": "Cantarell-VF.otf"`) and the reference swaps it into the script's CFG. The look
+  differs a little from the approved MP4: creator review needed.
+- Lato Regular/Black 2.015 (96A, 96B): Google Fonts' build of the same release
+  (`scene-fonts/lato-google/`); DejaVu Serif Bold 2.37: the repo's build (`scene-fonts/dejavu/`).
+  96A/96B against their MP4s: SSIM 0.976–0.980 over the whole frame (their full-frame translucent
+  actors are in the measure), visually the same.
+
+Variable fonts (new): a font key `main@wght=650` is the scene font at those design coordinates. In
+the app `SkiaGoldText` makes the instance with `SkTypeface::makeClone` (the shaper follows it) and
+`PilFreeType` sets the coordinates on its FreeType face, as Pillow's `set_variation_by_axes` does;
+`gold_check/ft_text.h` does the same in the lab.
+
+96A Fault Line and 96B Monolith (adaptation gate): the recovered historical scripts, ported exactly.
+Their time is normalised (`t = frame / 149`), so the whole design follows the clip length, and they
+carry full-frame translucent actors (96A a grey vignette of lines, scanlines and a seam; 96B a
+vignette and a light band). Both are kept as approved. A version with a static stretchable hold and
+alpha-only actors is a design change that needs its own creator review; not made.
 
 ### cov1x (Chapter A v4 / B v4, RECONSTRUCTED_APPROX)
 

@@ -21,6 +21,65 @@ Details: the "Stickers CP75–CP96" row in `DAFIN.md` (nothing was dropped as a 
 - Patch 0002: the three Part 7 school stickers (counting abacus, paint set, flower), held back on purpose. Apply it only after the creator or a
   chat with a build has compared them in Dafin with their review videos.
 - NOT run: nothing compiled or rendered with Skottie here.
+# HANDOFF: Scene Titles, Stages 91–103 (30 titles), branch `claude/titles-91-103`
+
+Base: `origin/dafin-edition` (a3e163f0). Three commits: the format and engine (timing.hold, variable
+font keys, the native titles), the titles (scenes, verbatim scripts, fonts, index, tests), the docs.
+NOT pushed: the user asked for files for a push chat. Made in a cloud session without Qt or Skia:
+**the app was not built here. CI is the first compile of the app parts.** Details in
+`docs/scene-titles.md` ("Stages 91–103").
+
+## Done
+- All 30 titles of `Dafin_Claude_91-103_Implementation_Lean.zip` (handoff verified with its own
+  `verify_handoff.py`: 721 checksums PASS). None was already in the repo (ids, kinds, script and MP4
+  hashes checked against the 77–88 batch).
+- Native: `SceneDraftStage91.h` (95, 97–103, 91B/92A, 96A/96B), `SceneDraftStage91Ops.h` (text masks,
+  Pillow/numpy compositing, OpenCV 4 fixed-point warps, blurs, distance fields, morphology),
+  `SceneDraftStage91Paper.h` (92B, 93C, 94C cut paper). Registered in `SceneDraftEffects.h` and the
+  loader's draft1x kinds. Static holds drawn once (`HoldCached`).
+- Scene format: `timing.hold: [start, end]` (loader and reference): entrances at the clip start,
+  exits at the end, the hold stretches. Colour params `color`/`accent` for 95–103.
+- Variable fonts: font key `main@wght=650` (`ScenePainter.cpp`: `SkiaGoldText::face` clones the
+  typeface, `PilFreeType::face` sets the FreeType design coordinates; lab: `ft_text.h`). Used by 102C.
+- Reference: scripts verbatim in `tools/scene-ref/drafts/<ID>/render/render.py`, `drafts.py`
+  `Stage91_103`, `build_stage91_scenes.py`, `test_drafts91.py` (in CI's scene-ref job).
+- Fonts in `scene-fonts/`: 8 exact Noto cuts (byte-identical to the proofs, found in the
+  googlefonts/noto-fonts history), `lato-google/` (Lato 2.015, Google build), `source-sans-3/`.
+- Titles panel: 30 index entries (hand-tagged, `keep`); categories Cinematic, Editorial, Elegant,
+  Holidays, Sacred & Heritage. No QML change needed.
+- `tst_scenetitle`: 33 rows (30 titles + Romanian text, long text and colour, chapter 12) with
+  reference frames in `tests/data/scene-titles/<id>/`.
+
+## Font substitutions (creator review)
+- **102C Weight Transfer**: Cantarell-VF 0.303 could not be obtained here (no access to Debian/GNOME
+  servers); Source Sans 3 (variable, 200–900) stands in, as the user agreed. Same mechanism, a slightly
+  different face. Put the exact Cantarell-VF.otf in `scene-fonts/` and change the scene's font entry
+  (and `REPLACE` in `build_stage91_scenes.py`) to go back.
+- 96A/96B: Lato Regular/Black from Google Fonts' 2.015 build, DejaVu Serif Bold from the repo's 2.37
+  build (the proofs used Debian's files): SSIM 0.976–0.980 against the MP4s over the whole frame.
+
+## Checked here (no Qt in this lab)
+- `test_drafts91.py`: the reference matches the recorded frame hashes, except where the lab differs
+  (OpenCV 5 here vs 4 for 97A, 97B, 98B, 99A, 100A, 101C, 102A; Pillow 13 for 93C; 102C font).
+- `gold_check/draft91_check` (FreeType 2.14.3 + HarfBuzz as Pillow's, compiled with g++ 13 against
+  the test-only Qt stand-in `gold_check/qtlab/`, `./lab.sh draft91_check`): all 30 SSIM 1.000 / ≤0.09 px
+  against the reference on frames 10, 20, 40, 65, 135, also with Romanian text, long texts, new
+  colours, other inputs; 188 of 224 sampled frames byte-identical to the packages' recorded hashes;
+  the full `SceneDraftEffects.h` compiles with it (`./lab.sh draft_check`).
+- Lab timings (one core, per frame while animating): most titles 5–50 ms; 98B ~50 ms; the paper
+  titles 110–250 ms (their art builds once in 0.3–1.2 s); holds are cached.
+
+## NOT run (IMPLEMENTED_UNTESTED)
+- App build (Windows/Linux), `tst_scenetitle` new rows, `tst_titleindex`, the Skia/FreeType variable
+  font path in `ScenePainter.cpp` (written against Skia m148's `SkTypeface::makeClone`).
+- Placing, editing, undo/redo, save/reopen, export of the titles in the app; 30/60 fps projects;
+  other canvas sizes; moving footage under Counterform's cut-outs.
+
+## Next
+- Creator native review of all 30 (and of 102C's font).
+- 96A/96B: a stretchable-hold, alpha-only version is a design change; propose it for review.
+- Paper titles' per-frame cost: draw the placed pieces into a cached layer per piece if playback
+  is slow on low-end PCs.
 
 ---
 
