@@ -32,6 +32,7 @@
 #include "core/interchange/ImportPipeline.h"
 #include "app/editor/ProjectFileController.h"
 #include "app/online/library/SessionFiles.h"
+#include "app/platform/RunningInstances.h"
 #include <QtTest>
 #include <QtMath>
 
@@ -285,6 +286,7 @@ private slots:
     void saveSettledIsCurrentOnlyWhenNothingIsUnsaved();
     void waitingSaveIsDroppedWhenAnotherProjectReplacesTheDocument();
     void downloadOnlyInUndoHistoryTravelsInTheProject();
+    void downloadsAreKeptOnlyForSavedProjectsThatExist();
     void folderRelinkLeavesAmbiguousMatchesAlone();
     void unreadableRecoveryIsKeptAndAskedAboutAgain();
     void pendingRecoverySnapshotIsNeverOverwritten();
@@ -2995,6 +2997,56 @@ void EditorStateTest::downloadOnlyInUndoHistoryTravelsInTheProject()
         }
     }
     QVERIFY(found);
+}
+
+// Dafin: at quit only a project that is saved and still there keeps a download.
+void EditorStateTest::downloadsAreKeptOnlyForSavedProjectsThatExist()
+{
+    QStandardPaths::setTestModeEnabled(true);
+    const auto restore = qScopeGuard([] { QStandardPaths::setTestModeEnabled(false); });
+    if (drift::instances::otherInstanceRunning())
+        QSKIP("another instance is running, so nothing may be decided");
+    const QString org = QCoreApplication::organizationName();
+    QCoreApplication::setOrganizationName(QStringLiteral("DriftTest"));
+    const auto restoreOrg = qScopeGuard([org] { QCoreApplication::setOrganizationName(org); });
+    const auto forget = [] {
+        QSettings().remove(QStringLiteral("recentProjects"));
+        QSettings().remove(QStringLiteral("downloadProjects"));
+    };
+    forget();
+    const QString download = dafin::assets::session::root() + QStringLiteral("/saved-or-not.png");
+    const auto cleanup = qScopeGuard([&] { QFile::remove(download); forget(); });
+    QImage image(8, 8, QImage::Format_ARGB32);
+    image.fill(Qt::red);
+    QVERIFY(image.save(download));
+
+    AssetLibrary library;
+    AppController state(&library);
+    drift::MediaAsset asset;
+    asset.id = QStringLiteral("download");
+    asset.name = QStringLiteral("saved-or-not.png");
+    asset.path = download;
+    asset.kind = drift::MediaKind::Image;
+    state.m_project.addAsset(asset);
+    const auto kept = [&](bool closing) {
+        return drift::refs::decideKeep({download}, state.projectFile()->downloadReferences({download}, closing))
+            .keep.contains(download);
+    };
+
+    QVERIFY(kept(false));  // open and unsaved: stays while Dafin runs
+    QVERIFY(!kept(true));  // and goes when it closes
+
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString path = dir.filePath(QStringLiteral("kept.drift"));
+    QSignalSpy settled(state.projectFile(), &ProjectFileController::saveSettled);
+    state.projectFile()->saveProject(QUrl::fromLocalFile(path));
+    QTRY_COMPARE_WITH_TIMEOUT(settled.size(), 1, 10000);
+    state.projectFile()->newProject(true);
+    QVERIFY(kept(true));
+
+    QVERIFY(QFile::remove(path)); // moved to a USB stick, or deleted
+    QVERIFY(!kept(true));
 }
 
 void EditorStateTest::folderRelinkLeavesAmbiguousMatchesAlone()

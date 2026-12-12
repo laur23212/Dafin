@@ -14,6 +14,9 @@ ThemedDialog {
 
     property int count: 0
     property var entries: []
+    // Dafin: the missing files Dafin downloaded itself, and how many are being fetched again.
+    property var restorable: []
+    property int restoring: 0
 
     title: qsTr("Some media can’t be found")
     acceptText: qsTr("Find in folder…")
@@ -29,6 +32,13 @@ ThemedDialog {
                 ++needed
         }
         count = needed
+        restorable = OnlineAssets.restorableDownloads(entries.map(function (e) { return e.path }))
+    }
+
+    function downloadAgain() {
+        const paths = restorable
+        restoring = paths.length
+        OnlineAssets.restoreDownloads(paths)
     }
 
     function openFor(missing) {
@@ -59,6 +69,19 @@ ThemedDialog {
             Toasts.warning(qsTr("No missing files were found in that folder."))
     }
 
+    Connections {
+        target: OnlineAssets
+        function onDownloadRestored(path) {
+            root.restoring = Math.max(0, root.restoring - 1)
+            root.refresh()
+            if (root.entries.length === 0)
+                root.close()
+        }
+        function onDownloadRestoreFailed(path, message) {
+            root.restoring = Math.max(0, root.restoring - 1)
+        }
+    }
+
     contentItem: ColumnLayout {
         spacing: Theme.spacingMd
         width: parent ? parent.width : 520
@@ -68,6 +91,25 @@ ThemedDialog {
             size: "sm"
             wrapMode: Text.WordWrap
             text: qsTr("%n media file(s) used by this project are missing. Relink each one, or pick the folder they are in now (or a folder above it) and Dafin will look for them by name and size.", "", root.count)
+        }
+
+        RowLayout {
+            Layout.fillWidth: true
+            spacing: Theme.spacingSm
+            visible: root.restorable.length > 0
+
+            ThemedLabel {
+                Layout.fillWidth: true
+                size: "sm"
+                wrapMode: Text.WordWrap
+                text: qsTr("%n of these were downloaded through Dafin and can be downloaded again, if the source still offers them.", "", root.restorable.length)
+            }
+
+            ThemedButton {
+                text: root.restoring > 0 ? qsTr("Downloading…") : qsTr("Download again")
+                enabled: root.restoring === 0
+                onClicked: root.downloadAgain()
+            }
         }
 
         ScrollView {

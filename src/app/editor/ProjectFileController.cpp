@@ -5,6 +5,7 @@
 #include <QLocale>
 #include "app/editor/ProjectScanner.h"
 #include "app/online/library/SessionFiles.h"
+#include "engine/encode/export/SegmentedExport.h"
 #include "app/bin/MediaBinController.h"
 #include "app/editor/PreferencesController.h"
 #include "app/editor/sessions/MaskingController.h"
@@ -124,7 +125,7 @@ void installSessionKeepCheck(ProjectFileController *owner, ProjectFileController
             return out;
         }
         const drift::refs::KeepDecision decided =
-            drift::refs::decideKeep(candidates, guard->allMediaReferences());
+            drift::refs::decideKeep(candidates, guard->downloadReferences(candidates, session::isClosing()));
         out.complete = decided.complete;
         out.reason = decided.reason;
         out.keep = decided.keep;
@@ -2479,6 +2480,13 @@ void ProjectFileController::addRecentProject(const QString &path)
     while (paths.size() > kMaxRecentProjects)
         paths.removeLast();
     settings.setValue(QStringLiteral("recentProjects"), paths);
+    // Dafin: the recents keep ten; downloads stay for as long as any of these projects exists.
+    QStringList known = settings.value(QStringLiteral("downloadProjects")).toStringList();
+    known.removeAll(path);
+    known.prepend(path);
+    while (known.size() > kMaxDownloadProjects)
+        known.removeLast();
+    settings.setValue(QStringLiteral("downloadProjects"), known);
     emit recentProjectsChanged();
 }
 
@@ -2591,22 +2599,8 @@ drift::refs::Collection ProjectFileController::allMediaReferences() const
 
     const auto readBundle = [&all](const QString &path, Place place) {
         QString error;
-        const auto info = readProjectManifest(path, &error);
-        if (!info) {
+        if (!addProjectReferences(all, path, place, &error))
             all.markIncomplete(QStringLiteral("cannot read %1 (%2)").arg(QDir::toNativeSeparators(path), error));
-            return;
-        }
-        QList<ManifestEntry> media;
-        for (const drift::bundle::MediaEntry &entry : info->media) {
-            const bool derived = entry.role == drift::bundle::MediaRole::Matte
-                                 || entry.role == drift::bundle::MediaRole::FaceTrack
-                                 || entry.role == drift::bundle::MediaRole::Depth
-                                 || entry.role == drift::bundle::MediaRole::Stabilized;
-            media.append({entry.originalPath, entry.resourceOf, derived,
-                          entry.role == drift::bundle::MediaRole::Model3d});
-        }
-        all.merge(collectManifest(media, place, path));
-        all.merge(collectDocument(info->document, place, path));
     };
 
     QStringList projects;
@@ -2644,6 +2638,103 @@ drift::refs::Collection ProjectFileController::allMediaReferences() const
         all.merge(collectDocument(in.readAll(), Place::History, file.absoluteFilePath()));
     }
     return all;
+}
+
+// Dafin: what keeps a downloaded file on disk. The rule: a project saved on this computer uses it.
+//
+// While quitting, the open project and its undo history do not count: what was saved is read from
+// disk, and what was not saved is being thrown away (unsaved work that must survive is in the
+// recovery file). A project that is no longer where it was (deleted, or moved to a USB stick) does
+// not count either. Its .drift carries the downloads it was saved with.
+drift::refs::Collection ProjectFileController::downloadReferences(const QStringList &candidates, bool closing) const
+{
+    using namespace drift::refs;
+    Collection all;
+    if (!closing) {
+        all = liveMediaReferences();
+    } else if (m_saveInFlight || !m_queuedSaves.isEmpty() || m_saveWrite.isRunning()) {
+        all.markIncomplete(QStringLiteral("a project save is still being written"));
+    }
+    if (drift::instances::otherInstanceRunning())
+        all.markIncomplete(QStringLiteral("another Dafin is running"));
+
+    QStringList projects;
+    for (const QVariant &entry : recentProjects())
+        projects.append(entry.toMap().value(QStringLiteral("path")).toString());
+    projects.append(m_currentProjectPath);
+    projects.append(QSettings().value(QStringLiteral("downloadProjects")).toStringList());
+    projects.removeAll(QString());
+    projects.removeDuplicates();
+
+    bool oneIsGone = false;
+    for (const QString &path : std::as_const(projects)) {
+        const bool isContent = path.startsWith(QLatin1String("content://"), Qt::CaseInsensitive);
+        if (!isContent && !QFileInfo::exists(path)) {
+            oneIsGone = true;
+            continue;
+        }
+        QString error;
+        if (!addProjectReferences(all, path, Place::SavedProject, &error)) {
+            // It is there but cannot be read, so what it uses is unknown: keep everything.
+            all.markIncomplete(QStringLiteral("cannot read %1 (%2)").arg(QDir::toNativeSeparators(path), error));
+            continue;
+        }
+        for (const QString &backup : dafin::project::backupsOf(path))
+            addProjectReferences(all, backup, Place::Backup, &error);
+    }
+
+    // A project that is gone from its old place may only have moved on this computer: look at
+    // what the start screen's project finder found, if anything would otherwise be deleted.
+    if (oneIsGone && m_scanner && decideKeep(candidates, all).keep.size() < candidates.size()) {
+        for (const QVariant &entry : m_scanner->projects()) {
+            const QVariantMap found = entry.toMap();
+            const QString path = found.value(QStringLiteral("path")).toString();
+            QString error;
+            if (found.value(QStringLiteral("kind")).toString() == QLatin1String("dafin") && !projects.contains(path))
+                addProjectReferences(all, path, Place::SavedProject, &error); // unreadable: not ours
+        }
+    }
+
+    const QString recovery = recoveryFilePath();
+    if (QFileInfo::exists(recovery)) {
+        QString error;
+        const QByteArray json = readRecoveryJson(recovery, &error);
+        if (json.isEmpty())
+            all.markIncomplete(QStringLiteral("cannot read the recovery file (%1)").arg(error));
+        else
+            all.merge(collectDocument(json, Place::Recovery, recovery));
+    }
+
+#ifndef Q_OS_ANDROID
+    // A paused export can be resumed after a restart, and reads the media its snapshot names.
+    for (const SegmentedExport::PendingJob &job : SegmentedExport::pendingJobs()) {
+        QFile snapshot(QDir(job.dir).filePath(QStringLiteral("project.json")));
+        if (snapshot.open(QIODevice::ReadOnly))
+            all.merge(collectDocument(snapshot.readAll(), Place::PendingSave, job.dir));
+    }
+#endif
+    return all;
+}
+
+bool ProjectFileController::addProjectReferences(drift::refs::Collection &all, const QString &path,
+                                                 drift::refs::Place place, QString *error)
+{
+    using namespace drift::refs;
+    const auto info = readProjectManifest(path, error);
+    if (!info)
+        return false;
+    QList<ManifestEntry> media;
+    for (const drift::bundle::MediaEntry &entry : info->media) {
+        const bool derived = entry.role == drift::bundle::MediaRole::Matte
+                             || entry.role == drift::bundle::MediaRole::FaceTrack
+                             || entry.role == drift::bundle::MediaRole::Depth
+                             || entry.role == drift::bundle::MediaRole::Stabilized;
+        media.append({entry.originalPath, entry.resourceOf, derived,
+                      entry.role == drift::bundle::MediaRole::Model3d});
+    }
+    all.merge(collectManifest(media, place, path));
+    all.merge(collectDocument(info->document, place, path));
+    return true;
 }
 
 QString ProjectFileController::recoveryFilePath()

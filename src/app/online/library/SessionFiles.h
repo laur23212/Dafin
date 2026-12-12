@@ -7,14 +7,15 @@
 
 #include <functional>
 
-// The temporary folder online downloads go to. Cleaned when Dafin quits; a folder left by a
+// The temporary folder online downloads go to. Cleaned when Dafin quits (files it had to keep are
+// checked again at the next start); a folder left by a
 // crash is swept a day later (kept that long so crash recovery can still find its media).
 // Separate from DownloadManager so the project save path can ask isSessionFile() without linking
 // the whole online asset system.
 //
 // Dafin: cleaning never deletes a file a project may still use. Before anything goes, the
-// installed keep check (ProjectFileController: the open project, its undo history, recent
-// projects, their backups and the recovery file) decides which files stay. Without a check, or
+// installed keep check (ProjectFileController: the projects saved on this computer, the recovery
+// file and paused exports; at start-up also the open project) decides which files stay. Without a check, or
 // when it cannot read everything, nothing is deleted (fail closed). Only files physically inside
 // the session folders are ever considered, so media the user imported from elsewhere is never
 // touched.
@@ -49,6 +50,8 @@ CleanupReport cleanFolder(const QString &dir, const KeepCheck &check);
 QString root();                       // created and locked on first use
 bool isSessionFile(const QString &path);
 CleanupReport remove();               // this process's folder, through the keep check
+// True while remove() runs: Dafin is quitting, so what is open but not saved no longer counts.
+bool isClosing();
 void sweepStale();                    // folders of processes that are gone, older than a day
 
 } // namespace dafin::assets::session

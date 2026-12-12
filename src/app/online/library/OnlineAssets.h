@@ -79,6 +79,9 @@ public:
     // Panels
     Q_INVOKABLE void download(const QVariantMap &item);
     Q_INVOKABLE void cancelDownload(const QString &key);
+    // Dafin: which of a project's missing files Dafin downloaded and can fetch again, and doing so.
+    Q_INVOKABLE QStringList restorableDownloads(const QStringList &paths) const;
+    Q_INVOKABLE void restoreDownloads(const QStringList &paths);
     Q_INVOKABLE QString downloadState(const QString &key) const;
     Q_INVOKABLE double downloadProgress(const QString &key) const;
     Q_INVOKABLE QString downloadMessage(const QString &key) const;
@@ -133,6 +136,8 @@ signals:
     void authFinished(const QString &id, bool ok, const QString &message);
     void downloaded(const QString &key, const QString &binAssetId);
     void downloadFailed(const QString &key, const QString &message);
+    void downloadRestored(const QString &path);
+    void downloadRestoreFailed(const QString &path, const QString &message);
     void previewReady(const QString &key, const QString &path);
     // Dafin: a Lottie preview could not be fetched or read (a favorite that is gone online).
     void previewFailed(const QString &key);

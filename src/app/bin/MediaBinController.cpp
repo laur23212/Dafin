@@ -1249,6 +1249,17 @@ bool MediaBinController::relinkMissingFile(const QString &oldPath, const QUrl &n
     return true;
 }
 
+void MediaBinController::missingFileRestored(const QString &path)
+{
+    if (!m_app->m_assetLibrary || !QFileInfo::exists(path))
+        return;
+    m_app->forgetChangedMediaSource(path, /*beforeReprobe=*/false);
+    m_app->m_assetLibrary->setProject(&m_app->m_project);
+    m_folderModel.setProject(&m_app->m_project);
+    m_app->restoreFilmstripsAfterLoad();
+    m_app->notifyTracksChanged();
+}
+
 int MediaBinController::rebindClipsToAsset(const QString &assetId, const drift::MediaAsset &asset,
                                       int oldBinCorrection, bool mediaChanged)
 {

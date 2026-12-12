@@ -45,6 +45,12 @@ public:
     void enqueue(const AssetItem &item);
     void cancel(const QString &key);
 
+    // Dafin: download again a file that was cleaned away, to the very path it had, so a project
+    // that names it finds it without being edited. Not imported into Media (the project already
+    // lists it). canRestore(): missing, downloaded through Dafin and inside its download folders.
+    bool canRestore(const QString &path) const;
+    void restore(const QString &path);
+
     State state(const QString &key) const;
     double progress(const QString &key) const;
     QString message(const QString &key) const;
@@ -76,11 +82,14 @@ signals:
     // Dafin: the preview could not be had (the file is gone, the answer is not a Lottie, a copy
     // failed). Favorites hide such a card instead of showing an empty box.
     void previewFailed(const QString &key);
+    void restored(const QString &path);
+    void restoreFailed(const QString &path, const QString &message);
 
 private:
     struct Job
     {
         AssetItem item;
+        QStringList restoreTo; // Dafin: non-empty for restore(); every path that wants this file
         State state = State::Queued;
         double progress = 0;
         QString message;

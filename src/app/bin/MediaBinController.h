@@ -155,6 +155,9 @@ public:
     // False, changing nothing, when oldPath still exists, the project does not use it, or newFile
     // is not a file.
     Q_INVOKABLE bool relinkMissingFile(const QString &oldPath, const QUrl &newFile);
+    // Dafin: a missing file is back at its own path (downloaded again). Re-reads it; the project
+    // did not change, so there is no undo step and nothing to save.
+    Q_INVOKABLE void missingFileRestored(const QString &path);
 
 signals:
     void currentFolderIdChanged();

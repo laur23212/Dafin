@@ -115,6 +115,8 @@ public:
     // agent history snapshots. Anything unreadable (or another Dafin running) makes it
     // incomplete, and the session cleanup then deletes nothing.
     drift::refs::Collection allMediaReferences() const;
+    // Dafin: the references that keep downloaded files; `closing` while Dafin quits.
+    drift::refs::Collection downloadReferences(const QStringList &candidates, bool closing) const;
     ProjectScanner *scanner() const { return m_scanner; }
     QObject *scannerObject() const;
 
@@ -470,4 +472,7 @@ private:
     // Dafin: undo steps kept in the recovery file (saved projects keep the whole history).
     static constexpr int kRecoveryHistorySteps = 100;
     static constexpr int kMaxRecentProjects = 10;
+    static constexpr int kMaxDownloadProjects = 100;
+    static bool addProjectReferences(drift::refs::Collection &all, const QString &path, drift::refs::Place place,
+                                     QString *error);
 };

@@ -86,6 +86,8 @@ OnlineAssets::OnlineAssets(QObject *parent)
     connect(m_downloads.get(), &DownloadManager::downloaded, this,
             [this](const QString &key, const QString &binId, const QString &) { emit downloaded(key, binId); });
     connect(m_downloads.get(), &DownloadManager::failed, this, &OnlineAssets::downloadFailed);
+    connect(m_downloads.get(), &DownloadManager::restored, this, &OnlineAssets::downloadRestored);
+    connect(m_downloads.get(), &DownloadManager::restoreFailed, this, &OnlineAssets::downloadRestoreFailed);
     connect(m_downloads.get(), &DownloadManager::previewReady, this, &OnlineAssets::previewReady);
     connect(m_downloads.get(), &DownloadManager::previewFailed, this, &OnlineAssets::previewFailed);
 
@@ -260,6 +262,22 @@ void OnlineAssets::openExternal(const QString &url)
 
 void OnlineAssets::download(const QVariantMap &item) { m_downloads->enqueue(AssetItem::fromVariant(item)); }
 void OnlineAssets::cancelDownload(const QString &key) { m_downloads->cancel(key); }
+
+QStringList OnlineAssets::restorableDownloads(const QStringList &paths) const
+{
+    QStringList out;
+    for (const QString &path : paths) {
+        if (m_downloads->canRestore(path))
+            out.append(path);
+    }
+    return out;
+}
+
+void OnlineAssets::restoreDownloads(const QStringList &paths)
+{
+    for (const QString &path : paths)
+        m_downloads->restore(path);
+}
 
 QString OnlineAssets::downloadState(const QString &key) const
 {

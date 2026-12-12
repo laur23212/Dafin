@@ -360,7 +360,12 @@ KeepDecision decideKeep(const QStringList &candidates, const Collection &referen
         if (!named.contains(key))
             named.insert(key, &reference);
         const QString suffix = QFileInfo(key).suffix().toLower();
-        if (suffix == QLatin1String("json") || suffix == QLatin1String("svg") || suffix == QLatin1String("lottie")) {
+        // A downloaded .gltf/.obj/.fbx sits in a folder named after it, with its textures.
+        const bool ownFolderModel = (suffix == QLatin1String("gltf") || suffix == QLatin1String("obj")
+                                     || suffix == QLatin1String("fbx"))
+                                    && QFileInfo(QFileInfo(key).path()).fileName() == QFileInfo(key).completeBaseName();
+        if (ownFolderModel || suffix == QLatin1String("json") || suffix == QLatin1String("svg")
+            || suffix == QLatin1String("lottie")) {
             folders.append({QFileInfo(key).path() + QLatin1Char('/'), &reference});
         } else if (const auto sequence = parseImageSequencePath(reference.path)) {
             const QString pattern = normalizedPath(sequence->pattern);

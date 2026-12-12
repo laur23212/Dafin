@@ -20,6 +20,15 @@ namespace {
 constexpr qint64 kStaleSecs = 24 * 3600;
 const char kPrefix[] = "session-";
 const char kLockName[] = ".lock";
+// Dafin: written by a normal quit that had to keep files, so the next start looks at the folder
+// again at once. A folder without it was left by a crash and waits a day.
+const char kClosedName[] = ".closed";
+
+bool &closingFlag()
+{
+    static bool closing = false;
+    return closing;
+}
 
 QString baseDir()
 {
@@ -43,17 +52,18 @@ KeepCheck &installedCheck()
     return check;
 }
 
-// Every regular file under `dir`, the folder's own lock file aside. Symlinks are listed as
+// Every regular file under `dir`, the folder's own lock and closed marks aside. Symlinks are listed as
 // themselves (removing one removes the link, never what it points at) and never followed.
 QStringList filesUnder(const QString &dir)
 {
     QStringList files;
     const QString lock = QDir(dir).filePath(QLatin1String(kLockName));
+    const QString closed = QDir(dir).filePath(QLatin1String(kClosedName));
     QDirIterator it(dir, QDir::Files | QDir::Hidden | QDir::System | QDir::NoDotAndDotDot,
                     QDirIterator::Subdirectories);
     while (it.hasNext()) {
         const QString path = it.next();
-        if (QDir::cleanPath(path) != QDir::cleanPath(lock))
+        if (QDir::cleanPath(path) != QDir::cleanPath(lock) && QDir::cleanPath(path) != QDir::cleanPath(closed))
             files.append(path);
     }
     return files;
@@ -126,6 +136,11 @@ QString root()
     return s.dir;
 }
 
+bool isClosing()
+{
+    return closingFlag();
+}
+
 bool isSessionFile(const QString &path)
 {
     if (path.isEmpty())
@@ -144,7 +159,11 @@ CleanupReport remove()
     Session &s = current();
     if (s.dir.isEmpty())
         return {};
+    closingFlag() = true;
     CleanupReport report = cleanFolder(s.dir, installedCheck());
+    closingFlag() = false;
+    if (!report.kept.isEmpty())
+        QFile(s.dir + QLatin1Char('/') + QLatin1String(kClosedName)).open(QIODevice::WriteOnly);
     if (s.lock)
         s.lock->unlock();
     s.lock.reset();
@@ -169,7 +188,8 @@ void sweepStale()
         lock.setStaleLockTime(0);
         if (!lock.tryLock(0))
             continue; // a running Dafin owns it
-        if (info.lastModified().toUTC().secsTo(now) < kStaleSecs) {
+        const bool closedNormally = QFile::exists(info.absoluteFilePath() + QLatin1Char('/') + QLatin1String(kClosedName));
+        if (!closedNormally && info.lastModified().toUTC().secsTo(now) < kStaleSecs) {
             lock.unlock();
             continue; // likely a crash: keep it a day for crash recovery
         }

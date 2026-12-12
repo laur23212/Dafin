@@ -630,6 +630,17 @@ ApplicationWindow {
         }
     }
 
+    // Dafin: here, not in the dialog, which is gone once closed while its downloads go on.
+    Connections {
+        target: OnlineAssets
+        function onDownloadRestored(path) {
+            EditorState.bin.missingFileRestored(path)
+        }
+        function onDownloadRestoreFailed(path, message) {
+            Toasts.warning(qsTr("%1 could not be downloaded again: %2").arg(path.split(/[\\/]/).pop()).arg(message))
+        }
+    }
+
     LazyLoader {
         id: missingMediaDialogLoader
         sourceComponent: Component {

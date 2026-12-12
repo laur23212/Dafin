@@ -762,6 +762,25 @@ private slots:
         QFile::remove(saved);
         QCOMPARE(reread.reconcile(), 1);
         QVERIFY(!reread.find(item.key()).has_value());
+
+        // Dafin: still known by its path (also after a restart), so it can be fetched again to
+        // exactly there, without a second Media row.
+        reread.flush();
+        LocalAssetDatabase later(dir.path() + QStringLiteral("/assets.json"));
+        later.load();
+        QVERIFY(later.findByPath(saved).has_value());
+        DownloadManager again(&net, &registry, &later);
+        again.setImporter([&](const QStringList &paths) { imported << paths; return QStringList{QStringLiteral("bin-2")}; });
+        QVERIFY(again.canRestore(saved));
+        QVERIFY(!again.canRestore(dir.path() + QStringLiteral("/never-downloaded.mp4")));
+        QSignalSpy restored(&again, &DownloadManager::restored);
+        again.restore(saved);
+        QVERIFY(restored.wait(5000));
+        QCOMPARE(restored.first().at(0).toString(), saved);
+        QVERIFY(QFileInfo::exists(saved));
+        QCOMPARE(imported.size(), 2);
+        QCOMPARE(again.localPath(item.key()), saved);
+        QVERIFY(!again.canRestore(saved));
     }
 
     // Dafin: the one "downloaded" state the tabs read. Ready while the file is on disk and in

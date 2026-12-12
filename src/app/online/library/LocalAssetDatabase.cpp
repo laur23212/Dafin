@@ -10,6 +10,20 @@
 
 namespace dafin::assets {
 
+namespace {
+QString pathKey(const QString &path)
+{
+    if (path.isEmpty())
+        return {};
+    const QString clean = QDir::cleanPath(QFileInfo(path).absoluteFilePath());
+#ifdef Q_OS_WIN
+    return clean.toLower();
+#else
+    return clean;
+#endif
+}
+} // namespace
+
 QJsonObject AssetRecord::toJson() const
 {
     return {
@@ -29,6 +43,7 @@ QJsonObject AssetRecord::toJson() const
         {QStringLiteral("downloadedAt"), downloadedAt.toString(Qt::ISODate)},
         {QStringLiteral("lastUsedAt"), lastUsedAt.toString(Qt::ISODate)},
         {QStringLiteral("removedFromMedia"), removedFromMedia},
+        {QStringLiteral("item"), item},
     };
 }
 
@@ -51,6 +66,7 @@ AssetRecord AssetRecord::fromJson(const QJsonObject &o)
     r.downloadedAt = QDateTime::fromString(o.value(QStringLiteral("downloadedAt")).toString(), Qt::ISODate);
     r.lastUsedAt = QDateTime::fromString(o.value(QStringLiteral("lastUsedAt")).toString(), Qt::ISODate);
     r.removedFromMedia = o.value(QStringLiteral("removedFromMedia")).toBool(false);
+    r.item = o.value(QStringLiteral("item")).toObject();
     return r;
 }
 
@@ -72,6 +88,7 @@ LocalAssetDatabase::~LocalAssetDatabase()
 void LocalAssetDatabase::load()
 {
     m_records.clear();
+    m_gone.clear();
     QFile f(m_path);
     if (!f.open(QIODevice::ReadOnly))
         return;
@@ -85,6 +102,40 @@ void LocalAssetDatabase::load()
         if (!r.key.isEmpty())
             m_records.insert(r.key, r);
     }
+    for (const QJsonValue &v : root.value(QStringLiteral("gone")).toArray()) {
+        const AssetRecord r = AssetRecord::fromJson(v.toObject());
+        rememberGone(r);
+    }
+}
+
+void LocalAssetDatabase::rememberGone(const AssetRecord &record)
+{
+    if (record.key.isEmpty() || record.localPath.isEmpty() || record.item.isEmpty())
+        return;
+    m_gone.insert(pathKey(record.localPath), record);
+    while (m_gone.size() > kMaxGone) {
+        auto oldest = m_gone.begin();
+        for (auto it = m_gone.begin(); it != m_gone.end(); ++it) {
+            if (it->lastUsedAt < oldest->lastUsedAt)
+                oldest = it;
+        }
+        m_gone.erase(oldest);
+    }
+}
+
+std::optional<AssetRecord> LocalAssetDatabase::findByPath(const QString &path) const
+{
+    const QString key = pathKey(path);
+    if (key.isEmpty())
+        return std::nullopt;
+    for (const AssetRecord &r : m_records) {
+        if (pathKey(r.localPath) == key)
+            return r;
+    }
+    const auto it = m_gone.constFind(key);
+    if (it == m_gone.constEnd())
+        return std::nullopt;
+    return *it;
 }
 
 int LocalAssetDatabase::reconcile()
@@ -92,6 +143,7 @@ int LocalAssetDatabase::reconcile()
     int removed = 0;
     for (auto it = m_records.begin(); it != m_records.end();) {
         if (!QFileInfo::exists(it->localPath)) {
+            rememberGone(*it);
             it = m_records.erase(it);
             ++removed;
         } else {
@@ -113,6 +165,12 @@ std::optional<AssetRecord> LocalAssetDatabase::find(const QString &key) const
 
 void LocalAssetDatabase::upsert(const AssetRecord &record)
 {
+    // Downloaded again somewhere else: the old path may still be named by a project.
+    if (const auto old = m_records.constFind(record.key);
+        old != m_records.constEnd() && pathKey(old->localPath) != pathKey(record.localPath)
+        && !QFileInfo::exists(old->localPath))
+        rememberGone(*old);
+    m_gone.remove(pathKey(record.localPath));
     m_records.insert(record.key, record);
     scheduleSave();
     emit changed();
@@ -164,11 +222,15 @@ void LocalAssetDatabase::flush()
     QJsonArray assets;
     for (const AssetRecord &r : std::as_const(m_records))
         assets.append(r.toJson());
+    QJsonArray gone;
+    for (const AssetRecord &r : std::as_const(m_gone))
+        gone.append(r.toJson());
     QSaveFile f(m_path);
     if (!f.open(QIODevice::WriteOnly))
         return;
     f.write(QJsonDocument(QJsonObject{{QStringLiteral("schemaVersion"), kSchemaVersion},
-                                      {QStringLiteral("assets"), assets}}).toJson(QJsonDocument::Indented));
+                                      {QStringLiteral("assets"), assets},
+                                      {QStringLiteral("gone"), gone}}).toJson(QJsonDocument::Indented));
     f.commit();
 }
 

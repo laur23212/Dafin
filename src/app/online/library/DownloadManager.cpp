@@ -158,6 +158,52 @@ void DownloadManager::enqueue(const AssetItem &item)
     pump();
 }
 
+bool DownloadManager::canRestore(const QString &path) const
+{
+    if (!m_database || path.isEmpty() || QFileInfo::exists(path))
+        return false;
+    // Only ever written where Dafin itself downloads to, whatever the record says.
+    const QString clean = QDir::cleanPath(path);
+    const QString library = QDir::cleanPath(libraryRoot()) + QLatin1Char('/');
+    if (!isSessionFile(clean) && !clean.startsWith(library))
+        return false;
+    const auto record = m_database->findByPath(path);
+    return record && !record->item.isEmpty();
+}
+
+void DownloadManager::restore(const QString &path)
+{
+    if (!canRestore(path)) {
+        emit restoreFailed(path, tr("Dafin has no download record for this file."));
+        return;
+    }
+    const AssetRecord record = *m_database->findByPath(path);
+    // Fetched again meanwhile (from its card): copy that file.
+    if (const auto current = m_database->find(record.key);
+        current && !m_jobs.contains(record.key) && QFileInfo::exists(current->localPath)) {
+        QDir().mkpath(QFileInfo(path).absolutePath());
+        if (QFile::copy(current->localPath, path))
+            emit restored(path);
+        else
+            emit restoreFailed(path, tr("Could not save the file. Is the disk full?"));
+        return;
+    }
+    if (const auto it = m_jobs.find(record.key); it != m_jobs.end() && it->state != State::Failed) {
+        if (it->restoreTo.isEmpty())
+            emit restoreFailed(path, tr("This item is already downloading. Try again when it finishes."));
+        else if (!it->restoreTo.contains(path))
+            it->restoreTo.append(path);
+        return;
+    }
+    Job job;
+    job.item = AssetItem::fromVariant(record.item.toVariantMap());
+    job.restoreTo = {path};
+    m_jobs.insert(record.key, job);
+    m_queue.enqueue(record.key);
+    bump();
+    pump();
+}
+
 void DownloadManager::pump()
 {
     while (m_running < kMaxParallel && !m_queue.isEmpty()) {
@@ -204,8 +250,10 @@ void DownloadManager::transfer(const QString &key, const DownloadSpec &spec)
         fail(key, ProviderError::make(ProviderError::Code::Forbidden, tr("Unsupported download address.")));
         return;
     }
-    QString path = targetPath(job.item, spec.suggestedFileName);
-    if (!spec.companions.isEmpty()) {
+    QString path = job.restoreTo.isEmpty() ? targetPath(job.item, spec.suggestedFileName) : job.restoreTo.first();
+    if (!job.restoreTo.isEmpty()) {
+        QDir().mkpath(QFileInfo(path).absolutePath()); // the path already has its model folder
+    } else if (!spec.companions.isEmpty()) {
         // A model with sidecar files gets a folder of its own, named after the main file.
         const QFileInfo info(path);
         const QString folder = info.absolutePath() + QLatin1Char('/') + info.completeBaseName();
@@ -408,10 +456,27 @@ void DownloadManager::complete(const QString &key, const QString &path, qint64 b
         r.pageUrl = job.item.pageUrl.toString();
         r.localPath = path;
         r.bytes = bytes;
+        r.item = QJsonObject::fromVariantMap(job.item.toVariant());
         r.storage = isSessionFile(path) ? QStringLiteral("session") : QStringLiteral("library");
         r.downloadedAt = QDateTime::currentDateTimeUtc();
         r.lastUsedAt = r.downloadedAt;
         m_database->upsert(r);
+    }
+    if (!job.restoreTo.isEmpty()) {
+        const QStringList wanted = job.restoreTo;
+        m_jobs.remove(key);
+        --m_running;
+        bump();
+        emit restored(path);
+        for (const QString &other : wanted.mid(1)) {
+            QDir().mkpath(QFileInfo(other).absolutePath());
+            if (QFile::copy(path, other))
+                emit restored(other);
+            else
+                emit restoreFailed(other, tr("Could not save the file. Is the disk full?"));
+        }
+        pump();
+        return;
     }
     // Dafin: a Lottie card previewed before the download drags (and draws) the downloaded file
     // from now on, so the timeline and Media get this one file rather than the preview copy too.
@@ -458,8 +523,19 @@ void DownloadManager::fail(const QString &key, const ProviderError &error)
     it->state = error.code == ProviderError::Code::Cancelled ? State::None : State::Failed;
     it->message = error.message;
     bump();
-    if (error.code != ProviderError::Code::Cancelled)
-        emit failed(key, error.message);
+    if (error.code != ProviderError::Code::Cancelled) {
+        if (it->restoreTo.isEmpty()) {
+            emit failed(key, error.message);
+        } else {
+            const QStringList wanted = it->restoreTo;
+            const QString message = error.message;
+            m_jobs.erase(it); // the card stays "download", not "failed"
+            for (const QString &path : wanted)
+                emit restoreFailed(path, message);
+            pump();
+            return;
+        }
+    }
     if (it->state == State::None)
         m_jobs.erase(it);
     pump();

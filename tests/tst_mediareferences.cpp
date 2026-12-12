@@ -73,6 +73,7 @@ private slots:
     void unreadableDocumentsAreIncomplete();
     void documentsAndManifestsAreCollected();
 
+    void cleanupKeepsFilesBesideAReferencedModel();
     void cleanupKeepsInactiveWorkspaceReference();
     void cleanupKeepsNestedSequenceReference();
     void cleanupKeepsRedoHistoryReference();
@@ -202,6 +203,25 @@ void MediaReferencesTest::documentsAndManifestsAreCollected()
 }
 
 // ---- the guarded cleanup ----------------------------------------------------------------------
+
+// Dafin: a downloaded .gltf has a folder of its own with its buffers and textures.
+void MediaReferencesTest::cleanupKeepsFilesBesideAReferencedModel()
+{
+    QTemporaryDir tmp;
+    const QString model = tmp.filePath(QStringLiteral("session/poly/chair/chair.gltf"));
+    const QString texture = tmp.filePath(QStringLiteral("session/poly/chair/textures/wood.png"));
+    const QString other = tmp.filePath(QStringLiteral("session/poly/table/table.gltf"));
+    touch(model);
+    touch(texture);
+    touch(other);
+
+    const Collection refs = collectManifest({{model, QString(), false, true}}, Place::SavedProject,
+                                            QStringLiteral("p.drift"));
+    session::cleanFolder(tmp.filePath(QStringLiteral("session")), checkFor(refs));
+    QVERIFY(QFileInfo::exists(model));
+    QVERIFY(QFileInfo::exists(texture));
+    QVERIFY(!QFileInfo::exists(other));
+}
 
 void MediaReferencesTest::cleanupKeepsInactiveWorkspaceReference()
 {

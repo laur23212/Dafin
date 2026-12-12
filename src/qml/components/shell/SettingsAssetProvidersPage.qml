@@ -51,7 +51,7 @@ SettingsPage {
     SettingsRow {
         title: qsTr("Keep downloaded assets")
         searchId: "asset-providers-keep"
-        description: qsTr("Off: downloads are deleted when Dafin closes (anything a saved project uses is stored inside the project file). "
+        description: qsTr("Off: when Dafin closes, downloads that no saved project uses are deleted (what a saved project uses is also stored inside the project file). "
                           + "On: downloads are kept in your asset library and reused.")
         keywords: "keep downloads delete temporary cache library stock"
         query: page.query

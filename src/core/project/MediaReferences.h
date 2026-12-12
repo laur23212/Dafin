@@ -93,8 +93,9 @@ Collection collectManifest(const QList<ManifestEntry> &media, Place place, const
 
 // Which of `candidates` (files a cleanup is about to delete) must stay. When `references` is
 // incomplete every candidate stays. Otherwise a candidate stays when a reference names it, or when
-// it sits under the folder of a referenced Lottie/SVG document or image sequence, since those load
-// files from beside themselves. `why` says, per kept candidate, what keeps it.
+// it sits under the folder of a referenced Lottie/SVG document or image sequence (or of a
+// .gltf/.obj/.fbx model that has a folder of its own), since those load files from beside
+// themselves. `why` says, per kept candidate, what keeps it.
 struct KeepDecision
 {
     bool complete = false;

@@ -35,6 +35,8 @@ struct AssetRecord
     // Dafin: the user removed this file from Media, so its card offers "download" again (the
     // file stays on disk, and downloading it again re-imports that same file).
     bool removedFromMedia = false;
+    // Dafin: the catalog item (AssetItem::toVariant), so a deleted file can be downloaded again.
+    QJsonObject item;
 
     QJsonObject toJson() const;
     static AssetRecord fromJson(const QJsonObject &o);
@@ -52,6 +54,9 @@ public:
     void load();
     // Drops records whose file is gone (session files after a restart). Returns how many.
     int reconcile();
+    // Dafin: the record of the download that was at `path`, also after reconcile() dropped it,
+    // so a project that still names the path can have it fetched again.
+    std::optional<AssetRecord> findByPath(const QString &path) const;
 
     std::optional<AssetRecord> find(const QString &key) const;
     QList<AssetRecord> all() const { return m_records.values(); }
@@ -69,8 +74,11 @@ signals:
 
 private:
     void scheduleSave();
+    void rememberGone(const AssetRecord &record);
+    static constexpr int kMaxGone = 1000;
     QString m_path;
     QHash<QString, AssetRecord> m_records;
+    QHash<QString, AssetRecord> m_gone; // by path key; only records that can be fetched again
     QTimer m_saveTimer;
 };
 
