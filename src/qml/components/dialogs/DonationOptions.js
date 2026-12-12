@@ -13,6 +13,10 @@
 // Solana...): the row title then reads "ETH on Base" and a small badge of the network sits on
 // the coin's icon.
 
+// Stripe is listed first in the window, PayPal under it.
+var stripeUrl = "https://buy.stripe.com/9B600i60CeS4gMB04D9R601"
+var stripeShown = "buy.stripe.com/9B600i60CeS4gMB04D9R601"
+
 var paypalUrl = "https://www.paypal.com/ncp/payment/753HK9VYMA6W2"
 // What the link shows: the address without "https://www.", so it fits on one line.
 var paypalShown = "paypal.com/ncp/payment/753HK9VYMA6W2"

@@ -2088,11 +2088,12 @@ if(APPLE)
         MACOSX_BUNDLE_INFO_PLIST "${CMAKE_CURRENT_BINARY_DIR}/Info.plist")
 endif()
 
-# Dafin: PayPal and coin icons for the donation window (DonateDialog.qml), simple SVG marks.
+# Dafin: Stripe, PayPal and coin icons for the donation window (DonateDialog.qml), simple SVG marks.
 qt_add_resources(drift "drift_donate"
     PREFIX "/donate"
     BASE resources/donate
     FILES
+        resources/donate/stripe.svg
         resources/donate/paypal.svg
         resources/donate/bitcoin.svg
         resources/donate/ethereum.svg

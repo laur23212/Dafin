@@ -987,9 +987,9 @@
       "target": "settings:about#about-support",
       "context": "SettingsAboutPage",
       "source": "Support the creator",
-      "keywords": "donate donation support creator paypal crypto bitcoin ethereum tip",
+      "keywords": "donate donation support creator stripe paypal crypto bitcoin ethereum tip",
       "needs": [],
-      "descriptionSource": "Dafin is free and open source. If it helped you, you can donate with PayPal or crypto. It is completely optional."
+      "descriptionSource": "Dafin is free and open source. If it helped you, you can donate with Stripe, PayPal or crypto. It is completely optional."
     },
     {
       "id": "about-debug-info",

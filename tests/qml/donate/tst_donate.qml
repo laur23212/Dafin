@@ -3,7 +3,8 @@ import QtTest
 import "../../../src/qml/components/dialogs/DonationOptions.js" as Donations
 
 // A wrong character in a wallet address sends a donation to the wrong place for good, so every
-// address and the PayPal link are pinned here character for character (taken from Donations.docx).
+// address and the Stripe and PayPal links are pinned here character for character (taken from Donations.docx;
+// the Stripe link as the creator sent it).
 // If you change an address on purpose, change it in DonationOptions.js and here.
 TestCase {
     name: "DonationOptions"
@@ -17,6 +18,11 @@ TestCase {
         "doge": "DScjfy5AaFAnctsxpZcjo6GkgM4dpYcKWS",
         "bnb": "0x7F8677D9D18C215E5D70C8CDb94be5F038CF14bE"
     })
+
+    function test_stripeLink() {
+        compare(Donations.stripeUrl, "https://buy.stripe.com/9B600i60CeS4gMB04D9R601")
+        compare("https://" + Donations.stripeShown, Donations.stripeUrl)
+    }
 
     function test_paypalLink() {
         compare(Donations.paypalUrl, "https://www.paypal.com/ncp/payment/753HK9VYMA6W2")
