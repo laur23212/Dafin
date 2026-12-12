@@ -592,6 +592,11 @@ private slots:
     void brushEffectPaintUndoTakesBackOneStroke();
     void brushEffectMatteSurvivesSaveAndReopen();
     void brushEffectsLeadTheCategoriesAndHideTheirMatte();
+    void brushTipShapesStampWhatTheyDescribe();
+    void brushFlowBuildsUpAndOpacityCapsIt();
+    void eraserOnAnUnpaintedClipKeepsTheRestOfIt();
+    void brushPresetsRoundTrip();
+    void eraserOwnSettingsReachARightDragErase();
     void freeformPointsCrossToQmlAsNamedFields();
     void trackMovesAndDeletesCarryTheirAdjustmentLanes();
     void projectV3MigratesEffectsOntoAdjustmentLanes();
@@ -14978,6 +14983,244 @@ void EditorStateTest::brushEffectsLeadTheCategoriesAndHideTheirMatte()
         keys.append(param.toMap().value(QStringLiteral("key")).toString());
     // Strength and Range are controls; the painted area is written by the brush, not by a row.
     QCOMPARE(keys, (QStringList{QStringLiteral("strength"), QStringLiteral("toneRange")}));
+}
+
+// Dafin, brush options: a single dab of each tip, in a frame of its own.
+void EditorStateTest::brushTipShapesStampWhatTheyDescribe()
+{
+    using drift::masking::BrushTip;
+    using drift::masking::BrushTipShape;
+    const auto dab = [](const BrushTip &tip) {
+        QImage image(200, 200, QImage::Format_Grayscale8);
+        image.fill(0);
+        drift::masking::paintBrushStroke(image, QVector<QPointF>{QPointF(100, 100)}, QVector<double>{40.0}, tip,
+                                         1.0, false);
+        return image;
+    };
+    // Pixels at least half covered along the row and the column through the dab's centre.
+    const auto across = [](const QImage &image) {
+        int n = 0;
+        for (int x = 0; x < image.width(); ++x)
+            n += qGray(image.pixel(x, 100)) > 127;
+        return n;
+    };
+    const auto along = [](const QImage &image) {
+        int n = 0;
+        for (int y = 0; y < image.height(); ++y)
+            n += qGray(image.pixel(100, y)) > 127;
+        return n;
+    };
+
+    BrushTip round;
+    round.hardness = 1.0;
+    BrushTip square = round;
+    square.shape = BrushTipShape::Square;
+
+    // A square tip fills its corners; a round one of the same size leaves them empty.
+    const QImage roundDab = dab(round);
+    const QImage squareDab = dab(square);
+    QVERIFY(qGray(roundDab.pixel(100, 100)) > 250);
+    QVERIFY(qGray(squareDab.pixel(100, 100)) > 250);
+    QCOMPARE(qGray(roundDab.pixel(135, 135)), 0);
+    QVERIFY(qGray(squareDab.pixel(135, 135)) > 250);
+    QCOMPARE(qGray(squareDab.pixel(145, 100)), 0);
+
+    // Roundness 0.2 squashes the dab to a nib: about 80 px across, 16 along.
+    BrushTip nib = round;
+    nib.roundness = 0.2;
+    const QImage flat = dab(nib);
+    QVERIFY(across(flat) >= 76 && across(flat) <= 82);
+    QVERIFY(along(flat) >= 14 && along(flat) <= 18);
+    QVERIFY(qGray(flat.pixel(130, 100)) > 250);
+    QCOMPARE(qGray(flat.pixel(100, 120)), 0);
+
+    // The angle turns that same nib: at 90° it stands up instead.
+    nib.angle = 90.0;
+    const QImage turned = dab(nib);
+    QCOMPARE(across(turned), along(flat));
+    QCOMPARE(along(turned), across(flat));
+    QCOMPARE(qGray(turned.pixel(130, 100)), 0);
+    QVERIFY(qGray(turned.pixel(100, 130)) > 250);
+}
+
+// Dafin, brush options: below full flow each dab lays a little and the stroke builds up, but the
+// stroke's opacity caps the whole of it, however often it goes over itself.
+void EditorStateTest::brushFlowBuildsUpAndOpacityCapsIt()
+{
+    drift::masking::BrushTip tip;
+    tip.hardness = 1.0;
+    tip.flow = 0.2;
+
+    QImage single(200, 100, QImage::Format_Grayscale8);
+    single.fill(0);
+    drift::masking::paintBrushStroke(single, QVector<QPointF>{QPointF(100, 50)}, QVector<double>{10.0}, tip, 0.5,
+                                     false);
+    // One dab: 20 % of the 50 % cap.
+    QVERIFY(qAbs(qGray(single.pixel(100, 50)) - 26) <= 2);
+
+    QImage once(200, 100, QImage::Format_Grayscale8);
+    once.fill(0);
+    drift::masking::paintBrushStroke(once, QVector<QPointF>{QPointF(20, 50), QPointF(180, 50)},
+                                     QVector<double>{10.0, 10.0}, tip, 0.5, false);
+    // Overlapping dabs build it well past one dab's worth.
+    QVERIFY(qGray(once.pixel(100, 50)) > 90);
+    QCOMPARE(qGray(once.pixel(100, 5)), 0);
+
+    // Back and forth twice in the same stroke: near the cap, never past it.
+    const QVector<QPointF> scrub{QPointF(20, 50), QPointF(180, 50), QPointF(20, 50), QPointF(180, 50)};
+    QImage image(200, 100, QImage::Format_Grayscale8);
+    image.fill(0);
+    drift::masking::paintBrushStroke(image, scrub, QVector<double>(scrub.size(), 10.0), tip, 0.5, false);
+    QVERIFY(qGray(image.pixel(100, 50)) >= qGray(once.pixel(100, 50)));
+    QVERIFY(qGray(image.pixel(100, 50)) >= 120);
+    int most = 0;
+    for (int y = 0; y < image.height(); ++y)
+        for (int x = 0; x < image.width(); ++x)
+            most = std::max(most, qGray(image.pixel(x, y)));
+    QVERIFY(most <= 128);
+}
+
+// The regression the brush options fixed: the Eraser on a clip that had no painted matte yet
+// started from an empty one, so its first stroke saved an all-black matte and the whole clip went.
+void EditorStateTest::eraserOnAnUnpaintedClipKeepsTheRestOfIt()
+{
+    QStandardPaths::setTestModeEnabled(true);
+    const auto restore = qScopeGuard([] { QStandardPaths::setTestModeEnabled(false); });
+
+    AssetLibrary library;
+    AppController state(&library);
+    appendTwoVideoClips(*state.project());
+    state.selectClip(0, 0);
+    MaskingController *masking = state.masking();
+    QVERIFY(!masking->hasSelectedBrushMask(0, 0));
+    QCOMPARE(drift::linkedMaskAdjustments(*state.project(), 0, 0).size(), 0);
+
+    masking->setBrushErase(true);
+    masking->brushStroke(0, 0, QVariantList{maskVertex(0.2, 0.5), maskVertex(0.8, 0.5)}, true);
+    QVERIFY(masking->waitForBrushSaves());
+
+    const QList<drift::ClipRef> pinned = drift::linkedMaskAdjustments(*state.project(), 0, 0);
+    QCOMPARE(pinned.size(), 1);
+    const drift::Mask mask = state.project()->tracks().at(pinned.constFirst().trackIndex)
+                                 .clips.at(pinned.constFirst().clipIndex).mask;
+    QVERIFY(mask.isMedia());
+    const QImage matte(mask.mediaPath);
+    QVERIFY(!matte.isNull());
+    const int w = matte.width();
+    const int h = matte.height();
+    // Taken away only where the stroke went...
+    QCOMPARE(qGray(matte.pixel(w / 2, h / 2)), 0);
+    QCOMPARE(qGray(matte.pixel(w * 3 / 10, h / 2)), 0);
+    // ...and the rest of the clip still shows.
+    QCOMPARE(qGray(matte.pixel(w / 2, h / 4)), 255);
+    QCOMPARE(qGray(matte.pixel(w / 2, h * 3 / 4)), 255);
+    QCOMPARE(qGray(matte.pixel(w / 20, h / 2)), 255);
+    QCOMPARE(qGray(matte.pixel(w - 2, h - 2)), 255);
+}
+
+// Dafin, brush options: a preset sets how the brush paints and keeps its size, the panel can tell
+// which preset is still in hand, and a sample stroke comes back as an image the panel can show.
+void EditorStateTest::brushPresetsRoundTrip()
+{
+    AssetLibrary library;
+    AppController state(&library);
+    MaskingController *masking = state.masking();
+
+    const QVariantList presets = masking->brushPresets();
+    QCOMPARE(presets.size(), 9);
+    QStringList ids;
+    for (const QVariant &preset : presets) {
+        const QVariantMap map = preset.toMap();
+        QVERIFY(!map.value(QStringLiteral("name")).toString().isEmpty());
+        QVERIFY(!map.value(QStringLiteral("hint")).toString().isEmpty());
+        ids.append(map.value(QStringLiteral("id")).toString());
+    }
+    QVERIFY(ids.contains(QStringLiteral("airbrush")));
+    QVERIFY(ids.contains(QStringLiteral("hard-round")));
+
+    masking->setBrushSize(0.1);
+    QSignalSpy changed(masking, &MaskingController::brushSettingsChanged);
+    masking->applyBrushPreset(QStringLiteral("airbrush"));
+    QCOMPARE(changed.count(), 1);
+    QCOMPARE(masking->brushTip(), QStringLiteral("spray"));
+    QCOMPARE(masking->brushFlow(), 0.10);
+    QCOMPARE(masking->brushCount(), 3);
+    QCOMPARE(masking->brushSize(), 0.1);
+    QCOMPARE(masking->brushPreset(), QStringLiteral("airbrush"));
+
+    // Moving one setting off the preset clears the tick; an unknown id changes nothing.
+    masking->setBrushRoundness(0.5);
+    QVERIFY(masking->brushPreset().isEmpty());
+    masking->applyBrushPreset(QStringLiteral("no-such-brush"));
+    QCOMPARE(masking->brushRoundness(), 0.5);
+    QCOMPARE(masking->brushTip(), QStringLiteral("spray"));
+
+    // Samples: the brush in hand and any preset, as PNG data URIs; an unknown preset draws nothing.
+    const QString prefix = QStringLiteral("data:image/png;base64,");
+    QVERIFY(masking->brushSample(120, 40).startsWith(prefix));
+    const QString airbrush = masking->brushSample(64, 26, QStringLiteral("airbrush"));
+    QVERIFY(airbrush.startsWith(prefix));
+    const QImage sample = QImage::fromData(QByteArray::fromBase64(airbrush.mid(prefix.size()).toLatin1()), "PNG");
+    QCOMPARE(sample.size(), QSize(64, 26));
+    QVERIFY(masking->brushSample(64, 26, QStringLiteral("no-such-brush")).isEmpty());
+
+    // The Eraser's own settings: off, both tools share one brush; on, each keeps its own.
+    masking->applyBrushPreset(QStringLiteral("hard-round"));
+    masking->setBrushSize(0.04);
+    masking->setBrushEraserOwnSettings(true);
+    masking->setBrushErase(true);
+    QCOMPARE(masking->brushSize(), 0.04); // the Eraser starts from the Brush's settings
+    masking->setBrushSize(0.2);
+    masking->setBrushTip(QStringLiteral("chalk"));
+    QCOMPARE(masking->brushSize(), 0.2);
+    masking->setBrushErase(false);
+    QCOMPARE(masking->brushSize(), 0.04);
+    QCOMPARE(masking->brushTip(), QStringLiteral("round"));
+    QCOMPARE(masking->brushPreset(), QStringLiteral("hard-round"));
+    masking->setBrushErase(true);
+    QCOMPARE(masking->brushSize(), 0.2);
+    QCOMPARE(masking->brushTip(), QStringLiteral("chalk"));
+    masking->setBrushEraserOwnSettings(false);
+    QCOMPARE(masking->brushSize(), 0.04);
+    masking->setBrushErase(false);
+}
+
+// A right-drag erases while the Brush is still the tool in hand. With the Eraser keeping its own
+// settings, that stroke has to be the Eraser's, not the Brush's.
+void EditorStateTest::eraserOwnSettingsReachARightDragErase()
+{
+    QStandardPaths::setTestModeEnabled(true);
+    const auto restore = qScopeGuard([] { QStandardPaths::setTestModeEnabled(false); });
+
+    AssetLibrary library;
+    AppController state(&library);
+    appendTwoVideoClips(*state.project());
+    state.selectClip(0, 0);
+    MaskingController *masking = state.masking();
+    const QString id = masking->clipIdAt(0, 0);
+    QVERIFY(!id.isEmpty());
+
+    masking->setBrushSize(0.04);
+    masking->setBrushEraserOwnSettings(true);
+    masking->setBrushErase(true);
+    masking->setBrushSize(0.2);
+    masking->setBrushTip(QStringLiteral("square"));
+    masking->setBrushErase(false);
+    QCOMPARE(masking->brushSize(), 0.04);
+
+    QVERIFY(masking->strokeBegin(id, 100, 50, 400, 200, true));
+    const BrushPreviewStroke *erase = masking->previewStroke(-1);
+    QVERIFY(erase->erase);
+    QCOMPARE(erase->size, 0.2);
+    QVERIFY(erase->tip.shape == drift::masking::BrushTipShape::Square);
+    masking->strokeCancel();
+
+    QVERIFY(masking->strokeBegin(id, 100, 50, 400, 200, false));
+    const BrushPreviewStroke *paint = masking->previewStroke(-1);
+    QVERIFY(!paint->erase);
+    QCOMPARE(paint->size, 0.04);
+    QVERIFY(paint->tip.shape == drift::masking::BrushTipShape::Round);
+    masking->strokeCancel();
 }
 
 void EditorStateTest::maskingPolygonMaskIsCreated()

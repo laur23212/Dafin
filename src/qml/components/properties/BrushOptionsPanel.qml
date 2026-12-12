@@ -1,5 +1,4 @@
 import QtQuick
-import QtQuick.Layouts
 import Drift
 
 // Dafin: how the brush paints — the panel Photoshop calls Brush Settings and Paint calls the brush
@@ -30,7 +29,9 @@ Column {
     // drag to settle.
     property string sampleUri: ""
     function refreshSample() {
-        panel.sampleUri = panel.masking.brushSample(Math.max(32, Math.round(previewFrame.width)), 46)
+        if (!panel.showPreview || previewFrame.width < 1)
+            return
+        panel.sampleUri = panel.masking.brushSample(Math.round(previewFrame.width), 46)
     }
 
     Timer {
@@ -55,6 +56,10 @@ Column {
         radius: Theme.radiusSm
         color: Qt.rgba(0, 0, 0, 0.25)
         clip: true
+        // The panel is often laid out after it is made (a folded section, a host still sizing), so
+        // the sample is drawn again once the strip has its real width.
+        onWidthChanged: sampleDebounce.restart()
+        onVisibleChanged: if (visible) sampleDebounce.restart()
 
         Image {
             anchors.fill: parent
@@ -129,9 +134,21 @@ Column {
                     onClicked: panel.masking.applyBrushPreset(presetTile.modelData.id)
                 }
 
-                ThemedToolTip {
-                    text: presetTile.modelData.name + " — " + presetTile.modelData.hint
-                    Component.onCompleted: visible = Qt.binding(() => tileArea.containsMouse)
+                // Made on the first hover, as ThemedToggleButton does: the panel sits in three hosts.
+                Loader {
+                    id: tileTip
+                    visible: false
+                    readonly property bool want: tileArea.containsMouse
+                    property bool made: false
+                    onWantChanged: if (want) made = true
+                    active: made || want
+                    sourceComponent: Component {
+                        ThemedToolTip {
+                            parent: tileTip.parent
+                            text: presetTile.modelData.name + " — " + presetTile.modelData.hint
+                            Component.onCompleted: visible = Qt.binding(() => tileTip.want)
+                        }
+                    }
                 }
             }
         }
@@ -336,10 +353,20 @@ Column {
                 acceptedButtons: Qt.NoButton
             }
 
-            ThemedToolTip {
-                text: optionRow.tooltip
-                Component.onCompleted: visible = Qt.binding(() => labelHover.containsMouse
-                                                                  && optionRow.tooltip !== "")
+            Loader {
+                id: rowTip
+                visible: false
+                readonly property bool want: labelHover.containsMouse && optionRow.tooltip !== ""
+                property bool made: false
+                onWantChanged: if (want) made = true
+                active: made || want
+                sourceComponent: Component {
+                    ThemedToolTip {
+                        parent: rowTip.parent
+                        text: optionRow.tooltip
+                        Component.onCompleted: visible = Qt.binding(() => rowTip.want)
+                    }
+                }
             }
         }
 

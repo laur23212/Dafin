@@ -856,7 +856,7 @@ QString MaskingController::brushSample(int width, int height, const QString &pre
 
 void MaskingController::applySettingsToStroke(BrushPreviewStroke &stroke) const
 {
-    const BrushToolSettings &set = settings();
+    const BrushToolSettings &set = settingsFor(stroke.erase);
     stroke.pressureSize = set.pressureSize;
     stroke.pressureOpacity = set.pressureOpacity;
     stroke.size = set.size;
@@ -1390,10 +1390,11 @@ void MaskingController::strokeAdd(double x, double y, double pressure)
                        p.points.constLast().y() * m_stroke.frameH);
     // Dafin (Photoshop's Smoothing): the line is pulled along behind the pointer rather than
     // following every tremor of it. At 0 it lands exactly where the pointer is, as before.
-    const double pull = std::clamp(1.0 - 0.92 * settings().smoothing, 0.08, 1.0);
+    const double smoothing = settingsFor(p.erase).smoothing;
+    const double pull = std::clamp(1.0 - 0.92 * smoothing, 0.08, 1.0);
     const QPointF next = last + (QPointF(x, y) - last) * pull;
     const double moved = std::hypot(next.x() - last.x(), next.y() - last.y());
-    if (moved < (settings().smoothing > 0.0 ? 0.5 : 2.0))
+    if (moved < (smoothing > 0.0 ? 0.5 : 2.0))
         return;
     p.points.append(QPointF(next.x() / m_stroke.frameW, next.y() / m_stroke.frameH));
     p.pressures.append(pressure);
@@ -1407,7 +1408,7 @@ void MaskingController::strokeEnd()
     BrushPreviewStroke stroke = std::move(m_stroke.preview);
     // A smoothed line lags behind the pointer, so it is walked the rest of the way to where the
     // button was let go: the stroke ends under the cursor, as Photoshop's smoothing catch-up does.
-    if (settings().smoothing > 0.0 && !stroke.points.isEmpty()) {
+    if (settingsFor(stroke.erase).smoothing > 0.0 && !stroke.points.isEmpty()) {
         const QPointF end(m_stroke.raw.x() / m_stroke.frameW, m_stroke.raw.y() / m_stroke.frameH);
         if (end != stroke.points.constLast()) {
             stroke.points.append(end);

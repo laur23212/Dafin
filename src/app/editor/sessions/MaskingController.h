@@ -509,11 +509,14 @@ private:
     BrushToolSettings m_brush[2];
     bool m_eraserOwnSettings = false;
     // The set the tool in hand uses: the Eraser's only while erasing and only when it has its own.
-    const BrushToolSettings &settings() const { return m_brush[m_eraserOwnSettings && m_brushErase ? 1 : 0]; }
+    const BrushToolSettings &settings() const { return settingsFor(m_brushErase); }
     BrushToolSettings &settings() { return m_brush[m_eraserOwnSettings && m_brushErase ? 1 : 0]; }
+    // The set a stroke paints with. That is the stroke's own erase, not the tool in hand: a
+    // right-drag erases while the Brush is still selected, and has to erase with the Eraser.
+    const BrushToolSettings &settingsFor(bool erase) const { return m_brush[m_eraserOwnSettings && erase ? 1 : 0]; }
     const drift::masking::BrushTip &tip() const { return settings().tip; }
     drift::masking::BrushTip &tip() { return settings().tip; }
-    // Fills a stroke's brush fields from the set in hand.
+    // Fills a stroke's brush fields from the set its erase picks (settingsFor).
     void applySettingsToStroke(BrushPreviewStroke &stroke) const;
 
     bool m_brushErase = false;
