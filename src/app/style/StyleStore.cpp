@@ -210,4 +210,18 @@ bool StyleStore::deleteAll(QString *error)
     return ok;
 }
 
+bool StyleStore::deleteCategory(const QString &category, QString *error)
+{
+    bool ok = true;
+    const QString profile = profilePath(category);
+    if (QFileInfo::exists(profile) && !QFile::remove(profile))
+        ok = false;
+    const QString sessions = sessionsDir(category);
+    if (QFileInfo::exists(sessions) && !QDir(sessions).removeRecursively())
+        ok = false;
+    if (!ok)
+        setError(error, QStringLiteral("Some files of this style could not be deleted."));
+    return ok;
+}
+
 } // namespace dafin::style

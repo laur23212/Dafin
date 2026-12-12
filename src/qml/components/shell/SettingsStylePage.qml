@@ -71,7 +71,7 @@ SettingsPage {
     SettingsRow {
         title: qsTr("Your own category")
         searchId: "style-custom-category"
-        description: qsTr("For example birthday or product ad.")
+        description: qsTr("For example birthday or product ad. It is added to the list above and kept, even before you have learned anything in it.")
         keywords: "custom category own name"
         stacked: true
         query: page.query
@@ -81,9 +81,51 @@ SettingsPage {
             placeholderText: qsTr("Type a name and press Enter")
             Accessible.name: qsTr("Your own style category")
             onAccepted: {
-                if (text.trim().length > 0)
-                    StyleLearner.category = text
-                text = ""
+                // Creates the style (kept in the list from now on) and switches to it.
+                if (StyleLearner.addStyle(text))
+                    text = ""
+            }
+        }
+    }
+
+    SettingsRow {
+        title: qsTr("Remove this style")
+        searchId: "style-remove-category"
+        description: qsTr("Takes the selected category (%1) out of the list and deletes what was learned in it. Learning moves to general. General itself stays.").arg(StyleLearner.category)
+        keywords: "remove delete category style list"
+        stacked: true
+        query: page.query
+
+        Row {
+            spacing: Theme.spacingMd
+
+            ThemedButton {
+                variant: "secondary"
+                text: qsTr("Remove…")
+                visible: !removeConfirmRow.visible
+                enabled: StyleLearner.canRemoveStyle(StyleLearner.category)
+                onClicked: removeConfirmRow.visible = true
+            }
+
+            Row {
+                id: removeConfirmRow
+                visible: false
+                spacing: Theme.spacingMd
+
+                ThemedLabel {
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: qsTr("Are you sure you want to remove the style?")
+                }
+                ThemedButton {
+                    variant: "destructive"
+                    text: qsTr("Yes, remove it")
+                    onClicked: { StyleLearner.removeStyle(StyleLearner.category); removeConfirmRow.visible = false }
+                }
+                ThemedButton {
+                    variant: "ghost"
+                    text: qsTr("Keep it")
+                    onClicked: removeConfirmRow.visible = false
+                }
             }
         }
     }

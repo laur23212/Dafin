@@ -53,6 +53,8 @@ public:
 
     // The built-in categories; the user can add their own by typing a name.
     static QStringList builtInCategories();
+    // The category every removal falls back to; it cannot be removed itself.
+    static QString fallbackCategory() { return QStringLiteral("general"); }
 
     Q_INVOKABLE bool start(const QString &category = QString());
     Q_INVOKABLE bool stop();
@@ -66,6 +68,15 @@ public:
     Q_INVOKABLE bool exportMarkdown(const QUrl &file, const QString &category);
     Q_INVOKABLE bool importStyle(const QUrl &file, bool replace);
     Q_INVOKABLE bool deleteAll();
+    // Creates a style (a category of your own), keeps it in the list even before anything has been
+    // learned in it, and makes it the one being learned. False for an empty name.
+    Q_INVOKABLE bool addStyle(const QString &name);
+    // Takes a style out of the list and deletes what was learned in it. If it is the current one,
+    // learning moves to "general" first. "general" itself cannot be removed.
+    Q_INVOKABLE bool removeStyle(const QString &name);
+    Q_INVOKABLE bool canRemoveStyle(const QString &name) const;
+    // Name as shown in the list (what addStyle would store), for the "already exists" check.
+    Q_INVOKABLE bool hasStyle(const QString &name) const;
 
 signals:
     void learningChanged();
@@ -90,6 +101,10 @@ private:
     void onAboutToQuit();
     void setStatus(const QString &text);
     QJsonObject sessionSummary() const;
+    // Styles made by the user and built-in ones they removed. Kept in QSettings, so a style exists
+    // from the moment it is made, not only after a first session was saved in it.
+    QStringList customCategories() const;
+    QStringList hiddenCategories() const;
 
     AppController *m_app = nullptr;
     bool m_learning = false;

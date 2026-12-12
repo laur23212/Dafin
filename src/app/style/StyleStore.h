@@ -42,6 +42,9 @@ public:
     int importFrom(const QString &path, bool replace, QString *error = nullptr);
 
     bool deleteAll(QString *error = nullptr);
+    // Removes one category's profile and its session summaries. True when nothing is left of it
+    // (also when there never was anything).
+    bool deleteCategory(const QString &category, QString *error = nullptr);
 
 private:
     QString profilePath(const QString &category) const;

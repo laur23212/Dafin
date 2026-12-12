@@ -3435,6 +3435,8 @@ qt_add_qml_module(drift
         src/qml/components/shell/EditorHeaderToolsButton.qml
         src/qml/components/shell/ShortcutsPopup.qml
         src/qml/components/shell/EditorHeaderWorkspaceButton.qml
+        src/qml/components/shell/EditorHeaderStyleButton.qml
+        src/qml/components/shell/StylePopup.qml
         src/qml/components/shell/WorkspacePopup.qml
         src/qml/components/shell/OpenRenderTimelineLink.qml
         src/qml/components/shell/MotionTrackingFlow.qml

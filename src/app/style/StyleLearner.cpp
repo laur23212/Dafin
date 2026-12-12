@@ -75,15 +75,94 @@ QStringList StyleLearner::builtInCategories()
             QStringLiteral("youtube-explainer"), QStringLiteral("general")};
 }
 
+QStringList StyleLearner::customCategories() const
+{
+    return QSettings().value(QStringLiteral("style/customCategories")).toStringList();
+}
+
+QStringList StyleLearner::hiddenCategories() const
+{
+    return QSettings().value(QStringLiteral("style/hiddenCategories")).toStringList();
+}
+
 QStringList StyleLearner::categories() const
 {
-    QStringList all = builtInCategories();
-    for (const QString &c : StyleStore(StyleStore::configuredFolder()).categories())
+    const QStringList hidden = hiddenCategories();
+    QStringList all;
+    for (const QString &c : builtInCategories())
+        if (!hidden.contains(c))
+            all << c;
+    for (const QString &c : customCategories())
         if (!all.contains(c))
+            all << c;
+    for (const QString &c : StyleStore(StyleStore::configuredFolder()).categories())
+        if (!all.contains(c) && !hidden.contains(c))
             all << c;
     if (!all.contains(m_category))
         all << m_category;
     return all;
+}
+
+bool StyleLearner::hasStyle(const QString &name) const
+{
+    return categories().contains(sanitizeCategory(name));
+}
+
+bool StyleLearner::canRemoveStyle(const QString &name) const
+{
+    return sanitizeCategory(name) != fallbackCategory();
+}
+
+bool StyleLearner::addStyle(const QString &name)
+{
+    if (name.trimmed().isEmpty())
+        return false;
+    const QString cat = sanitizeCategory(name);
+    const bool existed = categories().contains(cat);
+
+    QSettings settings;
+    QStringList hidden = hiddenCategories();
+    if (hidden.removeAll(cat) > 0)
+        settings.setValue(QStringLiteral("style/hiddenCategories"), hidden);
+    QStringList custom = customCategories();
+    if (!builtInCategories().contains(cat) && !custom.contains(cat)) {
+        custom << cat;
+        settings.setValue(QStringLiteral("style/customCategories"), custom);
+    }
+    // Saved even when it is the current one already: the list must show it from now on.
+    emit categoriesChanged();
+    setCategory(cat); // moves a running session over and tells the UI
+    setStatus(existed ? tr("The %1 style already exists; now using it.").arg(cat)
+                      : tr("Created the %1 style.").arg(cat));
+    return true;
+}
+
+bool StyleLearner::removeStyle(const QString &name)
+{
+    const QString cat = sanitizeCategory(name);
+    if (!canRemoveStyle(cat))
+        return false;
+    // Learning moves to "general" first, so a session running in this style is saved there and
+    // not written back into the style that is being deleted.
+    if (cat == m_category)
+        setCategory(fallbackCategory());
+
+    QString error;
+    const bool ok = StyleStore(StyleStore::configuredFolder()).deleteCategory(cat, &error);
+
+    QSettings settings;
+    QStringList custom = customCategories();
+    if (custom.removeAll(cat) > 0)
+        settings.setValue(QStringLiteral("style/customCategories"), custom);
+    // A built-in (or one found in the folder) would come back on its own, so it is hidden.
+    QStringList hidden = hiddenCategories();
+    if (!hidden.contains(cat)) {
+        hidden << cat;
+        settings.setValue(QStringLiteral("style/hiddenCategories"), hidden);
+    }
+    emit categoriesChanged();
+    setStatus(ok ? tr("Removed the %1 style.").arg(cat) : error);
+    return ok;
 }
 
 void StyleLearner::setCategory(const QString &category)

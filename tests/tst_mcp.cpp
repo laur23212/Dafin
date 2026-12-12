@@ -11685,6 +11685,15 @@ void McpTest::styleOpsReadTheStyleFolder()
     QCOMPARE(drift::mcp::styleRead({}).value(QStringLiteral("error")).toString(), QStringLiteral("bad_args"));
     QCOMPARE(drift::mcp::styleRead({{QStringLiteral("category"), QStringLiteral("amv")}}).value(QStringLiteral("error")).toString(),
              QStringLiteral("not_found"));
+
+    // Removing one style deletes its profile and sessions and leaves the other alone.
+    QVERIFY(store.deleteCategory(QStringLiteral("wedding")));
+    QVERIFY(store.profile(QStringLiteral("wedding")).isEmpty());
+    QVERIFY(store.sessions(QStringLiteral("wedding")).isEmpty());
+    QCOMPARE(store.categories(), QStringList{QStringLiteral("tutorial")});
+    QCOMPARE(store.profile(QStringLiteral("tutorial")).value(QStringLiteral("sessions")).toInt(), 1);
+    // Nothing there to delete is not an error.
+    QVERIFY(store.deleteCategory(QStringLiteral("never-existed")));
 }
 
 

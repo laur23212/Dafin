@@ -592,20 +592,9 @@ Item {
     Component { id: editComponent; EditorHeaderEditButton { } }
     Component { id: toolsComponent; EditorHeaderToolsButton { } }
 
-    // Dafin: switches Learn my style on and off (same switch as Settings > Style). Lit while learning.
-    Component {
-        id: learnStyleComponent
-        IconButton {
-            glyph: Theme.icons.wand
-            variant: "ghost"
-            text: qsTr("Learn my style")
-            active: StyleLearner.learning
-            tooltip: StyleLearner.learning
-                     ? qsTr("Learning your %1 style — click to stop and save it").arg(StyleLearner.category)
-                     : qsTr("Learn my style — click to start: Dafin notes how you edit, in the category chosen in Settings › Style. Click again to stop and save it. Nothing leaves this computer")
-            onClicked: StyleLearner.toggle()
-        }
-    }
+    // Dafin: Learn my style. Opens a small menu to pick the style being edited, make a new one, remove one,
+    // and start or stop learning (EditorHeaderStyleButton). Lit while learning.
+    Component { id: learnStyleComponent; EditorHeaderStyleButton { } }
 
     Component { id: tutorialComponent; EditorHeaderTutorialButton { } }
     Component { id: downloadsComponent; EditorHeaderDownloadsButton { } }
