@@ -223,6 +223,14 @@ PreviewController::PreviewController(AppController &app, QObject *parent)
     connect(&m_app, &AppController::projectReset, this, [this] {
         if (m_view.commit)
             m_view.commit->stop();
+        // Dafin: camera moves: a preview and the picks belong to the old document.
+        if (m_moves.timer)
+            m_moves.timer->stop();
+        m_moves.previewing = false;
+        m_moves.samples.clear();
+        m_moves.subject = MoveTarget();
+        m_moves.second = MoveTarget();
+        m_moves.route.clear();
         m_view.pending = false;
         m_view.moved = false;
         ++m_view.revision;

@@ -601,6 +601,7 @@ qt_add_executable(tst_mcp
     ../src/ui/preview/PreviewController.cpp
     ../src/ui/preview/PreviewControllerModels.cpp
     ../src/ui/preview/PreviewControllerPilot.cpp
+    ../src/ui/preview/PreviewControllerPilotMoves.cpp
     ../src/app/online/addons/AddonCatalog.cpp
     ../src/app/online/addons/DirectAddons.cpp
     ../src/app/online/addons/AddonManager.cpp
@@ -929,6 +930,14 @@ add_executable(tst_pilotflight tst_pilotflight.cpp
     ../src/engine/render3d/scene/SkyFormat.cpp)
 target_include_directories(tst_pilotflight PRIVATE ../src)
 add_test(NAME PilotFlight COMMAND tst_pilotflight)
+
+# Dafin: pure C++ (no Qt): the Pilot's camera moves (orbit, dolly zoom, FPV route, ninja walk...).
+add_executable(tst_cameramoves tst_cameramoves.cpp
+    ../src/engine/render3d/scene/CameraMoves.cpp
+    ../src/engine/render3d/scene/PilotFlight.cpp
+    ../src/engine/render3d/scene/CardBend.cpp)
+target_include_directories(tst_cameramoves PRIVATE ../src)
+add_test(NAME CameraMoves COMMAND tst_cameramoves)
 
 # Pure C++ (no Qt): when a start-up goes to safe mode.
 add_executable(tst_safemode tst_safemode.cpp)

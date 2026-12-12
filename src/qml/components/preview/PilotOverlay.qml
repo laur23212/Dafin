@@ -15,8 +15,9 @@ import Drift
 //   wheel zooms the lens; Ctrl+wheel sizes it, Alt+wheel sets the speed; [ and ] thin and thicken;
 //   G then a click sticks it onto another element; F brings it in front of the camera;
 //   K or Enter keys what is flown at the playhead and moves on, R reverts unkeyed moves, Tab flies
-//   the selected clip (or back to the camera), H or ? shows every control, Esc (or Done) finishes,
-//   keeping the view.
+//   the selected clip (or back to the camera), H or ? shows every control, M opens Camera moves
+//   (PilotMovesMenu.qml: preset orbit, dronie, dolly zoom, FPV... shots written as keys), Esc (or
+//   Done) finishes, keeping the view.
 // Space still plays, so a recorded flight can be flown while the timeline runs.
 Item {
     id: pilot
@@ -48,6 +49,10 @@ Item {
     property string tool: "move"
     property bool sticking: false
     property bool helpOpen: false
+    // Dafin: Camera moves: what the next click in the picture picks for the open move ("subject",
+    // "second", "route"), empty when a click does what it always does.
+    property string movePick: ""
+    readonly property bool movesOpen: movesMenu.open
     readonly property var tools: [
         { "id": "move", "key": "1", "glyph": "move-3d", "name": qsTr("Move"),
           "tip": qsTr("Drag the element across the view; it stays at its distance (1)") },
@@ -80,6 +85,7 @@ Item {
             showToast(entry.tip)
     }
     function startSticking() {
+        movePick = ""
         if (!flyingClip) {
             showToast(qsTr("Click the element to stick first, then Stick onto"))
             return
@@ -102,6 +108,7 @@ Item {
                 || key === Qt.Key_BracketRight || key === Qt.Key_G || key === Qt.Key_H
                 || key === Qt.Key_Question || key === Qt.Key_F1
                 || (key >= Qt.Key_1 && key <= Qt.Key_5)
+                || key === Qt.Key_M || (key === Qt.Key_P && movesMenu.open)
     }
     function setHeld(key, down) {
         const next = Object.assign({}, held)
@@ -137,14 +144,33 @@ Item {
     }
     Keys.onPressed: (event) => {
         const key = event.key
+        // Dafin: any key but Space stops a camera-move preview; Esc and P do only that.
+        if (pilot.st.movePreviewing && key !== Qt.Key_Space && !event.isAutoRepeat) {
+            EditorState.preview.pilotMoveStopPreview()
+            if (key === Qt.Key_Escape || key === Qt.Key_P) {
+                event.accepted = true
+                return
+            }
+        }
         if (key === Qt.Key_Escape) {
-            // Esc closes what is open first: the controls panel, then a stick waiting for its click.
+            // Esc closes what is open first: the controls panel, a stick or a pick waiting for its
+            // click, the Camera moves menu.
             if (pilot.helpOpen)
                 pilot.helpOpen = false
             else if (pilot.sticking)
                 pilot.sticking = false
+            else if (pilot.movePick !== "")
+                pilot.movePick = ""
+            else if (movesMenu.open)
+                movesMenu.open = false
             else
                 EditorState.preview.pilot = false
+        } else if (key === Qt.Key_M) {
+            if (!event.isAutoRepeat)
+                movesMenu.open = !movesMenu.open
+        } else if (key === Qt.Key_P && movesMenu.open) {
+            if (!event.isAutoRepeat)
+                movesMenu.preview()
         } else if (key === Qt.Key_H || key === Qt.Key_Question || key === Qt.Key_F1) {
             if (!event.isAutoRepeat)
                 pilot.helpOpen = !pilot.helpOpen
@@ -218,6 +244,8 @@ Item {
         property bool moved: false
         // What this press does: "look", "move", "depth", "turn", "skew", "bend" or "stick".
         property string mode: "look"
+        // Dafin: a click (no drag) picks for the Camera moves menu.
+        property bool pickPending: false
         property int edge: -1
         // What the pointer is over while nothing is pressed: "", "element" or "edge".
         property string hover: ""
@@ -229,6 +257,8 @@ Item {
                 return mode === "move" ? Qt.SizeAllCursor : mode === "skew" ? Qt.SizeHorCursor : Qt.ClosedHandCursor
             if (pilot.sticking)
                 return Qt.PointingHandCursor
+            if (pilot.movePick !== "")
+                return Qt.CrossCursor
             if (hover === "edge")
                 return Qt.SizeHorCursor
             if (hover === "element")
@@ -247,6 +277,13 @@ Item {
             pressedAt = last
             moved = false
             edge = -1
+            pickPending = false
+            // Dafin: a press stops a camera-move preview, and does nothing else.
+            if (pilot.st.movePreviewing) {
+                EditorState.preview.pilotMoveStopPreview()
+                mode = "none"
+                return
+            }
             const cx = pilot.toCanvasX(mouse.x)
             const cy = pilot.toCanvasY(mouse.y)
             const shift = (mouse.modifiers & Qt.ShiftModifier) !== 0
@@ -267,6 +304,12 @@ Item {
             }
             if (pilot.sticking) {
                 mode = "stick"
+                return
+            }
+            // Dafin: picking for a camera move: a click picks, a drag still looks around.
+            if (pilot.movePick !== "" && mouse.button === Qt.LeftButton) {
+                mode = "look"
+                pickPending = true
                 return
             }
             if (pilot.flyingClip && ctrl) {
@@ -341,6 +384,12 @@ Item {
             if (mode === "stick") {
                 if (EditorState.preview.pilotStickAt(cx, cy))
                     pilot.sticking = false
+                return
+            }
+            if (pickPending) {
+                // Route points keep coming until Esc or the chip; a subject is one click.
+                if (EditorState.preview.pilotMovePick(pilot.movePick, cx, cy) && pilot.movePick !== "route")
+                    pilot.movePick = ""
                 return
             }
             // A click (no drag) off the picked element picks what is under it, or the camera.
@@ -697,6 +746,14 @@ Item {
                     tooltip: qsTr("Bring here: the element in the middle of the view, facing you (F)")
                     onClicked: { EditorState.preview.pilotPinHere(); pilot.forceActiveFocus() }
                 }
+                ThemedChip {
+                    objectName: "pilotMovesButton"
+                    variant: "outline"
+                    selected: movesMenu.open
+                    text: qsTr("Camera moves")
+                    tooltip: qsTr("Preset drone, FPV and handheld shots: orbit, dronie, parallax, dolly zoom, FPV route, ninja walk… written as keys you can adjust (M)")
+                    onClicked: { movesMenu.open = !movesMenu.open; pilot.forceActiveFocus() }
+                }
                 IconButton {
                     glyph: "circle-dot-dashed"
                     active: EditorState.preview.pilotRecording
@@ -752,7 +809,9 @@ Item {
                           ? qsTr("Click the element to stick it onto · Esc cancels")
                           : pilot.flyingClip
                             ? qsTr("Drag it · wheel over it: nearer / farther · W A S D E Q fly it · K key · Esc done")
-                            : qsTr("W A S D move · E Q up/down · drag to look · click an element to pick it · K key · Esc done")
+                            : pilot.movePick !== ""
+                              ? qsTr("Click in the picture to pick · drag still looks around · Esc stops picking")
+                              : qsTr("W A S D move · E Q up/down · drag to look · click an element to pick it · M camera moves · K key · Esc done")
                 }
                 ThemedChip {
                     id: helpButton
@@ -765,6 +824,13 @@ Item {
                 }
             }
         }
+    }
+
+    // Dafin: Camera moves (M): the menu, and the move's path drawn over the picture.
+    PilotMovesMenu {
+        id: movesMenu
+        anchors.fill: parent
+        pilot: pilot
     }
 
     // Dafin: every control in one place, in groups, sized to the picture and scrollable when it is
@@ -840,6 +906,8 @@ Item {
                             [qsTr("R"), qsTr("undo the moves not keyed yet")],
                             [qsTr("Space"), qsTr("play / pause")],
                             [qsTr("● button"), qsTr("record a flight while playing")],
+                            [qsTr("M, Camera moves"), qsTr("preset shots (orbit, dronie, dolly zoom, FPV…) as keys")],
+                            [qsTr("P (moves open)"), qsTr("preview the move; any key or click stops it")],
                             [qsTr("Several clips selected"), qsTr("Arrange: tunnel, ring, wall, row")],
                             [qsTr("Esc, Done"), qsTr("finish: the view stays as flown")] ] }
                     ]

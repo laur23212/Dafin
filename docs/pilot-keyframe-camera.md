@@ -38,6 +38,8 @@ but has not been built. **Build it and run `ctest` before pushing.**
 | 1–5 | — | element tool: Move, Depth, Turn, Skew, Bend |
 | G, then a click | — | stick it onto the element clicked |
 | H, ?, F1 | every control, grouped (Esc closes) | same |
+| M | Camera moves: preset shots written as keys (below) | same |
+| P (moves open) | preview the move | same |
 | F | — | bring it here: the middle of the view, facing the camera, one lens-length away (same size as on the flat canvas) |
 | Space | play / pause (not captured) | |
 
@@ -121,6 +123,78 @@ Known limits: the element tools treat the clip's centre as its pivot (a clip wit
 moves about its centre here); the 2D transform handles follow a skewed clip's outline but resize
 it in its unskewed axes; the 3D view's gizmo ignores skew; `turnFacing` and `pinHere` can differ
 by the in-plane turn for a view that is both turned and tilted (pin keeps its old maths).
+
+## Camera moves: preset drone, FPV and handheld shots
+
+**Camera moves** (the chip in the Pilot's bar, or **M**) opens a menu of shots that drone, FPV and
+gimbal operators fly by hand. Pick one, pick what it is about, set how far and how long, **Preview**
+(P) and **Add move**. The move is written as ordinary camera keys from the playhead, in one undo
+step, so every key can be dragged, eased or deleted afterwards like any other. It starts where the
+Pilot's camera is: fly there first (or key it), then add the move. Keys already on the channels a
+move writes, inside its time, are replaced, so adding it again with other settings swaps it
+rather than piling keys up. Keys before and after it stay.
+
+| Group | Move | What it does | Settings |
+|---|---|---|---|
+| Drone | Orbit | circles the subject at the same distance and height, looking at it | turn (°), direction |
+| | Orbit hand-off | orbits one subject and flows into an orbit of a second, without stopping (the "infinite orbit") | turn, direction; needs a second subject |
+| | Spiral up | an orbit that climbs: a helix | turn, climb, direction |
+| | Parallax | slides sideways while turning to keep the subject centred, so the background slides past it | slide, direction |
+| | Dronie | backs away and rises, keeping the subject framed | back, up |
+| | Reverse reveal | flies backward and up on the same heading, uncovering what was behind | back, up |
+| | Forward, tilt up | flies forward looking down, tilting up to the horizon | forward, start tilt |
+| | Pan reveal | turns on the spot, with an optional drift forward | turn, drift, direction |
+| | Tracking shot | follows a moving subject at the same offset, optionally sliding alongside | slide, direction |
+| | Fly over | flies at the subject and over it, looking down on it, then tilts up to what lies beyond | past it, above it |
+| | Top-down rise | straight down over the subject, rising and slowly spinning (the "rocket") | climb, spin, direction |
+| | Boom (crane) | straight up or down, tilting to keep the subject | height, up/down |
+| | Push in / Pull out | toward / away from the subject along the line of sight | closer by / farther by |
+| | Dolly zoom | moves and zooms against each other: the subject keeps its size while the world stretches (the "vertigo" shot) | move by, forward + zoom out / back + zoom in |
+| FPV | FPV route | a fast, banked flight along a smooth path through points you click (or a swoop past the subject) | bank, camera tilt, direction |
+| | FPV dive | dives off an edge and pulls out level | forward, drop |
+| Handheld | Ninja walk | a slow gliding walk forward (knees bent, heel to toe) with only a breath of float | distance (m), float |
+| | Arc | a short gimbal arc round the subject with a gentle push in | arc (°), push in |
+| | Whip pan | a very fast turn, still at both ends: cut on the blur | turn, direction |
+
+Every move also has a length (seconds) and a **feel**: Smooth (eases in and out, the default),
+Steady, Ease in, Ease out. Distances are fractions of the start distance to the subject (shown in
+metres too, at Dafin's 100 px a metre), so a move looks the same in any scene size.
+
+**The subject.** "Pick", then click a title, video, picture or model (the spot clicked on it is the
+subject, and it is followed if the clip moves, so an orbit circles a moving car), or a spot in the
+picture (where the ray meets the canvas plane). Without a pick the subject is the clip being flown,
+else the selected clip, else the middle of the view a lens-length ahead. The orbit hand-off's second
+subject is picked the same way. **FPV route**: "Add points", then click the points to fly through in
+order (drag still looks around, so you can turn to place points out of view); Esc stops adding.
+
+**Seeing it first.** The menu shows the move in two small views, **from above** (the start's
+heading up) and **from the side** (heading to the right, up up), with the subjects, route points,
+the keys and a triangle where the camera starts (`moveMap`). They matter because the camera often
+sees its own move edge-on: an orbit at the camera's height lies on the horizon. The path is also
+drawn over the picture (the line where the camera flies, white dots where its keys land, a ring on
+the subject, numbered route points). **Preview** (P) flies it in real time with the timeline running, then puts the view and the
+playhead back; any key or click stops it. Nothing is written until **Add move**.
+
+**How the keys are made.** Each move is planned as a pose for every frame (twice the project's frame
+rate), then cut down to the fewest linear keys that reproduce it within 1 px of the eye and a
+quarter of a degree of the turn (`reduceFlight`, as Record flight keys a flight), at most 240 (the
+walk: 20 a second, at 0.15 px, since its float is a few px). A move that aims at a subject keys the
+turn to look exactly at it on every frame. The dolly zoom keys the lens so that lens / distance
+never changes (the subject's size is exact, not approximate), stopping where the lens reaches 6 mm
+or 600 mm. The FPV route banks with the turn (roll follows how fast the heading turns, smoothed;
+right turns dip the right side) and keys the roll. A move longer than the camera clip is sped up to
+end with it, and the message says so. Without a camera, one is added over the timeline.
+
+Things a drone does that Dafin did not do by hand before, and does now: an exact dolly zoom (the
+lens tied to the distance), a banked FPV flight along a smooth path through clicked points
+(centripetal Catmull-Rom walked at an even speed), an orbit that hands off from one subject to
+another, and any orbit, push or track round a subject that is itself animated.
+
+Known limits: a subject is followed by its layout centre (a parented clip is followed as its own
+keys move it, not its parent's); a camera with Follow › Keep it in view keeps aiming at that clip,
+so a move's turns are overridden (the message says so); the FPV route's first frame looks along the
+path, which can turn the view at the start; the preview draws at most 30 frames a second and seeks
+the timeline as it goes. MCP: `pilot_move` (see `docs/MCP.md`).
 
 ## Bend, twist, thickness (any title, picture or video)
 
@@ -301,6 +375,10 @@ for `set_keyframe` and friends.
   (the preview's pilot / 360° view / stereo check).
 - Model: `Clip.h` (bend, twist, thickness, sky format), `Project.*` (panorama, stereo, eye distance),
   their JSON, and every clip-track list (split, retime, paste, detach, keyframe maps).
+- Camera moves: `engine/render3d/scene/CameraMoves.*` (the shots and the catalogue, Qt-free;
+  `tests/tst_cameramoves.cpp`), `ui/preview/PreviewControllerPilotMoves.cpp` (picks, plan, preview,
+  apply), `components/preview/PilotMovesMenu.qml` (the menu and the path), MCP `pilot_move`
+  (`McpTest::pilotCameraMoves`).
 - Controller: `ui/preview/PreviewControllerPilot.cpp` (+ `PreviewController.h`); Alt+P and Alt+K
   routing in `AppControllerTracks.cpp`; sky format and project panorama in
   `AppControllerScene3d.cpp`.

@@ -337,6 +337,7 @@ private slots:
     void importSvgBecomesVectorAsset();
     void model3dToolboxIsCatalogued();
     void pilotAndPanoramaTools();
+    void pilotCameraMoves();
     void view360Tools();
     void importGlbBecomesModel3dAsset();
     void newModelsOccludeByDepth();
@@ -5074,6 +5075,129 @@ void McpTest::model3dToolboxIsCatalogued()
 // Dafin: the Pilot keyframe camera, 360° / VR output and sky formats over MCP
 // (docs/pilot-keyframe-camera.md): flying shows only in the preview until a key; the first key adds
 // a camera and keys it where the pilot is, then moves the playhead on; a clip flies the same way.
+// Dafin: the Pilot's camera moves over MCP (docs/pilot-keyframe-camera.md, "Camera moves"): a move
+// is written as ordinary camera keys from the playhead in one undo step; an orbit keeps its distance
+// to the subject, a dolly zoom keys the lens so the subject keeps its size, and what a move needs
+// is asked for.
+void McpTest::pilotCameraMoves()
+{
+    AssetLibrary library;
+    AppController state(&library);
+    drift::mcp::McpDispatcher dispatcher(&state);
+    const auto call = [&dispatcher](const char *tool, const QJsonObject &args) {
+        return dispatcher.applyOne(QLatin1String(tool), args);
+    };
+    const auto dump = [](const QJsonObject &o) { return QJsonDocument(o).toJson(QJsonDocument::Compact); };
+
+    const QJsonObject text = call("add_text", {{QStringLiteral("text"), QStringLiteral("Subject")}, {QStringLiteral("at"), 0.0}});
+    QVERIFY2(text.value(QStringLiteral("ok")).toBool(), dump(text).constData());
+    const QString title = text.value(QStringLiteral("id")).toString();
+    state.setPlayheadSeconds(0.0);
+
+    const QJsonObject list = call("pilot_move", {{QStringLiteral("list"), true}});
+    QVERIFY2(list.value(QStringLiteral("ok")).toBool(), dump(list).constData());
+    QCOMPARE(list.value(QStringLiteral("moves")).toArray().size(), 20);
+    QVERIFY(!call("pilot_move", {}).value(QStringLiteral("ok")).toBool());
+    QVERIFY(!call("pilot_move", {{QStringLiteral("move"), QStringLiteral("loop-the-loop")}}).value(QStringLiteral("ok")).toBool());
+    // The hand-off needs its second subject.
+    QVERIFY(!call("pilot_move", {{QStringLiteral("move"), QStringLiteral("orbit-handoff")},
+                                 {QStringLiteral("subject"), title}}).value(QStringLiteral("ok")).toBool());
+
+    // Planning writes nothing.
+    const QJsonObject plan = call("pilot_move", {{QStringLiteral("move"), QStringLiteral("orbit")},
+                                                 {QStringLiteral("subject"), title},
+                                                 {QStringLiteral("planOnly"), true}});
+    QVERIFY2(plan.value(QStringLiteral("ok")).toBool(), dump(plan).constData());
+    QVERIFY(plan.value(QStringLiteral("keys")).toInt() >= 2);
+    QVERIFY(!plan.value(QStringLiteral("path")).toArray().isEmpty());
+    QCOMPARE(drift::cameraTrackIndex(state.project()->tracks()), -1);
+
+    // A quarter orbit to the right in 3 s: a camera is added and keyed, the eye stays as far from
+    // the title as it started, and it ends a quarter turn round.
+    const QJsonObject orbit = call("pilot_move", {{QStringLiteral("move"), QStringLiteral("orbit")},
+                                                  {QStringLiteral("subject"), title},
+                                                  {QStringLiteral("seconds"), 3.0},
+                                                  {QStringLiteral("angle"), 90.0},
+                                                  {QStringLiteral("side"), QStringLiteral("right")}});
+    QVERIFY2(orbit.value(QStringLiteral("ok")).toBool(), dump(orbit).constData());
+    QVERIFY(orbit.value(QStringLiteral("createdCamera")).toBool());
+    QVERIFY(!orbit.value(QStringLiteral("fitted")).toBool());
+    QVERIFY(qAbs(orbit.value(QStringLiteral("seconds")).toDouble() - 3.0) < 1e-6);
+    const int camTrack = drift::cameraTrackIndex(state.project()->tracks());
+    QVERIFY(camTrack >= 0);
+    const QSizeF canvas(state.project()->width(), state.project()->height());
+    const auto eyeAt = [&](double seconds) {
+        const drift::Clip &camera = state.project()->tracks().at(camTrack).clips.at(0);
+        return drift::sceneCameraEye(drift::sceneCameraFromClip(camera, drift::secondsToUs(seconds), 1.0, canvas,
+                                                                state.project()->tracks()));
+    };
+    QPair<int, int> loc = state.mcp()->locateClip(title);
+    const drift::Clip &titleClip = state.project()->tracks().at(loc.first).clips.at(loc.second);
+    const QVector3D centre = drift::clipLayoutCentreAt(titleClip, 0, canvas);
+    const QVector3D e0 = eyeAt(0.0);
+    const QVector3D e3 = eyeAt(3.0);
+    const QVector3D e15 = eyeAt(1.5);
+    const auto level = [](const QVector3D &v) { return std::hypot(double(v.x()), double(v.z())); };
+    QVERIFY(qAbs(level(e0 - centre) - level(e3 - centre)) < 1.0);
+    QVERIFY(qAbs(level(e15 - centre) - level(e0 - centre)) < 1.5); // within the keys' tolerance
+    const QVector3D a(e0.x() - centre.x(), 0.f, e0.z() - centre.z()); // level: the orbit keeps its height
+    const QVector3D b(e3.x() - centre.x(), 0.f, e3.z() - centre.z());
+    QVERIFY(qAbs(e3.y() - e0.y()) < 1.0);
+    const double turned = qRadiansToDegrees(std::acos(std::clamp(double(QVector3D::dotProduct(a, b) / (a.length() * b.length())), -1.0, 1.0)));
+    QVERIFY2(qAbs(turned - 90.0) < 0.5, QByteArray::number(turned).constData());
+    const drift::Clip &camera = state.project()->tracks().at(camTrack).clips.at(0);
+    QCOMPARE(camera.transformX.keyframes().size(), orbit.value(QStringLiteral("keys")).toInt());
+
+    // One undo step takes the whole move back.
+    state.undo();
+    QCOMPARE(drift::cameraTrackIndex(state.project()->tracks()), -1);
+
+    // A dolly zoom keys the lens: lens over distance stays the same, so the title keeps its size.
+    const QJsonObject dolly = call("pilot_move", {{QStringLiteral("move"), QStringLiteral("dolly-zoom")},
+                                                  {QStringLiteral("subject"), title},
+                                                  {QStringLiteral("seconds"), 2.0},
+                                                  {QStringLiteral("travel"), 0.5}});
+    QVERIFY2(dolly.value(QStringLiteral("ok")).toBool(), dump(dolly).constData());
+    const int dollyTrack = drift::cameraTrackIndex(state.project()->tracks());
+    const drift::Clip &dollyCam = state.project()->tracks().at(dollyTrack).clips.at(0);
+    QVERIFY(!dollyCam.perspective.isEmpty());
+    double ratio0 = 0.0;
+    for (double t : {0.0, 0.5, 1.0, 1.5, 2.0}) {
+        const drift::SceneCamera3d cam = drift::sceneCameraFromClip(dollyCam, drift::secondsToUs(t), 1.0, canvas,
+                                                                    state.project()->tracks());
+        const double ratio = cam.zoom / double((drift::sceneCameraEye(cam) - centre).length());
+        if (t == 0.0)
+            ratio0 = ratio;
+        QVERIFY2(qAbs(ratio / ratio0 - 1.0) < 3e-3, QByteArray::number(ratio / ratio0).constData());
+    }
+    QVERIFY(dollyCam.perspective.evaluateAt(drift::secondsToUs(2.0)) < dollyCam.perspective.evaluateAt(0) * 0.6);
+
+    // Applying again over the same time replaces those keys, it does not pile them up.
+    const int before = dollyCam.positionZ.keyframes().size();
+    QVERIFY(call("pilot_move", {{QStringLiteral("move"), QStringLiteral("dolly-zoom")},
+                                {QStringLiteral("subject"), title},
+                                {QStringLiteral("seconds"), 2.0},
+                                {QStringLiteral("travel"), 0.5}}).value(QStringLiteral("ok")).toBool());
+    QCOMPARE(state.project()->tracks().at(dollyTrack).clips.at(0).positionZ.keyframes().size(), before);
+
+    // A route in world points flies an FPV move that banks (rolls).
+    state.undo();
+    state.undo();
+    QCOMPARE(drift::cameraTrackIndex(state.project()->tracks()), -1);
+    const QVector3D start = drift::sceneCameraEye(drift::defaultSceneCamera(canvas));
+    QJsonArray route;
+    route.append(QJsonObject{{QStringLiteral("x"), double(start.x()) + 200.0}, {QStringLiteral("y"), double(start.y())},
+                             {QStringLiteral("z"), double(start.z()) + 1500.0}});
+    route.append(QJsonObject{{QStringLiteral("x"), double(start.x()) + 1500.0}, {QStringLiteral("y"), double(start.y())},
+                             {QStringLiteral("z"), double(start.z()) + 2600.0}});
+    const QJsonObject fpv = call("pilot_move", {{QStringLiteral("move"), QStringLiteral("fpv-route")},
+                                                {QStringLiteral("route"), route},
+                                                {QStringLiteral("seconds"), 3.0}});
+    QVERIFY2(fpv.value(QStringLiteral("ok")).toBool(), dump(fpv).constData());
+    const int fpvTrack = drift::cameraTrackIndex(state.project()->tracks());
+    QVERIFY(!state.project()->tracks().at(fpvTrack).clips.at(0).rotation.isEmpty());
+}
+
 void McpTest::pilotAndPanoramaTools()
 {
     AssetLibrary library;

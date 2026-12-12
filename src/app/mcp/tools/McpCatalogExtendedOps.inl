@@ -867,6 +867,44 @@
           "the whole timeline when the project has none, then moves the playhead on by advance. One "
           "undo step. revert:true instead drops the unkeyed moves.",
           objectSchema({{QStringLiteral("revert"), boolProp(QStringLiteral("Drop unkeyed moves instead"))}}) },
+        { "pilot_move", "model3d", "Add a preset camera move: orbit, dronie, dolly zoom, FPV, walk",
+          "The Pilot's Camera moves: a preset shot written as ordinary camera keys from the playhead, "
+          "starting where the pilot's camera is (flown or keyed), one undo step; keys already on those "
+          "channels inside the move's time are replaced. list:true returns the moves and their settings. "
+          "move: orbit, orbit-handoff, spiral, parallax, dronie, reverse-reveal, forward-tilt-up, "
+          "pan-reveal, track, fly-over, top-down-rise, boom, push-in, pull-out, dolly-zoom, fpv-route, "
+          "fpv-dive, ninja-walk, arc, whip-pan. subject / second: a clip id (followed if it moves) or "
+          "auto; subjectAt / secondAt {x, y}: what is under that canvas point. route: points to fly "
+          "through, {x, y} canvas px (picked like a click) or {x, y, z} world px; clearRoute empties it. "
+          "Settings (missing ones take the move's default): seconds, angle (degrees), travel and rise "
+          "(fractions of the distance to the subject), tilt (degrees), side (left/right, up/down, "
+          "in/out or -1/1), amount, metres, ease (smooth, linear, in, out). planOnly:true returns the "
+          "plan {keys, seconds, distanceM, path} without writing. A move longer than the camera clip is "
+          "sped up to fit (fitted:true).",
+          objectSchema({{QStringLiteral("move"), stringProp(QStringLiteral("The move's id"))},
+                        {QStringLiteral("list"), boolProp(QStringLiteral("List the moves and their settings"))},
+                        {QStringLiteral("planOnly"), boolProp(QStringLiteral("Plan without writing keys"))},
+                        {QStringLiteral("subject"), stringProp(QStringLiteral("Clip id, or auto"))},
+                        {QStringLiteral("subjectAt"), objectSchema({{QStringLiteral("x"), numberProp(QStringLiteral("Canvas px"))},
+                                                                    {QStringLiteral("y"), numberProp(QStringLiteral("Canvas px"))}})},
+                        {QStringLiteral("second"), stringProp(QStringLiteral("Orbit hand-off: the next clip id"))},
+                        {QStringLiteral("secondAt"), objectSchema({{QStringLiteral("x"), numberProp(QStringLiteral("Canvas px"))},
+                                                                   {QStringLiteral("y"), numberProp(QStringLiteral("Canvas px"))}})},
+                        {QStringLiteral("route"), arrayProp(objectSchema({{QStringLiteral("x"), numberProp(QStringLiteral("px"))},
+                                                                          {QStringLiteral("y"), numberProp(QStringLiteral("px"))},
+                                                                          {QStringLiteral("z"), numberProp(QStringLiteral("World px; omit for a canvas point"))}}),
+                                                             QStringLiteral("FPV route points, in order"))},
+                        {QStringLiteral("clearRoute"), boolProp(QStringLiteral("Forget the route points first"))},
+                        {QStringLiteral("seconds"), numberProp(QStringLiteral("Length"), 0.2, 60.0)},
+                        {QStringLiteral("angle"), numberProp(QStringLiteral("Degrees"))},
+                        {QStringLiteral("travel"), numberProp(QStringLiteral("x the distance to the subject"))},
+                        {QStringLiteral("rise"), numberProp(QStringLiteral("x the distance to the subject"))},
+                        {QStringLiteral("tilt"), numberProp(QStringLiteral("Degrees"))},
+                        {QStringLiteral("side"), stringProp(QStringLiteral("left/right, up/down, in/out, or -1/1"))},
+                        {QStringLiteral("amount"), numberProp(QStringLiteral("Bank or float strength"))},
+                        {QStringLiteral("metres"), numberProp(QStringLiteral("Ninja walk distance"))},
+                        {QStringLiteral("ease"), enumProp(QStringLiteral("Feel"), {QStringLiteral("smooth"), QStringLiteral("linear"),
+                                                                                   QStringLiteral("in"), QStringLiteral("out")})}}) },
         { "pilot_state", "model3d", "Read the Pilot keyframe camera",
           "Read-only. {on, target, targetName, dirty, recording, mode, speed, advance, eye {x,y,z}, yaw, "
           "pitch, lensMm, fov, distanceM, tooClose, panorama, stereo, vr, hasSky, markers [{x, y, "

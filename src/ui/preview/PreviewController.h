@@ -26,6 +26,9 @@ struct ModelAsset;
 namespace drift::snap {
 struct PlacedClip;
 }
+namespace drift::pilot {
+struct MovePlan;
+}
 namespace drift::gizmo {
 struct View;
 }
@@ -544,6 +547,39 @@ public:
     // put it in front of that camera, under the canvas point, facing it. False when nothing moved.
     bool placeNewClipInView(int trackIndex, int clipIndex, double canvasX, double canvasY);
 
+    // Dafin: the Pilot's camera moves (PreviewControllerPilotMoves.cpp, docs/pilot-keyframe-camera.md
+    // "Camera moves"): preset shots (orbit, dronie, dolly zoom, FPV route, ninja walk...) written as
+    // ordinary camera keys from the playhead, one undo step, editable afterwards like any keys.
+    // `settings` holds seconds, angle, travel, rise, tilt, side, amount, metres and ease ("smooth",
+    // "linear", "in", "out"); what is missing takes the move's default.
+    // The moves, grouped, as the menu shows them: [{id, name, group, blurb, subject, second, route,
+    // ease, params [{key, label, min, max, value, step, unit, sideMinus, sidePlus}]}].
+    Q_INVOKABLE QVariantList pilotMoveCatalogue() const;
+    // Picks what a move is about from a click on the picture (canvas px): "subject", "second" (the
+    // orbit hand-off's next subject) or "route" (adds an FPV route point). A click on a title,
+    // picture, video or model takes it (and follows it if it moves); elsewhere, the point on the
+    // canvas plane under the click. False when nothing could be picked.
+    Q_INVOKABLE bool pilotMovePick(const QString &what, double canvasX, double canvasY);
+    // The same with a clip id ("subject" or "second"), for MCP.
+    Q_INVOKABLE bool pilotMovePickClip(const QString &what, const QString &clipId);
+    // A route point in world px (MCP).
+    Q_INVOKABLE void pilotMoveAddRoutePoint(double x, double y, double z);
+    // Forgets "subject", "second", "route" or "all" (the subject then is automatic again).
+    Q_INVOKABLE void pilotMoveClear(const QString &what);
+    // The move from the playhead as it would be written, without writing it: {ok, error, keys,
+    // seconds, fitted, distanceM, subjectName, secondName, routeCount, path [{x, y, behind}],
+    // keyDots [{x, y, behind}], subject {x, y, behind}, second {...}, route [{x, y, behind}]}, the
+    // points in canvas px as the Pilot's camera sees them.
+    Q_INVOKABLE QVariantMap pilotMovePlan(const QString &id, const QVariantMap &settings) const;
+    // Flies the move in the preview in real time (the playhead runs with it), then puts the view and
+    // the playhead back. Nothing is written. Any other Pilot action stops it.
+    Q_INVOKABLE void pilotMovePreview(const QString &id, const QVariantMap &settings);
+    Q_INVOKABLE void pilotMoveStopPreview();
+    // Writes the move as camera keys from the playhead, starting from where the Pilot's camera is
+    // (flown or keyed). Keys already on those channels within the move's time are replaced. One undo
+    // step. {ok, error, keys, seconds, fitted, start, end (seconds), createdCamera}.
+    Q_INVOKABLE QVariantMap pilotMoveApply(const QString &id, const QVariantMap &settings);
+
     // Dafin: the 360° navigator. Every call does nothing when view360.available is false.
     QVariantMap view360() const;
     // Turns the view by degrees (+ right, + up): the look pad and the arrows.
@@ -653,6 +689,43 @@ private:
     QString pilotTargetName() const;
 
     PilotState m_pilot;
+
+    // Dafin: the camera moves' picks and their preview (PreviewControllerPilotMoves.cpp).
+    struct MoveTarget
+    {
+        enum class Kind { None, Clip, Point };
+        Kind kind = Kind::None;
+        QString clipId;                  // Clip: followed through time
+        drift::pilot::Vec3 offset;       // Clip: the picked spot less the clip's centre at the pick
+        drift::pilot::Vec3 point;        // Point: a fixed world point
+        QString name;
+    };
+    struct MovesState
+    {
+        MoveTarget subject;
+        MoveTarget second;
+        std::vector<drift::pilot::Vec3> route;
+        bool previewing = false;
+        QTimer *timer = nullptr;
+        std::vector<drift::pilot::Sample> samples;
+        qint64 startedMs = 0;
+        drift::TimeUs fromUs = 0;
+        drift::pilot::CameraPose savedCamera;
+        bool savedDirty = false;
+    };
+    MovesState m_moves;
+    // The world point under a canvas point as the Pilot sees it, and the clip it is on (if any).
+    bool pilotWorldPointAt(double canvasX, double canvasY, drift::pilot::Vec3 *point, QString *clipId) const;
+    // A pick as a position through time from `startUs` (seconds into the move); empty for None.
+    std::function<drift::pilot::Vec3(double)> pilotMoveTargetFn(const MoveTarget &target, drift::TimeUs startUs) const;
+    // The subject when none is picked: the flown clip, else the selected clip under the playhead.
+    MoveTarget pilotMoveAutoSubject() const;
+    // The move planned from the playhead: `seconds` replaces the settings' length when > 0.
+    // `error` says why there is no plan.
+    bool pilotMovePlanAt(const QString &id, const QVariantMap &settings, double seconds,
+                         drift::pilot::MovePlan *plan, QString *error) const;
+    // Where the Pilot's camera starts a move: where it is flown to, or where the keys have it.
+    drift::pilot::CameraPose pilotMoveStart() const;
 
     // Dafin: the 360° navigator's view (PreviewControllerPilot.cpp).
     enum class View360Kind { None, View, Camera, Pilot };

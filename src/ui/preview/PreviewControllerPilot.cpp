@@ -271,6 +271,8 @@ QVariantMap PreviewController::pilotState() const
         state.insert(QStringLiteral("quad"), quad);
     }
     state.insert(QStringLiteral("selectionCount"), m_app.selectionCount());
+    // Dafin: a camera move is flying in the preview (PreviewControllerPilotMoves.cpp).
+    state.insert(QStringLiteral("movePreviewing"), m_moves.previewing);
     return state;
 }
 
@@ -281,6 +283,8 @@ void PreviewController::setPilot(bool on)
     if (on == m_pilot.on)
         return;
     if (!on) {
+        // Dafin: a camera-move preview is only a look; it goes before the view is kept.
+        pilotMoveStopPreview();
         if (m_pilot.recording)
             pilotFinishRecording();
         // The preview freezes where the pilot left it: unkeyed moves are kept as an edit would write
@@ -1132,6 +1136,8 @@ QVariantMap PreviewController::pilotKey()
         out.insert(QStringLiteral("error"), tr("Pilot is off"));
         return out;
     }
+    // Dafin: K during a camera-move preview keys where the camera was, not the preview's frame.
+    pilotMoveStopPreview();
     if (m_pilot.recording && m_app.playing()) {
         out.insert(QStringLiteral("error"), tr("Recording: the flight is keyed when the playback stops"));
         return out;

@@ -2192,6 +2192,53 @@ QJsonObject McpDispatcher::applyOneExtended(const QString &tool, const QJsonObje
             return err("bad_args", QStringLiteral("mode is flat, 360 or 180; stereo mono, top-bottom or side-by-side; eyeDistance > 0"));
         return ok(QJsonObject::fromVariantMap(m_controller->projectPanorama()));
     }
+    // Dafin: the Pilot's camera moves (docs/pilot-keyframe-camera.md, "Camera moves").
+    if (tool == QLatin1String("pilot_move")) {
+        PreviewController *preview = m_controller->preview();
+        if (jsonBool(args.value(QStringLiteral("list"))))
+            return ok(QJsonObject{{QStringLiteral("moves"), QJsonArray::fromVariantList(preview->pilotMoveCatalogue())}});
+        const QString move = args.value(QStringLiteral("move")).toString();
+        if (move.isEmpty())
+            return err("bad_args", QStringLiteral("move is one of the ids list:true returns (orbit, dronie, dolly-zoom...)"));
+        // What the move is about: a clip id (or auto), or what is under a canvas point.
+        for (const QString &what : {QStringLiteral("subject"), QStringLiteral("second")}) {
+            if (args.contains(what)) {
+                const QString id = args.value(what).toString();
+                if (id.isEmpty() || id == QLatin1String("auto"))
+                    preview->pilotMoveClear(what);
+                else if (!preview->pilotMovePickClip(what, id))
+                    return err("bad_args", QStringLiteral("%1 is the id of a title, picture, video or model").arg(what));
+            }
+            const QString at = what + QStringLiteral("At");
+            if (args.contains(at)) {
+                const QJsonObject p = args.value(at).toObject();
+                if (!preview->pilotMovePick(what, p.value(QStringLiteral("x")).toDouble(), p.value(QStringLiteral("y")).toDouble()))
+                    return err("bad_args", QStringLiteral("nothing to pick at %1").arg(at));
+            }
+        }
+        if (jsonBool(args.value(QStringLiteral("clearRoute"))))
+            preview->pilotMoveClear(QStringLiteral("route"));
+        for (const QJsonValue &v : args.value(QStringLiteral("route")).toArray()) {
+            const QJsonObject p = v.toObject();
+            const double x = p.value(QStringLiteral("x")).toDouble();
+            const double y = p.value(QStringLiteral("y")).toDouble();
+            if (p.contains(QStringLiteral("z")))
+                preview->pilotMoveAddRoutePoint(x, y, p.value(QStringLiteral("z")).toDouble());
+            else
+                preview->pilotMovePick(QStringLiteral("route"), x, y);
+        }
+        const QVariantMap settings = args.toVariantMap();
+        if (jsonBool(args.value(QStringLiteral("planOnly")))) {
+            const QVariantMap plan = preview->pilotMovePlan(move, settings);
+            if (!plan.value(QStringLiteral("ok")).toBool())
+                return err("bad_state", plan.value(QStringLiteral("error")).toString());
+            return ok(QJsonObject::fromVariantMap(plan));
+        }
+        const QVariantMap done = preview->pilotMoveApply(move, settings);
+        if (!done.value(QStringLiteral("ok")).toBool())
+            return err("bad_state", done.value(QStringLiteral("error")).toString());
+        return ok(QJsonObject::fromVariantMap(done));
+    }
     if (tool == QLatin1String("pilot_camera") || tool == QLatin1String("pilot_fly") || tool == QLatin1String("pilot_key")
         || tool == QLatin1String("pilot_state")) {
         PreviewController *preview = m_controller->preview();
