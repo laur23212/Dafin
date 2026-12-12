@@ -434,14 +434,25 @@ QString LocalLlm::modelFolderShown() const
     return QDir::toNativeSeparators(folder.isEmpty() ? drift::addon::addonsDir() : folder);
 }
 
-double LocalLlm::modelFolderFreeGb() const
+QString LocalLlm::defaultFolderShown() const
 {
+    return QDir::toNativeSeparators(drift::addon::addonsDir());
+}
+
+double LocalLlm::freeGbIn(const QString &folder) const
+{
+    const QString trimmed = folder.trimmed();
     // The folder may not exist yet (it is made when the download starts): ask its nearest parent.
-    QDir dir(modelFolder().isEmpty() ? drift::addon::addonsDir() : modelFolder());
+    QDir dir(trimmed.isEmpty() ? drift::addon::addonsDir() : QDir::cleanPath(QDir::fromNativeSeparators(trimmed)));
     while (!dir.exists() && dir.cdUp()) {
     }
     const QStorageInfo disk(dir.absolutePath());
     return disk.isValid() ? double(disk.bytesAvailable()) / (1024.0 * 1024.0 * 1024.0) : 0.0;
+}
+
+double LocalLlm::modelFolderFreeGb() const
+{
+    return freeGbIn(modelFolder());
 }
 
 double LocalLlm::spaceLeftAfter(const QString &id) const
@@ -509,6 +520,19 @@ void LocalLlm::install(const QString &id)
         ids.append(QLatin1String(kGpuEngine));
     ids.append(id);
     m_addons->installMany(ids);
+}
+
+QString LocalLlm::installIn(const QString &id, const QString &folder)
+{
+    if (!m_addons || !modelAddon(id))
+        return tr("This model cannot be installed here.");
+    // "" puts it in Dafin's own folder; anything else is checked with a real write before use.
+    if (const QString why = setModelFolder(folder); !why.isEmpty())
+        return why;
+    if (spaceLeftAfter(id) < 0)
+        return tr("Not enough free space in %1 for this model. Pick another folder.").arg(modelFolderShown());
+    install(id);
+    return {};
 }
 
 void LocalLlm::uninstall(const QString &id)
@@ -642,7 +666,13 @@ void LocalLlm::launch(bool allowGpu)
     const QString id = activeModel();
     const QString model = modelPath(id);
     if (model.isEmpty()) {
-        finishStart(false, tr("No local AI model is installed. Pick one in the AI tab › Local AI chat."));
+        // A model installed on another drive stays recorded when that drive is not connected.
+        if (!id.isEmpty() && drift::addon::installedAddon(id))
+            finishStart(false, tr("The local AI model was not found in %1. Connect the drive it was installed on, "
+                                  "or install it again from the AI tab › Local AI chat.")
+                                   .arg(QDir::toNativeSeparators(drift::addon::addonInstallDir(id))));
+        else
+            finishStart(false, tr("No local AI model is installed. Pick one in the AI tab › Local AI chat."));
         return;
     }
     QString exe;

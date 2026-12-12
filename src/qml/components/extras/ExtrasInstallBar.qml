@@ -140,7 +140,7 @@ Rectangle {
             variant: "primary"
             text: qsTr("Install")
             onClicked: {
-                Addons.installMany(root.store.selectedIds)
+                root.store.installAddons(root.store.selectedIds)
                 root.store.clearSelection()
             }
         }

@@ -146,6 +146,13 @@ public:
     Q_INVOKABLE QString setModelFolder(const QString &path);
     // Free space in the model folder minus what installing `id` needs, in GB; negative = too little.
     Q_INVOKABLE double spaceLeftAfter(const QString &id) const;
+    // For the "Where to install?" window: Dafin's own models folder, the free space (GB) on the
+    // drive holding `folder` ("" = Dafin's own folder), and the install itself in that folder.
+    // installIn() returns "" once the download has started, otherwise why not (folder refused,
+    // not enough space). A folder that works is remembered as the one for the next models.
+    Q_INVOKABLE QString defaultFolderShown() const;
+    Q_INVOKABLE double freeGbIn(const QString &folder) const;
+    Q_INVOKABLE QString installIn(const QString &id, const QString &folder);
 
     QString updateCheck() const;
     void setUpdateCheck(const QString &mode);

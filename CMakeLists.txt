@@ -3315,6 +3315,7 @@ qt_add_qml_module(drift
         src/qml/components/shell/GlobalSearchPopup.qml
         src/qml/components/shell/SearchChatPanel.qml
         src/qml/components/shell/LocalAiDialog.qml
+        src/qml/components/shell/LocalAiInstallLocationDialog.qml
         src/qml/components/shell/ToastHost.qml
         src/qml/components/shell/NotificationList.qml
         src/qml/components/shell/NotificationsPopup.qml

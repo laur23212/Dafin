@@ -38,7 +38,12 @@ Flickable {
             return
         }
         root.confirmId = ""
-        LocalAi.install(model.id)
+        // Ask where first (Dafin's folder, or another drive); the window starts the install.
+        installLocation.openFor([model.id])
+    }
+
+    LocalAiInstallLocationDialog {
+        id: installLocation
     }
 
     function folderFromUrl(url) {

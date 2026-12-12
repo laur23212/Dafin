@@ -27,6 +27,11 @@ memory. It asks before you install a model that is too big.
 
 ## Install a model on another drive
 
+Pressing **Install** on a model (in the AI tab, the Local AI window or Extras) first asks **Where
+should Qwen be installed?** The coloured button, **Install in the Dafin folder**, uses Dafin's own
+folder. **Choose where to install…** opens the folder picker so you can pick another drive. The folder
+you pick is remembered for the next model. Dafin runs the model from wherever it was installed.
+
 Under **Install models in** in the Local AI panel, press **Choose folder…** and pick any folder, such
 as one on a second SSD. New models are installed in `<folder>/Dafin AI models/<model>`, and the
 download itself happens there too, so the drive Dafin is installed on is not used for it. The panel

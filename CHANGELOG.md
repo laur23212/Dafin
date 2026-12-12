@@ -37,6 +37,7 @@ Tracks work done on `main` **since the last public release**. Use this to see wh
 
 ## ✨ Added
 
+- Installing a local AI model (Qwen) now asks where to put it first: **Install in the Dafin folder** (highlighted) or **Choose where to install…** to pick another drive, so a small C: drive is not used up. Dafin runs the model from wherever it was installed.
 - Start screen: under the **Dafin** title there is now a random message, like the splash text in Minecraft, and a shuffle button next to it for another one. It says **Check for updates** when an update is waiting, and wishes you a Merry Christmas on 25–27 December.
 - **Premium and Legacy in Appearance.** A Style selector at the top of Settings › Appearance switches between Dafin Premium and Legacy. Each style lists only its own color themes; QML themes show under both. 28 new Dafin Premium color themes (Ocean Depth, Violet Dusk, Ember Glow, OLED Black, Midnight Indigo and more) share the Dafin Premium skin.
 - **Fewer look-alike Legacy themes.** 12 Legacy color themes whose colors were nearly the same as another one were removed (Gothic Velvet, Y2K Liquid Metal, Brasswork Steampunk, Desert Clay, Cottagecore Fern, Diesel Forge, Coastal Sketchbook, Zen Ink, Dark Academia, Starlight Pop, Blueprint Precision, Peachy Sunshine). Check what happens for someone who had one of them selected.

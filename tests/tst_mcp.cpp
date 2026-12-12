@@ -307,6 +307,7 @@ private slots:
     void localAiResolvesAModelFromHuggingFace();
     void localAiResolvesTheEngineFromGitHub();
     void localAiModelCanBeInstalledInAnotherFolder();
+    void localAiInstallLocationWindowHelpers();
     void localAiFitSaysWhatThisPcCanRun();
     void localAiProviderNeedsNoKeyAndAsksNoThinking();
     void localAiFindsOllamaAndLmStudioModels();
@@ -11046,6 +11047,23 @@ void McpTest::localAiModelCanBeInstalledInAnotherFolder()
     QCOMPARE(drift::addon::addonInstallDir(id), usual);
     drift::addon::setAddonInstallDir(id, QStringLiteral("relative/path"));
     QCOMPARE(drift::addon::addonInstallDir(id), usual);
+}
+
+// The "Where should Qwen be installed?" window: free space is read for any folder (even one that
+// does not exist yet, from its nearest parent) and an install with nothing to install it is refused
+// with a reason instead of changing the saved folder.
+void McpTest::localAiInstallLocationWindowHelpers()
+{
+    dafin::assistant::LocalLlm llm(nullptr);
+    QVERIFY(!llm.defaultFolderShown().isEmpty());
+    QTemporaryDir other;
+    QVERIFY(other.isValid());
+    QVERIFY(llm.freeGbIn(other.path()) > 0.0);
+    QVERIFY(llm.freeGbIn(QDir(other.path()).filePath(QStringLiteral("not/made/yet"))) > 0.0);
+    QVERIFY(llm.freeGbIn(QString()) > 0.0);
+    const QString before = llm.modelFolder();
+    QVERIFY(!llm.installIn(QStringLiteral("dafin.llm.qwen35-4b"), other.path()).isEmpty());
+    QCOMPARE(llm.modelFolder(), before);
 }
 
 void McpTest::localAiResolvesAModelFromHuggingFace()

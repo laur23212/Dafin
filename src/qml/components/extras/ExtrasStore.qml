@@ -754,6 +754,28 @@ Item {
         }
     }
 
+    // Installs add-ons. A local AI model (Qwen) that is not installed yet asks where to go first
+    // (Dafin's folder or another drive), so Extras gives the same choice as the AI tab; every
+    // other add-on installs straight away as before.
+    function installAddons(ids) {
+        const asksWhere = id => {
+            const row = Addons.entry(id)
+            if (!row || row.kind !== "llm-model")
+                return false
+            return row.state === undefined || row.state === "available" || row.state === "failed"
+        }
+        const models = ids.filter(asksWhere)
+        const rest = ids.filter(id => !asksWhere(id))
+        if (rest.length > 0)
+            Addons.installMany(rest)
+        if (models.length > 0)
+            installLocation.openFor(models)
+    }
+
+    LocalAiInstallLocationDialog {
+        id: installLocation
+    }
+
     ExtrasInstallBar {
         id: installBar
         anchors.left: parent.left

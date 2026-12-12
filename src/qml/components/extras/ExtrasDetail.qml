@@ -190,7 +190,7 @@ Rectangle {
                             if (root.busy)
                                 Addons.cancel(root.addonId)
                             else
-                                Addons.installMany([root.addonId])
+                                root.store.installAddons([root.addonId])
                         }
                     }
 
