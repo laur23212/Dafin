@@ -25,12 +25,10 @@ Item {
 
     // A preset voice's sample clip, when Dafin ships one (Supertonic's voices have no recording).
     function presetSampleUrl(voice) {
-        const samples = EditorState.tts.voiceSamples(enginePicker.engine.id || "")
-        for (let i = 0; i < samples.length; ++i) {
-            if (samples[i].voice === voice)
-                return samples[i].url
-        }
-        return ""
+        // The clip in the chosen language, else any clip of that voice.
+        const samples = EditorState.tts.voiceSamples(enginePicker.engine.id || "").filter(s => s.voice === voice)
+        const same = samples.find(s => s.lang === (langBox.currentValue || ""))
+        return same ? same.url : (samples.length > 0 ? samples[0].url : "")
     }
 
     Component.onCompleted: {

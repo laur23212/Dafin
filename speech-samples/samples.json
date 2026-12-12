@@ -1,7 +1,8 @@
 {
   "_comment": "Dafin: short clips to hear a voice engine before downloading it. AI-generated. Made by tools/speech-samples; a clip listed here but missing on disk is not shown.",
   "text": {
-    "ro": "Bună ziua! Aceasta este o mostră de voce în limba română: o casă mică, o țară frumoasă, pâine caldă și știri de dimineață."
+    "ro": "Bună ziua! Aceasta este o mostră de voce în limba română: o casă mică, o țară frumoasă, pâine caldă și știri de dimineață.",
+    "en": "Hello! This is a voice sample in English: a quiet morning, fresh bread, and the news at eight."
   },
   "supertonic": [
     {
@@ -11,10 +12,22 @@
       "file": "supertonic/F1-ro.ogg"
     },
     {
+      "voice": "F1",
+      "name": "Female 1",
+      "lang": "en",
+      "file": "supertonic/F1-en.ogg"
+    },
+    {
       "voice": "F2",
       "name": "Female 2",
       "lang": "ro",
       "file": "supertonic/F2-ro.ogg"
+    },
+    {
+      "voice": "F2",
+      "name": "Female 2",
+      "lang": "en",
+      "file": "supertonic/F2-en.ogg"
     },
     {
       "voice": "F3",
@@ -23,10 +36,22 @@
       "file": "supertonic/F3-ro.ogg"
     },
     {
+      "voice": "F3",
+      "name": "Female 3",
+      "lang": "en",
+      "file": "supertonic/F3-en.ogg"
+    },
+    {
       "voice": "F4",
       "name": "Female 4",
       "lang": "ro",
       "file": "supertonic/F4-ro.ogg"
+    },
+    {
+      "voice": "F4",
+      "name": "Female 4",
+      "lang": "en",
+      "file": "supertonic/F4-en.ogg"
     },
     {
       "voice": "F5",
@@ -35,10 +60,22 @@
       "file": "supertonic/F5-ro.ogg"
     },
     {
+      "voice": "F5",
+      "name": "Female 5",
+      "lang": "en",
+      "file": "supertonic/F5-en.ogg"
+    },
+    {
       "voice": "M1",
       "name": "Male 1",
       "lang": "ro",
       "file": "supertonic/M1-ro.ogg"
+    },
+    {
+      "voice": "M1",
+      "name": "Male 1",
+      "lang": "en",
+      "file": "supertonic/M1-en.ogg"
     },
     {
       "voice": "M2",
@@ -47,10 +84,22 @@
       "file": "supertonic/M2-ro.ogg"
     },
     {
+      "voice": "M2",
+      "name": "Male 2",
+      "lang": "en",
+      "file": "supertonic/M2-en.ogg"
+    },
+    {
       "voice": "M3",
       "name": "Male 3",
       "lang": "ro",
       "file": "supertonic/M3-ro.ogg"
+    },
+    {
+      "voice": "M3",
+      "name": "Male 3",
+      "lang": "en",
+      "file": "supertonic/M3-en.ogg"
     },
     {
       "voice": "M4",
@@ -59,10 +108,22 @@
       "file": "supertonic/M4-ro.ogg"
     },
     {
+      "voice": "M4",
+      "name": "Male 4",
+      "lang": "en",
+      "file": "supertonic/M4-en.ogg"
+    },
+    {
       "voice": "M5",
       "name": "Male 5",
       "lang": "ro",
       "file": "supertonic/M5-ro.ogg"
+    },
+    {
+      "voice": "M5",
+      "name": "Male 5",
+      "lang": "en",
+      "file": "supertonic/M5-en.ogg"
     }
   ],
   "moss": [
@@ -71,6 +132,13 @@
       "name": "Copied voice",
       "lang": "ro",
       "file": "moss/copied-ro.ogg",
+      "reference": "moss/reference.ogg"
+    },
+    {
+      "voice": "copied",
+      "name": "Copied voice",
+      "lang": "en",
+      "file": "moss/copied-en.ogg",
       "reference": "moss/reference.ogg"
     }
   ]

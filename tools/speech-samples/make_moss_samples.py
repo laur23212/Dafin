@@ -42,7 +42,7 @@ def main():
     args = ap.parse_args()
 
     listing = json.loads((SAMPLES / "samples.json").read_text(encoding="utf-8"))
-    names = {"ro": "Romanian"}
+    names = {"ro": "Romanian", "en": "English"}
     work = pathlib.Path(tempfile.mkdtemp(prefix="moss-samples-"))
     for entry in listing["moss"]:
         wav = work / f'{entry["voice"]}.wav'

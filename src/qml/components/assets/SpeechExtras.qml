@@ -100,7 +100,7 @@ CollapsibleSection {
                 AiHint { visible: !modelData.installed; text: modelData.how }
 
                 SpeechSamplePlayer {
-                    visible: !modelData.installed && samples.length > 0
+                    visible: !modelData.installed && allSamples.length > 0
                     width: parent.width
                     engineId: modelData.samples || ""
                 }

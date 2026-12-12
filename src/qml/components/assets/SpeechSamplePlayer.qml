@@ -8,7 +8,19 @@ Column {
     id: root
 
     property string engineId: ""
-    readonly property var samples: root.engineId.length > 0 ? EditorState.tts.voiceSamples(root.engineId) : []
+    readonly property var allSamples: root.engineId.length > 0 ? EditorState.tts.voiceSamples(root.engineId) : []
+    // One language at a time (every voice has a Romanian and an English clip).
+    readonly property var languages: {
+        const out = []
+        for (const s of root.allSamples) {
+            if (!out.some(l => l.code === s.lang))
+                out.push({ code: s.lang, name: s.languageName, text: s.text })
+        }
+        return out
+    }
+    property string language: ""
+    readonly property var current: root.languages.find(l => l.code === root.language) || root.languages[0] || null
+    readonly property var samples: root.current ? root.allSamples.filter(s => s.lang === root.current.code) : []
     property string playing: ""
 
     function toggle(url) {
@@ -22,7 +34,7 @@ Column {
         root.playing = url
     }
 
-    visible: root.samples.length > 0
+    visible: root.allSamples.length > 0
     spacing: Theme.spacingXs
 
     MediaPlayer {
@@ -39,10 +51,29 @@ Column {
         wrapMode: Text.WordWrap
         size: "sm"
         tone: "muted"
-        text: root.samples.length > 0
-              ? qsTr("Listen before downloading (AI-generated samples, %1): “%2”")
-                    .arg(root.samples[0].languageName).arg(root.samples[0].text)
+        text: root.current
+              ? qsTr("Listen before downloading (AI-generated samples, %1): “%2”").arg(root.current.name).arg(root.current.text)
               : ""
+    }
+
+    Flow {
+        visible: root.languages.length > 1
+        width: parent.width
+        spacing: Theme.spacingXs
+
+        Repeater {
+            model: root.languages
+
+            ThemedButton {
+                required property var modelData
+                variant: root.current && root.current.code === modelData.code ? "secondary" : "ghost"
+                text: modelData.name
+                onClicked: {
+                    player.stop()
+                    root.language = modelData.code
+                }
+            }
+        }
     }
 
     Flow {
