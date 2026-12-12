@@ -602,6 +602,7 @@ qt_add_executable(tst_mcp
     ../src/ui/preview/PreviewControllerModels.cpp
     ../src/ui/preview/PreviewControllerPilot.cpp
     ../src/ui/preview/PreviewControllerPilotMoves.cpp
+    ../src/ui/preview/PreviewControllerPilotPath.cpp
     ../src/app/online/addons/AddonCatalog.cpp
     ../src/app/online/addons/DirectAddons.cpp
     ../src/app/online/addons/AddonManager.cpp

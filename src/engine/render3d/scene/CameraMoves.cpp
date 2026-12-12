@@ -101,15 +101,19 @@ class RoutePath
 public:
     explicit RoutePath(std::vector<Vec3> points)
     {
-        // Points closer than a px to the one before add nothing and would divide by zero.
+        // Points closer than a px to the one before add nothing and would divide by zero. Each
+        // given point remembers which kept point it is (a dropped one: the one before it).
         std::vector<Vec3> p;
+        std::vector<size_t> keptAs;
         for (const Vec3 &q : points) {
             if (p.empty() || pilot_length(sub(q, p.back())) > 1.0)
                 p.push_back(q);
+            keptAs.push_back(p.size() - 1);
         }
         if (p.size() < 2) {
             m_poly = p;
             m_cum.assign(p.size(), 0.0);
+            m_knots.assign(points.size(), 0.0);
             return;
         }
         // Ends extended by reflection, so the path leaves the first point toward the second.
@@ -126,7 +130,13 @@ public:
         m_cum.assign(m_poly.size(), 0.0);
         for (size_t i = 1; i < m_poly.size(); ++i)
             m_cum[i] = m_cum[i - 1] + pilot_length(sub(m_poly[i], m_poly[i - 1]));
+        // Kept point k starts segment k, kSteps polyline points each.
+        for (size_t i = 0; i < points.size(); ++i)
+            m_knots.push_back(m_cum[std::min(m_cum.size() - 1, keptAs[i] * size_t(kSteps))]);
     }
+
+    // How far along the path each given point is, px.
+    const std::vector<double> &knots() const { return m_knots; }
 
     double total() const { return m_cum.empty() ? 0.0 : m_cum.back(); }
 
@@ -185,6 +195,7 @@ private:
 
     std::vector<Vec3> m_poly;
     std::vector<double> m_cum;
+    std::vector<double> m_knots;
 };
 
 // The FPV bank: roll follows how fast the heading turns (a right turn dips the right side, roll +),
@@ -234,6 +245,64 @@ double moveEase(MoveEase ease, double fraction)
     return 0.5 - 0.5 * std::cos(kPi * t);
 }
 
+std::vector<Vec3> simplifyStroke(const std::vector<Vec3> &stroke, double tolerance, int maxPoints)
+{
+    std::vector<Vec3> p;
+    for (const Vec3 &q : stroke) {
+        if (!std::isfinite(q.x) || !std::isfinite(q.y) || !std::isfinite(q.z))
+            continue;
+        if (p.empty() || length(sub(q, p.back())) > 1.0)
+            p.push_back(q);
+    }
+    if (p.size() <= 2)
+        return p;
+    maxPoints = std::max(2, maxPoints);
+    // Distance of `q` from the segment a-b.
+    const auto off = [](const Vec3 &a, const Vec3 &b, const Vec3 &q) {
+        const Vec3 ab = sub(b, a);
+        const double l2 = ab.x * ab.x + ab.y * ab.y + ab.z * ab.z;
+        double t = 0.0;
+        if (l2 > 1e-12)
+            t = std::clamp((sub(q, a).x * ab.x + sub(q, a).y * ab.y + sub(q, a).z * ab.z) / l2, 0.0, 1.0);
+        return length(sub(q, add(a, scaled(ab, t))));
+    };
+    double tol = std::max(1e-6, tolerance);
+    for (int attempt = 0; attempt < 40; ++attempt) {
+        std::vector<bool> keep(p.size(), false);
+        keep.front() = true;
+        keep.back() = true;
+        std::vector<std::pair<size_t, size_t>> spans{{0, p.size() - 1}};
+        while (!spans.empty()) {
+            const auto [a, b] = spans.back();
+            spans.pop_back();
+            size_t worst = 0;
+            double worstOff = 0.0;
+            for (size_t i = a + 1; i < b; ++i) {
+                const double d = off(p[a], p[b], p[i]);
+                if (d > worstOff) {
+                    worstOff = d;
+                    worst = i;
+                }
+            }
+            if (worstOff > tol) {
+                keep[worst] = true;
+                spans.push_back({a, worst});
+                spans.push_back({worst, b});
+            }
+        }
+        if (int(std::count(keep.begin(), keep.end(), true)) <= maxPoints || attempt == 39) {
+            std::vector<Vec3> out;
+            for (size_t i = 0; i < p.size(); ++i) {
+                if (keep[i])
+                    out.push_back(p[i]);
+            }
+            return out;
+        }
+        tol *= 1.5;
+    }
+    return {p.front(), p.back()};
+}
+
 MovePlan planMove(MoveKind kind, const MoveSettings &s, const MoveInput &in)
 {
     MovePlan plan;
@@ -257,6 +326,10 @@ MovePlan planMove(MoveKind kind, const MoveSettings &s, const MoveInput &in)
 
     if (kind == MoveKind::OrbitHandoff && !in.second) {
         plan.error = "Pick a second subject for the orbit to hand off to";
+        return plan;
+    }
+    if (kind == MoveKind::DrawnPath && in.path.empty()) {
+        plan.error = "Add points: click in the picture (the Top view is easiest), or sketch with Freehand";
         return plan;
     }
     if (kind == MoveKind::FpvRoute && in.route.empty() && !in.subject) {
@@ -390,6 +463,7 @@ MovePlan planMove(MoveKind kind, const MoveSettings &s, const MoveInput &in)
         }
         case MoveKind::FpvRoute:
         case MoveKind::FpvDive:
+        case MoveKind::DrawnPath:
             break; // below: along a path
         case MoveKind::NinjaWalk: {
             const double walked = std::max(0.0, s.metres) * 100.0;
@@ -508,18 +582,95 @@ MovePlan planMove(MoveKind kind, const MoveSettings &s, const MoveInput &in)
         }
     }
 
+    if (kind == MoveKind::DrawnPath) {
+        std::vector<Vec3> points{start.eye};
+        for (const PathPoint &q : in.path)
+            points.push_back(q.at);
+        const RoutePath path(points);
+        const double L = path.total();
+        if (!(L > 1.0)) {
+            plan.error = "The path is too short to fly: add a point farther away";
+            return plan;
+        }
+        const std::vector<double> &knots = path.knots();
+        // Each knot's look for PerPoint: the start's own, a point's own, else along the path there.
+        std::vector<double> knotYaw(points.size(), start.yaw);
+        std::vector<double> knotPitch(points.size(), start.pitch);
+        for (size_t k = 1; k < points.size(); ++k) {
+            const PathPoint &q = in.path[k - 1];
+            if (q.ownLook) {
+                knotYaw[k] = q.yaw;
+                knotPitch[k] = clampPitch(q.pitch);
+            } else {
+                headingClamped(path.tangent(knots[k]), &knotYaw[k], &knotPitch[k]);
+            }
+            // Turn the short way from the knot before.
+            knotYaw[k] = knotYaw[k - 1] + angleDelta(knotYaw[k - 1], knotYaw[k]);
+        }
+        for (int i = 0; i < count; ++i) {
+            const double f = double(i) / double(count - 1);
+            const double along = L * moveEase(s.ease, f);
+            CameraPose &p = samples[size_t(i)].pose;
+            p.eye = path.at(along);
+            p.roll = start.roll;
+            switch (in.pathLook) {
+            case PathLook::Along: {
+                double yaw = 0.0;
+                double pitch = 0.0;
+                headingClamped(path.tangent(along), &yaw, &pitch);
+                p.yaw = yaw;
+                p.pitch = clampPitch(pitch * 0.85 + tilt);
+                break;
+            }
+            case PathLook::Subject:
+                aim(p, subjectAt(f * T), start.yaw, start.pitch);
+                break;
+            case PathLook::Fixed:
+                p.yaw = start.yaw;
+                p.pitch = start.pitch;
+                break;
+            case PathLook::PerPoint: {
+                size_t k = 0;
+                while (k + 2 < knots.size() && knots[k + 1] <= along)
+                    ++k;
+                const double span = knots[k + 1] - knots[k];
+                const double g = span > 1e-9 ? smoothstep(0.0, 1.0, (along - knots[k]) / span) : 1.0;
+                p.yaw = knotYaw[k] + (knotYaw[k + 1] - knotYaw[k]) * g;
+                p.pitch = clampPitch(knotPitch[k] + (knotPitch[k + 1] - knotPitch[k]) * g);
+                break;
+            }
+            }
+        }
+        // When the camera passes each point: the eased progress inverted, by halving.
+        for (size_t k = 1; k < knots.size(); ++k) {
+            const double target = knots[k] / L;
+            double lo = 0.0;
+            double hi = 1.0;
+            for (int it = 0; it < 60; ++it) {
+                const double mid = 0.5 * (lo + hi);
+                if (moveEase(s.ease, mid) < target)
+                    lo = mid;
+                else
+                    hi = mid;
+            }
+            plan.pointTimesUs.push_back((long long)std::llround(0.5 * (lo + hi) * T * 1e6));
+        }
+    }
+
     // Continuous turns: the first heading nearest the start's, then no jumps of a whole turn.
     samples[0].pose.yaw = start.yaw + angleDelta(start.yaw, samples[0].pose.yaw);
     unwrapYaw(samples);
 
-    if (kind == MoveKind::FpvRoute)
+    const bool banks = kind == MoveKind::FpvRoute || (kind == MoveKind::DrawnPath && in.pathLook == PathLook::Along);
+    if (banks)
         bankIntoTurns(samples, std::max(0.0, s.amount), rate);
 
     plan.aimsAtSubject = kind != MoveKind::OrbitHandoff && kind != MoveKind::ReverseReveal && kind != MoveKind::ForwardTiltUp
                          && kind != MoveKind::PanReveal && kind != MoveKind::TopDownRise
                          && kind != MoveKind::FpvRoute && kind != MoveKind::FpvDive && kind != MoveKind::NinjaWalk
-                         && kind != MoveKind::WhipPan && kind != MoveKind::FlyOver;
-    plan.usesRoll = kind == MoveKind::FpvRoute || kind == MoveKind::NinjaWalk;
+                         && kind != MoveKind::WhipPan && kind != MoveKind::FlyOver
+                         && (kind != MoveKind::DrawnPath || in.pathLook == PathLook::Subject);
+    plan.usesRoll = banks || kind == MoveKind::NinjaWalk;
     plan.usesLens = kind == MoveKind::DollyZoom;
 
     double tolPx = 1.0;
@@ -707,6 +858,12 @@ std::vector<MoveInfo> buildCatalogue()
                  true, false, false, MoveEase::Smooth,
                  {secondsParam(5.0), {"angle", "Arc", 5.0, 120.0, 30.0, 1.0, "°"},
                   {"travel", "Push in", 0.0, 0.8, 0.15, 0.01, "×"}, leftRight}});
+    // Draw your own
+    c.push_back({MoveKind::DrawnPath, "path", "Draw path", "draw",
+                 "Your own flight: click or sketch points in the picture, from the shot or from above, the side or the front",
+                 false, false, false, MoveEase::Smooth,
+                 {secondsParam(8.0), {"amount", "Bank", 0.0, 3.0, 1.0, 0.05, "x"},
+                  {"tilt", "Camera tilt", -45.0, 30.0, 0.0, 1.0, "°"}}});
     c.push_back({MoveKind::WhipPan, "whip-pan", "Whip pan", "handheld",
                  "A very fast turn, still at both ends: cut on the blur to the next shot",
                  false, false, false, MoveEase::Smooth,

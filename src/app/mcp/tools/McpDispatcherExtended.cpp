@@ -2227,6 +2227,23 @@ QJsonObject McpDispatcher::applyOneExtended(const QString &tool, const QJsonObje
             else
                 preview->pilotMovePick(QStringLiteral("route"), x, y);
         }
+        // Draw path: points replace whatever was drawn; a world point may carry its own look.
+        if (args.contains(QStringLiteral("points"))) {
+            preview->pilotPathClear();
+            for (const QJsonValue &v : args.value(QStringLiteral("points")).toArray()) {
+                const QJsonObject p = v.toObject();
+                const double x = p.value(QStringLiteral("x")).toDouble();
+                const double y = p.value(QStringLiteral("y")).toDouble();
+                const int index = p.contains(QStringLiteral("z"))
+                                      ? preview->pilotPathAddWorld(x, y, p.value(QStringLiteral("z")).toDouble())
+                                      : preview->pilotPathClickAt(x, y, 0.0);
+                if (index >= 0 && (p.contains(QStringLiteral("yaw")) || p.contains(QStringLiteral("pitch"))))
+                    preview->pilotPathSetPointLook(index, p.value(QStringLiteral("yaw")).toDouble(),
+                                                   p.value(QStringLiteral("pitch")).toDouble());
+            }
+        }
+        if (args.contains(QStringLiteral("look")))
+            preview->pilotPathSetLook(args.value(QStringLiteral("look")).toString());
         const QVariantMap settings = args.toVariantMap();
         if (jsonBool(args.value(QStringLiteral("planOnly")))) {
             const QVariantMap plan = preview->pilotMovePlan(move, settings);

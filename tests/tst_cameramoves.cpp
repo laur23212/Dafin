@@ -167,7 +167,7 @@ static MovePlan plan(MoveKind kind, const MoveSettings &s, const MoveInput &in)
 static void catalogue()
 {
     const auto &all = pilot::moveCatalogue();
-    CHECK(all.size() == 20);
+    CHECK(all.size() == 21);
     std::set<std::string> ids;
     std::set<int> kinds;
     for (const pilot::MoveInfo &info : all) {
@@ -177,7 +177,7 @@ static void catalogue()
         CHECK(pilot::moveInfo(info.kind) == &info);
         CHECK(std::strlen(info.name) > 0 && std::strlen(info.blurb) > 0);
         const std::string group = info.group;
-        CHECK(group == "drone" || group == "fpv" || group == "handheld");
+        CHECK(group == "drone" || group == "fpv" || group == "handheld" || group == "draw");
         CHECK(!info.params.empty() && std::string(info.params.front().key) == "seconds");
         const MoveSettings d = pilot::defaultMoveSettings(info.kind);
         CHECK(d.ease == info.ease);
@@ -229,6 +229,8 @@ static void everyMove()
             MoveInput in = inputFor(start, subject);
             const Vec3 second{subject.x - 2500.0, subject.y, subject.z + 1800.0};
             in.second = [second](double) { return second; };
+            in.path = {{{start.eye.x + 400.0, start.eye.y - 100.0, start.eye.z + 1500.0}},
+                       {{start.eye.x - 300.0, start.eye.y - 400.0, start.eye.z + 2800.0}}};
             const MovePlan p = plan(info.kind, s, in);
             const bool fine = info.kind == MoveKind::NinjaWalk;
             wellFormed(p, s.seconds, fine ? 0.15 : 1.0, fine ? 0.03 : 0.25);
@@ -244,7 +246,8 @@ static void everyMove()
             if (p.aimsAtSubject)
                 looksAt(p, in, 1e-9);
             CHECK(p.usesLens == (info.kind == MoveKind::DollyZoom));
-            CHECK(p.usesRoll == (info.kind == MoveKind::FpvRoute || info.kind == MoveKind::NinjaWalk));
+            CHECK(p.usesRoll == (info.kind == MoveKind::FpvRoute || info.kind == MoveKind::NinjaWalk
+                                 || info.kind == MoveKind::DrawnPath)); // a drawn path looks along by default
             // A lens is never touched except by the dolly zoom.
             if (!p.usesLens) {
                 for (const pilot::Sample &smp : p.samples)
@@ -690,6 +693,7 @@ static void robustness()
         s.seconds = std::nan("");
         MoveInput in = inputFor(start, start.eye);
         in.second = [](double) { return Vec3{5000.0, 0.0, 0.0}; };
+        in.path = {{{start.eye.x, start.eye.y, start.eye.z + 900.0}}};
         in.sampleRate = 1e9;
         const MovePlan p = plan(info.kind, s, in);
         CHECK(p.error.empty());
@@ -704,8 +708,8 @@ static void robustness()
         bare.start = start;
         bare.frameHeight = H;
         const MovePlan q = plan(info.kind, pilot::defaultMoveSettings(info.kind), bare);
-        if (info.kind == MoveKind::OrbitHandoff || info.kind == MoveKind::FpvRoute) {
-            CHECK(!q.error.empty()); // a second subject / a route or a subject to fly past is needed
+        if (info.kind == MoveKind::OrbitHandoff || info.kind == MoveKind::FpvRoute || info.kind == MoveKind::DrawnPath) {
+            CHECK(!q.error.empty()); // a second subject / a route, a subject to fly past / points
         } else {
             CHECK(q.error.empty());
             NEAR(q.distance, start.zoom, 1e-9);
@@ -760,6 +764,148 @@ static void maps()
     NEAR(e.top.start.x, 0.5, 1e-9);
 }
 
+static void drawnPath()
+{
+    CameraPose start = restCamera();
+    start.yaw = 20.0;
+    start.pitch = -10.0;
+    const Vec3 S{start.eye.x + 600.0, start.eye.y + 200.0, start.eye.z + 2500.0};
+    const std::vector<pilot::PathPoint> pts{
+        {{start.eye.x + 500.0, start.eye.y - 200.0, start.eye.z + 1200.0}},
+        {{start.eye.x + 1800.0, start.eye.y - 600.0, start.eye.z + 2000.0}, true, 140.0, -30.0},
+        {{start.eye.x + 2200.0, start.eye.y - 100.0, start.eye.z + 3600.0}}};
+    MoveInput in = inputFor(start, S);
+    in.path = pts;
+    MoveSettings s = pilot::defaultMoveSettings(MoveKind::DrawnPath);
+
+    for (pilot::PathLook look : {pilot::PathLook::Along, pilot::PathLook::Subject, pilot::PathLook::Fixed,
+                                 pilot::PathLook::PerPoint}) {
+        in.pathLook = look;
+        for (pilot::MoveEase e : {pilot::MoveEase::Smooth, pilot::MoveEase::Linear, pilot::MoveEase::EaseIn}) {
+            s.ease = e;
+            const MovePlan p = plan(MoveKind::DrawnPath, s, in);
+            wellFormed(p, s.seconds, 1.0, 0.25);
+            // From the start, through every point, to the last.
+            NEAR(len(sub(p.samples.front().pose.eye, start.eye)), 0.0, 1e-6);
+            NEAR(len(sub(p.samples.back().pose.eye, pts.back().at)), 0.0, 1e-6);
+            CHECK(p.pointTimesUs.size() == pts.size());
+            double pathLength = 0.0;
+            for (size_t i = 1; i < p.samples.size(); ++i)
+                pathLength += len(sub(p.samples[i].pose.eye, p.samples[i - 1].pose.eye));
+            const double perFrame = pathLength / double(p.samples.size() - 1);
+            for (size_t k = 0; k < pts.size(); ++k) {
+                // At the time it is said to pass the point, the nearest frame is within a frame of it.
+                const long long t = p.pointTimesUs[k];
+                CHECK(t > 0 && t <= p.samples.back().timeUs);
+                if (k > 0)
+                    CHECK(t > p.pointTimesUs[k - 1]);
+                size_t nearest = 0;
+                for (size_t i = 0; i < p.samples.size(); ++i) {
+                    if (std::llabs(p.samples[i].timeUs - t) < std::llabs(p.samples[nearest].timeUs - t))
+                        nearest = i;
+                }
+                CHECK(len(sub(p.samples[nearest].pose.eye, pts[k].at)) <= perFrame * 3.0 + 1e-6);
+            }
+            NEAR(double(p.pointTimesUs.back()), double(p.samples.back().timeUs), 1.0);
+            switch (look) {
+            case pilot::PathLook::Along:
+                CHECK(p.usesRoll);
+                CHECK(!p.aimsAtSubject);
+                break;
+            case pilot::PathLook::Subject:
+                CHECK(p.aimsAtSubject);
+                looksAt(p, in, 1e-9);
+                CHECK(!p.usesRoll);
+                break;
+            case pilot::PathLook::Fixed:
+                for (const pilot::Sample &smp : p.samples) {
+                    NEAR(smp.pose.yaw, start.yaw, 1e-9);
+                    NEAR(smp.pose.pitch, start.pitch, 1e-9);
+                    NEAR(smp.pose.roll, start.roll, 0.0);
+                }
+                break;
+            case pilot::PathLook::PerPoint: {
+                // Starts with the start's look; passes point 2 looking its own way (140 deg, -30),
+                // turning the short way.
+                NEAR(p.samples.front().pose.yaw, start.yaw, 1e-9);
+                NEAR(p.samples.front().pose.pitch, start.pitch, 1e-9);
+                const long long t = p.pointTimesUs[1];
+                size_t nearest = 0;
+                for (size_t i = 0; i < p.samples.size(); ++i) {
+                    if (std::llabs(p.samples[i].timeUs - t) < std::llabs(p.samples[nearest].timeUs - t))
+                        nearest = i;
+                }
+                NEAR(pilot::angleDelta(p.samples[nearest].pose.yaw, 140.0), 0.0, 1.0);
+                NEAR(p.samples[nearest].pose.pitch, -30.0, 1.0);
+                break;
+            }
+            }
+        }
+    }
+    // Banks the way it turns, like the FPV route; no bank asked, none given.
+    in.pathLook = pilot::PathLook::Along;
+    s = pilot::defaultMoveSettings(MoveKind::DrawnPath);
+    s.amount = 0.0;
+    for (const pilot::Sample &smp : plan(MoveKind::DrawnPath, s, in).samples)
+        NEAR(smp.pose.roll, start.roll, 1e-12);
+    // Nothing to fly: no points, or one on the start.
+    MoveInput none = inputFor(start, S);
+    CHECK(!plan(MoveKind::DrawnPath, s, none).error.empty());
+    none.path = {{start.eye}};
+    CHECK(!plan(MoveKind::DrawnPath, s, none).error.empty());
+    // Two points on top of each other count once, and still time both.
+    MoveInput twice = inputFor(start, S);
+    twice.path = {pts[0], pts[0], pts[2]};
+    const MovePlan tp = plan(MoveKind::DrawnPath, s, twice);
+    CHECK(tp.error.empty());
+    CHECK(tp.pointTimesUs.size() == 3);
+    CHECK(tp.pointTimesUs[0] == tp.pointTimesUs[1]);
+}
+
+static void strokes()
+{
+    // A straight stroke is its two ends.
+    std::vector<Vec3> line;
+    for (int i = 0; i <= 100; ++i)
+        line.push_back({double(i) * 10.0, 5.0, double(i) * 3.0});
+    std::vector<Vec3> out = pilot::simplifyStroke(line, 2.0);
+    CHECK(out.size() == 2);
+    NEAR(len(sub(out.front(), line.front())), 0.0, 0.0);
+    NEAR(len(sub(out.back(), line.back())), 0.0, 0.0);
+    // An L keeps its corner.
+    std::vector<Vec3> ell;
+    for (int i = 0; i <= 50; ++i)
+        ell.push_back({double(i) * 10.0, 0.0, 0.0});
+    for (int i = 1; i <= 50; ++i)
+        ell.push_back({500.0, 0.0, double(i) * 10.0});
+    out = pilot::simplifyStroke(ell, 2.0);
+    CHECK(out.size() == 3);
+    NEAR(len(sub(out[1], {500.0, 0.0, 0.0})), 0.0, 1e-9);
+    // Every point of a wobbly stroke is within the tolerance of what is kept.
+    std::vector<Vec3> wave;
+    for (int i = 0; i <= 400; ++i)
+        wave.push_back({double(i) * 5.0, 80.0 * std::sin(i * 0.05), 30.0 * std::cos(i * 0.031)});
+    out = pilot::simplifyStroke(wave, 4.0, 200);
+    CHECK(out.size() > 3 && out.size() <= 200);
+    for (const Vec3 &q : wave) {
+        double best = 1e18;
+        for (size_t i = 1; i < out.size(); ++i) {
+            const Vec3 ab = sub(out[i], out[i - 1]);
+            const double t = std::clamp(dot(sub(q, out[i - 1]), ab) / std::max(1e-12, dot(ab, ab)), 0.0, 1.0);
+            best = std::min(best, len(sub(q, add(out[i - 1], mul(ab, t)))));
+        }
+        CHECK(best <= 4.0 + 1e-9);
+    }
+    // The cap holds (the tolerance grows), the ends stay.
+    out = pilot::simplifyStroke(wave, 0.01, 6);
+    CHECK(out.size() <= 6 && out.size() >= 2);
+    NEAR(len(sub(out.back(), wave.back())), 0.0, 0.0);
+    // Duplicates and nonsense drop out.
+    out = pilot::simplifyStroke({{0, 0, 0}, {0.2, 0, 0}, {std::nan(""), 0, 0}, {100, 0, 0}}, 1.0);
+    CHECK(out.size() == 2);
+    CHECK(pilot::simplifyStroke({}, 1.0).empty());
+}
+
 int main()
 {
     catalogue();
@@ -772,6 +918,8 @@ int main()
     handheld();
     robustness();
     maps();
+    drawnPath();
+    strokes();
     std::printf("%d checks, %d failures\n", checks, failures);
     return failures == 0 ? 0 : 1;
 }

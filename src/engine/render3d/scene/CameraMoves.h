@@ -38,6 +38,26 @@ enum class MoveKind
     NinjaWalk,     // a slow, smooth handheld walk forward with a living, barely-there float
     Arc,           // a short gimbal arc round the subject with a slight push in
     WhipPan,       // a very fast turn, for a whip-pan cut
+    DrawnPath,     // the user's own path: points drawn in the picture from any view (MoveInput::path)
+};
+
+// Where the camera looks while it flies a drawn path.
+enum class PathLook
+{
+    Along,    // where it flies, banking into turns (as the FPV route)
+    Subject,  // at the subject the whole way (MoveInput::subject)
+    Fixed,    // the start's heading, like a dolly on rails
+    PerPoint, // each point's own look (or along the path where a point has none), blended between
+};
+
+// A point of a drawn path, in world px. `ownLook`: the camera looks (yaw, pitch) as it passes it
+// (PathLook::PerPoint only).
+struct PathPoint
+{
+    Vec3 at;
+    bool ownLook = false;
+    double yaw = 0.0;
+    double pitch = 0.0;
 };
 
 enum class MoveEase
@@ -73,6 +93,9 @@ struct MoveInput
     std::function<Vec3(double seconds)> second;
     // FPV route: the points the flight passes through after the start eye, in order.
     std::vector<Vec3> route;
+    // Draw path: the points after the start eye, and where the camera looks.
+    std::vector<PathPoint> path;
+    PathLook pathLook = PathLook::Along;
     double frameHeight = 1080.0; // px, for the lens limits
     double sampleRate = 60.0;    // samples a second
 };
@@ -86,6 +109,8 @@ struct MovePlan
     bool usesRoll = false;       // keys roll (FPV bank, the walk's float)
     bool usesLens = false;       // keys the lens (dolly zoom)
     std::string error;           // non-empty: no plan (a missing second subject...)
+    // Draw path: when (us, move-relative) the camera passes each of MoveInput::path's points.
+    std::vector<long long> pointTimesUs;
 };
 
 // The plan for `kind`: every frame's pose from the start pose, then reduced to keys within 1 px of
@@ -95,6 +120,12 @@ MovePlan planMove(MoveKind kind, const MoveSettings &settings, const MoveInput &
 
 // The move's easing of a 0..1 time fraction.
 double moveEase(MoveEase ease, double fraction);
+
+// A freehand stroke (world points, in order) as the few points that keep its shape: the ends, and
+// between them the fewest points a straight line between kept neighbours misses by no more than
+// `tolerance` px (Ramer-Douglas-Peucker in 3D). At most `maxPoints`: the tolerance grows until it
+// fits. Points closer than a px to the one before are dropped first.
+std::vector<Vec3> simplifyStroke(const std::vector<Vec3> &stroke, double tolerance, int maxPoints = 24);
 
 // --- The move's map ----------------------------------------------------------------------------
 // The menu's two small views of a planned move, so a move that the camera sees edge-on (an orbit

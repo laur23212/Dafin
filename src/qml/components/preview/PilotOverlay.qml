@@ -109,6 +109,7 @@ Item {
                 || key === Qt.Key_Question || key === Qt.Key_F1
                 || (key >= Qt.Key_1 && key <= Qt.Key_5)
                 || key === Qt.Key_M || (key === Qt.Key_P && movesMenu.open)
+                || ((key === Qt.Key_Delete || key === Qt.Key_Backspace) && movesMenu.pathEditing)
     }
     function setHeld(key, down) {
         const next = Object.assign({}, held)
@@ -161,10 +162,15 @@ Item {
                 pilot.sticking = false
             else if (pilot.movePick !== "")
                 pilot.movePick = ""
+            else if (movesMenu.aiming)
+                movesMenu.aiming = false
             else if (movesMenu.open)
                 movesMenu.open = false
             else
                 EditorState.preview.pilot = false
+        } else if ((key === Qt.Key_Delete || key === Qt.Key_Backspace) && movesMenu.pathEditing) {
+            if (!event.isAutoRepeat)
+                EditorState.preview.pilotPathDelete(-1)
         } else if (key === Qt.Key_M) {
             if (!event.isAutoRepeat)
                 movesMenu.open = !movesMenu.open
@@ -246,6 +252,8 @@ Item {
         property string mode: "look"
         // Dafin: a click (no drag) picks for the Camera moves menu.
         property bool pickPending: false
+        // Dafin: Draw path: what the press does there ("drag", "stroke", "aim", "pending").
+        property string pathMode: ""
         property int edge: -1
         // What the pointer is over while nothing is pressed: "", "element" or "edge".
         property string hover: ""
@@ -257,7 +265,7 @@ Item {
                 return mode === "move" ? Qt.SizeAllCursor : mode === "skew" ? Qt.SizeHorCursor : Qt.ClosedHandCursor
             if (pilot.sticking)
                 return Qt.PointingHandCursor
-            if (pilot.movePick !== "")
+            if (pilot.movePick !== "" || movesMenu.pathEditing)
                 return Qt.CrossCursor
             if (hover === "edge")
                 return Qt.SizeHorCursor
@@ -304,6 +312,13 @@ Item {
             }
             if (pilot.sticking) {
                 mode = "stick"
+                return
+            }
+            // Dafin: Draw path: a press adds, drags, sketches or aims (the menu decides), unless a
+            // subject pick is waiting for its click.
+            if (movesMenu.pathEditing && pilot.movePick === "" && mouse.button === Qt.LeftButton) {
+                mode = "path"
+                pathMode = movesMenu.pathPress(cx, cy)
                 return
             }
             // Dafin: picking for a camera move: a click picks, a drag still looks around.
@@ -354,6 +369,10 @@ Item {
             const h = pilot.canvasRect.height
             const shift = (mouse.modifiers & Qt.ShiftModifier) !== 0
             switch (mode) {
+            case "path":
+                movesMenu.pathMove(pathMode, pilot.toCanvasX(mouse.x), pilot.toCanvasY(mouse.y), dx * k, dy * k, dx, dy,
+                                   shift, h)
+                break
             case "move":
                 EditorState.preview.pilotSlide(dx * k, dy * k)
                 break
@@ -377,6 +396,12 @@ Item {
             }
         }
         onReleased: (mouse) => {
+            if (mode === "path") {
+                movesMenu.pathRelease(pathMode, pilot.toCanvasX(mouse.x), pilot.toCanvasY(mouse.y), moved)
+                pathMode = ""
+                mode = "look"
+                return
+            }
             if (moved || mouse.button !== Qt.LeftButton)
                 return
             const cx = pilot.toCanvasX(mouse.x)
@@ -811,6 +836,8 @@ Item {
                             ? qsTr("Drag it · wheel over it: nearer / farther · W A S D E Q fly it · K key · Esc done")
                             : pilot.movePick !== ""
                               ? qsTr("Click in the picture to pick · drag still looks around · Esc stops picking")
+                              : movesMenu.pathEditing
+                                ? qsTr("Click: add a point · on the line: insert · drag a point (Shift: height) · Del delete · views in the menu")
                               : qsTr("W A S D move · E Q up/down · drag to look · click an element to pick it · M camera moves · K key · Esc done")
                 }
                 ThemedChip {
@@ -908,6 +935,7 @@ Item {
                             [qsTr("● button"), qsTr("record a flight while playing")],
                             [qsTr("M, Camera moves"), qsTr("preset shots (orbit, dronie, dolly zoom, FPV…) as keys")],
                             [qsTr("P (moves open)"), qsTr("preview the move; any key or click stops it")],
+                            [qsTr("Draw path"), qsTr("click: add · on the line: insert · drag a point · Shift: height · Del delete")],
                             [qsTr("Several clips selected"), qsTr("Arrange: tunnel, ring, wall, row")],
                             [qsTr("Esc, Done"), qsTr("finish: the view stays as flown")] ] }
                     ]

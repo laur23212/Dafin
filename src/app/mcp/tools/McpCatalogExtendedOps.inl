@@ -873,7 +873,9 @@
           "channels inside the move's time are replaced. list:true returns the moves and their settings. "
           "move: orbit, orbit-handoff, spiral, parallax, dronie, reverse-reveal, forward-tilt-up, "
           "pan-reveal, track, fly-over, top-down-rise, boom, push-in, pull-out, dolly-zoom, fpv-route, "
-          "fpv-dive, ninja-walk, arc, whip-pan. subject / second: a clip id (followed if it moves) or "
+          "fpv-dive, ninja-walk, arc, whip-pan, or path (your own: points [{x, y, z, yaw, pitch}] world px, "
+          "or {x, y} canvas px; yaw / pitch give that point its own look; look along, subject, fixed or "
+          "point). subject / second: a clip id (followed if it moves) or "
           "auto; subjectAt / secondAt {x, y}: what is under that canvas point. route: points to fly "
           "through, {x, y} canvas px (picked like a click) or {x, y, z} world px; clearRoute empties it. "
           "Settings (missing ones take the move's default): seconds, angle (degrees), travel and rise "
@@ -895,6 +897,15 @@
                                                                           {QStringLiteral("z"), numberProp(QStringLiteral("World px; omit for a canvas point"))}}),
                                                              QStringLiteral("FPV route points, in order"))},
                         {QStringLiteral("clearRoute"), boolProp(QStringLiteral("Forget the route points first"))},
+                        {QStringLiteral("points"), arrayProp(objectSchema({{QStringLiteral("x"), numberProp(QStringLiteral("px"))},
+                                                                           {QStringLiteral("y"), numberProp(QStringLiteral("px"))},
+                                                                           {QStringLiteral("z"), numberProp(QStringLiteral("World px; omit for a canvas point"))},
+                                                                           {QStringLiteral("yaw"), numberProp(QStringLiteral("Own look, degrees"))},
+                                                                           {QStringLiteral("pitch"), numberProp(QStringLiteral("Own look, degrees"))}}),
+                                                              QStringLiteral("path: its points, replacing any drawn"))},
+                        {QStringLiteral("look"), enumProp(QStringLiteral("path: where the camera looks"),
+                                                          {QStringLiteral("along"), QStringLiteral("subject"),
+                                                           QStringLiteral("fixed"), QStringLiteral("point")})},
                         {QStringLiteral("seconds"), numberProp(QStringLiteral("Length"), 0.2, 60.0)},
                         {QStringLiteral("angle"), numberProp(QStringLiteral("Degrees"))},
                         {QStringLiteral("travel"), numberProp(QStringLiteral("x the distance to the subject"))},

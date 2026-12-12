@@ -149,7 +149,7 @@ QVariantList PreviewController::pilotMoveCatalogue() const
 bool PreviewController::pilotWorldPointAt(double canvasX, double canvasY, pl::Vec3 *point, QString *clipId) const
 {
     const QSizeF canvas = projectSize();
-    const pl::CameraPose camera = pilotMoveStart();
+    const pl::CameraPose camera = pilotDisplayCamera();
     // A title, picture, video or model under the point: the spot on it (a model: its centre).
     for (const QVariant &item : clipsAtPlayhead(kCameraViewport)) {
         const QVariantMap box = item.toMap();
@@ -353,8 +353,12 @@ bool PreviewController::pilotMovePlanAt(const QString &id, const QVariantMap &se
     in.frameHeight = projectSize().height();
     in.sampleRate = std::clamp(double(m_app.m_project.fps()) * 2.0, 30.0, 120.0);
     const MoveTarget subject = m_moves.subject.kind != MoveTarget::Kind::None ? m_moves.subject : pilotMoveAutoSubject();
-    if (info->subject || info->second || info->route)
+    if (info->subject || info->second || info->route || info->kind == pl::MoveKind::DrawnPath)
         in.subject = pilotMoveTargetFn(subject, startUs);
+    if (info->kind == pl::MoveKind::DrawnPath) {
+        in.path = m_path.points;
+        in.pathLook = pl::PathLook(m_path.look);
+    }
     if (info->second)
         in.second = pilotMoveTargetFn(m_moves.second, startUs);
     if (info->route)
@@ -380,7 +384,9 @@ QVariantMap PreviewController::pilotMovePlan(const QString &id, const QVariantMa
     out.insert(QStringLiteral("previewing"), m_moves.previewing);
 
     const QSizeF canvas = projectSize();
-    const QMatrix4x4 view = drift::cameraViewProjection(pilotSceneCamera(pilotMoveStart()), canvas);
+    // As the preview shows it: the path editor's view, or the camera where the move starts.
+    const pl::CameraPose display = pilotDisplayCamera();
+    const QMatrix4x4 view = drift::cameraViewProjection(pilotSceneCamera(display), canvas);
     const auto project = [&view](const pl::Vec3 &p) {
         const QVector4D q = view * QVector4D(float(p.x), float(p.y), float(p.z), 1.f);
         const bool behind = q.w() <= 1e-3f;
@@ -404,13 +410,60 @@ QVariantMap PreviewController::pilotMovePlan(const QString &id, const QVariantMa
     }
     pl::MovePlan plan;
     QString error;
-    if (!pilotMovePlanAt(id, settings, 0.0, &plan, &error)) {
+    const bool planned = pilotMovePlanAt(id, settings, 0.0, &plan, &error);
+
+    // Draw path: the points as handles, each with a short tick where the camera looks there, and
+    // the start (the shot's camera) with its look.
+    if (info->kind == pl::MoveKind::DrawnPath) {
+        static const char *const looks[] = {"along", "subject", "fixed", "point"};
+        const pl::CameraPose start = pilotMoveStart();
+        const auto tip = [&](const pl::Vec3 &from, double yaw, double pitch) {
+            const double reach = std::max(20.0, 0.05 * std::max(1.0, std::abs(pl::depthOf(display, from))));
+            const pl::Vec3 dir = pl::lookDirection(yaw, pitch);
+            return project({from.x + dir.x * reach, from.y + dir.y * reach, from.z + dir.z * reach});
+        };
+        QVariantList handles;
+        for (size_t i = 0; i < m_path.points.size(); ++i) {
+            const pl::PathPoint &p = m_path.points[i];
+            QVariantMap h = project(p.at);
+            h.insert(QStringLiteral("selected"), int(i) == m_path.selected);
+            h.insert(QStringLiteral("own"), p.ownLook);
+            h.insert(QStringLiteral("heightM"), (start.eye.y - p.at.y) / kPxPerMetre);
+            // Where the camera looks as it passes: the point's own look, else the plan's there.
+            double yaw = p.yaw;
+            double pitch = p.pitch;
+            if (!p.ownLook && planned && i < plan.pointTimesUs.size()) {
+                const long long t = plan.pointTimesUs[i];
+                const auto it = std::lower_bound(plan.samples.begin(), plan.samples.end(), t,
+                                                 [](const pl::Sample &smp, long long v) { return smp.timeUs < v; });
+                const pl::Sample &smp = it == plan.samples.end() ? plan.samples.back() : *it;
+                yaw = smp.pose.yaw;
+                pitch = smp.pose.pitch;
+            }
+            h.insert(QStringLiteral("yaw"), std::remainder(yaw, 360.0));
+            h.insert(QStringLiteral("pitch"), pitch);
+            const QVariantMap t = tip(p.at, yaw, pitch);
+            h.insert(QStringLiteral("tipX"), t.value(QStringLiteral("x")));
+            h.insert(QStringLiteral("tipY"), t.value(QStringLiteral("y")));
+            h.insert(QStringLiteral("tipBehind"), t.value(QStringLiteral("behind")));
+            handles.append(h);
+        }
+        out.insert(QStringLiteral("pathEdit"),
+                   QVariantMap{{QStringLiteral("view"), m_path.view},
+                               {QStringLiteral("look"), QString::fromLatin1(looks[std::clamp(m_path.look, 0, 3)])},
+                               {QStringLiteral("selected"), m_path.selected},
+                               {QStringLiteral("count"), int(m_path.points.size())},
+                               {QStringLiteral("points"), handles},
+                               {QStringLiteral("start"), project(start.eye)},
+                               {QStringLiteral("startTip"), tip(start.eye, start.yaw, start.pitch)}});
+    }
+    if (!planned) {
         out.insert(QStringLiteral("error"), error);
         return out;
     }
     // The eye's path as the camera now sees it, about 120 points; points nearer than a twentieth of
     // the lens (the start, under the viewer) are left out, they only scribble.
-    const pl::CameraPose from = pilotMoveStart();
+    const pl::CameraPose from = display;
     const double nearest = std::max(1.0, from.zoom) * 0.05;
     QVariantList path;
     const size_t step = std::max<size_t>(1, plan.samples.size() / 120);
@@ -455,7 +508,14 @@ QVariantMap PreviewController::pilotMovePlan(const QString &id, const QVariantMa
             markKinds.append(QStringLiteral("route"));
         }
     }
-    const pl::MoveMap map = pl::moveMap(plan, from, marks);
+    // The map keeps the shot's own heading (up from above), whatever view is on screen.
+    if (info->kind == pl::MoveKind::DrawnPath && m_path.look == int(pl::PathLook::Subject)) {
+        if (auto fn = pilotMoveTargetFn(subject, startUs)) {
+            marks.push_back(fn(0.0));
+            markKinds.append(QStringLiteral("subject"));
+        }
+    }
+    const pl::MoveMap map = pl::moveMap(plan, pilotMoveStart(), marks);
     const auto points = [](const std::vector<pl::MapPoint> &list) {
         QVariantList out;
         for (const pl::MapPoint &p : list)

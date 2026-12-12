@@ -187,6 +187,13 @@ void PreviewController::pushPilot()
             request.clipSized = m_pilot.objectSized;
         }
     }
+    // Dafin: Draw path's view (top, side, front, free): the preview shows the scene from there while
+    // the shot's camera stays where it is. A camera-move preview flies the shot instead.
+    if (m_pilot.on && m_path.viewing && !m_moves.previewing) {
+        request.cameraActive = true;
+        request.lookOnly = false;
+        request.camera = pilotSceneCamera(m_path.viewCamera);
+    }
     // Dafin: the 360° navigator's view, wherever the pilot is not showing a camera of its own.
     if (!request.cameraActive && (m_view.moved || m_view.pending)) {
         request.cameraActive = true;
@@ -283,8 +290,12 @@ void PreviewController::setPilot(bool on)
     if (on == m_pilot.on)
         return;
     if (!on) {
-        // Dafin: a camera-move preview is only a look; it goes before the view is kept.
+        // Dafin: a camera-move preview is only a look; it goes before the view is kept. The path
+        // editor's view goes back to the shot.
         pilotMoveStopPreview();
+        m_path.editing = false;
+        m_path.viewing = false;
+        m_path.view = QStringLiteral("shot");
         if (m_pilot.recording)
             pilotFinishRecording();
         // The preview freezes where the pilot left it: unkeyed moves are kept as an edit would write
@@ -428,6 +439,20 @@ void PreviewController::pilotStep(double dtSeconds, double forward, double right
         return;
     const double dt = std::isfinite(dtSeconds) ? std::clamp(dtSeconds, 0.0, 0.1) : 0.0;
     const bool moving = (forward != 0.0 || right != 0.0 || up != 0.0) && dt > 0.0;
+    // Dafin: in a Draw path view other than the shot, W A S D E Q fly that view (it becomes Free).
+    if (moving && m_path.viewing && !m_moves.previewing) {
+        pl::Stick stick;
+        stick.forward = std::clamp(forward, -1.0, 1.0);
+        stick.right = std::clamp(right, -1.0, 1.0);
+        stick.up = std::clamp(up, -1.0, 1.0);
+        const double speed = pl::cruiseSpeed(projectSize().height()) * m_pilot.speedFactor * (fast ? 4.0 : 1.0)
+                             * (slow ? 0.25 : 1.0) * std::max(1.0, m_path.viewDistance / std::max(1.0, m_path.viewCamera.zoom));
+        m_path.viewCamera = pl::flyCamera(m_path.viewCamera, stick, speed * dt, pl::FlightMode::Free);
+        m_path.view = QStringLiteral("free");
+        pushPilot();
+        emit pilotChanged();
+        return;
+    }
     if (moving) {
         const double speed = pl::cruiseSpeed(projectSize().height()) * m_pilot.speedFactor * (fast ? 4.0 : 1.0)
                              * (slow ? 0.25 : 1.0);
@@ -525,6 +550,11 @@ void PreviewController::pilotBend(double dxPx, double dyPx, double viewportHeigh
 
 void PreviewController::pilotZoom(double steps)
 {
+    // Dafin: in a Draw path view other than the shot, the wheel moves that view nearer or farther.
+    if (m_pilot.on && m_path.viewing && !m_moves.previewing) {
+        pilotPathZoomView(steps);
+        return;
+    }
     if (!m_pilot.on || steps == 0.0)
         return;
     m_pilot.camera.zoom = pl::zoomedLens(m_pilot.camera.zoom, steps, projectSize().height());
@@ -737,6 +767,19 @@ int PreviewController::pilotEdgeAt(double canvasX, double canvasY, double tolera
 
 void PreviewController::pilotLookAround(double dxPx, double dyPx, double viewportHeight)
 {
+    // Dafin: in a Draw path view other than the shot, the drag turns that view (it becomes Free).
+    if (m_pilot.on && m_path.viewing && !m_moves.previewing && (dxPx != 0.0 || dyPx != 0.0)) {
+        const double k = pl::lookDegreesPerPixel(viewportHeight, pl::fovFromZoom(m_path.viewCamera.zoom, projectSize().height()))
+                         * (m_pilot.invertLook ? -1.0 : 1.0);
+        pl::Stick stick;
+        stick.lookRight = -dxPx * k;
+        stick.lookUp = dyPx * k;
+        m_path.viewCamera = pl::flyCamera(m_path.viewCamera, stick, 0.0, pl::FlightMode::Free);
+        m_path.view = QStringLiteral("free");
+        pushPilot();
+        emit pilotChanged();
+        return;
+    }
     if (!m_pilot.on || (dxPx == 0.0 && dyPx == 0.0))
         return;
     // A 360° player grabs the picture: drag right and the view turns left.

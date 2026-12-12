@@ -196,6 +196,41 @@ so a move's turns are overridden (the message says so); the FPV route's first fr
 path, which can turn the view at the start; the preview draws at most 30 frames a second and seeks
 the timeline as it goes. MCP: `pilot_move` (see `docs/MCP.md`).
 
+## Draw path: your own flight, drawn from any angle
+
+**Draw path** (Camera moves › Draw) is a move you draw yourself. The path starts at the shot's
+camera (fly it there in the Shot view) and passes through the points you place, on a smooth curve
+(centripetal Catmull-Rom, flown at an even speed, eased by the move's feel).
+
+**Draw from** a view: **Shot** (through the camera itself), **Top** (from above, the shot's heading
+up the screen: the easiest view to draw in), **Side** (from the right: heights), **Front** (from
+ahead, looking back at the start) or **Free** (fly that view with W A S D, drag and the wheel).
+Top, Side and Front are framed round the path, its start and the subject; drag on empty picture
+pans them, the wheel moves nearer or farther, the target button frames again. Only the preview
+changes: the shot's camera, and so the path's start, stay where they are. Flying in a framed view
+turns it into Free. Closing the menu, picking another move or leaving the Pilot goes back to the
+shot.
+
+**Points**: a click adds a point at the end; a click on the line inserts one there; dragging a point
+moves it, **Shift**+drag moves it straight up and down; **Delete** removes the picked one; the menu
+has Delete and Clear. **Freehand**: drag to sketch the whole path in one stroke; it becomes the few
+points that keep its shape (within a fiftieth of the stroke, at most 24), which you can then drag.
+Where a click lands: from above, on the level through the picked (or last) point; from any other
+view, on the plane square to the view through it (drawing on glass at that point's depth), so a
+new point carries on at the depth or height of the last one. A picked point's height can also be
+set in metres above the start.
+
+**The camera looks**: **Along the path** (where it flies, banking into turns; bank and camera tilt
+settings), **At a subject** (picked as for the other moves; framed the whole way), **Fixed** (the
+start's heading, like a dolly on rails) or **Per point**: a point can have its own look (turn and
+tilt sliders, or **Aim at…** and click what it should look at), points without one look along the
+path, and the look blends between points (smoothly, the short way round). The picture shows each
+point with a short tick where the camera looks as it passes, and the start with its look.
+
+Written like the other moves (fewest linear keys within 1 px / 0.25°, one undo step, replacing keys
+in the move's time). MCP: `pilot_move` with `move: "path"`, `points` (world `{x, y, z, yaw, pitch}`
+or canvas `{x, y}`) and `look`.
+
 ## Bend, twist, thickness (any title, picture or video)
 
 Keyframable clip tracks `bendH`, `bendV`, `twist` (degrees) and `thickness` (px), saved only when
@@ -375,9 +410,11 @@ for `set_keyframe` and friends.
   (the preview's pilot / 360° view / stereo check).
 - Model: `Clip.h` (bend, twist, thickness, sky format), `Project.*` (panorama, stereo, eye distance),
   their JSON, and every clip-track list (split, retime, paste, detach, keyframe maps).
-- Camera moves: `engine/render3d/scene/CameraMoves.*` (the shots and the catalogue, Qt-free;
-  `tests/tst_cameramoves.cpp`), `ui/preview/PreviewControllerPilotMoves.cpp` (picks, plan, preview,
-  apply), `components/preview/PilotMovesMenu.qml` (the menu and the path), MCP `pilot_move`
+- Camera moves: `engine/render3d/scene/CameraMoves.*` (the shots, the drawn path, the stroke
+  simplifier and the catalogue, Qt-free; `tests/tst_cameramoves.cpp`),
+  `ui/preview/PreviewControllerPilotMoves.cpp` (picks, plan, preview, apply),
+  `ui/preview/PreviewControllerPilotPath.cpp` (Draw path: views, points, work planes, looks),
+  `components/preview/PilotMovesMenu.qml` (the menu, the path and its handles), MCP `pilot_move`
   (`McpTest::pilotCameraMoves`).
 - Controller: `ui/preview/PreviewControllerPilot.cpp` (+ `PreviewController.h`); Alt+P and Alt+K
   routing in `AppControllerTracks.cpp`; sky format and project panorama in

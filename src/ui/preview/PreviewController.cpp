@@ -231,6 +231,7 @@ PreviewController::PreviewController(AppController &app, QObject *parent)
         m_moves.subject = MoveTarget();
         m_moves.second = MoveTarget();
         m_moves.route.clear();
+        m_path = PathState();
         m_view.pending = false;
         m_view.moved = false;
         ++m_view.revision;
@@ -1291,6 +1292,12 @@ QSizeF PreviewController::projectSize() const
 
 drift::SceneCamera3d PreviewController::sceneCamera(bool *active) const
 {
+    // Dafin: Draw path's view, when the path is drawn from somewhere other than the shot.
+    if (m_pilot.on && m_path.viewing && !m_moves.previewing) {
+        if (active)
+            *active = true;
+        return pilotSceneCamera(m_path.viewCamera);
+    }
     // Dafin: what the camera stream shows before it is keyed (pushPilot sends the same pose).
     if (m_pilot.on && (m_pilot.cameraDirty || m_pilot.recording)) {
         if (active)

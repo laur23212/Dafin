@@ -8,6 +8,12 @@ import Drift
 // is written as ordinary camera keys from the playhead (one undo step), so every key can be moved
 // afterwards like any other. Spans the Pilot overlay: the path is drawn over the picture, the panel
 // sits on the picture's right.
+//
+// Draw path (the "Draw" group) is the user's own flight: points clicked or sketched in the picture,
+// from the shot or from a view framed round it (top, side, front) or flown freely, dragged (Shift:
+// up and down), inserted on the line, deleted; the camera looks along the path, at a subject, the
+// same way throughout, or per point. The overlay hands its presses here (pathPress / pathMove /
+// pathRelease) while the path is being edited.
 Item {
     id: menu
 
@@ -22,6 +28,14 @@ Item {
     property var values: ({})
     property var plan: ({})
     readonly property bool previewing: !!(pilot && pilot.st.movePreviewing)
+    // Draw path: being edited, the tool ("points" or "freehand"), a look being aimed, the stroke.
+    readonly property bool pathEditing: open && moveId === "path"
+    property string pathTool: "points"
+    property bool aiming: false
+    property var stroke: []
+    readonly property var pe: plan.pathEdit || ({ "view": "shot", "look": "along", "selected": -1, "count": 0, "points": [] })
+    readonly property var selectedPoint: pe.selected >= 0 && pe.points && pe.selected < pe.points.length ? pe.points[pe.selected] : null
+    readonly property bool orthoView: pe.view === "top" || pe.view === "side" || pe.view === "front"
     // An FPV route with points flies through them: its subject and swoop direction then do nothing.
     readonly property bool routed: !!move.route && (plan.routeCount || 0) > 0
 
@@ -35,7 +49,21 @@ Item {
     readonly property var groups: [
         { "id": "drone", "name": qsTr("Drone") },
         { "id": "fpv", "name": qsTr("FPV") },
-        { "id": "handheld", "name": qsTr("Handheld") }
+        { "id": "handheld", "name": qsTr("Handheld") },
+        { "id": "draw", "name": qsTr("Draw") }
+    ]
+    readonly property var views: [
+        { "id": "shot", "name": qsTr("Shot"), "tip": qsTr("Through the camera itself, where the path starts") },
+        { "id": "top", "name": qsTr("Top"), "tip": qsTr("From above, the shot's heading up: the easiest view to draw in") },
+        { "id": "side", "name": qsTr("Side"), "tip": qsTr("From the right side: set heights") },
+        { "id": "front", "name": qsTr("Front"), "tip": qsTr("From ahead, looking back at the start") },
+        { "id": "free", "name": qsTr("Free"), "tip": qsTr("Fly this view anywhere with W A S D and drag; the shot stays put") }
+    ]
+    readonly property var pathLooks: [
+        { "id": "along", "name": qsTr("Along the path"), "tip": qsTr("Faces where it flies and banks into turns, like an FPV drone") },
+        { "id": "subject", "name": qsTr("At a subject"), "tip": qsTr("Keeps the subject framed the whole way") },
+        { "id": "fixed", "name": qsTr("Fixed"), "tip": qsTr("Keeps the start's heading, like a dolly on rails") },
+        { "id": "point", "name": qsTr("Per point"), "tip": qsTr("Each point can look its own way; the look blends between points") }
     ]
     readonly property var eases: [
         { "id": "smooth", "name": qsTr("Smooth"), "tip": qsTr("Eases in and out, as a pilot feathers the sticks") },
@@ -98,6 +126,56 @@ Item {
             pilot.showToast(qsTr("Click the points to fly through, in order. Drag still looks around"))
         pilot.forceActiveFocus()
     }
+    // ---- Draw path: what a press in the picture does (the overlay asks) -------------------------
+    function pathPress(cx, cy) {
+        const tolerance = 12 / Math.max(1e-6, pilot.perCanvas)
+        if (aiming)
+            return "aim"
+        const handle = EditorState.preview.pilotPathHandleAt(cx, cy, tolerance)
+        if (handle >= 0) {
+            EditorState.preview.pilotPathBeginDrag(handle, cx, cy)
+            return "drag"
+        }
+        if (pathTool === "freehand") {
+            stroke = [Qt.point(cx, cy)]
+            return "stroke"
+        }
+        return "pending"
+    }
+    function pathMove(mode, cx, cy, dxCanvas, dyCanvas, dxPx, dyPx, shift, viewportHeight) {
+        if (mode === "drag") {
+            EditorState.preview.pilotPathDragTo(cx, cy, shift)
+        } else if (mode === "stroke") {
+            const next = stroke.slice()
+            next.push(Qt.point(cx, cy))
+            stroke = next
+        } else if (mode === "pending") {
+            // A drag on empty picture: the framed views pan, the others look around.
+            if (orthoView)
+                EditorState.preview.pilotPathPanView(dxCanvas, dyCanvas)
+            else
+                EditorState.preview.pilotLookAround(dxPx, dyPx, viewportHeight)
+        }
+    }
+    function pathRelease(mode, cx, cy, moved) {
+        if (mode === "drag") {
+            EditorState.preview.pilotPathEndDrag()
+        } else if (mode === "stroke") {
+            const points = stroke.map(p => ({ "x": p.x, "y": p.y }))
+            stroke = []
+            if (points.length >= 2) {
+                const added = EditorState.preview.pilotPathStroke(points)
+                pilot.showToast(added > 0 ? qsTr("%1 points from the stroke: drag any of them to adjust").arg(added)
+                                          : qsTr("Draw a longer stroke"))
+            }
+        } else if (mode === "aim") {
+            if (!moved && EditorState.preview.pilotPathAimAt(cx, cy))
+                aiming = false
+        } else if (mode === "pending" && !moved) {
+            EditorState.preview.pilotPathClickAt(cx, cy, 10 / Math.max(1e-6, pilot.perCanvas))
+        }
+    }
+
     function refresh() {
         if (!open || previewing)
             return
@@ -144,6 +222,13 @@ Item {
         refreshTimer.restart()
     }
     onMoveIdChanged: refreshTimer.restart()
+    onPathEditingChanged: {
+        EditorState.preview.pilotPathSetEditing(pathEditing)
+        aiming = false
+        stroke = []
+        if (pathEditing && pe.count === 0)
+            pilot.showToast(qsTr("Click in the picture to add points, or switch to Top to draw from above"))
+    }
     onValuesChanged: refreshTimer.restart()
     onPreviewingChanged: refreshTimer.restart()
 
@@ -167,6 +252,8 @@ Item {
         anchors.fill: parent
         visible: menu.open && !menu.previewing
         readonly property var planData: menu.plan
+        readonly property var strokeData: menu.stroke
+        onStrokeDataChanged: requestPaint()
         readonly property rect area: menu.pilot ? menu.pilot.canvasRect : Qt.rect(0, 0, 0, 0)
         readonly property real k: menu.pilot ? menu.pilot.perCanvas : 1
         onPlanDataChanged: requestPaint()
@@ -209,12 +296,14 @@ Item {
             ctx.fillStyle = "white"
             ctx.strokeStyle = String(Theme.accent)
             ctx.lineWidth = 1.5
+            // Smaller while drawing a path, so the handles stand out.
+            const dot = menu.pathEditing ? 1.8 : 3
             for (const d of (data.keyDots || [])) {
                 if (d.behind)
                     continue
                 const q = px(d)
                 ctx.beginPath()
-                ctx.arc(q.x, q.y, 3, 0, Math.PI * 2)
+                ctx.arc(q.x, q.y, dot, 0, Math.PI * 2)
                 ctx.fill()
                 ctx.stroke()
             }
@@ -258,10 +347,76 @@ Item {
                     ctx.fillText(label, q.x + 16, q.y - 14)
                 }
             }
-            if (menu.move.subject && !menu.routed)
+            if ((menu.move.subject && !menu.routed) || (menu.pathEditing && menu.pe.look === "subject"))
                 target(data.subject, String(Theme.warning), menu.move.second ? "1" : "")
             if (menu.move.second)
                 target(data.second, String(Theme.warning), "2")
+            // Draw path: the start (the shot's camera), each point with a tick where the camera looks,
+            // the selected one filled, and the stroke being drawn.
+            if (menu.pathEditing && data.pathEdit) {
+                const pe = data.pathEdit
+                const tick = (from, tipX, tipY, tipBehind) => {
+                    if (tipBehind)
+                        return
+                    const a = px(from)
+                    const b = px({ "x": tipX, "y": tipY })
+                    ctx.strokeStyle = "rgba(255,255,255,0.85)"
+                    ctx.lineWidth = 1.5
+                    ctx.beginPath()
+                    ctx.moveTo(a.x, a.y)
+                    ctx.lineTo(b.x, b.y)
+                    ctx.stroke()
+                }
+                if (pe.start && !pe.start.behind) {
+                    const st = px(pe.start)
+                    if (pe.startTip)
+                        tick(pe.start, pe.startTip.x, pe.startTip.y, pe.startTip.behind)
+                    ctx.fillStyle = "white"
+                    ctx.strokeStyle = "rgba(0,0,0,0.6)"
+                    ctx.lineWidth = 1
+                    ctx.beginPath()
+                    ctx.rect(st.x - 7, st.y - 5, 14, 10)
+                    ctx.fill()
+                    ctx.stroke()
+                    ctx.font = "bold 10px sans-serif"
+                    ctx.fillStyle = "white"
+                    ctx.textAlign = "left"
+                    ctx.textBaseline = "alphabetic"
+                    ctx.fillText(qsTr("start"), st.x + 10, st.y - 7)
+                }
+                for (let i = 0; i < pe.points.length; ++i) {
+                    const h = pe.points[i]
+                    if (h.behind)
+                        continue
+                    tick(h, h.tipX, h.tipY, h.tipBehind)
+                    const q = px(h)
+                    ctx.fillStyle = h.selected ? String(Theme.warning) : String(Theme.accent)
+                    ctx.strokeStyle = "white"
+                    ctx.lineWidth = h.own ? 2.5 : 1.5
+                    ctx.beginPath()
+                    ctx.arc(q.x, q.y, 9, 0, Math.PI * 2)
+                    ctx.fill()
+                    ctx.stroke()
+                    ctx.fillStyle = "white"
+                    ctx.font = "bold 10px sans-serif"
+                    ctx.textAlign = "center"
+                    ctx.textBaseline = "middle"
+                    ctx.fillText(String(i + 1), q.x, q.y)
+                }
+                if (menu.stroke.length > 1) {
+                    ctx.strokeStyle = String(Theme.warning)
+                    ctx.lineWidth = 2.5
+                    ctx.beginPath()
+                    for (let i = 0; i < menu.stroke.length; ++i) {
+                        const q = px(menu.stroke[i])
+                        if (i === 0)
+                            ctx.moveTo(q.x, q.y)
+                        else
+                            ctx.lineTo(q.x, q.y)
+                    }
+                    ctx.stroke()
+                }
+            }
             // Route points, numbered.
             if (menu.move.route) {
                 const route = data.route || []
@@ -407,6 +562,205 @@ Item {
 
                 Rectangle { width: parent.width; height: 1; color: Theme.c.preview3DFlyHint.border; opacity: 0.6 }
 
+                // Draw path: the view, the tool, the look, and the picked point.
+                Column {
+                    visible: menu.pathEditing
+                    width: parent.width
+                    spacing: Theme.spacingXs
+
+                    MenuText { text: qsTr("Draw from"); font.pixelSize: Theme.fontSizeXs }
+                    Flow {
+                        width: parent.width
+                        spacing: Theme.spacingXs
+                        Repeater {
+                            model: menu.views
+                            delegate: ThemedChip {
+                                required property var modelData
+                                variant: "outline"
+                                selected: menu.pe.view === modelData.id
+                                text: modelData.name
+                                tooltip: modelData.tip
+                                onClicked: { EditorState.preview.pilotPathSetView(modelData.id); menu.pilot.forceActiveFocus() }
+                            }
+                        }
+                        IconButton {
+                            visible: menu.pe.view !== "shot"
+                            glyph: "crosshair"
+                            tooltip: qsTr("Frame the path again (from above)")
+                            onClicked: { EditorState.preview.pilotPathFrame(); menu.pilot.forceActiveFocus() }
+                        }
+                    }
+
+                    Item {
+                        width: parent.width
+                        height: drawRow.height
+                        Row {
+                            id: drawRow
+                            spacing: Theme.spacingXs
+                            ThemedChip {
+                                variant: "outline"
+                                selected: menu.pathTool === "points"
+                                text: qsTr("Points")
+                                tooltip: qsTr("Click to add a point, click on the line to insert one, drag a point to move it (Shift: up and down)")
+                                onClicked: { menu.pathTool = "points"; menu.pilot.forceActiveFocus() }
+                            }
+                            ThemedChip {
+                                variant: "outline"
+                                selected: menu.pathTool === "freehand"
+                                text: qsTr("Freehand")
+                                tooltip: qsTr("Drag to sketch the path in one go; it becomes a few points you can drag")
+                                onClicked: { menu.pathTool = "freehand"; menu.pilot.forceActiveFocus() }
+                            }
+                        }
+                        Row {
+                            anchors.right: parent.right
+                            anchors.verticalCenter: parent.verticalCenter
+                            spacing: Theme.spacingXs
+                            MenuText {
+                                anchors.verticalCenter: parent.verticalCenter
+                                font.pixelSize: Theme.fontSizeXs
+                                opacity: 0.8
+                                text: qsTr("%1 points").arg(menu.pe.count || 0)
+                            }
+                            IconButton {
+                                glyph: "trash-2"
+                                enabled: menu.pe.selected >= 0
+                                tooltip: qsTr("Delete the picked point (Delete)")
+                                onClicked: { EditorState.preview.pilotPathDelete(-1); menu.pilot.forceActiveFocus() }
+                            }
+                            IconButton {
+                                glyph: "x"
+                                enabled: (menu.pe.count || 0) > 0
+                                tooltip: qsTr("Clear the path")
+                                onClicked: { EditorState.preview.pilotPathClear(); menu.pilot.forceActiveFocus() }
+                            }
+                        }
+                    }
+
+                    MenuText { text: qsTr("The camera looks"); font.pixelSize: Theme.fontSizeXs }
+                    Flow {
+                        width: parent.width
+                        spacing: Theme.spacingXs
+                        Repeater {
+                            model: menu.pathLooks
+                            delegate: ThemedChip {
+                                required property var modelData
+                                variant: "outline"
+                                selected: menu.pe.look === modelData.id
+                                text: modelData.name
+                                tooltip: modelData.tip
+                                onClicked: { EditorState.preview.pilotPathSetLook(modelData.id); menu.pilot.forceActiveFocus() }
+                            }
+                        }
+                    }
+                    PickRow {
+                        width: parent.width
+                        visible: menu.pe.look === "subject"
+                        label: qsTr("Subject")
+                        value: menu.plan.subjectName || qsTr("Middle of the view")
+                        picking: menu.pilot && menu.pilot.movePick === "subject"
+                        clearable: !!menu.plan.subjectPicked
+                        pickTip: qsTr("Click what the camera keeps framed")
+                        onPick: menu.startPick("subject")
+                        onClear: { EditorState.preview.pilotMoveClear("subject"); menu.pilot.forceActiveFocus() }
+                    }
+
+                    // The picked point.
+                    Column {
+                        visible: !!menu.selectedPoint
+                        width: parent.width
+                        spacing: 2
+                        Item {
+                            width: parent.width
+                            height: pointTitle.implicitHeight
+                            MenuText {
+                                id: pointTitle
+                                text: qsTr("Point %1").arg(menu.pe.selected + 1)
+                                font.weight: Font.DemiBold
+                                font.pixelSize: Theme.fontSizeXs
+                            }
+                            MenuText {
+                                anchors.right: parent.right
+                                font.pixelSize: Theme.fontSizeXs
+                                opacity: 0.85
+                                text: !menu.selectedPoint ? ""
+                                      : menu.selectedPoint.heightM >= 0
+                                        ? qsTr("%1 m above the start").arg(Number(menu.selectedPoint.heightM).toFixed(1))
+                                        : qsTr("%1 m below the start").arg(Number(-menu.selectedPoint.heightM).toFixed(1))
+                            }
+                        }
+                        ThemedSlider {
+                            width: parent.width
+                            label: qsTr("Height")
+                            from: -50
+                            to: Math.max(150, menu.selectedPoint ? Math.ceil(menu.selectedPoint.heightM / 50) * 50 + 50 : 150)
+                            stepSize: 0.1
+                            value: menu.selectedPoint ? menu.selectedPoint.heightM : 0
+                            valueFormatter: (v) => Number(v).toFixed(1) + " m"
+                            onMoved: EditorState.preview.pilotPathSetHeight(-1, value)
+                            onPressedChanged: if (!pressed) menu.pilot.forceActiveFocus()
+                        }
+                        // Its own look (per point).
+                        Row {
+                            visible: menu.pe.look === "point"
+                            spacing: Theme.spacingXs
+                            ThemedChip {
+                                variant: "outline"
+                                selected: menu.aiming
+                                text: menu.aiming ? qsTr("Click where it looks…") : qsTr("Aim at…")
+                                tooltip: qsTr("Then click what the camera should look at as it passes this point")
+                                onClicked: { menu.aiming = !menu.aiming; menu.pilot.forceActiveFocus() }
+                            }
+                            ThemedChip {
+                                variant: "outline"
+                                visible: !!(menu.selectedPoint && menu.selectedPoint.own)
+                                text: qsTr("Along the path")
+                                tooltip: qsTr("Forget this point's own look")
+                                onClicked: { EditorState.preview.pilotPathClearPointLook(-1); menu.pilot.forceActiveFocus() }
+                            }
+                        }
+                        Repeater {
+                            model: menu.pe.look === "point" ? [
+                                { "key": "yaw", "label": qsTr("Turn"), "min": -180, "max": 180 },
+                                { "key": "pitch", "label": qsTr("Tilt"), "min": -89, "max": 89 }
+                            ] : []
+                            delegate: Column {
+                                id: lookRow
+                                required property var modelData
+                                width: body.width
+                                spacing: 1
+                                Item {
+                                    width: parent.width
+                                    height: lookLabel.implicitHeight
+                                    MenuText { id: lookLabel; text: lookRow.modelData.label; font.pixelSize: Theme.fontSizeXs }
+                                    MenuText {
+                                        anchors.right: parent.right
+                                        font.pixelSize: Theme.fontSizeXs
+                                        opacity: 0.85
+                                        text: menu.selectedPoint ? Math.round(menu.selectedPoint[lookRow.modelData.key]) + "°" : ""
+                                    }
+                                }
+                                ThemedSlider {
+                                    width: parent.width
+                                    label: lookRow.modelData.label
+                                    from: lookRow.modelData.min
+                                    to: lookRow.modelData.max
+                                    stepSize: 1
+                                    value: menu.selectedPoint ? menu.selectedPoint[lookRow.modelData.key] : 0
+                                    onMoved: {
+                                        const p = menu.selectedPoint
+                                        if (!p)
+                                            return
+                                        EditorState.preview.pilotPathSetPointLook(-1, lookRow.modelData.key === "yaw" ? value : p.yaw,
+                                                                                  lookRow.modelData.key === "pitch" ? value : p.pitch)
+                                    }
+                                    onPressedChanged: if (!pressed) menu.pilot.forceActiveFocus()
+                                }
+                            }
+                        }
+                    }
+                }
+
                 // What the move is about.
                 PickRow {
                     width: body.width
@@ -453,6 +807,8 @@ Item {
                         required property var modelData
                         width: body.width
                         visible: !(menu.routed && modelData.key === "side")
+                                 && !(menu.pathEditing && menu.pe.look !== "along"
+                                      && (modelData.key === "amount" || modelData.key === "tilt"))
                         spacing: 2
                         readonly property real current: menu.valueOf(modelData.key)
 
@@ -580,7 +936,9 @@ Item {
                     wrapMode: Text.WordWrap
                     opacity: 0.7
                     font.pixelSize: Theme.fontSizeXs
-                    text: qsTr("The move starts where the camera is now: fly there first, then add it.")
+                    text: menu.pathEditing
+                          ? qsTr("The path starts at the shot's camera (Shot view: fly it there). Other views only change what you see.")
+                          : qsTr("The move starts where the camera is now: fly there first, then add it.")
                 }
             }
         }

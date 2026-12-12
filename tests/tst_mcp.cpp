@@ -5096,7 +5096,7 @@ void McpTest::pilotCameraMoves()
 
     const QJsonObject list = call("pilot_move", {{QStringLiteral("list"), true}});
     QVERIFY2(list.value(QStringLiteral("ok")).toBool(), dump(list).constData());
-    QCOMPARE(list.value(QStringLiteral("moves")).toArray().size(), 20);
+    QCOMPARE(list.value(QStringLiteral("moves")).toArray().size(), 21);
     QVERIFY(!call("pilot_move", {}).value(QStringLiteral("ok")).toBool());
     QVERIFY(!call("pilot_move", {{QStringLiteral("move"), QStringLiteral("loop-the-loop")}}).value(QStringLiteral("ok")).toBool());
     // The hand-off needs its second subject.
@@ -5196,6 +5196,28 @@ void McpTest::pilotCameraMoves()
     QVERIFY2(fpv.value(QStringLiteral("ok")).toBool(), dump(fpv).constData());
     const int fpvTrack = drift::cameraTrackIndex(state.project()->tracks());
     QVERIFY(!state.project()->tracks().at(fpvTrack).clips.at(0).rotation.isEmpty());
+    state.undo();
+
+    // Draw path: without points it says what to do; with them, a fixed look keeps the heading the
+    // whole way and the eye passes through the last point.
+    QVERIFY(!call("pilot_move", {{QStringLiteral("move"), QStringLiteral("path")}}).value(QStringLiteral("ok")).toBool());
+    QJsonArray points;
+    points.append(QJsonObject{{QStringLiteral("x"), double(start.x()) + 400.0}, {QStringLiteral("y"), double(start.y()) - 300.0},
+                              {QStringLiteral("z"), double(start.z()) + 1200.0}});
+    points.append(QJsonObject{{QStringLiteral("x"), double(start.x()) - 200.0}, {QStringLiteral("y"), double(start.y()) - 500.0},
+                              {QStringLiteral("z"), double(start.z()) + 2400.0}});
+    const QJsonObject drawn = call("pilot_move", {{QStringLiteral("move"), QStringLiteral("path")},
+                                                  {QStringLiteral("points"), points},
+                                                  {QStringLiteral("look"), QStringLiteral("fixed")},
+                                                  {QStringLiteral("seconds"), 4.0}});
+    QVERIFY2(drawn.value(QStringLiteral("ok")).toBool(), dump(drawn).constData());
+    const int pathTrack = drift::cameraTrackIndex(state.project()->tracks());
+    const drift::Clip &pathCam = state.project()->tracks().at(pathTrack).clips.at(0);
+    const QVector3D end = drift::sceneCameraEye(drift::sceneCameraFromClip(pathCam, drift::secondsToUs(4.0), 1.0, canvas,
+                                                                           state.project()->tracks()));
+    QVERIFY((end - QVector3D(float(start.x()) - 200.f, float(start.y()) - 500.f, float(start.z()) + 2400.f)).length() < 1.0f);
+    for (double t : {0.0, 1.3, 2.7, 4.0})
+        QVERIFY(qAbs(pathCam.rotationY.evaluateAt(drift::secondsToUs(t))) < 1e-6);
 }
 
 void McpTest::pilotAndPanoramaTools()

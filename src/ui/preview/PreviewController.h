@@ -1,6 +1,7 @@
 #pragma once
 
 #include "engine/render3d/scene/EditorView3d.h"
+#include "engine/render3d/scene/CameraMoves.h"
 #include "engine/render3d/scene/PilotFlight.h"
 #include "engine/render3d/scene/SceneCamera3d.h"
 
@@ -25,9 +26,6 @@ struct ModelAsset;
 
 namespace drift::snap {
 struct PlacedClip;
-}
-namespace drift::pilot {
-struct MovePlan;
 }
 namespace drift::gizmo {
 struct View;
@@ -580,6 +578,49 @@ public:
     // step. {ok, error, keys, seconds, fitted, start, end (seconds), createdCamera}.
     Q_INVOKABLE QVariantMap pilotMoveApply(const QString &id, const QVariantMap &settings);
 
+    // Dafin: Draw path, the "path" camera move (PreviewControllerPilotPath.cpp): the user's own path,
+    // drawn in the picture from the shot or from another view, written by pilotMoveApply("path").
+    // Canvas points are project px of the frame on screen; pilotMovePlan("path") adds `pathEdit`
+    // {view, look, selected, points [{x, y, behind, selected, own, tipX, tipY, tipBehind, heightM,
+    // yaw, pitch}], start {x, y, behind}, startTip {...}} as the view shows them.
+    // The editor is open: other views and the path's clicks are live (closing goes back to the shot).
+    Q_INVOKABLE void pilotPathSetEditing(bool on);
+    // The view drawn from: "shot" (the camera itself, where the path starts), "top", "side",
+    // "front" (framed round the path) or "free" (flown with W A S D and the mouse). Only the preview
+    // changes: the shot's camera stays where it is.
+    Q_INVOKABLE void pilotPathSetView(const QString &view);
+    // Frames the path, its start and the subject in the current view (top, side, front).
+    Q_INVOKABLE void pilotPathFrame();
+    Q_INVOKABLE void pilotPathPanView(double dxCanvas, double dyCanvas);
+    Q_INVOKABLE void pilotPathZoomView(double steps);
+    // The point drawn within `tolerance` canvas px of a canvas point, or -1.
+    Q_INVOKABLE int pilotPathHandleAt(double canvasX, double canvasY, double tolerance) const;
+    // A click: on the path's line (within `tolerance`) inserts a point there, elsewhere one is added
+    // at the end. Returns its index (selected), -1 when none could be placed.
+    Q_INVOKABLE int pilotPathClickAt(double canvasX, double canvasY, double tolerance);
+    // A point in world px at the end (MCP), optionally with its own look; returns its index.
+    Q_INVOKABLE int pilotPathAddWorld(double x, double y, double z);
+    Q_INVOKABLE void pilotPathSelect(int index);
+    // Deletes a point (-1: the selected one).
+    Q_INVOKABLE void pilotPathDelete(int index);
+    Q_INVOKABLE void pilotPathClear();
+    // Dragging a point: across the view's work plane, or `vertical` (Shift) straight up and down.
+    Q_INVOKABLE void pilotPathBeginDrag(int index, double canvasX, double canvasY);
+    Q_INVOKABLE void pilotPathDragTo(double canvasX, double canvasY, bool vertical);
+    Q_INVOKABLE void pilotPathEndDrag();
+    // A freehand stroke (canvas points, in order) added at the end as the few points that keep its
+    // shape. Returns how many points were added.
+    Q_INVOKABLE int pilotPathStroke(const QVariantList &canvasPoints);
+    // Where the camera looks along the path: "along", "subject", "fixed" or "point".
+    Q_INVOKABLE void pilotPathSetLook(const QString &look);
+    // A point's own look (degrees), and back to the path's.
+    Q_INVOKABLE void pilotPathSetPointLook(int index, double yaw, double pitch);
+    Q_INVOKABLE void pilotPathClearPointLook(int index);
+    // The selected point looks at what is under the canvas point (switches the look to per point).
+    Q_INVOKABLE bool pilotPathAimAt(double canvasX, double canvasY);
+    // A point's height, metres above the start (Dafin's 100 px a metre).
+    Q_INVOKABLE void pilotPathSetHeight(int index, double metresAboveStart);
+
     // Dafin: the 360° navigator. Every call does nothing when view360.available is false.
     QVariantMap view360() const;
     // Turns the view by degrees (+ right, + up): the look pad and the arrows.
@@ -714,6 +755,34 @@ private:
         bool savedDirty = false;
     };
     MovesState m_moves;
+
+    // Dafin: Draw path's points, look and the view it is drawn from (PreviewControllerPilotPath.cpp).
+    struct PathState
+    {
+        bool editing = false;
+        QString view = QStringLiteral("shot");
+        bool viewing = false; // a view other than the shot is on screen
+        drift::pilot::CameraPose viewCamera;
+        drift::pilot::Vec3 viewCentre;
+        double viewDistance = 0.0;
+        std::vector<drift::pilot::PathPoint> points;
+        int look = 0; // drift::pilot::PathLook
+        int selected = -1;
+        int dragIndex = -1;
+        drift::pilot::Vec3 dragRef;
+        QPointF dragLast;
+    };
+    PathState m_path;
+    // The camera the preview shows: the path editor's view, else where the move starts.
+    drift::pilot::CameraPose pilotDisplayCamera() const;
+    // The world point under a canvas point on the view's work plane through `ref` (top: level;
+    // otherwise square to the view), or at `ref`'s depth when the plane is out of reach.
+    drift::pilot::Vec3 pilotPathPlanePoint(double canvasX, double canvasY, const drift::pilot::Vec3 &ref) const;
+    // The point new points are drawn level with: the selected one, the last one, or a lens-length
+    // ahead of the start.
+    drift::pilot::Vec3 pilotPathReference() const;
+    // The view's camera framed round the path (top, side, front).
+    void pilotPathFrameView();
     // The world point under a canvas point as the Pilot sees it, and the clip it is on (if any).
     bool pilotWorldPointAt(double canvasX, double canvasY, drift::pilot::Vec3 *point, QString *clipId) const;
     // A pick as a position through time from `startUs` (seconds into the move); empty for None.

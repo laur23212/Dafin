@@ -1878,6 +1878,7 @@ target_sources(driftapp PRIVATE
     src/ui/preview/PreviewControllerModels.cpp
     src/ui/preview/PreviewControllerPilot.cpp
     src/ui/preview/PreviewControllerPilotMoves.cpp
+    src/ui/preview/PreviewControllerPilotPath.cpp
     src/ui/timeline/ClipThumbnailStore.h
     src/ui/timeline/ClipThumbnailStore.cpp
     src/ui/timeline/TimelineLayout.h
