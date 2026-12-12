@@ -14,7 +14,8 @@
 class AppController;
 class TtsController;
 
-// Cloned voices for Chatterbox: a built-in "Default" plus one folder per voice under
+// Voices for Chatterbox: the model's "Default", the voices shipped with Dafin (one folder each under
+// builtin-voices/, with voice.json and reference.flac or .wav), and one folder per cloned voice under
 // <AppDataLocation>/voices/<uuid>/ holding voice.json, reference.flac (24 kHz mono) and
 // conditioning.bin. The conditioning is a cache of the speech encoder's output; the reference is
 // what is authoritative, so a model update re-encodes it. Reached from QML as EditorState.voices.
@@ -62,6 +63,8 @@ public:
     Q_INVOKABLE QUrl referenceUrl(const QString &id) const;
     Q_INVOKABLE QString nameFor(const QString &id) const;
     Q_INVOKABLE int indexOfId(const QString &id) const;
+    // Shipped voices cannot be renamed or deleted.
+    Q_INVOKABLE bool isBuiltIn(const QString &id) const;
 
     Q_INVOKABLE void startRecording();
     Q_INVOKABLE void stopRecordingAndAdd(const QString &name);
@@ -88,6 +91,7 @@ private:
         QString source;
         QDateTime created;
         bool builtIn = false;
+        QString reference; // shipped voices only
     };
 
     QString addVoice(const QString &path, double inSeconds, double outSeconds, const QString &name,

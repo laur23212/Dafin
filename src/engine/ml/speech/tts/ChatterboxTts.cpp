@@ -1,6 +1,7 @@
 #include "engine/ml/speech/tts/ChatterboxTts.h"
 
 #include "engine/ml/speech/tts/ChatterboxTokenizer.h"
+#include "engine/audio/dsp/FfmpegAudioFilter.h"
 #include "engine/addons/PackageSearchPaths.h"
 #include "engine/ml/runtime/OrtSupport.h"
 
@@ -40,6 +41,9 @@ constexpr int kMaxVoiceSamples = 20 * ChatterboxTts::kSampleRate;
 constexpr int kMaxNewTokens = 1000;
 constexpr int kChunkGapSamples = ChatterboxTts::kSampleRate * 120 / 1000;
 constexpr int kSpeechVocab = 6561; // ids from here up are control tokens, not speech
+// Dafin: how far a take (SpeechOptions::seed != 0) may stray from the most likely reading.
+constexpr float kTakeTemperature = 0.8f;
+constexpr float kTakeMinP = 0.05f;
 constexpr quint32 kVoiceMagic = 0x56425444; // "DTBV"
 constexpr quint32 kVoiceVersion = 1;
 constexpr qint64 kMaxVoiceTensorElements = 64 * 1024 * 1024;
@@ -151,11 +155,13 @@ struct ChatterboxTts::Impl
     bool loadConstants(QString *err);
     bool ensureLoaded(QString *err);
     std::vector<float> decodeSpeech(std::vector<int64_t> &speech, const VoiceConditioning &voice,
-                                    const std::function<bool(double)> &report, QString *err);
+                                    quint32 seed, const std::function<bool(double)> &report,
+                                    QString *err);
     std::vector<float> generateChunk(const QString &text, const QString &lang,
                                      const VoiceConditioning &voice, float exaggeration,
                                      const std::function<bool(double)> &progress, double base,
-                                     double span, bool *cancelled, QString *err);
+                                     double span, quint32 seed, bool *cancelled,
+                                     QString *err);
 };
 
 bool ChatterboxTts::Impl::loadConstants(QString *err)
@@ -248,8 +254,8 @@ bool ChatterboxTts::Impl::ensureLoaded(QString *err)
 
 std::vector<float> ChatterboxTts::Impl::generateChunk(
     const QString &text, const QString &lang, const VoiceConditioning &voice, float exaggeration,
-    const std::function<bool(double)> &progress, double base, double span, bool *cancelled,
-    QString *err)
+    const std::function<bool(double)> &progress, double base, double span, quint32 seed,
+    bool *cancelled, QString *err)
 {
     std::vector<int64_t> ids = tokenizer.encode(text, lang);
     const int64_t textLen = int64_t(ids.size());
@@ -283,6 +289,7 @@ std::vector<float> ChatterboxTts::Impl::generateChunk(
     };
 
     std::vector<int64_t> generated{startToken};
+    std::mt19937 takeRng{seed};
     try {
         auto textEmb = embed(ids, positions);
         const float *textData = textEmb[0].GetTensorData<float>();
@@ -346,7 +353,9 @@ std::vector<float> ChatterboxTts::Impl::generateChunk(
                 float &sc = scores[size_t(t)];
                 sc = sc < 0 ? sc * repetitionPenalty : sc / repetitionPenalty;
             }
-            const int64_t next = std::max_element(scores.begin(), scores.end()) - scores.begin();
+            const int64_t next = seed == 0
+                ? std::max_element(scores.begin(), scores.end()) - scores.begin()
+                : int64_t(sampleSpeechToken(scores, kTakeTemperature, kTakeMinP, takeRng));
             generated.push_back(next);
             if (next == stopToken)
                 break;
@@ -380,11 +389,12 @@ std::vector<float> ChatterboxTts::Impl::generateChunk(
             speech.push_back(generated[i]);
     }
 
-    return decodeSpeech(speech, voice, report, err);
+    return decodeSpeech(speech, voice, seed, report, err);
 }
 
 std::vector<float> ChatterboxTts::Impl::decodeSpeech(std::vector<int64_t> &speech,
                                                      const VoiceConditioning &voice,
+                                                     quint32 seed,
                                                      const std::function<bool(double)> &report,
                                                      QString *err)
 {
@@ -417,7 +427,7 @@ std::vector<float> ChatterboxTts::Impl::decodeSpeech(std::vector<int64_t> &speec
         // Starting noise is redrawn on every call, as in the reference implementation.
         const int64_t count = elementCount(muShape);
         std::vector<float> x(static_cast<size_t>(count));
-        std::mt19937 rng{std::random_device{}()};
+        std::mt19937 rng{seed != 0 ? seed : std::random_device{}()};
         std::normal_distribution<float> normal(0.0f, cfmTemperature);
         for (float &v : x)
             v = normal(rng);
@@ -546,7 +556,7 @@ std::optional<VoiceConditioning> ChatterboxTts::encodeVoice(const std::vector<fl
 std::vector<float> ChatterboxTts::synthesize(const QString &text, const QString &lang,
                                              const VoiceConditioning &voice, float exaggeration,
                                              const std::function<bool(double)> &progress,
-                                             QString *err)
+                                             QString *err, const SpeechOptions &options)
 {
     if (!d->ensureLoaded(err))
         return {};
@@ -561,24 +571,66 @@ std::vector<float> ChatterboxTts::synthesize(const QString &text, const QString 
         return {};
     }
 
-    QStringList chunks = ChatterboxTokenizer::splitForSynthesis(text);
-    if (chunks.isEmpty())
-        chunks << QString();
+    struct Piece
+    {
+        QString text;
+        int gapMs = 0; // silence after it
+    };
+    QList<Piece> pieces;
+    int spoken = 0;
+    for (const SpeechSegment &segment : splitAtPauses(text, options.linePauseMs)) {
+        const QStringList chunks = ChatterboxTokenizer::splitForSynthesis(segment.text);
+        if (chunks.isEmpty()) {
+            pieces.append({QString(), segment.pauseAfterMs});
+            continue;
+        }
+        for (qsizetype i = 0; i < chunks.size(); ++i) {
+            const bool lastChunk = i + 1 == chunks.size();
+            pieces.append({chunks.at(i), lastChunk ? segment.pauseAfterMs : 0});
+            ++spoken;
+        }
+    }
+    if (spoken == 0) {
+        if (err)
+            *err = QStringLiteral("There is nothing to say in this script.");
+        return {};
+    }
 
+    const double pace = std::clamp(options.pace, 0.5, 2.0);
     std::vector<float> out;
     bool cancelled = false;
-    const double span = 1.0 / double(chunks.size());
-    for (qsizetype i = 0; i < chunks.size(); ++i) {
-        const std::vector<float> wav = d->generateChunk(chunks.at(i), lang, voice, exaggeration,
-                                                        progress, double(i) * span, span, &cancelled,
-                                                        err);
-        if (cancelled)
+    const double span = 1.0 / double(spoken);
+    int done = 0;
+    int gap = 0;
+    for (const Piece &piece : std::as_const(pieces)) {
+        if (piece.text.isEmpty()) {
+            out.insert(out.end(), size_t(piece.gapMs) * kSampleRate / 1000, 0.0f);
+            continue;
+        }
+        // Each chunk of a take gets its own seed, so repeated lines do not come out identical.
+        const quint32 seed = options.seed == 0 ? 0 : std::max<quint32>(1, options.seed + done);
+        std::vector<float> wav = d->generateChunk(piece.text, lang, voice, exaggeration, progress,
+                                                  double(done) * span, span, seed, &cancelled, err);
+        if (cancelled || wav.empty())
             return {};
-        if (wav.empty())
-            return {};
-        if (i > 0)
-            out.insert(out.end(), size_t(kChunkGapSamples), 0.0f);
+        if (std::abs(pace - 1.0) > 0.001) {
+            // Not runAudioFilter: that one keeps the input's length, and pace changes it.
+            FfmpegAudioFilter tempo;
+            std::vector<float> paced;
+            if (!tempo.open(kSampleRate, 1, QStringLiteral("atempo=%1").arg(pace, 0, 'f', 3), err)
+                || !tempo.push(wav.data(), int(wav.size()), paced, err) || !tempo.finish(paced, err))
+                return {};
+            wav = std::move(paced);
+        }
+        out.insert(out.end(), size_t(gap), 0.0f);
         out.insert(out.end(), wav.begin(), wav.end());
+        // A written pause replaces the short joining gap.
+        gap = kChunkGapSamples;
+        if (piece.gapMs > 0) {
+            out.insert(out.end(), size_t(piece.gapMs) * kSampleRate / 1000, 0.0f);
+            gap = 0;
+        }
+        ++done;
     }
     return out;
 }

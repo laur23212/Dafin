@@ -4,6 +4,7 @@
 #include "app/jobs/JobRegistry.h"
 #include "app/jobs/audio/TtsController.h"
 #include "engine/addons/AddonRegistry.h"
+#include "engine/addons/PackageSearchPaths.h"
 #include "engine/encode/writers/AudioFileWriter.h"
 #include "engine/decode/probe/MediaProbe.h"
 #include "engine/ml/speech/SpeechAudio.h"
@@ -34,7 +35,10 @@ QString voiceDir(const QString &id)
 {
     if (id.isEmpty() || id.contains(QLatin1Char('/')) || id.contains(QLatin1Char('\\')) || id.startsWith(QLatin1Char('.')))
         return {};
-    return QDir(voicesDir()).filePath(id == kDefaultId ? QStringLiteral("_default") : id);
+    // Folders starting with "_" are caches of shipped voices, skipped by the scan of saved ones.
+    if (id == kDefaultId || id.startsWith(QLatin1String("builtin-")))
+        return QDir(voicesDir()).filePath(QLatin1Char('_') + id);
+    return QDir(voicesDir()).filePath(id);
 }
 
 QString modelVersion()
@@ -79,7 +83,23 @@ VoiceLibrary::VoiceLibrary(AppController *app, TtsController *tts, QObject *pare
     connect(&m_recorder, &drift::AudioRecorder::audioLevelChanged, this, &VoiceLibrary::levelChanged);
     connect(&m_recorder, &drift::AudioRecorder::recordingError, this, &VoiceLibrary::error);
 
-    m_entries.append({kDefaultId, tr("Default"), QStringLiteral("builtin"), {}, true});
+    m_entries.append({kDefaultId, tr("Default"), QStringLiteral("builtin"), {}, true, {}});
+    const QStringList roots = PackageSearchPaths::defaultSearchPaths(
+        QStringLiteral("DAFIN_VOICES_DIR"), QStringLiteral("builtin-voices"));
+    for (const QString &root : roots) {
+        const QDir shipped(root);
+        for (const QString &folder : shipped.entryList(QDir::Dirs | QDir::NoDotAndDotDot, QDir::Name)) {
+            const QDir voice(shipped.filePath(folder));
+            const QString id = QStringLiteral("builtin-") + folder;
+            const QString name = readMeta(voice.path()).value(QStringLiteral("name")).toString().trimmed();
+            QString reference = voice.filePath(QStringLiteral("reference.flac"));
+            if (!QFile::exists(reference))
+                reference = voice.filePath(QStringLiteral("reference.wav"));
+            if (name.isEmpty() || !QFile::exists(reference) || indexOfId(id) >= 0)
+                continue;
+            m_entries.append({id, name, QStringLiteral("builtin"), {}, true, reference});
+        }
+    }
     QList<Entry> saved;
     const QDir dir(voicesDir());
     for (const QString &name : dir.entryList(QDir::Dirs | QDir::NoDotAndDotDot)) {
@@ -91,7 +111,7 @@ VoiceLibrary::VoiceLibrary(AppController *app, TtsController *tts, QObject *pare
             continue;
         saved.append({name, meta.value(QStringLiteral("name")).toString(),
                       meta.value(QStringLiteral("source")).toString(),
-                      QDateTime::fromString(meta.value(QStringLiteral("created")).toString(), Qt::ISODate), false});
+                      QDateTime::fromString(meta.value(QStringLiteral("created")).toString(), Qt::ISODate), false, {}});
     }
     std::sort(saved.begin(), saved.end(), [](const Entry &a, const Entry &b) { return a.created < b.created; });
     m_entries.append(saved);
@@ -143,10 +163,19 @@ QString VoiceLibrary::nameFor(const QString &id) const
     return i < 0 ? QString() : m_entries.at(i).name;
 }
 
+bool VoiceLibrary::isBuiltIn(const QString &id) const
+{
+    const int i = indexOfId(id);
+    return i >= 0 && m_entries.at(i).builtIn;
+}
+
 QUrl VoiceLibrary::referenceUrl(const QString &id) const
 {
-    if (indexOfId(id) < 0)
+    const int row = indexOfId(id);
+    if (row < 0)
         return {};
+    if (!m_entries.at(row).reference.isEmpty())
+        return QUrl::fromLocalFile(m_entries.at(row).reference);
     if (id == kDefaultId) {
         const QString dir = drift::resolveChatterboxModelDir();
         return dir.isEmpty() ? QUrl() : QUrl::fromLocalFile(QDir(dir).filePath(QStringLiteral("default_voice.wav")));
@@ -266,7 +295,7 @@ QString VoiceLibrary::addVoice(const QString &mediaPath, double inSeconds, doubl
             }
             const int row = self->m_entries.size();
             self->beginInsertRows({}, row, row);
-            self->m_entries.append({id, trimmed, source, created, false});
+            self->m_entries.append({id, trimmed, source, created, false, {}});
             self->endInsertRows();
             emit self->voiceAdded(id);
             return QJsonObject{{QStringLiteral("voice"), id}, {QStringLiteral("name"), trimmed}};
@@ -356,6 +385,10 @@ std::optional<drift::VoiceConditioning> VoiceLibrary::conditioning(const QString
         const QString modelDir = drift::resolveChatterboxModelDir();
         if (!modelDir.isEmpty())
             reference = QDir(modelDir).filePath(QStringLiteral("default_voice.wav"));
+        QDir().mkpath(dir);
+    } else if (isBuiltIn(voiceId)) {
+        // Shipped voices are read where they are installed; only the cache is written.
+        reference = m_entries.at(indexOfId(voiceId)).reference;
         QDir().mkpath(dir);
     } else {
         reference = QDir(dir).filePath(QStringLiteral("reference.flac"));

@@ -11,6 +11,7 @@
 #include <QFile>
 #include <QLocale>
 #include <QPointer>
+#include <QRandomGenerator>
 #include <QSettings>
 #include <QUrl>
 #include <QUuid>
@@ -100,6 +101,59 @@ void TtsController::remember(const QString &voiceId, const QString &lang, double
     settings.setValue(QStringLiteral("tts/voice"), voiceId);
     settings.setValue(QStringLiteral("tts/language"), lang);
     settings.setValue(QStringLiteral("tts/exaggeration"), exaggeration);
+    emit lastUsedChanged();
+}
+
+TtsController::~TtsController()
+{
+    for (const Take &take : std::as_const(m_takes))
+        QFile::remove(take.path);
+}
+
+double TtsController::lastPace() const
+{
+    return QSettings().value(QStringLiteral("tts/pace"), 1.0).toDouble();
+}
+
+int TtsController::lastLinePauseMs() const
+{
+    return QSettings().value(QStringLiteral("tts/linePauseMs"), drift::SpeechOptions{}.linePauseMs).toInt();
+}
+
+QString TtsController::pronunciations() const
+{
+    return QSettings().value(QStringLiteral("tts/pronunciations")).toString();
+}
+
+void TtsController::setPronunciations(const QString &rules)
+{
+    if (rules == pronunciations())
+        return;
+    QSettings().setValue(QStringLiteral("tts/pronunciations"), rules);
+    emit pronunciationsChanged();
+}
+
+QStringList TtsController::takes() const
+{
+    QStringList out;
+    for (const Take &take : m_takes)
+        out << QUrl::fromLocalFile(take.path).toString();
+    return out;
+}
+
+drift::SpeechOptions TtsController::speechOptions(const QVariantMap &options)
+{
+    drift::SpeechOptions out;
+    out.pace = std::clamp(options.value(QStringLiteral("pace"), out.pace).toDouble(), 0.5, 2.0);
+    out.linePauseMs = std::clamp(options.value(QStringLiteral("linePauseMs"), out.linePauseMs).toInt(), 0, 10000);
+    return out;
+}
+
+void TtsController::rememberDelivery(const drift::SpeechOptions &options)
+{
+    QSettings settings;
+    settings.setValue(QStringLiteral("tts/pace"), options.pace);
+    settings.setValue(QStringLiteral("tts/linePauseMs"), options.linePauseMs);
     emit lastUsedChanged();
 }
 
@@ -199,7 +253,8 @@ void TtsController::cancel()
 }
 
 void TtsController::synthesize(JobContext &ctx, const QString &script, const QString &voiceId,
-                               const QString &lang, double exaggeration, const QString &path)
+                               const QString &lang, double exaggeration,
+                               const drift::SpeechOptions &options, const QString &path)
 {
     QString err;
     ctx.progress(0.0, QStringLiteral("Loading voice model…"));
@@ -217,7 +272,7 @@ void TtsController::synthesize(JobContext &ctx, const QString &script, const QSt
             ctx.progress(0.05 + 0.9 * p, QStringLiteral("Generating speech…"));
             return !ctx.cancelled();
         },
-        &err);
+        &err, options);
     if (ctx.cancelled())
         return;
     if (pcm.empty())
@@ -228,7 +283,8 @@ void TtsController::synthesize(JobContext &ctx, const QString &script, const QSt
 }
 
 QString TtsController::generate(const QString &text, const QString &voiceId, const QString &lang,
-                                double exaggeration, bool place, double atSeconds, int track)
+                                double exaggeration, bool place, double atSeconds, int track,
+                                const QVariantMap &options)
 {
     const QString script = text.trimmed();
     if (m_running || script.isEmpty())
@@ -238,12 +294,18 @@ QString TtsController::generate(const QString &text, const QString &voiceId, con
         return {};
     }
     remember(voiceId, lang, exaggeration);
+    // An empty map (the assistant's tools) reads with the defaults and leaves the sliders alone.
+    const drift::SpeechOptions delivery = speechOptions(options);
+    if (!options.isEmpty())
+        rememberDelivery(delivery);
+    const QString spokenText = drift::applyPronunciations(script, pronunciations());
     const QString path = speechPath(script);
     const QString voiceName = m_voices->nameFor(voiceId);
     const QJsonObject generator{{QStringLiteral("engine"), QStringLiteral("chatterbox")},
                                 {QStringLiteral("voice"), voiceName},
                                 {QStringLiteral("lang"), lang},
                                 {QStringLiteral("exaggeration"), exaggeration},
+                                {QStringLiteral("pace"), delivery.pace},
                                 {QStringLiteral("text"), script}};
     m_running = true;
     m_progress = 0.0;
@@ -253,8 +315,8 @@ QString TtsController::generate(const QString &text, const QString &voiceId, con
     const QPointer<TtsController> self(this);
     m_jobId = m_app->m_jobs->start(
         QStringLiteral("tts"), QStringLiteral("chatterbox"), JobRegistry::Lane::Model,
-        [this, script, voiceId, lang, exaggeration, path](JobContext &ctx) {
-            synthesize(ctx, script, voiceId, lang, exaggeration, path);
+        [this, spokenText, voiceId, lang, exaggeration, delivery, path](JobContext &ctx) {
+            synthesize(ctx, spokenText, voiceId, lang, exaggeration, delivery, path);
         },
         [self, path, generator, place, atSeconds, track](const QJsonObject &job) {
             if (!self)
@@ -322,9 +384,10 @@ QString TtsController::voiceoverFromSubtitles(int trackIndex, int clipIndex, con
     emit progressChanged();
     setStatus(tr("Queued"));
     const QPointer<TtsController> self(this);
+    const QString rules = pronunciations();
     m_jobId = m_app->m_jobs->start(
         QStringLiteral("tts"), QStringLiteral("chatterbox"), JobRegistry::Lane::Model,
-        [this, lines, voiceId, lang, exaggeration](JobContext &ctx) {
+        [this, lines, voiceId, lang, exaggeration, rules](JobContext &ctx) {
             QString err;
             ctx.progress(0.0, QStringLiteral("Loading voice model…"));
             if (!ensureLoaded(&err))
@@ -339,7 +402,7 @@ QString TtsController::voiceoverFromSubtitles(int trackIndex, int clipIndex, con
             for (int i = 0; i < count; ++i) {
                 CueSpeech &line = (*lines)[i];
                 const std::vector<float> pcm = m_engine.synthesize(
-                    line.text, lang, *voice, static_cast<float>(exaggeration),
+                    drift::applyPronunciations(line.text, rules), lang, *voice, static_cast<float>(exaggeration),
                     [&ctx, i, count](double p) {
                         ctx.progress(0.05 + 0.95 * (i + p) / count,
                                      QStringLiteral("Speaking line %1 of %2…").arg(i + 1).arg(count));
@@ -400,23 +463,28 @@ QString TtsController::voiceoverFromSubtitles(int trackIndex, int clipIndex, con
     return m_jobId;
 }
 
-QString TtsController::previewKeyFor(const QString &text, const QString &voiceId, const QString &lang,
-                                     double exaggeration)
+QString TtsController::takeKeyFor(const QString &text, const QString &voiceId, const QString &lang,
+                                  double exaggeration, const drift::SpeechOptions &options) const
 {
-    return text.trimmed() + QChar(0x1f) + voiceId + QChar(0x1f) + lang + QChar(0x1f)
-           + QString::number(exaggeration, 'f', 3);
+    return QStringList{text.trimmed(), voiceId, lang, QString::number(exaggeration, 'f', 3),
+                       QString::number(options.pace, 'f', 3), QString::number(options.linePauseMs),
+                       pronunciations()}
+        .join(QChar(0x1f));
 }
 
-void TtsController::dropPreview()
+void TtsController::dropTakes()
 {
-    if (!m_previewPath.isEmpty())
-        QFile::remove(m_previewPath);
-    m_previewPath.clear();
-    m_previewKey.clear();
+    m_takesKey.clear();
+    if (m_takes.isEmpty())
+        return;
+    for (const Take &take : std::as_const(m_takes))
+        QFile::remove(take.path);
+    m_takes.clear();
+    emit takesChanged();
 }
 
 QString TtsController::preview(const QString &text, const QString &voiceId, const QString &lang,
-                               double exaggeration)
+                               double exaggeration, const QVariantMap &options)
 {
     const QString script = text.trimmed();
     if (m_running || script.isEmpty())
@@ -426,9 +494,16 @@ QString TtsController::preview(const QString &text, const QString &voiceId, cons
         return {};
     }
     remember(voiceId, lang, exaggeration);
-    dropPreview();
+    drift::SpeechOptions delivery = speechOptions(options);
+    rememberDelivery(delivery);
+    const QString key = takeKeyFor(script, voiceId, lang, exaggeration, delivery);
+    if (key != m_takesKey)
+        dropTakes();
+    // The first take is the model's most likely reading; the next ones stray from it.
+    if (!m_takes.isEmpty())
+        delivery.seed = QRandomGenerator::global()->bounded(1u, 0x7fffffffu);
+    const QString spokenText = drift::applyPronunciations(script, pronunciations());
     const QString path = speechPath(script);
-    const QString key = previewKeyFor(script, voiceId, lang, exaggeration);
     m_running = true;
     m_progress = 0.0;
     emit runningChanged();
@@ -437,10 +512,10 @@ QString TtsController::preview(const QString &text, const QString &voiceId, cons
     const QPointer<TtsController> self(this);
     m_jobId = m_app->m_jobs->start(
         QStringLiteral("tts-preview"), QStringLiteral("chatterbox"), JobRegistry::Lane::Model,
-        [this, script, voiceId, lang, exaggeration, path](JobContext &ctx) {
-            synthesize(ctx, script, voiceId, lang, exaggeration, path);
+        [this, spokenText, voiceId, lang, exaggeration, delivery, path](JobContext &ctx) {
+            synthesize(ctx, spokenText, voiceId, lang, exaggeration, delivery, path);
         },
-        [self, path, key](const QJsonObject &job) {
+        [self, path, key, seed = delivery.seed](const QJsonObject &job) {
             if (!self)
                 return QJsonObject{};
             self->endJob();
@@ -451,8 +526,11 @@ QString TtsController::preview(const QString &text, const QString &voiceId, cons
                 emit self->finished(false, self->m_status);
                 return QJsonObject{};
             }
-            self->m_previewPath = path;
-            self->m_previewKey = key;
+            while (self->m_takes.size() >= kMaxTakes)
+                QFile::remove(self->m_takes.takeFirst().path);
+            self->m_takes.append({path, seed});
+            self->m_takesKey = key;
+            emit self->takesChanged();
             self->setStatus(tr("Preview ready"));
             emit self->previewReady(QUrl::fromLocalFile(path).toString());
             return QJsonObject{{QStringLiteral("path"), path}};
@@ -462,32 +540,44 @@ QString TtsController::preview(const QString &text, const QString &voiceId, cons
 }
 
 QString TtsController::insertAtPlayhead(const QString &text, const QString &voiceId,
-                                        const QString &lang, double exaggeration)
+                                        const QString &lang, double exaggeration,
+                                        const QVariantMap &options, int take)
 {
-    if (m_running || text.trimmed().isEmpty())
+    const QString script = text.trimmed();
+    if (m_running || script.isEmpty())
         return {};
-    if (!m_previewPath.isEmpty() && QFile::exists(m_previewPath)
-        && m_previewKey == previewKeyFor(text, voiceId, lang, exaggeration)) {
+    const drift::SpeechOptions delivery = speechOptions(options);
+    if (take >= 0 && take < m_takes.size() && QFile::exists(m_takes.at(take).path)
+        && m_takesKey == takeKeyFor(script, voiceId, lang, exaggeration, delivery)) {
+        // The project gets its own copy, so the take can still be heard and inserted again.
+        const QString path = speechPath(script);
+        if (!QFile::copy(m_takes.at(take).path, path)) {
+            setStatus(tr("Could not add the voiceover"));
+            emit finished(false, m_status);
+            return {};
+        }
         const QJsonObject generator{{QStringLiteral("engine"), QStringLiteral("chatterbox")},
                                     {QStringLiteral("voice"), m_voices->nameFor(voiceId)},
                                     {QStringLiteral("lang"), lang},
                                     {QStringLiteral("exaggeration"), exaggeration},
-                                    {QStringLiteral("text"), text.trimmed()}};
+                                    {QStringLiteral("pace"), delivery.pace},
+                                    {QStringLiteral("seed"), qint64(m_takes.at(take).seed)},
+                                    {QStringLiteral("text"), script}};
         const AppController::GeneratedAudioImport imported = m_app->importGeneratedAudio(
-            m_previewPath, generator, true, m_app->playheadSeconds(), -1);
+            path, generator, true, m_app->playheadSeconds(), -1);
         if (!imported.ok) {
+            QFile::remove(path);
             setStatus(imported.error);
             emit finished(false, imported.error);
             return {};
         }
-        // The file now belongs to the project; it is no longer ours to delete.
-        m_previewPath.clear();
-        m_previewKey.clear();
         setStatus(tr("Speech added to the timeline"));
         emit finished(true, m_status);
         return QStringLiteral("preview");
     }
-    return generate(text, voiceId, lang, exaggeration, true, -1.0, -1);
+    return generate(script, voiceId, lang, exaggeration, true, -1.0, -1,
+                    {{QStringLiteral("pace"), delivery.pace},
+                     {QStringLiteral("linePauseMs"), delivery.linePauseMs}});
 }
 
 #include "moc_TtsController.cpp"

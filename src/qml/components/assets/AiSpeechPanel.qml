@@ -1,13 +1,11 @@
 import QtQuick
 import QtQuick.Controls.Basic
-import QtMultimedia
 import Drift
 
 // Dafin: AI › Text to speech. Chatterbox on this computer (EditorState.tts, voices from
-// EditorState.voices): type, pick a voice, listen to a preview, then Insert puts the voice-over at
-// the playhead on the first audio track with room (one undo step). Insert reuses the previewed
-// take when nothing changed since, so it is not spoken twice. Cloning a voice stays in the Speech
-// tab of the media panel.
+// EditorState.voices): type, pick a voice and a style, preview takes, then Insert puts the chosen
+// one at the playhead on the first audio track with room (one undo step). Cloning a voice stays in
+// the Speech tab of the media panel.
 AiToolPage {
     id: root
 
@@ -15,21 +13,12 @@ AiToolPage {
 
     readonly property bool ready: EditorState.tts.available
     readonly property bool busy: EditorState.tts.running || EditorState.voices.encoding
-    readonly property bool hasText: script.text.trim().length > 0
-    property string previewUrl: ""
-    // The settings the preview was made with; editing any of them makes it stale.
-    property string previewKey: ""
-    readonly property string currentKey: script.text.trim() + "|" + (voiceBox.currentValue || "")
-                                         + "|" + (langBox.currentValue || "")
-    readonly property bool previewFresh: root.previewUrl.length > 0 && root.previewKey === root.currentKey
-    property string resultText: ""
-    property bool resultOk: true
+    readonly property bool hasText: scriptField.text.trim().length > 0
 
     Component.onCompleted: {
         if (root.ready)
             EditorState.tts.warmUp()
     }
-    Component.onDestruction: player.stop()
 
     Connections {
         target: EditorState.tts
@@ -37,20 +26,6 @@ AiToolPage {
             if (EditorState.tts.available)
                 EditorState.tts.warmUp()
         }
-        function onPreviewReady(url) {
-            root.previewUrl = url
-            player.source = url
-            player.play()
-        }
-        function onFinished(ok, message) {
-            root.resultOk = ok
-            root.resultText = message
-        }
-    }
-
-    MediaPlayer {
-        id: player
-        audioOutput: AudioOutput {}
     }
 
     AiModelDownload {
@@ -67,7 +42,7 @@ AiToolPage {
         visible: root.ready
 
         ThemedTextArea {
-            id: script
+            id: scriptField
             width: root.contentWidth
             height: 120
             enabled: !EditorState.tts.running
@@ -76,11 +51,11 @@ AiToolPage {
         }
 
         AiHint {
-            readonly property int seconds: Math.ceil(script.text.length / 14)
+            readonly property int seconds: Math.ceil(scriptField.text.length / 14)
             warning: seconds > 30
             text: seconds > 30
                   ? qsTr("About %1 s. Speech longer than 30 seconds often ends in gibberish; split the script into shorter parts.").arg(seconds)
-                  : qsTr("%1 characters, about %2 s").arg(script.text.length).arg(seconds)
+                  : qsTr("%1 characters, about %2 s").arg(scriptField.text.length).arg(seconds)
         }
 
         Text {
@@ -123,77 +98,25 @@ AiToolPage {
         AiHint {
             text: qsTr("New voices (record or clone one) are made in the Speech tab of the media panel.")
         }
-    }
 
-    Row {
-        width: root.contentWidth
-        spacing: Theme.spacingSm
-        visible: root.ready && !EditorState.tts.running
-
-        ThemedButton {
-            id: previewButton
-            readonly property bool playing: player.playbackState === MediaPlayer.PlayingState
-            width: (root.contentWidth - parent.spacing) / 2
-            text: playing ? qsTr("Stop") : (root.previewFresh ? qsTr("Play again") : qsTr("Preview"))
-            variant: "secondary"
-            glyph: playing ? Theme.icons.pause : Theme.icons.play
-            enabled: root.hasText && !root.busy
-            tooltip: qsTr("Hear the voice-over before it goes on the timeline")
-            onClicked: {
-                if (playing) {
-                    player.stop()
-                } else if (root.previewFresh) {
-                    player.play()
-                } else {
-                    root.resultText = ""
-                    root.previewKey = root.currentKey
-                    root.previewUrl = ""
-                    EditorState.tts.preview(script.text, voiceBox.currentValue, langBox.currentValue,
-                                            EditorState.tts.lastExaggeration)
-                }
-            }
+        SpeechDelivery {
+            id: delivery
+            width: root.contentWidth
+            enabled: !EditorState.tts.running
         }
 
-        ThemedButton {
-            width: (root.contentWidth - parent.spacing) / 2
-            text: qsTr("Insert")
-            variant: "primary"
-            glyph: Theme.icons.plus
-            enabled: root.hasText && !root.busy
-            tooltip: qsTr("Put the voice-over at the playhead, on the first audio track with room")
-            onClicked: {
-                player.stop()
-                root.resultText = ""
-                EditorState.tts.insertAtPlayhead(script.text, voiceBox.currentValue, langBox.currentValue,
-                                                 EditorState.tts.lastExaggeration)
-                // The previewed take, if used, now belongs to the project.
-                root.previewUrl = ""
-                root.previewKey = ""
-            }
+        SpeechTakes {
+            width: root.contentWidth
+            script: scriptField.text
+            voiceId: voiceBox.currentValue || ""
+            language: langBox.currentValue || ""
+            exaggeration: delivery.exaggeration
+            options: delivery.options
         }
     }
 
     AiHint {
         visible: root.ready && !root.hasText && !EditorState.tts.running
         text: qsTr("Type a script to preview or insert it.")
-    }
-
-    AiHint {
-        visible: EditorState.tts.loading && !EditorState.tts.running
-        text: qsTr("Loading voice model (first use takes a while)…")
-    }
-
-    AiJobStatus {
-        running: EditorState.tts.running
-        progress: EditorState.tts.progress
-        status: EditorState.tts.loading ? qsTr("Loading voice model…") : EditorState.tts.status
-        cancelTooltip: qsTr("Stop generating speech")
-        onCancelRequested: EditorState.tts.cancel()
-    }
-
-    AiHint {
-        visible: root.resultText.length > 0 && !EditorState.tts.running
-        warning: !root.resultOk
-        text: root.resultText
     }
 }

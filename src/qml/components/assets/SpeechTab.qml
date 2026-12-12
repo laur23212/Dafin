@@ -18,7 +18,6 @@ Item {
     }
     readonly property bool clipUsable: clipKind === "video" || clipKind === "audio"
     readonly property bool busy: EditorState.tts.running || EditorState.voices.encoding
-    readonly property bool canGenerate: ready && !busy && scriptField.text.trim().length > 0
 
     function selectVoice(id) {
         const row = EditorState.voices.indexOfId(id)
@@ -35,10 +34,6 @@ Item {
         function onAvailableChanged() {
             if (EditorState.tts.available)
                 EditorState.tts.warmUp()
-        }
-        function onFinished(ok, message) {
-            root.resultOk = ok
-            root.resultText = message
         }
     }
 
@@ -183,7 +178,8 @@ Item {
                         anchors.verticalCenter: parent.verticalCenter
                         glyph: Theme.icons.ellipsis
                         tooltip: qsTr("Rename or delete this voice")
-                        enabled: voiceBox.currentIndex > 0 && !root.busy
+                        enabled: voiceBox.currentValue !== undefined && !root.busy
+                                 && !EditorState.voices.isBuiltIn(voiceBox.currentValue)
                         onClicked: voiceMenu.popup()
 
                         ThemedContextMenu {
@@ -264,103 +260,23 @@ Item {
                     Component.onCompleted: currentIndex = Math.max(0, indexOfValue(EditorState.tts.lastLanguage))
                 }
 
-                ThemedLabel {
-                    text: qsTr("Expressiveness")
-                    tone: "default"
-                    size: "sm"
-                }
-
-                ThemedSlider {
-                    id: exaggerationSlider
+                SpeechDelivery {
+                    id: delivery
                     width: parent.width
-                    label: qsTr("Expressiveness")
-                    from: 0.25
-                    to: 2.0
-                    stepSize: 0.05
-                    value: EditorState.tts.lastExaggeration
                     enabled: !EditorState.tts.running
                 }
 
-                Text {
+                SpeechTakes {
                     width: parent.width
-                    wrapMode: Text.WordWrap
-                    text: qsTr("Higher values sound more dramatic and speak faster")
-                    color: Theme.c.speechTab.foregroundMuted
-                    font.family: Theme.fontFamily
-                    font.pixelSize: Theme.fontSizeXs
-                }
-
-                ThemedButton {
-                    visible: !EditorState.tts.running
-                    width: parent.width
-                    text: qsTr("Generate speech")
-                    variant: "primary"
-                    glyph: Theme.icons.audioLines
-                    enabled: root.canGenerate
-                    tooltip: qsTr("Generate speech and add it at the playhead")
-                    onClicked: {
-                        root.resultText = ""
-                        voicePlayer.stop()
-                        EditorState.tts.generate(scriptField.text, voiceBox.currentValue,
-                                                 langBox.currentValue, exaggerationSlider.value)
-                    }
-                }
-
-                Row {
-                    visible: EditorState.tts.loading && !EditorState.tts.running
-                    width: parent.width
-                    spacing: Theme.spacingMd
-
-                    IconGlyph {
-                        anchors.verticalCenter: parent.verticalCenter
-                        glyph: Theme.icons.spinner
-                        spinning: true
-                    }
-
-                    Text {
-                        width: parent.width - Theme.iconSizeBase - parent.spacing
-                        anchors.verticalCenter: parent.verticalCenter
-                        wrapMode: Text.WordWrap
-                        text: qsTr("Loading voice model (first use takes a while)…")
-                        color: Theme.c.speechTab.foregroundMuted
-                        font.family: Theme.fontFamily
-                        font.pixelSize: Theme.fontSizeXs
-                    }
-                }
-
-                Column {
-                    visible: EditorState.tts.running
-                    width: parent.width
-                    spacing: Theme.spacingMd
-
-                    Text {
-                        width: parent.width
-                        text: EditorState.tts.loading
-                              ? qsTr("Loading voice model (first use takes a while)…")
-                              : EditorState.tts.status
-                        color: Theme.c.speechTab.foreground
-                        font.family: Theme.fontFamily
-                        font.pixelSize: Theme.fontSizeXs
-                        elide: Text.ElideRight
-                    }
-
-                    ThemedProgressBar {
-                        width: parent.width
-                        value: EditorState.tts.progress
-                        opacity: EditorState.tts.loading ? Theme.c.speechTab.progressDimOpacity : 1
-                    }
-
-                    ThemedButton {
-                        text: qsTr("Cancel")
-                        variant: "destructive"
-                        glyph: Theme.icons.x
-                        tooltip: qsTr("Stop generating")
-                        onClicked: EditorState.tts.cancel()
-                    }
+                    script: scriptField.text
+                    voiceId: voiceBox.currentValue || ""
+                    language: langBox.currentValue || ""
+                    exaggeration: delivery.exaggeration
+                    options: delivery.options
                 }
 
                 Text {
-                    visible: root.resultText.length > 0 && !EditorState.tts.running
+                    visible: root.resultText.length > 0
                     width: parent.width
                     wrapMode: Text.WordWrap
                     text: root.resultText

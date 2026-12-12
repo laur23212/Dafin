@@ -6,6 +6,7 @@
 #include "engine/ml/speech/transcription/SileroVad.h"
 #include "engine/ml/speech/tts/ChatterboxTokenizer.h"
 #include "engine/ml/speech/tts/ChatterboxTts.h"
+#include "engine/ml/speech/tts/SpeechScript.h"
 #include "engine/ml/speech/SpeechAudio.h"
 #include "engine/ml/speech/transcription/CtcAligner.h"
 #include "engine/ml/speech/diarization/KaldiFbank.h"
@@ -201,6 +202,7 @@ private slots:
     void chatterboxTokenizerMatchesReference();
     void chatterboxSplitsSentencesForSynthesis();
     void chatterboxVoiceConditioningRoundTrips();
+    void speechScriptPausesPronunciationAndTakes();
     void chatterboxSynthesizesWithSplitDecoder();
     void matteWriterRoundTripsThroughClipReader();
     void frameGridTimesLandOnTheirFrame();
@@ -676,6 +678,30 @@ void EngineTest::chatterboxVoiceConditioningRoundTrips()
 
     QVERIFY(!drift::VoiceConditioning::deserialize(blob.left(blob.size() - 1)).has_value());
     QVERIFY(!drift::VoiceConditioning::deserialize(QByteArray("junk")).has_value());
+}
+
+void EngineTest::speechScriptPausesPronunciationAndTakes()
+{
+    const auto parts = drift::splitAtPauses(QStringLiteral("One.\n\n[pause 1,5] Two. [Pause]"), 600);
+    QCOMPARE(parts.size(), 2);
+    QCOMPARE(parts.at(0).text, QStringLiteral("One."));
+    QCOMPARE(parts.at(0).pauseAfterMs, 1500);
+    QCOMPARE(parts.at(1).pauseAfterMs, 700);
+    QVERIFY(drift::splitAtPauses(QStringLiteral("  "), 250).isEmpty());
+
+    // Whole words, any case, longest rule first, and no rule rewrites another's output.
+    const QString rules = QStringLiteral("Dafin = Dah fin\nDafin Pro = Dah fin professional\nfin = feen");
+    QCOMPARE(drift::applyPronunciations(QStringLiteral("DAFIN Pro, Dafin, dafinul, fin."), rules),
+             QStringLiteral("Dah fin professional, Dah fin, dafinul, feen."));
+
+    const std::vector<float> scores{1.0f, 5.0f, 4.8f, -20.0f};
+    std::mt19937 a(7), b(7);
+    for (int i = 0; i < 1000; ++i) {
+        const size_t pick = drift::sampleSpeechToken(scores, 0.8f, 0.05f, a);
+        QCOMPARE(pick, drift::sampleSpeechToken(scores, 0.8f, 0.05f, b));
+        QVERIFY(pick == 1 || pick == 2);
+    }
+    QCOMPARE(drift::sampleSpeechToken(scores, 0.0f, 0.05f, a), size_t(1));
 }
 
 void EngineTest::chatterboxSynthesizesWithSplitDecoder()

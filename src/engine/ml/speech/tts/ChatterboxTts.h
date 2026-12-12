@@ -1,5 +1,7 @@
 #pragma once
 
+#include "engine/ml/speech/tts/SpeechScript.h"
+
 #include <QByteArray>
 #include <QString>
 #include <QStringList>
@@ -55,12 +57,13 @@ public:
     // pcm: 24 kHz mono float. Only the first 20 s are used.
     std::optional<VoiceConditioning> encodeVoice(const std::vector<float> &pcm24k, QString *err);
 
-    // 24 kHz mono float. `text` is split into sentence-sized chunks, each generated separately and
-    // joined with a short pause. progress(0..1) returning false cancels: the result is then empty
+    // 24 kHz mono float. `text` is split at its pauses and then into sentence-sized chunks, each
+    // generated separately and joined with a short pause. progress(0..1) returning false cancels: the result is then empty
     // and *err is left untouched. Failures return empty with *err set.
     std::vector<float> synthesize(const QString &text, const QString &lang,
                                   const VoiceConditioning &voice, float exaggeration,
-                                  const std::function<bool(double)> &progress, QString *err);
+                                  const std::function<bool(double)> &progress, QString *err,
+                                  const SpeechOptions &options = {});
 
     ChatterboxTts(const ChatterboxTts &) = delete;
     ChatterboxTts &operator=(const ChatterboxTts &) = delete;

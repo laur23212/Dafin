@@ -5943,8 +5943,8 @@ QJsonObject McpController::renameVoice(const QString &id, const QString &name)
     VoiceLibrary *voices = m_app->m_voices;
     if (voices->indexOfId(id) < 0)
         return err("not_found", QStringLiteral("Unknown voice %1 (list_local_voices)").arg(id));
-    if (id == QLatin1String("default"))
-        return err("bad_args", QStringLiteral("The built-in voice can't be renamed"));
+    if (voices->isBuiltIn(id))
+        return err("bad_args", QStringLiteral("A built-in voice can't be renamed"));
     if (name.trimmed().isEmpty())
         return err("bad_args", QStringLiteral("name required"));
     voices->rename(id, name);
@@ -5957,8 +5957,8 @@ QJsonObject McpController::removeVoice(const QString &id)
     VoiceLibrary *voices = m_app->m_voices;
     if (voices->indexOfId(id) < 0)
         return err("not_found", QStringLiteral("Unknown voice %1 (list_local_voices)").arg(id));
-    if (id == QLatin1String("default"))
-        return err("bad_args", QStringLiteral("The built-in voice can't be removed"));
+    if (voices->isBuiltIn(id))
+        return err("bad_args", QStringLiteral("A built-in voice can't be removed"));
     voices->remove(id);
     return ok({{QStringLiteral("removed"), id}});
 }
