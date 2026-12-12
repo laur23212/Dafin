@@ -1,0 +1,47 @@
+{
+  "id": "dafin.fx.brush-lighten",
+  "version": "1.0.0",
+  "displayName": "Lighten Brush (Dodge)",
+  "category": "brushes",
+  "order": 11,
+  "description": "Paint light into the picture, like Photoshop's Dodge tool. Only what you paint is lifted.",
+  "backend": "gpu",
+  "paints": "matte",
+  "tags": ["brush", "dodge", "lighten", "paint", "exposure"],
+  "parameters": [
+    {
+      "identifier": "strength",
+      "displayName": "How much lighter",
+      "type": "float",
+      "minValue": 0.0,
+      "maxValue": 1.0,
+      "defaultValue": 0.5,
+      "ui": { "control": "slider", "precision": 2 }
+    },
+    {
+      "identifier": "toneRange",
+      "displayName": "Range",
+      "type": "choice",
+      "options": ["Shadows", "Midtones", "Highlights"],
+      "defaultValue": 1
+    },
+    {
+      "identifier": "matte",
+      "displayName": "Painted area",
+      "type": "image",
+      "ui": { "control": "none" }
+    }
+  ],
+  "pipeline": {
+    "intermediateBuffers": [],
+    "passes": [
+      {
+        "passIndex": 0,
+        "fragmentShader": "main.frag",
+        "inputs": [ { "type": "source_texture" } ],
+        "output": { "type": "canvas" }
+      }
+    ]
+  },
+  "thumbnail": "thumbnail.webp"
+}

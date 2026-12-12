@@ -523,6 +523,10 @@ QVariantMap effectToMap(const drift::Effect &effect, int effectIndex, drift::Tim
         for (const drift::EffectParamSpec &paramDef : def->meta.parameters) {
             if (paramDef.desktopGlOnly && runningOnGles())
                 continue;
+            // Dafin: something other than a control writes this one (a brush effect's painted
+            // matte), so the inspector gets no row for it.
+            if (paramDef.hidden)
+                continue;
             QVariant value = effect.parameters.value(
                 paramDef.isVec2() || paramDef.isRegion() ? paramDef.key + QLatin1String(".x") : paramDef.key);
             if (!value.isValid())
@@ -617,6 +621,13 @@ QVariantMap effectToMap(const drift::Effect &effect, int effectIndex, drift::Tim
         {QStringLiteral("needsDepth"), def ? def->needsDepth : false},
         {QStringLiteral("depthOptional"), def ? def->depthOptional : false},
         {QStringLiteral("missing"), def == nullptr},
+        // Dafin: non-empty for a brush effect (its painted-matte parameter), so the inspector can
+        // show the brush controls without knowing the three ids by heart; `painted` says whether
+        // anything has been painted yet.
+        {QStringLiteral("paints"), def ? def->brushMatteParam : QString()},
+        {QStringLiteral("painted"),
+         def && !def->brushMatteParam.isEmpty()
+             && !effect.parameters.value(def->brushMatteParam).toString().isEmpty()},
         {QStringLiteral("enabled"), effect.enabled},
     };
 }

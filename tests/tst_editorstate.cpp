@@ -146,6 +146,7 @@
 #include <QPainter>
 #include "core/effects/Mask.h"
 #include "engine/compositor/layers/MaskApplier.h"
+#include "engine/project/ProjectDependencies.h"
 #include "app/editor/sessions/MaskingController.h"
 #include "core/project/Track.h"
 
@@ -587,6 +588,10 @@ private slots:
     void drawMaskStrokeFollowsAnAnimatedMaskRect();
     void penMaskKeepsItsCurves();
     void penOnHostReplacesTheClipsOwnMask();
+    void brushEffectsPaintTheirOwnAreaEachAndScopeTheEffect();
+    void brushEffectPaintUndoTakesBackOneStroke();
+    void brushEffectMatteSurvivesSaveAndReopen();
+    void brushEffectsLeadTheCategoriesAndHideTheirMatte();
     void freeformPointsCrossToQmlAsNamedFields();
     void trackMovesAndDeletesCarryTheirAdjustmentLanes();
     void projectV3MigratesEffectsOntoAdjustmentLanes();
@@ -14763,6 +14768,216 @@ void EditorStateTest::penOnHostReplacesTheClipsOwnMask()
     QCOMPARE(state.project()->tracks().at(pinned.constFirst().trackIndex)
                  .clips.at(pinned.constFirst().clipIndex).mask.shape,
              drift::MaskShape::Rectangle);
+}
+
+namespace {
+
+// Dafin: the VideoEffects adjustment carrying the stack pinned to a clip, or null.
+const drift::Clip *effectStackClip(AppController &state)
+{
+    for (const drift::Track &track : state.project()->tracks()) {
+        for (const drift::Clip &clip : track.clips) {
+            if (clip.type == drift::ClipType::Adjustment
+                && clip.adjustmentKind == drift::AdjustmentKind::VideoEffects) {
+                return &clip;
+            }
+        }
+    }
+    return nullptr;
+}
+
+// The file the brush effect at `effectIndex` paints into, or empty.
+QString brushMattePath(AppController &state, int effectIndex)
+{
+    const drift::Clip *host = effectStackClip(state);
+    if (!host || effectIndex < 0 || effectIndex >= host->effects.size())
+        return {};
+    return host->effects.at(effectIndex).parameters.value(QStringLiteral("matte")).toString();
+}
+
+// The matte's gray at a point of the frame, 0..255, or -1 when there is no matte.
+int mattePixel(const QString &path, double x, double y)
+{
+    const QImage image = QImage(path).convertToFormat(QImage::Format_Grayscale8);
+    if (image.isNull())
+        return -1;
+    const int px = std::clamp(int(x * image.width()), 0, image.width() - 1);
+    const int py = std::clamp(int(y * image.height()), 0, image.height() - 1);
+    return image.constScanLine(py)[px];
+}
+
+} // namespace
+
+// Dafin: adding a brush effect turns painting on, and each one keeps its own painted area, so two
+// on the same clip act in different places (what a mask-scoped effect could not do: the clip's
+// mask stack is one coverage map shared by every effect that reads it).
+void EditorStateTest::brushEffectsPaintTheirOwnAreaEachAndScopeTheEffect()
+{
+    QStandardPaths::setTestModeEnabled(true);
+    const auto restore = qScopeGuard([] { QStandardPaths::setTestModeEnabled(false); });
+
+    AssetLibrary library;
+    AppController state(&library);
+    appendTwoVideoClips(*state.project());
+    state.selectClip(0, 0);
+
+    state.addEffect(0, 0, QStringLiteral("dafin.fx.brush-blur"));
+    QVERIFY(state.masking()->effectPaint());
+    QCOMPARE(state.masking()->effectPaintIndex(), 0);
+    QVERIFY(state.masking()->paintingEffect(0));
+    QCOMPARE(state.preview()->maskingTool(), QStringLiteral("effectBrush"));
+    // Nothing painted yet, so the effect has no area and does nothing.
+    QVERIFY(brushMattePath(state, 0).isEmpty());
+
+    // Paint the left half. The stroke is in the media clip's frame, as the overlay sends it.
+    state.masking()->brushStroke(0, 0, QVariantList{maskVertex(0.2, 0.5), maskVertex(0.25, 0.5)}, false);
+    QVERIFY(state.masking()->waitForBrushSaves());
+    const QString first = brushMattePath(state, 0);
+    QVERIFY(!first.isEmpty());
+    QVERIFY(mattePixel(first, 0.22, 0.5) > 200);
+    QVERIFY(mattePixel(first, 0.8, 0.5) < 30);
+
+    // A second brush effect on the same clip paints somewhere else and keeps its own file.
+    state.addEffect(0, 0, QStringLiteral("dafin.fx.brush-lighten"));
+    QCOMPARE(state.masking()->effectPaintIndex(), 1);
+    state.masking()->brushStroke(0, 0, QVariantList{maskVertex(0.8, 0.5), maskVertex(0.85, 0.5)}, false);
+    QVERIFY(state.masking()->waitForBrushSaves());
+    const QString second = brushMattePath(state, 1);
+    QVERIFY(!second.isEmpty());
+    QVERIFY(second != first);
+    QVERIFY(mattePixel(second, 0.82, 0.5) > 200);
+    QVERIFY(mattePixel(second, 0.2, 0.5) < 30);
+    // The blur's area is untouched by the lighten brush.
+    QCOMPARE(brushMattePath(state, 0), first);
+
+    // The eraser takes the effect back off what it paints.
+    state.masking()->brushStroke(0, 0, QVariantList{maskVertex(0.8, 0.5), maskVertex(0.85, 0.5)}, true);
+    QVERIFY(state.masking()->waitForBrushSaves());
+    QVERIFY(mattePixel(brushMattePath(state, 1), 0.82, 0.5) < 30);
+
+    // Fill covers the whole clip; Clear empties it.
+    state.masking()->effectBrushFill(false);
+    QVERIFY(state.masking()->waitForBrushSaves());
+    QVERIFY(mattePixel(brushMattePath(state, 1), 0.05, 0.95) > 200);
+    state.masking()->effectBrushFill(true);
+    QVERIFY(state.masking()->waitForBrushSaves());
+    QVERIFY(mattePixel(brushMattePath(state, 1), 0.5, 0.5) < 30);
+
+    // Another tool taking the preview stops the painting.
+    state.preview()->setMaskingTool(QStringLiteral("brush"));
+    QVERIFY(!state.masking()->effectPaint());
+    QCOMPARE(state.masking()->effectPaintIndex(), -1);
+}
+
+// Each stroke is one undo step, and undo takes the painted area back to what it was.
+void EditorStateTest::brushEffectPaintUndoTakesBackOneStroke()
+{
+    QStandardPaths::setTestModeEnabled(true);
+    const auto restore = qScopeGuard([] { QStandardPaths::setTestModeEnabled(false); });
+
+    AssetLibrary library;
+    AppController state(&library);
+    appendTwoVideoClips(*state.project());
+    state.selectClip(0, 0);
+    state.addEffect(0, 0, QStringLiteral("dafin.fx.brush-darken"));
+
+    state.masking()->brushStroke(0, 0, QVariantList{maskVertex(0.3, 0.5), maskVertex(0.35, 0.5)}, false);
+    QVERIFY(state.masking()->waitForBrushSaves());
+    const QString afterFirst = brushMattePath(state, 0);
+    QVERIFY(!afterFirst.isEmpty());
+
+    state.masking()->brushStroke(0, 0, QVariantList{maskVertex(0.7, 0.5), maskVertex(0.75, 0.5)}, false);
+    QVERIFY(state.masking()->waitForBrushSaves());
+    const QString afterSecond = brushMattePath(state, 0);
+    QVERIFY(afterSecond != afterFirst);
+    QVERIFY(mattePixel(afterSecond, 0.72, 0.5) > 200);
+
+    QVERIFY(state.undoAvailable());
+    state.undo();
+    QCOMPARE(brushMattePath(state, 0), afterFirst);
+    QVERIFY(mattePixel(brushMattePath(state, 0), 0.72, 0.5) < 30);
+    QVERIFY(mattePixel(brushMattePath(state, 0), 0.32, 0.5) > 200);
+
+    // Back past the first stroke: no area at all, and past that the effect itself is gone.
+    state.undo();
+    QVERIFY(brushMattePath(state, 0).isEmpty());
+    state.undo();
+    QVERIFY(effectStackClip(state) == nullptr
+            || effectStackClip(state)->effects.isEmpty());
+}
+
+// The painted area is an ordinary effect parameter, so saving and reopening keeps it, and the
+// matte travels with the project the way a mask's does.
+void EditorStateTest::brushEffectMatteSurvivesSaveAndReopen()
+{
+    QStandardPaths::setTestModeEnabled(true);
+    const auto restore = qScopeGuard([] { QStandardPaths::setTestModeEnabled(false); });
+
+    AssetLibrary library;
+    AppController state(&library);
+    appendTwoVideoClips(*state.project());
+    state.selectClip(0, 0);
+    state.addEffect(0, 0, QStringLiteral("dafin.fx.brush-blur"));
+    state.masking()->brushStroke(0, 0, QVariantList{maskVertex(0.4, 0.5), maskVertex(0.45, 0.5)}, false);
+    QVERIFY(state.masking()->waitForBrushSaves());
+    const QString matte = brushMattePath(state, 0);
+    QVERIFY(!matte.isEmpty());
+
+    const drift::Project reopened = drift::Project::fromJson(state.project()->toJson());
+    const drift::Clip *host = nullptr;
+    for (const drift::Track &track : reopened.tracks()) {
+        for (const drift::Clip &clip : track.clips) {
+            if (clip.type == drift::ClipType::Adjustment
+                && clip.adjustmentKind == drift::AdjustmentKind::VideoEffects) {
+                host = &clip;
+            }
+        }
+    }
+    QVERIFY(host != nullptr);
+    QCOMPARE(host->effects.size(), 1);
+    QCOMPARE(host->effects.first().parameters.value(QStringLiteral("matte")).toString(), matte);
+
+    // It is collected like a mask matte, so bundling a project carries it and the cache sweep
+    // leaves it alone.
+    bool collected = false;
+    for (const drift::bundle::MediaEntry &media : drift::bundle::collectMedia(reopened, false))
+        collected = collected || QFileInfo(media.originalPath).absoluteFilePath()
+                                     == QFileInfo(matte).absoluteFilePath();
+    QVERIFY(collected);
+}
+
+// The three brushes lead the Effects panel's categories, and the matte they paint is not a control.
+void EditorStateTest::brushEffectsLeadTheCategoriesAndHideTheirMatte()
+{
+    AssetLibrary library;
+    AppController state(&library);
+    const QVariantList categories = state.effectCategories();
+    QVERIFY(!categories.isEmpty());
+    QCOMPARE(categories.first().toMap().value(QStringLiteral("id")).toString(),
+             QStringLiteral("brushes"));
+
+    QStringList brushes;
+    for (const QVariant &entry : state.effectCatalog()) {
+        const QVariantMap preset = entry.toMap();
+        if (preset.value(QStringLiteral("category")).toString() == QLatin1String("brushes"))
+            brushes.append(preset.value(QStringLiteral("id")).toString());
+    }
+    std::sort(brushes.begin(), brushes.end());
+    QCOMPARE(brushes, (QStringList{QStringLiteral("dafin.fx.brush-blur"),
+                                   QStringLiteral("dafin.fx.brush-darken"),
+                                   QStringLiteral("dafin.fx.brush-lighten")}));
+
+    appendTwoVideoClips(*state.project());
+    state.selectClip(0, 0);
+    state.addEffect(0, 0, QStringLiteral("dafin.fx.brush-lighten"));
+    const QVariantMap effect = state.selectedClipEffects().first().toMap();
+    QCOMPARE(effect.value(QStringLiteral("paints")).toString(), QStringLiteral("matte"));
+    QCOMPARE(effect.value(QStringLiteral("painted")).toBool(), false);
+    QStringList keys;
+    for (const QVariant &param : effect.value(QStringLiteral("params")).toList())
+        keys.append(param.toMap().value(QStringLiteral("key")).toString());
+    // Strength and Range are controls; the painted area is written by the brush, not by a row.
+    QCOMPARE(keys, (QStringList{QStringLiteral("strength"), QStringLiteral("toneRange")}));
 }
 
 void EditorStateTest::maskingPolygonMaskIsCreated()

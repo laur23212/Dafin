@@ -90,7 +90,8 @@ class PreviewController : public QObject
     // itself a request to edit it, so the toggle is only needed to keep the handles up while some
     // *other* clip is selected.
     Q_PROPERTY(bool maskEditActive READ maskEditActive NOTIFY maskEditActiveChanged)
-    // The one tool that owns the preview's pointer: "crop", "clipCrop", "guideEdit", "maskDraw", "maskPen", "maskBrush",
+    // The one tool that owns the preview's pointer: "crop", "clipCrop", "guideEdit", "maskDraw", "maskPen", "maskBrush"
+    // (the mask brush and, Dafin, a brush effect being painted),
     // "maskAi", "tracker", "mask" or "transform", in that order of precedence. The masking tools
     // and the mask editor are 2D tools, so the editor viewport falls through to "transform".
     Q_PROPERTY(QString activeTool READ activeTool NOTIFY activeToolChanged)

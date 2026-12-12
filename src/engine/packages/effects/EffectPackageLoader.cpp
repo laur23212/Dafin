@@ -65,6 +65,9 @@ EffectPresetEntry EffectPackageLoader::loadPackage(const QString &packageDir, QS
     GpuPackageParse::parseCategories(root, QStringLiteral("dreamy"), &entry.meta.category, &entry.meta.categories);
     entry.meta.tags = GpuPackageParse::parseTags(root);
     entry.catalogOrder = root.value(QStringLiteral("order")).toInt(0);
+    // Dafin: the image parameter a brush effect paints into (checked against the parameter list
+    // once it is parsed, below).
+    entry.brushMatteParam = root.value(QStringLiteral("paints")).toString();
 
     // A single name, or a list when a package needs more than one kind of per-frame data.
     const QJsonValue requiresValue = root.value(QStringLiteral("requires"));
@@ -186,6 +189,22 @@ EffectPresetEntry EffectPackageLoader::loadPackage(const QString &packageDir, QS
         }
         entry.gpu.needsDepth = entry.needsDepth;
         entry.gpu.needsMask = entry.needsMask;
+        // Dafin: a brush effect paints into one of its own image parameters, so the key has to
+        // name one. A typo would leave the brush painting nothing with no sign of why.
+        if (!entry.brushMatteParam.isEmpty()) {
+            const auto it = std::find_if(entry.meta.parameters.cbegin(), entry.meta.parameters.cend(),
+                                         [&](const drift::EffectParamSpec &spec) {
+                                             return spec.key == entry.brushMatteParam
+                                                    && spec.type == drift::EffectParamType::Image;
+                                         });
+            if (it == entry.meta.parameters.cend()) {
+                entry.gpu.valid = false;
+                setError(errorOut, &entry,
+                         QStringLiteral("\"paints\": \"%1\" names no image parameter")
+                             .arg(entry.brushMatteParam));
+                return entry;
+            }
+        }
         return entry;
     }
 

@@ -292,6 +292,9 @@ bool parseParameters(const QJsonArray &params, QList<drift::EffectParamSpec> *ou
         }
         spec.step = p.value(QStringLiteral("step")).toDouble(
             p.value(QStringLiteral("ui")).toObject().value(QStringLiteral("step")).toDouble(0.0));
+        // Dafin: a parameter written by something other than a control (a brush's painted matte).
+        spec.hidden = p.value(QStringLiteral("ui")).toObject().value(QStringLiteral("control"))
+                          .toString() == QLatin1String("none");
         if (spec.type == drift::EffectParamType::Int)
             spec.step = 1.0;
         if (spec.type == drift::EffectParamType::Enum) {

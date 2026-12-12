@@ -60,6 +60,10 @@ struct EffectParamSpec
     // Controls a shader stage GLES cannot compile. The inspector drops these on an ES context,
     // where the renderer ignores them anyway.
     bool desktopGlOnly = false;
+    // Dafin ("ui": { "control": "none" }): the inspector draws no row for this parameter, because
+    // something other than a control writes it — a brush effect's painted matte, say. It still
+    // reaches the shader, keyframes and the project file like any other parameter.
+    bool hidden = false;
     // Inspector section this parameter folds into ("Light 2"); empty for the effect's own
     // controls. Presentation only: it never reaches the shader.
     QString group;

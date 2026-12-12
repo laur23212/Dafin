@@ -295,7 +295,8 @@ void PreviewController::updateActiveTool()
     else if (!m_guideEditSetId.isEmpty())
         tool = QStringLiteral("guideEdit");
     else if (!m_maskingTool.isEmpty()) {
-        if (m_maskingTool == QLatin1String("brush"))
+        // Dafin: the Effects panel's brush effects paint with the mask brush's own overlay.
+        if (m_maskingTool == QLatin1String("brush") || m_maskingTool == QLatin1String("effectBrush"))
             tool = QStringLiteral("maskBrush");
         // Dafin: Object and Quick Selection are modes of the AI overlay (one SAM2 session).
         else if (m_maskingTool == QLatin1String("ai") || m_maskingTool == QLatin1String("object")
@@ -2030,11 +2031,17 @@ void PreviewController::setMaskingTool(const QString &tool)
                                        || tool == QLatin1String("ai") || tool == QLatin1String("tracker")
                                        || tool == QLatin1String("pen") || tool == QLatin1String("object")
                                        || tool == QLatin1String("quick")
+                                       || tool == QLatin1String("effectBrush")
                                    ? tool
                                    : QString();
     if (m_maskingTool == normalized)
         return;
     m_maskingTool = normalized;
+    // Dafin: any other tool taking the preview stops painting a brush effect. After the tool is
+    // already this one, so endEffectPaint (which clears a tool still set to "effectBrush") has
+    // nothing left to clear and cannot come back around.
+    if (normalized != QLatin1String("effectBrush") && m_app.masking() && m_app.masking()->effectPaint())
+        m_app.masking()->endEffectPaint();
     emit maskingToolChanged();
     updateActiveTool();
 }

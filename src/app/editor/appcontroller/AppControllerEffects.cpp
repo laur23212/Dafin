@@ -3,6 +3,7 @@
 #include "engine/packages/effects/EffectCatalog.h"
 #include "core/base/LowSpec.h"
 #include "core/effects/EffectStackStore.h"
+#include "app/editor/sessions/MaskingController.h"
 #include "app/jobs/vision/FaceTrackingController.h"
 #include "app/jobs/vision/SegmentationController.h"
 
@@ -237,6 +238,19 @@ void AppController::addEffect(int trackIndex, int clipIndex, const QString &effe
 
     pushProjectEdit(before, tr("Add effect"));
     finishEdit(tr("Effect added"));
+
+    // Dafin: a brush effect (Blur / Lighten / Darken Brush) only acts where it is painted, so
+    // adding one turns painting on at once — otherwise it would look like nothing happened. The
+    // selection is the adjustment carrying the stack, and normalizeProjectStructure has already
+    // carried it across any reorder, so the indices to use are the selection's.
+    if (!def->brushMatteParam.isEmpty() && isValidClipIndex(m_selectedTrack, m_selectedClip)) {
+        const int added =
+            m_project.tracks().at(m_selectedTrack).clips.at(m_selectedClip).effects.size() - 1;
+        if (!m_masking->beginEffectPaint(m_selectedTrack, m_selectedClip, added)) {
+            setLastMessage(tr("This brush paints on a video or picture clip"),
+                           QStringLiteral("warning"));
+        }
+    }
 
     if (faceSourceId.isEmpty() || m_faces->detecting() || !m_faces->available())
         return;

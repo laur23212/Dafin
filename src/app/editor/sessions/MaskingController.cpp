@@ -14,6 +14,8 @@
 #include "core/project/Project.h"
 #include "core/project/Track.h"
 #include "engine/encode/writers/MatteWriter.h"
+#include "engine/packages/effects/EffectCatalog.h"
+#include "ui/preview/PreviewController.h"
 
 #include <QCoreApplication>
 #include <QDebug>
@@ -640,7 +642,12 @@ QVariantMap MaskingController::maskTarget() const
     }
 
     if (track.isAdjustmentLane()) {
-        if (clip.adjustmentKind != drift::AdjustmentKind::Mask)
+        // Dafin: while a brush effect is being painted, the adjustment carrying its stack resolves
+        // to the clip under it just as a mask adjustment does, so the brush overlay has a frame to
+        // paint in while the Effects tab stays open on the stack.
+        const bool paintedStack = m_effectPaint && clip.id == m_effectHostId
+                                  && clip.adjustmentKind == drift::AdjustmentKind::VideoEffects;
+        if (clip.adjustmentKind != drift::AdjustmentKind::Mask && !paintedStack)
             return targetMap(QStringLiteral("none"), -1, -1, {});
         const int parent = drift::adjustmentLaneParentIndex(project, trackIndex);
         if (parent < 0)
@@ -773,6 +780,22 @@ void MaskingController::brushStroke(int trackIndex, int clipIndex, const QVarian
 void MaskingController::paintStroke(int trackIndex, int clipIndex, const BrushPreviewStroke &stroke,
                                     quint64 strokeSeq)
 {
+    // Dafin: a brush effect is being painted, so the stroke goes into that effect's own matte
+    // rather than into a mask. Only on the clip it was started on: the overlay paints whatever is
+    // selected, and the selection can move while a stroke is in the air.
+    if (m_effectPaint) {
+        const QPair<int, int> painted = effectPaintClip();
+        if (painted.first == trackIndex && painted.second == clipIndex) {
+            paintEffectStroke(trackIndex, clipIndex, stroke, strokeSeq);
+            return;
+        }
+        // The selection moved to another clip while painting was on. Painting a mask there
+        // instead would be a surprise, so the stroke is dropped and the brush let go.
+        dropPendingStroke(strokeSeq);
+        endEffectPaint();
+        return;
+    }
+
     const QPair<int, int> cutout = selectedCutoutMask(trackIndex, clipIndex);
     if (cutout.first >= 0) {
         paintCutoutPatch(m_app->m_project.tracks().at(cutout.first).clips.at(cutout.second).id, stroke, strokeSeq);
@@ -955,6 +978,257 @@ void MaskingController::brushFill(int trackIndex, int clipIndex, bool clear)
     image.fill(clear ? 0 : 255);
     commitBrushMatte(trackIndex, clipIndex, image, clear ? tr("Clear mask") : tr("Fill mask"), 0,
                      /*resetGeometry=*/true);
+}
+
+// ---------------------------------------------------------------------------------------------
+// Dafin: painting a brush effect's own matte.
+//
+// A brush effect (Blur / Lighten / Darken Brush) carries its painted area as an "image" parameter
+// of that one effect instance, named by "paints" in its package. That is why several of them can
+// sit on one clip and look different: a mask-scoped effect would read the clip's whole mask stack,
+// which every such effect on the clip shares. The matte is a gray PNG the size of the clip's frame
+// — the same file a brush mask uses, painted by the same code — and the compositor binds it as an
+// ordinary sampler parameter, so preview and export are the same path and keyframes, undo and the
+// project file need nothing new.
+// ---------------------------------------------------------------------------------------------
+
+void MaskingController::dropPendingStroke(quint64 strokeSeq)
+{
+    for (int i = 0; strokeSeq != 0 && i < m_pendingStrokes.size(); ++i) {
+        if (m_pendingStrokes.at(i).seq == strokeSeq) {
+            m_pendingStrokes.removeAt(i);
+            break;
+        }
+    }
+    emit strokePreviewChanged();
+}
+
+QPair<int, int> MaskingController::effectPaintHost() const
+{
+    int trackIndex = -1;
+    int clipIndex = -1;
+    if (m_effectHostId.isEmpty()
+        || !drift::mcpdetail::findClipById(m_app->m_project, m_effectHostId, &trackIndex, &clipIndex)) {
+        return {-1, -1};
+    }
+    return {trackIndex, clipIndex};
+}
+
+QPair<int, int> MaskingController::effectPaintClip() const
+{
+    int trackIndex = -1;
+    int clipIndex = -1;
+    if (m_effectClipId.isEmpty()
+        || !drift::mcpdetail::findClipById(m_app->m_project, m_effectClipId, &trackIndex, &clipIndex)) {
+        return {-1, -1};
+    }
+    return {trackIndex, clipIndex};
+}
+
+const drift::Effect *MaskingController::paintedEffect() const
+{
+    const QPair<int, int> host = effectPaintHost();
+    if (host.first < 0 || m_effectIndex < 0)
+        return nullptr;
+    const drift::Clip &clip = m_app->m_project.tracks().at(host.first).clips.at(host.second);
+    if (m_effectIndex >= clip.effects.size()
+        || clip.effects.at(m_effectIndex).catalogId != m_effectCatalogId) {
+        return nullptr;
+    }
+    return &clip.effects.at(m_effectIndex);
+}
+
+QString MaskingController::paintedMatteKey() const
+{
+    const drift::Effect *effect = paintedEffect();
+    if (!effect)
+        return {};
+    const EffectPresetEntry *def = effectDefForId(effect->catalogId);
+    return def ? def->brushMatteParam : QString();
+}
+
+bool MaskingController::paintingEffect(int effectIndex) const
+{
+    return m_effectPaint && effectIndex >= 0 && effectIndex == m_effectIndex;
+}
+
+bool MaskingController::beginEffectPaint(int trackIndex, int clipIndex, int effectIndex)
+{
+    if (!m_app->isValidClipIndex(trackIndex, clipIndex) || effectIndex < 0)
+        return false;
+
+    // The stack lives on the VideoEffects adjustment pinned to the clip, so an index from the
+    // Effects tab is an index into that; the media clip under it is what the matte covers.
+    int hostTrack = trackIndex;
+    int hostClip = clipIndex;
+    if (!m_app->redirectToEffectHost(&hostTrack, &hostClip, drift::AdjustmentKind::VideoEffects,
+                                     /*create=*/false)) {
+        return false;
+    }
+    const drift::Clip &host = m_app->m_project.tracks().at(hostTrack).clips.at(hostClip);
+    if (effectIndex >= host.effects.size())
+        return false;
+    const EffectPresetEntry *def = effectDefForId(host.effects.at(effectIndex).catalogId);
+    if (!def || def->brushMatteParam.isEmpty())
+        return false;
+
+    const drift::ClipRef media = m_app->sourceClipRef(hostTrack, hostClip);
+    if (media.trackIndex < 0 || !isBrushTarget(media.trackIndex, media.clipIndex))
+        return false;
+
+    strokeCancel();
+    m_effectHostId = host.id;
+    m_effectClipId = m_app->m_project.tracks().at(media.trackIndex).clips.at(media.clipIndex).id;
+    m_effectIndex = effectIndex;
+    m_effectCatalogId = host.effects.at(effectIndex).catalogId;
+    m_effectPaint = true;
+    emit effectPaintChanged();
+    // The brush overlay, under its own tool name so picking a mask tool turns this off.
+    if (m_app->preview())
+        m_app->preview()->setMaskingTool(QStringLiteral("effectBrush"));
+    return true;
+}
+
+void MaskingController::endEffectPaint()
+{
+    if (!m_effectPaint)
+        return;
+    strokeCancel();
+    m_effectPaint = false;
+    m_effectHostId.clear();
+    m_effectClipId.clear();
+    m_effectIndex = -1;
+    m_effectCatalogId.clear();
+    emit effectPaintChanged();
+    if (m_app->preview() && m_app->preview()->maskingTool() == QLatin1String("effectBrush"))
+        m_app->preview()->setMaskingTool(QString());
+}
+
+QImage MaskingController::effectMatte(int trackIndex, int clipIndex) const
+{
+    const QString key = m_effectHostId + QLatin1Char('#') + QString::number(m_effectIndex);
+    // Saves in flight mean the effect's parameter still names an older file, so m_fxImage is the
+    // only up-to-date copy; it is also the only copy before the first save.
+    if ((m_fxSavesInFlight > 0 || m_fxSaveFailed) && !m_fxImage.isNull() && m_fxKey == key)
+        return m_fxImage;
+
+    const drift::Effect *effect = paintedEffect();
+    const QString matteKey = paintedMatteKey();
+    const QString path = effect && !matteKey.isEmpty()
+                             ? effect->parameters.value(matteKey).toString()
+                             : QString();
+    if (!path.isEmpty()) {
+        QImage image(path);
+        if (!image.isNull())
+            return image.convertToFormat(QImage::Format_Grayscale8);
+    }
+    QImage blank(brushMatteSize(trackIndex, clipIndex), QImage::Format_Grayscale8);
+    blank.fill(0);
+    return blank;
+}
+
+void MaskingController::paintEffectStroke(int trackIndex, int clipIndex, const BrushPreviewStroke &stroke,
+                                          quint64 strokeSeq)
+{
+    if (paintedMatteKey().isEmpty()) {
+        // The effect was removed or reordered under the brush: drop the stroke rather than
+        // leaving its preview on screen or landing it on whatever sits at that index now.
+        dropPendingStroke(strokeSeq);
+        endEffectPaint();
+        return;
+    }
+
+    QImage image = effectMatte(trackIndex, clipIndex);
+    const QSizeF frame = brushFrameSize(trackIndex, clipIndex);
+    // The matte always covers the whole frame — nothing moves it, as a mask's rect can be moved —
+    // so the stroke maps straight across and the dab is the ring's size in frame pixels.
+    const drift::masking::MatteSpace space = drift::masking::MatteSpace::fullFrame(frame, image.size());
+    const double radiusFramePx = stroke.size * frame.width() / 2.0;
+
+    QVector<QPointF> pixels;
+    QVector<double> radii;
+    pixels.reserve(stroke.points.size());
+    radii.reserve(stroke.points.size());
+    for (int i = 0; i < stroke.points.size(); ++i) {
+        pixels.append(space.toMatte(stroke.points.at(i)));
+        radii.append(radiusFramePx * space.matteScale()
+                     * brushPressureScale(stroke.pressures.value(i, 1.0), stroke.pressureSize));
+    }
+    drift::masking::paintBrushStroke(image, pixels, radii, stroke.hardness, stroke.opacity, stroke.erase);
+    commitEffectMatte(trackIndex, clipIndex, image, tr("Brush stroke"), strokeSeq);
+}
+
+void MaskingController::effectBrushFill(bool clear)
+{
+    const QPair<int, int> clip = effectPaintClip();
+    if (!m_effectPaint || clip.first < 0 || paintedMatteKey().isEmpty())
+        return;
+    QImage image(brushMatteSize(clip.first, clip.second), QImage::Format_Grayscale8);
+    image.fill(clear ? 0 : 255);
+    commitEffectMatte(clip.first, clip.second, image,
+                      clear ? tr("Clear painted area") : tr("Fill painted area"), 0);
+}
+
+void MaskingController::commitEffectMatte(int trackIndex, int clipIndex, const QImage &image,
+                                          const QString &undoText, quint64 strokeSeq)
+{
+    Q_UNUSED(trackIndex);
+    Q_UNUSED(clipIndex);
+    const QString path = QDir(drift::matteCacheDir())
+                             .filePath(QUuid::createUuid().toString(QUuid::WithoutBraces) + QStringLiteral(".png"));
+    m_fxImage = image;
+    m_fxKey = m_effectHostId + QLatin1Char('#') + QString::number(m_effectIndex);
+    m_fxPendingPath = path;
+    m_fxSaveFailed = false;
+    m_sessionBrushMattes.insert(QFileInfo(path).absoluteFilePath());
+    ++m_fxSavesInFlight;
+    setBrushSavesInFlight(m_brushSavesInFlight + 1);
+    // The same single-thread pool as the mask brush, so saves land in stroke order and
+    // waitForBrushSaves (which undo waits on) covers these too.
+    (void)QtConcurrent::run(&m_brushPool, [this, image, path, undoText, strokeSeq] {
+        const bool ok = image.convertToFormat(QImage::Format_Grayscale8).save(path, "PNG");
+        QMetaObject::invokeMethod(this, [this, ok, path, undoText, strokeSeq] {
+            finishEffectSave(ok, path, undoText, strokeSeq);
+        }, Qt::QueuedConnection);
+    });
+}
+
+void MaskingController::finishEffectSave(bool ok, const QString &path, const QString &undoText,
+                                         quint64 strokeSeq)
+{
+    setBrushSavesInFlight(m_brushSavesInFlight - 1);
+    m_fxSavesInFlight = std::max(0, m_fxSavesInFlight - 1);
+    const auto applied = qScopeGuard([this, strokeSeq] {
+        for (int i = 0; strokeSeq != 0 && i < m_pendingStrokes.size(); ++i) {
+            if (m_pendingStrokes.at(i).seq == strokeSeq) {
+                m_pendingStrokes.removeAt(i);
+                break;
+            }
+        }
+        emit strokePreviewChanged();
+        emit brushApplied(m_effectClipId);
+    });
+
+    if (!ok) {
+        // The strokes are still in m_fxImage, so the next save writes them out again.
+        m_fxSaveFailed = true;
+        m_app->setLastMessage(tr("Could not save the painted area"), QStringLiteral("warning"));
+        return;
+    }
+    const QPair<int, int> host = effectPaintHost();
+    const QString key = paintedMatteKey();
+    if (host.first < 0 || key.isEmpty())
+        return;
+
+    // The copy comes first: the reference below writes into the project's own data, which the
+    // copy must not be sharing by then.
+    const drift::Project before = m_app->m_project;
+    drift::Clip &clip = m_app->m_project.tracks()[host.first].clips[host.second];
+    if (m_effectIndex < 0 || m_effectIndex >= clip.effects.size())
+        return;
+    clip.effects[m_effectIndex].parameters.insert(key, path);
+    m_app->pushProjectEdit(before, undoText);
+    m_app->finishEdit(tr("Area painted"));
 }
 
 bool MaskingController::isBrushTarget(int trackIndex, int clipIndex) const

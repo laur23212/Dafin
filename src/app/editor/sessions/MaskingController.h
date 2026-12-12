@@ -40,6 +40,7 @@ inline double brushPressureScale(double pressure, bool pressureSize)
 }
 
 namespace drift {
+struct Effect;
 struct Mask;
 struct MediaAsset;
 }
@@ -70,6 +71,14 @@ class MaskingController : public QObject
     // Dafin: the Quick Selection brush's diameter as a share of the frame's width (as brushSize),
     // its own so switching tools keeps each size. [ and ] change it.
     Q_PROPERTY(double selectionBrushSize READ selectionBrushSize WRITE setSelectionBrushSize NOTIFY selectionBrushSizeChanged)
+    // Dafin: the Effects panel's brush effects (Blur / Lighten / Darken Brush) paint a matte of
+    // their own — an "image" parameter of that one effect — instead of a mask, so several of them
+    // can sit on one clip with a different painted area each. While this is on, every stroke the
+    // brush overlay sends goes into that matte; the brush settings and the overlay are the mask
+    // brush's, so the two feel the same.
+    Q_PROPERTY(bool effectPaint READ effectPaint NOTIFY effectPaintChanged)
+    // The index in the stack of the effect being painted, or -1.
+    Q_PROPERTY(int effectPaintIndex READ effectPaintIndex NOTIFY effectPaintChanged)
     Q_PROPERTY(bool strokeActive READ strokeActive NOTIFY strokePreviewChanged)
     // Strokes released whose matte has not landed yet; BrushStrokeItem index 0.. draws them.
     Q_PROPERTY(int pendingStrokeCount READ pendingStrokeCount NOTIFY strokePreviewChanged)
@@ -99,6 +108,8 @@ public:
     void setSelectionBrushSize(double size);
     bool brushPressureSize() const { return m_brushPressureSize; }
     void setBrushPressureSize(bool on);
+    bool effectPaint() const { return m_effectPaint; }
+    int effectPaintIndex() const { return m_effectPaint ? m_effectIndex : -1; }
     bool strokeActive() const { return m_stroke.active; }
     int pendingStrokeCount() const { return m_pendingStrokes.size(); }
     // The stroke being painted (index -1) or the index-th released one, else null.
@@ -167,6 +178,19 @@ public:
     // tr("Edit mask curve"); the preview form is a live drag committed by EditorState.commitPreviewDrag().
     Q_INVOKABLE void setMaskHandles(int trackIndex, int clipIndex, const QVariantList &handles);
     Q_INVOKABLE void previewSetMaskHandles(int trackIndex, int clipIndex, const QVariantList &handles);
+
+    // Dafin: start painting effect `effectIndex` of the stack that (trackIndex, clipIndex) carries.
+    // The pair may be the media clip or the VideoEffects adjustment pinned to it; the effect must
+    // be one that paints ("paints" in its package). Turns the preview's brush on and selects the
+    // adjustment, so the Effects tab stays open. False when there is no such effect.
+    Q_INVOKABLE bool beginEffectPaint(int trackIndex, int clipIndex, int effectIndex);
+    // Stops painting (the Paint switch, another tool taking the preview, the selection moving off).
+    Q_INVOKABLE void endEffectPaint();
+    // Whether `effectIndex` of the selected stack is the effect being painted.
+    Q_INVOKABLE bool paintingEffect(int effectIndex) const;
+    // Fills the painted area of the effect being painted (coverage 1) or clears it (0). One undo
+    // step, tr("Fill painted area") / tr("Clear painted area").
+    Q_INVOKABLE void effectBrushFill(bool clear);
 
     // Paints one stroke (normalized {x,y} points in the target clip's frame) into the target's brush
     // matte and saves it. `erase` true removes coverage (right-button strokes pass true regardless of
@@ -269,6 +293,7 @@ public:
 
 signals:
     void brushSettingsChanged();
+    void effectPaintChanged();
     void penOnHostChanged();
     void selectionBrushSizeChanged();
     void brushSavingChanged();
@@ -306,6 +331,27 @@ private:
                          quint64 strokeSeq, bool onHost = false, bool resetGeometry = false);
     void paintStroke(int trackIndex, int clipIndex, const BrushPreviewStroke &stroke, quint64 strokeSeq);
     bool isBrushTarget(int trackIndex, int clipIndex) const;
+
+    // Dafin, effect paint. The clip carrying the stack (a VideoEffects adjustment, or the clip
+    // itself) and the media clip whose frame the matte covers, resolved from the ids now: an edit
+    // that shifts indices mid-stroke cannot redirect the paint.
+    // Forgets a released stroke whose matte will never land, so its preview leaves the screen.
+    void dropPendingStroke(quint64 strokeSeq);
+    QPair<int, int> effectPaintHost() const;
+    QPair<int, int> effectPaintClip() const;
+    // The effect being painted, or null.
+    const drift::Effect *paintedEffect() const;
+    // The key of its "image" parameter the brush paints into ("paints"), or empty.
+    QString paintedMatteKey() const;
+    // The matte to paint on: the copy still waiting for its save, else the parameter's file, else
+    // a black one of the clip's matte size.
+    QImage effectMatte(int trackIndex, int clipIndex) const;
+    void paintEffectStroke(int trackIndex, int clipIndex, const BrushPreviewStroke &stroke,
+                           quint64 strokeSeq);
+    // Saves `image` as a new matte file on m_brushPool, then points the effect's parameter at it.
+    void commitEffectMatte(int trackIndex, int clipIndex, const QImage &image, const QString &undoText,
+                           quint64 strokeSeq);
+    void finishEffectSave(bool ok, const QString &path, const QString &undoText, quint64 strokeSeq);
     // The (track, clip) of the selected AI cutout mask pinned to the target, or {-1, -1}.
     QPair<int, int> selectedCutoutMask(int trackIndex, int clipIndex) const;
     // Paints `stroke` into the cutout's fix for the playhead frame and saves it as a new PNG.
@@ -336,6 +382,23 @@ private:
     bool m_brushOnHost = false;
     bool m_penOnHost = false;
     double m_selectionBrushSize = 0.06;
+    // Dafin, effect paint: the stack's clip and the media clip under it, by id, plus the effect's
+    // index in that stack. m_fxImage is the matte painted so far while its save is in flight (the
+    // project still names the older file), keyed by m_fxKey so a different effect starts clean.
+    bool m_effectPaint = false;
+    QString m_effectHostId;
+    QString m_effectClipId;
+    int m_effectIndex = -1;
+    // Effects have no id of their own, so the index is the only handle: the catalog id it was
+    // started on is kept as a check, and painting stops rather than landing on another effect
+    // when the stack is reordered or the effect removed under it.
+    QString m_effectCatalogId;
+    QImage m_fxImage;
+    QString m_fxPendingPath;
+    QString m_fxKey;
+    int m_fxSavesInFlight = 0;
+    // The newest save failed: m_fxImage holds strokes no file has, and the next stroke retries them.
+    bool m_fxSaveFailed = false;
     struct LiveStroke
     {
         bool active = false;

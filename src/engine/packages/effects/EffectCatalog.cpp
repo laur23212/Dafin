@@ -162,6 +162,8 @@ QStringList effectPresetIds()
 QList<QPair<QString, QString>> effectCategories()
 {
     QList<QPair<QString, QString>> cats = {
+        // Dafin: the brush effects (Blur, Lighten, Darken) lead, so the chip sits next to All.
+        {QStringLiteral("brushes"), QCoreApplication::translate("EffectCatalog", "Brushes")},
         {QStringLiteral("color"), QCoreApplication::translate("EffectCatalog", "Color")},
         {QStringLiteral("glitch"), QCoreApplication::translate("EffectCatalog", "Glitch & Distortion")},
         {QStringLiteral("retro"), QCoreApplication::translate("EffectCatalog", "Retro / Analog")},

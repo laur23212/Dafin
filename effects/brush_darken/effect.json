@@ -1,0 +1,47 @@
+{
+  "id": "dafin.fx.brush-darken",
+  "version": "1.0.0",
+  "displayName": "Darken Brush (Burn)",
+  "category": "brushes",
+  "order": 12,
+  "description": "Paint shadow into the picture, like Photoshop's Burn tool. Only what you paint is deepened.",
+  "backend": "gpu",
+  "paints": "matte",
+  "tags": ["brush", "burn", "darken", "paint", "exposure"],
+  "parameters": [
+    {
+      "identifier": "strength",
+      "displayName": "How much darker",
+      "type": "float",
+      "minValue": 0.0,
+      "maxValue": 1.0,
+      "defaultValue": 0.5,
+      "ui": { "control": "slider", "precision": 2 }
+    },
+    {
+      "identifier": "toneRange",
+      "displayName": "Range",
+      "type": "choice",
+      "options": ["Shadows", "Midtones", "Highlights"],
+      "defaultValue": 1
+    },
+    {
+      "identifier": "matte",
+      "displayName": "Painted area",
+      "type": "image",
+      "ui": { "control": "none" }
+    }
+  ],
+  "pipeline": {
+    "intermediateBuffers": [],
+    "passes": [
+      {
+        "passIndex": 0,
+        "fragmentShader": "main.frag",
+        "inputs": [ { "type": "source_texture" } ],
+        "output": { "type": "canvas" }
+      }
+    ]
+  },
+  "thumbnail": "thumbnail.webp"
+}

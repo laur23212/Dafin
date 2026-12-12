@@ -1,0 +1,40 @@
+{
+  "id": "dafin.fx.brush-blur",
+  "version": "1.0.0",
+  "displayName": "Blur Brush",
+  "category": "brushes",
+  "order": 10,
+  "description": "Paint a blur onto the picture, like Photoshop's Blur tool. Only what you paint is blurred.",
+  "backend": "gpu",
+  "paints": "matte",
+  "tags": ["brush", "blur", "paint", "soften"],
+  "parameters": [
+    {
+      "identifier": "strength",
+      "displayName": "Strength",
+      "type": "float",
+      "minValue": 0.0,
+      "maxValue": 100.0,
+      "defaultValue": 30.0,
+      "ui": { "control": "slider", "precision": 0 }
+    },
+    {
+      "identifier": "matte",
+      "displayName": "Painted area",
+      "type": "image",
+      "ui": { "control": "none" }
+    }
+  ],
+  "pipeline": {
+    "intermediateBuffers": [],
+    "passes": [
+      {
+        "passIndex": 0,
+        "fragmentShader": "main.frag",
+        "inputs": [ { "type": "source_texture" } ],
+        "output": { "type": "canvas" }
+      }
+    ]
+  },
+  "thumbnail": "thumbnail.webp"
+}

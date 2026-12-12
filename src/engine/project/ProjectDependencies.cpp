@@ -266,6 +266,15 @@ QList<MediaEntry> collectMedia(const Project &project, bool embedSource)
                 if (!def)
                     continue;
                 for (const drift::EffectParamSpec &spec : def->meta.parameters) {
+                    // Dafin: a brush effect's painted matte travels with the project, as a mask's
+                    // does. A package's own default picture lives inside the package, so only a
+                    // value that is not the default is a file of this project's.
+                    if (spec.type == drift::EffectParamType::Image) {
+                        const QString mattePath = effect.parameters.value(spec.key).toString();
+                        if (!mattePath.isEmpty() && mattePath != spec.defaultString)
+                            append(mattePath, MediaRole::Matte, true);
+                        continue;
+                    }
                     if (!spec.isFilePath())
                         continue;
                     // Read from effect.parameters directly — keyframes never apply to file params.

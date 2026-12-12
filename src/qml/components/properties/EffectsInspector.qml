@@ -148,6 +148,19 @@ Item {
                     inspector: root
                 }
 
+                // Dafin: a brush effect paints where it applies, so its card carries the brush
+                // controls above its own settings.
+                Loader {
+                    active: (effectCard.effectData.paints || "") !== ""
+                    visible: active
+                    width: parent.width
+                    opacity: effectCard.effectEnabled ? 1 : 0.45
+                    sourceComponent: EffectsBrushSection {
+                        effectIndex: effectCard.index
+                        painted: effectCard.effectData.painted === true
+                    }
+                }
+
                 Loader {
                     active: effectCard.effectData.catalogId === "face_props"
                     visible: active
