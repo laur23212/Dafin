@@ -1,0 +1,110 @@
+{
+ "format": "dafin.scene-title",
+ "version": 1,
+ "id": "dafin.library.suspension",
+ "label": "Suspension",
+ "category": "Cinematic",
+ "source": {
+  "asset": "103B",
+  "version": "103B_Suspension_v1",
+  "sha256": "a025a705c8a4b93eaa85a8a8a1e3d33d399152bad65e325071c6ecc982bc3f93",
+  "renderer_sha256": "cddae3bef63ae7c2a6d165c9ad59130aaff27ea90164a0a8a0a9ff239b768fb4",
+  "script": "drafts/103B_Suspension_v1/render/render.py",
+  "status": "creator external MP4 pass (\"They all pass\"); native port, creator native sign-off pending"
+ },
+ "canvas": {
+  "width": 1920,
+  "height": 1080
+ },
+ "timing": {
+  "duration": 6.0,
+  "fps": 25,
+  "cadence": "match",
+  "hold": [
+   1.64,
+   5.16
+  ]
+ },
+ "render": {
+  "profile": "draft1x"
+ },
+ "preview": {
+  "background": {
+   "kind": "solid",
+   "color": [
+    230,
+    222,
+    207
+   ]
+  },
+  "encode": {
+   "preset": "veryfast",
+   "crf": 18
+  }
+ },
+ "fonts": {
+  "main": {
+   "file": "NotoSansDisplay-CondensedBlack.ttf",
+   "sha256": "62fd7c1bd61bbb211c6d6b9bd065044043319bdcd318aea93867265da08027b2",
+   "package": "Debian fonts-noto-extra 20201225-2 (googlefonts/noto-fonts)"
+  },
+  "second": {
+   "file": "NotoSansDisplay-CondensedBlack.ttf",
+   "sha256": "62fd7c1bd61bbb211c6d6b9bd065044043319bdcd318aea93867265da08027b2",
+   "package": "Debian fonts-noto-extra 20201225-2 (googlefonts/noto-fonts)"
+  }
+ },
+ "params": [
+  {
+   "id": "text",
+   "type": "text",
+   "default": "BEYOND THE EDGE",
+   "label": "Title"
+  },
+  {
+   "id": "secondary",
+   "type": "text",
+   "default": "",
+   "label": "Subtitle"
+  },
+  {
+   "id": "color",
+   "type": "color",
+   "default": "#212427",
+   "label": "Text colour"
+  },
+  {
+   "id": "accent",
+   "type": "color",
+   "default": "#7D402B",
+   "label": "Accent colour"
+  }
+ ],
+ "actors": [
+  {
+   "id": "title",
+   "role": "title",
+   "type": "text",
+   "text": "{text}",
+   "font": "main",
+   "size": 164,
+   "color": [
+    255,
+    255,
+    255
+   ],
+   "at": {
+    "baseline": [
+     960,
+     540
+    ]
+   },
+   "effect": {
+    "type": "suspension",
+    "secondary": "{secondary}",
+    "color": "{color}",
+    "accent": "{accent}"
+   }
+  }
+ ]
+}

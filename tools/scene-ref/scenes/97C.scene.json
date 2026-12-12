@@ -1,0 +1,110 @@
+{
+ "format": "dafin.scene-title",
+ "version": 1,
+ "id": "dafin.library.chapterreel",
+ "label": "Chapter Reel",
+ "category": "Editorial",
+ "source": {
+  "asset": "97C",
+  "version": "97C_Chapter_Reel_v1",
+  "sha256": "2a57296f9b5c66038af7e3396f91b1af1999ed04f162089b2ffe4256c078d588",
+  "renderer_sha256": "2089278514aaacc58869829d3c25786e9bdc21d4191dbbc16c0dbb7372fc4c10",
+  "script": "drafts/97C_Chapter_Reel_v1/render/render.py",
+  "status": "creator external MP4 pass (\"They all pass\"); native port, creator native sign-off pending"
+ },
+ "canvas": {
+  "width": 1920,
+  "height": 1080
+ },
+ "timing": {
+  "duration": 6.0,
+  "fps": 25,
+  "cadence": "match",
+  "hold": [
+   1.52,
+   5.2
+  ]
+ },
+ "render": {
+  "profile": "draft1x"
+ },
+ "preview": {
+  "background": {
+   "kind": "solid",
+   "color": [
+    20,
+    25,
+    30
+   ]
+  },
+  "encode": {
+   "preset": "veryfast",
+   "crf": 18
+  }
+ },
+ "fonts": {
+  "main": {
+   "file": "NotoSerifDisplay-Medium.ttf",
+   "sha256": "ae125c4ab952dd4e9c70beb9b4b7a268ed541b4d5f609935c00ace16e7409d19",
+   "package": "Debian fonts-noto-core / fonts-noto-extra 20201225-2 (googlefonts/noto-fonts)"
+  },
+  "second": {
+   "file": "NotoSansDisplay-ExtraCondensedBlack.ttf",
+   "sha256": "ed4127baab97bc1d3bca4656f9edeb097a7f6cc1b1bc37a031122b1c7e101006",
+   "package": "Debian fonts-noto-extra 20201225-2 (googlefonts/noto-fonts)"
+  }
+ },
+ "params": [
+  {
+   "id": "text",
+   "type": "text",
+   "default": "Beyond the frame",
+   "label": "Title"
+  },
+  {
+   "id": "secondary",
+   "type": "text",
+   "default": "03",
+   "label": "Chapter number"
+  },
+  {
+   "id": "color",
+   "type": "color",
+   "default": "#F4EEDE",
+   "label": "Text colour"
+  },
+  {
+   "id": "accent",
+   "type": "color",
+   "default": "#C7A067",
+   "label": "Accent colour"
+  }
+ ],
+ "actors": [
+  {
+   "id": "title",
+   "role": "title",
+   "type": "text",
+   "text": "{text}",
+   "font": "main",
+   "size": 90,
+   "color": [
+    255,
+    255,
+    255
+   ],
+   "at": {
+    "baseline": [
+     960,
+     540
+    ]
+   },
+   "effect": {
+    "type": "chapterreel",
+    "secondary": "{secondary}",
+    "color": "{color}",
+    "accent": "{accent}"
+   }
+  }
+ ]
+}

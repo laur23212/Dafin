@@ -1,0 +1,33 @@
+{
+  "id": "95C_Field_Notes_v1",
+  "kind": "locator",
+  "title": "Transylvania",
+  "secondary": "ROMANIA",
+  "font": "NotoSerifDisplay-Medium.ttf",
+  "font2": "NotoSansDisplay-Medium.ttf",
+  "size": 91,
+  "size2": 35,
+  "tracking": 0,
+  "color": [
+    245,
+    240,
+    229
+  ],
+  "accent": [
+    207,
+    171,
+    103
+  ],
+  "background": [
+    29,
+    34,
+    37
+  ],
+  "entry": 1.32,
+  "exit": 0.88,
+  "description": "Documentary location identifier: an anchored rule grows vertically, then its typography enters through a moving alpha aperture. A warm small-cap location label remains independently editable, and the clear left alignment works as a lower third without a permanent background plate.",
+  "font_hashes": {
+    "NotoSansDisplay-Medium.ttf": "0d7de6c6a264dfa9b0e93efc1338414bff20f79aaf9ff85e3a9fc901bdf9dbea",
+    "NotoSerifDisplay-Medium.ttf": "ae125c4ab952dd4e9c70beb9b4b7a268ed541b4d5f609935c00ace16e7409d19"
+  }
+}

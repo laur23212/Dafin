@@ -1,0 +1,84 @@
+{
+ "format": "dafin.scene-title",
+ "version": 1,
+ "id": "dafin.library.contratimp",
+ "label": "Contratimp",
+ "category": "Cinematic",
+ "source": {
+  "asset": "91B",
+  "version": "91B_Contratimp_v1",
+  "sha256": "3cef66c5636a42faf1874b300af3849049cd74c8d42ceb133af5304e08d4aa26",
+  "renderer_sha256": "d0b82ea980800945b4527a34f14afe172047a316478e4528ce844a4cba92fa92",
+  "script": "drafts/91B_Contratimp_v1/render/render.py",
+  "status": "creator external MP4 pass (\"They all pass\"); native port, creator native sign-off pending"
+ },
+ "canvas": {
+  "width": 1920,
+  "height": 1080
+ },
+ "timing": {
+  "duration": 6.0,
+  "fps": 25,
+  "cadence": "match",
+  "hold": [
+   2.0,
+   5.2
+  ]
+ },
+ "render": {
+  "profile": "draft1x"
+ },
+ "preview": {
+  "background": {
+   "kind": "solid",
+   "color": [
+    18,
+    19,
+    21
+   ]
+  },
+  "encode": {
+   "preset": "veryfast",
+   "crf": 18
+  }
+ },
+ "fonts": {
+  "main": {
+   "file": "NotoSansDisplay-CondensedBlack.ttf",
+   "sha256": "62fd7c1bd61bbb211c6d6b9bd065044043319bdcd318aea93867265da08027b2",
+   "package": "Debian fonts-noto-extra 20201225-2 (googlefonts/noto-fonts)"
+  }
+ },
+ "params": [
+  {
+   "id": "text",
+   "type": "text",
+   "default": "ÎN CONTRATIMP",
+   "label": "Title"
+  }
+ ],
+ "actors": [
+  {
+   "id": "title",
+   "role": "title",
+   "type": "text",
+   "text": "{text}",
+   "font": "main",
+   "size": 230,
+   "color": [
+    255,
+    255,
+    255
+   ],
+   "at": {
+    "baseline": [
+     960,
+     540
+    ]
+   },
+   "effect": {
+    "type": "contratimp"
+   }
+  }
+ ]
+}

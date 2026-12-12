@@ -1,0 +1,32 @@
+{
+  "id": "98C_Margin_of_Meaning_v1",
+  "kind": "quote",
+  "title": "Not everything that disappears",
+  "secondary": "is forgotten.",
+  "font": "NotoSerifDisplay-Regular.ttf",
+  "font2": "NotoSerifDisplay-Italic.ttf",
+  "size": 92,
+  "size2": 112,
+  "tracking": 0,
+  "color": [
+    240,
+    235,
+    222
+  ],
+  "accent": [
+    221,
+    182,
+    117
+  ],
+  "background": [
+    20,
+    25,
+    32
+  ],
+  "entry": 1.9,
+  "exit": 0.84,
+  "font_hashes": {
+    "NotoSerifDisplay-Regular.ttf": "bcdc596729c24044e28c54815ecbe6004f83b10169a49a51160b22f59116249f",
+    "NotoSerifDisplay-Italic.ttf": "96ad3a5588b1d6e564589d236b8fa1839e8169a6b87a055340c36b87904e93e0"
+  }
+}

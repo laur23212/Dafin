@@ -1,0 +1,32 @@
+{
+  "id": "95B_Breaking_Point_v1",
+  "kind": "shutter",
+  "title": "BREAKING",
+  "secondary": "POINT",
+  "font": "NotoSansDisplay-ExtraCondensedBlack.ttf",
+  "font2": "NotoSansDisplay-ExtraCondensedBlack.ttf",
+  "size": 228,
+  "size2": 262,
+  "tracking": 1.0,
+  "color": [
+    235,
+    237,
+    233
+  ],
+  "accent": [
+    224,
+    167,
+    90
+  ],
+  "background": [
+    16,
+    20,
+    23
+  ],
+  "entry": 1.4,
+  "exit": 0.88,
+  "description": "Trailer typography: two large condensed lines enter from opposed directions behind a traveling, slanted optical shutter. The mask is computed per pixel, with a thin feathered edge and motion linked to the aperture. The second line is warm amber.",
+  "font_hashes": {
+    "NotoSansDisplay-ExtraCondensedBlack.ttf": "ed4127baab97bc1d3bca4656f9edeb097a7f6cc1b1bc37a031122b1c7e101006"
+  }
+}

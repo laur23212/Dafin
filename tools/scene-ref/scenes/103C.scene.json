@@ -1,0 +1,110 @@
+{
+ "format": "dafin.scene-title",
+ "version": 1,
+ "id": "dafin.library.tessera",
+ "label": "Tessera",
+ "category": "Editorial",
+ "source": {
+  "asset": "103C",
+  "version": "103C_Tessera_v1",
+  "sha256": "3f9ab15aebe14b5c322cf818088df3bd1e293eb3c93a672f3faedf0f174af0e4",
+  "renderer_sha256": "3fcfa7cb50c5ac88f575fc2ceaf8438f1ab5afc349454f729b1f00695c638551",
+  "script": "drafts/103C_Tessera_v1/render/render.py",
+  "status": "creator external MP4 pass (\"They all pass\"); native port, creator native sign-off pending"
+ },
+ "canvas": {
+  "width": 1920,
+  "height": 1080
+ },
+ "timing": {
+  "duration": 6.0,
+  "fps": 25,
+  "cadence": "match",
+  "hold": [
+   1.76,
+   5.08
+  ]
+ },
+ "render": {
+  "profile": "draft1x"
+ },
+ "preview": {
+  "background": {
+   "kind": "solid",
+   "color": [
+    35,
+    23,
+    29
+   ]
+  },
+  "encode": {
+   "preset": "veryfast",
+   "crf": 18
+  }
+ },
+ "fonts": {
+  "main": {
+   "file": "NotoSerifDisplay-SemiBold.ttf",
+   "sha256": "74c84080364d7a2a313abb524b8601ba14fe719d6c5cb400599861c38578fa40",
+   "package": "Debian fonts-noto-core / fonts-noto-extra 20201225-2 (googlefonts/noto-fonts)"
+  },
+  "second": {
+   "file": "NotoSerifDisplay-SemiBold.ttf",
+   "sha256": "74c84080364d7a2a313abb524b8601ba14fe719d6c5cb400599861c38578fa40",
+   "package": "Debian fonts-noto-core / fonts-noto-extra 20201225-2 (googlefonts/noto-fonts)"
+  }
+ },
+ "params": [
+  {
+   "id": "text",
+   "type": "text",
+   "default": "PIECES OF TIME",
+   "label": "Title"
+  },
+  {
+   "id": "secondary",
+   "type": "text",
+   "default": "",
+   "label": "Subtitle"
+  },
+  {
+   "id": "color",
+   "type": "color",
+   "default": "#F5E1C0",
+   "label": "Text colour"
+  },
+  {
+   "id": "accent",
+   "type": "color",
+   "default": "#B1704A",
+   "label": "Accent colour"
+  }
+ ],
+ "actors": [
+  {
+   "id": "title",
+   "role": "title",
+   "type": "text",
+   "text": "{text}",
+   "font": "main",
+   "size": 155,
+   "color": [
+    255,
+    255,
+    255
+   ],
+   "at": {
+    "baseline": [
+     960,
+     540
+    ]
+   },
+   "effect": {
+    "type": "tessera",
+    "secondary": "{secondary}",
+    "color": "{color}",
+    "accent": "{accent}"
+   }
+  }
+ ]
+}

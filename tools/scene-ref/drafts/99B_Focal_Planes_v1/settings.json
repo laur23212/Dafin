@@ -1,0 +1,33 @@
+{
+  "id": "99B_Focal_Planes_v1",
+  "kind": "focus",
+  "title": "Beyond the",
+  "secondary": "known world",
+  "font": "NotoSerifDisplay-Regular.ttf",
+  "font2": "NotoSerifDisplay-Italic.ttf",
+  "size": 128,
+  "size2": 154,
+  "tracking": 0,
+  "color": [
+    236,
+    229,
+    212
+  ],
+  "accent": [
+    204,
+    181,
+    137
+  ],
+  "background": [
+    26,
+    23,
+    22
+  ],
+  "entry": 1.84,
+  "exit": 0.92,
+  "description": "Two independently editable serif text planes approach focus at different times, with optical blur and scale coupled to virtual depth.",
+  "font_hashes": {
+    "NotoSerifDisplay-Italic.ttf": "96ad3a5588b1d6e564589d236b8fa1839e8169a6b87a055340c36b87904e93e0",
+    "NotoSerifDisplay-Regular.ttf": "bcdc596729c24044e28c54815ecbe6004f83b10169a49a51160b22f59116249f"
+  }
+}

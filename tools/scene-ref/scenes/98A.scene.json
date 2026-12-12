@@ -1,0 +1,110 @@
+{
+ "format": "dafin.scene-title",
+ "version": 1,
+ "id": "dafin.library.silveretch",
+ "label": "Silver Etch",
+ "category": "Elegant",
+ "source": {
+  "asset": "98A",
+  "version": "98A_Silver_Etch_v1",
+  "sha256": "5842813e8cc4e7fdda4a5e5bd3318a82abad88852a74ec4f523fc57831054a4a",
+  "renderer_sha256": "b4c130fae8c73f6ebe190177df5a913109d061be71e320536b00dc346582566d",
+  "script": "drafts/98A_Silver_Etch_v1/render/render.py",
+  "status": "creator external MP4 pass (\"They all pass\"); native port, creator native sign-off pending"
+ },
+ "canvas": {
+  "width": 1920,
+  "height": 1080
+ },
+ "timing": {
+  "duration": 6.0,
+  "fps": 25,
+  "cadence": "match",
+  "hold": [
+   1.76,
+   5.16
+  ]
+ },
+ "render": {
+  "profile": "draft1x"
+ },
+ "preview": {
+  "background": {
+   "kind": "solid",
+   "color": [
+    17,
+    24,
+    29
+   ]
+  },
+  "encode": {
+   "preset": "veryfast",
+   "crf": 18
+  }
+ },
+ "fonts": {
+  "main": {
+   "file": "NotoSerifDisplay-Regular.ttf",
+   "sha256": "bcdc596729c24044e28c54815ecbe6004f83b10169a49a51160b22f59116249f",
+   "package": "Debian fonts-noto-core / fonts-noto-extra 20201225-2 (googlefonts/noto-fonts)"
+  },
+  "second": {
+   "file": "NotoSerifDisplay-Regular.ttf",
+   "sha256": "bcdc596729c24044e28c54815ecbe6004f83b10169a49a51160b22f59116249f",
+   "package": "Debian fonts-noto-core / fonts-noto-extra 20201225-2 (googlefonts/noto-fonts)"
+  }
+ },
+ "params": [
+  {
+   "id": "text",
+   "type": "text",
+   "default": "SILENT WATERS",
+   "label": "Title"
+  },
+  {
+   "id": "secondary",
+   "type": "text",
+   "default": "",
+   "label": "Subtitle"
+  },
+  {
+   "id": "color",
+   "type": "color",
+   "default": "#F1ECE1",
+   "label": "Text colour"
+  },
+  {
+   "id": "accent",
+   "type": "color",
+   "default": "#C5AC7E",
+   "label": "Accent colour"
+  }
+ ],
+ "actors": [
+  {
+   "id": "title",
+   "role": "title",
+   "type": "text",
+   "text": "{text}",
+   "font": "main",
+   "size": 146,
+   "color": [
+    255,
+    255,
+    255
+   ],
+   "at": {
+    "baseline": [
+     960,
+     540
+    ]
+   },
+   "effect": {
+    "type": "silveretch",
+    "secondary": "{secondary}",
+    "color": "{color}",
+    "accent": "{accent}"
+   }
+  }
+ ]
+}

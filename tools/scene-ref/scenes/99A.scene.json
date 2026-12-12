@@ -1,0 +1,110 @@
+{
+ "format": "dafin.scene-title",
+ "version": 1,
+ "id": "dafin.library.prismpassage",
+ "label": "Prism Passage",
+ "category": "Cinematic",
+ "source": {
+  "asset": "99A",
+  "version": "99A_Prism_Passage_v1",
+  "sha256": "3f83d08c6143ec20a275c960693b91d894f85f5f9eab5142ca1ef7151801ab52",
+  "renderer_sha256": "fc8d2018f12868d6f068fd3c2ca5b6cdb4d217b53916847be1e0801241aef21b",
+  "script": "drafts/99A_Prism_Passage_v1/render/render.py",
+  "status": "creator external MP4 pass (\"They all pass\"); native port, creator native sign-off pending"
+ },
+ "canvas": {
+  "width": 1920,
+  "height": 1080
+ },
+ "timing": {
+  "duration": 6.0,
+  "fps": 25,
+  "cadence": "match",
+  "hold": [
+   1.68,
+   5.16
+  ]
+ },
+ "render": {
+  "profile": "draft1x"
+ },
+ "preview": {
+  "background": {
+   "kind": "solid",
+   "color": [
+    16,
+    24,
+    29
+   ]
+  },
+  "encode": {
+   "preset": "veryfast",
+   "crf": 18
+  }
+ },
+ "fonts": {
+  "main": {
+   "file": "NotoSansDisplay-CondensedSemiBold.ttf",
+   "sha256": "f910575c2f0dc5729486a277e18e22455e8966e48a6441b286c0f59dfb01730c",
+   "package": "Debian fonts-noto-extra 20201225-2 (googlefonts/noto-fonts)"
+  },
+  "second": {
+   "file": "NotoSansDisplay-CondensedSemiBold.ttf",
+   "sha256": "f910575c2f0dc5729486a277e18e22455e8966e48a6441b286c0f59dfb01730c",
+   "package": "Debian fonts-noto-extra 20201225-2 (googlefonts/noto-fonts)"
+  }
+ },
+ "params": [
+  {
+   "id": "text",
+   "type": "text",
+   "default": "AFTERLIGHT",
+   "label": "Title"
+  },
+  {
+   "id": "secondary",
+   "type": "text",
+   "default": "",
+   "label": "Subtitle"
+  },
+  {
+   "id": "color",
+   "type": "color",
+   "default": "#EBEFED",
+   "label": "Text colour"
+  },
+  {
+   "id": "accent",
+   "type": "color",
+   "default": "#73D2E2",
+   "label": "Accent colour"
+  }
+ ],
+ "actors": [
+  {
+   "id": "title",
+   "role": "title",
+   "type": "text",
+   "text": "{text}",
+   "font": "main",
+   "size": 178,
+   "color": [
+    255,
+    255,
+    255
+   ],
+   "at": {
+    "baseline": [
+     960,
+     540
+    ]
+   },
+   "effect": {
+    "type": "prismpassage",
+    "secondary": "{secondary}",
+    "color": "{color}",
+    "accent": "{accent}"
+   }
+  }
+ ]
+}

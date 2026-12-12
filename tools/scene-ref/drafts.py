@@ -8,6 +8,7 @@ default is passed as None, as the script's own command line does, so the default
 approved MP4 frame for frame. Scripts that froze their hold (the 17 written after Stage 60) froze
 it on the first hold frame; draw() does the same, so a hold is one still frame here too.
 """
+import ast
 import importlib.util
 import os
 import tempfile
@@ -281,12 +282,107 @@ def font_dir(m, find):
     return d
 
 
+# Stages 91–103 (the 2026-12-12 handoff): kind → asset folder under drafts/ (its render/render.py kept
+# verbatim, the script's own CFG or SETTINGS on its first lines). Stage91_103 runs the script the way
+# its own frame loop did, with the scene's texts in place of the defaults, at the design length 6 s.
+STAGE9X = {
+    'contratimp': '91B_Contratimp_v1', 'witchinghour': '92A_Witching_Hour_v2',
+    'christmasevergreen': '92B_Christmas_Evergreen_v3', 'paschalvigil': '93C_Paschal_Vigil_v1',
+    'annunciation': '94C_Lily_Annunciation_v1', 'quiethour': '95A_Quiet_Hour_v1',
+    'breakingpoint': '95B_Breaking_Point_v1', 'fieldnotes': '95C_Field_Notes_v1',
+    'faultline': '96A_Fault_Line_v1', 'monolith': '96B_Monolith_v1',
+    'horizonfold': '97A_Horizon_Fold_v1', 'longexposure': '97B_Long_Exposure_v1',
+    'chapterreel': '97C_Chapter_Reel_v1', 'silveretch': '98A_Silver_Etch_v1', 'imprint': '98B_Imprint_v1',
+    'marginofmeaning': '98C_Margin_of_Meaning_v1', 'prismpassage': '99A_Prism_Passage_v1',
+    'focalplanes': '99B_Focal_Planes_v1', 'ribboncut': '99C_Ribbon_Cut_v1',
+    'undercurrent': '100A_Undercurrent_v1', 'counterform': '100C_Counterform_v1',
+    'rakinglight': '101A_Raking_Light_v1', 'echoconvergence': '101B_Echo_Convergence_v1',
+    'hingesequence': '101C_Hinge_Sequence_v1', 'sidelong': '102A_Sidelong_v1', 'redacted': '102B_Redacted_v1',
+    'weighttransfer': '102C_Weight_Transfer_v1', 'irisgate': '103A_Iris_Gate_v1',
+    'suspension': '103B_Suspension_v1', 'tessera': '103C_Tessera_v1',
+}
+# 96A and 96B: the recovered historical scripts draw their texts as literals and run their frame loop
+# at import; the adapter executes the script up to that loop, with the literals swapped for the
+# scene's texts and the font paths for the scene's files (the file itself stays verbatim).
+STAGE96_TEXTS = {'faultline': ("'FAULT LINE'", "'DOCUMENTARY CHAPTER'"), 'monolith': ("'MONOLITH'", "'TRAILER TITLE'")}
+
+
+class Stage91_103:
+    def __init__(self, sc, a, e, find_font):
+        self.kind = e['type']
+        asset = STAGE9X[self.kind]
+        env = a.get('_env') or {}
+        val = lambda k: core.format_text(str(e[k]), env) if k in e else None
+        text, sec = a['text'], val('secondary')
+        fd = scene_font_dir(sc, find_font)
+        src = HERE / 'drafts' / asset / 'render' / 'render.py'
+        code = src.read_text()
+        self.design = 6.0
+        if self.kind in STAGE96_TEXTS:
+            # the script's normalised time t = i/149 runs over the clip; the loop's frame i is t·25
+            fonts = sc.raw['fonts']
+            t0, s0 = STAGE96_TEXTS[self.kind]
+            head = code[:code.index("\nout=os.path.join")]
+            head = head.replace(t0, repr(text)).replace(s0, repr(sec or ''))
+            m = type(os)(f'draft{asset}')
+            m.__file__ = str(src)
+            exec(compile(head, m.__file__, 'exec'), m.__dict__)
+            m.fonts.update({k: str(find_font(fonts[k]['file'], fonts[k]['sha256'])) for k in fonts if k in m.fonts})
+            self.render = lambda t: m.render_frame(t * 25)
+            return
+        if code.startswith('CFG='):  # 95, 97–103: Scene(title, secondary).render(t, duration)
+            os.environ['DAFIN_FONT_DIR'] = str(fd)
+            # a font the scene replaces (102C: Cantarell → Source Sans 3) is swapped in the CFG line
+            for spec in sc.raw['fonts'].values():
+                if 'replaces' in spec and spec['replaces'] in code:
+                    cfg = ast.literal_eval(code.split('\n', 1)[0][4:])
+                    code = code.replace(spec['replaces'], spec['file']).replace(cfg['font_hashes'][spec['replaces']], spec['sha256'])
+            # the scene's colours (params) in place of the script's
+            first, rest = code.split('\n', 1)
+            cfg = ast.literal_eval(first[4:])
+            for k in ('color', 'accent'):
+                if e.get(k):
+                    cfg[k] = list(core.parse_color(core.format_text(str(e[k]), env), {})[:3])
+            code = 'CFG=' + repr(cfg) + '\n' + rest
+            m = type(os)(f'draft{asset}')
+            m.__file__ = str(src)
+            exec(compile(code, m.__file__, 'exec'), m.__dict__)
+            s = m.Scene(text, sec or '')
+            self.render = lambda t: s.render(t, self.design)
+            return
+        if "SETTINGS = {'kind'" in code and 'BOX=' in code:  # 91B, 92A: one text, drawn in BOX
+            spec = next(iter(sc.raw['fonts'].values()))
+            os.environ['DAFIN_FONT'] = str(find_font(spec['file'], spec['sha256']))
+            m = run_script(src, src, f'draft{asset}')
+            actor = m.Actor(text)
+
+            def render(t):
+                full = Image.new('RGBA', (1920, 1080))
+                full.paste(actor.frame(t, self.design), m.BOX[:2])
+                return full
+            self.render = render
+            return
+        # 92B, 93C, 94C: paper titles, Actor(title, secondary).frame(t, d) on the whole frame
+        fonts = sc.raw['fonts']
+        os.environ['DAFIN_FONT_PRIMARY'] = str(find_font(fonts['main']['file'], fonts['main']['sha256']))
+        os.environ['DAFIN_FONT_SECONDARY'] = str(find_font(fonts['second']['file'], fonts['second']['sha256']))
+        m = run_script(src, src, f'draft{asset}')
+        actor = m.Actor(text, sec or '')
+        self.render = lambda t: actor.frame(t, self.design)
+
+    def __call__(self, t):
+        return self.render(t)
+
+
 class Draft1x:
     def __init__(self, sc, find_font):
         self.sc = sc
         self.items = []
         for a in sc.actors:
             e = a.get('effect') or {}
+            if a['type'] == 'text' and e.get('type') in STAGE9X:
+                self.items.append((Stage91_103(sc, a, e, find_font), None, {}))
+                continue
             if a['type'] == 'text' and e.get('type') in STAGE8X:
                 self.items.append((Stage77_88(sc, a, e, find_font), None, {}))
                 continue

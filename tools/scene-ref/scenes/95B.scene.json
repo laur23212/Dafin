@@ -1,0 +1,110 @@
+{
+ "format": "dafin.scene-title",
+ "version": 1,
+ "id": "dafin.library.breakingpoint",
+ "label": "Breaking Point",
+ "category": "Cinematic",
+ "source": {
+  "asset": "95B",
+  "version": "95B_Breaking_Point_v1",
+  "sha256": "62afd6e9cc383e4c2837e4ef214a659a3d7c1a9cc76f0d5f634bde2bf6854478",
+  "renderer_sha256": "e815325af2e012630efdd85314c24da14214b83b90f8a0d789f6069167dd768a",
+  "script": "drafts/95B_Breaking_Point_v1/render/render.py",
+  "status": "creator external MP4 pass (\"They all pass\"); native port, creator native sign-off pending"
+ },
+ "canvas": {
+  "width": 1920,
+  "height": 1080
+ },
+ "timing": {
+  "duration": 6.0,
+  "fps": 25,
+  "cadence": "match",
+  "hold": [
+   1.4,
+   5.12
+  ]
+ },
+ "render": {
+  "profile": "draft1x"
+ },
+ "preview": {
+  "background": {
+   "kind": "solid",
+   "color": [
+    16,
+    20,
+    23
+   ]
+  },
+  "encode": {
+   "preset": "veryfast",
+   "crf": 18
+  }
+ },
+ "fonts": {
+  "main": {
+   "file": "NotoSansDisplay-ExtraCondensedBlack.ttf",
+   "sha256": "ed4127baab97bc1d3bca4656f9edeb097a7f6cc1b1bc37a031122b1c7e101006",
+   "package": "Debian fonts-noto-extra 20201225-2 (googlefonts/noto-fonts)"
+  },
+  "second": {
+   "file": "NotoSansDisplay-ExtraCondensedBlack.ttf",
+   "sha256": "ed4127baab97bc1d3bca4656f9edeb097a7f6cc1b1bc37a031122b1c7e101006",
+   "package": "Debian fonts-noto-extra 20201225-2 (googlefonts/noto-fonts)"
+  }
+ },
+ "params": [
+  {
+   "id": "text",
+   "type": "text",
+   "default": "BREAKING",
+   "label": "Title"
+  },
+  {
+   "id": "secondary",
+   "type": "text",
+   "default": "POINT",
+   "label": "Subtitle"
+  },
+  {
+   "id": "color",
+   "type": "color",
+   "default": "#EBEDE9",
+   "label": "Text colour"
+  },
+  {
+   "id": "accent",
+   "type": "color",
+   "default": "#E0A75A",
+   "label": "Accent colour"
+  }
+ ],
+ "actors": [
+  {
+   "id": "title",
+   "role": "title",
+   "type": "text",
+   "text": "{text}",
+   "font": "main",
+   "size": 228,
+   "color": [
+    255,
+    255,
+    255
+   ],
+   "at": {
+    "baseline": [
+     960,
+     540
+    ]
+   },
+   "effect": {
+    "type": "breakingpoint",
+    "secondary": "{secondary}",
+    "color": "{color}",
+    "accent": "{accent}"
+   }
+  }
+ ]
+}

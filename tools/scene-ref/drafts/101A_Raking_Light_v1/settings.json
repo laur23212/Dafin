@@ -1,0 +1,31 @@
+{
+  "id": "101A_Raking_Light_v1",
+  "kind": "light",
+  "title": "THE WEIGHT OF TIME",
+  "secondary": "",
+  "font": "NotoSerifDisplay-Medium.ttf",
+  "font2": "NotoSerifDisplay-Medium.ttf",
+  "size": 126,
+  "size2": 48,
+  "color": [
+    226,
+    204,
+    163
+  ],
+  "accent": [
+    255,
+    240,
+    200
+  ],
+  "background": [
+    20,
+    25,
+    28
+  ],
+  "entry": 1.68,
+  "exit": 0.88,
+  "description": "Directional metallic relief: glyph distance-field normals, moving illumination and a stationary finish.",
+  "font_hashes": {
+    "NotoSerifDisplay-Medium.ttf": "ae125c4ab952dd4e9c70beb9b4b7a268ed541b4d5f609935c00ace16e7409d19"
+  }
+}

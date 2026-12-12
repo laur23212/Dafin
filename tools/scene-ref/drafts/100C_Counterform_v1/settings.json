@@ -1,0 +1,31 @@
+{
+  "id": "100C_Counterform_v1",
+  "kind": "knockout",
+  "title": "BEYOND",
+  "secondary": "THE FRAME",
+  "font": "NotoSansDisplay-CondensedBold.ttf",
+  "font2": "NotoSansDisplay-CondensedBold.ttf",
+  "size": 172,
+  "size2": 96,
+  "color": [
+    220,
+    193,
+    144
+  ],
+  "accent": [
+    220,
+    193,
+    144
+  ],
+  "background": [
+    26,
+    35,
+    42
+  ],
+  "entry": 1.52,
+  "exit": 0.84,
+  "description": "A warm, asymmetrical editorial panel expands from a narrow central fold. The title is genuinely cut out of the panel so underlying footage remains visible through the letterforms.",
+  "font_hashes": {
+    "NotoSansDisplay-CondensedBold.ttf": "1f07421ff2325605e4b2e50fe0735bc74db03595a4bc3acafa2ee89e598510ab"
+  }
+}

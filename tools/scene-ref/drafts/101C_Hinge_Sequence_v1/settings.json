@@ -1,0 +1,31 @@
+{
+  "id": "101C_Hinge_Sequence_v1",
+  "kind": "hinge",
+  "title": "THE OTHER SIDE",
+  "secondary": "",
+  "font": "NotoSerifDisplay-Medium.ttf",
+  "font2": "NotoSerifDisplay-Medium.ttf",
+  "size": 138,
+  "size2": 48,
+  "color": [
+    240,
+    228,
+    209
+  ],
+  "accent": [
+    192,
+    160,
+    119
+  ],
+  "background": [
+    30,
+    25,
+    25
+  ],
+  "entry": 1.68,
+  "exit": 0.92,
+  "description": "Independently projected glyphs rotate about vertical centers with a staggered sequence and stable baseline.",
+  "font_hashes": {
+    "NotoSerifDisplay-Medium.ttf": "ae125c4ab952dd4e9c70beb9b4b7a268ed541b4d5f609935c00ace16e7409d19"
+  }
+}

@@ -1,0 +1,32 @@
+{
+  "id": "102C_Weight_Transfer_v1",
+  "kind": "weight",
+  "title": "STILL",
+  "secondary": "MOVING",
+  "font": "Cantarell-VF.otf",
+  "font2": "Cantarell-VF.otf",
+  "font_dir": "/usr/share/fonts/opentype/cantarell",
+  "size": 172,
+  "size2": 172,
+  "color": [
+    231,
+    228,
+    217
+  ],
+  "accent": [
+    238,
+    186,
+    118
+  ],
+  "background": [
+    25,
+    30,
+    35
+  ],
+  "entry": 1.68,
+  "exit": 0.92,
+  "description": "Variable font weight transfer across two separately editable words, aligned to a common baseline.",
+  "font_hashes": {
+    "Cantarell-VF.otf": "2b77edbd4fef6bb2683dd25dba4c7ba285ad07d6566291623a4225af789a3aaf"
+  }
+}

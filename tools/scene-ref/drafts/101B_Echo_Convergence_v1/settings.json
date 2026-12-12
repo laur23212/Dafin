@@ -1,0 +1,31 @@
+{
+  "id": "101B_Echo_Convergence_v1",
+  "kind": "echo",
+  "title": "BEYOND THE FRAME",
+  "secondary": "",
+  "font": "NotoSans-CondensedBlack.ttf",
+  "font2": "NotoSans-CondensedBlack.ttf",
+  "size": 144,
+  "size2": 48,
+  "color": [
+    237,
+    241,
+    239
+  ],
+  "accent": [
+    119,
+    181,
+    190
+  ],
+  "background": [
+    19,
+    27,
+    34
+  ],
+  "entry": 1.44,
+  "exit": 0.76,
+  "description": "Paired contour impressions converge spatially and hand off to a solid, sharply shaped title.",
+  "font_hashes": {
+    "NotoSans-CondensedBlack.ttf": "9c4b0096bf6e7dd51afef8205da8fe6f20c398210443351c473a016b30b95d7f"
+  }
+}

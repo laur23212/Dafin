@@ -1,0 +1,92 @@
+{
+ "format": "dafin.scene-title",
+ "version": 1,
+ "id": "dafin.library.faultline",
+ "label": "Fault Line",
+ "category": "Cinematic",
+ "source": {
+  "asset": "96A",
+  "version": "96A_Fault_Line_v1",
+  "sha256": "0b2a9f472a43a9c8c51c0f90536f5d988c33891b3fc0b2052f6cb0326a9a101e",
+  "renderer_sha256": "faebef72b60a6bf5151533492c3d1cc89889fec499844c6df728baea14e4f60c",
+  "script": "drafts/96A_Fault_Line_v1/render/render.py",
+  "status": "ADAPTATION_GATE: exact historical 6 s reference (normalised timing, full-frame translucent actors); a stretchable-hold version needs its own creator review"
+ },
+ "canvas": {
+  "width": 1920,
+  "height": 1080
+ },
+ "timing": {
+  "duration": 6.0,
+  "fps": 25,
+  "cadence": "match"
+ },
+ "render": {
+  "profile": "draft1x"
+ },
+ "preview": {
+  "background": {
+   "kind": "solid",
+   "color": [
+    0,
+    0,
+    0
+   ]
+  },
+  "encode": {
+   "preset": "veryfast",
+   "crf": 18
+  }
+ },
+ "fonts": {
+  "serif_bold": {
+   "file": "DejaVuSerif-Bold.ttf",
+   "sha256": "8ffc6ac18d52250940d4cafddb415ed5ed63925b0f68c82e71bd6956eb2b0053",
+   "package": "DejaVu Fonts 2.37 (scene-fonts/dejavu; the proofs used Debian fonts-dejavu-core 2.37-8)"
+  },
+  "sans_regular": {
+   "file": "Lato-Regular.ttf",
+   "sha256": "d636e4683231f931eda222d588e944d082bfd3bdba02f928bee461c0f185b251",
+   "package": "Lato 2.015 (Google Fonts build of the 2015-08-06 release; the proofs used Debian fonts-lato 2.015-1)"
+  }
+ },
+ "params": [
+  {
+   "id": "text",
+   "type": "text",
+   "default": "FAULT LINE",
+   "label": "Title"
+  },
+  {
+   "id": "secondary",
+   "type": "text",
+   "default": "DOCUMENTARY CHAPTER",
+   "label": "Subtitle"
+  }
+ ],
+ "actors": [
+  {
+   "id": "title",
+   "role": "title",
+   "type": "text",
+   "text": "{text}",
+   "font": "serif_bold",
+   "size": 126,
+   "color": [
+    255,
+    255,
+    255
+   ],
+   "at": {
+    "baseline": [
+     960,
+     540
+    ]
+   },
+   "effect": {
+    "type": "faultline",
+    "secondary": "{secondary}"
+   }
+  }
+ ]
+}

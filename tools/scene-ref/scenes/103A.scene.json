@@ -1,0 +1,110 @@
+{
+ "format": "dafin.scene-title",
+ "version": 1,
+ "id": "dafin.library.irisgate",
+ "label": "Iris Gate",
+ "category": "Cinematic",
+ "source": {
+  "asset": "103A",
+  "version": "103A_Iris_Gate_v1",
+  "sha256": "53e636496503d970dfd257b61c3352df1d46f784b8be5ffada9d49779c3bf9a3",
+  "renderer_sha256": "7d89e510a1b88381368052e47fadadd098187e69f4e12fd1859cd1f26d0d1d6b",
+  "script": "drafts/103A_Iris_Gate_v1/render/render.py",
+  "status": "creator external MP4 pass (\"They all pass\"); native port, creator native sign-off pending"
+ },
+ "canvas": {
+  "width": 1920,
+  "height": 1080
+ },
+ "timing": {
+  "duration": 6.0,
+  "fps": 25,
+  "cadence": "match",
+  "hold": [
+   1.56,
+   5.04
+  ]
+ },
+ "render": {
+  "profile": "draft1x"
+ },
+ "preview": {
+  "background": {
+   "kind": "solid",
+   "color": [
+    17,
+    27,
+    34
+   ]
+  },
+  "encode": {
+   "preset": "veryfast",
+   "crf": 18
+  }
+ },
+ "fonts": {
+  "main": {
+   "file": "NotoSerifDisplay-SemiBold.ttf",
+   "sha256": "74c84080364d7a2a313abb524b8601ba14fe719d6c5cb400599861c38578fa40",
+   "package": "Debian fonts-noto-core / fonts-noto-extra 20201225-2 (googlefonts/noto-fonts)"
+  },
+  "second": {
+   "file": "NotoSerifDisplay-SemiBold.ttf",
+   "sha256": "74c84080364d7a2a313abb524b8601ba14fe719d6c5cb400599861c38578fa40",
+   "package": "Debian fonts-noto-core / fonts-noto-extra 20201225-2 (googlefonts/noto-fonts)"
+  }
+ },
+ "params": [
+  {
+   "id": "text",
+   "type": "text",
+   "default": "THE OTHER SIDE",
+   "label": "Title"
+  },
+  {
+   "id": "secondary",
+   "type": "text",
+   "default": "",
+   "label": "Subtitle"
+  },
+  {
+   "id": "color",
+   "type": "color",
+   "default": "#EFE8DA",
+   "label": "Text colour"
+  },
+  {
+   "id": "accent",
+   "type": "color",
+   "default": "#DDA867",
+   "label": "Accent colour"
+  }
+ ],
+ "actors": [
+  {
+   "id": "title",
+   "role": "title",
+   "type": "text",
+   "text": "{text}",
+   "font": "main",
+   "size": 142,
+   "color": [
+    255,
+    255,
+    255
+   ],
+   "at": {
+    "baseline": [
+     960,
+     540
+    ]
+   },
+   "effect": {
+    "type": "irisgate",
+    "secondary": "{secondary}",
+    "color": "{color}",
+    "accent": "{accent}"
+   }
+  }
+ ]
+}

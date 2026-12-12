@@ -364,6 +364,8 @@ jobs:
           python3 -I tools/scene-ref/test_keycaps.py
           # Stages 77–88: the reference against the packages' recorded frame hashes
           python3 -I tools/scene-ref/test_drafts77.py step=10
+          # Stages 91–103: the same, eight frames of each title
+          python3 -I tools/scene-ref/test_drafts91.py
 
   macos:
     name: CTest (macOS)

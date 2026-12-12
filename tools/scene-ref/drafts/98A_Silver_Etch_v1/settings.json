@@ -1,0 +1,31 @@
+{
+  "id": "98A_Silver_Etch_v1",
+  "kind": "etch",
+  "title": "SILENT WATERS",
+  "secondary": "",
+  "font": "NotoSerifDisplay-Regular.ttf",
+  "font2": "NotoSerifDisplay-Regular.ttf",
+  "size": 146,
+  "size2": 50,
+  "tracking": 5,
+  "color": [
+    241,
+    236,
+    225
+  ],
+  "accent": [
+    197,
+    172,
+    126
+  ],
+  "background": [
+    17,
+    24,
+    29
+  ],
+  "entry": 1.76,
+  "exit": 0.84,
+  "font_hashes": {
+    "NotoSerifDisplay-Regular.ttf": "bcdc596729c24044e28c54815ecbe6004f83b10169a49a51160b22f59116249f"
+  }
+}

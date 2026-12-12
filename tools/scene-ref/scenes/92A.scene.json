@@ -1,0 +1,84 @@
+{
+ "format": "dafin.scene-title",
+ "version": 1,
+ "id": "dafin.library.witchinghour",
+ "label": "Witching Hour",
+ "category": "Holidays",
+ "source": {
+  "asset": "92A",
+  "version": "92A_Witching_Hour_v2",
+  "sha256": "c0f004b97b68ffca6f25e29d2333b742da7a82827197ee1b0ee310e385fe0ade",
+  "renderer_sha256": "09f047a04ead691f877b5531901c9e576aa541efd1e914016e6d0c5bfa624f40",
+  "script": "drafts/92A_Witching_Hour_v2/render/render.py",
+  "status": "creator external MP4 pass (\"They all pass\"); native port, creator native sign-off pending"
+ },
+ "canvas": {
+  "width": 1920,
+  "height": 1080
+ },
+ "timing": {
+  "duration": 6.0,
+  "fps": 25,
+  "cadence": "match",
+  "hold": [
+   2.0,
+   5.2
+  ]
+ },
+ "render": {
+  "profile": "draft1x"
+ },
+ "preview": {
+  "background": {
+   "kind": "solid",
+   "color": [
+    16,
+    12,
+    16
+   ]
+  },
+  "encode": {
+   "preset": "veryfast",
+   "crf": 18
+  }
+ },
+ "fonts": {
+  "main": {
+   "file": "NotoSerifDisplay-CondensedBlack.ttf",
+   "sha256": "0724766abdd17e54d8f8c02096594528528ac69854186380d7a4f6a5c23d24e9",
+   "package": "Debian fonts-noto-core / fonts-noto-extra 20201225-2 (googlefonts/noto-fonts)"
+  }
+ },
+ "params": [
+  {
+   "id": "text",
+   "type": "text",
+   "default": "WITCHING HOUR",
+   "label": "Title"
+  }
+ ],
+ "actors": [
+  {
+   "id": "title",
+   "role": "title",
+   "type": "text",
+   "text": "{text}",
+   "font": "main",
+   "size": 190,
+   "color": [
+    255,
+    255,
+    255
+   ],
+   "at": {
+    "baseline": [
+     960,
+     540
+    ]
+   },
+   "effect": {
+    "type": "witchinghour"
+   }
+  }
+ ]
+}

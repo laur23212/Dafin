@@ -1,0 +1,31 @@
+{
+  "id": "98B_Imprint_v1",
+  "kind": "relief",
+  "title": "AFTER THE FALL",
+  "secondary": "",
+  "font": "NotoSansDisplay-Black.ttf",
+  "font2": "NotoSansDisplay-Black.ttf",
+  "size": 176,
+  "size2": 50,
+  "tracking": 0,
+  "color": [
+    235,
+    226,
+    205
+  ],
+  "accent": [
+    111,
+    81,
+    58
+  ],
+  "background": [
+    25,
+    22,
+    22
+  ],
+  "entry": 1.36,
+  "exit": 0.84,
+  "font_hashes": {
+    "NotoSansDisplay-Black.ttf": "4bf498b3b6a4b3fe311b8771c001cef5077a339f329649542d237cc284d3b13d"
+  }
+}

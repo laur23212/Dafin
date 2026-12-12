@@ -1,0 +1,112 @@
+{
+ "format": "dafin.scene-title",
+ "version": 1,
+ "id": "dafin.library.weighttransfer",
+ "label": "Weight Transfer",
+ "category": "Cinematic",
+ "source": {
+  "asset": "102C",
+  "version": "102C_Weight_Transfer_v1",
+  "sha256": "961a96fb89a98b0b3af229d3f6619c5b265e720074aeb122ed1035b606e05e6a",
+  "renderer_sha256": "36756ceba708d85daebd8770586110420caf53e676561a5cf42a4fac2d85dedb",
+  "script": "drafts/102C_Weight_Transfer_v1/render/render.py",
+  "status": "creator external MP4 pass (\"They all pass\"); native port, creator native sign-off pending"
+ },
+ "canvas": {
+  "width": 1920,
+  "height": 1080
+ },
+ "timing": {
+  "duration": 6.0,
+  "fps": 25,
+  "cadence": "match",
+  "hold": [
+   1.68,
+   5.08
+  ]
+ },
+ "render": {
+  "profile": "draft1x"
+ },
+ "preview": {
+  "background": {
+   "kind": "solid",
+   "color": [
+    25,
+    30,
+    35
+   ]
+  },
+  "encode": {
+   "preset": "veryfast",
+   "crf": 18
+  }
+ },
+ "fonts": {
+  "main": {
+   "file": "SourceSans3-VF.ttf",
+   "sha256": "042fe2cc0b933e328410d7acbd0aa6a1873dca5aef81875f4bc214b08825c7b9",
+   "package": "Source Sans 3 3.052 variable (Google Fonts, OFL), standing in for Cantarell-VF 0.303",
+   "replaces": "Cantarell-VF.otf"
+  },
+  "second": {
+   "file": "SourceSans3-VF.ttf",
+   "sha256": "042fe2cc0b933e328410d7acbd0aa6a1873dca5aef81875f4bc214b08825c7b9",
+   "package": "Source Sans 3 3.052 variable (Google Fonts, OFL), standing in for Cantarell-VF 0.303",
+   "replaces": "Cantarell-VF.otf"
+  }
+ },
+ "params": [
+  {
+   "id": "text",
+   "type": "text",
+   "default": "STILL",
+   "label": "Title"
+  },
+  {
+   "id": "secondary",
+   "type": "text",
+   "default": "MOVING",
+   "label": "Second word"
+  },
+  {
+   "id": "color",
+   "type": "color",
+   "default": "#E7E4D9",
+   "label": "Text colour"
+  },
+  {
+   "id": "accent",
+   "type": "color",
+   "default": "#EEBA76",
+   "label": "Accent colour"
+  }
+ ],
+ "actors": [
+  {
+   "id": "title",
+   "role": "title",
+   "type": "text",
+   "text": "{text}",
+   "font": "main",
+   "size": 172,
+   "color": [
+    255,
+    255,
+    255
+   ],
+   "at": {
+    "baseline": [
+     960,
+     540
+    ]
+   },
+   "effect": {
+    "type": "weighttransfer",
+    "secondary": "{secondary}",
+    "color": "{color}",
+    "accent": "{accent}"
+   }
+  }
+ ]
+}

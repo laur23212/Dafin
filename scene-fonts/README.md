@@ -95,6 +95,17 @@ Added for the Stage 77–88 titles (`docs/scene-titles.md`):
 | noto-sans/NotoSans-Regular.ttf | 6b04c8dd65af6b73eb4279472ed1580b29102d6496a377340e80a40cdb3b22c9 | Noto Sans (OFL, `noto-sans/OFL.txt`), a newer build than the proofs' Debian 2.004 |
 | dejavu/DejaVuSerif.ttf | 8deba7c78917fb06eafa38f73434b8f50f2b733cf4374bbf54be814699115dc4 | DejaVu Fonts 2.37 (Bitstream Vera licence, `dejavu/LICENSE.txt`); the proofs' Debian file is another build of the same outlines and draws the same frames |
 | dejavu/DejaVuSerif-Bold.ttf | 8ffc6ac18d52250940d4cafddb415ed5ed63925b0f68c82e71bd6956eb2b0053 | DejaVu Fonts 2.37, as above |
+| NotoSansDisplay-CondensedBlack.ttf | 62fd7c1bd61bbb211c6d6b9bd065044043319bdcd318aea93867265da08027b2 | fonts-noto-core 20201225-2 (googlefonts/noto-fonts 217e0ab6) |
+| NotoSansDisplay-CondensedBlackItalic.ttf | 5613ee5a17c6296e214978082f13a35fd087f3c0c085cea693ed3e764c5699a6 | fonts-noto-extra 20201225-2 (googlefonts/noto-fonts 217e0ab6) |
+| NotoSansDisplay-CondensedBold.ttf | 1f07421ff2325605e4b2e50fe0735bc74db03595a4bc3acafa2ee89e598510ab | fonts-noto-extra 20201225-2 |
+| NotoSansDisplay-CondensedSemiBold.ttf | f910575c2f0dc5729486a277e18e22455e8966e48a6441b286c0f59dfb01730c | fonts-noto-extra 20201225-2 |
+| NotoSansDisplay-ExtraCondensedBlack.ttf | ed4127baab97bc1d3bca4656f9edeb097a7f6cc1b1bc37a031122b1c7e101006 | fonts-noto-extra 20201225-2 (googlefonts/noto-fonts 217e0ab6) |
+| NotoSerifDisplay-CondensedBlack.ttf | 0724766abdd17e54d8f8c02096594528528ac69854186380d7a4f6a5c23d24e9 | fonts-noto-core 20201225-2 (googlefonts/noto-fonts 7dca4ca5) |
+| NotoSerifDisplay-Light.ttf | 3fa2add1cc11485f57e27f3a25929bfb0e613ad74b420298c331c99bf4c72336 | fonts-noto-core 20201225-2 |
+| NotoSans-CondensedBlack.ttf | 9c4b0096bf6e7dd51afef8205da8fe6f20c398210443351c473a016b30b95d7f | fonts-noto-core 20201225-2 (googlefonts/noto-fonts c58682b2) |
+| lato-google/Lato-Regular.ttf | d636e4683231f931eda222d588e944d082bfd3bdba02f928bee461c0f185b251 | Lato 2.015 (OFL, `lato-google/OFL-Lato.txt`), Google Fonts' build; the 96A/96B proofs used Debian fonts-lato 2.015-1 |
+| lato-google/Lato-Black.ttf | 808c62839c62dbce7de689af7603666fc7f8b81e0df537d8a5212c87580d4337 | as above |
+| source-sans-3/SourceSans3-VF.ttf | 042fe2cc0b933e328410d7acbd0aa6a1873dca5aef81875f4bc214b08825c7b9 | Source Sans 3 3.052 variable (OFL, `source-sans-3/OFL-SourceSans3.txt`); stands in for Cantarell-VF 0.303 in 102C, which could not be obtained |
 | ponomar/Ponomar-Regular.ttf | 993e3b12863b26483630ba61c01b4501d4aae6948cd02b8d81e98a2be7678ac6 | Ponomar Unicode (SIL OFL 1.1, `ponomar/OFL.txt`) |
 
 Not here on purpose: **Kogaion SC FR** (86A Vecernie). Its licence is personal use only and forbids

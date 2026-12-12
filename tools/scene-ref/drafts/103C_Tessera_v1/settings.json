@@ -1,0 +1,32 @@
+{
+  "id": "103C_Tessera_v1",
+  "kind": "tessera",
+  "title": "PIECES OF TIME",
+  "secondary": "",
+  "font": "NotoSerifDisplay-SemiBold.ttf",
+  "size": 155,
+  "color": [
+    245,
+    225,
+    192
+  ],
+  "accent": [
+    177,
+    112,
+    74
+  ],
+  "background": [
+    35,
+    23,
+    29
+  ],
+  "entry": 1.76,
+  "exit": 0.92,
+  "description": "Disjoint 7x3 tiles of one shaped mask converge from spatially separated positions into exact glyph geometry.",
+  "font2": "NotoSerifDisplay-SemiBold.ttf",
+  "size2": 39,
+  "font_dir": "/usr/share/fonts/truetype/noto",
+  "font_hashes": {
+    "NotoSerifDisplay-SemiBold.ttf": "74c84080364d7a2a313abb524b8601ba14fe719d6c5cb400599861c38578fa40"
+  }
+}

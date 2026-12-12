@@ -1,0 +1,32 @@
+{
+  "id": "103A_Iris_Gate_v1",
+  "kind": "iris",
+  "title": "THE OTHER SIDE",
+  "secondary": "",
+  "font": "NotoSerifDisplay-SemiBold.ttf",
+  "size": 142,
+  "color": [
+    239,
+    232,
+    218
+  ],
+  "accent": [
+    221,
+    168,
+    103
+  ],
+  "background": [
+    17,
+    27,
+    34
+  ],
+  "entry": 1.56,
+  "exit": 0.96,
+  "description": "Rotating eight-sided iris clips actual shaped glyph alpha; thin warm edge travels only on glyphs.",
+  "font2": "NotoSerifDisplay-SemiBold.ttf",
+  "size2": 39,
+  "font_dir": "/usr/share/fonts/truetype/noto",
+  "font_hashes": {
+    "NotoSerifDisplay-SemiBold.ttf": "74c84080364d7a2a313abb524b8601ba14fe719d6c5cb400599861c38578fa40"
+  }
+}

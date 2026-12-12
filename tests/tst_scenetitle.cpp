@@ -820,6 +820,19 @@ private slots:
         for (const char *n : {"77A", "78A", "78B", "78C", "80A", "80B", "80C", "80D", "81A", "81B", "81C", "82A", "82B", "82C", "82D",
                             "83B", "83C", "84A", "84B", "84C", "84D", "87A", "87B", "87C", "88C"})
             QTest::newRow(n) << scenePath(n) << QString::fromLatin1(n) << ports << QString();
+        // draft1x: the Stage 91–103 titles (SceneDraftStage91.h); the reference runs each package's
+        // script verbatim (tools/scene-ref/drafts/<ID>/render/render.py). The paper titles (92B, 93C,
+        // 94C) keep three frames: their grain makes large PNGs.
+        for (const char *n : {"91B", "92A", "95A", "95B", "95C", "96A", "96B", "97A", "97B", "97C", "98A", "98B", "98C", "99A",
+                            "99B", "99C", "100A", "100C", "101A", "101B", "101C", "102A", "102B", "102C", "103A", "103B", "103C"})
+            QTest::newRow(n) << scenePath(n) << QString::fromLatin1(n) << ports << QString();
+        for (const char *n : {"92B", "93C", "94C"})
+            QTest::newRow(n) << scenePath(n) << QString::fromLatin1(n) << QList<int>{20, 65, 135} << QString();
+        // edited values: Romanian text, a long title, colours and a chapter number
+        QTest::newRow("95A Romanian") << scenePath("95A") << QStringLiteral("95A_ro") << QList<int>{20, 65} << QStringLiteral(R"({"text":"Ă Â Î Ș Ț","secondary":"Și țară"})");
+        QTest::newRow("103B long, colour") << scenePath("103B") << QStringLiteral("103B_long") << QList<int>{20, 65}
+                                           << QStringLiteral(R"({"text":"A longer documentary title for this","secondary":"Another line of text","color":"#E04020"})");
+        QTest::newRow("97C chapter 12") << scenePath("97C") << QStringLiteral("97C_12") << QList<int>{20, 65} << QStringLiteral(R"({"secondary":"12"})");
         // draft1x: the favourite Filmora styles that stand still (5 s).
         for (const char *n : {"68_Art27", "68_Art30", "68_Art33", "69E_OLD_TEXTURE"})
             QTest::newRow(n) << scenePath(n) << QString::fromLatin1(n) << QList<int>{10, 40, 100} << QString();

@@ -1,0 +1,96 @@
+{
+ "format": "dafin.scene-title",
+ "version": 1,
+ "id": "dafin.library.christmasevergreen",
+ "label": "Christmas Evergreen",
+ "category": "Holidays",
+ "source": {
+  "asset": "92B",
+  "version": "92B_Christmas_Evergreen_v3",
+  "sha256": "6225f4e2e2876dff9593f820b465f73c38a3cddaf1d10039a00d09bffc0fb672",
+  "renderer_sha256": "afa39ad65cbfa0e663985992d72c4e2494aeeeab80a48a1ce7b6a48d84bc3e76",
+  "script": "drafts/92B_Christmas_Evergreen_v3/render/render.py",
+  "status": "creator external MP4 pass (\"They all pass\"); native port, creator native sign-off pending"
+ },
+ "canvas": {
+  "width": 1920,
+  "height": 1080
+ },
+ "timing": {
+  "duration": 6.0,
+  "fps": 25,
+  "cadence": "match",
+  "hold": [
+   2.0,
+   5.08
+  ]
+ },
+ "render": {
+  "profile": "draft1x"
+ },
+ "preview": {
+  "background": {
+   "kind": "solid",
+   "color": [
+    33,
+    29,
+    30
+   ]
+  },
+  "encode": {
+   "preset": "veryfast",
+   "crf": 18
+  }
+ },
+ "fonts": {
+  "main": {
+   "file": "NotoSerifDisplay-SemiBold.ttf",
+   "sha256": "74c84080364d7a2a313abb524b8601ba14fe719d6c5cb400599861c38578fa40",
+   "package": "Debian fonts-noto-core / fonts-noto-extra 20201225-2 (googlefonts/noto-fonts)"
+  },
+  "second": {
+   "file": "NotoSerifDisplay-Italic.ttf",
+   "sha256": "96ad3a5588b1d6e564589d236b8fa1839e8169a6b87a055340c36b87904e93e0",
+   "package": "Debian fonts-noto-core / fonts-noto-extra 20201225-2 (googlefonts/noto-fonts)"
+  }
+ },
+ "params": [
+  {
+   "id": "text",
+   "type": "text",
+   "default": "Crăciun",
+   "label": "Title"
+  },
+  {
+   "id": "secondary",
+   "type": "text",
+   "default": "fericit",
+   "label": "Subtitle"
+  }
+ ],
+ "actors": [
+  {
+   "id": "title",
+   "role": "title",
+   "type": "text",
+   "text": "{text}",
+   "font": "main",
+   "size": 174,
+   "color": [
+    255,
+    255,
+    255
+   ],
+   "at": {
+    "baseline": [
+     960,
+     540
+    ]
+   },
+   "effect": {
+    "type": "christmasevergreen",
+    "secondary": "{secondary}"
+   }
+  }
+ ]
+}

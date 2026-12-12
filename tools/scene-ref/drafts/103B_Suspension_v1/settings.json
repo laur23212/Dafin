@@ -1,0 +1,32 @@
+{
+  "id": "103B_Suspension_v1",
+  "kind": "suspension",
+  "title": "BEYOND THE EDGE",
+  "secondary": "",
+  "font": "NotoSansDisplay-CondensedBlack.ttf",
+  "size": 164,
+  "color": [
+    33,
+    36,
+    39
+  ],
+  "accent": [
+    125,
+    64,
+    43
+  ],
+  "background": [
+    230,
+    222,
+    207
+  ],
+  "entry": 1.64,
+  "exit": 0.84,
+  "description": "Independently shaped word blocks fall with damped rebound, settling to one real baseline.",
+  "font2": "NotoSansDisplay-CondensedBlack.ttf",
+  "size2": 39,
+  "font_dir": "/usr/share/fonts/truetype/noto",
+  "font_hashes": {
+    "NotoSansDisplay-CondensedBlack.ttf": "62fd7c1bd61bbb211c6d6b9bd065044043319bdcd318aea93867265da08027b2"
+  }
+}

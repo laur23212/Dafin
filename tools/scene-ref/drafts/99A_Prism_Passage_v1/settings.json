@@ -1,0 +1,32 @@
+{
+  "id": "99A_Prism_Passage_v1",
+  "kind": "prism",
+  "title": "AFTERLIGHT",
+  "secondary": "",
+  "font": "NotoSansDisplay-CondensedSemiBold.ttf",
+  "font2": "NotoSansDisplay-CondensedSemiBold.ttf",
+  "size": 178,
+  "size2": 48,
+  "tracking": 0,
+  "color": [
+    235,
+    239,
+    237
+  ],
+  "accent": [
+    115,
+    210,
+    226
+  ],
+  "background": [
+    16,
+    24,
+    29
+  ],
+  "entry": 1.68,
+  "exit": 0.84,
+  "description": "A narrow optical prism travels through a condensed title. Channel-separated glyph refraction resolves into a stable, cool ivory wordmark.",
+  "font_hashes": {
+    "NotoSansDisplay-CondensedSemiBold.ttf": "f910575c2f0dc5729486a277e18e22455e8966e48a6441b286c0f59dfb01730c"
+  }
+}

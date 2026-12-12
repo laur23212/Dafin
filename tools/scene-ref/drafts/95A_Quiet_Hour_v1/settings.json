@@ -1,0 +1,33 @@
+{
+  "id": "95A_Quiet_Hour_v1",
+  "kind": "focus",
+  "title": "THE QUIET HOUR",
+  "secondary": "",
+  "font": "NotoSerifDisplay-Light.ttf",
+  "font2": "NotoSansDisplay-Medium.ttf",
+  "size": 118,
+  "size2": 36,
+  "tracking": 6.5,
+  "color": [
+    244,
+    236,
+    219
+  ],
+  "accent": [
+    166,
+    150,
+    119
+  ],
+  "background": [
+    17,
+    22,
+    27
+  ],
+  "entry": 1.84,
+  "exit": 1.12,
+  "description": "Restrained film title: optically spaced serif lettering resolves from a broad, softly defocused focal plane. A subtle tracking compression settles into the final typography; no decorative elements.",
+  "font_hashes": {
+    "NotoSansDisplay-Medium.ttf": "0d7de6c6a264dfa9b0e93efc1338414bff20f79aaf9ff85e3a9fc901bdf9dbea",
+    "NotoSerifDisplay-Light.ttf": "3fa2add1cc11485f57e27f3a25929bfb0e613ad74b420298c331c99bf4c72336"
+  }
+}

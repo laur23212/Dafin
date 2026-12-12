@@ -1,0 +1,34 @@
+{
+  "id": "97B_Long_Exposure_v1",
+  "kind": "exposure",
+  "title": "NO TURNING BACK",
+  "secondary": "",
+  "font": "NotoSansDisplay-CondensedBlackItalic.ttf",
+  "font2": "NotoSansDisplay-Medium.ttf",
+  "size": 166,
+  "size2": 36,
+  "tracking": 0,
+  "color": [
+    244,
+    246,
+    247
+  ],
+  "accent": [
+    149,
+    177,
+    194
+  ],
+  "background": [
+    19,
+    24,
+    28
+  ],
+  "entry": 1.32,
+  "exit": 0.76,
+  "shutter": 0.12,
+  "description": "Condensed italic trailer typography arrives with true temporal supersampling of the translated glyph alpha. The exposure converges to a sharp, stable hold.",
+  "font_hashes": {
+    "NotoSansDisplay-CondensedBlackItalic.ttf": "5613ee5a17c6296e214978082f13a35fd087f3c0c085cea693ed3e764c5699a6",
+    "NotoSansDisplay-Medium.ttf": "0d7de6c6a264dfa9b0e93efc1338414bff20f79aaf9ff85e3a9fc901bdf9dbea"
+  }
+}

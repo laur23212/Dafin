@@ -1,0 +1,242 @@
+{
+ "100A_Undercurrent_v1": {
+  "mp4_sha256": "c20b3b09f8e605d1f1ef045b229c3b18137f5b3b6b5f874f9e955345b0a14d22",
+  "renderer_sha256": "4f0e46f6fd0b8db30b6ef30328743c0acec59b0b04375f6a241dbdca0cbf38b0",
+  "alpha_sha256": "cd7ef27bcfd89f38fc5ddce4d8ba36d9161eb074aa31689742eb96ec33426b85",
+  "source_zip_sha256": "87794cf17b5f2f631eff213196ec6450191ed25d5dac88342f349b3c5f38bb74",
+  "intake_group": "NORMAL_NATIVE_INTAKE",
+  "creator_verdict_exact": "They pass. Except Ink Bloom, which already exists. Please create another batch"
+ },
+ "100C_Counterform_v1": {
+  "mp4_sha256": "35fdc54b5ee8ccbfe1d7a5c353e4db0700421754102608e4ba4e7d73a8f23576",
+  "renderer_sha256": "c12447d6bb1c00f29bed6c27a99c940999d35d887d1c66a0c2eeaa3f5dde4282",
+  "alpha_sha256": "1cbf69098c7254d6ffe2abbbd33c96aae37c03aa81164f9454991045e99a80b0",
+  "source_zip_sha256": "244ad1e2cc319c3386d764391248c2c8c3f06eab5c89cbf570267201c0169822",
+  "intake_group": "NORMAL_NATIVE_INTAKE",
+  "creator_verdict_exact": "They pass. Except Ink Bloom, which already exists. Please create another batch"
+ },
+ "101A_Raking_Light_v1": {
+  "mp4_sha256": "3c48ade89951e77ef6fb0eab9ad6802612b6a1f9dc2eabb1b05f83eb8ebe7695",
+  "renderer_sha256": "29155b3d7800632ef4ec99981cf6aaba396811a9ea9c0a931f062d2fdfc1a7f9",
+  "alpha_sha256": "17e0caa6cac75d9383dc23228e12103e561d4e5446057df5cb21bc30f053273e",
+  "source_zip_sha256": "10789daba5023fd7695fed8e3cd571340c82de37a54cfad0f088d3487542e9ab",
+  "intake_group": "NORMAL_NATIVE_INTAKE",
+  "creator_verdict_exact": "They pass. Please create another batch"
+ },
+ "101B_Echo_Convergence_v1": {
+  "mp4_sha256": "e9bc270431149aca4937b44215ce335b26f06137bbda70bd43d2fdcc8cf7fc4d",
+  "renderer_sha256": "10ba0ef0bd212dca88bfd7c9b2bdad7b979dd95fc5b70809ee0e76106e087172",
+  "alpha_sha256": "cba54debcda1f46f80aa74509f98150b9db1e1a558e1075fdb9f2f536af5815e",
+  "source_zip_sha256": "9da3316b87633d4568e676e91cf98c493e5145c6835b7382eeeeaaa66ac8e552",
+  "intake_group": "NORMAL_NATIVE_INTAKE",
+  "creator_verdict_exact": "They pass. Please create another batch"
+ },
+ "101C_Hinge_Sequence_v1": {
+  "mp4_sha256": "8e533098d44ebe01b779c6faa10ae30afe7b0faba56c2f4e68ca5799c4520482",
+  "renderer_sha256": "bd3c4fec2ab893fcd46cbd2f2e330230d40de2bbf492c548e3bfd03359b88d0d",
+  "alpha_sha256": "e8075c3ab40b3608b3020e6f9987bd4fe657885c02a37a41ad79bde1676c4c4b",
+  "source_zip_sha256": "0f0ca160e05c6f22f8e2cf7dc79eaf13c1925f63a1fa80345a577d265e69e116",
+  "intake_group": "NORMAL_NATIVE_INTAKE",
+  "creator_verdict_exact": "They pass. Please create another batch"
+ },
+ "102A_Sidelong_v1": {
+  "mp4_sha256": "74f01f2ee796148d70f7da3ccfde61771b1a78e354414c4634276e2760b2c1ba",
+  "renderer_sha256": "74c5aba7ebf3a05b75d20edb406ef34e2a5bfb6a2cae67e810f25743f3c7562d",
+  "alpha_sha256": "27b33f2260203e23a797e695fae032ef14318d66bf7d9f14d85ae85b933b34ba",
+  "source_zip_sha256": "666a2e105351c0cd79ce2c56c232a737916d4994916bdcccb0c163fab103e82b",
+  "intake_group": "NORMAL_NATIVE_INTAKE",
+  "creator_verdict_exact": "They pass. Please create another batch"
+ },
+ "102B_Redacted_v1": {
+  "mp4_sha256": "cb0d65ddc38dc609b3971af3a485e14d3f3e03dd67038ce2adc80c69b7e9653e",
+  "renderer_sha256": "2fd62667a1af323af90370f5a275adc3a5ab0171a954f763c56a778bc82fedee",
+  "alpha_sha256": "ead2d5f7b528a4fed70492aa25233126ffccc8a3a0da2ed942c3c027301dda34",
+  "source_zip_sha256": "8116eb2f24121fced936d7407769a2faaac28ec07336b8ca031afd4649ab97ab",
+  "intake_group": "NORMAL_NATIVE_INTAKE",
+  "creator_verdict_exact": "They pass. Please create another batch"
+ },
+ "102C_Weight_Transfer_v1": {
+  "mp4_sha256": "961a96fb89a98b0b3af229d3f6619c5b265e720074aeb122ed1035b606e05e6a",
+  "renderer_sha256": "36756ceba708d85daebd8770586110420caf53e676561a5cf42a4fac2d85dedb",
+  "alpha_sha256": "c752c914c8bbc70254f183ab97db705f8f50803bc9f8a14a6bdb32327f352028",
+  "source_zip_sha256": "76a152c48ff1d857f19f1f069d579d47a0d4bfd0f4af60a087b478ddbcb66e62",
+  "intake_group": "NORMAL_NATIVE_INTAKE",
+  "creator_verdict_exact": "They pass. Please create another batch"
+ },
+ "103A_Iris_Gate_v1": {
+  "mp4_sha256": "53e636496503d970dfd257b61c3352df1d46f784b8be5ffada9d49779c3bf9a3",
+  "renderer_sha256": "7d89e510a1b88381368052e47fadadd098187e69f4e12fd1859cd1f26d0d1d6b",
+  "alpha_sha256": "2d93e66066577eaf2e3fe28cc4d50b2ba9c548cb3518df74ea7e3a05529c3564",
+  "source_zip_sha256": "5fa201c9717c9738e87aab7eef831933569306d51b8f31c341a71561000d3e30",
+  "intake_group": "NORMAL_NATIVE_INTAKE",
+  "creator_verdict_exact": "They pass. Please create another batch"
+ },
+ "103B_Suspension_v1": {
+  "mp4_sha256": "a025a705c8a4b93eaa85a8a8a1e3d33d399152bad65e325071c6ecc982bc3f93",
+  "renderer_sha256": "cddae3bef63ae7c2a6d165c9ad59130aaff27ea90164a0a8a0a9ff239b768fb4",
+  "alpha_sha256": "0bf357f56b3b4f8148800d41ef3e9867dccdd89879b3d9a1c9db23c3f0d1d566",
+  "source_zip_sha256": "354efd86134146c16efac244c06df73c05bb25e7879b1939a54d3b2f8e029e04",
+  "intake_group": "NORMAL_NATIVE_INTAKE",
+  "creator_verdict_exact": "They pass. Please create another batch"
+ },
+ "103C_Tessera_v1": {
+  "mp4_sha256": "3f9ab15aebe14b5c322cf818088df3bd1e293eb3c93a672f3faedf0f174af0e4",
+  "renderer_sha256": "3fcfa7cb50c5ac88f575fc2ceaf8438f1ab5afc349454f729b1f00695c638551",
+  "alpha_sha256": "76139436cff7dc69f8b03067ddd6f9aad2b9bf7d744a23ef1bdb475d56e68157",
+  "source_zip_sha256": "93ce57971490e3bfa87cc6af7f7f23bd852472ca0fed9e1d0c5c1b7fa1ccab28",
+  "intake_group": "NORMAL_NATIVE_INTAKE",
+  "creator_verdict_exact": "They pass. Please create another batch"
+ },
+ "91B_Contratimp_v1": {
+  "mp4_sha256": "3cef66c5636a42faf1874b300af3849049cd74c8d42ceb133af5304e08d4aa26",
+  "renderer_sha256": "d0b82ea980800945b4527a34f14afe172047a316478e4528ce844a4cba92fa92",
+  "alpha_sha256": "066b1acf790dac6bce6b80407d4e0356be1114d31ba7104f0267601b6f8e20e6",
+  "source_zip_sha256": "649b080dfb1e209c58ae9dffcca8b18fcae342ca7ef0d3fabf54c6e06d6eff60",
+  "intake_group": "NORMAL_NATIVE_INTAKE",
+  "creator_verdict_exact": "Contratimp passes."
+ },
+ "92A_Witching_Hour_v2": {
+  "mp4_sha256": "c0f004b97b68ffca6f25e29d2333b742da7a82827197ee1b0ee310e385fe0ade",
+  "renderer_sha256": "09f047a04ead691f877b5531901c9e576aa541efd1e914016e6d0c5bfa624f40",
+  "alpha_sha256": "23cae1dd9b5c18828769df4f3655295d238fd9ecf706ffa4fe943e73cdea1a98",
+  "source_zip_sha256": "843a3d8d9ede73fb8c806446a6c70f8538b983d878cc7223575e33c402bfe8e2",
+  "intake_group": "NORMAL_NATIVE_INTAKE",
+  "creator_verdict_exact": "Withing hour is ok. It can pass."
+ },
+ "92B_Christmas_Evergreen_v3": {
+  "mp4_sha256": "6225f4e2e2876dff9593f820b465f73c38a3cddaf1d10039a00d09bffc0fb672",
+  "renderer_sha256": "afa39ad65cbfa0e663985992d72c4e2494aeeeab80a48a1ce7b6a48d84bc3e76",
+  "alpha_sha256": "455cb1eed24f62b318a90eeacf666083d7ba1bc5d9c597da1bd0bd03dc7b93c4",
+  "source_zip_sha256": "4761e28563a2ca751248d1502a6b62c91b993753f8c255b16da7ada3da3afa03",
+  "intake_group": "NORMAL_NATIVE_INTAKE",
+  "creator_verdict_exact": "Yes! Now we're talking! This is amazing! It passes!!"
+ },
+ "93C_Paschal_Vigil_v1": {
+  "mp4_sha256": "73b77ac2fec5e3004f08803d8f8f630c8373c97f961799e29b78eef419be73a3",
+  "renderer_sha256": "6c09dc517145018eb635aa9e678fcbafb45a71a022383b90c7e8576685a228c0",
+  "alpha_sha256": "54a87fd91350123622e0bed17d86b53849487f18e0d2e5daadd159f4afe973bf",
+  "source_zip_sha256": "77fe233af50f0eef5715cd0d5f2f4a9259264c38b8163ef2222b9f6af16d7be3",
+  "intake_group": "NORMAL_NATIVE_INTAKE",
+  "creator_verdict_exact": "It passes."
+ },
+ "94C_Lily_Annunciation_v1": {
+  "mp4_sha256": "051dc1a9b38ff763cc3fe516c65501458c176cfd2c63c6383c373829cd87b787",
+  "renderer_sha256": "5fd6cb0d1180f055008e3c3521026aeeb6ca0b93c552d4fc15eaccb3f08da326",
+  "alpha_sha256": "c95a9ce045665d3221fb95e042f0afc37e619b159299e5aa8b7ee99c22e9b262",
+  "source_zip_sha256": "b30375203fae5bd154df81c7b0eb54563097a19d67feeaf56cfc1d1440e86817",
+  "intake_group": "NORMAL_NATIVE_INTAKE",
+  "creator_verdict_exact": "94C passes. The rest don't. Please create normal ones. Cinematic ones or whatever you consider Dafin could benefit from."
+ },
+ "95A_Quiet_Hour_v1": {
+  "mp4_sha256": "e58240d2cc664a97d5d4e9b4a7aebd3070f27c16cfe3c26bb72bab2f469010d4",
+  "renderer_sha256": "f204a4ce3f4229cc8d460f0382111d3923db7e12698d8eefa90a8148f6a4475b",
+  "alpha_sha256": "049d6c3c199dc762a565254a1ccb233c45ac5880fee247d520cbe5f1bd7411ca",
+  "source_zip_sha256": "098960930560fc3ebbd0183db7fa3b25cf808f30198e162c146bc6e5802a0e9a",
+  "intake_group": "NORMAL_NATIVE_INTAKE",
+  "creator_verdict_exact": "They all pass. Please create another batch"
+ },
+ "95B_Breaking_Point_v1": {
+  "mp4_sha256": "62afd6e9cc383e4c2837e4ef214a659a3d7c1a9cc76f0d5f634bde2bf6854478",
+  "renderer_sha256": "e815325af2e012630efdd85314c24da14214b83b90f8a0d789f6069167dd768a",
+  "alpha_sha256": "44fe0cfefbf46f419ea1656d4b14d2b71581603552a1e8dc2eb130c786b052da",
+  "source_zip_sha256": "ea5d5d8a07f09ccdfa77c20212ad5b4f08e8a8681fe993f812ce4e23bc6c312f",
+  "intake_group": "NORMAL_NATIVE_INTAKE",
+  "creator_verdict_exact": "They all pass. Please create another batch"
+ },
+ "95C_Field_Notes_v1": {
+  "mp4_sha256": "73f7533fda6d10b6853fec8befb98b09b623b0ea3e8eaba49b569a95cd115b98",
+  "renderer_sha256": "f15b00dd0f29ff0be32205d88db1ab0c2aabfcb4c03ead24d206d3c2c0af0b43",
+  "alpha_sha256": "06ea4f00ee622b100833d8ffb3b1e015a315030bfec9784d11b0bd2f5ab3dbf7",
+  "source_zip_sha256": "1c7d1c6026dd8a3d49f75e1b83e1a5fb9bf273bdc811ca88f466ecbd473b4c29",
+  "intake_group": "NORMAL_NATIVE_INTAKE",
+  "creator_verdict_exact": "They all pass. Please create another batch"
+ },
+ "96A_Fault_Line_v1": {
+  "mp4_sha256": "0b2a9f472a43a9c8c51c0f90536f5d988c33891b3fc0b2052f6cb0326a9a101e",
+  "renderer_sha256": "faebef72b60a6bf5151533492c3d1cc89889fec499844c6df728baea14e4f60c",
+  "alpha_sha256": "84a28b1f05f0653067f3f6ac35fbca88ff790813368247962827cd131afb0bab",
+  "source_zip_sha256": "ffe28a7b52069f9c77325a42e454863340c54bce430f50db2f7b805128ecc41b",
+  "intake_group": "GATED_SOURCE_ADAPTATION",
+  "creator_verdict_exact": "First two pass. 96C is too close to others so we can reject that one. Please create another batch"
+ },
+ "96B_Monolith_v1": {
+  "mp4_sha256": "4e68276507fb9b3bfaf9acb2b4baae450ed40c72c92b5638a16485fc84817368",
+  "renderer_sha256": "1505a47f4cee2fc6be08ea2fb43d22ad1daa87cfe99d6c828ae81aa78ddee321",
+  "alpha_sha256": "419ad2351d006b6fdfbf25c03e3a9af62b135d789d57bda039c657f44632bc55",
+  "source_zip_sha256": "b7a6a3dd261c5e03360e396cca10eda15c7fb5ab416b85b55cbf3dcfa2952e90",
+  "intake_group": "GATED_SOURCE_ADAPTATION",
+  "creator_verdict_exact": "First two pass. 96C is too close to others so we can reject that one. Please create another batch"
+ },
+ "97A_Horizon_Fold_v1": {
+  "mp4_sha256": "03260ec25abde94707b41381f1550bad46b1bd6b97df03c6b1032c58061b3747",
+  "renderer_sha256": "c562d519c348f09173abd336f0e2eca8df5265e34bb3bd45c4efaefd05e6413b",
+  "alpha_sha256": "cf9937b026c4e05bbcc4d4600e02d7d77e9b61352296320342bb71f7854dbb86",
+  "source_zip_sha256": "b636a0d3f79a4b7c70a68661a4f04a8262a07495b584867069fb536716e9af71",
+  "intake_group": "NORMAL_NATIVE_INTAKE",
+  "creator_verdict_exact": "They all pass. Please create another batch"
+ },
+ "97B_Long_Exposure_v1": {
+  "mp4_sha256": "b0df0c289156955ae8155632169b2ed9c8a05f3ef84ac2ef20e5ae905aba5de5",
+  "renderer_sha256": "50aedc3436286a4109dc4d2fb92e7580b1e55822ea109f6abf4a2863c9107bd3",
+  "alpha_sha256": "6bed5ac25bed9a5c90e29f9af7722e97303e394561b2bc2d673fa582e86f084d",
+  "source_zip_sha256": "a8977a9f30e9f1c458be1c358b6f586d14ccb6477d6a12900cc0a84cdaeb5fb7",
+  "intake_group": "NORMAL_NATIVE_INTAKE",
+  "creator_verdict_exact": "They all pass. Please create another batch"
+ },
+ "97C_Chapter_Reel_v1": {
+  "mp4_sha256": "2a57296f9b5c66038af7e3396f91b1af1999ed04f162089b2ffe4256c078d588",
+  "renderer_sha256": "2089278514aaacc58869829d3c25786e9bdc21d4191dbbc16c0dbb7372fc4c10",
+  "alpha_sha256": "2eeb88bf0be96ebc649cae179d2b32ae150ff79ce97d0a55751442d44bec0a03",
+  "source_zip_sha256": "c9592606309f9b63a96913905161aa010aacff87c1d98570e86aafa9426b597f",
+  "intake_group": "NORMAL_NATIVE_INTAKE",
+  "creator_verdict_exact": "They all pass. Please create another batch"
+ },
+ "98A_Silver_Etch_v1": {
+  "mp4_sha256": "5842813e8cc4e7fdda4a5e5bd3318a82abad88852a74ec4f523fc57831054a4a",
+  "renderer_sha256": "b4c130fae8c73f6ebe190177df5a913109d061be71e320536b00dc346582566d",
+  "alpha_sha256": "4766658ef72a6127a6dc331586d8f5820055ff43bb0b23575f9779c472804d2b",
+  "source_zip_sha256": "605706eee0a7fcfd7fcbc72dfab9f8ff2b520c39d95983b446b0db4729a67b69",
+  "intake_group": "NORMAL_NATIVE_INTAKE",
+  "creator_verdict_exact": "They pass. Please create another batch"
+ },
+ "98B_Imprint_v1": {
+  "mp4_sha256": "b423c05adad3e4356460512c8e56db10f5b192e5f62df262becc1e70543a2807",
+  "renderer_sha256": "49d88b4ee130c07d453f125facf6e3e718c94d6ce1a545640fb08f8eab9cc6d6",
+  "alpha_sha256": "c07b9a8729d13b5eef9d671aad7f3ec1fb95b3b10e4ad6731a390591ac3b9673",
+  "source_zip_sha256": "679dc9931b25225ba56fc5b093923f4a0beb951c9e24825d63dd4ed2bdcbfa22",
+  "intake_group": "NORMAL_NATIVE_INTAKE",
+  "creator_verdict_exact": "They pass. Please create another batch"
+ },
+ "98C_Margin_of_Meaning_v1": {
+  "mp4_sha256": "a899f4f4170e57d4040c0df9d20a4c3282768ebab0a05177390949dfd04ae2e7",
+  "renderer_sha256": "56fff592907d270a3dee32954e880f9b92ebf0f5e0f7258b718d465c5ad7234c",
+  "alpha_sha256": "9e074f2edc8fd860db8018358bc856d5e338748c78d9f8e78cdd14af4687dfb3",
+  "source_zip_sha256": "3c74980fd9a15ef97ee9bb35797fe24a5553ca62af5f6d508b216636e76fcb55",
+  "intake_group": "NORMAL_NATIVE_INTAKE",
+  "creator_verdict_exact": "They pass. Please create another batch"
+ },
+ "99A_Prism_Passage_v1": {
+  "mp4_sha256": "3f83d08c6143ec20a275c960693b91d894f85f5f9eab5142ca1ef7151801ab52",
+  "renderer_sha256": "fc8d2018f12868d6f068fd3c2ca5b6cdb4d217b53916847be1e0801241aef21b",
+  "alpha_sha256": "d0f86beede5c5f328348455f32d90d42bd0e939297b35b1f88f7d345db8ddf22",
+  "source_zip_sha256": "b9ebb1a8c343127252607b300d6252527208cc4d6b2f1ee6ea66d831d4bae65d",
+  "intake_group": "NORMAL_NATIVE_INTAKE",
+  "creator_verdict_exact": "They pass. Please create another batch"
+ },
+ "99B_Focal_Planes_v1": {
+  "mp4_sha256": "9bb72104ffd2d536d22d7e15311f25e4e174b97bafb7dbbcdbe7b3eb56df8bc1",
+  "renderer_sha256": "84c2350d9adb9b679c4c619ef4e71a5b16ef1e88ad9dc7d4c168972e71edda1c",
+  "alpha_sha256": "66723a47720a10d2214f844482f0be8621b093971cd6110aed2d46c7e9b3ec5a",
+  "source_zip_sha256": "9bd067ce509852e79c152eda3f1a30c573024d0811b5439e3824cefcb2b43073",
+  "intake_group": "NORMAL_NATIVE_INTAKE",
+  "creator_verdict_exact": "They pass. Please create another batch"
+ },
+ "99C_Ribbon_Cut_v1": {
+  "mp4_sha256": "89fa8cda4287ee67e72fbeb2bbad3cd046bcc43c328b4429c6e1915064d0e42c",
+  "renderer_sha256": "f4d361f41b7754a724a60784232c1877656e49deac62b981f047918eb49be95a",
+  "alpha_sha256": "910198c5e727701a07b50929ecb540009bba089ade6bea3b8c68063961f33c6e",
+  "source_zip_sha256": "4fbc8eda1d3dc3ceba947ff2b004e132dd8f40c7d4cf4d4154e7609c1b96a74f",
+  "intake_group": "NORMAL_NATIVE_INTAKE",
+  "creator_verdict_exact": "They pass. Please create another batch"
+ }
+}

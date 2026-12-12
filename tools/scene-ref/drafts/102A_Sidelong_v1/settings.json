@@ -1,0 +1,32 @@
+{
+  "id": "102A_Sidelong_v1",
+  "kind": "shadow",
+  "title": "THE LONG SHADOW",
+  "secondary": "",
+  "font": "NotoSerifDisplay-Medium.ttf",
+  "font2": "NotoSerifDisplay-Medium.ttf",
+  "font_dir": "/usr/share/fonts/truetype/noto",
+  "size": 130,
+  "size2": 48,
+  "color": [
+    37,
+    43,
+    44
+  ],
+  "accent": [
+    44,
+    54,
+    57
+  ],
+  "background": [
+    220,
+    214,
+    199
+  ],
+  "entry": 1.52,
+  "exit": 0.92,
+  "description": "Ground-plane cast shadow from real glyph alpha, moving affine light projection, warm editorial composition.",
+  "font_hashes": {
+    "NotoSerifDisplay-Medium.ttf": "ae125c4ab952dd4e9c70beb9b4b7a268ed541b4d5f609935c00ace16e7409d19"
+  }
+}

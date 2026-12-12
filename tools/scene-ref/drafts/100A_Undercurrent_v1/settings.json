@@ -1,0 +1,31 @@
+{
+  "id": "100A_Undercurrent_v1",
+  "kind": "wave",
+  "title": "BENEATH THE SURFACE",
+  "secondary": "",
+  "font": "NotoSerifDisplay-Medium.ttf",
+  "font2": "NotoSerifDisplay-Medium.ttf",
+  "size": 122,
+  "size2": 48,
+  "color": [
+    233,
+    224,
+    205
+  ],
+  "accent": [
+    160,
+    192,
+    185
+  ],
+  "background": [
+    17,
+    31,
+    34
+  ],
+  "entry": 1.72,
+  "exit": 0.88,
+  "description": "A sculptural wave passes through a continuous serif title, bending the actual letterforms and settling them onto a common baseline.",
+  "font_hashes": {
+    "NotoSerifDisplay-Medium.ttf": "ae125c4ab952dd4e9c70beb9b4b7a268ed541b4d5f609935c00ace16e7409d19"
+  }
+}
