@@ -2364,7 +2364,8 @@ GpuScene buildGpuScene(const drift::Project &project, drift::TimeUs timelineUs, 
             applyDepthOcclusion(project, scene, item.layer, nearestOccluder, occluders);
             if (!nested && options.maskView.mode != MaskViewMode::Off && options.maskView.clipId == clip.id) {
                 item.layer.maskView = options.maskView.mode;
-                item.layer.maskViewTint = options.maskViewTint;
+                item.layer.maskViewTint = options.maskView.tint.isValid() ? options.maskView.tint
+                                                                          : options.maskViewTint;
             }
             scene.items.append(item);
             liftNestedModels(scene, int(scene.items.size()) - 1, QSizeF(width, height));

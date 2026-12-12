@@ -67,6 +67,9 @@ class MaskingController : public QObject
     // Dafin: the Video tab's Pen. While on, a finished Pen shape replaces the clip's own mask (as
     // brushOnHost does for the brush) and the media clip stays selected.
     Q_PROPERTY(bool penOnHost READ penOnHost WRITE setPenOnHost NOTIFY penOnHostChanged)
+    // Dafin: the Quick Selection brush's diameter as a share of the frame's width (as brushSize),
+    // its own so switching tools keeps each size. [ and ] change it.
+    Q_PROPERTY(double selectionBrushSize READ selectionBrushSize WRITE setSelectionBrushSize NOTIFY selectionBrushSizeChanged)
     Q_PROPERTY(bool strokeActive READ strokeActive NOTIFY strokePreviewChanged)
     // Strokes released whose matte has not landed yet; BrushStrokeItem index 0.. draws them.
     Q_PROPERTY(int pendingStrokeCount READ pendingStrokeCount NOTIFY strokePreviewChanged)
@@ -92,6 +95,8 @@ public:
     void setBrushOnHost(bool on);
     bool penOnHost() const { return m_penOnHost; }
     void setPenOnHost(bool on);
+    double selectionBrushSize() const { return m_selectionBrushSize; }
+    void setSelectionBrushSize(double size);
     bool brushPressureSize() const { return m_brushPressureSize; }
     void setBrushPressureSize(bool on);
     bool strokeActive() const { return m_stroke.active; }
@@ -265,6 +270,7 @@ public:
 signals:
     void brushSettingsChanged();
     void penOnHostChanged();
+    void selectionBrushSizeChanged();
     void brushSavingChanged();
     void strokePreviewChanged();
     // One per brush save, in stroke order, whether it succeeded or not.
@@ -329,6 +335,7 @@ private:
     bool m_brushPressureSize = true;
     bool m_brushOnHost = false;
     bool m_penOnHost = false;
+    double m_selectionBrushSize = 0.06;
     struct LiveStroke
     {
         bool active = false;

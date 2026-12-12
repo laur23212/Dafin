@@ -297,7 +297,9 @@ void PreviewController::updateActiveTool()
     else if (!m_maskingTool.isEmpty()) {
         if (m_maskingTool == QLatin1String("brush"))
             tool = QStringLiteral("maskBrush");
-        else if (m_maskingTool == QLatin1String("ai"))
+        // Dafin: Object and Quick Selection are modes of the AI overlay (one SAM2 session).
+        else if (m_maskingTool == QLatin1String("ai") || m_maskingTool == QLatin1String("object")
+                 || m_maskingTool == QLatin1String("quick"))
             tool = QStringLiteral("maskAi");
         else if (m_maskingTool == QLatin1String("tracker"))
             tool = QStringLiteral("tracker");
@@ -2026,7 +2028,8 @@ void PreviewController::setMaskingTool(const QString &tool)
     const QString normalized = tool == QLatin1String("rect") || tool == QLatin1String("ellipse")
                                        || tool == QLatin1String("polygon") || tool == QLatin1String("brush")
                                        || tool == QLatin1String("ai") || tool == QLatin1String("tracker")
-                                       || tool == QLatin1String("pen")
+                                       || tool == QLatin1String("pen") || tool == QLatin1String("object")
+                                       || tool == QLatin1String("quick")
                                    ? tool
                                    : QString();
     if (m_maskingTool == normalized)
@@ -2038,7 +2041,9 @@ void PreviewController::setMaskingTool(const QString &tool)
 
 void PreviewController::setMaskViewMode(const QString &mode)
 {
+    // Dafin: "whole" shows the clip without its masks (picking a selection layer).
     const QString normalized = mode == QLatin1String("overlay") || mode == QLatin1String("matte")
+                                       || mode == QLatin1String("whole")
                                    ? mode
                                    : QStringLiteral("off");
     if (m_maskViewMode == normalized)
@@ -2071,6 +2076,9 @@ void PreviewController::pushMaskView()
         }
         if (!view.clipId.isEmpty())
             view.mode = m_maskViewMode == QLatin1String("matte") ? MaskViewMode::Matte : MaskViewMode::Overlay;
+        // The overlay pass with no tint: what the masks cut away is drawn as it is.
+        if (m_maskViewMode == QLatin1String("whole"))
+            view.tint = QColor(0, 0, 0, 0);
     }
     m_app.m_playback.setMaskView(view);
 }

@@ -1993,6 +1993,7 @@ Values are the document text. `$palette` and `$semantic` references are unresolv
 | maskAiOverlay | badgeBackground | $semantic.surface.panel | $semantic.surface.panel |
 | maskAiOverlay | badgeForeground | $semantic.foreground | $semantic.foreground |
 | maskAiOverlay | exclude | $semantic.destructive | $semantic.destructive |
+| maskAiOverlay | hoverTint | #ff3d9e | #ff3d9e |
 | maskAiOverlay | include | $semantic.constructive | $semantic.constructive |
 | maskAiOverlay | pointBorder | $semantic.onMedia | $semantic.onMedia |
 | maskAiOverlay | tint | $semantic.primary | $semantic.primary |

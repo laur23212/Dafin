@@ -79,9 +79,11 @@ class PreviewController : public QObject
     Q_PROPERTY(bool canvasCropMode READ canvasCropMode WRITE setCanvasCropMode NOTIFY canvasCropModeChanged)
     // Phone crop page: the selected clip's source frame is edited on the preview. Exclusive with canvasCropMode.
     Q_PROPERTY(bool clipCropMode READ clipCropMode WRITE setClipCropMode NOTIFY clipCropModeChanged)
+    // "off", "overlay" (cut-away part tinted), "matte"; Dafin: "whole" (the clip without its masks).
     Q_PROPERTY(QString maskViewMode READ maskViewMode WRITE setMaskViewMode NOTIFY maskViewModeChanged)
     // The masking workspace's drawing tool: "" (none), "rect", "ellipse", "polygon", "brush", "ai"
-    // or "tracker". Session state, like the rest of this class.
+    // or "tracker"; Dafin adds "pen", "object" (Object Selection) and
+    // "quick" (Quick Selection). Session state, like the rest of this class.
     Q_PROPERTY(QString maskingTool READ maskingTool WRITE setMaskingTool NOTIFY maskingToolChanged)
     Q_PROPERTY(bool maskEditMode READ maskEditMode WRITE setMaskEditMode NOTIFY maskEditModeChanged)
     // Whether the preview should be showing mask handles right now. Selecting a mask clip is

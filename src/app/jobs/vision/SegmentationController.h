@@ -4,6 +4,7 @@
 #include "engine/ml/vision/segmentation/Sam2Segmenter.h"
 
 #include <QAtomicInt>
+#include <QHash>
 #include <QImage>
 #include <QObject>
 #include <QSize>
@@ -43,6 +44,14 @@ class SegmentationController : public QObject
     Q_PROPERTY(double sessionFrameSeconds READ sessionFrameSeconds NOTIFY sessionFrameChanged)
     // A frame encode or single-frame mask inference is running.
     Q_PROPERTY(bool previewBusy READ previewBusy NOTIFY previewBusyChanged)
+    // Dafin (Object Selection): image://segment/hover URL of what a click at the pointer would
+    // select, empty when there is none. Decoded against the session frame's cached embedding.
+    Q_PROPERTY(QString hoverMaskUrl READ hoverMaskUrl NOTIFY hoverMaskChanged)
+    // Dafin (selection layers): the user is picking the next layer. The preview shows the whole
+    // clip until it is kept or cancelled.
+    Q_PROPERTY(bool pickingLayer READ pickingLayer NOTIFY pickingLayerChanged)
+    // The prompt has something to cut out (an include point or a box), so it can become a layer.
+    Q_PROPERTY(bool hasSubject READ hasSubject NOTIFY sessionPointsChanged)
 
 public:
     explicit SegmentationController(AppController *app, QObject *parent = nullptr);
@@ -62,6 +71,9 @@ public:
     QVariantList sessionPoints() const { return m_segPoints; }
     double sessionFrameSeconds() const { return m_segSeconds; }
     bool previewBusy() const { return m_segEncoding || m_segSeedRunning; }
+    QString hoverMaskUrl() const;
+    bool pickingLayer() const { return m_pickingLayer; }
+    bool hasSubject() const;
 
     // Which cutout models are installed: "sam2" (click to pick anything) and/or "rvm" (people,
     // automatic). Empty when neither is.
@@ -108,6 +120,35 @@ public:
     Q_INVOKABLE void propagate(int trackIndex, int clipIndex, const QString &direction,
                                const QString &targetAdjustmentId = {});
 
+    // ---- Dafin: AI selection tools (prompt logic in SelectionPrompt.h) ----
+    // `mode` is "new", "add" (Shift) or "subtract" (Ctrl); x, y normalized to the clip frame.
+    // The whole prompt at once, one decode.
+    Q_INVOKABLE void setPrompt(const QVariantList &points);
+    // Object Selection: a click, and a dragged box (SAM2 corner labels 2 and 3).
+    Q_INVOKABLE void clickSelect(double x, double y, const QString &mode);
+    Q_INVOKABLE void boxSelect(double x0, double y0, double x1, double y1, const QString &mode);
+    // The tint under the pointer: what clickSelect(x, y, mode) would give. Requests are coalesced
+    // (one decode at a time, only the newest waits), drop out as soon as they are stale, never run
+    // while the frame encodes, and give way to the real selection's decode. The last few answers
+    // are cached per frame.
+    Q_INVOKABLE void hoverAt(double x, double y, const QString &mode);
+    Q_INVOKABLE void clearHover();
+    // Quick Selection: beginStroke() remembers the prompt, each strokeSelect() replaces the stroke's
+    // points on top of it (the matte updates live), endStroke() keeps them. `stroke` is [{x, y}];
+    // `brushSize` the diameter as a share of the frame's width.
+    Q_INVOKABLE void beginStroke();
+    Q_INVOKABLE void strokeSelect(const QVariantList &stroke, double brushSize, bool subtract);
+    Q_INVOKABLE void endStroke();
+    // Selection layers. begin: an empty prompt, the preview shows the whole clip. keep: the prompt
+    // becomes a new mask row "Selection N" (Add), followed through the whole clip by the existing
+    // propagation (progress and cancel as for "Cut out through whole clip"). cancel: back to what
+    // the layers keep.
+    Q_INVOKABLE void beginSelectionLayer();
+    Q_INVOKABLE void keepSelectionLayer(int trackIndex, int clipIndex);
+    Q_INVOKABLE void cancelSelectionLayer();
+    // The name the next layer on this clip gets.
+    Q_INVOKABLE QString nextSelectionLayerName(int trackIndex, int clipIndex) const;
+
 signals:
     void runningChanged();
     void progressChanged();
@@ -118,6 +159,8 @@ signals:
     void sessionPointsChanged();
     void sessionFrameChanged();
     void previewBusyChanged();
+    void hoverMaskChanged();
+    void pickingLayerChanged();
     void openWindowRequested(int trackIndex, int clipIndex, double startSeconds,
                              double durationSeconds);
 
@@ -132,11 +175,17 @@ private:
     void refreshPreview();
     void setPreviewMask(const QImage &mask);
     void setSeedRunning(bool running);
+    // Dafin: hover decodes share the one decoder with runSeed, which always goes first.
+    void setHoverMask(const QImage &mask);
+    void runHover();
+    void kickDecodes();
+    void resetHover();
+    void setPickingLayer(bool picking);
     // promptSourceUs < 0 prompts the clip's first frame.
     void startCutout(int trackIndex, int clipIndex, const QVariantList &points,
                      drift::TimeUs promptSourceUs, const QString &direction,
                      const QString &outputMode, const QString &backend, const QString &quality,
-                     const QString &targetAdjustmentId);
+                     const QString &targetAdjustmentId, const QString &layerName = {});
     // Splices a re-propagated matte into an existing media mask as one undo step.
     void finalizeRefine(const QString &clipId, const QString &adjustmentId,
                         const QString &oldMattePath, const QString &newMattePath,
@@ -144,9 +193,10 @@ private:
     void runSeed(int generation);
     // Completes a segmentation job: pins the matte to the clip as a Mask adjustment on its own
     // lane. Both output modes land here; "clips" is accepted and treated as a mask.
+    // Dafin: a non-empty `layerName` makes it a selection layer: that name, op Add.
     void finalizeSegmentation(const QString &clipId, const QString &mattePath,
                               const QString &matteFgrPath, drift::TimeUs matteSrcOffsetUs,
-                              const QString &outputMode);
+                              const QString &outputMode, const QString &layerName = {});
 
     AppController *m_app = nullptr;
     bool m_segmenting = false;
@@ -175,4 +225,17 @@ private:
     QString m_segBackend = QStringLiteral("sam2");
     QString m_segQuality;
     QVariantList m_segPoints;
+
+    // Dafin: AI selection tools.
+    bool m_seedWaiting = false;       // a seed asked while a hover decode held the decoder
+    bool m_hoverRunning = false;
+    int m_hoverGeneration = 0;
+    std::optional<QVariantList> m_hoverPending;
+    bool m_hasHover = false;
+    int m_hoverCounter = 0;
+    QHash<QString, QImage> m_hoverCache; // promptKey -> mask, this frame only
+    QStringList m_hoverCacheOrder;      // oldest first
+    QVariantList m_strokeBase;
+    bool m_stroking = false;
+    bool m_pickingLayer = false;
 };

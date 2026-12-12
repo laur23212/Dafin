@@ -747,6 +747,8 @@ QtObject {
         brush: "brush",
         eraser: "eraser",
         penTool: "pen-tool",
+        objectSelect: "square-dashed-mouse-pointer",
+        quickSelect: "quick-select",
         crosshair: "crosshair",
         ratio: "ratio",
 

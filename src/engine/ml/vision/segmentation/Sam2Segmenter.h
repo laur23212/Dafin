@@ -15,7 +15,9 @@ namespace drift {
 struct Sam2Prompt
 {
     QVector<QPointF> points;
-    QVector<int> labels; // 1 = include, 0 = exclude; parallel to points
+    // Parallel to points: 1 = include, 0 = exclude; Dafin: 2 and 3 are a box's top-left and
+    // bottom-right corners (SAM2's own box encoding, taken by the decoder's prompt encoder as is).
+    QVector<int> labels;
 
     bool isEmpty() const { return points.isEmpty(); }
 };

@@ -179,9 +179,34 @@ Item {
             EditorState.preview.maskingTool = ""
         EditorState.masking.penOnHost = false
     }
-    onPageChanged: if (page !== "mask") { stopDrawing(); stopPen() }
-    onVisibleChanged: if (!visible) { stopDrawing(); stopPen() }
-    Component.onDestruction: { stopDrawing(); stopPen() }
+    // Dafin (AI selection): Object and Quick Selection on this clip. Each kept selection is a mask
+    // layer of its own pinned to the clip, which stays selected (the cutout reselects it). Only a
+    // tool this tab started is put away when the tab goes.
+    readonly property string selectionTool: EditorState.preview.maskingTool === "object"
+                                            || EditorState.preview.maskingTool === "quick"
+                                            ? EditorState.preview.maskingTool : ""
+    property bool selectionFromTab: false
+    function toggleSelection(tool) {
+        stopDrawing()
+        stopPen()
+        if (selectionTool === tool) {
+            stopSelection()
+            return
+        }
+        selectionFromTab = true
+        EditorState.preview.maskingTool = tool
+    }
+    function stopSelection() {
+        if (!selectionFromTab)
+            return
+        selectionFromTab = false
+        if (selectionTool !== "")
+            EditorState.preview.maskingTool = ""
+    }
+    onSelectionToolChanged: if (selectionTool === "") selectionFromTab = false
+    onPageChanged: if (page !== "mask") { stopDrawing(); stopPen(); stopSelection() }
+    onVisibleChanged: if (!visible) { stopDrawing(); stopPen(); stopSelection() }
+    Component.onDestruction: { stopDrawing(); stopPen(); stopSelection() }
     Connections {
         target: EditorState.preview
         // Another tool took the preview (the Masking panel, crop…): Draw Mask is over.
@@ -895,6 +920,44 @@ Item {
                         tooltip: qsTr("Empty the mask")
                         onClicked: root.fillMask(true)
                     }
+                }
+            }
+
+            // ---- Dafin: AI selection (Object / Quick Selection, selection layers) ----
+            // SAM2 follows objects through video; a still has nothing to follow.
+            Column {
+                visible: root.hasSelection && root.clipData.kind === "video"
+                width: parent.width
+                spacing: Theme.spacingMd
+
+                SectionHeader {
+                    title: qsTr("AI selection")
+                    open: true
+                }
+
+                Row {
+                    spacing: Theme.spacingSm
+                    ThemedToggleButton {
+                        text: qsTr("Object")
+                        glyph: Theme.icons.objectSelect
+                        tooltip: qsTr("Object Selection: hover to see the object, click to select it, Shift adds, Ctrl takes away, drag a box")
+                        checked: root.selectionTool === "object"
+                        onClicked: root.toggleSelection("object")
+                    }
+                    ThemedToggleButton {
+                        text: qsTr("Quick")
+                        glyph: Theme.icons.quickSelect
+                        tooltip: qsTr("Quick Selection: paint over the object, Ctrl-drag takes away, [ ] size")
+                        checked: root.selectionTool === "quick"
+                        onClicked: root.toggleSelection("quick")
+                    }
+                }
+
+                MaskSelectionControls {
+                    visible: root.selectionTool !== ""
+                    width: parent.width
+                    showLayers: true
+                    target: ({ kind: "clip", track: root.trackIndex, clip: root.clipIndex })
                 }
             }
 

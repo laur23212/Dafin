@@ -1554,6 +1554,15 @@ void MaskingController::addPenMask(int trackIndex, int clipIndex, const QVariant
         m_app->selectClipById(addedId);
 }
 
+void MaskingController::setSelectionBrushSize(double size)
+{
+    const double clamped = std::clamp(size, 0.005, 0.5);
+    if (clamped == m_selectionBrushSize)
+        return;
+    m_selectionBrushSize = clamped;
+    emit selectionBrushSizeChanged();
+}
+
 void MaskingController::setPenOnHost(bool on)
 {
     if (m_penOnHost == on)

@@ -17,6 +17,11 @@ void clear();
 QImage frame();
 QImage mask();
 
+// Dafin (Object Selection): what a click under the pointer would select, served as
+// image://segment/hover and, as coverage in alpha, image://segment/hoverAlpha.
+void setHover(const QImage &mask);
+QImage hover();
+
 // The enhance window's before/after pair, served as image://segment/restore-original and
 // image://segment/restore-enhanced.
 void setRestoreOriginal(const QImage &image);

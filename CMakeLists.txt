@@ -1560,6 +1560,7 @@ qt_add_executable(drift
     src/app/editor/sessions/PolylineDraft.h
     src/app/editor/sessions/PolylineDraft.cpp
     src/app/jobs/vision/SegmentationPlan.h
+    src/app/jobs/vision/SelectionPrompt.h
     src/app/mcp/McpDetail.h
     src/app/mcp/McpUsage.h
     src/app/assistant/ModelCatalog.h
@@ -2457,6 +2458,8 @@ qt_add_qml_module(drift
         src/qml/components/preview/masking/MaskBrushOverlay.qml
         src/qml/components/preview/masking/MaskPenOverlay.qml
         src/qml/components/preview/masking/MaskAiOverlay.qml
+        src/qml/components/preview/masking/MaskSelectionInput.qml
+        src/qml/components/preview/masking/MaskSelectionControls.qml
         src/qml/components/preview/masking/TrackerOverlay.qml
         src/qml/components/preview/AiFillTargetOverlay.qml
         src/qml/components/preview/MotionPickOverlay.qml

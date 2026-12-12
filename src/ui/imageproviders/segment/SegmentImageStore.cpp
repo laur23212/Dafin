@@ -7,6 +7,7 @@ namespace {
 QMutex g_mutex;
 QImage g_frame;
 QImage g_mask;
+QImage g_hover;
 QImage g_restoreOriginal;
 QImage g_restoreEnhanced;
 
@@ -31,6 +32,7 @@ void clear()
     QMutexLocker lock(&g_mutex);
     g_frame = QImage();
     g_mask = QImage();
+    g_hover = QImage();
 }
 
 QImage frame()
@@ -43,6 +45,18 @@ QImage mask()
 {
     QMutexLocker lock(&g_mutex);
     return g_mask;
+}
+
+void setHover(const QImage &mask)
+{
+    QMutexLocker lock(&g_mutex);
+    g_hover = mask;
+}
+
+QImage hover()
+{
+    QMutexLocker lock(&g_mutex);
+    return g_hover;
 }
 
 void setRestoreOriginal(const QImage &image)

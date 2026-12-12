@@ -151,6 +151,9 @@ public:
         {
             QString clipId;
             MaskViewMode mode = MaskViewMode::Off;
+            // Dafin: the tint for this view, invalid = maskViewTint. An alpha of 0 shows the clip
+            // whole, uncut and untinted (the preview's "whole" mode while picking a selection layer).
+            QColor tint;
             bool operator==(const MaskView &other) const = default;
         };
         MaskView maskView;

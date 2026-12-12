@@ -29,7 +29,8 @@ PanelFrame {
     readonly property bool onAdjustment: target.kind === "adjustment"
 
     // Each tool's own options, shown in toolOptions while that tool is active.
-    readonly property var toolOptionComponents: ({ "brush": brushOptions, "ai": aiOptions, "tracker": trackerOptions })
+    readonly property var toolOptionComponents: ({ "brush": brushOptions, "ai": aiOptions, "tracker": trackerOptions,
+                                                   "object": selectionOptions, "quick": selectionOptions })
 
     // Object cutout (the AI tool). backends() is a plain call, so the list is rebuilt on addon changes.
     property var aiBackendModel: []
@@ -53,6 +54,9 @@ PanelFrame {
         { id: "brush", erase: false, label: qsTr("Brush: paint what to keep"), action: "bladeTool", glyph: Theme.icons.brush, clipOnly: true },
         { id: "brush", erase: true, label: qsTr("Eraser: erase what to discard"), action: "maskingBrushToggleErase", glyph: Theme.icons.eraser, clipOnly: true },
         { id: "ai", label: qsTr("AI object"), action: "maskingAiTool", glyph: Theme.icons.wand, clipOnly: true },
+        // Dafin: Photoshop's selection tools on the same SAM2 session.
+        { id: "object", label: qsTr("Object Selection: hover to see, click to select (Shift adds, Ctrl takes away), drag a box"), action: "", glyph: Theme.icons.objectSelect, clipOnly: true },
+        { id: "quick", label: qsTr("Quick Selection: paint over the object, Ctrl-drag takes away"), action: "", glyph: Theme.icons.quickSelect, clipOnly: true },
         { id: "tracker", label: qsTr("Tracker"), action: "gizmoMove", glyph: Theme.icons.crosshair, clipOnly: false }
     ]
 
@@ -86,7 +90,8 @@ PanelFrame {
         clipAtPlayhead = target.kind === "none"
                          && EditorState.preview.clipsAtPlayhead().some(box => box.kind === "video" || box.kind === "image")
         // Matte on a clip with nothing to show would display the unmasked picture and look broken.
-        if (!stackModel.hasEnabled && !paintingTool && EditorState.preview.maskViewMode !== "off")
+        if (!stackModel.hasEnabled && !paintingTool && !EditorState.segmentation.pickingLayer
+                && EditorState.preview.maskViewMode !== "off")
             EditorState.preview.maskViewMode = "off"
     }
 
@@ -475,6 +480,16 @@ PanelFrame {
             EditorState.segmentation.propagate(host.track, host.clip, direction, refine)
     }
 
+    // Dafin: Object and Quick Selection, and selection layers.
+    Component {
+        id: selectionOptions
+
+        MaskSelectionControls {
+            width: parent ? parent.width : 0
+            target: root.target
+        }
+    }
+
     Component {
         id: aiOptions
 
@@ -687,6 +702,11 @@ PanelFrame {
                 EditorState.segmentation.cancel()
                 return true
             }
+            // Dafin: Esc while picking a selection layer goes back to what the layers keep.
+            if (EditorState.segmentation.pickingLayer) {
+                EditorState.segmentation.cancelSelectionLayer()
+                return true
+            }
             if (ShellBridge.trackerPlaceMode !== "") {
                 ShellBridge.trackerPlaceMode = ""
                 return true
@@ -706,11 +726,19 @@ PanelFrame {
             EditorState.preview.maskingTool = ""
             return true
         case "maskingBrushSmaller":
+            if (EditorState.preview.maskingTool === "quick") {
+                EditorState.masking.selectionBrushSize = EditorState.masking.selectionBrushSize / 1.25
+                return true
+            }
             if (EditorState.preview.maskingTool !== "brush")
                 return false
             EditorState.masking.brushSize = Math.max(0.002, EditorState.masking.brushSize / 1.25)
             return true
         case "maskingBrushLarger":
+            if (EditorState.preview.maskingTool === "quick") {
+                EditorState.masking.selectionBrushSize = EditorState.masking.selectionBrushSize * 1.25
+                return true
+            }
             if (EditorState.preview.maskingTool !== "brush")
                 return false
             EditorState.masking.brushSize = Math.min(0.5, EditorState.masking.brushSize * 1.25)

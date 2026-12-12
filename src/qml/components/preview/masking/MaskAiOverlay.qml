@@ -5,6 +5,9 @@ import Drift
 // Click-to-pick object cutout on the target clip's frame. The prompt points and the live matte
 // come from EditorState.segmentation, which encodes the frame under the playhead; propagation
 // runs from the Masking panel.
+// Dafin: also Object Selection ("object") and Quick Selection ("quick"), which share this session
+// and draw their input in MaskSelectionInput; while a selection layer is being picked the preview
+// shows the whole clip ("whole" mask view), and what all the layers keep again after.
 Item {
     id: root
 
@@ -18,6 +21,9 @@ Item {
     // refreshes on the same signals as editorState.
     property var target: ({ kind: "none" })
     readonly property bool aiActive: target.kind === "clip"
+    // Dafin: which of the AI tools owns the pointer.
+    readonly property string mode: EditorState.preview.maskingTool
+    readonly property bool selectionTool: mode === "object" || mode === "quick"
 
     // The clip the segmentation session is open on, empty when none. Kept here so that closing or
     // retargeting always ends the session that was actually begun. By id: inserted tracks shift indices.
@@ -70,11 +76,34 @@ Item {
             refresh()
         syncSession()
     }
-    Component.onCompleted: refresh()
+    Component.onCompleted: {
+        refresh()
+        syncPickingView()
+    }
     Component.onDestruction: {
+        // Dafin: putting the tool away mid-pick drops the half-picked layer; the preview goes back
+        // to what the layers keep (the Connections below are gone by now).
+        if (EditorState.segmentation.pickingLayer)
+            EditorState.segmentation.cancelSelectionLayer()
+        if (EditorState.preview.maskViewMode === "whole")
+            EditorState.preview.maskViewMode = "off"
         if (sessionClipId !== "")
             EditorState.segmentation.endSession()
         sessionClipId = ""
+    }
+
+    // Dafin (selection layers): the whole clip while the next object is picked, then only what
+    // every layer keeps.
+    function syncPickingView() {
+        if (EditorState.segmentation.pickingLayer)
+            EditorState.preview.maskViewMode = "whole"
+        else if (EditorState.preview.maskViewMode === "whole")
+            EditorState.preview.maskViewMode = "off"
+    }
+
+    Connections {
+        target: EditorState.segmentation
+        function onPickingLayerChanged() { root.syncPickingView() }
     }
 
     Timer {
@@ -181,7 +210,8 @@ Item {
         MouseArea {
             id: pointArea
             anchors.fill: parent
-            enabled: root.aiActive && !EditorState.segmentation.running && EditorState.segmentation.backendUsesPoints
+            enabled: root.aiActive && root.mode === "ai" && !EditorState.segmentation.running
+                     && EditorState.segmentation.backendUsesPoints
             hoverEnabled: true
             acceptedButtons: Qt.LeftButton | Qt.RightButton
 
@@ -208,6 +238,32 @@ Item {
             }
         }
 
+        // Dafin: Object and Quick Selection input, over the frame.
+        MaskSelectionInput {
+            overlay: root
+        }
+
+        // Dafin: a box prompt's rectangle (its corners are the points labelled 2 and 3).
+        Rectangle {
+            id: promptBox
+            readonly property var corners: EditorState.segmentation.sessionPoints.filter(p => p.label === 2 || p.label === 3)
+            visible: root.aiActive && corners.length === 2
+            x: corners.length === 2 ? Math.min(corners[0].x, corners[1].x) * clipFrame.width : 0
+            y: corners.length === 2 ? Math.min(corners[0].y, corners[1].y) * clipFrame.height : 0
+            width: corners.length === 2 ? Math.abs(corners[1].x - corners[0].x) * clipFrame.width : 0
+            height: corners.length === 2 ? Math.abs(corners[1].y - corners[0].y) * clipFrame.height : 0
+            color: "transparent"
+            border.color: Qt.rgba(0, 0, 0, 0.6)
+            border.width: 3
+            Rectangle {
+                anchors.fill: parent
+                anchors.margins: 1
+                color: "transparent"
+                border.color: Theme.c.maskAiOverlay.include
+                border.width: 1
+            }
+        }
+
         Repeater {
             model: EditorState.segmentation.sessionPoints
 
@@ -216,6 +272,9 @@ Item {
                 required property var modelData
                 required property int index
 
+                // Dafin: box corners show as the box; a Quick Selection stroke's many points would
+                // only hide the picture.
+                visible: !(modelData.label === 2 || modelData.label === 3) && root.mode !== "quick"
                 width: 12
                 height: 12
                 radius: width / 2
@@ -300,6 +359,14 @@ Item {
         }
     }
 
+    function peopleHint() {
+        return EditorState.segmentation.backends().length === 0
+               ? qsTr("Install a cutout model in the Masking panel first")
+               : root.selectionTool
+               ? qsTr("Object and Quick Selection need the click-to-pick model")
+               : qsTr("People are found automatically · press “Cut out people” in the Masking panel")
+    }
+
     Rectangle {
         visible: root.aiActive && root.editorState.inside && !EditorState.segmentation.running
         anchors.horizontalCenter: parent.horizontalCenter
@@ -313,13 +380,16 @@ Item {
         Text {
             id: hintText
             anchors.centerIn: parent
-            text: EditorState.segmentation.backendUsesPoints
+            text: !EditorState.segmentation.backendUsesPoints ? root.peopleHint()
+                  : root.mode === "object"
                   ? (EditorState.segmentation.sessionPoints.length === 0
+                     ? qsTr("Object Selection: click the object (drag a box around it) · Shift adds · Ctrl takes away")
+                     : qsTr("Shift-click adds an object · Ctrl-click takes one away · then keep it as a selection layer"))
+                  : root.mode === "quick"
+                  ? qsTr("Quick Selection: paint over the object · Ctrl-drag takes away · [ ] size")
+                  : (EditorState.segmentation.sessionPoints.length === 0
                      ? qsTr("Click the object to select it · Right-click or Ctrl-click to exclude")
                      : qsTr("Add points to refine · then press “Cut out through whole clip” in the Masking panel"))
-                  : (EditorState.segmentation.backends().length === 0
-                     ? qsTr("Install a cutout model in the Masking panel first")
-                     : qsTr("People are found automatically · press “Cut out people” in the Masking panel"))
             color: Theme.c.maskDrawOverlay.hintForeground
             font.family: Theme.fontFamily
             font.pixelSize: Theme.fontSizeXs

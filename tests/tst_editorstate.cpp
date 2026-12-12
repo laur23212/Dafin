@@ -81,6 +81,7 @@
 
 #include "playback/preview/CompositorService.h"
 #include "app/jobs/vision/SegmentationPlan.h"
+#include "app/jobs/vision/SelectionPrompt.h"
 #include "engine/decode/hw/HwAccel.h"
 #include "engine/encode/MediaEditor.h"
 #include "engine/decode/probe/MediaProbe.h"
@@ -564,6 +565,10 @@ private slots:
     void maskingCutoutPatchSurvivesInspectorEdits();
     void trackerListModelKeepsSelectionAndFiltersCandidates();
     void segmentationNearestPointPicksTheClosestWithinTolerance();
+    void selectionPromptsFromClicksBoxesAndStrokes();
+    void selectionToolsEditTheSessionPromptWithoutAModel();
+    void selectionLayersAreNamedRowsThatUndoOneByOne();
+    void wholeMaskViewShowsTheClipUntinted();
     void maskingBrushOpacityCapsASingleStroke();
     void maskingClearWithoutBrushMaskCreatesNothing();
     void maskingUndoWaitsForBrushSave();
@@ -17260,6 +17265,268 @@ void EditorStateTest::segmentationNearestPointPicksTheClosestWithinTolerance()
     QCOMPARE(drift::segplan::nearestPointIndex(points, 0.9, 0.9 + 6.0 / 500, 8, 1000, 500), 2);
     QCOMPARE(drift::segplan::nearestPointIndex(points, 0.9, 0.9 + 9.0 / 500, 8, 1000, 500), -1);
     QCOMPARE(drift::segplan::nearestPointIndex({}, 0.5, 0.5, 8, 1000, 500), -1);
+}
+
+// Dafin (AI selection): the prompts the Object and Quick Selection tools give SAM2, without a model.
+void EditorStateTest::selectionPromptsFromClicksBoxesAndStrokes()
+{
+    namespace sel = drift::selection;
+    const auto label = [](const QVariantList &points, int i) { return sel::labelOf(points.at(i).toMap()); };
+
+    // Photoshop's modifiers: plain is new, Shift adds, Ctrl takes away (Ctrl wins).
+    QCOMPARE(sel::modeFromModifiers(false, false), sel::Mode::New);
+    QCOMPARE(sel::modeFromModifiers(true, false), sel::Mode::Add);
+    QCOMPARE(sel::modeFromModifiers(true, true), sel::Mode::Subtract);
+    QCOMPARE(sel::modeFromString(QStringLiteral("add")), sel::Mode::Add);
+    QCOMPARE(sel::modeFromString(QStringLiteral("anything")), sel::Mode::New);
+
+    // Entries from before the box existed carry only "include".
+    QCOMPARE(sel::labelOf(QVariantMap{{QStringLiteral("include"), false}}), int(sel::Exclude));
+    QCOMPARE(sel::labelOf(QVariantMap{}), int(sel::Include));
+    QCOMPARE(sel::labelOf(QVariantMap{{QStringLiteral("label"), 7}, {QStringLiteral("include"), true}}), int(sel::Include));
+
+    // Clicks.
+    QVariantList prompt = sel::applyClick({}, 0.5, 0.5, sel::Mode::Subtract);
+    QVERIFY(prompt.isEmpty()); // taking away from nothing
+    prompt = sel::applyClick({}, 0.5, 0.5, sel::Mode::New);
+    prompt = sel::applyClick(prompt, 0.2, 0.3, sel::Mode::Add);
+    prompt = sel::applyClick(prompt, 0.8, 0.8, sel::Mode::Subtract);
+    QCOMPARE(prompt.size(), 3);
+    QCOMPARE(label(prompt, 0), int(sel::Include));
+    QCOMPARE(label(prompt, 1), int(sel::Include));
+    QCOMPARE(label(prompt, 2), int(sel::Exclude));
+    QCOMPARE(prompt.at(2).toMap().value(QStringLiteral("include")).toBool(), false);
+    QCOMPARE(sel::applyClick(prompt, 0.1, 0.1, sel::Mode::New).size(), 1);
+
+    // A box is SAM2's two corners, ordered and clamped; a wobble is no box.
+    const QVariantList box = sel::boxPrompt(QRectF(QPointF(0.7, 0.9), QPointF(0.2, -0.1)));
+    QCOMPARE(box.size(), 2);
+    QCOMPARE(label(box, 0), int(sel::BoxTopLeft));
+    QCOMPARE(label(box, 1), int(sel::BoxBottomRight));
+    QCOMPARE(box.at(0).toMap().value(QStringLiteral("x")).toDouble(), 0.2);
+    QCOMPARE(box.at(0).toMap().value(QStringLiteral("y")).toDouble(), 0.0);
+    QCOMPARE(box.at(1).toMap().value(QStringLiteral("x")).toDouble(), 0.7);
+    QCOMPARE(box.at(1).toMap().value(QStringLiteral("y")).toDouble(), 0.9);
+    QVERIFY(sel::boxPrompt(QRectF(0.5, 0.5, 0.005, 0.3)).isEmpty());
+    QVERIFY(sel::hasSubject(box));
+    QVERIFY(!sel::hasSubject(QVariantList{sel::promptPoint(0.1, 0.1, sel::Exclude)}));
+
+    // One box at a time: Shift-dragging a second one replaces the first and keeps the points;
+    // Ctrl-dragging excludes the box's centre.
+    QVariantList boxed = sel::applyBox(prompt, QRectF(0.1, 0.1, 0.2, 0.2), sel::Mode::Add);
+    boxed = sel::applyBox(boxed, QRectF(0.5, 0.5, 0.3, 0.3), sel::Mode::Add);
+    QCOMPARE(boxed.size(), 5);
+    QCOMPARE(sel::withoutBox(boxed), prompt);
+    QCOMPARE(boxed.at(3).toMap().value(QStringLiteral("x")).toDouble(), 0.5);
+    QCOMPARE(sel::applyBox(prompt, QRectF(0.1, 0.1, 0.2, 0.2), sel::Mode::New).size(), 2);
+    const QVariantList cut = sel::applyBox(boxed, QRectF(0.0, 0.0, 0.4, 0.2), sel::Mode::Subtract);
+    QCOMPARE(cut.size(), 6);
+    QCOMPARE(label(cut, 5), int(sel::Exclude));
+    QCOMPARE(cut.at(5).toMap().value(QStringLiteral("x")).toDouble(), 0.2);
+
+    // A stroke 100 px long on a 1000 x 500 frame, points every 10 px: 11 of them, end included.
+    const QVector<QPointF> line{QPointF(0.1, 0.5), QPointF(0.15, 0.5), QPointF(0.2, 0.5)};
+    const QVector<QPointF> sampled = sel::resampleStroke(line, 10, 1000, 500);
+    QCOMPARE(sampled.size(), 11);
+    QVERIFY(std::abs(sampled.at(1).x() - 0.11) < 1e-9);
+    QVERIFY(std::abs(sampled.last().x() - 0.2) < 1e-9);
+    QCOMPARE(sel::resampleStroke({QPointF(0.3, 0.3)}, 10, 1000, 500).size(), 1);
+
+    // Quick Selection: a brush 4 % of the width (40 px, radius 20) gives a point every 20 px.
+    const QVariantList painted = sel::applyStroke({}, line, 0.04, false, 1000, 500);
+    QCOMPARE(painted.size(), 6);
+    for (int i = 0; i < painted.size(); ++i)
+        QCOMPARE(label(painted, i), int(sel::Include));
+    QCOMPARE(sel::applyStroke({}, line, 0.04, true, 1000, 500).size(), 0); // nothing to take from
+    const QVariantList erased = sel::applyStroke(painted, line, 0.04, true, 1000, 500);
+    QCOMPARE(erased.size(), 12);
+    QCOMPARE(label(erased, 11), int(sel::Exclude));
+
+    // A long stroke is thinned under the cap; box corners and the newest point always stay.
+    QVariantList many = sel::boxPrompt(QRectF(0.1, 0.1, 0.5, 0.5));
+    for (int i = 0; i < 100; ++i)
+        many.append(sel::promptPoint(i / 100.0, 0.5, sel::Include));
+    const QVariantList capped = sel::capPrompt(many, 10);
+    QCOMPARE(capped.size(), 10);
+    QCOMPARE(label(capped, 0), int(sel::BoxTopLeft));
+    QCOMPARE(label(capped, 1), int(sel::BoxBottomRight));
+    QCOMPARE(capped.last().toMap().value(QStringLiteral("x")).toDouble(), 0.99);
+    QCOMPARE(capped.at(2).toMap().value(QStringLiteral("x")).toDouble(), 0.0);
+    QCOMPARE(sel::applyStroke({}, {QPointF(0, 0.5), QPointF(1, 0.5)}, 0.005, false, 1000, 500).size(),
+             sel::kMaxPromptPoints);
+
+    // The hover cache keys snap to a lattice, so a pixel's wobble hits the same entry.
+    QCOMPARE(sel::promptKey({sel::promptPoint(0.5, 0.5, sel::Include)}),
+             sel::promptKey({sel::promptPoint(0.5005, 0.4999, sel::Include)}));
+    QVERIFY(sel::promptKey({sel::promptPoint(0.5, 0.5, sel::Include)})
+            != sel::promptKey({sel::promptPoint(0.5, 0.5, sel::Exclude)}));
+
+    // Layer names count on from the highest in use.
+    QCOMPARE(sel::nextLayerName({}, QStringLiteral("Selection")), QStringLiteral("Selection 1"));
+    QCOMPARE(sel::nextLayerName({QStringLiteral("Cutout"), QStringLiteral("Selection 2"), QStringLiteral("Selection x")},
+                                QStringLiteral("Selection")),
+             QStringLiteral("Selection 3"));
+}
+
+// The session side of the tools: clicks, boxes and strokes edit the prompt; hovering reads the
+// cache and never touches the prompt; picking a layer starts from an empty prompt. No model: the
+// session is opened by hand and has no embedding, so nothing is decoded.
+void EditorStateTest::selectionToolsEditTheSessionPromptWithoutAModel()
+{
+    AssetLibrary library;
+    AppController state(&library);
+    appendTwoVideoClips(*state.project());
+    SegmentationController *seg = state.segmentation();
+    seg->m_segSessionActive = true;
+    seg->m_segClipId = state.project()->tracks().at(0).clips.at(0).id;
+    seg->m_segTrack = 0;
+    seg->m_segClip = 0;
+
+    seg->clickSelect(0.5, 0.5, QStringLiteral("new"));
+    seg->clickSelect(0.3, 0.3, QStringLiteral("add"));
+    seg->clickSelect(0.7, 0.7, QStringLiteral("subtract"));
+    QCOMPARE(seg->sessionPoints().size(), 3);
+    QVERIFY(seg->hasSubject());
+    seg->boxSelect(0.6, 0.6, 0.2, 0.2, QStringLiteral("new"));
+    QCOMPARE(seg->sessionPoints().size(), 2);
+    QCOMPARE(seg->sessionPoints().at(0).toMap().value(QStringLiteral("label")).toInt(), 2);
+    QCOMPARE(seg->sessionPoints().at(0).toMap().value(QStringLiteral("x")).toDouble(), 0.2);
+
+    // A stroke in progress replaces its own points each update instead of piling them up.
+    seg->clearPoints();
+    seg->beginStroke();
+    seg->strokeSelect(QVariantList{maskVertex(0.1, 0.5), maskVertex(0.2, 0.5)}, 0.05, false);
+    const int shortStroke = int(seg->sessionPoints().size());
+    seg->strokeSelect(QVariantList{maskVertex(0.1, 0.5), maskVertex(0.4, 0.5)}, 0.05, false);
+    const int longStroke = int(seg->sessionPoints().size());
+    QVERIFY(shortStroke >= 2);
+    QVERIFY(longStroke > shortStroke);
+    seg->endStroke();
+    // The next stroke builds on the kept one; Ctrl paints exclude points.
+    seg->beginStroke();
+    seg->strokeSelect(QVariantList{maskVertex(0.3, 0.2), maskVertex(0.31, 0.2)}, 0.05, true);
+    seg->endStroke();
+    QVERIFY(seg->sessionPoints().size() > longStroke);
+    QCOMPARE(seg->sessionPoints().last().toMap().value(QStringLiteral("include")).toBool(), false);
+
+    // Hover: a cached answer shows at once and leaves the prompt alone; no frame, no hover.
+    QVERIFY(seg->hoverMaskUrl().isEmpty());
+    seg->hoverAt(0.5, 0.5, QStringLiteral("new"));
+    QVERIFY(seg->hoverMaskUrl().isEmpty()); // no embedding yet
+    seg->m_segEmbedding.valid = true;
+    QImage answer(8, 8, QImage::Format_Grayscale8);
+    answer.fill(255);
+    const QVariantList hovered =
+        drift::selection::applyClick(seg->sessionPoints(), 0.5, 0.5, drift::selection::Mode::New);
+    seg->m_hoverCache.insert(drift::selection::promptKey(hovered), answer);
+    const QVariantList before = seg->sessionPoints();
+    seg->hoverAt(0.5004, 0.5, QStringLiteral("new"));
+    QVERIFY(!seg->hoverMaskUrl().isEmpty());
+    QVERIFY(!seg->m_hoverRunning);
+    QCOMPARE(seg->sessionPoints(), before);
+    // Changing the selection drops the tint (it showed the old prompt). The embedding is invalid
+    // again first, so the new prompt is not sent to a decoder.
+    seg->m_segEmbedding.valid = false;
+    seg->clickSelect(0.5, 0.5, QStringLiteral("new"));
+    QVERIFY(seg->hoverMaskUrl().isEmpty());
+    // Taking away from nothing shows nothing (and decodes nothing).
+    seg->clearPoints();
+    seg->m_segEmbedding.valid = true;
+    seg->hoverAt(0.5, 0.5, QStringLiteral("subtract"));
+    QVERIFY(seg->hoverMaskUrl().isEmpty());
+    QVERIFY(!seg->m_hoverRunning);
+    seg->m_segEmbedding.valid = false;
+
+    // Picking a layer: empty prompt, the view flag up; cancel puts it down. Keeping with nothing
+    // selected is refused and keeps picking.
+    seg->clickSelect(0.5, 0.5, QStringLiteral("new"));
+    QSignalSpy picking(seg, &SegmentationController::pickingLayerChanged);
+    seg->beginSelectionLayer();
+    QVERIFY(seg->pickingLayer());
+    QVERIFY(seg->sessionPoints().isEmpty());
+    seg->keepSelectionLayer(0, 0);
+    QVERIFY(seg->pickingLayer());
+    QVERIFY(!seg->running());
+    seg->cancelSelectionLayer();
+    QVERIFY(!seg->pickingLayer());
+    QCOMPARE(picking.count(), 2);
+    seg->beginSelectionLayer();
+    seg->endSession();
+    QVERIFY(!seg->pickingLayer());
+}
+
+// Each kept selection is a mask row of its own named "Selection N" (Add), one undo step each;
+// a plain cutout is still "Cutout".
+void EditorStateTest::selectionLayersAreNamedRowsThatUndoOneByOne()
+{
+    AssetLibrary library;
+    AppController state(&library);
+    appendTwoVideoClips(*state.project());
+    const QString sourceId = state.project()->tracks().at(0).clips.at(0).id;
+    SegmentationController *seg = state.segmentation();
+    // Sorted: the test is about which rows exist, not the lane order.
+    const auto names = [&state]() {
+        QStringList out;
+        for (const drift::ClipRef &ref : drift::linkedMaskAdjustments(*state.project(), 0, 0))
+            out.append(state.project()->tracks().at(ref.trackIndex).clips.at(ref.clipIndex).mask.name);
+        out.sort();
+        return out;
+    };
+
+    QCOMPARE(seg->nextSelectionLayerName(0, 0), QStringLiteral("Selection 1"));
+    seg->finalizeSegmentation(sourceId, QStringLiteral("/tmp/mattes/a.mkv"), {}, 0, QStringLiteral("adjustment"),
+                              seg->nextSelectionLayerName(0, 0));
+    seg->finalizeSegmentation(sourceId, QStringLiteral("/tmp/mattes/b.mkv"), {}, 0, QStringLiteral("adjustment"),
+                              seg->nextSelectionLayerName(0, 0));
+    QCOMPARE(names(), (QStringList{QStringLiteral("Selection 1"), QStringLiteral("Selection 2")}));
+    for (const drift::ClipRef &ref : drift::linkedMaskAdjustments(*state.project(), 0, 0)) {
+        const drift::Mask &mask = state.project()->tracks().at(ref.trackIndex).clips.at(ref.clipIndex).mask;
+        QCOMPARE(mask.op, drift::MaskOp::Add);
+        QCOMPARE(mask.shape, drift::MaskShape::Media);
+        QVERIFY(!mask.invert);
+    }
+    // The media clip stays selected, so the Video tab stays open.
+    QCOMPARE(state.selectedClipData().value(QStringLiteral("kind")).toString(), QStringLiteral("video"));
+
+    state.undo();
+    QCOMPARE(names(), QStringList{QStringLiteral("Selection 1")});
+    state.redo();
+    QCOMPARE(names().size(), 2);
+
+    // A plain cutout keeps its name; numbering goes on past the highest layer.
+    seg->finalizeSegmentation(sourceId, QStringLiteral("/tmp/mattes/c.mkv"), {}, 0, QStringLiteral("adjustment"));
+    QCOMPARE(names(), (QStringList{QStringLiteral("Cutout"), QStringLiteral("Selection 1"),
+                                   QStringLiteral("Selection 2")}));
+    for (const drift::ClipRef &ref : drift::linkedMaskAdjustments(*state.project(), 0, 0)) {
+        if (state.project()->tracks().at(ref.trackIndex).clips.at(ref.clipIndex).mask.name
+            == QStringLiteral("Selection 1")) {
+            state.masking()->removeMask(ref.trackIndex, ref.clipIndex);
+            break;
+        }
+    }
+    QCOMPARE(names(), (QStringList{QStringLiteral("Cutout"), QStringLiteral("Selection 2")}));
+    QCOMPARE(seg->nextSelectionLayerName(0, 0), QStringLiteral("Selection 3"));
+}
+
+// Picking a layer shows the clip whole: the overlay pass with a transparent tint.
+void EditorStateTest::wholeMaskViewShowsTheClipUntinted()
+{
+    AssetLibrary library;
+    AppController state(&library);
+    appendTwoVideoClips(*state.project());
+    state.selectClip(0, 0);
+
+    state.preview()->setMaskViewMode(QStringLiteral("whole"));
+    QCOMPARE(state.preview()->maskViewMode(), QStringLiteral("whole"));
+    const FrameCompositor::RenderOptions::MaskView whole = state.playback()->m_maskView;
+    QCOMPARE(whole.mode, MaskViewMode::Overlay);
+    QVERIFY(whole.tint.isValid());
+    QCOMPARE(whole.tint.alpha(), 0);
+
+    state.preview()->setMaskViewMode(QStringLiteral("overlay"));
+    QVERIFY(!state.playback()->m_maskView.tint.isValid());
+    state.preview()->setMaskViewMode(QStringLiteral("bogus"));
+    QCOMPARE(state.preview()->maskViewMode(), QStringLiteral("off"));
 }
 
 void EditorStateTest::trackingFrameKeepsAGhostMarkerOffTheTrackedSpan()

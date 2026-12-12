@@ -8,10 +8,13 @@
 #include "engine/ml/vision/segmentation/RvmMatter.h"
 
 #include "app/jobs/vision/SegmentationPlan.h"
+#include "app/jobs/vision/SelectionPrompt.h"
 #include "engine/decode/readers/ClipReaderPool.h"
 
 #include <QCoreApplication>
 #include <QFile>
+#include <QRectF>
+#include <QVector>
 #include <QTemporaryDir>
 #include <QtConcurrent>
 
@@ -29,6 +32,22 @@ constexpr quint64 kRefineMatteStreamId = 0xA5'11'5C'A4'00'00'00'0Cull;
 // Reverse propagation decodes this many frames ahead of itself, so it holds a chunk of canvas-sized
 // frames at a time rather than the whole clip.
 constexpr int kReverseChunkFrames = 8;
+
+// Dafin: hover answers kept per frame, so moving back over a spot shows it at once.
+constexpr int kHoverCacheSize = 12;
+
+// The session prompt ([{x, y, include, label}], normalized) in frame pixels for the decoder.
+drift::Sam2Prompt promptInPixels(const QVariantList &points, const QSize &frame)
+{
+    drift::Sam2Prompt prompt;
+    for (const QVariant &entry : points) {
+        const QVariantMap map = entry.toMap();
+        prompt.points.append(QPointF(map.value(QStringLiteral("x")).toDouble() * frame.width(),
+                                     map.value(QStringLiteral("y")).toDouble() * frame.height()));
+        prompt.labels.append(drift::selection::labelOf(map));
+    }
+    return prompt;
+}
 }
 
 QString SegmentationController::previewMaskUrl() const
@@ -43,6 +62,34 @@ void SegmentationController::setPreviewMask(const QImage &mask)
     m_segHasMask = !mask.isNull();
     ++m_segPreviewCounter;
     emit previewMaskChanged();
+}
+
+QString SegmentationController::hoverMaskUrl() const
+{
+    return m_hasHover ? QStringLiteral("image://segment/hover?rev=%1").arg(m_hoverCounter) : QString();
+}
+
+bool SegmentationController::hasSubject() const
+{
+    return drift::selection::hasSubject(m_segPoints);
+}
+
+void SegmentationController::setHoverMask(const QImage &mask)
+{
+    if (mask.isNull() && !m_hasHover)
+        return;
+    SegmentImageStore::setHover(mask);
+    m_hasHover = !mask.isNull();
+    ++m_hoverCounter;
+    emit hoverMaskChanged();
+}
+
+void SegmentationController::setPickingLayer(bool picking)
+{
+    if (m_pickingLayer == picking)
+        return;
+    m_pickingLayer = picking;
+    emit pickingLayerChanged();
 }
 
 void SegmentationController::setSeedRunning(bool running)
@@ -158,6 +205,11 @@ void SegmentationController::beginSession(int trackIndex, int clipIndex, double 
     m_segEmbedding = drift::Sam2Embedding{};
     m_segFramePending.reset();
     setPreviewMask(QImage());
+    resetHover();
+    m_seedWaiting = false;
+    m_stroking = false;
+    m_strokeBase.clear();
+    setPickingLayer(false);
     emit sessionPointsChanged();
     emit sessionChanged();
     setFrame(seconds);
@@ -186,6 +238,11 @@ void SegmentationController::endSession()
     ++m_segGeneration;
     ++m_segSeedGeneration;
     setSeedRunning(false);
+    resetHover();
+    m_seedWaiting = false;
+    m_stroking = false;
+    m_strokeBase.clear();
+    setPickingLayer(false);
     SegmentImageStore::clear();
     m_segHasMask = false;
     ++m_segPreviewCounter;
@@ -232,6 +289,8 @@ void SegmentationController::setFrame(double seconds)
     m_segPoints.clear();
     ++m_segSeedGeneration;
     const int generation = ++m_segGeneration;
+    // Dafin: the hover answers belong to the old frame's embedding.
+    resetHover();
     emit sessionPointsChanged();
     emit previewBusyChanged();
     emit sessionChanged();
@@ -395,6 +454,8 @@ void SegmentationController::clearPoints()
         return;
     m_segPoints.clear();
     emit sessionPointsChanged();
+    // Dafin: the hover tint described the old prompt.
+    clearHover();
     refreshPreview();
 }
 
@@ -419,19 +480,19 @@ void SegmentationController::refreshPreview()
         return;
 
     setSeedRunning(true);
+    // Dafin: a hover decode holds the decoder; the selection runs the moment it lets go.
+    if (m_hoverRunning) {
+        m_seedWaiting = true;
+        return;
+    }
     const int generation = m_segSeedGeneration;
     runSeed(generation);
 }
 
 void SegmentationController::runSeed(int generation)
 {
-    drift::Sam2Prompt prompt;
-    for (const QVariant &entry : std::as_const(m_segPoints)) {
-        const QVariantMap map = entry.toMap();
-        prompt.points.append(QPointF(map.value(QStringLiteral("x")).toDouble() * m_segFrame.width(),
-                                     map.value(QStringLiteral("y")).toDouble() * m_segFrame.height()));
-        prompt.labels.append(map.value(QStringLiteral("include")).toBool() ? 1 : 0);
-    }
+    // Dafin: labels through SelectionPrompt, so a box's corners reach SAM2 as 2 and 3.
+    const drift::Sam2Prompt prompt = promptInPixels(m_segPoints, m_segFrame.size());
 
     const drift::Sam2Embedding embedding = m_segEmbedding;
     (void)QtConcurrent::run([this, embedding, prompt, generation]() {
@@ -450,12 +511,14 @@ void SegmentationController::runSeed(int generation)
                     ++m_segRevision;
                     emit sessionChanged();
                     setSeedRunning(false);
+                    kickDecodes();
                     return;
                 }
                 // A newer prompt arrived while we were seeding — run again with the latest, unless
                 // that prompt is now empty or its frame is still encoding.
                 if (m_segPoints.isEmpty() || !m_segEmbedding.valid) {
                     setSeedRunning(false);
+                    kickDecodes();
                     return;
                 }
                 runSeed(m_segSeedGeneration);
@@ -767,7 +830,8 @@ QString runSam2Job(const Sam2Job &job, const std::function<bool()> &isCancelled,
 void SegmentationController::startCutout(int trackIndex, int clipIndex, const QVariantList &points,
                                          drift::TimeUs promptSourceUs, const QString &direction,
                                          const QString &outputMode, const QString &backend,
-                                         const QString &quality, const QString &targetAdjustmentId)
+                                         const QString &quality, const QString &targetAdjustmentId,
+                                         const QString &layerName)
 {
     if (m_segmenting) {
         m_app->setLastMessage(tr("Cutout is already running"), QStringLiteral("warning"));
@@ -828,7 +892,7 @@ void SegmentationController::startCutout(int trackIndex, int clipIndex, const QV
         const QVariantMap map = entry.toMap();
         normalized.points.append(QPointF(map.value(QStringLiteral("x")).toDouble(),
                                          map.value(QStringLiteral("y")).toDouble()));
-        normalized.labels.append(map.value(QStringLiteral("include"), true).toBool() ? 1 : 0);
+        normalized.labels.append(drift::selection::labelOf(map));
     }
 
     // Same reason as the export and subtitle jobs: playback would drive the decode pool from a
@@ -869,7 +933,8 @@ void SegmentationController::startCutout(int trackIndex, int clipIndex, const QV
     job.oldOffsetUs = oldOffsetUs;
     job.fps = fps;
 
-    (void)QtConcurrent::run([this, job, fps, mode, clipId, rvm, rvmQuality, target, oldMattePath]() mutable {
+    (void)QtConcurrent::run([this, job, fps, mode, clipId, rvm, rvmQuality, target, oldMattePath,
+                             layerName]() mutable {
         auto setProgress = [this](double fraction, const QString &status) {
             QMetaObject::invokeMethod(
                 this,
@@ -884,13 +949,13 @@ void SegmentationController::startCutout(int trackIndex, int clipIndex, const QV
                 Qt::QueuedConnection);
         };
 
-        auto finish = [this, clipId, srcIn = job.srcIn, mode, target, oldMattePath](
+        auto finish = [this, clipId, srcIn = job.srcIn, mode, target, oldMattePath, layerName](
                           bool ok, const QString &message, const QString &mattePath,
                           const QString &fgrPath = QString()) {
             QMetaObject::invokeMethod(
                 this,
                 [this, ok, message, mattePath, fgrPath, clipId, srcIn, mode, target,
-                 oldMattePath]() {
+                 oldMattePath, layerName]() {
                     m_segmenting = false;
                     emit runningChanged();
                     m_segmentProgress = ok ? 1.0 : 0.0;
@@ -920,7 +985,7 @@ void SegmentationController::startCutout(int trackIndex, int clipIndex, const QV
                     if (!target.isEmpty())
                         finalizeRefine(clipId, target, oldMattePath, mattePath, srcIn);
                     else
-                        finalizeSegmentation(clipId, mattePath, fgrPath, srcIn, mode);
+                        finalizeSegmentation(clipId, mattePath, fgrPath, srcIn, mode, layerName);
                     m_app->setLastMessage(message);
                     emit finished(true, message);
                 },
@@ -1111,7 +1176,8 @@ void SegmentationController::finalizeRefine(const QString &clipId, const QString
 
 void SegmentationController::finalizeSegmentation(const QString &clipId, const QString &mattePath,
                                          const QString &matteFgrPath,
-                                         drift::TimeUs matteSrcOffsetUs, const QString &outputMode)
+                                         drift::TimeUs matteSrcOffsetUs, const QString &outputMode,
+                                         const QString &layerName)
 {
     int trackIndex = -1;
     int clipIndex = -1;
@@ -1146,14 +1212,20 @@ void SegmentationController::finalizeSegmentation(const QString &clipId, const Q
     // layer on the clip itself does the same job non-destructively, so both output modes now land
     // here; the string is kept accepted for the agents that still pass it.
     matte.invert = false;
+    // Dafin: a selection layer is one more object the clip keeps, alongside the others.
+    if (!layerName.isEmpty()) {
+        matte.name = layerName;
+        matte.op = drift::MaskOp::Add;
+    }
 
     // The original clip is deliberately left alone: the cutout is a mask pinned to it, visible on
     // its own lane, and removing the lane restores the shot. Stacked, not replaced — a cutout is
     // one more layer on whatever masks the clip already carries.
     drift::addLinkedMask(m_app->m_project, trackIndex, clipIndex, matte);
 
-    m_app->pushProjectEdit(before, tr("Cut out subject"));
-    m_app->finishEdit(tr("Cut out subject"));
+    const QString undoText = layerName.isEmpty() ? tr("Cut out subject") : tr("Add selection layer");
+    m_app->pushProjectEdit(before, undoText);
+    m_app->finishEdit(undoText);
 
     // Minting a lane inserts a track, and normalization can reorder the list again, so the
     // indices captured above are stale — re-resolve by id before selecting.
@@ -1166,6 +1238,229 @@ void SegmentationController::finalizeSegmentation(const QString &clipId, const Q
             }
         }
     }
+}
+
+// ---- Dafin: AI selection tools ----------------------------------------------------------------
+
+void SegmentationController::setPrompt(const QVariantList &points)
+{
+    if (!m_segSessionActive || m_segEncoding)
+        return;
+    if (points == m_segPoints)
+        return;
+    m_segPoints = points;
+    emit sessionPointsChanged();
+    // What was under the pointer described the old prompt.
+    clearHover();
+    refreshPreview();
+}
+
+void SegmentationController::clickSelect(double x, double y, const QString &mode)
+{
+    if (!m_segSessionActive || m_segEncoding)
+        return;
+    setPrompt(drift::selection::applyClick(m_segPoints, x, y, drift::selection::modeFromString(mode)));
+}
+
+void SegmentationController::boxSelect(double x0, double y0, double x1, double y1, const QString &mode)
+{
+    if (!m_segSessionActive || m_segEncoding)
+        return;
+    setPrompt(drift::selection::applyBox(m_segPoints, QRectF(QPointF(x0, y0), QPointF(x1, y1)),
+                                         drift::selection::modeFromString(mode)));
+}
+
+void SegmentationController::hoverAt(double x, double y, const QString &mode)
+{
+    if (!m_segSessionActive || m_segEncoding || !m_segEmbedding.valid || !backendUsesPoints()
+        || m_segmenting) {
+        return;
+    }
+    const QVariantList prompt =
+        drift::selection::applyClick(m_segPoints, x, y, drift::selection::modeFromString(mode));
+    // Taking away from nothing selects nothing: no tint.
+    if (!drift::selection::hasSubject(prompt) || prompt == m_segPoints) {
+        clearHover();
+        return;
+    }
+    // Every newer request makes the one waiting (or running) stale.
+    ++m_hoverGeneration;
+    const QString key = drift::selection::promptKey(prompt);
+    const auto cached = m_hoverCache.constFind(key);
+    if (cached != m_hoverCache.constEnd()) {
+        m_hoverPending.reset();
+        setHoverMask(cached.value());
+        return;
+    }
+    m_hoverPending = prompt;
+    kickDecodes();
+}
+
+void SegmentationController::clearHover()
+{
+    ++m_hoverGeneration;
+    m_hoverPending.reset();
+    setHoverMask(QImage());
+}
+
+void SegmentationController::resetHover()
+{
+    clearHover();
+    m_hoverCache.clear();
+    m_hoverCacheOrder.clear();
+}
+
+void SegmentationController::kickDecodes()
+{
+    if (m_hoverRunning)
+        return;
+    // The selection's own decode was asked for while a hover held the decoder: it goes first.
+    if (m_seedWaiting) {
+        m_seedWaiting = false;
+        if (m_segSessionActive && m_segEmbedding.valid && !m_segPoints.isEmpty()) {
+            runSeed(m_segSeedGeneration);
+            return;
+        }
+        setSeedRunning(false);
+    }
+    if (m_segSeedRunning || m_segEncoding)
+        return;
+    if (m_hoverPending)
+        runHover();
+}
+
+void SegmentationController::runHover()
+{
+    if (!m_hoverPending || !m_segEmbedding.valid)
+        return;
+    const QVariantList points = *m_hoverPending;
+    m_hoverPending.reset();
+    const int generation = m_hoverGeneration;
+    const int frameGeneration = m_segGeneration;
+    const QString key = drift::selection::promptKey(points);
+    const drift::Sam2Prompt prompt = promptInPixels(points, m_segFrame.size());
+    const drift::Sam2Embedding embedding = m_segEmbedding;
+    m_hoverRunning = true;
+    (void)QtConcurrent::run([this, embedding, prompt, generation, frameGeneration, key]() {
+        const drift::Sam2Result result = drift::Sam2Segmenter::instance().segmentSeed(embedding, prompt);
+        QMetaObject::invokeMethod(
+            this,
+            [this, result, generation, frameGeneration, key]() {
+                m_hoverRunning = false;
+                // Same frame: worth keeping even when the pointer has moved on.
+                if (m_segSessionActive && result.ok && frameGeneration == m_segGeneration) {
+                    if (!m_hoverCache.contains(key)) {
+                        m_hoverCacheOrder.append(key);
+                        while (m_hoverCacheOrder.size() > kHoverCacheSize)
+                            m_hoverCache.remove(m_hoverCacheOrder.takeFirst());
+                    }
+                    m_hoverCache.insert(key, result.mask);
+                    if (generation == m_hoverGeneration)
+                        setHoverMask(result.mask);
+                }
+                kickDecodes();
+            },
+            Qt::QueuedConnection);
+    });
+}
+
+void SegmentationController::beginStroke()
+{
+    if (!m_segSessionActive)
+        return;
+    m_strokeBase = m_segPoints;
+    m_stroking = true;
+    clearHover();
+}
+
+void SegmentationController::strokeSelect(const QVariantList &stroke, double brushSize, bool subtract)
+{
+    if (!m_segSessionActive || m_segEncoding)
+        return;
+    if (!m_stroking)
+        beginStroke();
+    QVector<QPointF> points;
+    points.reserve(stroke.size());
+    for (const QVariant &v : stroke) {
+        const QVariantMap p = v.toMap();
+        points.append(QPointF(p.value(QStringLiteral("x")).toDouble(), p.value(QStringLiteral("y")).toDouble()));
+    }
+    const QSize frame = m_segFrame.isNull() ? QSize(m_app->m_project.width(), m_app->m_project.height())
+                                            : m_segFrame.size();
+    setPrompt(drift::selection::applyStroke(m_strokeBase, points, brushSize, subtract, frame.width(),
+                                            frame.height()));
+}
+
+void SegmentationController::endStroke()
+{
+    m_stroking = false;
+    m_strokeBase.clear();
+}
+
+void SegmentationController::beginSelectionLayer()
+{
+    if (!m_segSessionActive)
+        return;
+    setPickingLayer(true);
+    if (!m_segPoints.isEmpty()) {
+        m_segPoints.clear();
+        emit sessionPointsChanged();
+    }
+    clearHover();
+    refreshPreview();
+}
+
+QString SegmentationController::nextSelectionLayerName(int trackIndex, int clipIndex) const
+{
+    QStringList names;
+    if (m_app->isValidClipIndex(trackIndex, clipIndex)) {
+        for (const drift::ClipRef &ref : drift::linkedMaskAdjustments(m_app->m_project, trackIndex, clipIndex))
+            names.append(m_app->m_project.tracks().at(ref.trackIndex).clips.at(ref.clipIndex).mask.name);
+    }
+    return drift::selection::nextLayerName(names, tr("Selection"));
+}
+
+void SegmentationController::keepSelectionLayer(int trackIndex, int clipIndex)
+{
+    if (!m_segSessionActive)
+        return;
+    if (!backendUsesPoints()) {
+        m_app->setLastMessage(tr("Selection layers need the click-to-pick model"), QStringLiteral("warning"));
+        return;
+    }
+    if (!hasSubject()) {
+        m_app->setLastMessage(tr("Select an object first"), QStringLiteral("warning"));
+        return;
+    }
+    if (m_segSourceUs < 0) {
+        m_app->setLastMessage(tr("Wait for the frame to finish loading"), QStringLiteral("warning"));
+        return;
+    }
+    // Follows the object through the whole clip, as "Cut out through whole clip" does, into a
+    // new mask row of its own.
+    const QString name = nextSelectionLayerName(trackIndex, clipIndex);
+    startCutout(trackIndex, clipIndex, m_segPoints, m_segSourceUs, QStringLiteral("both"),
+                QStringLiteral("adjustment"), {}, {}, {}, name);
+    if (!m_segmenting)
+        return; // refused; the message says why, and the prompt stays to try again
+    setPickingLayer(false);
+    m_segPoints.clear();
+    emit sessionPointsChanged();
+    clearHover();
+    refreshPreview();
+}
+
+void SegmentationController::cancelSelectionLayer()
+{
+    setPickingLayer(false);
+    if (!m_segSessionActive)
+        return;
+    if (!m_segPoints.isEmpty()) {
+        m_segPoints.clear();
+        emit sessionPointsChanged();
+    }
+    clearHover();
+    refreshPreview();
 }
 
 #include "moc_SegmentationController.cpp"

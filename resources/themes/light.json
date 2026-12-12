@@ -2785,6 +2785,7 @@
       "badgeBackground": "$semantic.surface.panel",
       "badgeForeground": "$semantic.foreground",
       "exclude": "$semantic.destructive",
+      "hoverTint": "#ff3d9e",
       "include": "$semantic.constructive",
       "pointBorder": "$semantic.onMedia",
       "tint": "$semantic.primary"
