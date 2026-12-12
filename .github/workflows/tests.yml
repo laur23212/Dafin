@@ -261,7 +261,7 @@ jobs:
       # commit, so the app link and QML compilation should be covered here too.
       - name: Build
         id: build
-        run: cmake --build build --parallel
+        run: cmake --build build --parallel -- -k 0
 
       # Dafin fork: regenerate i18n/*.ts with this job's own lupdate first, as package.yml does,
       # so a new UI string does not fail the Translations check; it still catches catalogs that
@@ -474,7 +474,7 @@ jobs:
 
       - name: Build
         id: build
-        run: cmake --build build --parallel
+        run: cmake --build build --parallel -- -k 0
 
       # No xvfb and no QT_QPA_PLATFORM override: the runner has a real window server, so the
       # compositor tests get a genuine OpenGL context. Serial for the same reason as the Linux
@@ -692,7 +692,7 @@ jobs:
       - name: Build
         id: build
         shell: pwsh
-        run: cmake --build build --parallel 3
+        run: cmake --build build --parallel 3 -- -k 0
 
       - name: Save ccache
         if: always() && steps.build.outcome == 'success'
