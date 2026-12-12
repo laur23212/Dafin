@@ -1074,7 +1074,18 @@ struct Loader
             QStringLiteral("psalm"), QStringLiteral("nowplaying"), QStringLiteral("foldline"), QStringLiteral("evergreen"),
             QStringLiteral("frost"), QStringLiteral("giftwrap"), QStringLiteral("nativitystar"), QStringLiteral("aurum"),
             QStringLiteral("rubric"), QStringLiteral("kandela"), QStringLiteral("datina"), QStringLiteral("tricolor"),
-            QStringLiteral("unire"), QStringLiteral("lut")};
+            QStringLiteral("unire"), QStringLiteral("lut"),
+            // Stages 91–103 (SceneDraftStage91.h, the 2026-12-12 handoff)
+            QStringLiteral("contratimp"), QStringLiteral("witchinghour"), QStringLiteral("christmasevergreen"),
+            QStringLiteral("paschalvigil"), QStringLiteral("annunciation"), QStringLiteral("quiethour"),
+            QStringLiteral("breakingpoint"), QStringLiteral("fieldnotes"), QStringLiteral("faultline"),
+            QStringLiteral("monolith"), QStringLiteral("horizonfold"), QStringLiteral("longexposure"),
+            QStringLiteral("chapterreel"), QStringLiteral("silveretch"), QStringLiteral("imprint"),
+            QStringLiteral("marginofmeaning"), QStringLiteral("prismpassage"), QStringLiteral("focalplanes"),
+            QStringLiteral("ribboncut"), QStringLiteral("undercurrent"), QStringLiteral("counterform"),
+            QStringLiteral("rakinglight"), QStringLiteral("echoconvergence"), QStringLiteral("hingesequence"),
+            QStringLiteral("sidelong"), QStringLiteral("redacted"), QStringLiteral("weighttransfer"),
+            QStringLiteral("irisgate"), QStringLiteral("suspension"), QStringLiteral("tessera")};
         if (sc.profile == Profile::Draft1x && t == QLatin1String("text")) {
             if (!draftKinds.contains(effType))
                 fail(QStringLiteral("%1: draft1x needs a known effect, not '%2'").arg(a.id, effType));
@@ -1084,7 +1095,8 @@ struct Loader
                                      QStringLiteral("count"), QStringLiteral("total"), QStringLiteral("mark"),
                                      QStringLiteral("value"), QStringLiteral("limit"), QStringLiteral("original"),
                                      QStringLiteral("sale"), QStringLiteral("rating"), QStringLiteral("second"),
-                                     QStringLiteral("caption"), QStringLiteral("length"), QStringLiteral("start")})
+                                     QStringLiteral("caption"), QStringLiteral("length"), QStringLiteral("start"),
+                                     QStringLiteral("color"), QStringLiteral("accent")})
                 if (a.effect.value(k).isString())
                     a.effect.insert(k, formatTextOrFail(a.effect.value(k).toString(), env));
         }
@@ -2035,6 +2047,17 @@ std::optional<Scene> loadScene(const QJsonObject &doc, const QJsonObject &overri
         // Exits may start before the last entrance ends (a word relay hands over mid-scene): the
         // scene still plays at its design length, as scene_core.scene_events() only objects when
         // the timeline has to be stretched (timeMap then scales it uniformly).
+        // timing.hold [start, end]: a title drawn by one script (draft1x Stages 91–103) names its own
+        // static hold, since its single actor carries no in/out blocks (docs/scene-titles.md).
+        const QJsonArray holdSpan = doc.value(QStringLiteral("timing")).toObject().value(QStringLiteral("hold")).toArray();
+        if (!holdSpan.isEmpty()) {
+            if (holdSpan.size() != 2 || !holdSpan.at(0).isDouble() || !holdSpan.at(1).isDouble())
+                fail(QStringLiteral("timing.hold must be [start, end] in seconds"));
+            hs = holdSpan.at(0).toDouble();
+            he = holdSpan.at(1).toDouble();
+            if (hs < 0.0 || he < hs || he > sc.duration)
+                fail(QStringLiteral("timing.hold must lie inside the design duration, start before end"));
+        }
         sc.holdStart = hs;
         sc.holdEnd = he;
         // v2: camera, nulls, parenting, depth and motion blur (refused in version 1 files).

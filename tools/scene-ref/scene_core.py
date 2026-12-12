@@ -496,6 +496,12 @@ def resolve_align(actors, by_id):
 # (all entrances + all exits, no hold) the compacted timeline is scaled uniformly.
 
 def scene_events(sc: Scene):
+    hold = sc.raw['timing'].get('hold')
+    if hold is not None:  # a one-script title (draft1x Stages 91–103) names its own static hold
+        hs, he = float(hold[0]), float(hold[1])
+        if not (len(hold) == 2 and 0 <= hs <= he <= sc.design_duration):
+            raise SceneError('timing.hold must be [start, end] inside the design duration')
+        return hs, he
     ins, outs = [], []
     for a in sc.actors:
         for b in blocks(a.get('in')):

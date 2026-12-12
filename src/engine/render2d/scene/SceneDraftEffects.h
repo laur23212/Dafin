@@ -16,6 +16,7 @@
 
 #include <QHash>
 #include "SceneDraftStage77.h"
+#include "SceneDraftStage91.h"
 
 #include <QRegularExpression>
 #include <QString>
@@ -2882,6 +2883,7 @@ inline QStringList draftKinds()
     for (const DraftKind &k : draftTable())
         out << QString::fromLatin1(k.kind);
     out << stage77Kinds();
+    out << stage91Kinds();
     return out;
 }
 
@@ -2889,6 +2891,8 @@ inline std::shared_ptr<const DraftEffect> makeDraftEffect(const GoldText &g, Dra
 {
     if (stage77Kinds().contains(a.kind)) // Stages 77–88 (SceneDraftStage77.h)
         return makeStage77(g, a);
+    if (stage91Kinds().contains(a.kind)) // Stages 91–103 (SceneDraftStage91.h)
+        return makeStage91(g, a);
     for (const DraftKind &k : draftTable()) {
         if (a.kind != QLatin1String(k.kind))
             continue;

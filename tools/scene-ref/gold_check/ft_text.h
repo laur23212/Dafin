@@ -10,6 +10,7 @@
 #include FT_GLYPH_H
 #include FT_OUTLINE_H
 #include FT_TRUETYPE_TABLES_H
+#include FT_MULTIPLE_MASTERS_H
 #include <cstdio>
 extern "C" {
 struct hb_feature_t { uint32_t tag, value; unsigned start, end; };
@@ -27,8 +28,15 @@ using namespace drift::scene::gold;
 static FT_Library lib;
 struct FtText : GoldText {
   QHash<QString,QString> paths; mutable QHash<QString,FT_Face> faces; mutable QHash<FT_Face,bool> autoh; int lf(FT_Face f,int base) const { return autoh.value(f)?base|FT_LOAD_FORCE_AUTOHINT:base; } mutable QHash<QString,hb_font_t*> hbs;
+  // A key "font@wght=650@wdth=80" is the font at those design coordinates (Pillow's set_variation_by_axes).
   FT_Face face(const QString&k0,int px) const { const QString k=k0.section('+',0,0); QString key=k+QString::number(px); auto it=faces.find(key); if(it!=faces.end())return *it;
-    FT_Face f; if(FT_New_Face(lib,paths.value(k).toUtf8().constData(),0,&f)){fprintf(stderr,"no font %s\n",qPrintable(k));exit(2);} FT_Set_Pixel_Sizes(f,0,px);
+    const QString base=k.section('@',0,0);
+    FT_Face f; if(FT_New_Face(lib,paths.value(base).toUtf8().constData(),0,&f)){fprintf(stderr,"no font %s\n",qPrintable(k));exit(2);}
+    if(k.contains('@')){ FT_MM_Var*mm=nullptr; if(!FT_Get_MM_Var(f,&mm)){ std::vector<FT_Fixed> c(mm->num_axis); for(FT_UInt i=0;i<mm->num_axis;i++) c[i]=mm->axis[i].def;
+        for(const QString&v:k.split('@').mid(1)){ const QByteArray tag=v.section('=',0,0).toLatin1(); const double val=v.section('=',1).toDouble();
+          for(FT_UInt i=0;i<mm->num_axis;i++) if(tag.size()==4&&mm->axis[i].tag==FT_MAKE_TAG(tag[0],tag[1],tag[2],tag[3])) c[i]=FT_Fixed(std::lround(val*65536)); }
+        FT_Set_Var_Design_Coordinates(f,mm->num_axis,c.data()); FT_Done_MM_Var(lib,mm); } }
+    FT_Set_Pixel_Sizes(f,0,px);
     faces.insert(key,f); { FT_ULong len=0; const bool tt=FT_IS_SFNT(f)&&FT_Load_Sfnt_Table(f,FT_MAKE_TAG('g','l','y','f'),0,nullptr,&len)==0; FT_ULong fl=0; const bool fpgm=FT_Load_Sfnt_Table(f,FT_MAKE_TAG('f','p','g','m'),0,nullptr,&fl)==0;
       autoh.insert(f, tt&&!fpgm); /* FreeType 2.14 (PIL's) auto-hints a TrueType font without bytecode */ } hb_font_t*h=hb_ft_font_create_referenced(f); hb_ft_font_set_load_flags(h,FT_LOAD_DEFAULT|FT_LOAD_NO_HINTING); hbs.insert(key,h); return f; }
   struct G{unsigned gid; double x,y;};
@@ -36,7 +44,7 @@ struct FtText : GoldText {
     std::vector<hb_feature_t> fs; for(const QString&f:k0.split('+').mid(1)) if(f.size()==4) fs.push_back({uint32_t(f[0].unicode())<<24|uint32_t(f[1].unicode())<<16|uint32_t(f[2].unicode())<<8|uint32_t(f[3].unicode()),1,0,~0u}); hb_buffer_t*b=hb_buffer_create(); QByteArray u=t.toUtf8();
     hb_buffer_add_utf8(b,u.constData(),u.size(),0,u.size()); hb_buffer_guess_segment_properties(b); hb_shape(h,b,fs.data(),unsigned(fs.size())); unsigned n; auto*inf=hb_buffer_get_glyph_infos(b,&n); auto*pos=hb_buffer_get_glyph_positions(b,&n);
     std::vector<G> out; double pen=0; for(unsigned i=0;i<n;i++){ out.push_back({inf[i].codepoint,(pen+pos[i].x_offset)/64.0,-pos[i].y_offset/64.0}); pen+=pos[i].x_advance; } if(adv)*adv=pen/64.0; hb_buffer_destroy(b); return out; }
-  bool has(const QString&k) const override {return paths.contains(k.section('+',0,0));}
+  bool has(const QString&k) const override {return paths.contains(k.section('+',0,0).section('@',0,0));}
   TextBox bbox(const QString&k,int px,const QString&t) const override { FT_Face f=face(k,px); double adv; auto gs=shape(k,px,t,&adv); TextBox b; bool any=false; int l=0,tp=0,r=0,bt=0;
     for(auto&g:gs){ FT_Load_Glyph(f,g.gid,lf(f,FT_LOAD_DEFAULT)); if(f->glyph->format!=FT_GLYPH_FORMAT_OUTLINE||!f->glyph->outline.n_points) continue;
       FT_BBox cb; FT_Outline_Get_CBox(&f->glyph->outline,&cb); // PIL: FT_Glyph_Get_CBox(FT_GLYPH_BBOX_PIXELS), the control box

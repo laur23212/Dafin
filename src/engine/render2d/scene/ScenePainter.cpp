@@ -22,6 +22,7 @@
 #include "include/core/SkStream.h"
 #include "include/core/SkSurface.h"
 #include "include/core/SkSurfaceProps.h"
+#include "include/core/SkFontArguments.h"
 #include "include/core/SkTypeface.h"
 #if defined(SK_FONTMGR_FREETYPE_EMPTY_AVAILABLE)
 #include "include/ports/SkFontMgr_empty.h"
@@ -39,6 +40,7 @@
 #include <QHash>
 #include <QJsonArray>
 #include <QMutex>
+#include <QPair>
 #include <QSet>
 #include <QStandardPaths>
 
@@ -46,6 +48,7 @@
 #include <cfenv>
 #include <cmath>
 #include <cstring>
+#include <memory>
 #include <vector>
 
 #ifdef DAFIN_SCENE_FREETYPE
@@ -57,6 +60,7 @@
 #include FT_OUTLINE_H
 #include FT_STROKER_H
 #include FT_TRUETYPE_TABLES_H
+#include FT_MULTIPLE_MASTERS_H
 #endif
 
 namespace drift::skia {
@@ -599,6 +603,36 @@ int pilAscender(const SkFont &font)
     return int(std::ceil(-m.fAscent - 1e-9));
 }
 
+// Variable fonts (draft1x 102C): a scene font key "main@wght=650" is that font at those design
+// coordinates. SkiaGoldText makes the typeface (SkTypeface::makeClone, which the shaper follows) and
+// records its coordinates here by uniqueID; PilFreeType reads the font file, the default instance,
+// and sets them on its FreeType face (FT_Set_Var_Design_Coordinates), as Pillow's
+// set_variation_by_axes does.
+struct VariationRegistry
+{
+    QMutex lock;
+    QHash<quint32, QList<QPair<quint32, double>>> coords; // uniqueID → (axis tag, value)
+};
+VariationRegistry &variationRegistry()
+{
+    static VariationRegistry r;
+    return r;
+}
+// "@wght=650@wdth=80" after the font key → (tag, value) pairs; empty without '@'
+QList<QPair<quint32, double>> variationOf(const QString &font)
+{
+    QList<QPair<quint32, double>> out;
+    const QStringList parts = font.section(QLatin1Char('+'), 0, 0).split(QLatin1Char('@'));
+    for (qsizetype i = 1; i < parts.size(); ++i) {
+        const QByteArray tag = parts.at(i).section(QLatin1Char('='), 0, 0).toLatin1();
+        bool ok = false;
+        const double v = parts.at(i).section(QLatin1Char('='), 1).toDouble(&ok);
+        if (tag.size() == 4 && ok)
+            out.append({SkSetFourByteTag(tag[0], tag[1], tag[2], tag[3]), v});
+    }
+    return out;
+}
+
 #ifdef DAFIN_SCENE_FREETYPE
 // The scene profiles copy Pillow scripts pixel for pixel, so their text is rasterised and measured
 // with FreeType itself, the version Pillow ships (2.14.3, cmake/DafinFreeType.cmake): the glyph
@@ -645,6 +679,25 @@ public:
         if (bytes.isEmpty() || FT_New_Memory_Face(lib_, reinterpret_cast<const FT_Byte *>(bytes.constData()), FT_Long(bytes.size()),
                                                   index_.value(dk), &f))
             return nullptr;
+        QList<QPair<quint32, double>> vc;
+        {
+            QMutexLocker lk(&variationRegistry().lock);
+            vc = variationRegistry().coords.value(tf->uniqueID());
+        }
+        if (!vc.isEmpty()) {
+            FT_MM_Var *mm = nullptr;
+            if (!FT_Get_MM_Var(f, &mm)) {
+                std::vector<FT_Fixed> c(mm->num_axis);
+                for (FT_UInt i = 0; i < mm->num_axis; ++i)
+                    c[i] = mm->axis[i].def;
+                for (const auto &tv : std::as_const(vc))
+                    for (FT_UInt i = 0; i < mm->num_axis; ++i)
+                        if (FT_ULong(mm->axis[i].tag) == FT_ULong(tv.first))
+                            c[i] = FT_Fixed(std::lround(tv.second * 65536.0));
+                FT_Set_Var_Design_Coordinates(f, mm->num_axis, c.data());
+                FT_Done_MM_Var(lib_, mm);
+            }
+        }
         FT_Set_Pixel_Sizes(f, 0, FT_UInt(px));
         // FreeType 2.14 (Pillow's) auto-hints a TrueType font that carries no bytecode (Fugaz One).
         FT_ULong len = 0;
@@ -1663,7 +1716,32 @@ private:
                 }
         }
     }
-    sk_sp<SkTypeface> face(const QString &font) const { return faces_.value(font.section(QLatin1Char('+'), 0, 0)); }
+    sk_sp<SkTypeface> face(const QString &font) const
+    {
+        const QString key = font.section(QLatin1Char('+'), 0, 0);
+        const QString base = key.section(QLatin1Char('@'), 0, 0);
+        sk_sp<SkTypeface> tf = faces_.value(base);
+        if (!tf || key.size() == base.size())
+            return tf;
+        QMutexLocker lk(&varied_->lock);
+        if (const auto it = varied_->faces.constFind(key); it != varied_->faces.constEnd())
+            return *it;
+        const QList<QPair<quint32, double>> vc = variationOf(key);
+        std::vector<SkFontArguments::VariationPosition::Coordinate> coords;
+        for (const auto &tv : vc)
+            coords.push_back({SkFourByteTag(tv.first), float(tv.second)});
+        SkFontArguments args;
+        args.setVariationDesignPosition({coords.data(), int(coords.size())});
+        sk_sp<SkTypeface> v = tf->makeClone(args);
+        if (!v)
+            v = tf;
+        {
+            QMutexLocker rk(&variationRegistry().lock);
+            variationRegistry().coords.insert(v->uniqueID(), vc);
+        }
+        varied_->faces.insert(key, v);
+        return v;
+    }
     // PIL's FreeType (2.14) auto-hints a TrueType font that has no bytecode (no fpgm; Fugaz One):
     // so does draft1x, whatever FreeType Skia was built with.
     SkFont font_(const QString &font, int px) const
@@ -1684,6 +1762,13 @@ private:
     }
     QHash<QString, sk_sp<SkTypeface>> faces_;
     bool raqm_ = false;
+    // the variable-font instances made for "@axis=value" keys, shared by the copies of this shaper
+    struct Varied
+    {
+        QMutex lock;
+        QHash<QString, sk_sp<SkTypeface>> faces;
+    };
+    std::shared_ptr<Varied> varied_ = std::make_shared<Varied>();
 };
 
 // PIL's ImageDraw.line: not anti-aliased, square ends at the end points, pixel centres on whole
