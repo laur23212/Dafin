@@ -2616,6 +2616,7 @@ qt_add_qml_module(drift
         src/qml/components/properties/EffectsFaceIndexParam.qml
         src/qml/components/properties/EffectsEnumParam.qml
         src/qml/components/properties/EffectsBrushSection.qml
+        src/qml/components/properties/BrushOptionsPanel.qml
         src/qml/components/properties/EffectsEffectHeader.qml
         src/qml/components/properties/EffectsDepthSection.qml
         src/qml/components/properties/EffectsDepthPanel.qml

@@ -225,91 +225,12 @@ PanelFrame {
                 font.pixelSize: Theme.fontSizeXs
             }
 
-            RowLayout {
+            // Dafin: the brush itself — presets, size, hardness, opacity, flow and the tip's own
+            // options (shape, roundness, angle, spacing, scatter, jitter, smoothing), as
+            // Photoshop's Brush Settings and Paint's brush picker lay them out.
+            BrushOptionsPanel {
                 width: parent.width
-                spacing: Theme.spacingSm
-
-                Text {
-                    Layout.preferredWidth: 56
-                    Layout.alignment: Qt.AlignVCenter
-                    text: qsTr("Size")
-                    color: Theme.c.maskingPanel.foregroundMuted
-                    font.family: Theme.fontFamily
-                    font.pixelSize: Theme.fontSizeXs
-                }
-
-                ThemedSlider {
-                    id: brushSizeSlider
-                    Layout.fillWidth: true
-                    Layout.alignment: Qt.AlignVCenter
-                    label: qsTr("Brush size")
-                    from: 0.2
-                    to: 50
-                    valueFormatter: function (v) { return Number(v).toFixed(1) + " %" }
-                    Binding on value {
-                        when: !brushSizeSlider.pressed
-                        value: EditorState.masking.brushSize * 100
-                    }
-                    onMoved: EditorState.masking.brushSize = value / 100
-                }
-            }
-
-            RowLayout {
-                width: parent.width
-                spacing: Theme.spacingSm
-
-                Text {
-                    Layout.preferredWidth: 56
-                    Layout.alignment: Qt.AlignVCenter
-                    text: qsTr("Hardness")
-                    color: Theme.c.maskingPanel.foregroundMuted
-                    font.family: Theme.fontFamily
-                    font.pixelSize: Theme.fontSizeXs
-                }
-
-                ThemedSlider {
-                    id: brushHardnessSlider
-                    Layout.fillWidth: true
-                    Layout.alignment: Qt.AlignVCenter
-                    label: qsTr("Brush hardness")
-                    from: 0
-                    to: 100
-                    valueFormatter: function (v) { return Math.round(v) + " %" }
-                    Binding on value {
-                        when: !brushHardnessSlider.pressed
-                        value: EditorState.masking.brushHardness * 100
-                    }
-                    onMoved: EditorState.masking.brushHardness = value / 100
-                }
-            }
-
-            RowLayout {
-                width: parent.width
-                spacing: Theme.spacingSm
-
-                Text {
-                    Layout.preferredWidth: 56
-                    Layout.alignment: Qt.AlignVCenter
-                    text: qsTr("Opacity")
-                    color: Theme.c.maskingPanel.foregroundMuted
-                    font.family: Theme.fontFamily
-                    font.pixelSize: Theme.fontSizeXs
-                }
-
-                ThemedSlider {
-                    id: brushOpacitySlider
-                    Layout.fillWidth: true
-                    Layout.alignment: Qt.AlignVCenter
-                    label: qsTr("Brush opacity")
-                    from: 5
-                    to: 100
-                    valueFormatter: function (v) { return Math.round(v) + " %" }
-                    Binding on value {
-                        when: !brushOpacitySlider.pressed
-                        value: EditorState.masking.brushOpacity * 100
-                    }
-                    onMoved: EditorState.masking.brushOpacity = value / 100
-                }
+                title: qsTr("Mask brush")
             }
 
             RowLayout {
@@ -333,12 +254,6 @@ PanelFrame {
                     checked: EditorState.masking.brushErase
                     onClicked: EditorState.masking.brushErase = true
                 }
-            }
-
-            ThemedCheckBox {
-                text: qsTr("Pressure changes size")
-                checked: EditorState.masking.brushPressureSize
-                onToggled: EditorState.masking.brushPressureSize = checked
             }
 
             ThemedButton {

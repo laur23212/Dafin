@@ -17,6 +17,7 @@
 #include "engine/packages/effects/EffectCatalog.h"
 #include "ui/preview/PreviewController.h"
 
+#include <QBuffer>
 #include <QCoreApplication>
 #include <QDebug>
 #include <QDir>
@@ -233,6 +234,144 @@ QImage matteInFullFrame(const QImage &matte, const MatteSpace &space, const QSiz
     return canvas.convertToFormat(QImage::Format_Grayscale8);
 }
 
+namespace {
+
+// A repeatable hash in 0..1: the grain of the chalk and spray tips, and the wander of size, angle
+// and scatter. Repeatable matters because a save that fails is retried from the same stroke, and
+// because the thumbnail in the panel must look like what the brush will paint.
+inline double hashToUnit(quint32 x)
+{
+    x ^= x >> 16;
+    x *= 0x7feb352dU;
+    x ^= x >> 15;
+    x *= 0x846ca68bU;
+    x ^= x >> 16;
+    return double(x & 0xffffffU) / double(0x1000000U);
+}
+
+inline double pixelNoise(int x, int y, quint32 seed)
+{
+    return hashToUnit(quint32(x) * 73856093U ^ quint32(y) * 19349663U ^ (seed * 83492791U));
+}
+
+// One stamp of the tip into the stroke's own coverage map. `strength` is how much of the dab lands
+// (the flow, times a pen's pressure); with it at 1 the dab is laid by max, which is what keeps a
+// hard brush from building a dark seam where a stroke crosses itself.
+void stampDab(QImage &coverage, const QPointF &centre, double radiusPx, double angleDeg,
+              const drift::masking::BrushTip &tip, double strength, quint32 seed, QRect *bounds)
+{
+    using drift::masking::BrushTipShape;
+    if (radiusPx <= 0.0 || strength <= 0.0)
+        return;
+    const double rMajor = std::max(0.35, radiusPx);
+    const double rMinor = std::max(0.35, radiusPx * std::clamp(tip.roundness, 0.02, 1.0));
+    const int width = coverage.width();
+    const int height = coverage.height();
+    const int x0 = std::max(0, int(std::floor(centre.x() - rMajor)) - 1);
+    const int x1 = std::min(width - 1, int(std::ceil(centre.x() + rMajor)) + 1);
+    const int y0 = std::max(0, int(std::floor(centre.y() - rMajor)) - 1);
+    const int y1 = std::min(height - 1, int(std::ceil(centre.y() + rMajor)) + 1);
+    if (x0 > x1 || y0 > y1)
+        return;
+
+    // Below 1 so the falloff keeps a ramp at full hardness.
+    const double solidStop = std::clamp(tip.hardness, 0.0, 0.99);
+    const double radians = qDegreesToRadians(angleDeg);
+    const double ca = std::cos(radians);
+    const double sa = std::sin(radians);
+    const bool full = strength >= 0.999;
+
+    for (int y = y0; y <= y1; ++y) {
+        uchar *row = coverage.scanLine(y);
+        const double dy = y + 0.5 - centre.y();
+        for (int x = x0; x <= x1; ++x) {
+            const double dx = x + 0.5 - centre.x();
+            // Into the tip's own axes, then onto a unit circle: an ellipse turned by `angleDeg`.
+            const double u = (dx * ca + dy * sa) / rMajor;
+            const double v = (-dx * sa + dy * ca) / rMinor;
+            double d = 0.0;
+            switch (tip.shape) {
+            case BrushTipShape::Square:
+                d = std::max(std::abs(u), std::abs(v));
+                break;
+            case BrushTipShape::Round:
+            case BrushTipShape::Chalk:
+            case BrushTipShape::Spray:
+                d = std::hypot(u, v);
+                break;
+            }
+            if (d >= 1.0)
+                continue;
+
+            double a = d <= solidStop ? 1.0 : 1.0 - (d - solidStop) / (1.0 - solidStop);
+            // A pixel's worth of ramp at the rim, so the edge is not a staircase.
+            a *= std::clamp((1.0 - d) * rMinor + 0.5, 0.0, 1.0);
+
+            if (tip.shape == BrushTipShape::Chalk) {
+                // Grain over the whole dab, and the rim crumbles away rather than fading evenly.
+                a *= 0.45 + 0.55 * pixelNoise(x, y, seed);
+                if (d > solidStop && pixelNoise(x, y, seed ^ 0x9e3779b9U) < (d - solidStop) / (1.0 - solidStop))
+                    continue;
+            } else if (tip.shape == BrushTipShape::Spray) {
+                // Speckles that thin out toward the rim: paint builds where the hand lingers.
+                if (pixelNoise(x, y, seed) > std::pow(std::max(0.0, 1.0 - d), 0.7))
+                    continue;
+            }
+            if (a <= 0.0)
+                continue;
+
+            const double laid = a * strength;
+            const uchar value = uchar(std::lround(std::clamp(laid, 0.0, 1.0) * 255.0));
+            if (full) {
+                if (value > row[x])
+                    row[x] = value;
+            } else {
+                const double have = row[x] / 255.0;
+                row[x] = uchar(std::lround(std::clamp(have + (1.0 - have) * laid, 0.0, 1.0) * 255.0));
+            }
+        }
+    }
+    const QRect touched(x0, y0, x1 - x0 + 1, y1 - y0 + 1);
+    *bounds = bounds->isNull() ? touched : bounds->united(touched);
+}
+
+} // namespace
+
+QString brushTipShapeToString(BrushTipShape shape)
+{
+    switch (shape) {
+    case BrushTipShape::Square:
+        return QStringLiteral("square");
+    case BrushTipShape::Chalk:
+        return QStringLiteral("chalk");
+    case BrushTipShape::Spray:
+        return QStringLiteral("spray");
+    case BrushTipShape::Round:
+        break;
+    }
+    return QStringLiteral("round");
+}
+
+BrushTipShape brushTipShapeFromString(const QString &name)
+{
+    if (name == QLatin1String("square"))
+        return BrushTipShape::Square;
+    if (name == QLatin1String("chalk"))
+        return BrushTipShape::Chalk;
+    if (name == QLatin1String("spray"))
+        return BrushTipShape::Spray;
+    return BrushTipShape::Round;
+}
+
+bool BrushTip::operator==(const BrushTip &other) const
+{
+    const auto same = [](double a, double b) { return std::abs(a - b) < 1e-6; };
+    return shape == other.shape && same(hardness, other.hardness) && same(roundness, other.roundness)
+           && same(angle, other.angle) && same(spacing, other.spacing) && same(flow, other.flow)
+           && same(scatter, other.scatter) && count == other.count && same(sizeJitter, other.sizeJitter)
+           && same(angleJitter, other.angleJitter);
+}
+
 void paintBrushStroke(QImage &image, const QVector<QPointF> &pixelPoints, double radiusPx, double hardness,
                       double opacity, bool erase)
 {
@@ -242,85 +381,122 @@ void paintBrushStroke(QImage &image, const QVector<QPointF> &pixelPoints, double
 void paintBrushStroke(QImage &image, const QVector<QPointF> &pixelPoints, const QVector<double> &radiiPx,
                       double hardness, double opacity, bool erase)
 {
+    BrushTip tip;
+    tip.hardness = hardness;
+    paintBrushStroke(image, pixelPoints, radiiPx, tip, opacity, erase);
+}
+
+void paintBrushStroke(QImage &image, const QVector<QPointF> &pixelPoints, const QVector<double> &radiiPx,
+                      const BrushTip &tip, double opacity, bool erase, const QVector<double> &opacities,
+                      quint32 seed)
+{
     if (image.isNull() || pixelPoints.isEmpty() || radiiPx.size() != pixelPoints.size())
         return;
     if (image.format() != QImage::Format_Grayscale8)
         image = image.convertToFormat(QImage::Format_Grayscale8);
 
-    // Dabs accumulate by max into a per-stroke coverage map, so overlapping dabs never build past
-    // the stroke's own shape; opacity is applied once when the map is composited.
+    // Dabs go into a coverage map of their own, so the stroke's opacity is applied once, when the
+    // map is composited: a stroke never darkens itself past the opacity, whatever the flow built up.
     QImage coverage(image.size(), QImage::Format_Grayscale8);
     coverage.fill(0);
-    // Below 1 so the falloff keeps a ramp at full hardness.
-    const double solidStop = std::clamp(hardness, 0.0, 0.99);
-    const int width = image.width();
-    const int height = image.height();
+    QRect bounds;
 
-    int minX = width;
-    int minY = height;
-    int maxX = -1;
-    int maxY = -1;
-    const auto dab = [&](const QPointF &centre, double radiusPx) {
-        if (radiusPx <= 0)
-            return;
-        const int x0 = std::max(0, static_cast<int>(std::floor(centre.x() - radiusPx)));
-        const int x1 = std::min(width - 1, static_cast<int>(std::ceil(centre.x() + radiusPx)));
-        const int y0 = std::max(0, static_cast<int>(std::floor(centre.y() - radiusPx)));
-        const int y1 = std::min(height - 1, static_cast<int>(std::ceil(centre.y() + radiusPx)));
-        if (x0 > x1 || y0 > y1)
-            return;
-        minX = std::min(minX, x0);
-        maxX = std::max(maxX, x1);
-        minY = std::min(minY, y0);
-        maxY = std::max(maxY, y1);
-        for (int y = y0; y <= y1; ++y) {
-            uchar *row = coverage.scanLine(y);
-            const double dy = y + 0.5 - centre.y();
-            for (int x = x0; x <= x1; ++x) {
-                const double dx = x + 0.5 - centre.x();
-                const double distance = std::hypot(dx, dy);
-                const double d = distance / radiusPx;
-                if (d >= 1.0)
-                    continue;
-                double v = d <= solidStop ? 1.0 : 1.0 - (d - solidStop) / (1.0 - solidStop);
-                v *= std::clamp(radiusPx - distance + 0.5, 0.0, 1.0);
-                const uchar value = static_cast<uchar>(std::lround(v * 255.0));
-                if (value > row[x])
-                    row[x] = value;
+    const double flow = std::clamp(tip.flow, 0.01, 1.0);
+    const int count = std::clamp(tip.count, 1, 8);
+    // As Photoshop's Spacing: a share of the dab's width, never below a pixel.
+    const double spacing = std::clamp(tip.spacing, 0.01, 2.0);
+    const double sizeJitter = std::clamp(tip.sizeJitter, 0.0, 1.0);
+    const double angleJitter = std::clamp(tip.angleJitter, 0.0, 1.0);
+    const double scatter = std::clamp(tip.scatter, 0.0, 4.0);
+
+    quint32 dab = seed * 2654435761U + 1U;
+    int stamped = 0;
+    // A stroke is at most this many dabs: a hair-thin spacing on a long stroke must not freeze the
+    // editor while the pointer waits.
+    constexpr int kMaxDabs = 40000;
+
+    const auto emitAt = [&](const QPointF &centre, double radius, double pressure) {
+        for (int k = 0; k < count && stamped < kMaxDabs; ++k, ++stamped) {
+            ++dab;
+            const double r = radius * (1.0 - sizeJitter * hashToUnit(dab * 3U));
+            const double angle = tip.angle + angleJitter * (hashToUnit(dab * 5U) * 360.0 - 180.0);
+            QPointF p = centre;
+            if (scatter > 0.0) {
+                const double a = hashToUnit(dab * 7U) * 2.0 * M_PI;
+                const double away = scatter * radius * hashToUnit(dab * 11U);
+                p += QPointF(std::cos(a) * away, std::sin(a) * away);
             }
+            stampDab(coverage, p, r, angle, tip, flow * std::clamp(pressure, 0.0, 1.0), dab, &bounds);
         }
     };
 
-    dab(pixelPoints.constFirst(), radiiPx.constFirst());
-    for (int i = 1; i < pixelPoints.size(); ++i) {
+    const auto pressureAt = [&](int i) { return opacities.isEmpty() ? 1.0 : opacities.value(i, 1.0); };
+
+    emitAt(pixelPoints.constFirst(), radiiPx.constFirst(), pressureAt(0));
+    double sinceLast = 0.0;
+    for (int i = 1; i < pixelPoints.size() && stamped < kMaxDabs; ++i) {
         const QPointF from = pixelPoints.at(i - 1);
         const QPointF to = pixelPoints.at(i);
         const double r0 = radiiPx.at(i - 1);
         const double r1 = radiiPx.at(i);
-        const double spacing = std::max(1.0, std::min(r0, r1) * 0.25);
+        const double o0 = pressureAt(i - 1);
+        const double o1 = pressureAt(i);
         const double length = std::hypot(to.x() - from.x(), to.y() - from.y());
-        const int steps = std::max(1, static_cast<int>(std::ceil(length / spacing)));
-        for (int s = 1; s <= steps; ++s) {
-            const double t = static_cast<double>(s) / steps;
-            dab(from + (to - from) * t, r0 + (r1 - r0) * t);
+        if (length < 1e-9)
+            continue;
+        double walked = 0.0;
+        while (stamped < kMaxDabs) {
+            const double t = walked / length;
+            const double step = std::max(1.0, spacing * 2.0 * (r0 + (r1 - r0) * t));
+            const double need = step - sinceLast;
+            if (walked + need > length) {
+                sinceLast += length - walked;
+                break;
+            }
+            walked += need;
+            sinceLast = 0.0;
+            const double u = walked / length;
+            emitAt(from + (to - from) * u, r0 + (r1 - r0) * u, o0 + (o1 - o0) * u);
         }
     }
-    if (maxX < 0)
+    if (bounds.isNull())
         return;
 
     const double strength = std::clamp(opacity, 0.0, 1.0) / 255.0;
-    for (int y = minY; y <= maxY; ++y) {
+    for (int y = bounds.top(); y <= bounds.bottom(); ++y) {
         const uchar *src = coverage.constScanLine(y);
         uchar *dst = image.scanLine(y);
-        for (int x = minX; x <= maxX; ++x) {
+        for (int x = bounds.left(); x <= bounds.right(); ++x) {
             if (src[x] == 0)
                 continue;
             const double a = src[x] * strength;
-            dst[x] = static_cast<uchar>(std::lround(erase ? dst[x] * (1.0 - a) : dst[x] + (255 - dst[x]) * a));
+            dst[x] = uchar(std::lround(erase ? dst[x] * (1.0 - a) : dst[x] + (255 - dst[x]) * a));
         }
     }
 }
 
+QImage brushSampleStroke(const BrushTip &tip, double radiusPx, double opacity, int width, int height)
+{
+    QImage image(QSize(std::max(1, width), std::max(1, height)), QImage::Format_Grayscale8);
+    image.fill(0);
+    const double margin = std::min(radiusPx + 1.0, std::min(width, height) * 0.45);
+    const double x0 = margin;
+    const double x1 = std::max(x0 + 1.0, width - margin);
+    const double mid = height / 2.0;
+    const double swing = std::max(0.0, mid - margin) * 0.85;
+
+    QVector<QPointF> points;
+    QVector<double> radii;
+    constexpr int kSteps = 64;
+    for (int i = 0; i <= kSteps; ++i) {
+        const double t = double(i) / kSteps;
+        points.append(QPointF(x0 + (x1 - x0) * t, mid + std::sin(t * 2.0 * M_PI) * swing));
+        // Tapered ends, the way a brush list draws its sample.
+        radii.append(std::max(0.35, radiusPx * (0.18 + 0.82 * std::sin(t * M_PI))));
+    }
+    paintBrushStroke(image, points, radii, tip, opacity, false, {}, 7U);
+    return image;
+}
 } // namespace drift::masking
 
 MaskingController::MaskingController(AppController *app, QObject *parent)
@@ -340,35 +516,35 @@ MaskingController::~MaskingController()
 void MaskingController::setBrushSize(double size)
 {
     const double clamped = std::clamp(size, 0.002, 0.5);
-    if (clamped == m_brushSize)
+    if (clamped == settings().size)
         return;
-    m_brushSize = clamped;
+    settings().size = clamped;
     emit brushSettingsChanged();
 }
 
 void MaskingController::setBrushHardness(double hardness)
 {
     const double clamped = std::clamp(hardness, 0.0, 1.0);
-    if (clamped == m_brushHardness)
+    if (clamped == tip().hardness)
         return;
-    m_brushHardness = clamped;
+    tip().hardness = clamped;
     emit brushSettingsChanged();
 }
 
 void MaskingController::setBrushOpacity(double opacity)
 {
     const double clamped = std::clamp(opacity, 0.05, 1.0);
-    if (clamped == m_brushOpacity)
+    if (clamped == settings().opacity)
         return;
-    m_brushOpacity = clamped;
+    settings().opacity = clamped;
     emit brushSettingsChanged();
 }
 
 void MaskingController::setBrushPressureSize(bool on)
 {
-    if (on == m_brushPressureSize)
+    if (on == settings().pressureSize)
         return;
-    m_brushPressureSize = on;
+    settings().pressureSize = on;
     emit brushSettingsChanged();
 }
 
@@ -386,6 +562,308 @@ void MaskingController::setBrushErase(bool erase)
         return;
     m_brushErase = erase;
     emit brushSettingsChanged();
+}
+
+namespace {
+
+// Dafin: the brush presets the options panel lists — the Photoshop and Paint staples. A preset is
+// how the brush paints, not how big it is: picking one keeps the size in hand, as picking a brush
+// in Photoshop does.
+struct BrushPresetDef
+{
+    const char *id;
+    const char *name;
+    const char *hint;
+    drift::masking::BrushTipShape shape;
+    double hardness;
+    double roundness;
+    double angle;
+    double spacing;
+    double flow;
+    double scatter;
+    int count;
+    double sizeJitter;
+    double angleJitter;
+    bool pressureSize;
+    bool pressureOpacity;
+    double opacity;
+};
+
+using Tip = drift::masking::BrushTipShape;
+
+const BrushPresetDef kBrushPresets[] = {
+    {"soft-round", QT_TRANSLATE_NOOP("MaskingController", "Soft Round"),
+     QT_TRANSLATE_NOOP("MaskingController", "Fades out at the rim: the one to blend an edge with"),
+     Tip::Round, 0.0, 1.0, 0.0, 0.10, 1.0, 0.0, 1, 0.0, 0.0, true, false, 1.0},
+    {"hard-round", QT_TRANSLATE_NOOP("MaskingController", "Hard Round"),
+     QT_TRANSLATE_NOOP("MaskingController", "A clean, crisp edge"),
+     Tip::Round, 0.95, 1.0, 0.0, 0.08, 1.0, 0.0, 1, 0.0, 0.0, true, false, 1.0},
+    {"soft-pressure", QT_TRANSLATE_NOOP("MaskingController", "Soft Round Pressure"),
+     QT_TRANSLATE_NOOP("MaskingController", "A pen's pressure sets both the size and how much it lays down"),
+     Tip::Round, 0.0, 1.0, 0.0, 0.08, 1.0, 0.0, 1, 0.0, 0.0, true, true, 1.0},
+    {"airbrush", QT_TRANSLATE_NOOP("MaskingController", "Airbrush"),
+     QT_TRANSLATE_NOOP("MaskingController", "Speckles that build up the longer you go over them"),
+     Tip::Spray, 0.0, 1.0, 0.0, 0.05, 0.10, 0.35, 3, 0.0, 0.0, false, false, 1.0},
+    {"calligraphy", QT_TRANSLATE_NOOP("MaskingController", "Calligraphy"),
+     QT_TRANSLATE_NOOP("MaskingController", "A flat nib: wide across, thin along"),
+     Tip::Round, 0.9, 0.18, -45.0, 0.04, 1.0, 0.0, 1, 0.0, 0.0, false, false, 1.0},
+    {"marker", QT_TRANSLATE_NOOP("MaskingController", "Marker"),
+     QT_TRANSLATE_NOOP("MaskingController", "A square chisel tip with a touch of build-up"),
+     Tip::Square, 0.95, 0.55, 0.0, 0.06, 0.85, 0.0, 1, 0.0, 0.0, false, false, 0.9},
+    {"chalk", QT_TRANSLATE_NOOP("MaskingController", "Chalk"),
+     QT_TRANSLATE_NOOP("MaskingController", "A grainy, crumbling edge"),
+     Tip::Chalk, 0.55, 0.9, 0.0, 0.10, 0.85, 0.0, 1, 0.20, 1.0, true, false, 1.0},
+    {"spatter", QT_TRANSLATE_NOOP("MaskingController", "Spatter"),
+     QT_TRANSLATE_NOOP("MaskingController", "Flicked drops of different sizes"),
+     Tip::Round, 0.5, 1.0, 0.0, 0.55, 0.9, 1.6, 4, 0.70, 0.0, false, false, 1.0},
+    {"pencil", QT_TRANSLATE_NOOP("MaskingController", "Pencil"),
+     QT_TRANSLATE_NOOP("MaskingController", "Hard and thin, for picking out small bits"),
+     Tip::Round, 1.0, 1.0, 0.0, 0.04, 1.0, 0.0, 1, 0.10, 0.0, true, false, 1.0},
+};
+
+} // namespace
+
+QString MaskingController::brushTip() const
+{
+    return drift::masking::brushTipShapeToString(tip().shape);
+}
+
+void MaskingController::setBrushTip(const QString &name)
+{
+    const drift::masking::BrushTipShape shape = drift::masking::brushTipShapeFromString(name);
+    if (shape == tip().shape)
+        return;
+    tip().shape = shape;
+    emit brushSettingsChanged();
+}
+
+void MaskingController::setBrushRoundness(double roundness)
+{
+    const double clamped = std::clamp(roundness, 0.02, 1.0);
+    if (clamped == tip().roundness)
+        return;
+    tip().roundness = clamped;
+    emit brushSettingsChanged();
+}
+
+void MaskingController::setBrushAngle(double angle)
+{
+    // Kept in -180..180 so the dial and the number field agree on which way round it went.
+    double wrapped = std::fmod(angle + 180.0, 360.0);
+    if (wrapped < 0.0)
+        wrapped += 360.0;
+    wrapped -= 180.0;
+    if (wrapped == tip().angle)
+        return;
+    tip().angle = wrapped;
+    emit brushSettingsChanged();
+}
+
+void MaskingController::setBrushSpacing(double spacing)
+{
+    const double clamped = std::clamp(spacing, 0.01, 2.0);
+    if (clamped == tip().spacing)
+        return;
+    tip().spacing = clamped;
+    emit brushSettingsChanged();
+}
+
+void MaskingController::setBrushFlow(double flow)
+{
+    const double clamped = std::clamp(flow, 0.01, 1.0);
+    if (clamped == tip().flow)
+        return;
+    tip().flow = clamped;
+    emit brushSettingsChanged();
+}
+
+void MaskingController::setBrushScatter(double scatter)
+{
+    const double clamped = std::clamp(scatter, 0.0, 4.0);
+    if (clamped == tip().scatter)
+        return;
+    tip().scatter = clamped;
+    emit brushSettingsChanged();
+}
+
+void MaskingController::setBrushCount(int count)
+{
+    const int clamped = std::clamp(count, 1, 8);
+    if (clamped == tip().count)
+        return;
+    tip().count = clamped;
+    emit brushSettingsChanged();
+}
+
+void MaskingController::setBrushSizeJitter(double jitter)
+{
+    const double clamped = std::clamp(jitter, 0.0, 1.0);
+    if (clamped == tip().sizeJitter)
+        return;
+    tip().sizeJitter = clamped;
+    emit brushSettingsChanged();
+}
+
+void MaskingController::setBrushAngleJitter(double jitter)
+{
+    const double clamped = std::clamp(jitter, 0.0, 1.0);
+    if (clamped == tip().angleJitter)
+        return;
+    tip().angleJitter = clamped;
+    emit brushSettingsChanged();
+}
+
+void MaskingController::setBrushSmoothing(double smoothing)
+{
+    const double clamped = std::clamp(smoothing, 0.0, 1.0);
+    if (clamped == settings().smoothing)
+        return;
+    settings().smoothing = clamped;
+    emit brushSettingsChanged();
+}
+
+void MaskingController::setBrushPressureOpacity(bool on)
+{
+    if (on == settings().pressureOpacity)
+        return;
+    settings().pressureOpacity = on;
+    emit brushSettingsChanged();
+}
+
+void MaskingController::setBrushEraserOwnSettings(bool on)
+{
+    if (on == m_eraserOwnSettings)
+        return;
+    // Turning it on hands the Eraser what the Brush has, so the first thing it does is what it did
+    // before; from then on the two drift apart.
+    if (on)
+        m_brush[1] = m_brush[0];
+    m_eraserOwnSettings = on;
+    emit brushSettingsChanged();
+}
+
+QString MaskingController::brushPreset() const
+{
+    for (const BrushPresetDef &preset : kBrushPresets) {
+        drift::masking::BrushTip candidate;
+        candidate.shape = preset.shape;
+        candidate.hardness = preset.hardness;
+        candidate.roundness = preset.roundness;
+        candidate.angle = preset.angle;
+        candidate.spacing = preset.spacing;
+        candidate.flow = preset.flow;
+        candidate.scatter = preset.scatter;
+        candidate.count = preset.count;
+        candidate.sizeJitter = preset.sizeJitter;
+        candidate.angleJitter = preset.angleJitter;
+        if (candidate == tip() && preset.pressureSize == settings().pressureSize
+            && preset.pressureOpacity == settings().pressureOpacity) {
+            return QString::fromLatin1(preset.id);
+        }
+    }
+    return {};
+}
+
+QVariantList MaskingController::brushPresets() const
+{
+    QVariantList out;
+    for (const BrushPresetDef &preset : kBrushPresets) {
+        out.append(QVariantMap{
+            {QStringLiteral("id"), QString::fromLatin1(preset.id)},
+            {QStringLiteral("name"), tr(preset.name)},
+            {QStringLiteral("hint"), tr(preset.hint)},
+        });
+    }
+    return out;
+}
+
+void MaskingController::applyBrushPreset(const QString &id)
+{
+    for (const BrushPresetDef &preset : kBrushPresets) {
+        if (id != QLatin1String(preset.id))
+            continue;
+        BrushToolSettings &set = settings();
+        set.tip.shape = preset.shape;
+        set.tip.hardness = preset.hardness;
+        set.tip.roundness = preset.roundness;
+        set.tip.angle = preset.angle;
+        set.tip.spacing = preset.spacing;
+        set.tip.flow = preset.flow;
+        set.tip.scatter = preset.scatter;
+        set.tip.count = preset.count;
+        set.tip.sizeJitter = preset.sizeJitter;
+        set.tip.angleJitter = preset.angleJitter;
+        set.pressureSize = preset.pressureSize;
+        set.pressureOpacity = preset.pressureOpacity;
+        set.opacity = preset.opacity;
+        emit brushSettingsChanged();
+        return;
+    }
+}
+
+QString MaskingController::brushSample(int width, int height, const QString &presetId) const
+{
+    const int w = std::clamp(width, 8, 1024);
+    const int h = std::clamp(height, 8, 512);
+    drift::masking::BrushTip sampleTip = tip();
+    double opacity = settings().opacity;
+    if (!presetId.isEmpty()) {
+        bool found = false;
+        for (const BrushPresetDef &preset : kBrushPresets) {
+            if (presetId != QLatin1String(preset.id))
+                continue;
+            sampleTip.shape = preset.shape;
+            sampleTip.hardness = preset.hardness;
+            sampleTip.roundness = preset.roundness;
+            sampleTip.angle = preset.angle;
+            sampleTip.spacing = preset.spacing;
+            sampleTip.flow = preset.flow;
+            sampleTip.scatter = preset.scatter;
+            sampleTip.count = preset.count;
+            sampleTip.sizeJitter = preset.sizeJitter;
+            sampleTip.angleJitter = preset.angleJitter;
+            opacity = preset.opacity;
+            found = true;
+            break;
+        }
+        if (!found)
+            return {};
+    }
+
+    // A preset's sample is drawn at a size that reads in a chip; the brush in hand is drawn at its
+    // own size, capped so a huge brush does not fill the strip with one blob.
+    const double radius = presetId.isEmpty()
+                              ? std::clamp(settings().size * 320.0, 2.0, h * 0.42)
+                              : h * 0.3;
+    const QImage grey = drift::masking::brushSampleStroke(sampleTip, radius, opacity, w, h);
+
+    // White where the brush covers, clear elsewhere, so the panel can lay it on any background.
+    QImage rgba(grey.size(), QImage::Format_ARGB32_Premultiplied);
+    for (int y = 0; y < grey.height(); ++y) {
+        const uchar *src = grey.constScanLine(y);
+        auto *dst = reinterpret_cast<QRgb *>(rgba.scanLine(y));
+        for (int x = 0; x < grey.width(); ++x)
+            dst[x] = qRgba(src[x], src[x], src[x], src[x]);
+    }
+
+    QByteArray png;
+    QBuffer buffer(&png);
+    buffer.open(QIODevice::WriteOnly);
+    if (!rgba.save(&buffer, "PNG"))
+        return {};
+    return QStringLiteral("data:image/png;base64,") + QString::fromLatin1(png.toBase64());
+}
+
+void MaskingController::applySettingsToStroke(BrushPreviewStroke &stroke) const
+{
+    const BrushToolSettings &set = settings();
+    stroke.pressureSize = set.pressureSize;
+    stroke.pressureOpacity = set.pressureOpacity;
+    stroke.size = set.size;
+    stroke.opacity = set.opacity;
+    stroke.tip = set.tip;
+    // Kept in step so BrushStrokeItem and the older callers read the same hardness.
+    stroke.hardness = set.tip.hardness;
 }
 
 const drift::MediaAsset *MaskingController::assetAt(int assetIndex) const
@@ -771,9 +1249,7 @@ void MaskingController::brushStroke(int trackIndex, int clipIndex, const QVarian
     stroke.points = verticesFrom(points);
     stroke.pressures = QVector<double>(stroke.points.size(), 1.0);
     stroke.erase = erase;
-    stroke.size = m_brushSize;
-    stroke.hardness = m_brushHardness;
-    stroke.opacity = m_brushOpacity;
+    applySettingsToStroke(stroke);
     paintStroke(trackIndex, clipIndex, stroke, 0);
 }
 
@@ -804,6 +1280,13 @@ void MaskingController::paintStroke(int trackIndex, int clipIndex, const BrushPr
     bool fromMemory = false;
     QImage image = brushImage(trackIndex, clipIndex, &fromMemory);
     const QSizeF frame = brushFrameSize(trackIndex, clipIndex);
+
+    // Dafin: the Eraser takes the clip away where it is dragged, so on a clip with no painted
+    // matte yet it has to start from the whole clip showing. It used to start from an empty one,
+    // so the first erase stroke saved an all-black matte and the clip disappeared outright — the
+    // "Erase wipes the whole clip" everyone hit before they had painted anything.
+    if (stroke.erase && !fromMemory && selectedBrushMask(trackIndex, clipIndex).first < 0)
+        image.fill(255);
 
     // Dafin: strokes are normalized to the clip's frame, but a brush matte sits in its mask's own
     // rect, which the Video tab's sliders (or a fill made when the rect was smaller) can shrink,
@@ -847,7 +1330,8 @@ void MaskingController::paintStroke(int trackIndex, int clipIndex, const BrushPr
         radii.append(radiusFramePx * space.matteScale()
                      * brushPressureScale(stroke.pressures.value(i, 1.0), stroke.pressureSize));
     }
-    drift::masking::paintBrushStroke(image, pixels, radii, stroke.hardness, stroke.opacity, stroke.erase);
+    drift::masking::paintBrushStroke(image, pixels, radii, stroke.tip, stroke.opacity, stroke.erase,
+                                     brushStrokePressures(stroke), quint32(stroke.seq) + 1U);
     commitBrushMatte(trackIndex, clipIndex, image, tr("Brush stroke"), strokeSeq, resetGeometry);
 }
 
@@ -886,12 +1370,10 @@ bool MaskingController::strokeBegin(const QString &clipId, double x, double y, d
     m_stroke.clipId = clipId;
     m_stroke.frameW = std::max(1.0, frameW);
     m_stroke.frameH = std::max(1.0, frameH);
+    m_stroke.raw = QPointF(x, y);
     BrushPreviewStroke &p = m_stroke.preview;
     p.erase = erase;
-    p.pressureSize = m_brushPressureSize;
-    p.size = m_brushSize;
-    p.hardness = m_brushHardness;
-    p.opacity = m_brushOpacity;
+    applySettingsToStroke(p);
     p.points.append(QPointF(x / m_stroke.frameW, y / m_stroke.frameH));
     p.pressures.append(pressure);
     emit strokePreviewChanged();
@@ -903,10 +1385,17 @@ void MaskingController::strokeAdd(double x, double y, double pressure)
     if (!m_stroke.active)
         return;
     BrushPreviewStroke &p = m_stroke.preview;
-    const QPointF last = p.points.constLast();
-    if (std::hypot(x - last.x() * m_stroke.frameW, y - last.y() * m_stroke.frameH) < 2.0)
+    m_stroke.raw = QPointF(x, y);
+    const QPointF last(p.points.constLast().x() * m_stroke.frameW,
+                       p.points.constLast().y() * m_stroke.frameH);
+    // Dafin (Photoshop's Smoothing): the line is pulled along behind the pointer rather than
+    // following every tremor of it. At 0 it lands exactly where the pointer is, as before.
+    const double pull = std::clamp(1.0 - 0.92 * settings().smoothing, 0.08, 1.0);
+    const QPointF next = last + (QPointF(x, y) - last) * pull;
+    const double moved = std::hypot(next.x() - last.x(), next.y() - last.y());
+    if (moved < (settings().smoothing > 0.0 ? 0.5 : 2.0))
         return;
-    p.points.append(QPointF(x / m_stroke.frameW, y / m_stroke.frameH));
+    p.points.append(QPointF(next.x() / m_stroke.frameW, next.y() / m_stroke.frameH));
     p.pressures.append(pressure);
     emit strokePreviewChanged();
 }
@@ -916,6 +1405,15 @@ void MaskingController::strokeEnd()
     if (!m_stroke.active)
         return;
     BrushPreviewStroke stroke = std::move(m_stroke.preview);
+    // A smoothed line lags behind the pointer, so it is walked the rest of the way to where the
+    // button was let go: the stroke ends under the cursor, as Photoshop's smoothing catch-up does.
+    if (settings().smoothing > 0.0 && !stroke.points.isEmpty()) {
+        const QPointF end(m_stroke.raw.x() / m_stroke.frameW, m_stroke.raw.y() / m_stroke.frameH);
+        if (end != stroke.points.constLast()) {
+            stroke.points.append(end);
+            stroke.pressures.append(stroke.pressures.isEmpty() ? 1.0 : stroke.pressures.constLast());
+        }
+    }
     const QString clipId = m_stroke.clipId;
     m_stroke = LiveStroke();
 
@@ -1154,7 +1652,8 @@ void MaskingController::paintEffectStroke(int trackIndex, int clipIndex, const B
         radii.append(radiusFramePx * space.matteScale()
                      * brushPressureScale(stroke.pressures.value(i, 1.0), stroke.pressureSize));
     }
-    drift::masking::paintBrushStroke(image, pixels, radii, stroke.hardness, stroke.opacity, stroke.erase);
+    drift::masking::paintBrushStroke(image, pixels, radii, stroke.tip, stroke.opacity, stroke.erase,
+                                     brushStrokePressures(stroke), quint32(stroke.seq) + 1U);
     commitEffectMatte(trackIndex, clipIndex, image, tr("Brush stroke"), strokeSeq);
 }
 
@@ -1339,7 +1838,8 @@ void MaskingController::paintCutoutPatch(const QString &maskClipId, const BrushP
     }
     QImage cover(image.size(), QImage::Format_Grayscale8);
     cover.fill(0);
-    drift::masking::paintBrushStroke(cover, pixels, radii, stroke.hardness, stroke.opacity, false);
+    drift::masking::paintBrushStroke(cover, pixels, radii, stroke.tip, stroke.opacity, false,
+                                     brushStrokePressures(stroke), quint32(stroke.seq) + 1U);
 
     // The stroke goes over the fix: alpha unions and the gray becomes the alpha-weighted mix of the
     // old fix and the stroke's target value.

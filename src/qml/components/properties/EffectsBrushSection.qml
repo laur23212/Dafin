@@ -60,27 +60,11 @@ Column {
         }
     }
 
-    // The brush settings are the mask brush's own, so a size set here is the size Draw Mask uses
-    // and the ring on the preview is the same one.
-    BrushSettingSlider {
-        label: qsTr("Size")
-        from: 0.2
-        to: 50
-        current: EditorState.masking.brushSize * 100
-        onMoved: (v) => EditorState.masking.brushSize = v / 100
-    }
-    BrushSettingSlider {
-        label: qsTr("Hardness")
-        to: 100
-        current: EditorState.masking.brushHardness * 100
-        onMoved: (v) => EditorState.masking.brushHardness = v / 100
-    }
-    BrushSettingSlider {
-        label: qsTr("Opacity")
-        from: 1
-        to: 100
-        current: EditorState.masking.brushOpacity * 100
-        onMoved: (v) => EditorState.masking.brushOpacity = v / 100
+    // The brush settings are the mask brush's own, so a brush set here is the brush Draw Mask
+    // uses and the ring on the preview is the same one.
+    BrushOptionsPanel {
+        width: parent.width
+        title: qsTr("Effect brush")
     }
 
     Row {
@@ -128,41 +112,6 @@ Column {
                     section.startPainting()
                 EditorState.masking.effectBrushFill(true)
             }
-        }
-    }
-
-    // A labelled slider, laid out like the Masking panel's and the Video tab's.
-    component BrushSettingSlider: Row {
-        id: brushRow
-        property string label: ""
-        property real from: 0
-        property real to: 100
-        property real current: 0
-        signal moved(real value)
-        width: parent ? parent.width : 0
-        spacing: Theme.spacingSm
-        Text {
-            width: 70
-            anchors.verticalCenter: parent.verticalCenter
-            text: brushRow.label
-            color: Theme.c.transformInspector.foregroundMuted
-            font.family: Theme.fontFamily
-            font.pixelSize: Theme.fontSizeXs
-            elide: Text.ElideRight
-        }
-        ThemedSlider {
-            id: brushSlider
-            width: Math.max(1, brushRow.width - 70 - brushRow.spacing)
-            anchors.verticalCenter: parent.verticalCenter
-            label: brushRow.label
-            from: brushRow.from
-            to: brushRow.to
-            valueFormatter: function (v) { return Number(v).toFixed(brushRow.to <= 50 ? 1 : 0) + " %" }
-            Binding on value {
-                when: !brushSlider.pressed
-                value: brushRow.current
-            }
-            onMoved: brushRow.moved(value)
         }
     }
 }

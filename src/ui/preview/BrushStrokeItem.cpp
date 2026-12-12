@@ -36,6 +36,38 @@ void addDisc(QVector<Vertex> &out, QPointF centre, double radius)
     }
 }
 
+// Dafin: one stamp of a tip that is not a plain circle — an ellipse (roundness) or a square, both
+// turned by the tip's angle. The live preview is a hint of where the paint will land, so it shows
+// the dab's shape and spacing; the grain, scatter and jitter only appear once the matte is painted.
+void addStamp(QVector<Vertex> &out, QPointF centre, double radius, const drift::masking::BrushTip &tip)
+{
+    const double rMajor = std::max(0.5, radius);
+    const double rMinor = std::max(0.5, radius * std::clamp(tip.roundness, 0.02, 1.0));
+    const double radians = tip.angle * M_PI / 180.0;
+    const double ca = std::cos(radians);
+    const double sa = std::sin(radians);
+    const auto at = [&](double u, double v) {
+        return centre + QPointF(u * rMajor * ca - v * rMinor * sa, u * rMajor * sa + v * rMinor * ca);
+    };
+    if (tip.shape == drift::masking::BrushTipShape::Square) {
+        const QPointF a = at(-1, -1);
+        const QPointF b = at(1, -1);
+        const QPointF c = at(1, 1);
+        const QPointF d = at(-1, 1);
+        addTriangle(out, a, b, c);
+        addTriangle(out, a, c, d);
+        return;
+    }
+    const int sides = std::clamp(static_cast<int>(rMajor / 2.0) + 8, 8, 32);
+    QPointF prev = at(1, 0);
+    for (int i = 1; i <= sides; ++i) {
+        const double a = 2.0 * M_PI * i / sides;
+        const QPointF next = at(std::cos(a), std::sin(a));
+        addTriangle(out, centre, prev, next);
+        prev = next;
+    }
+}
+
 void addSegment(QVector<Vertex> &out, QPointF from, double r0, QPointF to, double r1)
 {
     const QPointF d = to - from;
@@ -146,7 +178,40 @@ QSGNode *BrushStrokeItem::updatePaintNode(QSGNode *old, UpdatePaintNodeData *)
 
     QVector<Vertex> verts;
     verts.reserve(n * 12);
-    for (int i = 0; i < n; ++i) {
+
+    // Dafin: a tip that is not round cannot be drawn as a ribbon between two circles — a flat nib
+    // is wide one way and thin the other — so it is stamped along the line at its own spacing, the
+    // way the matte will be painted.
+    const drift::masking::BrushTip &tip = stroke->tip;
+    const bool stamped = tip.shape == drift::masking::BrushTipShape::Square || tip.roundness < 0.85;
+    if (stamped) {
+        const double spacing = std::clamp(tip.spacing, 0.01, 2.0);
+        addStamp(verts, pos.at(0), radius.at(0), tip);
+        double sinceLast = 0.0;
+        int dabs = 1;
+        for (int i = 1; i < n && dabs < 4000; ++i) {
+            const double length = std::hypot(pos.at(i).x() - pos.at(i - 1).x(), pos.at(i).y() - pos.at(i - 1).y());
+            if (length < 1e-9)
+                continue;
+            double walked = 0.0;
+            while (dabs < 4000) {
+                const double t = walked / length;
+                const double r = radius.at(i - 1) + (radius.at(i) - radius.at(i - 1)) * t;
+                const double step = std::max(1.0, spacing * 2.0 * r);
+                if (walked + step - sinceLast > length) {
+                    sinceLast += length - walked;
+                    break;
+                }
+                walked += step - sinceLast;
+                sinceLast = 0.0;
+                const double u = walked / length;
+                addStamp(verts, pos.at(i - 1) + (pos.at(i) - pos.at(i - 1)) * u,
+                         radius.at(i - 1) + (radius.at(i) - radius.at(i - 1)) * u, tip);
+                ++dabs;
+            }
+        }
+    }
+    for (int i = 0; !stamped && i < n; ++i) {
         if (i > 0)
             addSegment(verts, pos.at(i - 1), radius.at(i - 1), pos.at(i), radius.at(i));
         // A point in a nearly straight run is covered by its two segments.

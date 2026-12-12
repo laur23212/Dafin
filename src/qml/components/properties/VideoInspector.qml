@@ -231,42 +231,6 @@ Item {
         function onSelectedClipDataChanged() { root.clipDataRevision++ }
     }
 
-    // A labelled slider for the brush settings (as the Masking panel lays them out).
-    component BrushSlider: Row {
-        id: brushRow
-        property string label: ""
-        property real from: 0
-        property real to: 100
-        property real current: 0
-        property string suffix: " %"
-        signal moved(real value)
-        width: parent ? parent.width : 0
-        spacing: Theme.spacingSm
-        Text {
-            width: 70
-            anchors.verticalCenter: parent.verticalCenter
-            text: brushRow.label
-            color: Theme.c.transformInspector.foregroundMuted
-            font.family: Theme.fontFamily
-            font.pixelSize: Theme.fontSizeXs
-            elide: Text.ElideRight
-        }
-        ThemedSlider {
-            id: brushSlider
-            width: brushRow.width - 70 - brushRow.spacing
-            anchors.verticalCenter: parent.verticalCenter
-            label: brushRow.label
-            from: brushRow.from
-            to: brushRow.to
-            valueFormatter: function (v) { return Number(v).toFixed(brushRow.to <= 50 ? 1 : 0) + brushRow.suffix }
-            Binding on value {
-                when: !brushSlider.pressed
-                value: brushRow.current
-            }
-            onMoved: brushRow.moved(value)
-        }
-    }
-
     // A section's header: an optional switch, the title, and the arrow that folds it.
     component SectionHeader: Item {
         id: header
@@ -860,25 +824,11 @@ Item {
                     font.pixelSize: Theme.fontSizeXs
                 }
 
-                BrushSlider {
-                    label: qsTr("Size")
-                    from: 0.2
-                    to: 50
-                    current: EditorState.masking.brushSize * 100
-                    onMoved: (v) => EditorState.masking.brushSize = v / 100
-                }
-                BrushSlider {
-                    label: qsTr("Hardness")
-                    to: 100
-                    current: EditorState.masking.brushHardness * 100
-                    onMoved: (v) => EditorState.masking.brushHardness = v / 100
-                }
-                BrushSlider {
-                    label: qsTr("Opacity")
-                    from: 1
-                    to: 100
-                    current: EditorState.masking.brushOpacity * 100
-                    onMoved: (v) => EditorState.masking.brushOpacity = v / 100
+                // Dafin: the whole brush — presets, size, hardness, opacity, flow and the tip's
+                // own options — in the panel beside the preview, as Photoshop and Paint put them.
+                BrushOptionsPanel {
+                    width: parent.width
+                    title: qsTr("Mask brush")
                 }
 
                 Row {

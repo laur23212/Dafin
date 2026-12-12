@@ -19,6 +19,49 @@
 class AppController;
 class MaskStackModel;
 
+namespace drift::masking {
+
+// Dafin: the dab a brush stamps, as Photoshop's Brush Settings and Paint's brush picker describe
+// one. Everything here is about the single dab and how dabs are laid along the stroke; the colour
+// (paint or erase) and the stroke's own opacity live with the stroke.
+enum class BrushTipShape {
+    Round,   // the soft/hard circle, Photoshop's round tips
+    Square,  // a flat, chisel-like stamp (Paint's marker)
+    Chalk,   // a round stamp whose grain eats into the edge: chalk, charcoal, crayon
+    Spray,   // speckles thinning outward: Paint's airbrush
+};
+
+QString brushTipShapeToString(BrushTipShape shape);
+BrushTipShape brushTipShapeFromString(const QString &name);
+
+struct BrushTip
+{
+    BrushTipShape shape = BrushTipShape::Round;
+    // The share of the dab that stays at full strength before the falloff starts.
+    double hardness = 0.7;
+    // The short axis as a share of the long one: 1 is a circle, 0.1 a calligraphy nib.
+    double roundness = 1.0;
+    // Where that long axis points, degrees, clockwise on screen.
+    double angle = 0.0;
+    // The gap between dabs as a share of the dab's width, as Photoshop's Spacing %.
+    double spacing = 0.12;
+    // How much of the dab lands each time one is stamped. Below 1 the paint builds up along the
+    // stroke (and under the pointer) instead of each dab being flat: Photoshop's Flow.
+    double flow = 1.0;
+    // Dabs are thrown off the stroke's line by up to this many radii.
+    double scatter = 0.0;
+    // Dabs stamped at each step along the stroke, so scatter can fill an area.
+    int count = 1;
+    // Each dab's size and angle wander by this share.
+    double sizeJitter = 0.0;
+    double angleJitter = 0.0;
+
+    bool operator==(const BrushTip &other) const;
+    bool operator!=(const BrushTip &other) const { return !(*this == other); }
+};
+
+} // namespace drift::masking
+
 // A stroke as the overlay shows it before the matte holds it: points normalized to the clip frame,
 // one pressure (0..1) per point.
 struct BrushPreviewStroke
@@ -28,15 +71,33 @@ struct BrushPreviewStroke
     QVector<double> pressures;
     bool erase = false;
     bool pressureSize = false;
+    // Dafin: a pen's pressure also thins the paint, as Photoshop's "Opacity jitter: pen pressure".
+    bool pressureOpacity = false;
     double size = 0.05;
     double hardness = 0.7;
     double opacity = 1.0;
+    // Dafin: the rest of the dab's shape. hardness above is kept in step with tip.hardness so the
+    // older callers (and the saved preview item) keep working unchanged.
+    drift::masking::BrushTip tip;
 };
 
 // The share of the brush radius a dab keeps at `pressure`.
 inline double brushPressureScale(double pressure, bool pressureSize)
 {
     return pressureSize ? 0.3 + 0.7 * qBound(0.0, pressure, 1.0) : 1.0;
+}
+
+// Dafin: how much of the dab each point lays down, when a pen's pressure is set to thin the paint;
+// empty (every dab at full flow) otherwise, which is every mouse stroke.
+inline QVector<double> brushStrokePressures(const BrushPreviewStroke &stroke)
+{
+    if (!stroke.pressureOpacity)
+        return {};
+    QVector<double> out;
+    out.reserve(stroke.points.size());
+    for (int i = 0; i < stroke.points.size(); ++i)
+        out.append(0.15 + 0.85 * qBound(0.0, stroke.pressures.value(i, 1.0), 1.0));
+    return out;
 }
 
 namespace drift {
@@ -61,6 +122,25 @@ class MaskingController : public QObject
     Q_PROPERTY(bool brushErase READ brushErase WRITE setBrushErase NOTIFY brushSettingsChanged)
     // Whether a pen's pressure scales the dab radius (0.3..1 of the brush size).
     Q_PROPERTY(bool brushPressureSize READ brushPressureSize WRITE setBrushPressureSize NOTIFY brushSettingsChanged)
+    // Dafin, the rest of the dab (Photoshop's Brush Settings, Paint's brush picker). Every one of
+    // these belongs to the tool in hand: with brushEraserOwnSettings on, the Eraser keeps its own
+    // set, so a soft wide eraser can sit next to a small hard brush.
+    Q_PROPERTY(QString brushTip READ brushTip WRITE setBrushTip NOTIFY brushSettingsChanged)
+    Q_PROPERTY(double brushRoundness READ brushRoundness WRITE setBrushRoundness NOTIFY brushSettingsChanged)
+    Q_PROPERTY(double brushAngle READ brushAngle WRITE setBrushAngle NOTIFY brushSettingsChanged)
+    Q_PROPERTY(double brushSpacing READ brushSpacing WRITE setBrushSpacing NOTIFY brushSettingsChanged)
+    Q_PROPERTY(double brushFlow READ brushFlow WRITE setBrushFlow NOTIFY brushSettingsChanged)
+    Q_PROPERTY(double brushScatter READ brushScatter WRITE setBrushScatter NOTIFY brushSettingsChanged)
+    Q_PROPERTY(int brushCount READ brushCount WRITE setBrushCount NOTIFY brushSettingsChanged)
+    Q_PROPERTY(double brushSizeJitter READ brushSizeJitter WRITE setBrushSizeJitter NOTIFY brushSettingsChanged)
+    Q_PROPERTY(double brushAngleJitter READ brushAngleJitter WRITE setBrushAngleJitter NOTIFY brushSettingsChanged)
+    // How much the stroke is pulled behind the pointer before it is painted (Photoshop's
+    // Smoothing): 0 follows the hand exactly, 1 glides.
+    Q_PROPERTY(double brushSmoothing READ brushSmoothing WRITE setBrushSmoothing NOTIFY brushSettingsChanged)
+    Q_PROPERTY(bool brushPressureOpacity READ brushPressureOpacity WRITE setBrushPressureOpacity NOTIFY brushSettingsChanged)
+    Q_PROPERTY(bool brushEraserOwnSettings READ brushEraserOwnSettings WRITE setBrushEraserOwnSettings NOTIFY brushSettingsChanged)
+    // The name of the preset the settings still match, else empty: the panel ticks that chip.
+    Q_PROPERTY(QString brushPreset READ brushPreset NOTIFY brushSettingsChanged)
     // Dafin: the Video tab's Draw Mask. While on, strokes paint into the clip's own mask (the first
     // mask pinned to it, the one the Video tab shows), turning a shape mask there into the painted
     // one, and the media clip stays selected instead of the new mask. Off: Drift's Masking panel rules.
@@ -92,11 +172,11 @@ public:
     explicit MaskingController(AppController *app, QObject *parent = nullptr);
     ~MaskingController() override;
 
-    double brushSize() const { return m_brushSize; }
+    double brushSize() const { return settings().size; }
     void setBrushSize(double size);
-    double brushHardness() const { return m_brushHardness; }
+    double brushHardness() const { return tip().hardness; }
     void setBrushHardness(double hardness);
-    double brushOpacity() const { return m_brushOpacity; }
+    double brushOpacity() const { return settings().opacity; }
     void setBrushOpacity(double opacity);
     bool brushErase() const { return m_brushErase; }
     void setBrushErase(bool erase);
@@ -106,8 +186,47 @@ public:
     void setPenOnHost(bool on);
     double selectionBrushSize() const { return m_selectionBrushSize; }
     void setSelectionBrushSize(double size);
-    bool brushPressureSize() const { return m_brushPressureSize; }
+    bool brushPressureSize() const { return settings().pressureSize; }
     void setBrushPressureSize(bool on);
+
+    // Dafin, the dab's own settings. Each reads and writes the set the tool in hand uses.
+    QString brushTip() const;
+    void setBrushTip(const QString &tip);
+    double brushRoundness() const { return tip().roundness; }
+    void setBrushRoundness(double roundness);
+    double brushAngle() const { return tip().angle; }
+    void setBrushAngle(double angle);
+    double brushSpacing() const { return tip().spacing; }
+    void setBrushSpacing(double spacing);
+    double brushFlow() const { return tip().flow; }
+    void setBrushFlow(double flow);
+    double brushScatter() const { return tip().scatter; }
+    void setBrushScatter(double scatter);
+    int brushCount() const { return tip().count; }
+    void setBrushCount(int count);
+    double brushSizeJitter() const { return tip().sizeJitter; }
+    void setBrushSizeJitter(double jitter);
+    double brushAngleJitter() const { return tip().angleJitter; }
+    void setBrushAngleJitter(double jitter);
+    double brushSmoothing() const { return settings().smoothing; }
+    void setBrushSmoothing(double smoothing);
+    bool brushPressureOpacity() const { return settings().pressureOpacity; }
+    void setBrushPressureOpacity(bool on);
+    bool brushEraserOwnSettings() const { return m_eraserOwnSettings; }
+    void setBrushEraserOwnSettings(bool on);
+    QString brushPreset() const;
+
+    // The brush presets the panel lists, as [{id, name, hint, eraser}]: the Photoshop and Paint
+    // staples (Soft/Hard Round, Airbrush, Calligraphy, Marker, Chalk, Spatter, Pencil).
+    Q_INVOKABLE QVariantList brushPresets() const;
+    // Loads preset `id` into the tool in hand. Size is kept: a preset changes how the brush paints,
+    // not how big it is, as picking a brush in Photoshop does.
+    Q_INVOKABLE void applyBrushPreset(const QString &id);
+    // A sample stroke drawn with the real painting code, as a "data:image/png;base64,…" URI an
+    // Image can show: white where the brush covers, clear elsewhere. `presetId` empty draws the
+    // brush in hand, otherwise that preset at the panel's own size.
+    Q_INVOKABLE QString brushSample(int width, int height, const QString &presetId = QString()) const;
+
     bool effectPaint() const { return m_effectPaint; }
     int effectPaintIndex() const { return m_effectPaint ? m_effectIndex : -1; }
     bool strokeActive() const { return m_stroke.active; }
@@ -374,11 +493,30 @@ private:
     MaskEditSession *m_editSession = nullptr;
     MaskStackModel *m_stackModel = nullptr;
 
-    double m_brushSize = 0.05;
-    double m_brushHardness = 0.7;
-    double m_brushOpacity = 1.0;
+    // Dafin: one tool's whole set of brush settings. Two of them are kept — the Brush's and the
+    // Eraser's — so the Eraser can be a different brush, as it is in Photoshop; with
+    // m_eraserOwnSettings off (the default) both tools read the first set and nothing changes for
+    // someone who never opens the options.
+    struct BrushToolSettings
+    {
+        double size = 0.05;
+        double opacity = 1.0;
+        double smoothing = 0.0;
+        bool pressureSize = true;
+        bool pressureOpacity = false;
+        drift::masking::BrushTip tip;
+    };
+    BrushToolSettings m_brush[2];
+    bool m_eraserOwnSettings = false;
+    // The set the tool in hand uses: the Eraser's only while erasing and only when it has its own.
+    const BrushToolSettings &settings() const { return m_brush[m_eraserOwnSettings && m_brushErase ? 1 : 0]; }
+    BrushToolSettings &settings() { return m_brush[m_eraserOwnSettings && m_brushErase ? 1 : 0]; }
+    const drift::masking::BrushTip &tip() const { return settings().tip; }
+    drift::masking::BrushTip &tip() { return settings().tip; }
+    // Fills a stroke's brush fields from the set in hand.
+    void applySettingsToStroke(BrushPreviewStroke &stroke) const;
+
     bool m_brushErase = false;
-    bool m_brushPressureSize = true;
     bool m_brushOnHost = false;
     bool m_penOnHost = false;
     double m_selectionBrushSize = 0.06;
@@ -405,6 +543,9 @@ private:
         QString clipId;
         double frameW = 1;
         double frameH = 1;
+        // Where the pointer actually is, in clip-frame pixels: the smoothed line follows it, and
+        // the release walks the line the rest of the way to it.
+        QPointF raw;
         BrushPreviewStroke preview;
     };
     LiveStroke m_stroke;
@@ -444,6 +585,19 @@ void paintBrushStroke(QImage &image, const QVector<QPointF> &pixelPoints, double
 // Same with a radius per point; dabs between two points take the radius interpolated along the segment.
 void paintBrushStroke(QImage &image, const QVector<QPointF> &pixelPoints, const QVector<double> &radiiPx,
                       double hardness, double opacity, bool erase);
+
+// Dafin: the full brush. `tip` is the dab and how dabs are spaced, scattered and jittered along the
+// stroke; `opacity` is the most the whole stroke can lay down, as Photoshop's Opacity (a stroke
+// never paints over itself past it, whatever the flow has built up). `opacities` is one factor per
+// point for a pen's pressure, or empty. `seed` makes a stroke's jitter repeatable, so the same
+// stroke painted twice (a retried save) looks the same.
+void paintBrushStroke(QImage &image, const QVector<QPointF> &pixelPoints, const QVector<double> &radiiPx,
+                      const BrushTip &tip, double opacity, bool erase,
+                      const QVector<double> &opacities = {}, quint32 seed = 1);
+
+// A sample stroke of `tip` drawn into a `width` x `height` image: the S-curve Photoshop's brush
+// list and Paint's brush picker show. Grayscale coverage, black background.
+QImage brushSampleStroke(const BrushTip &tip, double radiusPx, double opacity, int width, int height);
 
 // Dafin: where a media mask's pixels sit in its clip's frame. The mask's rect (x, y, w, h,
 // normalized to the frame) holds the media, fitted by mediaFit, turned by rotation about the

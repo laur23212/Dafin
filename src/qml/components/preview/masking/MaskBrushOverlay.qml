@@ -38,6 +38,10 @@ Item {
     property point hoverPoint: Qt.point(0, 0)
     // Brush diameter in clip-frame pixels; the size is a fraction of the frame width.
     readonly property real brushDiameter: EditorState.masking.brushSize * clipFrame.width
+    // Dafin: the ring is the tip, so a squashed or square tip shows as what it will stamp. A very
+    // flat nib reads as a capsule rather than a true ellipse, which is close enough to aim with.
+    readonly property real brushThickness: root.brushDiameter * EditorState.masking.brushRoundness
+    readonly property bool squareTip: EditorState.masking.brushTip === "square"
     readonly property bool eraseNow: interacting ? strokeErase : EditorState.masking.brushErase
     // Shift-drag resizes the brush instead of painting.
     property bool resizing: false
@@ -228,8 +232,10 @@ Item {
             id: brushRing
             visible: root.ringShown
             width: root.brushDiameter
-            height: width
-            radius: width / 2
+            height: Math.max(1, root.brushThickness)
+            radius: root.squareTip ? 0 : Math.min(width, height) / 2
+            rotation: EditorState.masking.brushAngle
+            transformOrigin: Item.Center
             x: root.hoverPoint.x - width / 2
             y: root.hoverPoint.y - height / 2
             color: "transparent"
@@ -239,7 +245,7 @@ Item {
             Rectangle {
                 anchors.fill: parent
                 anchors.margins: 1
-                radius: width / 2
+                radius: root.squareTip ? 0 : Math.min(width, height) / 2
                 color: "transparent"
                 border.color: root.eraseNow ? Theme.c.maskBrushOverlay.eraseStroke : Theme.c.maskBrushOverlay.cursor
                 border.width: Theme.c.maskBrushOverlay.borderWidth
@@ -247,7 +253,7 @@ Item {
 
             // The centre: a dot, or a small cross when the brush is too small to see as a circle.
             Rectangle {
-                visible: brushRing.width >= 10
+                visible: brushRing.width >= 10 && brushRing.height >= 10
                 anchors.centerIn: parent
                 width: 3
                 height: 3
@@ -257,7 +263,7 @@ Item {
                 border.width: 0.5
             }
             Item {
-                visible: brushRing.width < 10
+                visible: brushRing.width < 10 || brushRing.height < 10
                 anchors.centerIn: parent
                 width: 13
                 height: 13
@@ -290,10 +296,12 @@ Item {
         }
 
         Rectangle {
-            visible: root.ringShown && width >= 6
+            visible: root.ringShown && width >= 6 && height >= 4
             width: root.brushDiameter * EditorState.masking.brushHardness
-            height: width
-            radius: width / 2
+            height: Math.max(1, root.brushThickness * EditorState.masking.brushHardness)
+            rotation: EditorState.masking.brushAngle
+            transformOrigin: Item.Center
+            radius: root.squareTip ? 0 : Math.min(width, height) / 2
             x: root.hoverPoint.x - width / 2
             y: root.hoverPoint.y - height / 2
             color: "transparent"
