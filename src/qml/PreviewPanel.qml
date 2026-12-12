@@ -137,13 +137,22 @@ PanelFrame {
             onClicked: root.scopesShown = !root.scopesShown
         }
 
+        // Dafin: the 360° / 180° / VR menu, right beside Video Scopes. One pick sets the project's
+        // output and wraps the selected video to match; VrEyeBar below then offers Merged / Both eyes.
+        ProjectionMenuButton {
+            id: projectionButton
+            anchors.right: scopesButton.left
+            anchors.rightMargin: Theme.spacingSm
+            anchors.verticalCenter: parent.verticalCenter
+        }
+
         // Dafin: the Pilot keyframe camera (docs/pilot-keyframe-camera.md), beside Video Scopes. On, the
         // preview becomes a 3D flight: fly the camera (or a title, a video) with W/A/S/D/E/Q and the
         // mouse, key it with K; off, the view stays where it was flown and the 2D tools return.
         IconButton {
             id: pilotButton
             objectName: "pilotCameraButton"
-            anchors.right: scopesButton.left
+            anchors.right: projectionButton.left
             anchors.rightMargin: Theme.spacingSm
             anchors.verticalCenter: parent.verticalCenter
             glyph: "helicopter"
@@ -190,13 +199,24 @@ PanelFrame {
         }
     }
 
-    Item {
-        id: viewportOuter
+    // Dafin: Merged / Both eyes, above the picture, only while a VR picture is on screen. Takes no
+    // room otherwise and in fullscreen.
+    VrEyeBar {
+        id: eyeBar
         anchors.top: qualityBar.bottom
         anchors.horizontalCenter: parent.horizontalCenter
         width: parent.width - root.border.width * 2
+        allowed: !root.previewFullscreen
+    }
+
+    Item {
+        id: viewportOuter
+        anchors.top: eyeBar.bottom
+        anchors.horizontalCenter: parent.horizontalCenter
+        width: parent.width - root.border.width * 2
         height: (root.previewFullscreen ? parent.height
-                                        : parent.height - bottomBar.height - qualityBar.height - scopesHost.height)
+                                        : parent.height - bottomBar.height - qualityBar.height - eyeBar.height
+                                          - scopesHost.height)
                 - root.border.width * 2
         clip: true
 

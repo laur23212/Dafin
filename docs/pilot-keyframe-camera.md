@@ -314,6 +314,30 @@ undistorted view to edit in, and the navigator looks around it (below). Pilot's 
 export writes. Pilot's **VR** menu (both eyes, red/cyan) renders the whole scene per eye, titles
 included, to check depth.
 
+## The 360° / 180° / VR button (above the picture)
+
+The options above were buried (Video › Output, the Transform tab, the Pilot HUD), so the bar above
+the picture has a **360° / 180° / VR button right beside Video Scopes**. It opens a tiny menu:
+**Flat video**, **360°**, **180°**, **VR 3D**. A pick does what the two places did by hand, as one
+undo step:
+
+- the project's output (`setProjectPanorama`, the frame given the shape the format needs, as Video ›
+  Output does), so the 360° navigator and the exports follow;
+- the selected video or picture (else the one under the playhead) is switched to a 360° sky with
+  that projection; its VR layout is read from the file's tags the first time (`setClipSky`). Flat
+  turns that sky off again.
+- **VR 3D** is stereo on top of the projection: from a flat project it takes the wrapped video's
+  projection, else VR180; the layout is the file's, else guessed from its shape (1:1 top-bottom and
+  4:1 side-by-side for 360°, 1:2 and 2:1 for 180°), else top-bottom. A VR file picked as 360° or
+  180° turns VR on too, so the menu and the picture agree.
+
+While VR is on screen (a VR project, or a VR sky under the playhead: `pilotState.vr`, the Pilot
+HUD's own test) a strip of two buttons appears **above the picture**: **Merged** (one normal
+picture) and **Both eyes** (each eye's view side by side). They set `stereoPreview` 0 and 3, the
+same property as the Pilot HUD's "VR" menu, so both always agree; preview only. The strip leaves
+the picture's room alone when VR is off and in fullscreen, and the check is put back to merged when
+VR goes away so it never stays on unseen.
+
 ## Looking around 360° video (the navigator)
 
 Whenever there is 360° content at the playhead (a 360° or 180° project, or a 360° clip in a flat
@@ -430,3 +454,5 @@ for `set_keyframe` and friends.
   currently stops on `AudioToolsSection.qml`, an older file with no search target).
 - MCP: `McpCatalogExtendedOps.inl`, `McpDispatcherExtended.cpp`; Qt tests
   `McpTest::pilotAndPanoramaTools` and `McpTest::view360Tools`.
+- The 360° / 180° / VR button and the Merged / Both eyes strip: `components/preview/ProjectionMenuButton.qml`,
+  `components/preview/VrEyeBar.qml`, `PreviewPanel.qml` (QML only; not compiled or run where it was written).
