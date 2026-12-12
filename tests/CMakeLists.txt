@@ -1216,3 +1216,12 @@ qt_add_executable(tst_frameinterp
 target_include_directories(tst_frameinterp PRIVATE ../src)
 target_link_libraries(tst_frameinterp PRIVATE Qt6::Test Qt6::Gui Qt6::Core)
 add_test(NAME FrameInterp COMMAND tst_frameinterp)
+
+# Dafin: the Romanian voice engines (Supertonic 3, MOSS-TTS v1.5) without their model downloads:
+# text preparation, diacritics, chunking, the engine picker, the MOSS reference WAV, blob hashes.
+qt_add_executable(tst_romanianspeech
+    tst_romanianspeech.cpp
+)
+target_include_directories(tst_romanianspeech PRIVATE ../src)
+target_link_libraries(tst_romanianspeech PRIVATE Qt6::Test Qt6::Network driftapp driftcore driftengine)
+add_test(NAME RomanianSpeech COMMAND tst_romanianspeech)

@@ -28,6 +28,10 @@ struct File
     QString path;      // inside the add-on folder, forward slashes
     qint64 size = 0;
     QByteArray sha256; // lower-case hex
+    // Dafin: for a small file Hugging Face keeps in git instead of LFS, which it publishes no
+    // SHA-256 for: the git blob id (SHA-1 of "blob <size>\0" + the bytes), lower-case hex, used
+    // only when sha256 is empty. The size must match as well, and the URL is pinned to a commit.
+    QByteArray gitBlobSha1;
 };
 
 // Dafin local AI: where an add-on's file is looked up when it is downloaded, for files whose exact
@@ -58,6 +62,10 @@ struct Addon
     QString author;
     QString license;   // SPDX id
     QString licenseText;
+    // Dafin: use restrictions the licence requires every user to accept (OpenRAIL-M). When set,
+    // Extras shows them with the licence and the add-on cannot be installed until they are
+    // accepted (acceptTerms below); the text is also written into the installed manifest.
+    QString terms;
     QString source;    // where the weights and the conversion come from
     QString kind;      // what it provides, e.g. "separation-model"
     QString root;      // the provided folder, inside the add-on
@@ -109,6 +117,11 @@ QJsonObject indexRow(const Addon &addon);
 // Where file `index` lands in the download cache, finished. While it downloads it is this path
 // plus ".part".
 QString cachePath(const Addon &addon, int index);
+
+// Dafin: whether the terms of this add-on version were accepted on this computer; recording that
+// they were. An add-on without terms counts as accepted.
+bool termsAccepted(const Addon &addon);
+void acceptTerms(const Addon &addon);
 
 // Checks every downloaded file against its size and SHA-256 and installs them into
 // addonInstallDir(id) (staged beside it, then swapped in), with a manifest.json (licence, source,

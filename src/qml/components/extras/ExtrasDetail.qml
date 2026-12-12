@@ -11,6 +11,10 @@ Rectangle {
     property var row: ({})
     property var plan: ({})
     property bool detailsOpen: false
+    // Dafin: licences whose use restrictions every user must accept (OpenRAIL-M).
+    property bool termsChecked: false
+    property bool licenseOpen: false
+    readonly property bool needsTerms: (row.terms || "").length > 0 && !row.termsAccepted
 
     readonly property string state: row.state || ""
     readonly property bool active: state === "downloading" || state === "installing"
@@ -37,6 +41,8 @@ Rectangle {
 
     onAddonIdChanged: {
         detailsOpen = false
+        termsChecked = false
+        licenseOpen = false
         reload()
     }
     Component.onCompleted: reload()
@@ -175,6 +181,7 @@ Rectangle {
                     ThemedButton {
                         visible: root.installable || root.busy || root.state === "needs-newer-app"
                         enabled: root.state !== "needs-newer-app"
+                                 && (root.busy || !root.needsTerms || root.termsChecked)
                         variant: root.busy ? "secondary" : "primary"
                         text: {
                             if (root.state === "needs-newer-app")
@@ -188,10 +195,13 @@ Rectangle {
                             return qsTr("Install")
                         }
                         onClicked: {
-                            if (root.busy)
+                            if (root.busy) {
                                 Addons.cancel(root.addonId)
-                            else
+                            } else {
+                                if (root.needsTerms && root.termsChecked)
+                                    Addons.acceptTerms(root.addonId)
                                 root.store.installAddons([root.addonId])
+                            }
                         }
                     }
 
@@ -289,6 +299,51 @@ Rectangle {
                     tone: "default"
                     size: "sm"
                     wrapMode: Text.WordWrap
+                }
+            }
+
+            Section {
+                heading: qsTr("Licence and terms of use")
+                visible: (root.row.terms || "").length > 0
+                Column {
+                    width: parent.width
+                    spacing: Theme.spacingSm
+                    ThemedLabel {
+                        width: parent.width
+                        text: root.row.terms || ""
+                        tone: "default"
+                        size: "sm"
+                        wrapMode: Text.WordWrap
+                    }
+                    ThemedButton {
+                        visible: (root.row.licenseText || "").length > 0
+                        variant: "secondary"
+                        text: root.licenseOpen ? qsTr("Hide the licence notice") : qsTr("Show the licence notice")
+                        onClicked: root.licenseOpen = !root.licenseOpen
+                    }
+                    ThemedLabel {
+                        visible: root.licenseOpen
+                        width: parent.width
+                        text: root.row.licenseText || ""
+                        tone: "muted"
+                        size: "sm"
+                        wrapMode: Text.WordWrap
+                        font.family: Theme.monoFontFamily
+                    }
+                    ThemedCheckBox {
+                        visible: root.needsTerms && root.installable
+                        width: parent.width
+                        text: qsTr("I have read these terms and accept them")
+                        checked: root.termsChecked
+                        onToggled: root.termsChecked = checked
+                    }
+                    ThemedLabel {
+                        visible: !root.needsTerms
+                        width: parent.width
+                        text: qsTr("You accepted these terms on this computer.")
+                        tone: "muted"
+                        size: "sm"
+                    }
                 }
             }
 

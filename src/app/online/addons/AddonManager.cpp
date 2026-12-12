@@ -356,6 +356,12 @@ QVariantList AddonManager::catalog() const
             {QStringLiteral("license"), addon.value(QStringLiteral("license")).toString()},
             {QStringLiteral("source"), addon.value(QStringLiteral("source")).toString()},
             {QStringLiteral("direct"), addon.value(QStringLiteral("direct")).toBool()},
+            {QStringLiteral("terms"), addon.value(QStringLiteral("terms")).toString()},
+            {QStringLiteral("licenseText"), addon.value(QStringLiteral("licenseText")).toString()},
+            {QStringLiteral("termsAccepted"), [&] {
+                 const direct::Addon *d = direct::find(id);
+                 return !d || direct::termsAccepted(*d);
+             }()},
             {QStringLiteral("kind"), addon.value(QStringLiteral("kind")).toString()},
             // A pack can provide several kinds; `kind` is only the headline one. The category
             // filter needs all of them or an Acceleration pack that also ships an EP disappears.
@@ -946,6 +952,15 @@ void AddonManager::reloadDirect()
     emit catalogChanged();
 }
 
+void AddonManager::acceptTerms(const QString &id)
+{
+    if (const direct::Addon *addon = direct::find(id)) {
+        direct::acceptTerms(*addon);
+        m_failures.remove(id);
+        emit catalogChanged();
+    }
+}
+
 void AddonManager::install(const QString &id)
 {
     installMany({id});
@@ -1035,8 +1050,22 @@ void AddonManager::installMany(const QStringList &ids)
     // Without the store only the direct ones can come; a store id would wait for it forever.
     if (!addonServiceConfigured())
         plan.ids.removeIf([](const QString &id) { return direct::find(id) == nullptr; });
-    if (plan.ids.isEmpty())
+    // Dafin: a licence whose use restrictions every user must accept (OpenRAIL-M) is accepted on
+    // the add-on's Extras page first; from anywhere else the add-on is not queued and says why.
+    bool refused = false;
+    plan.ids.removeIf([&](const QString &id) {
+        const direct::Addon *addon = direct::find(id);
+        if (!addon || direct::termsAccepted(*addon))
+            return false;
+        m_failures.insert(id, tr("Open %1 in Extras to read and accept its licence first.").arg(addon->name));
+        refused = true;
+        return true;
+    });
+    if (plan.ids.isEmpty()) {
+        if (refused)
+            emit catalogChanged();
         return;
+    }
     for (const QString &id : plan.ids) {
         m_failures.remove(id);
         // A failed refresh never consumes the 403 retry, so a fresh attempt must re-arm it.

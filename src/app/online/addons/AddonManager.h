@@ -85,6 +85,9 @@ public:
     // The catalog() row for this id, or an empty map.
     Q_INVOKABLE QVariantMap entry(const QString &id) const;
     Q_INVOKABLE void cancel(const QString &id);
+    // Dafin: records that the user accepted a direct add-on's licence terms (Extras shows them with
+    // an "I accept" box). installMany() refuses an add-on whose terms were not accepted.
+    Q_INVOKABLE void acceptTerms(const QString &id);
     // Deletes in the background; a second call for an id already being removed does nothing.
     Q_INVOKABLE void uninstall(const QString &id);
     QStringList uninstalling() const { return m_uninstalling.values(); }

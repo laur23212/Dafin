@@ -17,6 +17,7 @@
 #endif
 #include <QRegularExpression>
 #include <QSaveFile>
+#include <QSettings>
 
 #include "core/base/ZipArchive.h"
 
@@ -372,6 +373,245 @@ void appendLocalAi(QList<Addon> &out)
     }
 }
 
+// ---- Dafin speech: Romanian voices (Supertonic 3, MOSS-TTS v1.5) -------------------------------
+
+// Supertone Inc. was dissolved in 2026; its repository lives on in Supertone's own archive
+// namespace, pinned here to one commit. The four ONNX files are checked by the SHA-256 Hugging Face
+// publishes for them; the small JSON files and the licence, which Hugging Face keeps in git rather
+// than LFS, by their git blob ids. Both sets match the independent byte-for-byte mirror
+// jiangzhuo9357/supertonic-3 (upstream commit 3cadd1ee6394adea1bd021217a0e650ede09a323).
+constexpr char kSupertonicRepo[] = "supertone-oss-archive/supertonic-3";
+constexpr char kSupertonicRev[] = "aafc6e32416a594460b32413efc49d7fe4ce6d46";
+
+const char kSupertonicNotice[] =
+    "Supertonic 3 by Supertone Inc. Model weights, voice styles and configuration are licensed under\n"
+    "the BigScience OpenRAIL-M License (dated August 18, 2022). The complete licence is installed\n"
+    "with the model as LICENSE, and it is the binding text; the summary of its use restrictions\n"
+    "below is Dafin's and is not a substitute for it.\n"
+    "\n"
+    "The code that runs the model in Dafin is ported from Supertone's MIT-licensed examples\n"
+    "(github.com/supertone-inc/supertonic, archived). \"Supertonic\" and \"Supertone\" are marks of\n"
+    "Supertone Inc.; Dafin is not affiliated with or endorsed by them.\n";
+
+// Attachment A of the licence, in plain words. Paragraph 5 of the licence requires every user to
+// be bound by these, which is why Extras asks for them to be accepted before installing.
+const char kSupertonicTerms[] =
+    "By installing Supertonic 3 you agree to its licence (BigScience OpenRAIL-M). You may not use the "
+    "voices or the model:\n"
+    "1. in any way that breaks a law or regulation;\n"
+    "2. to exploit, harm or try to harm minors;\n"
+    "3. to make or spread verifiably false information meant to harm others;\n"
+    "4. to make or spread personal information that could be used to harm someone;\n"
+    "5. to publish what it makes without saying clearly that it was made by a machine;\n"
+    "6. to defame, belittle or harass others;\n"
+    "7. to impersonate or try to impersonate anyone without their consent;\n"
+    "8. for fully automated decisions that harm someone's legal rights or bind them;\n"
+    "9. to discriminate against or harm people for their social behaviour or personality;\n"
+    "10. to exploit the vulnerabilities of a group (age, disability, social or economic situation) "
+    "so as to change their behaviour in a way that harms them or others;\n"
+    "11. to discriminate against people for legally protected characteristics;\n"
+    "12. to give medical advice or interpret medical results;\n"
+    "13. to make or spread information for use in the administration of justice, law enforcement, "
+    "immigration or asylum (such as predicting crime).\n"
+    "The full licence is installed with the model and is the binding text.";
+
+Addon supertonicAddon()
+{
+    Addon a;
+    a.id = QStringLiteral("dafin.tts.supertonic3");
+    a.version = QStringLiteral("3.0.0");
+    a.name = QStringLiteral("Supertonic 3 speech (31 languages, Romanian)");
+    a.description = QStringLiteral(
+        "Small, fast text to speech in 31 languages including Romanian, with ten preset voices. "
+        "Runs on the processor; it cannot copy a voice from a recording.");
+    a.details = QStringLiteral(
+        "Supertonic 3 by Supertone Inc. (about 99 million parameters, four ONNX graphs, 44.1 kHz). "
+        "Runs on Dafin's AI engine (ONNX Runtime), no graphics card needed. Five female and five male "
+        "preset voices; no voice copying, so tone samples do not apply to it. Supertone has closed and "
+        "the model will get no updates; this is the last published version. Its licence restricts how "
+        "the speech may be used: among other things, anything you publish with it must say clearly "
+        "that it was made by a machine, and it must not impersonate anyone without their consent.");
+    a.author = QStringLiteral("Supertone Inc.");
+    a.license = QStringLiteral("OpenRAIL-M");
+    a.licenseText = QString::fromLatin1(kSupertonicNotice) + QStringLiteral("\n") + QString::fromLatin1(kSupertonicTerms);
+    a.terms = QString::fromLatin1(kSupertonicTerms);
+    a.source = QStringLiteral("https://huggingface.co/%1 (Supertone's archive), revision %2.")
+                   .arg(QLatin1String(kSupertonicRepo), QLatin1String(kSupertonicRev));
+    a.kind = QStringLiteral("tts-supertonic");
+    a.root = QStringLiteral("models/supertonic-3");
+    const auto url = [](const char *path) {
+        return QStringLiteral("https://huggingface.co/%1/resolve/%2/%3")
+            .arg(QLatin1String(kSupertonicRepo), QLatin1String(kSupertonicRev), QLatin1String(path));
+    };
+    const auto lfs = [&](const char *path, qint64 size, const char *sha256) {
+        a.files.append(File{url(path), QStringLiteral("models/supertonic-3/") + QLatin1String(path), size,
+                            QByteArray(sha256), {}});
+    };
+    const auto blob = [&](const char *path, qint64 size, const char *sha1) {
+        a.files.append(File{url(path), QStringLiteral("models/supertonic-3/") + QLatin1String(path), size,
+                            {}, QByteArray(sha1)});
+    };
+    lfs("onnx/duration_predictor.onnx", 3700147, "c3eb91414d5ff8a7a239b7fe9e34e7e2bf8a8140d8375ffb14718b1c639325db");
+    lfs("onnx/text_encoder.onnx", 36416150, "c7befd5ea8c3119769e8a6c1486c4edc6a3bc8365c67621c881bbb774b9902ff");
+    lfs("onnx/vector_estimator.onnx", 256534781, "883ac868ea0275ef0e991524dc64f16b3c0376efd7c320af6b53f5b780d7c61c");
+    lfs("onnx/vocoder.onnx", 101424195, "085de76dd8e8d5836d6ca66826601f615939218f90e519f70ee8a36ed2a4c4ba");
+    blob("onnx/tts.json", 8253, "28575b0793c92607a0f0a292550df9bd17709a79");
+    blob("onnx/unicode_indexer.json", 277676, "3aaf4d33024aff0be455633c24b3636b3a810150");
+    blob("LICENSE", 15007, "1e2cbe6cef94c8cdf3ed1fcebc0f5317ca7ad5a1");
+    blob("voice_styles/F1.json", 292046, "421365f307ed1535d8da16845031d0e9fa3e60c5");
+    blob("voice_styles/F2.json", 292423, "b09a3a433df8a4856d1d7d64736a56ddf37a4ea3");
+    blob("voice_styles/F3.json", 290794, "a366f94c77c4b440404071f1a52bed3ccf83a5ff");
+    blob("voice_styles/F4.json", 291808, "39c78a52795320c6101b7eaf984c0e2352fbdc18");
+    blob("voice_styles/F5.json", 291479, "06983f8816ad00a8eeb7efd37a33d457587e16f8");
+    blob("voice_styles/M1.json", 291748, "bddfff85a7c4c140c11620bd7005d86681dccdac");
+    blob("voice_styles/M2.json", 292055, "602ff6c4d6d48cdb71c37461f7c175d71fe8b34b");
+    blob("voice_styles/M3.json", 290198, "000b60436b77619b933fdc33628ad737595e6794");
+    blob("voice_styles/M4.json", 291522, "aae253ae81185fa06a6469c3f1cdff04ed121ddf");
+    blob("voice_styles/M5.json", 291469, "0536b252698830f8536c077edcb94e1ce4768ab6");
+    a.catalogEntry = QJsonObject{
+        {QStringLiteral("id"), a.id},
+        {QStringLiteral("tagline"), QStringLiteral("Romanian and 30 more languages, light enough for any computer")},
+        {QStringLiteral("summary"), a.description},
+        {QStringLiteral("categories"), QJsonArray{QStringLiteral("audio-cleanup")}},
+        {QStringLiteral("keywords"), QJsonArray{QStringLiteral("text to speech"), QStringLiteral("tts"),
+                                                QStringLiteral("voice"), QStringLiteral("romanian"),
+                                                QStringLiteral("română"), QStringLiteral("supertonic")}},
+        {QStringLiteral("icon"), QStringLiteral("audio")},
+        {QStringLiteral("unlocks"),
+         QJsonArray{QJsonObject{{QStringLiteral("label"), QStringLiteral("Supertonic voices")},
+                                {QStringLiteral("location"), QStringLiteral("Speech tab")}}}},
+        {QStringLiteral("requires"), QJsonArray{runtimeRequirement()}},
+        {QStringLiteral("order"), 31},
+    };
+    return a;
+}
+
+// openmoss (github.com/pwilkin/openmoss, Apache-2.0): MOSS-TTS in C++ on llama.cpp. The Vulkan build
+// runs on NVIDIA, AMD and Intel graphics cards; there is no macOS or ARM build.
+constexpr char kOpenMossTag[] = "v0.3.0";
+
+QStringList openMossAssetPatterns()
+{
+    const QString platform = currentPlatform();
+    if (platform == QLatin1String("win-x64"))
+        return {QStringLiteral("^moss-tts-vulkan-windows-x64\\.zip$")};
+    if (platform == QLatin1String("linux-x64"))
+        return {QStringLiteral("^moss-tts-vulkan-linux-x64\\.tar\\.gz$")};
+    return {};
+}
+
+const char kMossNotice[] =
+    "MOSS-TTS v1.5 (Local Transformer) by the OpenMOSS team, converted to GGUF by ilintar for openmoss;\n"
+    "openmoss by Piotr Wilkin and contributors. Both are licensed under the Apache License, Version 2.0\n"
+    "(the \"License\"); you may not use these files except in compliance with the License. You may\n"
+    "obtain a copy of the License at\n"
+    "\n"
+    "    https://www.apache.org/licenses/LICENSE-2.0\n"
+    "\n"
+    "Unless required by applicable law or agreed to in writing, software distributed under the\n"
+    "License is distributed on an \"AS IS\" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND,\n"
+    "either express or implied. See the License for the specific language governing permissions\n"
+    "and limitations under the License.\n";
+
+QJsonObject mossEngineRequirement()
+{
+    return QJsonObject{{QStringLiteral("kind"), QStringLiteral("moss-tts-server")},
+                       {QStringLiteral("prefer"),
+                        QJsonObject{{currentPlatform(), QStringLiteral("dafin.moss-tts-server.vulkan")}}},
+                       {QStringLiteral("default"), QStringLiteral("dafin.moss-tts-server.vulkan")},
+                       {QStringLiteral("reason"), QStringLiteral("Runs on the MOSS speech engine")}};
+}
+
+void appendMoss(QList<Addon> &out)
+{
+    if (openMossAssetPatterns().isEmpty())
+        return; // no build of the engine for this computer
+    Addon engine;
+    engine.id = QStringLiteral("dafin.moss-tts-server.vulkan");
+    engine.version = QStringLiteral("0.3.0");
+    engine.name = QStringLiteral("MOSS speech engine (graphics card)");
+    engine.description = QStringLiteral("The program that runs MOSS-TTS voices on a graphics card (NVIDIA, AMD or Intel).");
+    engine.details = QStringLiteral(
+        "openmoss's moss-tts-server, a C++ program built on llama.cpp (Vulkan build). Dafin starts it "
+        "only while you make speech with MOSS, talks to it on this computer only (127.0.0.1), and stops "
+        "it after ten minutes without use so the memory is given back.");
+    engine.author = QStringLiteral("Piotr Wilkin and contributors (openmoss)");
+    engine.license = QStringLiteral("Apache-2.0");
+    engine.licenseText = QString::fromLatin1(kMossNotice);
+    engine.source = QStringLiteral("Release build from https://github.com/pwilkin/openmoss/releases (tag %1 or newer), "
+                                   "checked against the SHA-256 GitHub publishes for it.")
+                        .arg(QLatin1String(kOpenMossTag));
+    engine.kind = QStringLiteral("moss-tts-server");
+    engine.root = QStringLiteral("moss/vulkan");
+    engine.extract = true;
+    engine.resolve.source = Resolve::Source::GitHubRelease;
+    engine.resolve.repo = QStringLiteral("pwilkin/openmoss");
+    engine.resolve.tag = QLatin1String(kOpenMossTag);
+    engine.resolve.patterns = openMossAssetPatterns();
+    engine.resolve.targetDir = QStringLiteral("download");
+    engine.resolve.approxSize = 17ll * 1024 * 1024;
+    engine.catalogEntry = QJsonObject{
+        {QStringLiteral("id"), engine.id},
+        {QStringLiteral("tagline"), QStringLiteral("Runs MOSS-TTS voices on the graphics card")},
+        {QStringLiteral("summary"), engine.description},
+        {QStringLiteral("categories"), QJsonArray{QStringLiteral("engines-runtimes")}},
+        {QStringLiteral("keywords"), QJsonArray{QStringLiteral("moss"), QStringLiteral("tts"), QStringLiteral("gpu")}},
+        {QStringLiteral("icon"), QStringLiteral("gauge")},
+        {QStringLiteral("order"), 42},
+    };
+    out.append(engine);
+
+    // MOSS-TTS-Local-Transformer v1.5: a 4-billion-parameter backbone plus the sidecar holding the
+    // audio heads and codec, 8-bit. Pinned to one commit, checked by the SHA-256 Hugging Face lists.
+    Addon model;
+    model.id = QStringLiteral("dafin.tts.moss15.local");
+    model.version = QStringLiteral("1.5.0");
+    model.name = QStringLiteral("MOSS-TTS v1.5 voices (31 languages, Romanian, voice copying)");
+    model.description = QStringLiteral(
+        "Expressive text to speech in 31 languages including Romanian that copies a voice from a short "
+        "recording, so your own voices and tone samples work. Large (9.1 GB) and meant for a graphics card "
+        "with about 10 GB of memory; on the processor it is much slower than real time.");
+    model.details = QStringLiteral(
+        "MOSS-TTS-Local-Transformer v1.5 by OpenMOSS (Apache-2.0): a Qwen3 4B backbone with a local "
+        "transformer for the audio codes, 48 kHz, as 8-bit GGUF for openmoss. Two files: the backbone "
+        "(4.6 GB) and its sidecar with the audio heads and codec (4.5 GB). Copying a voice reads the "
+        "recording once per line, which takes a few seconds on a graphics card. It has no speed control, "
+        "so Dafin applies the pace afterwards. Off in low-spec mode.");
+    model.author = QStringLiteral("OpenMOSS team · GGUF conversion by ilintar");
+    model.license = QStringLiteral("Apache-2.0");
+    model.licenseText = QString::fromLatin1(kMossNotice);
+    model.source = QStringLiteral(
+        "Weights: https://huggingface.co/OpenMOSS-Team/MOSS-TTS-Local-Transformer-v1.5 (Apache-2.0). "
+        "GGUF: https://huggingface.co/ilintar/moss-tts-local-gguf, revision "
+        "9bfc4d52c9b2e8ee61c12384cbe606212bc743f7.");
+    model.kind = QStringLiteral("tts-moss");
+    model.root = QStringLiteral("models/moss-tts-local-1.5");
+    const QString base = QStringLiteral(
+        "https://huggingface.co/ilintar/moss-tts-local-gguf/resolve/9bfc4d52c9b2e8ee61c12384cbe606212bc743f7/");
+    model.files.append(File{base + QStringLiteral("moss-tts-local-1.5-q8_0.gguf"),
+                            QStringLiteral("models/moss-tts-local-1.5/moss-tts-local-1.5-q8_0.gguf"), 4645051104,
+                            QByteArrayLiteral("71d19fe18e443749b72cdb1ab0575797676017393d37eaef6898eb791bba4069"), {}});
+    model.files.append(File{base + QStringLiteral("moss-tts-local-1.5-q8_0.extras.gguf"),
+                            QStringLiteral("models/moss-tts-local-1.5/moss-tts-local-1.5-q8_0.extras.gguf"), 4462667968,
+                            QByteArrayLiteral("687fec93e8e3a2bcc4c973444cbec41f88387bd1f297678dde093324e03090e6"), {}});
+    model.catalogEntry = QJsonObject{
+        {QStringLiteral("id"), model.id},
+        {QStringLiteral("tagline"), QStringLiteral("Romanian with your own voice, on a graphics card")},
+        {QStringLiteral("summary"), model.description},
+        {QStringLiteral("categories"), QJsonArray{QStringLiteral("audio-cleanup")}},
+        {QStringLiteral("keywords"), QJsonArray{QStringLiteral("text to speech"), QStringLiteral("tts"),
+                                                QStringLiteral("voice cloning"), QStringLiteral("romanian"),
+                                                QStringLiteral("română"), QStringLiteral("moss")}},
+        {QStringLiteral("icon"), QStringLiteral("audio")},
+        {QStringLiteral("unlocks"),
+         QJsonArray{QJsonObject{{QStringLiteral("label"), QStringLiteral("MOSS voices")},
+                                {QStringLiteral("location"), QStringLiteral("Speech tab")}}}},
+        {QStringLiteral("requires"), QJsonArray{mossEngineRequirement()}},
+        {QStringLiteral("order"), 32},
+    };
+    out.append(model);
+}
+
 QMutex &resolvedMutex()
 {
     static QMutex mutex;
@@ -531,6 +771,8 @@ QList<Addon> buildAddons()
     out.append(demucs);
     if (kVoicePackPublished)
         out.append(voicePack());
+    out.append(supertonicAddon());
+    appendMoss(out);
     appendLocalAi(out);
     return out;
 }
@@ -822,6 +1064,8 @@ QJsonObject indexRow(const Addon &addon)
         {QStringLiteral("details"), addon.details + QStringLiteral("\n\n") + addon.source},
         {QStringLiteral("author"), addon.author},
         {QStringLiteral("license"), addon.license},
+        {QStringLiteral("licenseText"), addon.licenseText},
+        {QStringLiteral("terms"), addon.terms},
         {QStringLiteral("source"), addon.source},
         {QStringLiteral("kind"), addon.kind},
         {QStringLiteral("provides"),
@@ -846,6 +1090,29 @@ QString cachePath(const Addon &addon, int index)
                             : QString();
     return QDir(addonDownloadCacheDir(addon.id))
         .filePath(QStringLiteral("%1-%2-%3-%4%5").arg(addon.id, addon.version).arg(index).arg(tag, name));
+}
+
+namespace {
+QString termsKey(const Addon &addon)
+{
+    return QStringLiteral("addons/acceptedTerms/%1").arg(addon.id);
+}
+// A change to the terms asks again; a new version with the same terms does not.
+QString termsFingerprint(const Addon &addon)
+{
+    return QString::fromLatin1(QCryptographicHash::hash(addon.terms.toUtf8(), QCryptographicHash::Sha256).toHex());
+}
+} // namespace
+
+bool termsAccepted(const Addon &addon)
+{
+    return addon.terms.isEmpty() || QSettings().value(termsKey(addon)).toString() == termsFingerprint(addon);
+}
+
+void acceptTerms(const Addon &addon)
+{
+    if (!addon.terms.isEmpty())
+        QSettings().setValue(termsKey(addon), termsFingerprint(addon));
 }
 
 bool installDownloaded(const Addon &addon, const std::function<bool()> &keepGoing, QString *error)
@@ -875,6 +1142,11 @@ bool installDownloaded(const Addon &addon, const std::function<bool()> &keepGoin
                             .arg(file.size));
         }
         QCryptographicHash hash(QCryptographicHash::Sha256);
+        // A file published without a SHA-256 is checked against its git blob id instead.
+        const bool byBlob = file.sha256.isEmpty() && file.gitBlobSha1.size() == 40;
+        QCryptographicHash blob(QCryptographicHash::Sha1);
+        if (byBlob)
+            blob.addData(QByteArrayLiteral("blob ") + QByteArray::number(file.size) + QByteArray(1, '\0'));
         QByteArray chunk(4 << 20, Qt::Uninitialized);
         for (;;) {
             if (cancelled())
@@ -885,9 +1157,13 @@ bool installDownloaded(const Addon &addon, const std::function<bool()> &keepGoin
             if (got == 0)
                 break;
             hash.addData(QByteArrayView(chunk.constData(), got));
+            if (byBlob)
+                blob.addData(QByteArrayView(chunk.constData(), got));
         }
         in.close();
-        if (hash.result().toHex() != file.sha256.toLower()) {
+        const bool matches = byBlob ? blob.result().toHex() == file.gitBlobSha1.toLower()
+                                    : !file.sha256.isEmpty() && hash.result().toHex() == file.sha256.toLower();
+        if (!matches) {
             QFile::remove(path);
             return fail(QStringLiteral("The download was damaged (checksum mismatch). Try again."));
         }
@@ -926,10 +1202,13 @@ bool installDownloaded(const Addon &addon, const std::function<bool()> &keepGoin
             return fail(QStringLiteral("Could not move the download into place"));
         }
         QFile::remove(cachePath(addon, i));
-        files.append(QJsonObject{{QStringLiteral("path"), file.path},
-                                 {QStringLiteral("size"), double(file.size)},
-                                 {QStringLiteral("sha256"), QString::fromLatin1(file.sha256)},
-                                 {QStringLiteral("url"), file.url}});
+        QJsonObject entry{{QStringLiteral("path"), file.path},
+                          {QStringLiteral("size"), double(file.size)},
+                          {QStringLiteral("sha256"), QString::fromLatin1(file.sha256)},
+                          {QStringLiteral("url"), file.url}};
+        if (!file.gitBlobSha1.isEmpty())
+            entry.insert(QStringLiteral("gitBlobSha1"), QString::fromLatin1(file.gitBlobSha1));
+        files.append(entry);
     }
 
     const QJsonObject manifest{
@@ -944,9 +1223,12 @@ bool installDownloaded(const Addon &addon, const std::function<bool()> &keepGoin
          QJsonArray{QJsonObject{{QStringLiteral("kind"), addon.kind}, {QStringLiteral("root"), addon.root}}}},
         {QStringLiteral("files"), files},
     };
+    QJsonObject manifestOut = manifest;
+    if (!addon.terms.isEmpty())
+        manifestOut.insert(QStringLiteral("terms"), addon.terms);
     {
         QSaveFile out(QDir(staging).filePath(QStringLiteral("manifest.json")));
-        if (!out.open(QIODevice::WriteOnly) || out.write(QJsonDocument(manifest).toJson()) < 0 || !out.commit()) {
+        if (!out.open(QIODevice::WriteOnly) || out.write(QJsonDocument(manifestOut).toJson()) < 0 || !out.commit()) {
             QDir(staging).removeRecursively();
             return fail(QStringLiteral("Could not write the add-on's manifest"));
         }

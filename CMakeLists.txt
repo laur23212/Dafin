@@ -1242,6 +1242,10 @@ add_library(driftengine STATIC
     src/engine/ml/speech/tts/ChatterboxTts.h
     src/engine/ml/speech/tts/SpeechScript.h
     src/engine/ml/speech/tts/ChatterboxTts.cpp
+    src/engine/ml/speech/tts/SupertonicCore.h
+    src/engine/ml/speech/tts/SupertonicCore.cpp
+    src/engine/ml/speech/tts/SupertonicTts.h
+    src/engine/ml/speech/tts/SupertonicTts.cpp
     src/engine/ml/runtime/OrtSupport.h
     src/engine/ml/runtime/OrtRuntime.h
     src/engine/ml/runtime/OrtRuntime.cpp
@@ -1846,6 +1850,10 @@ target_sources(driftapp PRIVATE
     src/app/bin/SourceLabController.cpp
     src/app/jobs/audio/TtsController.h
     src/app/jobs/audio/TtsController.cpp
+    src/app/jobs/audio/TtsEngine.h
+    src/app/jobs/audio/TtsEngine.cpp
+    src/app/jobs/audio/MossTts.h
+    src/app/jobs/audio/MossTts.cpp
     src/app/jobs/audio/VoiceLibrary.h
     src/app/jobs/audio/VoiceLibrary.cpp
     src/app/jobs/audio/SpeechScriptHighlighter.h
