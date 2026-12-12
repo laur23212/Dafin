@@ -460,7 +460,7 @@ std::vector<float> MossTts::synthesize(const QString &text, const QString &lang,
 
     // 16-bit little-endian, interleaved; mixed down to mono.
     const qsizetype frames = pcm.size() / (2 * channels);
-    std::vector<float> out(size_t(frames));
+    std::vector<float> out(static_cast<size_t>(frames));
     const uchar *p = reinterpret_cast<const uchar *>(pcm.constData());
     for (qsizetype f = 0; f < frames; ++f) {
         float sum = 0.0f;
