@@ -1,8 +1,9 @@
 import QtQuick
 import QtQuick.Layouts
 import Drift
-// Current time / total, with the project frame rate in the tooltip.
-Row {
+// Current time / total, with the project frame rate in the tooltip. Where the bar is too narrow for
+// one line, the total goes under the current time.
+Grid {
     id: timecode
 
     required property int projectFps
@@ -10,8 +11,17 @@ Row {
     required property real durationSeconds
     required property var formatTimecode
 
+    // The width the bar has for one item.
+    property real availableWidth: 0
+    readonly property bool stacked: availableWidth > 0
+                                    && currentText.implicitWidth + separator.implicitWidth
+                                       + totalText.implicitWidth > availableWidth
+
     Layout.alignment: Qt.AlignVCenter
+    columns: stacked ? 1 : 3
     spacing: 0
+    horizontalItemAlignment: Grid.AlignHCenter
+    verticalItemAlignment: Grid.AlignVCenter
 
     HoverHandler { id: timecodeHover }
 
@@ -34,24 +44,25 @@ Row {
     }
 
     Text {
+        id: currentText
         text: timecode.formatTimecode(timecode.currentSeconds)
         color: Theme.c.previewTransportTimecode.foreground
         font.family: Theme.monoFontFamily
         font.pixelSize: Theme.fontSizeSm
-        anchors.verticalCenter: parent.verticalCenter
     }
     Text {
+        id: separator
+        visible: !timecode.stacked
         text: " / "
         color: Theme.c.previewTransportTimecode.foregroundMuted
         font.family: Theme.monoFontFamily
         font.pixelSize: Theme.fontSizeSm
-        anchors.verticalCenter: parent.verticalCenter
     }
     Text {
+        id: totalText
         text: timecode.formatTimecode(timecode.durationSeconds)
         color: Theme.c.previewTransportTimecode.foregroundMuted
         font.family: Theme.monoFontFamily
         font.pixelSize: Theme.fontSizeSm
-        anchors.verticalCenter: parent.verticalCenter
     }
 }

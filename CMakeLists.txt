@@ -3022,6 +3022,8 @@ qt_add_qml_module(drift
         src/qml/components/controls/BarReorderHandle.qml
         src/qml/components/controls/BarReorderLayer.qml
         src/qml/components/controls/BarSlot.qml
+        src/qml/components/controls/BarWrapRow.qml
+        src/qml/components/controls/BarWrapLayout.js
         src/qml/components/controls/ClickableArea.qml
         src/qml/components/controls/IconButton.qml
         src/qml/components/shell/PanelFrame.qml

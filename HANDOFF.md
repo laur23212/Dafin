@@ -1,3 +1,20 @@
+# HANDOFF: buttons under the preview wrap, branch `claude/transport-wrap`
+
+One commit on `dafin-edition` a3e163f. NOT pushed: the user asked for files for a push chat.
+No Qt in the cloud session: **not compiled or run; CI is the first run** (`BarReorder` test, which
+now also runs `tst_barwrap.qml`). Only the line-breaking arithmetic in `BarWrapLayout.js` was run,
+with Node.
+
+- The bar under the preview was one fixed `RowLayout`, so a narrow panel cut buttons off. See the
+  `DAFIN.md` row "Buttons under the preview wrap".
+- `BarReorder.qml` is shared with the top bar and timeline toolbar: it now also looks at the
+  pointer's height. Single-line bars should behave as before; check dragging on all three.
+- Look on Windows: drag the preview from very wide to its narrowest (docked and floating), with
+  Video Scopes on, in fullscreen, and in a right-to-left language.
+- Not changed: the quality menu row above the picture.
+
+---
+
 # HANDOFF: perf lab baseline on the user's PC, branch `claude/perf-lab-baseline`
 
 Stacked on the eight local patches (`claude/perf-recorder` and the docs handoff, next sections),

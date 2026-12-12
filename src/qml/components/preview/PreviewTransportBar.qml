@@ -1,10 +1,12 @@
 import QtQuick
-import QtQuick.Layouts
 import Drift
+import "../controls/BarWrapLayout.js" as Wrap
 
 // The strip under the preview that is always there: timecode, transport and fullscreen. Everything
-// else lives in the preview's OSD. A RowLayout keeps the transport centred while the side groups
-// compress instead of colliding at narrow widths. Every control can be moved by long-press dragging.
+// else lives in the preview's OSD. On a wide panel it is one line with the transport centred; on a
+// narrower one the groups stack and then wrap, so no control is ever cut off. The bar grows taller
+// (implicitHeight) and the picture above gives up the room. Every control can be moved by long-press
+// dragging.
 Item {
     id: bar
 
@@ -23,7 +25,14 @@ Item {
         return key.length > 0 ? qsTr("%1 (%2)").arg(label).arg(key) : label
     }
 
-    implicitHeight: Theme.previewTransportButtonSize + Theme.previewTransportPadding * 2
+    readonly property real sideMargin: width < Theme.previewTransportButtonSize * 8
+                                       ? Theme.spacingSm : Theme.spacing2xl + Theme.spacingSm
+    readonly property real availableWidth: Math.max(0, width - sideMargin * 2)
+    readonly property string arrangement: Wrap.arrange(startRow.implicitWidth, transportRow.implicitWidth,
+                                                       endRow.implicitWidth, availableWidth, Theme.spacingLg)
+    readonly property bool mirrored: Qt.application.layoutDirection === Qt.RightToLeft
+
+    implicitHeight: content.height + Theme.previewTransportPadding * 2
 
     ThemeSlot {
         anchors.fill: parent
@@ -71,6 +80,7 @@ Item {
     Component {
         id: timecodeComponent
         PreviewTransportTimecode {
+            availableWidth: bar.availableWidth
             projectFps: bar.projectFps
             currentSeconds: bar.currentSeconds
             durationSeconds: bar.durationSeconds
@@ -116,51 +126,118 @@ Item {
         }
     }
 
-    RowLayout {
-        anchors.fill: parent
-        anchors.leftMargin: Theme.spacing2xl + Theme.spacingSm
-        anchors.rightMargin: Theme.spacing2xl + Theme.spacingSm
-        spacing: Theme.spacingLg
+    Item {
+        id: content
+        x: bar.sideMargin
+        y: Theme.previewTransportPadding
+        width: bar.availableWidth
+        height: {
+            if (bar.arrangement === "row")
+                return Math.max(Theme.previewTransportButtonSize, startRow.implicitHeight,
+                                transportRow.implicitHeight, endRow.implicitHeight)
+            if (bar.arrangement === "split")
+                return below + Math.max(startRow.implicitHeight, endRow.implicitHeight)
+            return endTop + endRow.implicitHeight
+        }
 
-        Row {
+        // Where the lines under the transport begin, and where the end group begins when stacked.
+        readonly property real below: transportRow.implicitHeight > 0
+                                      ? transportRow.implicitHeight + Theme.spacingXs : 0
+        readonly property real endTop: below + (startRow.implicitHeight > 0
+                                                ? startRow.implicitHeight + Theme.spacingXs : 0)
+
+        function groupWidth(natural, isTransport) {
+            if (bar.arrangement === "stack" || (bar.arrangement === "split" && isTransport))
+                return width
+            return natural
+        }
+
+        function groupX(group, groupWidth) {
+            let x = 0
+            if (bar.arrangement === "row") {
+                if (group === "end")
+                    x = width - groupWidth
+                else if (group === "transport")
+                    x = (startRow.implicitWidth + width - endRow.implicitWidth - groupWidth) / 2
+            } else if (bar.arrangement === "split" && group === "end") {
+                x = width - groupWidth
+            }
+            return Math.round(bar.mirrored ? width - x - groupWidth : x)
+        }
+
+        function groupY(group, groupHeight) {
+            if (bar.arrangement === "row")
+                return Math.round((height - groupHeight) / 2)
+            if (group === "transport")
+                return 0
+            if (bar.arrangement === "split")
+                return Math.round(below + (height - below - groupHeight) / 2)
+            return group === "start" ? below : endTop
+        }
+
+        BarWrapRow {
             id: startRow
-            Layout.alignment: Qt.AlignVCenter
-            Layout.preferredHeight: bar.height
             spacing: Theme.spacingXs
+            rowSpacing: Theme.spacingXs
+            mirrored: bar.mirrored
+            width: content.groupWidth(implicitWidth, false)
+            // An empty group keeps some height, so a button can be dragged back into it.
+            height: implicitHeight > 0 ? implicitHeight : Theme.previewTransportButtonSize
+            x: content.groupX("start", width)
+            y: content.groupY("start", height)
             Component.onCompleted: transportReorder.registerGroup("start", startRow)
             Repeater {
                 model: transportReorder.layout["start"]
-                delegate: BarSlot { reorder: transportReorder; group: "start"; items: bar.barItems }
+                delegate: BarSlot {
+                    reorder: transportReorder
+                    group: "start"
+                    items: bar.barItems
+                    anchors.verticalCenter: undefined
+                }
             }
         }
 
-        // Spacers on both sides keep the transport optically centred while still letting the
-        // whole row shrink instead of overlap.
-        Item { Layout.fillWidth: true; Layout.minimumWidth: 0 }
-
-        Row {
+        BarWrapRow {
             id: transportRow
-            Layout.alignment: Qt.AlignVCenter
-            Layout.preferredHeight: bar.height
             spacing: Theme.spacingXs
+            rowSpacing: Theme.spacingXs
+            mirrored: bar.mirrored
+            width: content.groupWidth(implicitWidth, true)
+            // An empty group keeps some height, so a button can be dragged back into it.
+            height: implicitHeight > 0 ? implicitHeight : Theme.previewTransportButtonSize
+            x: content.groupX("transport", width)
+            y: content.groupY("transport", height)
             Component.onCompleted: transportReorder.registerGroup("transport", transportRow)
             Repeater {
                 model: transportReorder.layout["transport"]
-                delegate: BarSlot { reorder: transportReorder; group: "transport"; items: bar.barItems }
+                delegate: BarSlot {
+                    reorder: transportReorder
+                    group: "transport"
+                    items: bar.barItems
+                    anchors.verticalCenter: undefined
+                }
             }
         }
 
-        Item { Layout.fillWidth: true; Layout.minimumWidth: 0 }
-
-        Row {
+        BarWrapRow {
             id: endRow
-            Layout.alignment: Qt.AlignVCenter
-            Layout.preferredHeight: bar.height
             spacing: Theme.spacingXs
+            rowSpacing: Theme.spacingXs
+            mirrored: bar.mirrored
+            width: content.groupWidth(implicitWidth, false)
+            // An empty group keeps some height, so a button can be dragged back into it.
+            height: implicitHeight > 0 ? implicitHeight : Theme.previewTransportButtonSize
+            x: content.groupX("end", width)
+            y: content.groupY("end", height)
             Component.onCompleted: transportReorder.registerGroup("end", endRow)
             Repeater {
                 model: transportReorder.layout["end"]
-                delegate: BarSlot { reorder: transportReorder; group: "end"; items: bar.barItems }
+                delegate: BarSlot {
+                    reorder: transportReorder
+                    group: "end"
+                    items: bar.barItems
+                    anchors.verticalCenter: undefined
+                }
             }
         }
     }

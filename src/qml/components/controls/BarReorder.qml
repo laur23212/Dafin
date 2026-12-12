@@ -45,7 +45,7 @@ QtObject {
     property var targetExtra: null
     readonly property bool dragging: dragId !== ""
 
-    // group -> Row (or any positioner) holding that group's items in model order.
+    // group -> Row, BarWrapRow (or any positioner) holding that group's items in model order.
     property var _views: ({})
 
     function poolOf(group) {
@@ -138,7 +138,7 @@ QtObject {
             }
         }
         targetExtra = null
-        // The group under the pointer, or the nearest one along the bar.
+        // The group under the pointer, or the nearest one.
         let best = ""
         let bestDistance = Infinity
         for (const g in _views) {
@@ -146,30 +146,63 @@ QtObject {
             if (!view || !view.visible || poolOf(g) !== poolOf(dragGroup))
                 continue
             const r = _sceneRect(view)
-            const distance = scenePos.x < r.x ? r.x - scenePos.x
-                           : scenePos.x > r.x + r.width ? scenePos.x - (r.x + r.width) : 0
+            const dx = Math.max(r.x - scenePos.x, 0, scenePos.x - (r.x + r.width))
+            const dy = Math.max(r.y - scenePos.y, 0, scenePos.y - (r.y + r.height))
+            const distance = Math.hypot(dx, dy)
             if (distance < bestDistance) {
                 bestDistance = distance
                 best = g
             }
         }
         targetGroup = best
-        targetIndex = best === "" ? -1 : _indexAt(best, scenePos.x)
+        targetIndex = best === "" ? -1 : _indexAt(best, scenePos)
     }
 
-    // Model index in `group` the dragged item would be inserted before.
-    function _indexAt(group, sceneX) {
-        const view = _views[group]
-        const mirrored = view.effectiveLayoutDirection === Qt.RightToLeft
-        const slots = _slots(group)
-        for (const slot of slots) {
+    // The visible slots of `group`, one list per line of a wrapped group, top to bottom.
+    function _lines(group) {
+        const out = []
+        for (const slot of _slots(group)) {
             if (!slot.visible || slot.width <= 0)
                 continue
             const r = _sceneRect(slot)
+            const centre = r.y + r.height / 2
+            let line = out.find((l) => Math.abs(l.centre - centre) <= 2)
+            if (!line) {
+                line = { centre: centre, top: r.y, bottom: r.y + r.height, slots: [] }
+                out.push(line)
+            }
+            line.top = Math.min(line.top, r.y)
+            line.bottom = Math.max(line.bottom, r.y + r.height)
+            line.slots.push(slot)
+        }
+        out.sort((a, b) => a.centre - b.centre)
+        return out
+    }
+
+    // The line at height `sceneY`, or the nearest one.
+    function _lineAt(lines, sceneY) {
+        for (let i = 0; i + 1 < lines.length; ++i) {
+            if (sceneY < (lines[i].bottom + lines[i + 1].top) / 2)
+                return i
+        }
+        return lines.length - 1
+    }
+
+    // Model index in `group` the dragged item would be inserted before.
+    function _indexAt(group, scenePos) {
+        const view = _views[group]
+        const mirrored = view.effectiveLayoutDirection === Qt.RightToLeft
+        const lines = _lines(group)
+        const at = _lineAt(lines, scenePos.y)
+        for (const slot of (at < 0 ? [] : lines[at].slots)) {
+            const r = _sceneRect(slot)
             const centre = r.x + r.width / 2
-            if (mirrored ? sceneX > centre : sceneX < centre)
+            if (mirrored ? scenePos.x > centre : scenePos.x < centre)
                 return slot.barItemIndex
         }
+        // Past the end of a line: before the first item of the next one.
+        if (at >= 0 && at + 1 < lines.length)
+            return lines[at + 1].slots[0].barItemIndex
         return layout[group] ? layout[group].length : 0
     }
 
@@ -182,7 +215,10 @@ QtObject {
             return null
         const mirrored = view.effectiveLayoutDirection === Qt.RightToLeft
         const vr = _sceneRect(view)
-        const slots = _slots(targetGroup).filter((s) => s.visible && s.width > 0)
+        // In a wrapped group the marker stays on the line under the pointer.
+        const lines = _lines(targetGroup)
+        const line = lines.length > 1 ? lines[_lineAt(lines, dragScenePos.y)] : null
+        const slots = line ? line.slots : (lines.length > 0 ? lines[0].slots : [])
         let x = mirrored ? vr.x + vr.width : vr.x
         let before = null
         let after = null
@@ -204,7 +240,7 @@ QtObject {
             const a = _sceneRect(after)
             x = mirrored ? a.x - 1 : a.x + a.width + 1
         }
-        return { x: x, y: vr.y, height: vr.height }
+        return { x: x, y: line ? line.top : vr.y, height: line ? line.bottom - line.top : vr.height }
     }
 
     function end(commit) {

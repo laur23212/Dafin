@@ -214,10 +214,12 @@ PanelFrame {
         anchors.top: eyeBar.bottom
         anchors.horizontalCenter: parent.horizontalCenter
         width: parent.width - root.border.width * 2
-        height: (root.previewFullscreen ? parent.height
-                                        : parent.height - bottomBar.height - qualityBar.height - eyeBar.height
-                                          - scopesHost.height)
-                - root.border.width * 2
+        // The transport bar grows as it wraps; a short, narrow panel can leave no room for the picture.
+        height: Math.max(0, (root.previewFullscreen
+                             ? parent.height
+                             : parent.height - bottomBar.height - qualityBar.height - eyeBar.height
+                               - scopesHost.height)
+                            - root.border.width * 2)
         clip: true
 
         PreviewViewport {
