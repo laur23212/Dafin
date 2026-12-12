@@ -39,11 +39,13 @@ void addDisc(QVector<Vertex> &out, QPointF centre, double radius)
 // Dafin: one stamp of a tip that is not a plain circle — an ellipse (roundness) or a square, both
 // turned by the tip's angle. The live preview is a hint of where the paint will land, so it shows
 // the dab's shape and spacing; the grain, scatter and jitter only appear once the matte is painted.
-void addStamp(QVector<Vertex> &out, QPointF centre, double radius, const drift::masking::BrushTip &tip)
+void addStamp(QVector<Vertex> &out, QPointF centre, double radius, const drift::masking::BrushTip &tip,
+              double headingDeg = 0.0)
 {
     const double rMajor = std::max(0.5, radius);
     const double rMinor = std::max(0.5, radius * std::clamp(tip.roundness, 0.02, 1.0));
-    const double radians = tip.angle * M_PI / 180.0;
+    // Dafin: a tip that follows the stroke turns with it, as the matte's dabs do.
+    const double radians = (tip.angle + (tip.followDirection ? headingDeg : 0.0)) * M_PI / 180.0;
     const double ca = std::cos(radians);
     const double sa = std::sin(radians);
     const auto at = [&](double u, double v) {
@@ -186,13 +188,21 @@ QSGNode *BrushStrokeItem::updatePaintNode(QSGNode *old, UpdatePaintNodeData *)
     const bool stamped = tip.shape == drift::masking::BrushTipShape::Square || tip.roundness < 0.85;
     if (stamped) {
         const double spacing = std::clamp(tip.spacing, 0.01, 2.0);
-        addStamp(verts, pos.at(0), radius.at(0), tip);
+        double heading = 0.0;
+        for (int i = 1; i < n; ++i) {
+            if (std::hypot(pos.at(i).x() - pos.at(0).x(), pos.at(i).y() - pos.at(0).y()) > 1e-9) {
+                heading = std::atan2(pos.at(i).y() - pos.at(0).y(), pos.at(i).x() - pos.at(0).x()) * 180.0 / M_PI;
+                break;
+            }
+        }
+        addStamp(verts, pos.at(0), radius.at(0), tip, heading);
         double sinceLast = 0.0;
         int dabs = 1;
         for (int i = 1; i < n && dabs < 4000; ++i) {
             const double length = std::hypot(pos.at(i).x() - pos.at(i - 1).x(), pos.at(i).y() - pos.at(i - 1).y());
             if (length < 1e-9)
                 continue;
+            heading = std::atan2(pos.at(i).y() - pos.at(i - 1).y(), pos.at(i).x() - pos.at(i - 1).x()) * 180.0 / M_PI;
             double walked = 0.0;
             while (dabs < 4000) {
                 const double t = walked / length;
@@ -206,7 +216,7 @@ QSGNode *BrushStrokeItem::updatePaintNode(QSGNode *old, UpdatePaintNodeData *)
                 sinceLast = 0.0;
                 const double u = walked / length;
                 addStamp(verts, pos.at(i - 1) + (pos.at(i) - pos.at(i - 1)) * u,
-                         radius.at(i - 1) + (radius.at(i) - radius.at(i - 1)) * u, tip);
+                         radius.at(i - 1) + (radius.at(i) - radius.at(i - 1)) * u, tip, heading);
                 ++dabs;
             }
         }

@@ -226,7 +226,8 @@ Column {
                         { id: "round", label: qsTr("Round"), hint: qsTr("The circle every other tip starts from") },
                         { id: "square", label: qsTr("Square"), hint: qsTr("A flat chisel, as a marker leaves") },
                         { id: "chalk", label: qsTr("Chalk"), hint: qsTr("Grainy, with an edge that crumbles") },
-                        { id: "spray", label: qsTr("Spray"), hint: qsTr("Speckles that build up where you linger") }
+                        { id: "spray", label: qsTr("Spray"), hint: qsTr("Speckles that build up where you linger") },
+                        { id: "bristle", label: qsTr("Bristle"), hint: qsTr("A flat brush's bristles: streaks along the stroke when the tip follows it") }
                     ]
 
                     delegate: ThemedToggleButton {
@@ -248,7 +249,7 @@ Column {
             }
             BrushOptionRow {
                 label: qsTr("Angle")
-                tooltip: qsTr("Which way a squashed or square tip points")
+                tooltip: qsTr("Which way a squashed or square tip points; measured from the stroke's own direction when the tip turns with it")
                 from: -180
                 to: 180
                 suffix: "°"
@@ -303,6 +304,11 @@ Column {
                 onMoved: (v) => panel.masking.brushSmoothing = v / 100
             }
 
+            ThemedCheckBox {
+                text: qsTr("The tip turns with the stroke")
+                checked: panel.masking.brushFollowDirection
+                onToggled: panel.masking.brushFollowDirection = checked
+            }
             ThemedCheckBox {
                 text: qsTr("Pressure changes size")
                 checked: panel.masking.brushPressureSize

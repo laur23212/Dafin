@@ -107,6 +107,27 @@ struct Mask
     // inverting a cutout keeps the background, which must keep its own colours.
     QString mediaFgrPath;
 
+    // Dafin: a painted (brush) mask can play its strokes back, as a brush painting the picture in
+    // (or, with the Eraser, wiping it away to show what lies below). mediaPath stays the finished
+    // matte; these say how each pixel got there. See drift::brushreveal.
+    //   brushOrderPath  a 16-bit gray PNG the size of the matte: how far along all the recorded
+    //                   strokes (a share of their whole length) the brush first reached each
+    //                   pixel, 0 where it never did. Written by every stroke.
+    //   brushBasePath   the matte as it was before the first recorded stroke: what a pixel shows
+    //                   until the brush reaches it.
+    // Both empty: nothing recorded (a matte from before this, or just filled or cleared).
+    QString brushOrderPath;
+    QString brushBasePath;
+    // Play the strokes back (true) or show the finished matte throughout (false, the default).
+    bool brushAnimate = false;
+    // How long the whole painting takes, and how long after the mask's start it begins.
+    TimeUs brushAnimDurationUs = 2'000'000;
+    TimeUs brushAnimDelayUs = 0;
+    // Run the strokes from their end back to their start.
+    bool brushAnimReverse = false;
+    bool hasBrushRecording() const { return !brushOrderPath.isEmpty() && !brushBasePath.isEmpty(); }
+    bool playsBrushStrokes() const { return brushAnimate && isMedia() && hasBrushRecording(); }
+
     // Animated scalars, keyed by the same names the inspector and the keyframe graph use:
     // "x", "y", "w", "h", "rotation", "feather". A non-empty track wins over the scalar above at
     // render time; the scalar still holds the last static value, so clearing a track returns the

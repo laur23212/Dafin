@@ -36,6 +36,10 @@ public:
         // time. Only realtime playback sets it; a paused preview would just be
         // decoding frames an edit is about to invalidate.
         drift::TimeUs readAheadUs = 0;
+        // Dafin: a brush mask that plays its strokes (Mask::brushAnimate) is drawn finished rather than
+        // at this moment of its painting. The preview sets it while a brush is in hand, so a stroke
+        // shows where it was just painted; export and every other caller never do.
+        bool brushAtRest = false;
         // Read low-res preview proxies where they exist. Only live playback sets it; export and
         // every other caller must see the original pixels.
         bool allowProxies = false;

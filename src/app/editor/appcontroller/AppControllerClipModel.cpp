@@ -333,6 +333,13 @@ QVariantMap maskToMap(const drift::Mask &m, drift::TimeUs timelineStart)
         {QStringLiteral("mediaChannel"), drift::maskMediaChannelToString(m.mediaChannel)},
         {QStringLiteral("mediaLoop"), m.mediaLoop},
         {QStringLiteral("mediaTimeBase"), drift::maskMediaTimeBaseToString(m.mediaTimeBase)},
+        // Dafin: a brush mask's recorded strokes and how they play back (Mask::brushOrderPath).
+        {QStringLiteral("brushOrderPath"), m.brushOrderPath},
+        {QStringLiteral("brushBasePath"), m.brushBasePath},
+        {QStringLiteral("brushAnimate"), m.brushAnimate},
+        {QStringLiteral("brushAnimDurationUs"), qint64(m.brushAnimDurationUs)},
+        {QStringLiteral("brushAnimDelayUs"), qint64(m.brushAnimDelayUs)},
+        {QStringLiteral("brushAnimReverse"), m.brushAnimReverse},
         // Read-only, for the inspector and the preview overlay: keyframe edits go through the
         // generic keyframe invokables under "mask.<key>", never through setClipMask, so these are
         // deliberately not parsed back in maskFromMap.

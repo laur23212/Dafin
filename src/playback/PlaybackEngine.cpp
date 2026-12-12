@@ -1141,6 +1141,8 @@ FrameCompositor::RenderOptions PlaybackEngine::playbackRenderOptions(PreviewStre
     options.cameraView = !m_previewPanoramaFrame;
     options.stereoPreview = m_stereoPreview;
     options.maskView = m_maskView;
+    // Never while playing: the painting is what playback is there to show.
+    options.brushAtRest = m_brushAtRest && !m_playing;
     if (m_scopeConsumers > 0
         && (!shortcuts.throttleScopes || !m_scopeTimer.isValid()
             || m_scopeTimer.hasExpired(kScopeIntervalMs)))
@@ -1217,6 +1219,15 @@ void PlaybackEngine::setStereoPreview(int view)
     if (m_stereoPreview == next)
         return;
     m_stereoPreview = next;
+    if (!m_playing)
+        redrawFrame();
+}
+
+void PlaybackEngine::setBrushAtRest(bool atRest)
+{
+    if (m_brushAtRest == atRest)
+        return;
+    m_brushAtRest = atRest;
     if (!m_playing)
         redrawFrame();
 }

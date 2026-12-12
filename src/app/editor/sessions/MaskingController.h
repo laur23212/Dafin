@@ -29,6 +29,9 @@ enum class BrushTipShape {
     Square,  // a flat, chisel-like stamp (Paint's marker)
     Chalk,   // a round stamp whose grain eats into the edge: chalk, charcoal, crayon
     Spray,   // speckles thinning outward: Paint's airbrush
+    // Dafin: a flat brush's bristles, each laying its own amount of paint. With the tip following
+    // the stroke's direction they drag into streaks along it, as an oil or acrylic brush does.
+    Bristle,
 };
 
 QString brushTipShapeToString(BrushTipShape shape);
@@ -55,9 +58,28 @@ struct BrushTip
     // Each dab's size and angle wander by this share.
     double sizeJitter = 0.0;
     double angleJitter = 0.0;
+    // Turn the tip with the stroke: `angle` is then measured from the way the stroke is going
+    // rather than from the frame (Photoshop's Angle Jitter control "Direction").
+    bool followDirection = false;
 
     bool operator==(const BrushTip &other) const;
     bool operator!=(const BrushTip &other) const { return !(*this == other); }
+};
+
+// Dafin: what a save does to the mask's stroke recording (Mask::brushOrderPath). Default: nothing.
+struct BrushRecordingSave
+{
+    // Fill / Clear: the matte starts over, so the mask keeps no recording.
+    bool clear = false;
+    // The order map to write to orderPath (Grayscale16), with the strokes' whole length.
+    QImage order;
+    double length = 0.0;
+    QString orderPath;
+    // The matte before the first recorded stroke: written to basePath when set, else basePath
+    // is a file an earlier save already wrote.
+    QImage base;
+    QString basePath;
+    bool writes() const { return !clear && !order.isNull() && !orderPath.isEmpty() && !basePath.isEmpty(); }
 };
 
 } // namespace drift::masking
@@ -134,6 +156,8 @@ class MaskingController : public QObject
     Q_PROPERTY(int brushCount READ brushCount WRITE setBrushCount NOTIFY brushSettingsChanged)
     Q_PROPERTY(double brushSizeJitter READ brushSizeJitter WRITE setBrushSizeJitter NOTIFY brushSettingsChanged)
     Q_PROPERTY(double brushAngleJitter READ brushAngleJitter WRITE setBrushAngleJitter NOTIFY brushSettingsChanged)
+    // The tip turns with the stroke, its angle measured from the way the stroke goes.
+    Q_PROPERTY(bool brushFollowDirection READ brushFollowDirection WRITE setBrushFollowDirection NOTIFY brushSettingsChanged)
     // How much the stroke is pulled behind the pointer before it is painted (Photoshop's
     // Smoothing): 0 follows the hand exactly, 1 glides.
     Q_PROPERTY(double brushSmoothing READ brushSmoothing WRITE setBrushSmoothing NOTIFY brushSettingsChanged)
@@ -208,6 +232,8 @@ public:
     void setBrushSizeJitter(double jitter);
     double brushAngleJitter() const { return tip().angleJitter; }
     void setBrushAngleJitter(double jitter);
+    bool brushFollowDirection() const { return tip().followDirection; }
+    void setBrushFollowDirection(bool on);
     double brushSmoothing() const { return settings().smoothing; }
     void setBrushSmoothing(double smoothing);
     bool brushPressureOpacity() const { return settings().pressureOpacity; }
@@ -226,6 +252,28 @@ public:
     // Image can show: white where the brush covers, clear elsewhere. `presetId` empty draws the
     // brush in hand, otherwise that preset at the panel's own size.
     Q_INVOKABLE QString brushSample(int width, int height, const QString &presetId = QString()) const;
+
+    // Dafin: a brush mask playing its strokes back (Mask::brushAnimate). The mask is the clip's
+    // brush mask: its own one with `onHost` (the Video tab's Draw Mask), else the selected one (the
+    // Masking panel). brushAnimation answers {has, recorded, animate, duration, delay, reverse}, the
+    // times in seconds; `has` is false when there is no brush mask yet, `recorded` when it has no
+    // strokes to play (painted before strokes were recorded, or just filled or cleared).
+    Q_INVOKABLE QVariantMap brushAnimation(int trackIndex, int clipIndex, bool onHost) const;
+    // `key` is "animate" (bool), "duration" or "delay" (seconds) or "reverse" (bool). One undo step.
+    Q_INVOKABLE void setBrushAnimation(int trackIndex, int clipIndex, bool onHost, const QString &key,
+                                       const QVariant &value);
+    // Paints a ready-made stroke over the whole clip with the brush in hand (the Eraser when
+    // brushErase is on), as one edit: "sweep" (one pass across), "zigzag" (passes back and forth
+    // until the frame is covered) or "spiral" (from the centre out). `direction` is "right", "left",
+    // "down" or "up": the way the painting moves across the frame (for a spiral, right and down turn
+    // clockwise). Recorded like any stroke, so the mask can then play it back. False when nothing
+    // could be painted there.
+    Q_INVOKABLE bool brushPattern(int trackIndex, int clipIndex, bool onHost, const QString &pattern,
+                                  const QString &direction);
+    // The paths of such a pattern in frame pixels, one polyline per stroke, for a brush
+    // `diameterPx` across. Public for the tests.
+    static QVector<QVector<QPointF>> brushPatternPaths(const QString &pattern, const QString &direction,
+                                                      const QSizeF &frame, double diameterPx);
 
     bool effectPaint() const { return m_effectPaint; }
     int effectPaintIndex() const { return m_effectPaint ? m_effectIndex : -1; }
@@ -411,6 +459,8 @@ public:
     Q_INVOKABLE void showWholeVideo(int trackIndex, int clipIndex);
 
 signals:
+    // Dafin: a brush mask's playback settings changed (setBrushAnimation).
+    void brushAnimationChanged();
     void brushSettingsChanged();
     void effectPaintChanged();
     void penOnHostChanged();
@@ -442,13 +492,24 @@ private:
     // creates the mask (finishBrushSave). `resetGeometry`: the image is in the clip's full frame, so the
     // mask's own rect goes back to the whole frame when the save lands (Dafin: a brush matte whose rect
     // had been shrunk or moved used to take strokes away from the cursor).
+    using BrushRecordingSave = drift::masking::BrushRecordingSave;
     void commitBrushMatte(int trackIndex, int clipIndex, const QImage &image, const QString &undoText,
-                          quint64 strokeSeq = 0, bool resetGeometry = false);
+                          quint64 strokeSeq = 0, bool resetGeometry = false,
+                          const BrushRecordingSave &recording = BrushRecordingSave());
     // `onHost` is brushOnHost as it was when the stroke was committed, so turning Draw Mask off
     // while a save is in flight cannot send that stroke into a new mask.
     void finishBrushSave(bool ok, const QString &path, const QString &clipId, const QString &undoText,
-                         quint64 strokeSeq, bool onHost = false, bool resetGeometry = false);
+                         quint64 strokeSeq, bool onHost = false, bool resetGeometry = false,
+                         const BrushRecordingSave &recording = BrushRecordingSave());
+    // The recording the next strokes add to: the one still saving (m_brushRecording), else the brush
+    // mask's own files, else a new one that starts from `before`, the matte as it is now. `restart`
+    // forces a new one (the matte was just redrawn into the whole frame).
+    BrushRecordingSave brushRecordingFor(int trackIndex, int clipIndex, bool fromMemory, const QImage &before,
+                                         bool restart) const;
     void paintStroke(int trackIndex, int clipIndex, const BrushPreviewStroke &stroke, quint64 strokeSeq);
+    // Dafin: the mask part of paintStroke, for one stroke or several painted as one edit (a pattern).
+    void paintMaskStrokes(int trackIndex, int clipIndex, const QVector<BrushPreviewStroke> &strokes,
+                          quint64 strokeSeq, const QString &undoText);
     bool isBrushTarget(int trackIndex, int clipIndex) const;
 
     // Dafin, effect paint. The clip carrying the stack (a VideoEffects adjustment, or the clip
@@ -571,6 +632,9 @@ private:
     bool m_patchSaveFailed = false;
     // The newest save failed: m_brushImage holds strokes no file has, and the next stroke's save retries them.
     bool m_brushSaveFailed = false;
+    // Dafin: the stroke recording that goes with m_brushImage, trusted under the same rule. A null
+    // order means the newest save cleared it (Fill / Clear).
+    BrushRecordingSave m_brushRecording;
     // m_brushImage is in the clip's full frame and a save in flight will put the mask's rect back to
     // the whole frame; until it lands the project still has the old rect, which must not be used.
     bool m_brushResetPending = false;
@@ -597,6 +661,22 @@ void paintBrushStroke(QImage &image, const QVector<QPointF> &pixelPoints, const 
 void paintBrushStroke(QImage &image, const QVector<QPointF> &pixelPoints, const QVector<double> &radiiPx,
                       const BrushTip &tip, double opacity, bool erase,
                       const QVector<double> &opacities = {}, quint32 seed = 1);
+
+// Dafin: where along a stroke the brush first reached each pixel, which is what lets a painted mask
+// play its strokes back (drift::brushreveal). Filled by paintBrushStroke when asked for.
+struct BrushStrokeTrace
+{
+    // One per pixel of the painted image, row by row: the distance along the stroke, in pixels, at
+    // which a dab first laid paint there; -1 where the stroke never did.
+    QVector<float> reached;
+    // The stroke's whole length along its points, in pixels.
+    double length = 0.0;
+};
+
+// The full brush, also tracing where the stroke went (see BrushStrokeTrace).
+void paintBrushStroke(QImage &image, const QVector<QPointF> &pixelPoints, const QVector<double> &radiiPx,
+                      const BrushTip &tip, double opacity, bool erase, const QVector<double> &opacities,
+                      quint32 seed, BrushStrokeTrace *trace);
 
 // A sample stroke of `tip` drawn into a `width` x `height` image: the S-curve Photoshop's brush
 // list and Paint's brush picker show. Grayscale coverage, black background.

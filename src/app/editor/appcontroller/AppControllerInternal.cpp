@@ -795,6 +795,14 @@ drift::Mask maskFromMap(const QVariantMap &m)
     if (m.contains(QStringLiteral("mediaTimeBase")))
         mask.mediaTimeBase =
             drift::maskMediaTimeBaseFromString(m.value(QStringLiteral("mediaTimeBase")).toString());
+    mask.brushOrderPath = m.value(QStringLiteral("brushOrderPath"), mask.brushOrderPath).toString();
+    mask.brushBasePath = m.value(QStringLiteral("brushBasePath"), mask.brushBasePath).toString();
+    mask.brushAnimate = m.value(QStringLiteral("brushAnimate"), mask.brushAnimate).toBool();
+    mask.brushAnimDurationUs = drift::TimeUs(
+        m.value(QStringLiteral("brushAnimDurationUs"), qint64(mask.brushAnimDurationUs)).toLongLong());
+    mask.brushAnimDelayUs =
+        drift::TimeUs(m.value(QStringLiteral("brushAnimDelayUs"), qint64(mask.brushAnimDelayUs)).toLongLong());
+    mask.brushAnimReverse = m.value(QStringLiteral("brushAnimReverse"), mask.brushAnimReverse).toBool();
     const QVariantList points = m.value(QStringLiteral("points")).toList();
     for (const QVariant &value : points) {
         // The [x, y] pair form is what this map used to emit, so anything already sending it

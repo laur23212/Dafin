@@ -2191,6 +2191,8 @@ void ProjectFileController::remapPaths(drift::Project &project, const QHash<QStr
                 // Masks live on adjustment clips, which this flat walk already covers.
                 repoint(clip.mask.mediaPath);
                 repoint(clip.mask.mediaFgrPath);
+                repoint(clip.mask.brushOrderPath);
+                repoint(clip.mask.brushBasePath);
                 for (QString &patch : clip.mask.mediaPatches)
                     repoint(patch);
                 repoint(clip.faceTrackPath);

@@ -134,6 +134,9 @@ void walkClip(const Clip &clip, Place place, const QString &where, Sink &sink)
     sink.add(clip.mogrt.templatePath, place, where, Kind::Template);
     sink.add(clip.mask.mediaPath, place, where, Kind::Derived);
     sink.add(clip.mask.mediaFgrPath, place, where, Kind::Derived);
+    // Dafin: a brush mask's recorded strokes (stroke order and starting matte).
+    sink.add(clip.mask.brushOrderPath, place, where, Kind::Derived);
+    sink.add(clip.mask.brushBasePath, place, where, Kind::Derived);
     for (const QString &patch : clip.mask.mediaPatches)
         sink.add(patch, place, where, Kind::Derived);
     sink.add(clip.faceTrackPath, place, where, Kind::Derived);

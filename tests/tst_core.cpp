@@ -239,6 +239,7 @@ private slots:
     void clipLinkFieldsSerialization();
     void maskAndTransitionSerialization();
     void matteMaskSerialization();
+    void brushMaskPlaybackSerialization();
     void faceTrackSerialization();
     void emojiClipSerialization();
     void allTransitionKindsRoundTrip();
@@ -4449,6 +4450,58 @@ void CoreTest::matteMaskSerialization()
     QCOMPARE(mask.invert, true);
     QCOMPARE(mask.op, drift::MaskOp::Intersect);
     QCOMPARE(mask.mediaChannel, drift::MaskMediaChannel::Alpha);
+}
+
+// Dafin: a brush mask's recorded strokes and how they play back travel with the project, and a mask
+// without them writes none of these keys.
+void CoreTest::brushMaskPlaybackSerialization()
+{
+    const auto projectWith = [](const drift::Mask &mask) {
+        drift::Project project;
+        project.tracks().append(drift::Track{.type = drift::TrackType::Video});
+        drift::Clip clip;
+        clip.id = QStringLiteral("clip-paint");
+        clip.type = drift::ClipType::Video;
+        clip.timelineStart = 0;
+        clip.timelineDuration = drift::secondsToUs(3.0);
+        project.tracks()[0].clips.append(clip);
+        drift::setLinkedMask(project, 0, 0, mask);
+        return project;
+    };
+    const auto roundTrip = [](const drift::Project &project) {
+        QString error;
+        const drift::Project loaded = drift::Project::fromJson(project.toJson(), &error);
+        const QList<drift::LaneMask> masks =
+            drift::laneMasksAt(loaded, 0, 0, loaded.tracks().at(0).clips.at(0).id);
+        return masks.isEmpty() ? drift::Mask() : masks.constFirst().mask;
+    };
+
+    drift::Mask mask = drift::fullFrameMediaMask(QStringLiteral("/tmp/mattes/paint.png"));
+    const QByteArray plain = QJsonDocument(projectWith(mask).toJson()).toJson();
+    QVERIFY(!plain.contains("brushOrderPath"));
+    QVERIFY(!plain.contains("brushAnimate"));
+    QVERIFY(!plain.contains("brushAnimDurationUs"));
+
+    mask.brushOrderPath = QStringLiteral("/tmp/mattes/paint-order.png");
+    mask.brushBasePath = QStringLiteral("/tmp/mattes/paint-base.png");
+    mask.brushAnimate = true;
+    mask.brushAnimDurationUs = drift::secondsToUs(4.5);
+    mask.brushAnimDelayUs = drift::secondsToUs(0.25);
+    mask.brushAnimReverse = true;
+    const drift::Mask loaded = roundTrip(projectWith(mask));
+    QCOMPARE(loaded.mediaPath, mask.mediaPath);
+    QCOMPARE(loaded.brushOrderPath, mask.brushOrderPath);
+    QCOMPARE(loaded.brushBasePath, mask.brushBasePath);
+    QVERIFY(loaded.brushAnimate);
+    QCOMPARE(loaded.brushAnimDurationUs, drift::secondsToUs(4.5));
+    QCOMPARE(loaded.brushAnimDelayUs, drift::secondsToUs(0.25));
+    QVERIFY(loaded.brushAnimReverse);
+    QVERIFY(loaded.playsBrushStrokes());
+
+    // Without its recording a mask has nothing to play, whatever brushAnimate says.
+    drift::Mask lost = loaded;
+    lost.brushOrderPath.clear();
+    QVERIFY(!lost.playsBrushStrokes());
 }
 
 // A pre-v5 project put one mask directly on the clip under the old "matte" spelling. It has to

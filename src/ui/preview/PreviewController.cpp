@@ -314,6 +314,9 @@ void PreviewController::updateActiveTool()
                                                                 : QStringLiteral("sceneReframe");
     else if (maskEditActive())
         tool = QStringLiteral("mask");
+    // Dafin: while the mask brush is in hand, a mask that plays its strokes is shown finished, so a
+    // new stroke appears where it was painted (playback still shows the painting).
+    m_app.m_playback.setBrushAtRest(tool == QLatin1String("maskBrush") && m_maskingTool == QLatin1String("brush"));
     if (tool == m_activeTool)
         return;
     m_activeTool = tool;

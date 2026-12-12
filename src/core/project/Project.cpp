@@ -74,6 +74,20 @@ QJsonObject maskToJson(const Mask &m)
             handles.append(QJsonArray{pt.x(), pt.y()});
         object.insert(QStringLiteral("handles"), handles);
     }
+    // Dafin: a brush mask's recorded strokes and how they play back. Written only when set, as
+    // handles are, so a project without them round-trips byte-identically.
+    if (!m.brushOrderPath.isEmpty() || !m.brushBasePath.isEmpty()) {
+        object.insert(QStringLiteral("brushOrderPath"), m.brushOrderPath);
+        object.insert(QStringLiteral("brushBasePath"), m.brushBasePath);
+    }
+    if (m.brushAnimate)
+        object.insert(QStringLiteral("brushAnimate"), true);
+    if (m.brushAnimDurationUs != Mask().brushAnimDurationUs)
+        object.insert(QStringLiteral("brushAnimDurationUs"), qint64(m.brushAnimDurationUs));
+    if (m.brushAnimDelayUs != 0)
+        object.insert(QStringLiteral("brushAnimDelayUs"), qint64(m.brushAnimDelayUs));
+    if (m.brushAnimReverse)
+        object.insert(QStringLiteral("brushAnimReverse"), true);
     if (!m.mediaPatches.isEmpty()) {
         QJsonArray patches;
         for (auto it = m.mediaPatches.constBegin(); it != m.mediaPatches.constEnd(); ++it)
@@ -114,6 +128,12 @@ Mask maskFromJson(const QJsonObject &o)
     m.mediaChannel = maskMediaChannelFromString(o.value(QStringLiteral("mediaChannel")).toString());
     m.mediaLoop = o.value(QStringLiteral("mediaLoop")).toBool(m.mediaLoop);
     m.mediaTimeBase = maskMediaTimeBaseFromString(o.value(QStringLiteral("mediaTimeBase")).toString());
+    m.brushOrderPath = o.value(QStringLiteral("brushOrderPath")).toString();
+    m.brushBasePath = o.value(QStringLiteral("brushBasePath")).toString();
+    m.brushAnimate = o.value(QStringLiteral("brushAnimate")).toBool(false);
+    m.brushAnimDurationUs = TimeUs(o.value(QStringLiteral("brushAnimDurationUs")).toInteger(m.brushAnimDurationUs));
+    m.brushAnimDelayUs = TimeUs(o.value(QStringLiteral("brushAnimDelayUs")).toInteger(0));
+    m.brushAnimReverse = o.value(QStringLiteral("brushAnimReverse")).toBool(false);
     const QJsonArray points = o.value(QStringLiteral("points")).toArray();
     for (const QJsonValue &value : points) {
         const QJsonArray pair = value.toArray();

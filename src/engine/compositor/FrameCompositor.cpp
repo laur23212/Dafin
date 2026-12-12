@@ -39,6 +39,7 @@
 #include "core/shapes/ShapePath.h"
 #include "core/project/SubtitleCue.h"
 #include "core/base/Time.h"
+#include "core/effects/BrushReveal.h"
 #include "core/edit/TimelineOps.h"
 #include "core/project/Transition.h"
 #ifdef DRIFT_WITH_SKIA
@@ -76,6 +77,16 @@ struct AllowProxiesScope
 {
     explicit AllowProxiesScope(bool allow) : previous(t_allowProxies) { t_allowProxies = allow; }
     ~AllowProxiesScope() { t_allowProxies = previous; }
+    bool previous;
+};
+
+// Dafin: RenderOptions::brushAtRest for the prepare() running on this thread, for the same reason.
+thread_local bool t_brushAtRest = false;
+
+struct BrushAtRestScope
+{
+    explicit BrushAtRestScope(bool atRest) : previous(t_brushAtRest) { t_brushAtRest = atRest; }
+    ~BrushAtRestScope() { t_brushAtRest = previous; }
     bool previous;
 };
 
@@ -1204,6 +1215,122 @@ MaskMediaFrame decodeMaskMedia(const QString &path, quint64 streamId, drift::Tim
     return out;
 }
 
+// Dafin: a brush mask's recorded stroke order, read once per file and size. 16-bit, so it does not go
+// through decodedStillImage, which hands out 8-bit RGBA.
+struct BrushOrder
+{
+    QImage order; // Grayscale16, at the size the finished matte was decoded at
+    double length = 0.0;
+};
+
+BrushOrder brushOrderAt(const QString &path, const QSize &size)
+{
+    struct Entry
+    {
+        QString path;
+        qint64 mtimeMs = 0;
+        qint64 fileSize = 0;
+        QSize size;
+        BrushOrder order;
+    };
+    static QMutex mutex;
+    static QList<Entry> cache; // most recent first
+    constexpr int kEntries = 6;
+
+    const drift::filestamp::Stamp info = drift::filestamp::of(path);
+    if (!info.exists)
+        return {};
+    {
+        const QMutexLocker lock(&mutex);
+        for (int i = 0; i < cache.size(); ++i) {
+            const Entry &entry = cache.at(i);
+            if (entry.path == path && entry.size == size && entry.mtimeMs == info.modifiedMs
+                && entry.fileSize == info.size) {
+                cache.move(i, 0);
+                return cache.first().order;
+            }
+        }
+    }
+
+    const QImage read(path);
+    if (read.isNull())
+        return {};
+    BrushOrder order;
+    order.order = drift::brushreveal::resizedOrder(read, size);
+    // The length is in the matte's own pixels; the edge below is a share of it, so a matte decoded
+    // smaller for the preview keeps the same soft edge.
+    order.length = read.text(drift::brushreveal::lengthKey()).toDouble();
+
+    const QMutexLocker lock(&mutex);
+    cache.prepend(Entry{path, info.modifiedMs, info.size, size, order});
+    while (cache.size() > kEntries)
+        cache.removeLast();
+    return order;
+}
+
+// Dafin: a brush mask playing its strokes (Mask::playsBrushStrokes), `maskTimeUs` after the mask's
+// own start: the finished matte where the brush has been, the matte before the strokes where it has
+// not been yet. The same decodedStillImage reads as the static mask, so preview and export agree,
+// and before the painting starts and after it ends these are those very images (no per-frame copy).
+// The last few frames are kept, so a paused preview re-uploading the same moment hits the
+// texture cache.
+QImage brushRevealFrame(const drift::Mask &mask, drift::TimeUs maskTimeUs, int canvasWidth, int canvasHeight)
+{
+    const QImage finished = decodedStillImage(mask.mediaPath, canvasWidth, canvasHeight);
+    if (finished.isNull())
+        return {};
+    const double progress = drift::brushreveal::progressAt(mask, maskTimeUs);
+    if (progress >= 1.0)
+        return finished;
+    const QImage base = decodedStillImage(mask.brushBasePath, canvasWidth, canvasHeight);
+    // A recording that does not fit the matte (a file lost, or a size that drifted) shows the
+    // finished matte rather than nothing.
+    if (base.isNull() || base.size() != finished.size())
+        return finished;
+    if (progress <= 0.0)
+        return base;
+
+    const BrushOrder order = brushOrderAt(mask.brushOrderPath, finished.size());
+    if (order.order.isNull())
+        return finished;
+    // The brush's leading edge: a few matte pixels of the strokes' length.
+    constexpr double kEdgePx = 6.0;
+    const double edge = order.length > 0.0 ? std::clamp(kEdgePx / order.length, 1e-5, 0.05) : 0.01;
+
+    struct Frame
+    {
+        QString key;
+        QImage image;
+    };
+    static QMutex mutex;
+    static QList<Frame> frames;
+    constexpr int kFrames = 4;
+    const QString key = QStringLiteral("%1|%2|%3|%4|%5|%6x%7")
+                            .arg(mask.mediaPath, mask.brushBasePath, mask.brushOrderPath)
+                            .arg(qint64(std::lround(progress * 1e6)))
+                            .arg(mask.brushAnimReverse ? 1 : 0)
+                            .arg(finished.width())
+                            .arg(finished.height());
+    {
+        const QMutexLocker lock(&mutex);
+        for (int i = 0; i < frames.size(); ++i) {
+            if (frames.at(i).key == key) {
+                frames.move(i, 0);
+                return frames.first().image;
+            }
+        }
+    }
+    const QImage image =
+        drift::brushreveal::frameAt(finished, base, order.order, progress, mask.brushAnimReverse, edge);
+    if (image.isNull())
+        return finished;
+    const QMutexLocker lock(&mutex);
+    frames.prepend(Frame{key, image});
+    while (frames.size() > kFrames)
+        frames.removeLast();
+    return image;
+}
+
 // The stack, plus this frame's decoded coverage for each media entry. Media is decoded here
 // because this is the only place that knows the frame time; the GPU fold consumes the pair.
 void fillGpuLayerMasks(GpuLayer &layer, const drift::Clip &host,
@@ -1230,8 +1357,19 @@ void fillGpuLayerMasks(GpuLayer &layer, const drift::Clip &host,
                             laneMasks.at(i).adjustmentSrcInUs, timelineUs);
         // Media that failed to decode must not silently blank the clip — a null entry
         // contributes nothing rather than covering nothing.
-        layer.maskMedia[i] =
-            decodeMaskMedia(mask.mediaPath, streamId, mediaUs, canvasWidth, canvasHeight);
+        //
+        // Dafin: a brush mask playing its strokes is rebuilt for this moment, from the mask's own
+        // start (srcIn rides along, as for MaskMediaTimeBase::Adjustment, so a split's tail goes on
+        // where the head stopped). While the brush is in hand the preview shows it finished, so a
+        // new stroke is seen where it was painted rather than at its turn in the painting.
+        if (mask.playsBrushStrokes() && !t_brushAtRest && maskMediaIsStillImage(mask.mediaPath)) {
+            const drift::TimeUs maskTimeUs =
+                timelineUs - laneMasks.at(i).adjustmentStartUs + laneMasks.at(i).adjustmentSrcInUs;
+            layer.maskMedia[i].image = brushRevealFrame(mask, maskTimeUs, canvasWidth, canvasHeight);
+        } else {
+            layer.maskMedia[i] =
+                decodeMaskMedia(mask.mediaPath, streamId, mediaUs, canvasWidth, canvasHeight);
+        }
 
         // A brush fix of this frame. It is drawn over the decoded coverage by the GPU fold, so the
         // matte video keeps decoding as usual.
@@ -2535,6 +2673,7 @@ bool FrameCompositor::prepare(drift::TimeUs timelineUs, const RenderOptions &opt
         return false;
 
     const AllowProxiesScope proxies(options.allowProxies);
+    const BrushAtRestScope brushAtRest(options.brushAtRest);
     // Covers the warm below and every read buildGpuScene makes, nested timelines included.
     const ClipReaderPool::ApproximateSeekScope approximate(options.approximateSeek);
     const NestedViewsScope nestedViews(m_nestedViews);

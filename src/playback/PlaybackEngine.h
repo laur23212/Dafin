@@ -202,6 +202,8 @@ public:
     void setTextEditDecor(const FrameCompositor::RenderOptions::TextEditDecor &decor, bool refresh = true);
     // The preview's mask view of one clip; an Off mode clears it.
     void setMaskView(const FrameCompositor::RenderOptions::MaskView &view);
+    // Dafin: brush masks that play their strokes are shown finished while a brush is in hand.
+    void setBrushAtRest(bool atRest);
     // The free viewpoint a stream renders from; inactive renders the camera's picture.
     void setStreamEditorView(PreviewStream stream, const FrameCompositor::RenderOptions::EditorView &view);
     // Dafin: the Pilot keyframe camera's unkeyed pose on a stream (docs/pilot-keyframe-camera.md);
@@ -360,6 +362,7 @@ private:
     std::atomic<quint64> m_audioStreamGeneration{1};
     FrameCompositor::RenderOptions::TextEditDecor m_textEditDecor;
     FrameCompositor::RenderOptions::MaskView m_maskView;
+    bool m_brushAtRest = false;
     bool m_previewPanoramaFrame = false;
     int m_stereoPreview = 0;
     // Display cadence. The refresh rate comes from the window's screen and is 0 until one

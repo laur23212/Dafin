@@ -145,6 +145,7 @@
 #include "TestZip.h"
 #include <QPainter>
 #include "core/effects/Mask.h"
+#include "core/effects/BrushReveal.h"
 #include "engine/compositor/layers/MaskApplier.h"
 #include "engine/project/ProjectDependencies.h"
 #include "app/editor/sessions/MaskingController.h"
@@ -597,6 +598,12 @@ private slots:
     void eraserOnAnUnpaintedClipKeepsTheRestOfIt();
     void brushPresetsRoundTrip();
     void eraserOwnSettingsReachARightDragErase();
+    void brushRevealPlaysTheStrokesInOrder();
+    void brushStrokesAreRecordedForPlayback();
+    void brushAnimationSettingsAreTheMasksOwn();
+    void brushPatternsCoverTheFrame();
+    void brushPatternErasesTheWholeClipInOneEdit();
+    void bristleBrushStreaksFollowTheStroke();
     void freeformPointsCrossToQmlAsNamedFields();
     void trackMovesAndDeletesCarryTheirAdjustmentLanes();
     void projectV3MigratesEffectsOntoAdjustmentLanes();
@@ -15127,7 +15134,7 @@ void EditorStateTest::brushPresetsRoundTrip()
     MaskingController *masking = state.masking();
 
     const QVariantList presets = masking->brushPresets();
-    QCOMPARE(presets.size(), 9);
+    QCOMPARE(presets.size(), 11);
     QStringList ids;
     for (const QVariant &preset : presets) {
         const QVariantMap map = preset.toMap();
@@ -15137,6 +15144,8 @@ void EditorStateTest::brushPresetsRoundTrip()
     }
     QVERIFY(ids.contains(QStringLiteral("airbrush")));
     QVERIFY(ids.contains(QStringLiteral("hard-round")));
+    QVERIFY(ids.contains(QStringLiteral("oil-paint")));
+    QVERIFY(ids.contains(QStringLiteral("spray-can")));
 
     masking->setBrushSize(0.1);
     QSignalSpy changed(masking, &MaskingController::brushSettingsChanged);
@@ -15147,6 +15156,16 @@ void EditorStateTest::brushPresetsRoundTrip()
     QCOMPARE(masking->brushCount(), 3);
     QCOMPARE(masking->brushSize(), 0.1);
     QCOMPARE(masking->brushPreset(), QStringLiteral("airbrush"));
+
+    // Oil Paint: a bristle tip that turns with the stroke.
+    masking->applyBrushPreset(QStringLiteral("oil-paint"));
+    QCOMPARE(masking->brushTip(), QStringLiteral("bristle"));
+    QVERIFY(masking->brushFollowDirection());
+    QCOMPARE(masking->brushPreset(), QStringLiteral("oil-paint"));
+    masking->setBrushFollowDirection(false);
+    QVERIFY(masking->brushPreset().isEmpty());
+    masking->applyBrushPreset(QStringLiteral("airbrush"));
+    QVERIFY(!masking->brushFollowDirection());
 
     // Moving one setting off the preset clears the tick; an unknown id changes nothing.
     masking->setBrushRoundness(0.5);
@@ -15221,6 +15240,352 @@ void EditorStateTest::eraserOwnSettingsReachARightDragErase()
     QCOMPARE(paint->size, 0.04);
     QVERIFY(paint->tip.shape == drift::masking::BrushTipShape::Round);
     masking->strokeCancel();
+}
+
+// Dafin, animated brush strokes: the reveal shows the finished matte where the brush has been and the
+// starting one where it has not, in the order the strokes were painted.
+void EditorStateTest::brushRevealPlaysTheStrokesInOrder()
+{
+    namespace reveal = drift::brushreveal;
+    QCOMPARE(reveal::decodeShare(reveal::kUnreached), -1.0);
+    QCOMPARE(reveal::decodeShare(reveal::encodeShare(0.0)), 0.0);
+    QCOMPARE(reveal::decodeShare(reveal::encodeShare(1.0)), 1.0);
+
+    // A stroke from left to right over 100 px: finished black (erased), the base white.
+    QImage finished(100, 10, QImage::Format_Grayscale8);
+    finished.fill(0);
+    QImage base(100, 10, QImage::Format_Grayscale8);
+    base.fill(255);
+    reveal::Recording recording;
+    recording.order = QImage(100, 10, QImage::Format_Grayscale16);
+    recording.order.fill(0);
+    QVector<float> touched(100 * 10, -1.0f);
+    for (int y = 0; y < 10; ++y)
+        for (int x = 0; x < 100; ++x)
+            touched[y * 100 + x] = float(x);
+    reveal::addStroke(recording, touched, 100.0);
+    QCOMPARE(recording.length, 100.0);
+
+    const QImage half = reveal::frameAt(finished, base, recording.order, 0.5, false, 0.01);
+    QCOMPARE(qGray(half.pixel(20, 5)), 0);   // reached
+    QCOMPARE(qGray(half.pixel(80, 5)), 255); // not yet
+    const QImage back = reveal::frameAt(finished, base, recording.order, 0.5, true, 0.01);
+    QCOMPARE(qGray(back.pixel(20, 5)), 255); // reversed: the right half goes first
+    QCOMPARE(qGray(back.pixel(80, 5)), 0);
+    // The leading edge is soft: just ahead of the brush the pixel is on its way.
+    const QImage edge = reveal::frameAt(finished, base, recording.order, 0.5, false, 0.05);
+    QVERIFY(qGray(edge.pixel(52, 5)) > 0 && qGray(edge.pixel(52, 5)) < 255);
+    QVERIFY(reveal::frameAt(finished, base, recording.order, 0.0, false, 0.01).pixelColor(99, 0) == QColor(255, 255, 255));
+    QCOMPARE(qGray(reveal::frameAt(finished, base, recording.order, 1.0, false, 0.01).pixel(99, 9)), 0);
+    // Inputs that do not fit together give nothing rather than a wrong picture.
+    QVERIFY(reveal::frameAt(finished, base.scaled(50, 5), recording.order, 0.5, false, 0.01).isNull());
+
+    // A second stroke comes after the first: every pixel it reaches is later than every pixel of the
+    // first, and the first keeps its place in the longer whole (first reached wins).
+    QVector<float> second(100 * 10, -1.0f);
+    for (int x = 40; x < 60; ++x)
+        second[5 * 100 + x] = float(x - 40);
+    for (int x = 0; x < 100; ++x)
+        second[8 * 100 + x] = float(x);
+    reveal::addStroke(recording, second, 100.0);
+    QCOMPARE(recording.length, 200.0);
+    const auto shareAt = [&recording](int x, int y) {
+        return reveal::decodeShare(reinterpret_cast<const quint16 *>(recording.order.constScanLine(y))[x]);
+    };
+    QVERIFY(qAbs(shareAt(50, 5) - 0.25) < 0.01); // the first stroke's, halved
+    QVERIFY(qAbs(shareAt(99, 2) - 0.495) < 0.01);
+
+    // When: nothing before the delay, all of it after the duration.
+    drift::Mask mask = drift::fullFrameMediaMask(QStringLiteral("m.png"));
+    QCOMPARE(reveal::progressAt(mask, 0), 1.0); // still: the finished painting throughout
+    mask.brushAnimate = true;
+    mask.brushAnimDelayUs = drift::secondsToUs(1.0);
+    mask.brushAnimDurationUs = drift::secondsToUs(2.0);
+    QCOMPARE(reveal::progressAt(mask, drift::secondsToUs(0.5)), 0.0);
+    QCOMPARE(reveal::progressAt(mask, drift::secondsToUs(2.0)), 0.5);
+    QCOMPARE(reveal::progressAt(mask, drift::secondsToUs(9.0)), 1.0);
+}
+
+// Every brush stroke on a mask is recorded as well as painted, so it can be played back later.
+void EditorStateTest::brushStrokesAreRecordedForPlayback()
+{
+    QStandardPaths::setTestModeEnabled(true);
+    const auto restore = qScopeGuard([] { QStandardPaths::setTestModeEnabled(false); });
+
+    AssetLibrary library;
+    AppController state(&library);
+    appendTwoVideoClips(*state.project());
+    state.selectClip(0, 0);
+    MaskingController *masking = state.masking();
+    masking->setBrushErase(true);
+    const auto maskOf = [&state]() {
+        const QList<drift::ClipRef> pinned = drift::linkedMaskAdjustments(*state.project(), 0, 0);
+        return pinned.isEmpty() ? drift::Mask()
+                                : state.project()->tracks().at(pinned.constFirst().trackIndex)
+                                      .clips.at(pinned.constFirst().clipIndex).mask;
+    };
+
+    masking->brushStroke(0, 0, QVariantList{maskVertex(0.1, 0.3), maskVertex(0.9, 0.3)}, true);
+    QVERIFY(masking->waitForBrushSaves());
+    const drift::Mask first = maskOf();
+    QVERIFY(first.isMedia());
+    QVERIFY(first.hasBrushRecording());
+    QVERIFY(QFileInfo::exists(first.brushOrderPath));
+    QVERIFY(QFileInfo::exists(first.brushBasePath));
+    QVERIFY(!first.brushAnimate); // recorded, but still until asked
+
+    // The Eraser on a clip with no matte started from the whole clip showing: that is the base.
+    const QImage base(first.brushBasePath);
+    QCOMPARE(qGray(base.pixel(base.width() / 2, base.height() / 2)), 255);
+    const QImage order1 = QImage(first.brushOrderPath).convertToFormat(QImage::Format_Grayscale16);
+    QCOMPARE(order1.size(), base.size());
+    QVERIFY(QImage(first.brushOrderPath).text(drift::brushreveal::lengthKey()).toDouble() > 0.0);
+    const auto at = [](const QImage &order, double x, double y) {
+        return reinterpret_cast<const quint16 *>(order.constScanLine(int(y * order.height())))[int(x * order.width())];
+    };
+    QVERIFY(at(order1, 0.2, 0.3) > 0);
+    QVERIFY(at(order1, 0.2, 0.3) < at(order1, 0.5, 0.3));
+    QVERIFY(at(order1, 0.5, 0.3) < at(order1, 0.8, 0.3));
+    QCOMPARE(int(at(order1, 0.5, 0.8)), 0);
+
+    // A second stroke the same length: all of it after the first, on the same base.
+    masking->brushStroke(0, 0, QVariantList{maskVertex(0.1, 0.7), maskVertex(0.9, 0.7)}, true);
+    QVERIFY(masking->waitForBrushSaves());
+    const drift::Mask second = maskOf();
+    QVERIFY(second.brushOrderPath != first.brushOrderPath);
+    QCOMPARE(second.brushBasePath, first.brushBasePath);
+    const QImage order2 = QImage(second.brushOrderPath).convertToFormat(QImage::Format_Grayscale16);
+    QVERIFY(at(order2, 0.8, 0.3) < at(order2, 0.15, 0.7));
+
+    // Half-way through, the first stroke has wiped its line and the second has not started.
+    const QImage finished(second.mediaPath);
+    const QImage frame = drift::brushreveal::frameAt(finished.convertToFormat(QImage::Format_Grayscale8),
+                                                     base.convertToFormat(QImage::Format_Grayscale8), order2, 0.5,
+                                                     false, 0.002);
+    QCOMPARE(qGray(frame.pixel(frame.width() / 2, int(frame.height() * 0.3))), 0);
+    QCOMPARE(qGray(frame.pixel(frame.width() / 2, int(frame.height() * 0.7))), 255);
+    QCOMPARE(qGray(finished.pixel(finished.width() / 2, int(finished.height() * 0.7))), 0);
+
+    // Fill starts the matte over, and its recording with it.
+    masking->brushFill(0, 0, false);
+    QVERIFY(masking->waitForBrushSaves());
+    QVERIFY(!maskOf().hasBrushRecording());
+    // The next stroke starts a new recording from the filled matte.
+    masking->brushStroke(0, 0, QVariantList{maskVertex(0.2, 0.5), maskVertex(0.8, 0.5)}, true);
+    QVERIFY(masking->waitForBrushSaves());
+    const drift::Mask restarted = maskOf();
+    QVERIFY(restarted.hasBrushRecording());
+    QVERIFY(restarted.brushBasePath != first.brushBasePath);
+}
+
+// How a brush mask plays is the mask's own: set from the panel, undone like any edit, and kept when
+// the inspector edits the mask through its map.
+void EditorStateTest::brushAnimationSettingsAreTheMasksOwn()
+{
+    QStandardPaths::setTestModeEnabled(true);
+    const auto restore = qScopeGuard([] { QStandardPaths::setTestModeEnabled(false); });
+
+    AssetLibrary library;
+    AppController state(&library);
+    appendTwoVideoClips(*state.project());
+    state.selectClip(0, 0);
+    MaskingController *masking = state.masking();
+    QCOMPARE(masking->brushAnimation(0, 0, false).value(QStringLiteral("has")).toBool(), false);
+
+    masking->brushStroke(0, 0, QVariantList{maskVertex(0.2, 0.5), maskVertex(0.8, 0.5)}, false);
+    QVERIFY(masking->waitForBrushSaves());
+    QVariantMap info = masking->brushAnimation(0, 0, false);
+    QVERIFY(info.value(QStringLiteral("has")).toBool());
+    QVERIFY(info.value(QStringLiteral("recorded")).toBool());
+    QVERIFY(!info.value(QStringLiteral("animate")).toBool());
+    QCOMPARE(info.value(QStringLiteral("duration")).toDouble(), 2.0);
+
+    QSignalSpy changed(masking, &MaskingController::brushAnimationChanged);
+    masking->setBrushAnimation(0, 0, false, QStringLiteral("animate"), true);
+    masking->setBrushAnimation(0, 0, false, QStringLiteral("duration"), 3.5);
+    masking->setBrushAnimation(0, 0, false, QStringLiteral("delay"), 0.5);
+    masking->setBrushAnimation(0, 0, false, QStringLiteral("reverse"), true);
+    masking->setBrushAnimation(0, 0, false, QStringLiteral("reverse"), true); // no change, no edit
+    masking->setBrushAnimation(0, 0, false, QStringLiteral("no-such-key"), 1);
+    QCOMPARE(changed.count(), 4);
+    info = masking->brushAnimation(0, 0, false);
+    QVERIFY(info.value(QStringLiteral("animate")).toBool());
+    QCOMPARE(info.value(QStringLiteral("duration")).toDouble(), 3.5);
+    QCOMPARE(info.value(QStringLiteral("delay")).toDouble(), 0.5);
+    QVERIFY(info.value(QStringLiteral("reverse")).toBool());
+
+    const QList<drift::ClipRef> pinned = drift::linkedMaskAdjustments(*state.project(), 0, 0);
+    QCOMPARE(pinned.size(), 1);
+    const int track = pinned.constFirst().trackIndex;
+    const int clip = pinned.constFirst().clipIndex;
+    drift::Mask mask = state.project()->tracks().at(track).clips.at(clip).mask;
+    QVERIFY(mask.playsBrushStrokes());
+    QCOMPARE(mask.brushAnimDurationUs, drift::secondsToUs(3.5));
+
+    // The inspector edits a mask by copying its map and changing one key: nothing here is lost.
+    QVariantMap map = drift::appdetail::maskToMap(mask);
+    map.insert(QStringLiteral("invert"), true);
+    state.setClipMask(track, clip, map);
+    mask = state.project()->tracks().at(track).clips.at(clip).mask;
+    QVERIFY(mask.invert);
+    QVERIFY(mask.brushAnimate);
+    QVERIFY(mask.brushAnimReverse);
+    QCOMPARE(mask.brushAnimDurationUs, drift::secondsToUs(3.5));
+    QCOMPARE(mask.brushAnimDelayUs, drift::secondsToUs(0.5));
+    QVERIFY(mask.hasBrushRecording());
+
+    state.undo(); // the invert
+    state.undo(); // the reverse
+    mask = state.project()->tracks().at(track).clips.at(clip).mask;
+    QVERIFY(!mask.invert);
+    QVERIFY(!mask.brushAnimReverse);
+    QVERIFY(mask.brushAnimate);
+}
+
+// The ready-made strokes cover the whole frame, in the direction asked for.
+void EditorStateTest::brushPatternsCoverTheFrame()
+{
+    const QSizeF frame(640, 360);
+    const double d = 60.0;
+
+    const QVector<QVector<QPointF>> down = MaskingController::brushPatternPaths(QStringLiteral("zigzag"),
+                                                                               QStringLiteral("down"), frame, d);
+    QVERIFY(down.size() >= 8);
+    // Passes run across the frame from edge to edge, back and forth.
+    QVERIFY(down.at(0).first().x() < 0.0 && down.at(0).last().x() > 640.0);
+    QVERIFY(down.at(1).first().x() > 640.0 && down.at(1).last().x() < 0.0);
+    const auto meanY = [](const QVector<QPointF> &path) {
+        double sum = 0.0;
+        for (const QPointF &p : path)
+            sum += p.y();
+        return sum / path.size();
+    };
+    for (int i = 1; i < down.size(); ++i)
+        QVERIFY(meanY(down.at(i)) > meanY(down.at(i - 1)));
+    // Every row of the frame is within the brush's reach of a pass.
+    for (int y = 0; y <= 360; y += 4) {
+        bool reached = false;
+        for (const QVector<QPointF> &pass : down)
+            reached = reached || qAbs(meanY(pass) - y) <= d / 2.0;
+        QVERIFY2(reached, qPrintable(QStringLiteral("row %1").arg(y)));
+    }
+    const QVector<QVector<QPointF>> up = MaskingController::brushPatternPaths(QStringLiteral("zigzag"),
+                                                                             QStringLiteral("up"), frame, d);
+    QVERIFY(meanY(up.first()) > 300.0);
+
+    const QVector<QVector<QPointF>> right = MaskingController::brushPatternPaths(QStringLiteral("zigzag"),
+                                                                                QStringLiteral("right"), frame, d);
+    QVERIFY(right.first().first().y() < 0.0 && right.first().last().y() > 360.0); // passes run down
+    QVERIFY(right.last().first().x() > right.first().first().x());                // and move right
+
+    const QVector<QVector<QPointF>> sweep = MaskingController::brushPatternPaths(QStringLiteral("sweep"),
+                                                                                QStringLiteral("left"), frame, d);
+    QCOMPARE(sweep.size(), 1);
+    QVERIFY(sweep.first().first().x() > 640.0 && sweep.first().last().x() < 0.0);
+    QVERIFY(qAbs(meanY(sweep.first()) - 180.0) < 5.0);
+
+    // The spiral starts in the centre and ends past the corners, getting further out all the way.
+    const QVector<QVector<QPointF>> spiral = MaskingController::brushPatternPaths(QStringLiteral("spiral"),
+                                                                                 QStringLiteral("right"), frame, d);
+    QVERIFY(spiral.size() >= 2);
+    const QPointF centre(320, 180);
+    QVERIFY(QLineF(spiral.first().first(), centre).length() < 1.0);
+    QVERIFY(QLineF(spiral.last().last(), centre).length() > std::hypot(320.0, 180.0));
+    for (int i = 1; i < spiral.size(); ++i) {
+        QCOMPARE(spiral.at(i).first(), spiral.at(i - 1).last()); // one continuous line
+        QVERIFY(QLineF(spiral.at(i).last(), centre).length() > QLineF(spiral.at(i - 1).last(), centre).length());
+    }
+    QVERIFY(MaskingController::brushPatternPaths(QStringLiteral("zigzag"), QStringLiteral("down"), QSizeF(), d).isEmpty());
+}
+
+// A ready-made stroke with the Eraser wipes the whole clip, records the order it went in and is one
+// undo step.
+void EditorStateTest::brushPatternErasesTheWholeClipInOneEdit()
+{
+    QStandardPaths::setTestModeEnabled(true);
+    const auto restore = qScopeGuard([] { QStandardPaths::setTestModeEnabled(false); });
+
+    AssetLibrary library;
+    AppController state(&library);
+    appendTwoVideoClips(*state.project());
+    state.selectClip(0, 0);
+    MaskingController *masking = state.masking();
+    masking->applyBrushPreset(QStringLiteral("hard-round"));
+    masking->setBrushSize(0.1);
+    masking->setBrushErase(true);
+
+    QVERIFY(masking->brushPattern(0, 0, false, QStringLiteral("zigzag"), QStringLiteral("down")));
+    QVERIFY(masking->waitForBrushSaves());
+    const QList<drift::ClipRef> pinned = drift::linkedMaskAdjustments(*state.project(), 0, 0);
+    QCOMPARE(pinned.size(), 1);
+    const drift::Mask mask = state.project()->tracks().at(pinned.constFirst().trackIndex)
+                                 .clips.at(pinned.constFirst().clipIndex).mask;
+    QVERIFY(mask.hasBrushRecording());
+    const QImage matte(mask.mediaPath);
+    for (int gy = 0; gy <= 4; ++gy) {
+        for (int gx = 0; gx <= 8; ++gx) {
+            const int x = std::min(matte.width() - 1, gx * matte.width() / 8);
+            const int y = std::min(matte.height() - 1, gy * matte.height() / 4);
+            QVERIFY2(qGray(matte.pixel(x, y)) < 5, qPrintable(QStringLiteral("%1,%2").arg(x).arg(y)));
+        }
+    }
+    // Top to bottom: the top of the clip goes first.
+    const QImage order = QImage(mask.brushOrderPath).convertToFormat(QImage::Format_Grayscale16);
+    const auto at = [&order](double x, double y) {
+        return reinterpret_cast<const quint16 *>(order.constScanLine(int(y * (order.height() - 1))))[int(x * (order.width() - 1))];
+    };
+    QVERIFY(at(0.5, 0.05) > 0);
+    QVERIFY(at(0.5, 0.05) < at(0.5, 0.5));
+    QVERIFY(at(0.5, 0.5) < at(0.5, 0.95));
+
+    state.undo();
+    QCOMPARE(drift::linkedMaskAdjustments(*state.project(), 0, 0).size(), 0);
+}
+
+// The Oil Paint brush: a flat bristle tip turned with the stroke drags into streaks along it.
+void EditorStateTest::bristleBrushStreaksFollowTheStroke()
+{
+    drift::masking::BrushTip tip;
+    tip.shape = drift::masking::BrushTipShape::Bristle;
+    tip.hardness = 0.75;
+    tip.roundness = 0.32;
+    tip.angle = 90.0;
+    tip.spacing = 0.03;
+    tip.followDirection = true;
+
+    // How much the paint changes along a line through the stroke's middle part.
+    const auto spread = [](const QImage &image, bool alongRow, int fixed, int from, int to) {
+        int low = 255;
+        int high = 0;
+        for (int i = from; i <= to; ++i) {
+            const int v = qGray(alongRow ? image.pixel(i, fixed) : image.pixel(fixed, i));
+            low = std::min(low, v);
+            high = std::max(high, v);
+        }
+        return high - low;
+    };
+
+    QImage across(400, 200, QImage::Format_Grayscale8);
+    across.fill(0);
+    drift::masking::paintBrushStroke(across, QVector<QPointF>{QPointF(40, 100), QPointF(360, 100)},
+                                     QVector<double>{40.0, 40.0}, tip, 1.0, false);
+    // A horizontal stroke: steady along each row, streaked from row to row.
+    int alongMost = 0;
+    for (int y = 75; y <= 125; y += 5)
+        alongMost = std::max(alongMost, spread(across, true, y, 150, 250));
+    QVERIFY2(alongMost <= 10, qPrintable(QString::number(alongMost)));
+    QVERIFY(spread(across, false, 200, 70, 130) >= 40);
+
+    // The same tip on a vertical stroke turns with it: now the columns are steady.
+    QImage down(200, 400, QImage::Format_Grayscale8);
+    down.fill(0);
+    drift::masking::paintBrushStroke(down, QVector<QPointF>{QPointF(100, 40), QPointF(100, 360)},
+                                     QVector<double>{40.0, 40.0}, tip, 1.0, false);
+    int downMost = 0;
+    for (int x = 75; x <= 125; x += 5)
+        downMost = std::max(downMost, spread(down, false, x, 150, 250));
+    QVERIFY2(downMost <= 10, qPrintable(QString::number(downMost)));
+    QVERIFY(spread(down, true, 200, 70, 130) >= 40);
 }
 
 void EditorStateTest::maskingPolygonMaskIsCreated()

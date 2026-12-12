@@ -242,6 +242,9 @@ QList<MediaEntry> collectMedia(const Project &project, bool embedSource)
             // Masks live on adjustment clips, which this flat walk already covers.
             append(clip.mask.mediaPath, MediaRole::Matte, true);
             append(clip.mask.mediaFgrPath, MediaRole::Matte, true);
+            // Dafin: a painted mask's recorded strokes, so it still plays back once bundled.
+            append(clip.mask.brushOrderPath, MediaRole::Matte, true);
+            append(clip.mask.brushBasePath, MediaRole::Matte, true);
             for (const QString &patch : clip.mask.mediaPatches)
                 append(patch, MediaRole::Matte, true);
             append(clip.faceTrackPath, MediaRole::FaceTrack, true);

@@ -871,6 +871,15 @@ Item {
                         onClicked: root.fillMask(true)
                     }
                 }
+
+                // Dafin: the strokes played back as a brush painting (or, with the Eraser, wiping
+                // the clip away to show the one below), and ready-made strokes over the whole clip.
+                BrushAnimationSection {
+                    width: parent.width
+                    trackIndex: root.trackIndex
+                    clipIndex: root.clipIndex
+                    onHost: true
+                }
             }
 
             // ---- Dafin: AI selection (Object / Quick Selection, selection layers) ----

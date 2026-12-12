@@ -15,9 +15,11 @@
 #include "core/project/Track.h"
 #include "engine/encode/writers/MatteWriter.h"
 #include "engine/packages/effects/EffectCatalog.h"
+#include "core/effects/BrushReveal.h"
 #include "ui/preview/PreviewController.h"
 
 #include <QBuffer>
+#include <QLineF>
 #include <QCoreApplication>
 #include <QDebug>
 #include <QDir>
@@ -257,8 +259,12 @@ inline double pixelNoise(int x, int y, quint32 seed)
 // One stamp of the tip into the stroke's own coverage map. `strength` is how much of the dab lands
 // (the flow, times a pen's pressure); with it at 1 the dab is laid by max, which is what keeps a
 // hard brush from building a dark seam where a stroke crosses itself.
+// `grain` is the stroke's own seed: what a bristle carries has to stay the same from dab to dab, or
+// the streaks would not line up. `along` is how far along the stroke this dab is, written into
+// `reached` (one float per pixel, -1 until a dab first lays paint there) when it is given.
 void stampDab(QImage &coverage, const QPointF &centre, double radiusPx, double angleDeg,
-              const drift::masking::BrushTip &tip, double strength, quint32 seed, QRect *bounds)
+              const drift::masking::BrushTip &tip, double strength, quint32 seed, QRect *bounds,
+              quint32 grain = 0, double along = 0.0, float *reached = nullptr)
 {
     using drift::masking::BrushTipShape;
     if (radiusPx <= 0.0 || strength <= 0.0)
@@ -280,6 +286,8 @@ void stampDab(QImage &coverage, const QPointF &centre, double radiusPx, double a
     const double ca = std::cos(radians);
     const double sa = std::sin(radians);
     const bool full = strength >= 0.999;
+    // A bristle every couple of pixels across the tip, at least a handful on a small brush.
+    const double bristles = std::max(5.0, rMajor / 1.6);
 
     for (int y = y0; y <= y1; ++y) {
         uchar *row = coverage.scanLine(y);
@@ -297,6 +305,7 @@ void stampDab(QImage &coverage, const QPointF &centre, double radiusPx, double a
             case BrushTipShape::Round:
             case BrushTipShape::Chalk:
             case BrushTipShape::Spray:
+            case BrushTipShape::Bristle:
                 d = std::hypot(u, v);
                 break;
             }
@@ -316,6 +325,24 @@ void stampDab(QImage &coverage, const QPointF &centre, double radiusPx, double a
                 // Speckles that thin out toward the rim: paint builds where the hand lingers.
                 if (pixelNoise(x, y, seed) > std::pow(std::max(0.0, 1.0 - d), 0.7))
                     continue;
+            } else if (tip.shape == BrushTipShape::Bristle) {
+                // Across the tip (its long axis) the bristles each carry their own load, blended
+                // into their neighbours; a few run nearly dry. The same bristle lands in the same
+                // place on every dab, so a stroke drags them into streaks.
+                const double across = (u + 1.0) * 0.5 * bristles;
+                const double cell = std::floor(across);
+                const double t = across - cell;
+                const double smooth = t * t * (3.0 - 2.0 * t);
+                const quint32 i0 = quint32(int(cell) + 4096);
+                const double h0 = hashToUnit(i0 * 2654435761U ^ grain);
+                const double h1 = hashToUnit((i0 + 1U) * 2654435761U ^ grain);
+                const double load = h0 + (h1 - h0) * smooth;
+                // Most carry plenty; one in eight runs drier, which is what reads as a brush mark.
+                a *= load < 0.12 ? 0.35 + load * 2.5 : 0.82 + 0.18 * load;
+                // The bristles' tips fray the edge the stroke leads and trails with.
+                if (std::abs(v) > 0.55 && pixelNoise(int(std::floor(across * 3.0)), int(std::abs(v) * 40.0), grain)
+                                              < (std::abs(v) - 0.55) * 1.6)
+                    continue;
             }
             if (a <= 0.0)
                 continue;
@@ -328,6 +355,11 @@ void stampDab(QImage &coverage, const QPointF &centre, double radiusPx, double a
             } else {
                 const double have = row[x] / 255.0;
                 row[x] = uchar(std::lround(std::clamp(have + (1.0 - have) * laid, 0.0, 1.0) * 255.0));
+            }
+            if (reached && row[x] > 0) {
+                float &first = reached[qsizetype(y) * width + x];
+                if (first < 0.0f)
+                    first = float(along);
             }
         }
     }
@@ -346,6 +378,8 @@ QString brushTipShapeToString(BrushTipShape shape)
         return QStringLiteral("chalk");
     case BrushTipShape::Spray:
         return QStringLiteral("spray");
+    case BrushTipShape::Bristle:
+        return QStringLiteral("bristle");
     case BrushTipShape::Round:
         break;
     }
@@ -360,6 +394,8 @@ BrushTipShape brushTipShapeFromString(const QString &name)
         return BrushTipShape::Chalk;
     if (name == QLatin1String("spray"))
         return BrushTipShape::Spray;
+    if (name == QLatin1String("bristle"))
+        return BrushTipShape::Bristle;
     return BrushTipShape::Round;
 }
 
@@ -369,7 +405,7 @@ bool BrushTip::operator==(const BrushTip &other) const
     return shape == other.shape && same(hardness, other.hardness) && same(roundness, other.roundness)
            && same(angle, other.angle) && same(spacing, other.spacing) && same(flow, other.flow)
            && same(scatter, other.scatter) && count == other.count && same(sizeJitter, other.sizeJitter)
-           && same(angleJitter, other.angleJitter);
+           && same(angleJitter, other.angleJitter) && followDirection == other.followDirection;
 }
 
 void paintBrushStroke(QImage &image, const QVector<QPointF> &pixelPoints, double radiusPx, double hardness,
@@ -390,6 +426,17 @@ void paintBrushStroke(QImage &image, const QVector<QPointF> &pixelPoints, const 
                       const BrushTip &tip, double opacity, bool erase, const QVector<double> &opacities,
                       quint32 seed)
 {
+    paintBrushStroke(image, pixelPoints, radiiPx, tip, opacity, erase, opacities, seed, nullptr);
+}
+
+void paintBrushStroke(QImage &image, const QVector<QPointF> &pixelPoints, const QVector<double> &radiiPx,
+                      const BrushTip &tip, double opacity, bool erase, const QVector<double> &opacities,
+                      quint32 seed, BrushStrokeTrace *trace)
+{
+    if (trace) {
+        trace->reached.clear();
+        trace->length = 0.0;
+    }
     if (image.isNull() || pixelPoints.isEmpty() || radiiPx.size() != pixelPoints.size())
         return;
     if (image.format() != QImage::Format_Grayscale8)
@@ -400,6 +447,13 @@ void paintBrushStroke(QImage &image, const QVector<QPointF> &pixelPoints, const 
     QImage coverage(image.size(), QImage::Format_Grayscale8);
     coverage.fill(0);
     QRect bounds;
+    // Dafin: where the stroke went, for a mask that plays its strokes back.
+    float *reached = nullptr;
+    if (trace) {
+        trace->reached = QVector<float>(qsizetype(image.width()) * image.height(), -1.0f);
+        reached = trace->reached.data();
+    }
+    const quint32 grain = seed * 0x9e3779b9U + 0x7f4a7c15U;
 
     const double flow = std::clamp(tip.flow, 0.01, 1.0);
     const int count = std::clamp(tip.count, 1, 8);
@@ -415,25 +469,39 @@ void paintBrushStroke(QImage &image, const QVector<QPointF> &pixelPoints, const 
     // editor while the pointer waits.
     constexpr int kMaxDabs = 40000;
 
+    // How far along the stroke the walk is, and which way it is going (degrees, on screen).
+    double along = 0.0;
+    double heading = 0.0;
     const auto emitAt = [&](const QPointF &centre, double radius, double pressure) {
         for (int k = 0; k < count && stamped < kMaxDabs; ++k, ++stamped) {
             ++dab;
             const double r = radius * (1.0 - sizeJitter * hashToUnit(dab * 3U));
-            const double angle = tip.angle + angleJitter * (hashToUnit(dab * 5U) * 360.0 - 180.0);
+            const double angle = (tip.followDirection ? heading : 0.0) + tip.angle
+                                 + angleJitter * (hashToUnit(dab * 5U) * 360.0 - 180.0);
             QPointF p = centre;
             if (scatter > 0.0) {
                 const double a = hashToUnit(dab * 7U) * 2.0 * M_PI;
                 const double away = scatter * radius * hashToUnit(dab * 11U);
                 p += QPointF(std::cos(a) * away, std::sin(a) * away);
             }
-            stampDab(coverage, p, r, angle, tip, flow * std::clamp(pressure, 0.0, 1.0), dab, &bounds);
+            stampDab(coverage, p, r, angle, tip, flow * std::clamp(pressure, 0.0, 1.0), dab, &bounds, grain,
+                     along, reached);
         }
     };
 
     const auto pressureAt = [&](int i) { return opacities.isEmpty() ? 1.0 : opacities.value(i, 1.0); };
 
+    // The first dab points the way the stroke sets off.
+    for (int i = 1; i < pixelPoints.size(); ++i) {
+        const QPointF step = pixelPoints.at(i) - pixelPoints.at(0);
+        if (std::hypot(step.x(), step.y()) > 1e-9) {
+            heading = qRadiansToDegrees(std::atan2(step.y(), step.x()));
+            break;
+        }
+    }
     emitAt(pixelPoints.constFirst(), radiiPx.constFirst(), pressureAt(0));
     double sinceLast = 0.0;
+    double before = 0.0; // the length of the segments already walked
     for (int i = 1; i < pixelPoints.size() && stamped < kMaxDabs; ++i) {
         const QPointF from = pixelPoints.at(i - 1);
         const QPointF to = pixelPoints.at(i);
@@ -444,6 +512,7 @@ void paintBrushStroke(QImage &image, const QVector<QPointF> &pixelPoints, const 
         const double length = std::hypot(to.x() - from.x(), to.y() - from.y());
         if (length < 1e-9)
             continue;
+        heading = qRadiansToDegrees(std::atan2(to.y() - from.y(), to.x() - from.x()));
         double walked = 0.0;
         while (stamped < kMaxDabs) {
             const double t = walked / length;
@@ -456,9 +525,13 @@ void paintBrushStroke(QImage &image, const QVector<QPointF> &pixelPoints, const 
             walked += need;
             sinceLast = 0.0;
             const double u = walked / length;
+            along = before + walked;
             emitAt(from + (to - from) * u, r0 + (r1 - r0) * u, o0 + (o1 - o0) * u);
         }
+        before += length;
     }
+    if (trace)
+        trace->length = before;
     if (bounds.isNull())
         return;
 
@@ -587,6 +660,7 @@ struct BrushPresetDef
     bool pressureSize;
     bool pressureOpacity;
     double opacity;
+    bool followDirection = false;
 };
 
 using Tip = drift::masking::BrushTipShape;
@@ -619,6 +693,14 @@ const BrushPresetDef kBrushPresets[] = {
     {"pencil", QT_TRANSLATE_NOOP("MaskingController", "Pencil"),
      QT_TRANSLATE_NOOP("MaskingController", "Hard and thin, for picking out small bits"),
      Tip::Round, 1.0, 1.0, 0.0, 0.04, 1.0, 0.0, 1, 0.10, 0.0, true, false, 1.0},
+    // Dafin: a flat oil brush. Its bristles turn with the stroke and drag into streaks along it.
+    {"oil-paint", QT_TRANSLATE_NOOP("MaskingController", "Oil Paint"),
+     QT_TRANSLATE_NOOP("MaskingController", "A flat bristle brush: streaks that follow the stroke, as oil paint leaves them"),
+     Tip::Bristle, 0.75, 0.32, 90.0, 0.03, 1.0, 0.0, 1, 0.0, 0.0, false, false, 1.0, true},
+    // Dafin: a spray can, harder and denser than the airbrush, with a few drops thrown wide.
+    {"spray-can", QT_TRANSLATE_NOOP("MaskingController", "Spray Can"),
+     QT_TRANSLATE_NOOP("MaskingController", "A spray can: a dense cloud of droplets with some flying wide"),
+     Tip::Spray, 0.3, 1.0, 0.0, 0.04, 0.45, 0.25, 4, 0.15, 0.0, false, false, 1.0},
 };
 
 } // namespace
@@ -713,6 +795,14 @@ void MaskingController::setBrushAngleJitter(double jitter)
     emit brushSettingsChanged();
 }
 
+void MaskingController::setBrushFollowDirection(bool on)
+{
+    if (on == tip().followDirection)
+        return;
+    tip().followDirection = on;
+    emit brushSettingsChanged();
+}
+
 void MaskingController::setBrushSmoothing(double smoothing)
 {
     const double clamped = std::clamp(smoothing, 0.0, 1.0);
@@ -756,6 +846,7 @@ QString MaskingController::brushPreset() const
         candidate.count = preset.count;
         candidate.sizeJitter = preset.sizeJitter;
         candidate.angleJitter = preset.angleJitter;
+        candidate.followDirection = preset.followDirection;
         if (candidate == tip() && preset.pressureSize == settings().pressureSize
             && preset.pressureOpacity == settings().pressureOpacity) {
             return QString::fromLatin1(preset.id);
@@ -793,6 +884,7 @@ void MaskingController::applyBrushPreset(const QString &id)
         set.tip.count = preset.count;
         set.tip.sizeJitter = preset.sizeJitter;
         set.tip.angleJitter = preset.angleJitter;
+        set.tip.followDirection = preset.followDirection;
         set.pressureSize = preset.pressureSize;
         set.pressureOpacity = preset.pressureOpacity;
         set.opacity = preset.opacity;
@@ -822,6 +914,7 @@ QString MaskingController::brushSample(int width, int height, const QString &pre
             sampleTip.count = preset.count;
             sampleTip.sizeJitter = preset.sizeJitter;
             sampleTip.angleJitter = preset.angleJitter;
+            sampleTip.followDirection = preset.followDirection;
             opacity = preset.opacity;
             found = true;
             break;
@@ -852,6 +945,194 @@ QString MaskingController::brushSample(int width, int height, const QString &pre
     if (!rgba.save(&buffer, "PNG"))
         return {};
     return QStringLiteral("data:image/png;base64,") + QString::fromLatin1(png.toBase64());
+}
+
+QVariantMap MaskingController::brushAnimation(int trackIndex, int clipIndex, bool onHost) const
+{
+    QVariantMap out{{QStringLiteral("has"), false}, {QStringLiteral("recorded"), false},
+                    {QStringLiteral("animate"), false}, {QStringLiteral("duration"), 2.0},
+                    {QStringLiteral("delay"), 0.0}, {QStringLiteral("reverse"), false}};
+    if (!m_app->isValidClipIndex(trackIndex, clipIndex))
+        return out;
+    const QPair<int, int> brush = onHost ? hostBrushMask(trackIndex, clipIndex) : selectedBrushMask(trackIndex, clipIndex);
+    if (brush.first < 0)
+        return out;
+    const drift::Mask &mask = m_app->m_project.tracks().at(brush.first).clips.at(brush.second).mask;
+    out.insert(QStringLiteral("has"), true);
+    out.insert(QStringLiteral("recorded"), mask.hasBrushRecording());
+    out.insert(QStringLiteral("animate"), mask.brushAnimate);
+    out.insert(QStringLiteral("duration"), drift::usToSeconds(mask.brushAnimDurationUs));
+    out.insert(QStringLiteral("delay"), drift::usToSeconds(mask.brushAnimDelayUs));
+    out.insert(QStringLiteral("reverse"), mask.brushAnimReverse);
+    return out;
+}
+
+void MaskingController::setBrushAnimation(int trackIndex, int clipIndex, bool onHost, const QString &key,
+                                          const QVariant &value)
+{
+    if (!m_app->isValidClipIndex(trackIndex, clipIndex))
+        return;
+    const QPair<int, int> brush = onHost ? hostBrushMask(trackIndex, clipIndex) : selectedBrushMask(trackIndex, clipIndex);
+    if (brush.first < 0)
+        return;
+    drift::Mask mask = m_app->m_project.tracks().at(brush.first).clips.at(brush.second).mask;
+    const drift::Mask was = mask;
+    if (key == QLatin1String("animate"))
+        mask.brushAnimate = value.toBool();
+    else if (key == QLatin1String("duration"))
+        mask.brushAnimDurationUs = drift::secondsToUs(std::clamp(value.toDouble(), 0.1, 600.0));
+    else if (key == QLatin1String("delay"))
+        mask.brushAnimDelayUs = drift::secondsToUs(std::clamp(value.toDouble(), 0.0, 600.0));
+    else if (key == QLatin1String("reverse"))
+        mask.brushAnimReverse = value.toBool();
+    else
+        return;
+    if (mask == was)
+        return;
+    const drift::Project before = m_app->m_project;
+    m_app->writeClipMask(brush.first, brush.second, mask);
+    m_app->pushProjectEdit(before, tr("Brush animation"));
+    m_app->finishEdit(tr("Brush animation changed"));
+    emit brushAnimationChanged();
+}
+
+QVector<QVector<QPointF>> MaskingController::brushPatternPaths(const QString &pattern, const QString &direction,
+                                                              const QSizeF &frame, double diameterPx)
+{
+    QVector<QVector<QPointF>> paths;
+    const double w = frame.width();
+    const double h = frame.height();
+    if (w <= 0.0 || h <= 0.0 || diameterPx <= 0.0)
+        return paths;
+    const double d = diameterPx;
+    // Passes overlap by a third of the brush, so the strips between them leave no gap.
+    const double pitch = 0.68 * d;
+    const double margin = 0.5 * d;
+    const double step = std::max(1.0, d / 3.0);
+    const bool horizontal = direction == QLatin1String("down") || direction == QLatin1String("up");
+    const bool backwards = direction == QLatin1String("up") || direction == QLatin1String("left");
+
+    // A hand is never quite straight: a slow, small wave along each pass.
+    const auto wave = [d](double along, int pass) {
+        return 0.06 * d * std::sin(along / (3.3 * d) * 2.0 * M_PI + pass * 1.7);
+    };
+
+    if (pattern == QLatin1String("sweep")) {
+        // One pass through the middle, travelling `direction`.
+        const bool across = direction == QLatin1String("right") || direction == QLatin1String("left");
+        const double length = across ? w : h;
+        QVector<QPointF> path;
+        for (double a = -margin; a <= length + margin + 1e-9; a += step) {
+            const double t = backwards ? length - a : a;
+            const double off = wave(a, 0);
+            path.append(across ? QPointF(t, h / 2.0 + off) : QPointF(w / 2.0 + off, t));
+        }
+        paths.append(path);
+        return paths;
+    }
+
+    if (pattern == QLatin1String("spiral")) {
+        // From the centre out until the corners are covered; right and down turn clockwise (on
+        // screen, y down), left and up the other way.
+        const double sign = backwards ? -1.0 : 1.0;
+        const QPointF centre(w / 2.0, h / 2.0);
+        const double reach = std::hypot(w, h) / 2.0 + margin;
+        const double perTurn = pitch / (2.0 * M_PI);
+        QVector<QPointF> path;
+        double theta = 0.0;
+        double radius = 0.0;
+        while (radius <= reach) {
+            path.append(centre + QPointF(std::cos(theta) * radius, sign * std::sin(theta) * radius));
+            // About `step` of arc each time, however far out.
+            theta += step / std::max(radius, d * 0.5);
+            radius = perTurn * theta;
+            // One stroke per turn, ending where the next begins: each stays well inside the
+            // engine's dab budget however big the frame.
+            if (theta > 2.0 * M_PI * (paths.size() + 1)) {
+                path.append(centre + QPointF(std::cos(theta) * radius, sign * std::sin(theta) * radius));
+                paths.append(path);
+                path = {path.constLast()};
+            }
+        }
+        if (path.size() > 1)
+            paths.append(path);
+        return paths;
+    }
+
+    // Zigzag: passes across the frame, back and forth, the painting moving `direction`.
+    const double cross = horizontal ? h : w;  // the way the painting advances
+    const double length = horizontal ? w : h; // each pass
+    int pass = 0;
+    for (double c = 0.35 * d; c - 0.35 * d < cross && pass < 200; c += pitch, ++pass) {
+        const double at = backwards ? cross - c : c;
+        const bool forth = pass % 2 == 0;
+        QVector<QPointF> path;
+        for (double a = -margin; a <= length + margin + 1e-9; a += step) {
+            const double t = forth ? a : length - a;
+            const double off = at + wave(a, pass);
+            path.append(horizontal ? QPointF(t, off) : QPointF(off, t));
+        }
+        paths.append(path);
+    }
+    return paths;
+}
+
+bool MaskingController::brushPattern(int trackIndex, int clipIndex, bool onHost, const QString &pattern,
+                                     const QString &direction)
+{
+    if (!isBrushTarget(trackIndex, clipIndex) || m_effectPaint || m_stroke.active)
+        return false;
+    // A cutout's frame fix is painted by hand on one frame, not by a pattern over the clip.
+    if (selectedCutoutMask(trackIndex, clipIndex).first >= 0)
+        return false;
+    const QSizeF frame = brushFrameSize(trackIndex, clipIndex);
+    if (frame.isEmpty())
+        return false;
+
+    BrushPreviewStroke brush;
+    brush.erase = m_brushErase;
+    applySettingsToStroke(brush);
+    // A brush too small to cover the frame in a reasonable number of passes is widened to a
+    // twenty-fifth of its shorter side.
+    const double shorter = std::min(frame.width(), frame.height());
+    brush.size = std::max(brush.size, shorter / 25.0 / frame.width());
+    const double diameter = brush.size * frame.width();
+
+    // Each path is a stroke of its own when it is long: the engine stops a single stroke at its dab
+    // budget, and a spray's several dabs a step would hit it on a big frame.
+    const double spacingPx = std::max(1.0, std::clamp(brush.tip.spacing, 0.01, 2.0) * diameter);
+    const double dabsPerPx = std::clamp(brush.tip.count, 1, 8) / spacingPx;
+    const double maxLength = 30000.0 / dabsPerPx;
+
+    QVector<BrushPreviewStroke> strokes;
+    for (const QVector<QPointF> &path : brushPatternPaths(pattern, direction, frame, diameter)) {
+        BrushPreviewStroke stroke = brush;
+        double length = 0.0;
+        for (int i = 0; i < path.size(); ++i) {
+            if (i > 0)
+                length += QLineF(path.at(i - 1), path.at(i)).length();
+            stroke.points.append(QPointF(path.at(i).x() / frame.width(), path.at(i).y() / frame.height()));
+            stroke.pressures.append(1.0);
+            if (length >= maxLength && i + 1 < path.size()) {
+                strokes.append(stroke);
+                stroke = brush;
+                stroke.points = {QPointF(path.at(i).x() / frame.width(), path.at(i).y() / frame.height())};
+                stroke.pressures = {1.0};
+                length = 0.0;
+            }
+        }
+        if (stroke.points.size() > 1)
+            strokes.append(stroke);
+    }
+    if (strokes.isEmpty())
+        return false;
+
+    // The commit reads brushOnHost synchronously, as the Video tab's Fill does.
+    const bool was = m_brushOnHost;
+    m_brushOnHost = onHost;
+    paintMaskStrokes(trackIndex, clipIndex, strokes, 0, tr("Brush pattern"));
+    m_brushOnHost = was;
+    return true;
 }
 
 void MaskingController::applySettingsToStroke(BrushPreviewStroke &stroke) const
@@ -1277,6 +1558,15 @@ void MaskingController::paintStroke(int trackIndex, int clipIndex, const BrushPr
         paintCutoutPatch(m_app->m_project.tracks().at(cutout.first).clips.at(cutout.second).id, stroke, strokeSeq);
         return;
     }
+    paintMaskStrokes(trackIndex, clipIndex, {stroke}, strokeSeq, tr("Brush stroke"));
+}
+
+void MaskingController::paintMaskStrokes(int trackIndex, int clipIndex, const QVector<BrushPreviewStroke> &strokes,
+                                         quint64 strokeSeq, const QString &undoText)
+{
+    if (strokes.isEmpty())
+        return;
+    const BrushPreviewStroke &stroke = strokes.constFirst();
     bool fromMemory = false;
     QImage image = brushImage(trackIndex, clipIndex, &fromMemory);
     const QSizeF frame = brushFrameSize(trackIndex, clipIndex);
@@ -1296,6 +1586,8 @@ void MaskingController::paintStroke(int trackIndex, int clipIndex, const BrushPr
     // rect and the stroke is carried into it instead.
     drift::masking::MatteSpace space = drift::masking::MatteSpace::fullFrame(frame, image.size());
     bool resetGeometry = fromMemory && m_brushResetPending;
+    // The matte was redrawn into the whole frame just now: the old recording no longer lines up.
+    bool rebaked = false;
     const QPair<int, int> brush = selectedBrushMask(trackIndex, clipIndex);
     if (!resetGeometry && brush.first >= 0) {
         const drift::Clip &adjustment = m_app->m_project.tracks().at(brush.first).clips.at(brush.second);
@@ -1314,25 +1606,41 @@ void MaskingController::paintStroke(int trackIndex, int clipIndex, const BrushPr
                 image = drift::masking::matteInFullFrame(image, placed, brushMatteSize(trackIndex, clipIndex));
                 space = drift::masking::MatteSpace::fullFrame(frame, image.size());
                 resetGeometry = true;
+                rebaked = true;
             }
         }
     }
 
-    QVector<QPointF> pixels;
-    QVector<double> radii;
-    pixels.reserve(stroke.points.size());
-    radii.reserve(stroke.points.size());
-    // The brush size is a share of the frame's width: the dab is that many frame pixels across on
-    // screen, whatever the matte's resolution or rect.
-    const double radiusFramePx = stroke.size * frame.width() / 2.0;
-    for (int i = 0; i < stroke.points.size(); ++i) {
-        pixels.append(space.toMatte(stroke.points.at(i)));
-        radii.append(radiusFramePx * space.matteScale()
-                     * brushPressureScale(stroke.pressures.value(i, 1.0), stroke.pressureSize));
+    // Dafin: every stroke is recorded as well as painted, so the mask can play its strokes back
+    // (Mask::brushOrderPath) whenever the user asks, including for strokes painted before.
+    BrushRecordingSave recording = brushRecordingFor(trackIndex, clipIndex, fromMemory, image, rebaked);
+
+    int index = 0;
+    for (const BrushPreviewStroke &each : strokes) {
+        QVector<QPointF> pixels;
+        QVector<double> radii;
+        pixels.reserve(each.points.size());
+        radii.reserve(each.points.size());
+        // The brush size is a share of the frame's width: the dab is that many frame pixels across
+        // on screen, whatever the matte's resolution or rect.
+        const double radiusFramePx = each.size * frame.width() / 2.0;
+        for (int i = 0; i < each.points.size(); ++i) {
+            pixels.append(space.toMatte(each.points.at(i)));
+            radii.append(radiusFramePx * space.matteScale()
+                         * brushPressureScale(each.pressures.value(i, 1.0), each.pressureSize));
+        }
+        drift::masking::BrushStrokeTrace trace;
+        drift::masking::paintBrushStroke(image, pixels, radii, each.tip, each.opacity, each.erase,
+                                         brushStrokePressures(each), quint32(each.seq) + 1U + quint32(index++),
+                                         recording.order.isNull() ? nullptr : &trace);
+        if (!recording.order.isNull() && recording.order.size() == image.size()) {
+            drift::brushreveal::Recording merged{recording.order, recording.length};
+            drift::brushreveal::addStroke(merged, trace.reached, trace.length);
+            recording.order = merged.order;
+            recording.length = merged.length;
+        }
     }
-    drift::masking::paintBrushStroke(image, pixels, radii, stroke.tip, stroke.opacity, stroke.erase,
-                                     brushStrokePressures(stroke), quint32(stroke.seq) + 1U);
-    commitBrushMatte(trackIndex, clipIndex, image, tr("Brush stroke"), strokeSeq, resetGeometry);
+    commitBrushMatte(trackIndex, clipIndex, image, undoText, strokeSeq, resetGeometry, recording);
 }
 
 const BrushPreviewStroke *MaskingController::previewStroke(int index) const
@@ -1475,8 +1783,11 @@ void MaskingController::brushFill(int trackIndex, int clipIndex, bool clear)
     // (filling a shrunk rect left a strip uncovered along its edges).
     QImage image(brushMatteSize(trackIndex, clipIndex), QImage::Format_Grayscale8);
     image.fill(clear ? 0 : 255);
+    // Dafin: the matte starts over, and so does its stroke recording.
+    BrushRecordingSave recording;
+    recording.clear = true;
     commitBrushMatte(trackIndex, clipIndex, image, clear ? tr("Clear mask") : tr("Fill mask"), 0,
-                     /*resetGeometry=*/true);
+                     /*resetGeometry=*/true, recording);
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -2037,8 +2348,53 @@ QImage MaskingController::brushImage(int trackIndex, int clipIndex, bool *fromMe
     return image;
 }
 
+MaskingController::BrushRecordingSave MaskingController::brushRecordingFor(int trackIndex, int clipIndex,
+                                                                         bool fromMemory, const QImage &before,
+                                                                         bool restart) const
+{
+    BrushRecordingSave out;
+    if (!restart && fromMemory) {
+        // A save is still in flight: the project lags, so the copy kept with m_brushImage is the
+        // only current one (null when the newest save was a Fill or Clear).
+        // After a failed save the base it was to write may never have been written; the pool saves
+        // in order, so a base still waiting in it is not missing, only a failed one is.
+        const bool baseLost = m_brushSaveFailed && !QFileInfo::exists(m_brushRecording.basePath);
+        if (!baseLost && !m_brushRecording.order.isNull() && m_brushRecording.order.size() == before.size()) {
+            out.order = m_brushRecording.order;
+            out.length = m_brushRecording.length;
+            out.basePath = m_brushRecording.basePath;
+        }
+    } else if (!restart) {
+        const QPair<int, int> brush = selectedBrushMask(trackIndex, clipIndex);
+        if (brush.first >= 0) {
+            const drift::Mask &mask = m_app->m_project.tracks().at(brush.first).clips.at(brush.second).mask;
+            if (mask.hasBrushRecording() && QFileInfo::exists(mask.brushBasePath)) {
+                const QImage order(mask.brushOrderPath);
+                if (!order.isNull() && order.size() == before.size()) {
+                    out.order = order.convertToFormat(QImage::Format_Grayscale16);
+                    out.length = order.text(drift::brushreveal::lengthKey()).toDouble();
+                    out.basePath = mask.brushBasePath;
+                }
+            }
+        }
+    }
+    if (out.order.isNull()) {
+        // A new recording: nothing reached yet, and what each pixel shows until it is reached is
+        // the matte as it is now.
+        out.order = QImage(before.size(), QImage::Format_Grayscale16);
+        out.order.fill(0);
+        out.length = 0.0;
+        out.base = before.convertToFormat(QImage::Format_Grayscale8);
+        out.basePath = QDir(drift::matteCacheDir())
+                           .filePath(QUuid::createUuid().toString(QUuid::WithoutBraces) + QStringLiteral("-base.png"));
+    }
+    out.orderPath = QDir(drift::matteCacheDir())
+                        .filePath(QUuid::createUuid().toString(QUuid::WithoutBraces) + QStringLiteral("-order.png"));
+    return out;
+}
+
 void MaskingController::commitBrushMatte(int trackIndex, int clipIndex, const QImage &image, const QString &undoText,
-                                         quint64 strokeSeq, bool resetGeometry)
+                                         quint64 strokeSeq, bool resetGeometry, const BrushRecordingSave &recording)
 {
     const QString path = QDir(drift::matteCacheDir())
                              .filePath(QUuid::createUuid().toString(QUuid::WithoutBraces) + QStringLiteral(".png"));
@@ -2052,12 +2408,31 @@ void MaskingController::commitBrushMatte(int trackIndex, int clipIndex, const QI
     m_brushPendingPath = path;
     m_brushClipId = clipId;
     m_sessionBrushMattes.insert(QFileInfo(path).absoluteFilePath());
+    // Dafin: the recording rides along with the matte. Kept in memory under m_brushImage's rule;
+    // the files go in m_sessionBrushMattes, so an unreachable one is swept like an old matte.
+    m_brushRecording = recording.writes() ? recording : BrushRecordingSave();
+    m_brushRecording.base = QImage(); // written once; later saves name the file
+    if (recording.writes()) {
+        m_sessionBrushMattes.insert(QFileInfo(recording.orderPath).absoluteFilePath());
+        m_sessionBrushMattes.insert(QFileInfo(recording.basePath).absoluteFilePath());
+    }
     setBrushSavesInFlight(m_brushSavesInFlight + 1);
     const bool onHost = m_brushOnHost;
-    (void)QtConcurrent::run(&m_brushPool, [this, image, path, clipId, undoText, strokeSeq, onHost, resetGeometry] {
-        const bool ok = image.convertToFormat(QImage::Format_Grayscale8).save(path, "PNG");
-        QMetaObject::invokeMethod(this, [this, ok, path, clipId, undoText, strokeSeq, onHost, resetGeometry] {
-            finishBrushSave(ok, path, clipId, undoText, strokeSeq, onHost, resetGeometry);
+    (void)QtConcurrent::run(&m_brushPool, [this, image, path, clipId, undoText, strokeSeq, onHost, resetGeometry,
+                                           recording] {
+        bool ok = image.convertToFormat(QImage::Format_Grayscale8).save(path, "PNG");
+        if (ok && recording.writes()) {
+            QImage order = recording.order;
+            order.setText(drift::brushreveal::lengthKey(), QString::number(recording.length, 'g', 17));
+            ok = order.save(recording.orderPath, "PNG");
+            if (ok && !recording.base.isNull())
+                ok = recording.base.save(recording.basePath, "PNG");
+        }
+        BrushRecordingSave landed = recording;
+        landed.order = QImage(); // the files hold them now; nothing to carry back across threads
+        landed.base = QImage();
+        QMetaObject::invokeMethod(this, [this, ok, path, clipId, undoText, strokeSeq, onHost, resetGeometry, landed] {
+            finishBrushSave(ok, path, clipId, undoText, strokeSeq, onHost, resetGeometry, landed);
         }, Qt::QueuedConnection);
     });
 }
@@ -2081,8 +2456,20 @@ bool MaskingController::waitForBrushSaves(int timeoutMs)
 }
 
 void MaskingController::finishBrushSave(bool ok, const QString &path, const QString &clipId, const QString &undoText,
-                                        quint64 strokeSeq, bool onHost, bool resetGeometry)
+                                        quint64 strokeSeq, bool onHost, bool resetGeometry,
+                                        const BrushRecordingSave &recording)
 {
+    // Dafin: the mask's stroke recording follows its matte: replaced by a new one, emptied by a Fill
+    // or Clear, left alone otherwise. How it plays (brushAnimate and the rest) is the mask's own.
+    const auto applyRecording = [&recording](drift::Mask &mask) {
+        if (recording.clear) {
+            mask.brushOrderPath.clear();
+            mask.brushBasePath.clear();
+        } else if (!recording.orderPath.isEmpty() && !recording.basePath.isEmpty()) {
+            mask.brushOrderPath = recording.orderPath;
+            mask.brushBasePath = recording.basePath;
+        }
+    };
     setBrushSavesInFlight(m_brushSavesInFlight - 1);
     // The newest save landed: the project now has the rect its image was painted in.
     if (ok && path == m_brushPendingPath)
@@ -2128,6 +2515,7 @@ void MaskingController::finishBrushSave(bool ok, const QString &path, const QStr
     if (brush.first >= 0) {
         drift::Mask mask = m_app->m_project.tracks().at(brush.first).clips.at(brush.second).mask;
         mask.mediaPath = path;
+        applyRecording(mask);
         if (resetGeometry) {
             // The image was painted in the whole frame (paintStroke, brushFill).
             mask.x = 0.5;
@@ -2148,6 +2536,7 @@ void MaskingController::finishBrushSave(bool ok, const QString &path, const QStr
 
     drift::Mask mask = drift::fullFrameMediaMask(path);
     mask.name = tr("Brush");
+    applyRecording(mask);
 
     // Draw Mask on the Video tab: the clip's own mask becomes the painted one (Filmora swaps the
     // mask type the same way), keeping its invert, blend and on/off, so the tab keeps showing it.

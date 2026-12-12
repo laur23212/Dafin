@@ -290,6 +290,16 @@ PanelFrame {
                     onClicked: root.fillBrush(true)
                 }
             }
+
+            // Dafin: the strokes played back as a brush painting (or, with the Eraser, wiping the
+            // clip away to show the one below), and ready-made strokes over the whole clip.
+            BrushAnimationSection {
+                visible: root.stackModel.cutoutFixId === "" && root.target.kind === "clip"
+                width: parent.width
+                trackIndex: root.target.kind === "clip" ? root.target.track : -1
+                clipIndex: root.target.kind === "clip" ? root.target.clip : -1
+                onHost: false
+            }
         }
     }
 
