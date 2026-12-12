@@ -10,20 +10,39 @@ QuickSetupPage {
     glyph: Theme.icons.sun
     contentMaxWidth: 900
 
+    // Dafin's own looks, offered first (Premium is what a new install starts in). Shipped themes
+    // are not "builtIn", so they are picked by id from the catalog; one that is missing is skipped.
+    readonly property var featuredIds: [
+        "dafin-premium",
+        "dafin-premium-ocean-depth",
+        "dafin-premium-violet-dusk",
+        "dafin-skin-deep-space-nebula"
+    ]
+
+    function detailFor(t) {
+        return t.hasVariants ? qsTr("Dark and light")
+               : t.variant === "light" ? qsTr("Light") : qsTr("Dark")
+    }
+
     readonly property var options: {
         const _revision = ThemeManager.themes
         const out = [{ id: "system", name: qsTr("Match system"), detail: qsTr("Follows light and dark") }]
         const themes = ThemeManager.themes || []
+        for (let f = 0; f < featuredIds.length; ++f) {
+            for (let i = 0; i < themes.length; ++i) {
+                const t = themes[i]
+                if (t.id !== featuredIds[f])
+                    continue
+                // Shipped themes keep their file name in `name`; `label` is the title people read.
+                out.push({ id: t.id, name: t.label || t.name, detail: detailFor(t) })
+                break
+            }
+        }
         for (let i = 0; i < themes.length; ++i) {
             const t = themes[i]
             if (!t.builtIn)
                 continue
-            out.push({
-                id: t.id,
-                name: t.name,
-                detail: t.hasVariants ? qsTr("Dark and light")
-                        : t.variant === "light" ? qsTr("Light") : qsTr("Dark")
-            })
+            out.push({ id: t.id, name: t.name, detail: detailFor(t) })
         }
         return out
     }
