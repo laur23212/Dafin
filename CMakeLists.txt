@@ -2258,6 +2258,21 @@ qt_add_resources(drift "drift_asset_library"
         asset-library/stickers/CLASSIC_CP61_02_V1.json
         asset-library/stickers/CLASSIC_CP61_03_V1.json
         asset-library/stickers/SOCIAL_CP62_01_V2.json
+        # Vector-only stickers from CP88 on (no embedded art)
+        asset-library/stickers/STATUS_CP88_01_V1.json
+        asset-library/stickers/UI_CP88_01_V1.json
+        asset-library/stickers/AUDIO_CP89_01_V1.json
+        asset-library/stickers/EDU_CP89_01_V1.json
+        asset-library/stickers/EDU_CP90_01_V1.json
+        asset-library/stickers/EDU_CP90_02_V1.json
+        asset-library/stickers/EDU_CP91_01_V1.json
+        asset-library/stickers/EDU_CP91_02_V1.json
+        asset-library/stickers/TRANSPORT_CP92_01_V1.json
+        asset-library/stickers/TRANSPORT_CP92_02_V1.json
+        asset-library/stickers/EDU_CP95_01_V1.json
+        asset-library/stickers/EDU_CP95_02_V1.json
+        asset-library/stickers/SCHOOL_CP96_01_V1.json
+        asset-library/stickers/SCHOOL_CP96_02_V1.json
         asset-library/titles/chapter-line.json
         asset-library/titles/corner-tag.json
         asset-library/titles/lower-third-slide.json
@@ -2265,13 +2280,21 @@ qt_add_resources(drift "drift_asset_library"
         asset-library/titles/title-fade-up.json
 )
 
-# Dafin textured sticker set (95 Lotties with embedded artwork, ~72 MB of JSON). It would make an
+# Dafin textured sticker set (121 Lotties with embedded artwork, ~100 MB of JSON). It would make an
 # unusably large generated .cpp, so it is a BIG_RESOURCES object; no compression (the artwork is
 # base64 PNG, which does not shrink). Same /asset-library prefix as the Open Library above.
 file(GLOB DAFIN_TEXTURED_STICKERS CONFIGURE_DEPENDS RELATIVE "${CMAKE_SOURCE_DIR}"
     "${CMAKE_SOURCE_DIR}/asset-library/stickers/CANDLE_*.json"
     "${CMAKE_SOURCE_DIR}/asset-library/stickers/CRAFT_*.json"
-    "${CMAKE_SOURCE_DIR}/asset-library/stickers/DOODLE_*.json")
+    "${CMAKE_SOURCE_DIR}/asset-library/stickers/DOODLE_*.json"
+    "${CMAKE_SOURCE_DIR}/asset-library/stickers/FOOD_CP*.json"
+    "${CMAKE_SOURCE_DIR}/asset-library/stickers/STAMP_CP*.json"
+    "${CMAKE_SOURCE_DIR}/asset-library/stickers/TIME_CP*.json"
+    "${CMAKE_SOURCE_DIR}/asset-library/stickers/IDEA_CP*.json"
+    "${CMAKE_SOURCE_DIR}/asset-library/stickers/EDU_CP77_*.json"
+    "${CMAKE_SOURCE_DIR}/asset-library/stickers/WEATHER_CP*.json"
+    "${CMAKE_SOURCE_DIR}/asset-library/stickers/NATURE_CP*.json"
+    "${CMAKE_SOURCE_DIR}/asset-library/stickers/HALLOWEEN_CP*.json")
 list(SORT DAFIN_TEXTURED_STICKERS)
 qt_add_resources(drift "drift_asset_library_textured"
     PREFIX "/asset-library"

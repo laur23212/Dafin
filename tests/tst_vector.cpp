@@ -1,6 +1,9 @@
 #include <QtTest>
 
 #include <QFile>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QThread>
 #include <QVector>
 
@@ -101,6 +104,7 @@ private slots:
     void thumbnailIsMidAnimation();
     void compositorRendersVectorClip();
     void compositorFollowsSpeedAndReverse();
+    void newLibraryStickersRender();
 };
 
 void VectorTest::inspectLottieReportsDocument()
@@ -777,6 +781,97 @@ void VectorTest::compositorFollowsSpeedAndReverse()
                  qPrintable(QString::number(redCentreX(compositor.compositeAt(0)))));
         QVERIFY2(qAbs(redCentreX(compositor.compositeAt(secondsToUs(1.0))) - 100) <= 2,
                  qPrintable(QString::number(redCentreX(compositor.compositeAt(secondsToUs(1.0))))));
+    }
+}
+
+// The stickers of the CP75-CP96 handoff were added without a Skottie run: each must parse with no
+// renderer warnings and draw at the start, the middle, the end and at its thumbnail time.
+void VectorTest::newLibraryStickersRender()
+{
+    static const char *const stickers[] = {
+        "FOOD_CP75_01_V1",
+        "STAMP_CP75_01_V1",
+        "TIME_CP76_01_V1",
+        "IDEA_CP76_01_V1",
+        "EDU_CP77_01_V1",
+        "WEATHER_CP79_01_V1",
+        "WEATHER_CP79_02_V1",
+        "WEATHER_CP79_03_V3",
+        "WEATHER_CP79_04_V2",
+        "NATURE_CP81_01_V1",
+        "NATURE_CP82_01_V1",
+        "NATURE_CP82_02_V1",
+        "NATURE_CP82_03_V1",
+        "NATURE_CP82_04_V1",
+        "HALLOWEEN_CP84_02_V1",
+        "HALLOWEEN_CP84_03_V1",
+        "HALLOWEEN_CP84_04_V1",
+        "HALLOWEEN_CP84_05_V1",
+        "HALLOWEEN_CP84_07_V1",
+        "HALLOWEEN_CP84_09_V1",
+        "HALLOWEEN_CP85_01_V1",
+        "HALLOWEEN_CP85_02_V1",
+        "HALLOWEEN_CP85_03_V1",
+        "HALLOWEEN_CP86_03_V1",
+        "HALLOWEEN_CP87_01_V1",
+        "HALLOWEEN_CP87_02_V1",
+        "STATUS_CP88_01_V1",
+        "UI_CP88_01_V1",
+        "AUDIO_CP89_01_V1",
+        "EDU_CP89_01_V1",
+        "EDU_CP90_01_V1",
+        "EDU_CP90_02_V1",
+        "EDU_CP91_01_V1",
+        "EDU_CP91_02_V1",
+        "TRANSPORT_CP92_01_V1",
+        "TRANSPORT_CP92_02_V1",
+        "EDU_CP95_01_V1",
+        "EDU_CP95_02_V1",
+        "SCHOOL_CP96_01_V1",
+        "SCHOOL_CP96_02_V1",
+    };
+    const QString library = QStringLiteral(DRIFT_TEST_DATA_DIR "/../../asset-library/");
+    QFile indexFile(library + QStringLiteral("index.json"));
+    QVERIFY(indexFile.open(QIODevice::ReadOnly));
+    const QJsonArray items = QJsonDocument::fromJson(indexFile.readAll()).object().value(QStringLiteral("items")).toArray();
+
+    for (const char *name : stickers) {
+        const QString file = QStringLiteral("stickers/") + QLatin1String(name) + QStringLiteral(".json");
+        double previewAt = -1.0;
+        for (const QJsonValue &v : items) {
+            if (v.toObject().value(QStringLiteral("file")).toString() == file)
+                previewAt = v.toObject().value(QStringLiteral("previewAt")).toDouble(-1.0);
+        }
+        QVERIFY2(previewAt >= 0.0, name);
+
+        QFile f(library + file);
+        QVERIFY2(f.open(QIODevice::ReadOnly), name);
+        const QByteArray bytes = f.readAll();
+
+        const vec::InspectReport report = vec::inspectVector(bytes, VectorKind::Lottie);
+        QVERIFY2(report.ok, qPrintable(file + QLatin1Char(' ') + report.error));
+        QVERIFY2(report.unsupported.isEmpty(),
+                 qPrintable(file + QLatin1Char(' ') + report.unsupported.join(QLatin1String("; "))));
+        QVERIFY2(report.expressions.isEmpty(), name);
+        QCOMPARE(report.width, 512);
+        QCOMPARE(report.height, 512);
+        QCOMPARE(report.fps, 60.0);
+        QCOMPARE(report.durationUs, secondsToUs(4.0));
+
+        VectorSource source;
+        source.kind = VectorKind::Lottie;
+        source.source = QString::fromUtf8(bytes);
+        for (const double seconds : {0.0, 2.0, 239.0 / 60.0})
+            QVERIFY2(!renderAt(source, seconds, QSize(256, 256)).isNull(), name);
+
+        const QImage still = renderAt(source, previewAt, QSize(256, 256));
+        QVERIFY2(!still.isNull(), name);
+        int opaque = 0;
+        for (int y = 0; y < still.height(); ++y) {
+            for (int x = 0; x < still.width(); ++x)
+                opaque += qAlpha(still.pixel(x, y)) > 100 ? 1 : 0;
+        }
+        QVERIFY2(opaque > 200, name);
     }
 }
 

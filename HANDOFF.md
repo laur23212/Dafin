@@ -12,6 +12,15 @@ with Node.
 - Look on Windows: drag the preview from very wide to its narrowest (docked and floating), with
   Video Scopes on, in fullscreen, and in a right-to-left language.
 - Not changed: the quality menu row above the picture.
+# HANDOFF: stickers CP75–CP96, branch `claude/stickers-cp74-part7`
+
+Base `origin/dafin-edition` a3e163f. NOT pushed: the user asked for files for a push chat.
+Details: the "Stickers CP75–CP96" row in `DAFIN.md` (nothing was dropped as a duplicate).
+
+- Patch 0001: 40 stickers, catalog, CMake, docs and the test `newLibraryStickersRender` (Vector).
+- Patch 0002: the three Part 7 school stickers (counting abacus, paint set, flower), held back on purpose. Apply it only after the creator or a
+  chat with a build has compared them in Dafin with their review videos.
+- NOT run: nothing compiled or rendered with Skottie here.
 
 ---
 
