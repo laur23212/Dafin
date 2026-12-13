@@ -20,6 +20,10 @@ namespace drift {
 
 namespace {
 
+// Dafin: see rememberedPreviews().
+constexpr auto kRememberedKey = "dafin/proxyRemembered";
+constexpr qsizetype kMaxRemembered = 500;
+
 QString indexPath()
 {
     const QString dir = reverseCacheDir();
@@ -295,9 +299,6 @@ void ReverseProxyCache::trimToSize(qint64 maxBytes)
 }
 
 namespace {
-
-constexpr auto kRememberedKey = "dafin/proxyRemembered";
-constexpr qsizetype kMaxRemembered = 500;
 
 // Dafin: whether a running process holds one of the session locks in `dir`. A lock left by a
 // dead process can be taken, which also removes it.
