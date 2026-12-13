@@ -3360,6 +3360,7 @@ qt_add_qml_module(drift
         src/qml/components/dialogs/CollectMediaDialog.qml
         src/qml/components/dialogs/ImageSequenceDialog.qml
         src/qml/components/dialogs/ProxyPromptDialog.qml
+        src/qml/components/dialogs/ProjectPrepareDialog.qml
         src/qml/components/dialogs/ReverseProgressDialog.qml
         src/qml/components/dialogs/SubtitleProgressDialog.qml
         src/qml/components/shell/CircularProgress.qml

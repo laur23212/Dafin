@@ -399,7 +399,8 @@ ApplicationWindow {
                         projectSetupDialogLoader.item, layoutChooserDialogLoader.item,
                         languageChooserDialogLoader.item, recoveryDialogLoader.item,
                         resumeExportDialogLoader.item,
-                        reverseProgressDialogLoader.item, subtitleProgressDialogLoader.item]
+                        reverseProgressDialogLoader.item, subtitleProgressDialogLoader.item,
+                        projectPrepareDialogLoader.item]
         for (var i = 0; i < modals.length; ++i) {
             const m = modals[i]
             if (!m || !m.visible)
@@ -545,6 +546,13 @@ ApplicationWindow {
         id: proxyPromptDialogLoader
         sourceComponent: Component {
             ProxyPromptDialog { }
+        }
+    }
+
+    LazyLoader {
+        id: projectPrepareDialogLoader
+        sourceComponent: Component {
+            ProjectPrepareDialog { }
         }
     }
 
@@ -1846,6 +1854,12 @@ ApplicationWindow {
         // Dafin: a Filmora import will not guess between different files of the same name.
         function onImportRelinkQuestions(questions) {
             importRelinkDialogLoader.ensure().openFor(questions)
+        }
+
+        // Dafin: make this project's proxies again (they last one session).
+        function onProjectLoadFinished(ok, message) {
+            if (ok)
+                projectPrepareDialogLoader.ensure().prepare()
         }
 
         function onMissingMediaFound(count) {

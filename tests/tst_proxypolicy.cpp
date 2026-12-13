@@ -166,6 +166,11 @@ private slots:
         QVERIFY(cache.lookupPreview(source, 720).isEmpty());
         QVERIFY(QFile::exists(source));
         QVERIFY(QFile::exists(beside));
+        // The next session knows to make it again, until the user removes it.
+        const QString key = QFileInfo(source).absoluteFilePath();
+        QVERIFY(drift::ReverseProxyCache::rememberedPreviews().contains(key));
+        cache.removePreview(source);
+        QVERIFY(!drift::ReverseProxyCache::rememberedPreviews().contains(key));
 
         // Another running Dafin shares the folder: nothing is deleted under it.
         QLockFile other(QDir(cacheDir).filePath(QStringLiteral("session-other.lock")));

@@ -20,6 +20,7 @@
 #endif
 
 
+#include <QDateTime>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
@@ -1872,6 +1873,69 @@ bool AppController::setClipFrameInterpolation(int trackIndex, int clipIndex, con
     return true;
 }
 
+namespace {
+
+// The range to render for a reversed clip.
+std::pair<drift::TimeUs, drift::TimeUs> reverseRenderRange(const drift::Clip &clip,
+                                                           drift::TimeUs sourceDuration)
+{
+    // Padding either side so ordinary trim-handle nudges stay inside the rendered range instead
+    // of dropping the clip back onto the live path.
+    constexpr drift::TimeUs kPadUs = 2 * drift::kUsPerSecond;
+    drift::TimeUs coverIn = qMax<drift::TimeUs>(0, clip.srcIn - kPadUs);
+    drift::TimeUs coverOut = clip.srcOut + kPadUs;
+    if (sourceDuration > 0)
+        coverOut = qMin(coverOut, sourceDuration);
+    coverOut = qMax(coverOut, clip.srcOut);
+
+    // Whole milliseconds, rounded outward, because the range is the rendered file's name and the
+    // render must match it exactly for the file to be found again by name alone.
+    coverIn = coverIn / 1000 * 1000;
+    coverOut = (coverOut + 999) / 1000 * 1000;
+    return {coverIn, coverOut};
+}
+
+// A render beside the source that covers the clip. Read from disk: the sidecar scan of a project
+// that has just opened may not have finished.
+bool hasReversedSidecar(const drift::Clip &clip)
+{
+    const QFileInfo source(clip.path);
+    const QDateTime modified = source.lastModified();
+    for (const QFileInfo &file :
+         QDir(source.absolutePath()).entryInfoList({QStringLiteral("*_reversed_*.mp4")}, QDir::Files)) {
+        const auto range = drift::parseReversedSidecarName(clip.path, file.fileName());
+        if (range && file.lastModified() >= modified && range->inUs <= clip.srcIn
+            && range->outUs >= clip.srcOut)
+            return true;
+    }
+    return false;
+}
+
+} // namespace
+
+int AppController::restoreReversedClips()
+{
+    m_reverseQueue.clear();
+    for (const drift::Track &track : std::as_const(m_project).tracks()) {
+        for (const drift::Clip &clip : track.clips) {
+            if (!clip.reverse || clip.type != drift::ClipType::Video || clip.srcOut <= clip.srcIn
+                || !QFileInfo(clip.path).isFile() || hasReversedSidecar(clip)
+                || !drift::ReverseProxyCache::instance()
+                        .lookup(clip.path, clip.srcIn, clip.srcOut, nullptr)
+                        .isEmpty())
+                continue;
+            const auto [coverIn, coverOut] = reverseRenderRange(clip, sourceDurationForClip(clip));
+            m_reverseQueue.append({clip.path, coverIn, coverOut});
+        }
+    }
+    const int count = int(m_reverseQueue.size());
+    if (!m_reverseRendering && !m_reverseQueue.isEmpty()) {
+        const ReverseJob job = m_reverseQueue.takeFirst();
+        startReverseRender(job.path, job.coverInUs, job.coverOutUs);
+    }
+    return count;
+}
+
 void AppController::requestClipReverse(int trackIndex, int clipIndex)
 {
     if (trackIndex < 0 || trackIndex >= m_project.tracks().size())
@@ -1923,20 +1987,7 @@ void AppController::applyClipReverse(int trackIndex, int clipIndex)
              .isEmpty())
         return;
 
-    // Padding either side so ordinary trim-handle nudges stay inside the rendered range instead
-    // of dropping the clip back onto the live path.
-    constexpr drift::TimeUs kPadUs = 2 * drift::kUsPerSecond;
-    drift::TimeUs coverIn = qMax<drift::TimeUs>(0, clip.srcIn - kPadUs);
-    drift::TimeUs coverOut = clip.srcOut + kPadUs;
-    if (sourceDuration > 0)
-        coverOut = qMin(coverOut, sourceDuration);
-    coverOut = qMax(coverOut, clip.srcOut);
-
-    // Whole milliseconds, rounded outward, because the range is the rendered file's name and the
-    // render must match it exactly for the file to be found again by name alone.
-    coverIn = coverIn / 1000 * 1000;
-    coverOut = (coverOut + 999) / 1000 * 1000;
-
+    const auto [coverIn, coverOut] = reverseRenderRange(clip, sourceDuration);
     startReverseRender(clip.path, coverIn, coverOut);
 }
 
@@ -1997,6 +2048,11 @@ void AppController::startReverseRender(const QString &sourcePath, drift::TimeUs 
                     // now resolves to the proxy.
                     emitPreviewFrame();
                     emit reverseRenderFinished(ok, message);
+                    // Dafin: the next queued render (restoreReversedClips).
+                    if (!m_reverseRendering && !m_reverseQueue.isEmpty()) {
+                        const ReverseJob job = m_reverseQueue.takeFirst();
+                        startReverseRender(job.path, job.coverInUs, job.coverOutUs);
+                    }
                 },
                 Qt::QueuedConnection);
         };
@@ -2031,6 +2087,7 @@ void AppController::startReverseRender(const QString &sourcePath, drift::TimeUs 
 
 void AppController::cancelReverseRender()
 {
+    m_reverseQueue.clear(); // Dafin
     if (m_reverseRendering)
         m_reverseCancel.storeRelaxed(1);
 }

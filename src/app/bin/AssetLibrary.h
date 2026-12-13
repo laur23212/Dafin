@@ -226,6 +226,9 @@ public:
     Q_INVOKABLE void cancelProxies();
     // Dafin: cancelProxies() and wait for the running render to let go of its file (quitting).
     void stopProxies();
+    // Dafin: queues proxies again for the open project's videos that had one in an earlier
+    // session. Returns how many were queued.
+    Q_INVOKABLE int restoreProxies();
 
     // The patterns that find proxies made elsewhere (ProxyNaming strings). Setting them
     // re-scans every asset.

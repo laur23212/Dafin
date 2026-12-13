@@ -102,6 +102,10 @@ public:
     bool beginSession();
     bool endSession();
 
+    // Dafin: the media that had a preview proxy when a session's cache was emptied, so opening a
+    // project can make those proxies again. removePreview() and clearPreviews() forget them.
+    static QStringList rememberedPreviews();
+
     // Reads the on-disk index, dropping entries whose proxy or source is gone or whose source has
     // changed since the render.
     void load();

@@ -1281,6 +1281,9 @@ public:
     Q_INVOKABLE void requestClipReverse(int trackIndex, int clipIndex);
     Q_INVOKABLE void applyClipReverse(int trackIndex, int clipIndex);
     Q_INVOKABLE void cancelReverseRender();
+    // Dafin: renders again, one after another, the reversed clips of the open project whose
+    // render was deleted with an earlier session. Returns how many renders that takes.
+    Q_INVOKABLE int restoreReversedClips();
     Q_INVOKABLE bool clipHasReverseProxy(int trackIndex, int clipIndex) const;
     Q_INVOKABLE void setClipFlip(int trackIndex, int clipIndex, bool flipH, bool flipV);
     // Per-clip "3D layer" switch: the tilt/depth/perspective values render (and get grips) only
@@ -2989,6 +2992,13 @@ protected:
     QTimer *m_multicamTimer = nullptr;
 
     bool m_reverseRendering = false;
+    struct ReverseJob
+    {
+        QString path;
+        drift::TimeUs coverInUs = 0;
+        drift::TimeUs coverOutUs = 0;
+    };
+    QList<ReverseJob> m_reverseQueue; // Dafin: restoreReversedClips()
     double m_reverseProgress = 0.0;
     QString m_reverseStatus;
     QAtomicInt m_reverseCancel = 0;

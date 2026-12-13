@@ -183,6 +183,11 @@ void ReverseProxyCache::removePreview(const QString &sourcePath)
     if (sourcePath.isEmpty())
         return;
 
+    // Dafin: the user removed it (or the source changed), so don't bring it back.
+    QStringList remembered = rememberedPreviews();
+    if (remembered.removeAll(QFileInfo(sourcePath).absoluteFilePath()) > 0)
+        QSettings().setValue(QLatin1String(kRememberedKey), remembered);
+
     QStringList removed;
     {
         QMutexLocker lock(&m_mutex);
@@ -210,6 +215,7 @@ void ReverseProxyCache::removePreview(const QString &sourcePath)
 
 int ReverseProxyCache::clearPreviews()
 {
+    QSettings().remove(QLatin1String(kRememberedKey)); // Dafin
     QStringList removed;
     {
         QMutexLocker lock(&m_mutex);
@@ -290,6 +296,9 @@ void ReverseProxyCache::trimToSize(qint64 maxBytes)
 
 namespace {
 
+constexpr auto kRememberedKey = "dafin/proxyRemembered";
+constexpr qsizetype kMaxRemembered = 500;
+
 // Dafin: whether a running process holds one of the session locks in `dir`. A lock left by a
 // dead process can be taken, which also removes it.
 bool sessionLockHeld(const QString &dir)
@@ -306,6 +315,11 @@ bool sessionLockHeld(const QString &dir)
 }
 
 } // namespace
+
+QStringList ReverseProxyCache::rememberedPreviews()
+{
+    return QSettings().value(QLatin1String(kRememberedKey)).toStringList();
+}
 
 bool ReverseProxyCache::beginSession()
 {
@@ -344,15 +358,24 @@ bool ReverseProxyCache::endSession()
 void ReverseProxyCache::purgeCacheFolder()
 {
     QStringList registered;
+    QStringList remembered = rememberedPreviews();
     {
         QMutexLocker lock(&m_mutex);
-        for (const QList<Entry> &list : std::as_const(m_entries)) {
-            for (const Entry &entry : list)
+        for (auto it = m_entries.cbegin(); it != m_entries.cend(); ++it) {
+            for (const Entry &entry : it.value()) {
                 registered.append(entry.proxyPath);
+                if (entry.preview) {
+                    remembered.removeAll(it.key());
+                    remembered.append(it.key());
+                }
+            }
         }
         m_entries.clear();
         saveLocked();
     }
+    if (remembered.size() > kMaxRemembered)
+        remembered.remove(0, remembered.size() - kMaxRemembered);
+    QSettings().setValue(QLatin1String(kRememberedKey), remembered);
     // Outside m_mutex, as in removePreview. Windows cannot delete a file a decoder holds open.
     for (const QString &proxyPath : std::as_const(registered))
         ClipReaderPool::instance().releasePath(proxyPath);

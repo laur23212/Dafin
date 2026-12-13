@@ -1594,6 +1594,37 @@ void AssetLibrary::stopProxies()
     m_proxyPool.waitForDone();
 }
 
+int AssetLibrary::restoreProxies()
+{
+    if (!m_project || !drift::ReverseProxyCache::previewProxiesEnabled
+        || !dafin::proxy::projectEnabled(m_project->id()))
+        return 0;
+    const QStringList remembered = drift::ReverseProxyCache::rememberedPreviews();
+    QStringList ids;
+    for (const QString &id : m_project->assetOrder()) {
+        const drift::MediaAsset *asset = m_project->asset(id);
+        if (!asset || asset->kind != drift::MediaKind::Video)
+            continue;
+        const QFileInfo source(asset->path);
+        if (!source.isFile() || !remembered.contains(source.absoluteFilePath())
+            || proxyState(id) != QLatin1String("none"))
+            continue;
+        // The sidecar scan may still be running: don't render over a proxy made elsewhere.
+        bool linked = false;
+        for (const QString &pattern : std::as_const(m_proxyNamePatterns)) {
+            const auto rule = drift::proxyRuleFromString(pattern);
+            if (!rule)
+                continue;
+            const QString candidate = drift::proxyCandidatePath(*rule, asset->path);
+            linked = linked || (candidate != asset->path && QFileInfo(candidate).isFile());
+        }
+        if (!linked)
+            ids.append(id);
+    }
+    createProxies(ids);
+    return int(ids.size());
+}
+
 void AssetLibrary::startNextProxy()
 {
     if (!m_proxyBuilding.isEmpty())
