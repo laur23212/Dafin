@@ -32,6 +32,7 @@ Item {
 
             x: modelData.at * root.panel.pxPerSecond
             y: Theme.timelineRulerHeight + Theme.timelineBookmarkRowHeight
+               + root.panel.rowShift(target.newTrack ? target.insertIndex : target.track)
                + (!target.newTrack ? root.panel.trackOffsetY(target.track)
                   : appending ? root.panel.newTrackBoundaryY(target.insertIndex) + Theme.trackGap / 2
                   : root.panel.newTrackBoundaryY(target.insertIndex) - laneHeight / 2)

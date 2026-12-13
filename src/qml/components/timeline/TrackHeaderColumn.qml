@@ -67,6 +67,15 @@ Item {
     // Dafin: draw the label of the "Audio 1" lane a project with no sound track shows under its
     // last row (TimelineAudioPlaceholder).
     property bool audioPlaceholder: false
+    // Dafin: the slot a dragged file opens for a new track (TimelinePanel.dropSlotIndex).
+    property int slotIndex: -1
+    property real slotHeight: 0
+    function rowShift(index) {
+        return slotIndex >= 0 && index >= slotIndex ? slotHeight : 0
+    }
+    function shownRowTop(index) {
+        return trackRowTop(index) + rowShift(index)
+    }
 
     // Transform layer brackets. Desktop reserves a gutter on the left for them (one indent per
     // nesting level); the compact header draws them over the grip instead.
@@ -332,7 +341,7 @@ Item {
             contentY: root.contentY
             indentStep: root.bracketIndent
             touchMode: root.touchMode
-            rowTop: root.trackRowTop
+            rowTop: root.shownRowTop
             rowHeight: root.trackHeight
             onPreviewEndChanged: {
                 if (previewEnd >= 0) {
@@ -350,7 +359,7 @@ Item {
     Item {
         visible: root.audioPlaceholder && root.tracks.length > 0
         x: root.bracketGutter + 8
-        y: root.trackRowTop(root.tracks.length) - root.contentY
+        y: root.shownRowTop(root.tracks.length) - root.contentY
         width: root.width - x - 8
         height: Theme.trackHeightAudio
         opacity: 0.6

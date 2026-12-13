@@ -69,7 +69,7 @@ Item {
     // walk now depends only on the track model; the per-frame part is one subtraction.
     // Follows the timeline's vertical scroll so labels stay
     // aligned with their rows.
-    y: rowTop - column.contentY
+    y: rowTop + column.rowShift(index) - column.contentY
     opacity: column.draggingTrackFrom === index ? 0.45 : 1.0
     clip: true
 

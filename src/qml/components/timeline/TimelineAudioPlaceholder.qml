@@ -13,7 +13,7 @@ Rectangle {
     visible: !panel.hasAudioTrack && panel.tracks.length > 0 && !panel.dropCreatesNewTrack
     x: 0
     y: Theme.timelineRulerHeight + Theme.timelineBookmarkRowHeight
-       + panel.totalTracksHeightCached + Theme.trackGap
+       + panel.totalTracksHeightCached + Theme.trackGap + panel.rowShift(panel.tracks.length)
     width: parent.width
     height: Theme.trackHeightAudio
     z: 1

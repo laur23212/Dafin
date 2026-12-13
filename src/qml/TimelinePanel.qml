@@ -318,6 +318,26 @@ PanelFrame {
     // below everything).
     property bool dropCreatesNewTrack: false
     property int dropNewTrackIndex: 0
+    // Dafin: while a library or file drag would make a new track between two rows, the rows from
+    // `dropSlotIndex` down are drawn `dropSlotHeight` lower, so the ghost lane has a slot of its
+    // own instead of lying over its neighbours (as in Filmora). Drawing only: the rows' layout,
+    // the drop areas and every drop rule keep their positions, and modelColumnY turns the pointer
+    // back into them. `dropAboveRows`: a new top track shown in the empty space above row 0.
+    property int dropSlotIndex: -1
+    property real dropSlotHeight: 0
+    property bool dropAboveRows: false
+    readonly property real newLaneHeight: {
+        // A file-manager drag has no bin row to ask about, so its lane is
+        // sized from the kind guessed off the extension instead.
+        const t = pendingDropKind.length > 0
+                ? EditorState.trackTypeForKind(pendingDropKind)
+                : EditorState.trackTypeForAsset(EditorState.draggingAssetIndex)
+        if (t === "video") return Theme.trackHeightVideo
+        if (t === "audio") return Theme.trackHeightAudio
+        if (t === "shape") return Theme.trackHeightShape
+        if (t === "subtitle") return Theme.trackHeightSubtitle
+        return Theme.trackHeightText
+    }
     // Clip under an in-progress effect drag (for drop highlight).
     property int effectDropTrackIndex: -1
     property int effectDropClipIndex: -1
@@ -522,6 +542,57 @@ PanelFrame {
     function clearLandingPreview() {
         clearLandingOutline()
         dropCreatesNewTrack = false
+        dropSlotIndex = -1
+        dropAboveRows = false
+    }
+
+    // Dafin: how far down a row is drawn while the new-track slot is open, and where it shows.
+    function rowShift(index) {
+        return dropSlotIndex >= 0 && index >= dropSlotIndex ? dropSlotHeight : 0
+    }
+
+    function shownRowTop(index) {
+        return trackRowTop(index) + rowShift(index)
+    }
+
+    // The pointer's track-column y as if no slot were open. Anywhere in the slot reads as the
+    // boundary the slot was opened at, so a resting pointer keeps it open.
+    function modelColumnY(y) {
+        if (dropSlotIndex < 0)
+            return y
+        const top = trackRowTop(dropSlotIndex)
+        if (y < top)
+            return y
+        if (y >= top + dropSlotHeight)
+            return y - dropSlotHeight
+        return dropSlotIndex === 0 ? 0 : top - Theme.trackGap - 1
+    }
+
+    function previewInSlotLayout(previewer, x, y) {
+        const slot = dropSlotIndex
+        previewer(x, modelColumnY(y))
+        settleDropSlot(slot)
+    }
+
+    // Opens, moves or closes the slot for the preview just shown. `slot` is where it was before.
+    function settleDropSlot(slot) {
+        let next = -1
+        let above = false
+        if (dropCreatesNewTrack) {
+            const lane = newLaneHeight + Theme.trackGap
+            if (dropNewTrackIndex === 0 && tracks.length > 0 && flick.contentY <= -lane) {
+                above = true
+            } else if (dropNewTrackIndex < tracks.length) {
+                next = dropNewTrackIndex
+                dropSlotHeight = lane
+            }
+        } else if (slot >= 0 && Math.max(dropTrackIndex, effectDropTrackIndex) >= slot) {
+            // Over a row below the slot: closing it now would slide that row out from under the
+            // pointer, and the preview would jump between two targets.
+            next = slot
+        }
+        dropSlotIndex = next
+        dropAboveRows = above
     }
 
     function clearEffectDropHighlight() {
@@ -1656,7 +1727,7 @@ PanelFrame {
         dragViewX = viewX
         dragColumnY = columnY
         dragPinsToStart = pinStart === true
-        previewer(Math.max(0, contentX), columnY)
+        previewInSlotLayout(previewer, Math.max(0, contentX), columnY)
         if (inAppDragLive && !dragEdgeScrollTimer.running)
             dragEdgeScrollTimer.start()
     }
@@ -1688,7 +1759,7 @@ PanelFrame {
     function labelsDragDrop(owner, drop, columnY) {
         drop.accept(Qt.CopyAction)
         stopAssetDragTracking(owner)
-        timelineAssetDrop.dropAt(drop, 0, columnY)
+        timelineAssetDrop.dropAt(drop, 0, modelColumnY(columnY))
     }
 
     Timer {
@@ -1719,8 +1790,9 @@ PanelFrame {
             // The pointer has not moved, so no hover event comes: re-preview against the view
             // that just scrolled, or the outline would stay pinned to what scrolled away. Over the
             // labels the landing is 0:00:00, wherever the view has got to.
-            root.dragPreviewer(root.dragPinsToStart ? 0 : Math.max(0, root.dragViewX) + flick.contentX,
-                               root.dragColumnY)
+            root.previewInSlotLayout(root.dragPreviewer,
+                                     root.dragPinsToStart ? 0 : Math.max(0, root.dragViewX) + flick.contentX,
+                                     root.dragColumnY)
         }
     }
 
@@ -1977,6 +2049,8 @@ PanelFrame {
                     tracks: root.tracks
                     contentY: flick.contentY
                     audioPlaceholder: !root.hasAudioTrack
+                    slotIndex: root.dropSlotIndex
+                    slotHeight: root.dropSlotHeight
                     onScrollRequested: (dy) => {
                         flick.contentY = root.clampContentY(flick.contentY + dy)
                     }
@@ -2231,7 +2305,7 @@ PanelFrame {
                         z: 2
                         tracks: root.tracks
                         pxPerSecond: root.pxPerSecond
-                        rowTop: root.trackRowTop
+                        rowTop: root.shownRowTop
                         rowHeight: root.trackHeight
                         draggingTrack: trackLabelsArea.draggingTrackFrom
                     }
@@ -2249,6 +2323,8 @@ PanelFrame {
                                 id: trackRow
                                 // Above the rows below it while one of its clips is dragged, so the clip draws over them.
                                 z: trackClipsRenderer.dragging ? 20 : 0
+                                // Dafin: moves down to make the slot for a new track.
+                                transform: Translate { y: root.rowShift(trackRow.trackIndex) }
                                 property int trackIndex: index
                                 // Dafin: this row's track, re-read only when its own `rev` moves.
                                 readonly property var trackData: (model.rev, root._trackObjects.list[index] || ({}))
@@ -2764,15 +2840,14 @@ PanelFrame {
                         onDropped: (drop) => {
                             drop.accept(Qt.CopyAction)
                             root.stopAssetDragTracking(timelineAssetDrop)
-                            dropAt(drop, drop.x, drop.y - timelineAssetDrop.rowsAbove)
+                            dropAt(drop, drop.x, root.modelColumnY(drop.y - timelineAssetDrop.rowsAbove))
                         }
                     }
 
-                    // New-track indicator: a full-height ghost lane straddling the
-                    // boundary the track would be inserted at, with the clip that
-                    // would land in it. An overlay rather than a reserved row, so
-                    // no DropArea geometry moves while a drag is live — and drawn
-                    // at real track height so it reads as a track, not a hairline.
+                    // New-track indicator: a full-height ghost lane where the track would be
+                    // inserted, with the clip that would land in it. An overlay, so no DropArea
+                    // geometry moves while a drag is live — the rows only draw lower to make
+                    // room for it (dropSlotIndex). Clip moves still straddle the boundary.
                     TimelineNewTrackGhost {
                         panel: root
                     }
