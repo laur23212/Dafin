@@ -346,6 +346,8 @@ class AppController : public QObject
     Q_PROPERTY(double subtitleGenProgress READ subtitleGenProgress NOTIFY subtitleGenProgressChanged)
     Q_PROPERTY(QString subtitleGenStatus READ subtitleGenStatus NOTIFY subtitleGenStatusChanged)
     Q_PROPERTY(bool reverseRendering READ reverseRendering NOTIFY reverseRenderingChanged)
+    // Dafin: the file name of the video being reversed.
+    Q_PROPERTY(QString reverseRenderName READ reverseRenderName NOTIFY reverseRenderingChanged)
     Q_PROPERTY(double reverseRenderProgress READ reverseRenderProgress NOTIFY reverseRenderProgressChanged)
     Q_PROPERTY(QString reverseRenderStatus READ reverseRenderStatus NOTIFY reverseRenderStatusChanged)
     Q_PROPERTY(bool loudnessBusy READ loudnessBusy NOTIFY loudnessBusyChanged)
@@ -573,6 +575,7 @@ public:
     double subtitleGenProgress() const { return m_subtitleGenProgress; }
     QString subtitleGenStatus() const { return m_subtitleGenStatus; }
     bool reverseRendering() const { return m_reverseRendering; }
+    QString reverseRenderName() const { return m_reverseName; }
     double reverseRenderProgress() const { return m_reverseProgress; }
     QString reverseRenderStatus() const { return m_reverseStatus; }
     bool loudnessBusy() const { return m_loudnessBusy; }
@@ -2992,6 +2995,7 @@ protected:
     QTimer *m_multicamTimer = nullptr;
 
     bool m_reverseRendering = false;
+    QString m_reverseName; // Dafin
     struct ReverseJob
     {
         QString path;

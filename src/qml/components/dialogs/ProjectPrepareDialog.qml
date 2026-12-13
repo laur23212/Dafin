@@ -17,7 +17,7 @@ ThemedDialog {
     readonly property bool onProxies: proxyTotal > 0 && proxiesLeft > 0
     readonly property int total: proxyTotal + reverseTotal
 
-    title: qsTr("Preparing your project")
+    title: qsTr("Loading your files")
     preferredWidth: 420
     showFooter: false
     showAccept: false
@@ -70,16 +70,32 @@ ThemedDialog {
             text: root.onProxies
                   ? qsTr("Loading %1 (%2 of %3)").arg(AssetLibrary.proxyCurrentName)
                         .arg(root.proxiesDone + 1).arg(root.total)
-                  : qsTr("Loading reversed clip %1 of %2").arg(
-                        Math.min(root.proxyTotal + root.reverseDone + 1, root.total)).arg(root.total)
+                  : qsTr("Reversing %1 (%2 of %3)").arg(EditorState.reverseRenderName)
+                        .arg(Math.min(root.proxyTotal + root.reverseDone + 1, root.total))
+                        .arg(root.total)
         }
 
-        ThemedLabel {
+        // Why there is something to wait for.
+        Column {
             width: parent.width
-            horizontalAlignment: Text.AlignHCenter
-            size: "xs"
-            wrapMode: Text.WordWrap
-            text: qsTr("Long videos can take a few minutes. If you continue now, playback may stutter until this finishes.")
+            spacing: Theme.spacingLg
+
+            Repeater {
+                model: [
+                    qsTr("Dafin is making light preview copies, so your videos play smoothly while you edit."),
+                    qsTr("The copies are deleted when you close Dafin, so they don't fill up your storage. Your original files are not touched."),
+                    qsTr("Long videos can take a few minutes. If you continue now, playback may stutter until this finishes.")
+                ]
+
+                ThemedLabel {
+                    required property string modelData
+                    width: parent.width
+                    horizontalAlignment: Text.AlignHCenter
+                    size: "xs"
+                    wrapMode: Text.WordWrap
+                    text: modelData
+                }
+            }
         }
 
         ThemedButton {

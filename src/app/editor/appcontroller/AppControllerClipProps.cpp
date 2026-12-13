@@ -1999,6 +1999,7 @@ void AppController::startReverseRender(const QString &sourcePath, drift::TimeUs 
     emit reverseRenderProgressChanged();
     m_reverseStatus = QStringLiteral("Getting ready…");
     emit reverseRenderStatusChanged();
+    m_reverseName = QFileInfo(sourcePath).fileName(); // Dafin
     m_reverseRendering = true;
     emit reverseRenderingChanged();
 
