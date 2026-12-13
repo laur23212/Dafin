@@ -8,9 +8,10 @@ Needs: network access to huggingface.co (the first run downloads the pinned mode
 into ~/.cache/dafin-supertonic-3 and checks every file), g++, ffmpeg with libopus, and Python's
 onnxruntime package (its library is linked; nothing else from it is used).
 
---unknown: how a character without an id (the breve of ă) is passed on. Dafin uses "drop"; the
-others are Supertone's Python/C++ examples ("lastrow") and its web demo ("zero"). With
---compare, all three are made for F1 into /tmp/supertonic-compare to judge by ear.
+--unknown: how a character without an id is passed on. Dafin uses "drop"; the others are
+Supertone's Python/C++ examples ("lastrow") and its web demo ("zero"). With --compare, all three
+are made for F1 into /tmp/supertonic-compare. The pinned model has ids for every mark of the
+Romanian sentence (the breve of ă included), so the three come out identical for it.
 """
 import argparse
 import hashlib

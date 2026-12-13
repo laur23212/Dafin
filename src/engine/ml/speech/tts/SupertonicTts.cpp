@@ -172,7 +172,7 @@ bool SupertonicTts::Impl::ensureLoaded(QString *err)
     }
     // Which of the two Romanian marks the model was trained on (NFKD splits ș into s + U+0326 and
     // ş into s + U+0327). Prefer comma-below, Romanian's correct form, whenever the model knows it.
-    // Supertonic 3's alphabet (checked December 2026) has only the cedilla, so ș ț are read as ş ţ.
+    // Supertonic 3's alphabet (checked December 2026 on the pinned file) has both, so ș ț stay.
     const auto known = [&](char32_t c) { return size_t(c) < indexer.size() && indexer[size_t(c)] >= 0; };
     knowsCommaBelow = known(kCommaBelow) || !known(kCedilla);
 

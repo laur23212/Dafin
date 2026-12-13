@@ -55,12 +55,13 @@ bool isSupportedLanguage(const std::string &lang);
 std::u32string prepareText(const std::u32string &nfkd, const std::string &lang);
 
 // What to do with a character the model has no id for (unicode_indexer.json says -1). Romanian
-// hits this: the alphabet has no breve, so ă (NFKD: a + U+0306) has no full spelling, and it has
-// the cedilla but not the comma below (SupertonicTts folds ș ț into ş ţ for that). Supertone's
-// three official front ends disagree, so it stays switchable until it is settled by ear:
+// does not hit this with the pinned Supertonic 3: its alphabet has ids for the breve (U+0306),
+// circumflex, comma below and cedilla, so ă â î ș ț all reach the model after NFKD (checked
+// December 2026 on the pinned file; the three policies below gave identical audio). It is left for
+// characters really missing, such as emoji. Supertone's three official front ends disagree:
 enum class Unknown
 {
-    Drop,      // leave the mark out: ă reads as a (Dafin's default)
+    Drop,      // leave the character out (Dafin's default)
     LastRow,   // pass -1 on, which the encoder's Gather reads as its last row (py/ and cpp/ examples)
     Zero,      // id 0 (the web demo on Hugging Face)
 };
