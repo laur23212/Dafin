@@ -372,7 +372,7 @@ jobs:
 
   macos:
     name: CTest (macOS)
-    if: github.event_name == 'pull_request' || github.ref == 'refs/heads/main' || github.ref == 'refs/heads/claude/push-next-5.1'
+    if: github.event_name == 'pull_request' || github.ref == 'refs/heads/main'
     runs-on: macos-15
     timeout-minutes: 90
     permissions:
