@@ -2061,6 +2061,16 @@ ApplicationWindow {
         }
     }
 
+    // Dafin: Ctrl+Y redoes too, besides the redo binding above (Ctrl+Shift+Z unless rebound).
+    // It steps aside when the user gives Ctrl+Y to an action of their own.
+    Shortcut {
+        sequence: "Ctrl+Y"
+        context: Qt.ApplicationShortcut
+        enabled: !window.showStartScreen
+                 && !EditorState.actions.some(action => action.shortcut === "Ctrl+Y")
+        onActivated: window.dispatchAction("redo")
+    }
+
     // There is no menu bar and no help overlay, so the only route to the shortcut
     // list was an unlabelled icon in a vertical rail that can itself be scrolled out
     // of view on a short window. F1 is the conventional way in and opens the
