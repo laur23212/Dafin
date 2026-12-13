@@ -79,6 +79,30 @@ Item {
         interval: 150
         onTriggered: root.unavailableTick++
     }
+    // ─── Dafin: folding the sticker categories away ─────────────────────────────────────────
+    // Open until the user folds them; the choice is kept, and is one for the Dafin and Online
+    // sections. Stickers only.
+    readonly property string collapsedKey: "assets/stickers/categoriesCollapsed"
+    property bool categoriesCollapsed: root.favoritesTab.length > 0
+                                       && LayoutMemory.layoutNumber(root.collapsedKey, 0) > 0
+    function setCategoriesCollapsed(on) {
+        root.categoriesCollapsed = on
+        LayoutMemory.setLayoutNumber(root.collapsedKey, on ? 1 : 0)
+    }
+    // The two sections are separate browsers: the one coming into view takes up the other's choice.
+    onVisibleChanged: if (visible && root.favoritesTab.length > 0)
+                          root.categoriesCollapsed = LayoutMemory.layoutNumber(root.collapsedKey, 0) > 0
+    // What is selected, shown while the categories are folded.
+    readonly property string selectedCategoryName: {
+        if (root.favoritesOpen)
+            return qsTr("Favorites")
+        if (root.pinned) {
+            const chip = root.chips.find(c => c.id === root.chipId)
+            return chip ? chip.name : qsTr("All")
+        }
+        const row = root.sidebarModel.find(e => e.id === root.activeCategory)
+        return row ? row.name : ""
+    }
     // The card whose preview is playing: starting another one stops it.
     property string playingKey: ""
     readonly property var categories: sidebarModel
@@ -281,13 +305,67 @@ Item {
     Rectangle {
         id: sidebar
         visible: !root.pinned
-        width: root.pinned ? 0 : Math.min(176, Math.max(130, root.width * 0.3))
+        width: root.pinned ? 0 : root.categoriesCollapsed ? 32 : Math.min(176, Math.max(130, root.width * 0.3))
         height: parent.height
         color: Theme.panelBackground
 
+        // Dafin: the title of the categories and the button that folds them (Stickers).
+        Item {
+            id: sidebarHeader
+            visible: root.favoritesTab.length > 0
+            width: parent.width
+            height: visible ? 30 : 0
+
+            Text {
+                visible: !root.categoriesCollapsed
+                anchors.left: parent.left
+                anchors.leftMargin: Theme.spacingMd
+                anchors.right: foldButton.left
+                anchors.verticalCenter: parent.verticalCenter
+                elide: Text.ElideRight
+                text: qsTr("Categories")
+                color: Theme.mutedForeground
+                font.pixelSize: Theme.fontSizeXs
+                font.capitalization: Font.AllUppercase
+            }
+            IconButton {
+                id: foldButton
+                anchors.right: parent.right
+                anchors.rightMargin: root.categoriesCollapsed ? (parent.width - width) / 2 : 4
+                anchors.verticalCenter: parent.verticalCenter
+                variant: "ghost"
+                buttonSize: 24
+                glyph: root.categoriesCollapsed ? Theme.icons.chevronsRight : Theme.icons.chevronsLeft
+                tooltip: root.categoriesCollapsed ? qsTr("Show categories") : qsTr("Hide categories")
+                onClicked: root.setCategoriesCollapsed(!root.categoriesCollapsed)
+            }
+        }
+
+        // Dafin: the folded strip names the selection; a click anywhere on it opens the list.
+        Item {
+            visible: root.categoriesCollapsed
+            anchors.top: sidebarHeader.bottom
+            anchors.bottom: parent.bottom
+            width: parent.width
+
+            Text {
+                anchors.centerIn: parent
+                rotation: -90
+                width: parent.height - Theme.spacingMd * 2
+                horizontalAlignment: Text.AlignHCenter
+                elide: Text.ElideRight
+                text: root.selectedCategoryName
+                color: Theme.primary
+                font.pixelSize: Theme.fontSizeSm
+            }
+            HoverHandler { cursorShape: Qt.PointingHandCursor }
+            TapHandler { onTapped: root.setCategoriesCollapsed(false) }
+        }
+
         ListView {
+            visible: !root.categoriesCollapsed
             anchors.fill: parent
-            anchors.topMargin: Theme.spacingSm
+            anchors.topMargin: sidebarHeader.height + Theme.spacingSm
             anchors.bottomMargin: manageLink.height + Theme.spacingSm
             clip: true
             model: root.sidebarModel
@@ -425,6 +503,7 @@ Item {
 
         Text {
             id: manageLink
+            visible: !root.categoriesCollapsed
             anchors.left: parent.left
             anchors.bottom: parent.bottom
             anchors.margins: Theme.spacingMd
@@ -503,9 +582,21 @@ Item {
                 }
             }
 
+            // Dafin: folds the chips below away (Stickers); folded, it names the selected one.
+            ThemedButton {
+                visible: root.pinned && root.favoritesTab.length > 0 && root.chips.length > 0
+                height: visible ? implicitHeight : 0
+                variant: "ghost"
+                glyph: root.categoriesCollapsed ? Theme.icons.chevronRight : Theme.icons.chevronDown
+                text: root.categoriesCollapsed ? qsTr("Categories: %1").arg(root.selectedCategoryName)
+                                               : qsTr("Categories")
+                tooltip: root.categoriesCollapsed ? qsTr("Show categories") : qsTr("Hide categories")
+                onClicked: root.setCategoriesCollapsed(!root.categoriesCollapsed)
+            }
+
             // Dafin: the groups of the pinned provider (Arrows, Circles…), "All" first and open.
             Flow {
-                visible: root.pinned && root.chips.length > 0
+                visible: root.pinned && root.chips.length > 0 && !root.categoriesCollapsed
                 width: parent.width
                 spacing: Theme.spacingXs
                 Repeater {
