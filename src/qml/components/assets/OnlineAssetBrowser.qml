@@ -114,15 +114,22 @@ Item {
     signal added()
 
     readonly property string activeProvider: activeCategory.indexOf("|") > 0 ? activeCategory.split("|")[1] : ""
-    // The kinds the grid searches: one, or for an own-section source every kind it has here.
-    readonly property var searchKinds: {
-        const head = activeCategory.length > 0 && activeCategory !== root.favoritesId ? activeCategory.split("|")[0] : kinds[0]
-        if (head !== "*")
-            return [head]
+    readonly property string categoryHead: activeCategory.length > 0 && activeCategory !== root.favoritesId
+                                           ? activeCategory.split("|")[0] : kinds[0]
+    // Every kind the open row has here: one, or for an own-section source all of its kinds.
+    readonly property var sourceKinds: {
+        if (root.categoryHead !== "*")
+            return [root.categoryHead]
         const p = OnlineAssets.provider(root.activeProvider)
         const mine = root.kinds.filter(k => (p.kinds || []).indexOf(k) >= 0)
         return mine.length > 0 ? mine : [root.kinds[0]]
     }
+    // Dafin: All / Videos / Pictures, for a source that mixes both ("" = all). Kept while the
+    // panel is open; a source with only one of the two is not affected by it.
+    property string typeFilter: ""
+    readonly property bool mixedTypes: root.sourceKinds.indexOf("video") >= 0 && root.sourceKinds.indexOf("image") >= 0
+    // The kinds the grid searches.
+    readonly property var searchKinds: root.mixedTypes && root.typeFilter.length > 0 ? [root.typeFilter] : root.sourceKinds
     readonly property string activeKind: searchKinds[0]
     readonly property string activeGroup: activeCategory.split("|").length > 2 ? activeCategory.split("|")[2] : ""
     // The selected sub-category's entry ({id, name, count, subs}) when there is one.
@@ -700,12 +707,26 @@ Item {
                 }
             }
 
-            // Dafin: filters for the sources in view (Genre, Mood, Length, Commercial use OK).
+            // Dafin: the file type (for a source with videos and pictures), then the filters for
+            // the sources in view (Genre, Mood, Length, Commercial use OK).
             Flow {
                 id: filterBar
-                visible: root.shownFilters.length > 0
+                readonly property bool typed: root.mixedTypes && !root.favoritesOpen
+                visible: typed || root.shownFilters.length > 0
                 width: parent.width
                 spacing: Theme.spacingXs
+                Repeater {
+                    model: filterBar.typed ? [{ id: "", name: qsTr("All") }, { id: "video", name: qsTr("Videos") },
+                                              { id: "image", name: qsTr("Pictures") }] : []
+                    delegate: ThemedChip {
+                        required property var modelData
+                        variant: "outline"
+                        chipHeight: Theme.controlHeightSm
+                        text: modelData.name
+                        selected: root.typeFilter === modelData.id
+                        onClicked: root.typeFilter = modelData.id
+                    }
+                }
                 Repeater {
                     model: root.shownFilters
                     delegate: Item {
