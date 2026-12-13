@@ -326,6 +326,8 @@ class AppController : public QObject
     // panel and the on-preview handles act on (docs/scene-titles.md "Shapes and operators (v2)").
     Q_PROPERTY(bool scenePenActive READ scenePenActive WRITE setScenePenActive NOTIFY scenePenChanged)
     Q_PROPERTY(QString scenePathId READ scenePathId WRITE setScenePathId NOTIFY scenePenChanged)
+    // Dafin: "#aarrggbb" the Shapes tab shows and adds shapes in; empty = their own. Not saved.
+    Q_PROPERTY(QString libraryShapeColor READ libraryShapeColor WRITE setLibraryShapeColor NOTIFY libraryShapeColorChanged)
     // Dafin: where the user stands in the whole session's history, counting steps the undo limit
     // has since dropped from the bottom. undoIndex stays put once the history is full (each new
     // step drops the oldest), so anything that remembers a position to come back to, or counts
@@ -817,8 +819,10 @@ public:
     Q_INVOKABLE bool objectDetectionAvailable() const;
     // shapeKind/shapeId is a catalog id from builtinShapes(), which is not always a ShapeKind name:
     // "circle" and "ellipse" are the same kind with different default aspects.
-    Q_INVOKABLE void addShapeClip(const QString &shapeKind, double atSeconds);
-    Q_INVOKABLE void addShapeClipAt(const QString &shapeId, int trackIndex, double atSeconds);
+    // useLibraryColor: paint it in libraryShapeColor, if one is picked. Agents pass false.
+    Q_INVOKABLE void addShapeClip(const QString &shapeKind, double atSeconds, bool useLibraryColor = true);
+    Q_INVOKABLE void addShapeClipAt(const QString &shapeId, int trackIndex, double atSeconds,
+                                    bool useLibraryColor = true);
     Q_INVOKABLE void addAdjustmentClip(double atSeconds = -1.0, double durationSeconds = -1.0);
     Q_INVOKABLE void addAdjustmentClipAt(int trackIndex, double atSeconds = -1.0, double durationSeconds = -1.0);
     Q_INVOKABLE void addAdjustmentClipWithEffect(const QString &effectId, int trackIndex = -1, double atSeconds = -1.0, double durationSeconds = -1.0);
@@ -2243,6 +2247,7 @@ public:
 
 signals:
     void scenePenChanged();
+    void libraryShapeColorChanged();
     void googleFontsReady();
     void googleFontInstalled(const QStringList &families);
     void userTextAnimationPresetsChanged();
@@ -2496,6 +2501,8 @@ public:
     bool scenePenActive() const { return m_scenePenActive; }
     void setScenePenActive(bool on);
     QString scenePathId() const { return m_scenePathId; }
+    QString libraryShapeColor() const { return m_libraryShapeColor; }
+    void setLibraryShapeColor(const QString &color);
     void setScenePathId(const QString &id);
     // The clip's own scene document as {ok, document}, for the panels and describe_scene.
     Q_INVOKABLE QVariantMap sceneDocument(int trackIndex, int clipIndex) const;
@@ -2814,6 +2821,7 @@ protected:
     // m_project. Members are destroyed in reverse declaration order.
     bool m_scenePenActive = false;
     QString m_scenePathId;
+    QString m_libraryShapeColor;
     drift::Project m_project;
     drift::Project m_multicamBase;
     drift::Project m_multicamStaged;

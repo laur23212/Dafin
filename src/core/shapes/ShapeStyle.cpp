@@ -192,6 +192,20 @@ ShapeKind shapeKindFromString(const QString &kind)
     return ShapeKind::Rectangle;
 }
 
+void tintShapeStyle(ShapeStyle &style, const QColor &color)
+{
+    bool hasFill = false;
+    for (const auto &layer : std::as_const(style.layers))
+        hasFill = hasFill || layer.kind == TextLayerKind::Fill;
+    const TextLayerKind target = hasFill ? TextLayerKind::Fill : TextLayerKind::Stroke;
+    for (auto &layer : style.layers) {
+        if (layer.kind != target)
+            continue;
+        layer.paint.kind = TextPaintKind::Solid;
+        layer.paint.color = color;
+    }
+}
+
 const QList<ShapeCatalogEntry> &shapeCatalog()
 {
     static const QList<ShapeCatalogEntry> catalog = buildCatalog();

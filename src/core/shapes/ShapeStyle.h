@@ -127,5 +127,7 @@ struct ShapeCategory
 const QList<ShapeCatalogEntry> &shapeCatalog();
 const ShapeCatalogEntry *shapeCatalogEntry(const QString &id);
 QList<ShapeCategory> shapeCategories();
+// Dafin: paints every fill solid in one colour (the strokes, if the shape has no fill).
+void tintShapeStyle(ShapeStyle &style, const QColor &color);
 
 } // namespace drift

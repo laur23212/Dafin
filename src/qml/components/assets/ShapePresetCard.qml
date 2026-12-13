@@ -41,7 +41,10 @@ Column {
         Image {
             anchors.fill: parent
             anchors.margins: Theme.pagePadding
+            // Dafin: in the colour picked in the tab's colour button, if any.
             source: "image://shape/" + root.modelData.id
+                    + (EditorState.libraryShapeColor.length > 0
+                       ? "/" + EditorState.libraryShapeColor.slice(1) : "")
             sourceSize: Qt.size(cardSize * 2, cardSize * 2)
             fillMode: Image.PreserveAspectFit
             asynchronous: true

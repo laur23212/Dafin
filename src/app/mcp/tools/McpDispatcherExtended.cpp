@@ -2637,9 +2637,9 @@ QJsonObject McpDispatcher::applyOneExtended(const QString &tool, const QJsonObje
                               : m_controller->playheadSeconds();
         const QSet<QString> before = clipIdSet(m_controller);
         if (args.contains(QStringLiteral("track")))
-            m_controller->addShapeClipAt(shapeId, jsonInt(args.value(QStringLiteral("track"))), at);
+            m_controller->addShapeClipAt(shapeId, jsonInt(args.value(QStringLiteral("track"))), at, false);
         else
-            m_controller->addShapeClip(shapeId, at);
+            m_controller->addShapeClip(shapeId, at, false);
         return replyMintedClips(m_controller, before);
     }
 

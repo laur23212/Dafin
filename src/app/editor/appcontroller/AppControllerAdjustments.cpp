@@ -157,15 +157,28 @@ QVariantList AppController::builtinShapeCategories() const
     return out;
 }
 
-void AppController::addShapeClip(const QString &shapeKind, double atSeconds)
+void AppController::setLibraryShapeColor(const QString &color)
 {
-    addShapeClipAt(shapeKind, -1, atSeconds);
+    const QColor parsed(color);
+    const QString next = parsed.isValid() ? parsed.name(QColor::HexArgb) : QString();
+    if (next == m_libraryShapeColor)
+        return;
+    m_libraryShapeColor = next;
+    emit libraryShapeColorChanged();
 }
 
-void AppController::addShapeClipAt(const QString &shapeId, int trackIndex, double atSeconds)
+void AppController::addShapeClip(const QString &shapeKind, double atSeconds, bool useLibraryColor)
+{
+    addShapeClipAt(shapeKind, -1, atSeconds, useLibraryColor);
+}
+
+void AppController::addShapeClipAt(const QString &shapeId, int trackIndex, double atSeconds,
+                                   bool useLibraryColor)
 {
     const drift::ShapeCatalogEntry *entry = drift::shapeCatalogEntry(shapeId);
-    const drift::ShapeStyle style = entry ? entry->style : shapeStyleForKind(shapeId);
+    drift::ShapeStyle style = entry ? entry->style : shapeStyleForKind(shapeId);
+    if (useLibraryColor && !m_libraryShapeColor.isEmpty())
+        drift::tintShapeStyle(style, QColor(m_libraryShapeColor));
     const drift::Project before = m_project;
 
     const drift::TimeUs wantStart = atSeconds < 0.0 ? m_playheadUs : drift::secondsToUs(atSeconds);

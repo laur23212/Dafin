@@ -30,7 +30,9 @@ ShapePreviewImageProvider::ShapePreviewImageProvider()
 
 QImage ShapePreviewImageProvider::requestImage(const QString &id, QSize *size, const QSize &requestedSize)
 {
-    const drift::ShapeCatalogEntry *entry = drift::shapeCatalogEntry(id);
+    // Dafin: "<shape id>" or "<shape id>/<aarrggbb>" for the Shapes tab's picked colour.
+    const QColor tint(QLatin1Char('#') + id.section(QLatin1Char('/'), 1, 1));
+    const drift::ShapeCatalogEntry *entry = drift::shapeCatalogEntry(id.section(QLatin1Char('/'), 0, 0));
     if (!entry) {
         if (size)
             *size = QSize();
@@ -69,6 +71,8 @@ QImage ShapePreviewImageProvider::requestImage(const QString &id, QSize *size, c
     }
     drift::skia::ShapePaintRequest request;
     request.style = entry->style;
+    if (tint.isValid())
+        drift::tintShapeStyle(request.style, tint);
     request.layoutRect = QRectF((cardW - boxW) / 2.0, (cardH - boxH) / 2.0, boxW, boxH);
     request.renderScale = scale;
     const drift::skia::ShapePainterResult painted = drift::skia::makeShapePainter(request);

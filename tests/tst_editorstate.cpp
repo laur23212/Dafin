@@ -474,6 +474,7 @@ private slots:
     void speedCurveSessionExposesTrimmedSourceWindow();
     void shapeStylePartialUpdateAndUndo();
     void shapeLayersAndKeyframes();
+    void shapeLibraryColourTintsNewShapes();
     void replaceSourceRebindsClipsAndClampsTrim();
     void linkProxyValidatesAndCountsMatches();
     void proxyGenerationWritesBesideSource();
@@ -10969,6 +10970,33 @@ void EditorStateTest::audioMixerTrackControlsAndMetering()
     QVariantMap masterLevels = state.masterAudioLevels();
     QVERIFY(masterLevels.contains(QStringLiteral("left")));
     QVERIFY(masterLevels.contains(QStringLiteral("right")));
+}
+
+void EditorStateTest::shapeLibraryColourTintsNewShapes()
+{
+    AssetLibrary library;
+    AppController state(&library);
+
+    const auto fillPaint = [&] {
+        const QVariantList layers = state.selectedClipData().value(QStringLiteral("shapeStyle")).toMap()
+                                        .value(QStringLiteral("layers")).toList();
+        for (const QVariant &v : layers)
+            if (v.toMap().value(QStringLiteral("kind")).toString() == QLatin1String("fill"))
+                return v.toMap().value(QStringLiteral("paint")).toMap();
+        return QVariantMap();
+    };
+
+    state.setLibraryShapeColor(QStringLiteral("#ffff1818"));
+    state.addShapeClip(QStringLiteral("rectangle"), 0.0);
+    QCOMPARE(fillPaint().value(QStringLiteral("kind")).toString(), QStringLiteral("solid"));
+    QCOMPARE(fillPaint().value(QStringLiteral("color")).toString(), QStringLiteral("#ffff1818"));
+
+    // Agents pass false and get the shape's own colours.
+    state.addShapeClip(QStringLiteral("rectangle"), 20.0, false);
+    QVERIFY(fillPaint().value(QStringLiteral("color")).toString() != QStringLiteral("#ffff1818"));
+
+    state.setLibraryShapeColor(QStringLiteral("not a colour"));
+    QVERIFY(state.libraryShapeColor().isEmpty());
 }
 
 void EditorStateTest::shapeStylePartialUpdateAndUndo()

@@ -2594,6 +2594,7 @@ qt_add_qml_module(drift
         src/qml/components/properties/BlendingInspector.qml
         src/qml/components/properties/ShapeColoursSection.qml
         src/qml/components/properties/ShapeInspector.qml
+        src/qml/components/properties/ShapeSwatchFlow.qml
         src/qml/components/properties/VoiceoverDialog.qml
         src/qml/components/properties/VectorInspector.qml
         src/qml/components/properties/Model3DInspector.qml
@@ -2787,6 +2788,7 @@ qt_add_qml_module(drift
         src/qml/components/assets/StockAudioRow.qml
         src/qml/components/assets/StickerPresetCard.qml
         src/qml/components/assets/ShapePresetCard.qml
+        src/qml/components/assets/ShapeColourButton.qml
         src/qml/components/assets/SfxSoundRow.qml
         src/qml/components/assets/ScenesShotRow.qml
         src/qml/components/assets/MediaAssetsViewToolbar.qml

@@ -9,22 +9,6 @@ Column {
 
     property var layers: []
 
-    // #AARRGGBB, the form layer paints are stored in.
-    readonly property var swatchColours: [
-        { "name": qsTr("White"), "hex": "#ffffffff" },
-        { "name": qsTr("Grey"), "hex": "#ff9ca3af" },
-        { "name": qsTr("Black"), "hex": "#ff000000" },
-        { "name": qsTr("Red"), "hex": "#ffff1818" },
-        { "name": qsTr("Orange"), "hex": "#ffff7a3d" },
-        { "name": qsTr("Yellow"), "hex": "#ffffd60a" },
-        { "name": qsTr("Green"), "hex": "#ff4ade80" },
-        { "name": qsTr("Cyan"), "hex": "#ff00b5ff" },
-        { "name": qsTr("Blue"), "hex": "#ff2563eb" },
-        { "name": qsTr("Purple"), "hex": "#ffa061ff" },
-        { "name": qsTr("Pink"), "hex": "#ffec4899" },
-        { "name": qsTr("Brown"), "hex": "#ff92400e" }
-    ]
-
     spacing: Theme.spacingLg
 
     // The front-most visible layer of a kind, else the front-most hidden one. Layers are stored
@@ -57,48 +41,6 @@ Column {
         for (let i = 0; i < ids.length; ++i)
             EditorState.setStyleLayer(EditorState.selectedTrack, EditorState.selectedClip, ids[i],
                                       { "enabled": false })
-    }
-
-    component Swatch: Rectangle {
-        id: swatch
-
-        property string name: ""
-        property bool selected: false
-        signal picked()
-
-        width: 30
-        height: 30
-        radius: width / 2
-        border.width: selected ? 3 : 1
-        border.color: selected || mouse.containsMouse ? Theme.c.shapeInspector.foreground
-                                                      : Theme.c.shapeInspector.foregroundMuted
-        scale: mouse.containsMouse ? 1.1 : 1
-        Accessible.role: Accessible.Button
-        Accessible.name: swatch.name
-        Accessible.onPressAction: swatch.picked()
-
-        MouseArea {
-            id: mouse
-            anchors.fill: parent
-            hoverEnabled: true
-            cursorShape: Qt.PointingHandCursor
-            onClicked: swatch.picked()
-        }
-        // Made on the first hover, like the other swatches' tooltips.
-        Loader {
-            id: tip
-            readonly property bool want: mouse.containsMouse
-            property bool made: false
-            onWantChanged: if (want) made = true
-            active: made
-            sourceComponent: Component {
-                ThemedToolTip {
-                    parent: swatch
-                    text: swatch.name
-                    Component.onCompleted: visible = Qt.binding(() => tip.want)
-                }
-            }
-        }
     }
 
     Repeater {
@@ -136,34 +78,13 @@ Column {
                 font.weight: Font.DemiBold
             }
 
-            Flow {
+            ShapeSwatchFlow {
                 width: parent.width
-                spacing: 8
-
-                Swatch {
-                    name: group.modelData === "fill" ? qsTr("No fill") : qsTr("No outline")
-                    color: "transparent"
-                    selected: !group.shown
-                    onPicked: root.hide(group.modelData)
-
-                    IconGlyph {
-                        anchors.centerIn: parent
-                        glyph: Theme.icons.x
-                        iconSize: 14
-                        iconColor: Theme.c.shapeInspector.foreground
-                    }
-                }
-                Repeater {
-                    model: root.swatchColours
-                    delegate: Swatch {
-                        required property var modelData
-                        name: modelData.name
-                        color: modelData.hex
-                        selected: group.shown && group.paintKind === "solid"
-                                  && group.hex.toLowerCase() === modelData.hex
-                        onPicked: root.pick(group.modelData, modelData.hex)
-                    }
-                }
+                noneName: group.modelData === "fill" ? qsTr("No fill") : qsTr("No outline")
+                noneSelected: !group.shown
+                currentHex: group.shown && group.paintKind === "solid" ? group.hex : ""
+                onNonePicked: root.hide(group.modelData)
+                onPicked: hex => root.pick(group.modelData, hex)
             }
 
             Row {

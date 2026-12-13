@@ -64,19 +64,32 @@ Item {
             height: Theme.spacingSm
         }
 
-        AssetCategoryChips {
-            id: categoryChips
+        // Dafin: the category chips, with the shape colour button at the right end.
+        Item {
+            id: chipRow
             width: parent.width
-            categories: root.categories
-            activeCategory: root.activeCategory
-            tabId: "shapes"
-            searching: root.query.length > 0
-            onCategoryActivated: (categoryId) => root.activeCategory = categoryId
+            height: Theme.controlHeightSm
+            z: 1
+
+            AssetCategoryChips {
+                id: categoryChips
+                width: parent.width - colourButton.width - Theme.pagePadding
+                categories: root.categories
+                activeCategory: root.activeCategory
+                tabId: "shapes"
+                searching: root.query.length > 0
+                onCategoryActivated: (categoryId) => root.activeCategory = categoryId
+            }
+            ShapeColourButton {
+                id: colourButton
+                anchors.right: parent.right
+                anchors.rightMargin: Theme.pagePadding
+            }
         }
 
         Item {
             width: parent.width
-            height: Math.max(0, parent.height - search.height - Theme.spacingSm - categoryChips.height)
+            height: Math.max(0, parent.height - search.height - Theme.spacingSm - chipRow.height)
 
             Text {
                 id: emptySearchHint
