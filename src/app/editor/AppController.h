@@ -1,5 +1,6 @@
 #pragma once
 
+#include "core/text/TextBoxFit.h"
 #include "core/edit/BeatDuckPlan.h"
 #include "core/edit/TimelineOps.h"
 #include "core/edit/commands/ProjectCommands.h"
@@ -3091,6 +3092,7 @@ protected:
         int clip = -1;
         QString clipId;
         QString original;
+        drift::TextBox box; // Dafin: the box as it was when the edit began
         QString text;   // model text, no preedit
         int cursor = 0;
         int selStart = -1;

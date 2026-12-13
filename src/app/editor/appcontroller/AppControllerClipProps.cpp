@@ -656,29 +656,64 @@ void AppController::setClipDuration(int trackIndex, int clipIndex, double durati
 
 namespace {
 
-// A text box that is too short for its text hides the overflow, so when text is typed or pasted the
-// box grows downward (its top edge stays put) until every line fits, as the box of a text layer
-// does in other editors. It only ever grows: a box the user made taller on purpose keeps its
-// height, and a box whose size is animated is left alone, since there is no single height to fix.
-// Returns whether the height changed.
-bool growTextBoxToFit(drift::Clip &clip, const QString &text, int projectWidth)
+// Dafin: typing or pasting text refits the box around it (core/text/TextBoxFit.h). `ref` and
+// `oldText` are the box and text from before the edit, so an edit made key by key does not drift.
+// A box whose size is animated is left alone, since there is no single size to set, and a moving one
+// only changes size. Returns whether the box changed.
+drift::TextBox textBoxOf(const drift::Clip &clip, int projectWidth, int projectHeight)
+{
+    const auto value = [](const drift::KeyframeTrack<double> &track, double fallback) {
+        return track.isEmpty() ? fallback : track.evaluateAt(track.keyframes().firstKey());
+    };
+    return {value(clip.transformX, 0.0), value(clip.transformY, 0.0), value(clip.transformW, projectWidth),
+            value(clip.transformH, projectHeight)};
+}
+
+bool fitTextBoxToText(drift::Clip &clip, const drift::TextBox &ref, const QString &oldText, const QString &newText,
+                      int projectWidth, int projectHeight)
 {
 #ifdef DRIFT_WITH_SKIA
-    if (clip.type != drift::ClipType::Text || clip.transformH.isEmpty() || clip.transformH.keyframes().size() > 1
-        || clip.transformW.keyframes().size() > 1)
+    if (clip.type != drift::ClipType::Text || clip.transformW.keyframes().size() > 1
+        || clip.transformH.keyframes().size() > 1)
         return false;
-    const drift::TimeUs key = clip.transformH.keyframes().firstKey();
-    const double width = clip.transformW.isEmpty() ? double(projectWidth) : clip.transformW.evaluateAt(key);
-    const QString shown = drift::applyTextCase(text, clip.textStyle.textCase);
-    const double needed = std::ceil(drift::text::contentHeightFor(shown, clip.textStyle, width, 1.0));
-    if (needed <= 0.0 || needed <= clip.transformH.evaluateAt(key) + 0.5)
-        return false;
-    clip.transformH.setKeyframe(key, needed);
-    return true;
+    const drift::TextStyle &style = clip.textStyle;
+    const bool moves = clip.transformX.keyframes().size() > 1 || clip.transformY.keyframes().size() > 1;
+    const bool turns = clip.rotation.keyframes().size() > 1;
+    const double rotation =
+        clip.rotation.isEmpty() ? 0.0 : clip.rotation.evaluateAt(clip.rotation.keyframes().firstKey());
+    const auto measure = [&style](const QString &text, double width) {
+        return drift::text::measureText(drift::applyTextCase(text, style.textCase), style, width, 1.0);
+    };
+    drift::TextBox box = drift::fitTextBox(ref, oldText, newText, projectWidth, projectHeight, turns ? 0.0 : rotation,
+                                           style.align, style.valign, measure);
+    // Bent text is drawn on an arc, so its line widths say nothing about the room it needs.
+    if (drift::text::textBendRise(style) > 0.0) {
+        box.w = ref.w;
+        box.x = ref.x;
+    }
+
+    const drift::TextBox now = textBoxOf(clip, projectWidth, projectHeight);
+    bool changed = false;
+    const auto write = [&changed](drift::KeyframeTrack<double> &track, double from, double to) {
+        if (qAbs(from - to) < 0.01)
+            return;
+        track.setKeyframe(track.isEmpty() ? 0 : track.keyframes().firstKey(), to);
+        changed = true;
+    };
+    if (!moves) {
+        write(clip.transformX, now.x, box.x);
+        write(clip.transformY, now.y, box.y);
+    }
+    write(clip.transformW, now.w, box.w);
+    write(clip.transformH, now.h, box.h);
+    return changed;
 #else
     Q_UNUSED(clip);
-    Q_UNUSED(text);
+    Q_UNUSED(ref);
+    Q_UNUSED(oldText);
+    Q_UNUSED(newText);
     Q_UNUSED(projectWidth);
+    Q_UNUSED(projectHeight);
     return false;
 #endif
 }
@@ -699,9 +734,11 @@ void AppController::setClipTextContent(int trackIndex, int clipIndex, const QStr
         return;
 
     const drift::Project before = m_project;
+    const drift::TextBox box = textBoxOf(clip, m_project.width(), m_project.height());
+    const QString oldText = clip.textContent;
     clip.textContent = text.trimmed();
     clip.name = clip.textContent.left(32);
-    growTextBoxToFit(clip, clip.textContent, m_project.width());
+    fitTextBoxToText(clip, box, oldText, clip.textContent, m_project.width(), m_project.height());
     pushProjectEdit(before, tr("Text updated"));
     finishEdit(tr("Text updated"));
 }
@@ -754,10 +791,12 @@ void AppController::commitTextEdit(int trackIndex, int clipIndex, const QString 
         return;
 
     const QString trimmed = text.trimmed();
+    const drift::TextBox box = textBoxOf(clip, m_project.width(), m_project.height());
+    const QString oldText = clip.textContent;
     if (m_previewDragActive) {
         clip.textContent = trimmed;
         clip.name = trimmed.left(32);
-        growTextBoxToFit(clip, trimmed, m_project.width());
+        fitTextBoxToText(clip, box, oldText, trimmed, m_project.width(), m_project.height());
         m_previewDragDirty = true;
         commitPreviewDrag();
         return;
@@ -769,7 +808,7 @@ void AppController::commitTextEdit(int trackIndex, int clipIndex, const QString 
     const drift::Project before = m_project;
     clip.textContent = trimmed;
     clip.name = trimmed.left(32);
-    growTextBoxToFit(clip, trimmed, m_project.width());
+    fitTextBoxToText(clip, box, oldText, trimmed, m_project.width(), m_project.height());
     pushProjectEdit(before, tr("Text updated"));
     finishEdit(tr("Text updated"));
 }
@@ -850,6 +889,7 @@ void AppController::beginInlineTextEdit(int trackIndex, int clipIndex)
     m_inlineEdit.clipId = clip->id;
     m_inlineEdit.original = clip->textContent;
     m_inlineEdit.text = clip->textContent;
+    m_inlineEdit.box = textBoxOf(*clip, m_project.width(), m_project.height());
     m_inlineEdit.cursor = int(clip->textContent.size());
     if (!m_inlineTextEditing) {
         m_inlineTextEditing = true;
@@ -886,13 +926,15 @@ void AppController::updateInlineTextEdit(int trackIndex, int clipIndex, const QS
     // The preedit goes into the rendered text only; the model text stays the editor's.
     const QString rendered = text.left(cursor) + preeditText + text.mid(cursor);
     const bool textChanged = clip->textContent != rendered;
-    bool grewBox = false;
+    bool refitBox = false;
     if (textChanged) {
         clip->textContent = rendered;
         clip->name = rendered.left(32);
-        // Typing or pasting past the bottom of the box grows it as you go (the preview drag
-        // started with the edit is the undo snapshot, and abandoning the edit restores it).
-        grewBox = growTextBoxToFit(*clip, rendered, m_project.width());
+        // The box follows the text as you type or paste, measured from how it was when the edit
+        // began (the preview drag started with the edit is the undo snapshot, and abandoning the
+        // edit restores it).
+        refitBox = fitTextBoxToText(*clip, m_inlineEdit.box, m_inlineEdit.original, rendered, m_project.width(),
+                                    m_project.height());
     }
 
     FrameCompositor::RenderOptions::TextEditDecor decor;
@@ -912,8 +954,10 @@ void AppController::updateInlineTextEdit(int trackIndex, int clipIndex, const QS
     // (notifyTracksChanged) rebuilt the timeline models and every inspector per key, which on a
     // big project was a visible lag while typing; they catch up once when the edit commits
     // (commitPreviewDrag) or is cancelled, as for any other preview drag.
-    if (grewBox)
-        emitPreviewEdit(trackIndex, clipIndex, {QStringLiteral("textContent"), QStringLiteral("height")});
+    if (refitBox)
+        emitPreviewEdit(trackIndex, clipIndex,
+                        {QStringLiteral("textContent"), QStringLiteral("x"), QStringLiteral("y"),
+                         QStringLiteral("width"), QStringLiteral("height")});
     else if (textChanged && m_previewDragActive)
         emitPreviewEdit(trackIndex, clipIndex, {QStringLiteral("textContent")});
     else if (textChanged)
@@ -931,6 +975,7 @@ void AppController::endInlineTextEdit(bool commit)
     const int clipIndex = m_inlineEdit.clip;
     const QString text = m_inlineEdit.text;
     const QString original = m_inlineEdit.original;
+    const drift::TextBox box = m_inlineEdit.box;
     m_inlineEdit = InlineTextEdit{};
 
     m_playback.setTextEditDecor({}, false);
@@ -940,6 +985,17 @@ void AppController::endInlineTextEdit(bool commit)
     }
 
     if (clip && commit && text != original) {
+        // Hand the commit the clip as it was, so it fits the box from the same starting point.
+        clip->textContent = original;
+        const drift::TextBox typed = textBoxOf(*clip, m_project.width(), m_project.height());
+        const auto restore = [](drift::KeyframeTrack<double> &t, double from, double to) {
+            if (!t.isEmpty() && t.keyframes().size() == 1 && from != to)
+                t.setKeyframe(t.keyframes().firstKey(), to);
+        };
+        restore(clip->transformX, typed.x, box.x);
+        restore(clip->transformY, typed.y, box.y);
+        restore(clip->transformW, typed.w, box.w);
+        restore(clip->transformH, typed.h, box.h);
         commitTextEdit(track, clipIndex, text);
     } else if (m_previewDragActive) {
         // Nothing changed or the edit was abandoned: the snapshot taken at the start is the

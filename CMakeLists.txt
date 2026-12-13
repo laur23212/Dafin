@@ -822,6 +822,7 @@ add_library(driftcore STATIC
     src/core/text/animation/TextAnimator.h
     src/core/text/animation/TextAnimator.cpp
     src/core/text/TextStyle.h
+    src/core/text/TextBoxFit.h
     src/core/text/TextStyle.cpp
     src/core/text/TextPresetStore.h
     src/core/text/TextPresetStore.cpp

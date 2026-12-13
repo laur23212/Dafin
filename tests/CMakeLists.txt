@@ -12,6 +12,12 @@ target_link_libraries(tst_core PRIVATE Qt6::Test driftcore)
 target_compile_definitions(tst_core PRIVATE DRIFT_TEST_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/data")
 add_test(NAME Core COMMAND tst_core)
 
+# Dafin: the rules that fit a text box around its text.
+qt_add_executable(tst_textboxfit tst_textboxfit.cpp)
+target_include_directories(tst_textboxfit PRIVATE ${CMAKE_SOURCE_DIR}/src)
+target_link_libraries(tst_textboxfit PRIVATE Qt6::Gui Qt6::Test)
+add_test(NAME TextBoxFit COMMAND tst_textboxfit)
+
 # Dafin: places that must notice a speed curve (audio tempo of a reversed ramp, beat-cache identity,
 # tracker placement). Pure logic, no GPU, no decoder.
 qt_add_executable(tst_speedcurveidentity tst_speedcurveidentity.cpp)

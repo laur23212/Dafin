@@ -234,6 +234,7 @@ private slots:
     void channelCountIsKnownBeforeAnythingDecodes();
     void separateAudioCarriesAudioEffectsAndSpeedCurve();
     void addTextClip();
+    void pastingOverTextRefitsTheBox();
     void inlineTextEditCommitsOneUndoStepAndCancelRestores();
     void audioAdjustmentTrackArrivesWithAClip();
     void dropShapeOnNewTrackIsOneUndo();
@@ -892,6 +893,34 @@ void EditorStateTest::addTextClip()
     state.addTextClip(QStringLiteral("Hello"), 0.0);
     QVERIFY(state.durationSeconds() > 0.0);
     QCOMPARE(state.selectedClip(), 0);
+}
+
+// Dafin: the box wraps whatever is pasted over its text, and undo brings the old box back.
+void EditorStateTest::pastingOverTextRefitsTheBox()
+{
+#ifndef DRIFT_WITH_SKIA
+    QSKIP("needs Skia to measure text");
+#endif
+    AssetLibrary library;
+    AppController state(&library);
+    state.addTextClip(QStringLiteral("one\ntwo\nthree\nfour"), 0.0);
+    const int track = state.selectedTrack();
+    const int clip = state.selectedClip();
+    const auto height = [&] {
+        return state.clipKeyframes(track, clip, QStringLiteral("height")).value(0).toMap()
+            .value(QStringLiteral("value")).toDouble();
+    };
+
+    state.commitTextEdit(track, clip, QStringLiteral("one\ntwo\nthree\nfour\nfive"));
+    const double five = height();
+    state.beginInlineTextEdit(track, clip);
+    state.updateInlineTextEdit(track, clip, QStringLiteral("one"), 3, -1, -1, QString());
+    const double one = height();
+    QVERIFY2(one < five / 2, qPrintable(QStringLiteral("%1 %2").arg(one).arg(five)));
+    state.endInlineTextEdit(true);
+    QCOMPARE(height(), one);
+    state.undo();
+    QCOMPARE(height(), five);
 }
 
 // The inline editor: live text with the preedit rendered but never stored, geometry in canvas

@@ -44,6 +44,37 @@ push chat merges it (CLAUDE.md rules 2-3).
 ## Things to know
 - A sticker dragged or pasted onto a new track can now get a video track (same drawing order).
 - Saved projects are not migrated.
+# HANDOFF: text box wraps its text, branch `claude/text-box-wraps-text`
+
+One commit on `origin/dafin-edition` 957fb4b7. NOT pushed: the user asked for files for a push chat.
+
+## Asked for
+1. Pasting or writing over a title's text: the box wraps the new text (the recording showed an empty
+   row under the last line, and pasted text running off the frame until the box was dragged by hand).
+2. Stop the tip that keeps flashing by the preview ("Click to move the bar. Hold and drag...").
+
+## Done
+- `core/text/TextBoxFit.h`: the fitting rules (see the DAFIN.md row "Text box wraps its text").
+- Used by inline typing on the preview, the Properties text field, Advanced Text Edit and the MCP
+  text setter. An inline edit is fitted from the box as it was when the edit began.
+- The ruler's tooltip is removed altogether.
+
+## Checked
+- `tst_textboxfit` built and passed here (Qt 6.4).
+- `AppControllerClipProps.cpp` and `TextLayout.cpp` pass `-fsyntax-only` (Skia headers from npm,
+  not the pinned m148).
+
+## NOT done
+- The app was not built or run; `pastingOverTextRefitsTheBox` and the rest of the suite have not
+  run. CI is their first run. Existing tests that assume a box keeps its size after a text change
+  would show up there.
+- Changing font or size does not refit the box.
+
+## For the push chat
+- The user's local clone holds unpushed `claude/perf-lab-baseline` commits and uncommitted timeline
+  edits (`TimelinePanel.qml`, `TimelinePlayhead.qml`, `DAFIN.md`). This patch does not include them;
+  expect to merge `DAFIN.md` / `HANDOFF.md` rows, keeping both sides.
+- Then follow CLAUDE.md (idle check, Tests, merge, one Windows build).
 
 ---
 

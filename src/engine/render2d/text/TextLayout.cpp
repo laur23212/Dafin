@@ -497,6 +497,11 @@ TextLayoutResult layoutStyledText(const QString &text, const drift::TextStyle &s
         blockTop = blockHeight - totalH;
     layoutData->blockTop = blockTop;
     layoutData->totalHeight = totalH;
+    for (int i = 0; i < lineCount; ++i) {
+        layoutData->widestLine = qMax(layoutData->widestLine, double(lines[i].fWidth));
+        if (i + 1 < lineCount && !lines[i].fHardBreak)
+            layoutData->softWrapped = true;
+    }
 
     QList<StyledWord> words;
     double y = 0.0;
@@ -1144,6 +1149,22 @@ double contentHeightFor(const QString &text, const drift::TextStyle &style, doub
     const std::shared_ptr<const FragmentSet> set =
         fragmentsFor(text, style, wrapWidth, 0.0, renderScale, -1, WordSplit::Whole);
     return set && set->paragraph ? set->paragraph->totalHeight : 0.0;
+}
+
+drift::TextMeasure measureText(const QString &text, const drift::TextStyle &style, double wrapWidth,
+                               double renderScale)
+{
+    drift::TextMeasure out;
+    if (text.trimmed().isEmpty() || wrapWidth <= 0.0)
+        return out;
+    const std::shared_ptr<const FragmentSet> set =
+        fragmentsFor(text, style, wrapWidth, 0.0, renderScale, -1, WordSplit::Whole);
+    if (set && set->paragraph) {
+        out.widest = set->paragraph->widestLine;
+        out.height = set->paragraph->totalHeight;
+        out.softWrapped = set->paragraph->softWrapped;
+    }
+    return out;
 }
 
 WordSplit splitFor(const drift::textanim::ResolvedSlots &resolved, const drift::TextStyle &style)
