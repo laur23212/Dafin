@@ -428,7 +428,10 @@ jobs:
       # Dafin fork: as on Windows, regenerate i18n/*.ts with this job's own lupdate before
       # testing, so new UI strings do not fail the Translations check.
       - name: Regenerate translation catalogs
-        run: cmake --build build --target update_translations
+        # Twice: lupdate fills a new string from an equal one only on the second run.
+        run: |
+          cmake --build build --target update_translations
+          cmake --build build --target update_translations
 
       # The ONNX and sticker tests skip without these two; the workspace paths are where the
       # fetch and checkout steps above put the files. The pinned FFmpeg's bin/ffmpeg goes on PATH
@@ -860,7 +863,10 @@ jobs:
       # UI strings do not fail the Translations check; the result is uploaded to be committed.
       - name: Regenerate translation catalogs
         shell: pwsh
-        run: cmake --build build --target update_translations
+        # Twice: lupdate fills a new string from an equal one only on the second run.
+        run: |
+          cmake --build build --target update_translations
+          cmake --build build --target update_translations
 
       - name: Upload regenerated translation catalogs
         uses: actions/upload-artifact@v4

@@ -9943,13 +9943,15 @@ void EngineTest::effectBrowserCategories()
 {
     const QList<QPair<QString, QString>> categories = effectCategories();
     QVERIFY(categories.size() >= 5);
-    QCOMPARE(categories[0].first, QStringLiteral("color"));
-    QCOMPARE(categories[0].second, QStringLiteral("Color"));
-    QCOMPARE(categories[1].first, QStringLiteral("glitch"));
-    QCOMPARE(categories[1].second, QStringLiteral("Glitch & Distortion"));
-    QCOMPARE(categories[2].first, QStringLiteral("retro"));
-    QCOMPARE(categories[3].first, QStringLiteral("dreamy"));
-    QCOMPARE(categories[4].first, QStringLiteral("impact"));
+    QCOMPARE(categories[0].first, QStringLiteral("brushes")); // Dafin: the painted effects lead
+    QCOMPARE(categories[0].second, QStringLiteral("Brushes"));
+    QCOMPARE(categories[1].first, QStringLiteral("color"));
+    QCOMPARE(categories[1].second, QStringLiteral("Color"));
+    QCOMPARE(categories[2].first, QStringLiteral("glitch"));
+    QCOMPARE(categories[2].second, QStringLiteral("Glitch & Distortion"));
+    QCOMPARE(categories[3].first, QStringLiteral("retro"));
+    QCOMPARE(categories[4].first, QStringLiteral("dreamy"));
+    QCOMPARE(categories[5].first, QStringLiteral("impact"));
 
     QSet<QString> knownCategories;
     for (const auto &category : categories)

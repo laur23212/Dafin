@@ -7435,13 +7435,14 @@ void EditorStateTest::effectBrowserCategoriesAndApply()
     AssetLibrary library;
     AppController state(&library);
 
-    // Built-in categories (color first), plus extras contributed by bundled effect packages.
+    // Built-in categories (Dafin's brushes first, then color), plus extras contributed by bundled effect packages.
     // Counting exactly would just be a tally of how many packages ship today.
     const QVariantList categories = state.effectCategories();
     QVERIFY(categories.size() >= 5);
-    QCOMPARE(categories.first().toMap().value(QStringLiteral("id")).toString(), QStringLiteral("color"));
+    QCOMPARE(categories.first().toMap().value(QStringLiteral("id")).toString(), QStringLiteral("brushes"));
     QCOMPARE(categories.first().toMap().value(QStringLiteral("label")).toString(),
-             QStringLiteral("Color"));
+             QStringLiteral("Brushes"));
+    QCOMPARE(categories.at(1).toMap().value(QStringLiteral("id")).toString(), QStringLiteral("color"));
 
     const QVariantList catalog = state.effectCatalog();
     QVERIFY(catalog.size() >= 16);
@@ -18549,10 +18550,14 @@ void EditorStateTest::maskingSweepDropsUnreferencedBrushMattes()
     const QList<drift::ClipRef> pinned = drift::linkedMaskAdjustments(*state.project(), 0, 0);
     const QString current = state.project()->tracks().at(pinned.constFirst().trackIndex)
                                 .clips.at(pinned.constFirst().clipIndex).mask.mediaPath;
-    QCOMPARE(state.masking()->sessionBrushMattes().size(), 2);
+    // Two mattes, and the stroke recording beside them: one untouched base and an order map per save.
+    const drift::Mask recorded = state.project()->tracks().at(pinned.constFirst().trackIndex)
+                                     .clips.at(pinned.constFirst().clipIndex).mask;
+    QCOMPARE(state.masking()->sessionBrushMattes().size(), 5);
     QString stale;
     for (const QString &path : std::as_const(state.masking()->sessionBrushMattes())) {
-        if (path != QFileInfo(current).absoluteFilePath())
+        if (path != QFileInfo(current).absoluteFilePath() && !path.endsWith(QStringLiteral("-base.png"))
+            && !path.endsWith(QStringLiteral("-order.png")))
             stale = path;
     }
     QVERIFY(QFileInfo::exists(stale));
@@ -18570,6 +18575,8 @@ void EditorStateTest::maskingSweepDropsUnreferencedBrushMattes()
     state.projectFile()->sweepBrushMattes();
     QVERIFY(!QFileInfo::exists(stale));
     QVERIFY(QFileInfo::exists(current));
+    QVERIFY(QFileInfo::exists(recorded.brushBasePath));
+    QVERIFY(QFileInfo::exists(recorded.brushOrderPath));
     QVERIFY(QFileInfo::exists(foreign));
 }
 
@@ -20452,7 +20459,8 @@ void EditorStateTest::assetHandoffPackagesLoadAndApply()
 {
     const QSet<QString> effectCats{QStringLiteral("color"),  QStringLiteral("glitch"), QStringLiteral("retro"),
                                    QStringLiteral("dreamy"), QStringLiteral("impact"), QStringLiteral("depth"),
-                                   QStringLiteral("keying"), QStringLiteral("restoration")};
+                                   QStringLiteral("keying"), QStringLiteral("restoration"),
+                                   QStringLiteral("brushes")};
     QStringList effectIds;
     for (const QString &id : effectPresetIds()) {
         if (!id.startsWith(QLatin1String("dafin.")) && !id.startsWith(QLatin1String("chatgpt.")))

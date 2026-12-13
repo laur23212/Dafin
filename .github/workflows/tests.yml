@@ -267,7 +267,10 @@ jobs:
       # so a new UI string does not fail the Translations check; it still catches catalogs that
       # would not settle (two lupdate runs giving different results).
       - name: Regenerate translation catalogs
-        run: cmake --build build --target update_translations
+        # Twice: lupdate fills a new string from an equal one only on the second run.
+        run: |
+          cmake --build build --target update_translations
+          cmake --build build --target update_translations
 
       # Deliberately not QT_QPA_PLATFORM=offscreen: that plugin cannot create an OpenGL context
       # on a runner with no /dev/dri, so every compositor test would render a null QImage and
@@ -723,7 +726,10 @@ jobs:
       # would not settle (two lupdate runs giving different results).
       - name: Regenerate translation catalogs
         shell: pwsh
-        run: cmake --build build --target update_translations
+        # Twice: lupdate fills a new string from an equal one only on the second run.
+        run: |
+          cmake --build build --target update_translations
+          cmake --build build --target update_translations
 
       # .deps\ffmpeg\bin ahead of Qt's bin: Qt ships its own avcodec DLLs under the same names and
       # the suite must run against the FFmpeg it was built with. Serial for the shared

@@ -443,10 +443,17 @@ double LocalLlm::freeGbIn(const QString &folder) const
 {
     const QString trimmed = folder.trimmed();
     // The folder may not exist yet (it is made when the download starts): ask its nearest parent.
-    QDir dir(trimmed.isEmpty() ? drift::addon::addonsDir() : QDir::cleanPath(QDir::fromNativeSeparators(trimmed)));
-    while (!dir.exists() && dir.cdUp()) {
+    // (QDir::cdUp() refuses to move to a parent that is missing too, so walk the path itself.)
+    QString path = QFileInfo(trimmed.isEmpty() ? drift::addon::addonsDir()
+                                               : QDir::cleanPath(QDir::fromNativeSeparators(trimmed)))
+                       .absoluteFilePath();
+    while (!QFileInfo::exists(path)) {
+        const QString parent = QFileInfo(path).absolutePath();
+        if (parent == path)
+            break;
+        path = parent;
     }
-    const QStorageInfo disk(dir.absolutePath());
+    const QStorageInfo disk(path);
     return disk.isValid() ? double(disk.bytesAvailable()) / (1024.0 * 1024.0 * 1024.0) : 0.0;
 }
 
