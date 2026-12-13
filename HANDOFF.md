@@ -77,6 +77,19 @@ One commit on `origin/dafin-edition` 957fb4b7. NOT pushed: the user asked for fi
 - Then follow CLAUDE.md (idle check, Tests, merge, one Windows build).
 
 ---
+# HANDOFF: drag-select scrolls the timeline, branch `claude/marquee-autoscroll`
+
+One commit on `dafin-edition` 957fb4b. NOT pushed: the user asked for files for a push chat.
+No Qt in the cloud session: **not compiled or run; CI is the first run** (new `MarqueeScroll` test).
+Only the edge arithmetic was run, with Node.
+
+- The selection box never scrolled the timeline, so tracks out of sight could not be swept.
+  It now scrolls at the edges like Filmora (compared with the user's two recordings). See the
+  `DAFIN.md` row "Drag-select scrolls the timeline".
+- Look on Windows: with more tracks than fit, drag a box down past the bottom, up into the ruler,
+  and to both sides; turn the wheel during a drag; Shift/Ctrl drag-select; start a box on the
+  bottom row and drag sideways (the view should stay).
+- Tuning, if it feels too fast or slow: `edge` and `step()` in `TimelineMarqueeScroll.qml`.
 
 # HANDOFF: buttons under the preview wrap, branch `claude/transport-wrap`
 

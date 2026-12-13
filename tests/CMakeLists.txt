@@ -877,6 +877,14 @@ if(TARGET Qt6::QuickTest)
     add_test(NAME ShortcutCapture COMMAND tst_shortcutcapture)
     set_tests_properties(ShortcutCapture PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
+    # The timeline drag-select scrolls at the edges (TimelineMarqueeScroll.qml).
+    qt_add_executable(tst_marqueescroll tst_marqueescroll.cpp)
+    target_compile_definitions(tst_marqueescroll PRIVATE
+        QUICK_TEST_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/qml/marqueescroll")
+    target_link_libraries(tst_marqueescroll PRIVATE Qt6::QuickTest Qt6::Test Qt6::Quick Qt6::Qml)
+    add_test(NAME MarqueeScroll COMMAND tst_marqueescroll)
+    set_tests_properties(MarqueeScroll PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
     # The donation window's addresses and link, pinned character for character (DonationOptions.js).
     qt_add_executable(tst_donate tst_donate.cpp)
     target_compile_definitions(tst_donate PRIVATE

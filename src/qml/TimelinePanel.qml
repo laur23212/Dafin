@@ -403,6 +403,19 @@ PanelFrame {
         }
     }
 
+    // Dafin: the box's moving corner is wherever the pointer is over the view now, kept inside
+    // the visible tracks: what is out of sight is selected by scrolling to it (marqueeScroll).
+    function updateMarquee() {
+        if (!marqueeActive)
+            return
+        const viewX = Math.max(0, Math.min(flick.width, marqueeScroll.pointer.x))
+        const viewY = Math.max(flick.headerHeight, Math.min(flick.height, marqueeScroll.pointer.y))
+        marqueeCurrentX = Math.max(0, flick.contentX + viewX)
+        marqueeCurrentY = flick.contentY + viewY - flick.headerHeight
+        if (marqueeWidth > 2 || marqueeHeight > 2)
+            applyMarqueeSelection()
+    }
+
     function endMarquee(apply) {
         if (!marqueeActive)
             return
@@ -2276,6 +2289,7 @@ PanelFrame {
                             root.marqueeOriginY = mouse.y - marqueeArea.rowsAbove
                             root.marqueeCurrentX = mouse.x
                             root.marqueeCurrentY = mouse.y - marqueeArea.rowsAbove
+                            marqueeScroll.press(marqueeArea.mapToItem(flick, mouse.x, mouse.y))
                             root.marqueeActive = true
                             if (!root.marqueeAdditive)
                                 EditorState.clearSelection()
@@ -2283,10 +2297,8 @@ PanelFrame {
                         onPositionChanged: (mouse) => {
                             if (!root.marqueeActive)
                                 return
-                            root.marqueeCurrentX = Math.max(0, mouse.x)
-                            root.marqueeCurrentY = Math.max(-marqueeArea.rowsAbove, mouse.y - marqueeArea.rowsAbove)
-                            if (root.marqueeWidth > 2 || root.marqueeHeight > 2)
-                                root.applyMarqueeSelection()
+                            marqueeScroll.pointer = marqueeArea.mapToItem(flick, mouse.x, mouse.y)
+                            root.updateMarquee()
                         }
                         onReleased: {
                             preventStealing = false
@@ -2860,6 +2872,12 @@ PanelFrame {
                     // CapCut-style selection box drawn while marquee-dragging.
                     TimelineMarqueeRect {
                         panel: root
+                    }
+                    TimelineMarqueeScroll {
+                        id: marqueeScroll
+                        panel: root
+                        view: flick
+                        headerHeight: flick.headerHeight
                     }
 
                     // snap guide -------------------------------------------------------------
