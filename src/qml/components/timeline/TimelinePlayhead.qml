@@ -8,7 +8,13 @@ Item {
     property var panel
     property Flickable view
     property var interpolator
-    readonly property bool headDragging: playheadDragArea.drag.active
+    readonly property bool headDragging: scrubbing && playheadDragArea.pressed
+    // Dafin: true once a press on the head or the line has moved. The bar follows the pointer's
+    // place in the visible timeline (not MouseArea.drag, which knows nothing of the view moving),
+    // so it stays under the pointer while the edge scroll below carries the timeline.
+    property bool scrubbing: false
+    property real scrubViewX: 0
+    property real scrubGrabX: 0
     // The scissors chip sits on the bar: click it to cut at the bar, drag it up or down along the
     // bar to put it where you like (kept while the timeline is open).
     readonly property real scissorsWidth: 28
@@ -34,18 +40,79 @@ Item {
         target: playhead
         property: "x"
         value: interpolator.seconds * panel.pxPerSecond
-        when: !playheadDragArea.drag.active && !playheadLineDrag.drag.active
+        when: !playhead.scrubbing
+        // Keep x where it is when a scrub starts instead of restoring what was there before.
+        restoreMode: Binding.RestoreNone
     }
 
-    // Follow either drag live so the preview scrubs with it.
-    onXChanged: {
-        if (playheadDragArea.drag.active || playheadLineDrag.drag.active)
-            EditorState.playheadSeconds = playhead.x / panel.pxPerSecond
+    function pressScrub(area, mouse) {
+        panel.beginPlayheadSeek()
+        scrubViewX = area.mapToItem(view, mouse.x, mouse.y).x
+        scrubGrabX = view.contentX + scrubViewX - playhead.x
+    }
+
+    function moveScrub(area, mouse) {
+        if (!area.pressed)
+            return
+        const viewX = area.mapToItem(view, mouse.x, mouse.y).x
+        if (!scrubbing && viewX === scrubViewX)
+            return
+        scrubViewX = viewX
+        scrubbing = true
+        followScrub()
+    }
+
+    // Put the bar back under the pointer and show that frame in the preview.
+    function followScrub() {
+        const maxX = view.contentWidth - Theme.playheadLineWidth
+        playhead.x = Math.max(0, Math.min(maxX, view.contentX + scrubViewX - scrubGrabX))
+        EditorState.playheadSeconds = playhead.x / panel.pxPerSecond
     }
 
     function finishSeek() {
         EditorState.playheadSeconds =
             EditorState.snapTime(playhead.x / panel.pxPerSecond)
+        scrubbing = false
+        panel.endPlayheadSeek()
+    }
+
+    // Scroll the timeline while the bar is held near an edge, with the same zone, dwell, ease
+    // and speed as a clip dragged with the mouse (TimelineTrackArea.mouseScroll).
+    Timer {
+        id: scrubScrollTimer
+        interval: 16
+        repeat: true
+        running: playhead.scrubbing
+
+        property real heldMs: 0
+        onRunningChanged: heldMs = 0
+
+        onTriggered: {
+            const viewW = playhead.panel.timelineViewW
+            const px = playhead.scrubViewX
+            const edgeX = Math.min(56, viewW * 0.15)
+            let depth = 0
+            let dir = 0
+            if (px < edgeX) {
+                depth = edgeX - px
+                dir = -1
+            } else if (px > viewW - edgeX) {
+                depth = px - (viewW - edgeX)
+                dir = 1
+            }
+            if (dir === 0) {
+                heldMs = 0
+                return
+            }
+            heldMs += interval
+            if (heldMs < 120)
+                return
+            const ease = Math.max(0.2, Math.min(1, (heldMs - 120) / 300))
+            const t = Math.min(1, depth / (edgeX + 60))
+            const applied = playhead.panel.dragEdgeScroll(dir * (3 + 33 * t) * ease, 0)
+            if (applied.x !== 0)
+                playhead.followScrub()
+        }
     }
 
     TimelinePlayheadLine { }
@@ -102,20 +169,10 @@ Item {
         cursorShape: Qt.SizeHorCursor
         preventStealing: true
         hoverEnabled: true
-        drag.target: playhead
-        drag.axis: Drag.XAxis
-        drag.threshold: 0
-        drag.minimumX: 0
-        drag.maximumX: view.contentWidth - Theme.playheadLineWidth
-        onPressed: panel.beginPlayheadSeek()
-        onReleased: {
-            playhead.finishSeek()
-            panel.endPlayheadSeek()
-        }
-        onCanceled: {
-            playhead.finishSeek()
-            panel.endPlayheadSeek()
-        }
+        onPressed: (mouse) => playhead.pressScrub(playheadDragArea, mouse)
+        onPositionChanged: (mouse) => playhead.moveScrub(playheadDragArea, mouse)
+        onReleased: playhead.finishSeek()
+        onCanceled: playhead.finishSeek()
     }
 
     // Narrow grab down the timeline line — stays thin so clip
@@ -128,20 +185,10 @@ Item {
         y: playheadDragArea.height
         cursorShape: Qt.SizeHorCursor
         preventStealing: true
-        drag.target: playhead
-        drag.axis: Drag.XAxis
-        drag.threshold: 0
-        drag.minimumX: 0
-        drag.maximumX: view.contentWidth - Theme.playheadLineWidth
-        onPressed: panel.beginPlayheadSeek()
-        onReleased: {
-            playhead.finishSeek()
-            panel.endPlayheadSeek()
-        }
-        onCanceled: {
-            playhead.finishSeek()
-            panel.endPlayheadSeek()
-        }
+        onPressed: (mouse) => playhead.pressScrub(playheadLineDrag, mouse)
+        onPositionChanged: (mouse) => playhead.moveScrub(playheadLineDrag, mouse)
+        onReleased: playhead.finishSeek()
+        onCanceled: playhead.finishSeek()
     }
 
     // Scissors chip: click cuts at the bar (nothing selected cuts every clip under it, a selection
