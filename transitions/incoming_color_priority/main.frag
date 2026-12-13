@@ -5,6 +5,9 @@ uniform sampler2D u_fromTexture;
 uniform sampler2D u_toTexture;
 uniform vec2 u_resolution;
 uniform float u_progress;
+// The animation below moves only while u_progress is between 0.20 and 0.61; stretch that span
+// over the whole transition so it neither holds still at the start nor finishes early.
+float dfnProgress() { return mix(0.20, 0.61, clamp(u_progress, 0.0, 1.0)); }
 uniform float softness;
 uniform float priority;
 uniform vec3 targetColor;
@@ -18,6 +21,6 @@ float edgeTo(vec2 uv){vec2 d=1./max(vec2(1.),u_resolution);vec3 r=texture(u_toTe
 
 void main(){
 
-vec4 a=texture(u_fromTexture,v_texCoord),b=texture(u_toTexture,v_texCoord);float similarity=1.-length(b.rgb-targetColor)/1.732;float rank=mix(.5,1.-sat(similarity),priority);fragColor=blend(a,b,reveal(rank,u_progress,softness));
+vec4 a=texture(u_fromTexture,v_texCoord),b=texture(u_toTexture,v_texCoord);float similarity=1.-length(b.rgb-targetColor)/1.732;float rank=mix(.5,1.-sat(similarity),priority);fragColor=blend(a,b,reveal(rank,dfnProgress(),softness));
 
 }

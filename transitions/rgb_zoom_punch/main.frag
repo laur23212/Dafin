@@ -128,17 +128,21 @@ void main() {
     float z = incoming ? 1.0 / (1.0 + punch * e2 * 1.5) : 1.0 / (1.0 + punch * e2 * 2.5);
     q *= z;
     const int N = 32;
+    // Taps scale with the blur's current strength: full quality at the peak, few near the ends.
+    float nF = clamp(ceil(float(N) * (e)), 6.0, float(N));
+    int nI = int(nF);
     vec3 acc = vec3(0.0);
     float j = hash21(uv * u_resolution) - 0.5;
     for (int i = 0; i < N; ++i) {
-        float t = (float(i) + 0.5 + j) / float(N);
+        if (i >= nI) break;
+        float t = (float(i) + 0.5 + j) / nF;
         float s = 1.0 - strength * 0.5 * e2 * t;
         float k = chroma * 0.05 * e * t;
         vec2 qr = q * (s - k), qg = q * s, qb = q * (s + k);
         if (incoming) acc += vec3(sampleB(fromCentered(qr)).r, sampleB(fromCentered(qg)).g, sampleB(fromCentered(qb)).b);
         else acc += vec3(sampleA(fromCentered(qr)).r, sampleA(fromCentered(qg)).g, sampleA(fromCentered(qb)).b);
     }
-    vec3 col = acc / float(N);
+    vec3 col = acc / nF;
     col += vec3(0.08) * exp(-pow((p - 0.5) / 0.05, 2.0));
     float alpha = incoming ? texture(u_toTexture, uv).a : texture(u_fromTexture, uv).a;
     fragColor = vec4(clamp(col, 0.0, 1.0), alpha);

@@ -134,10 +134,14 @@ void main() {
     float k = (incoming ? 0.8 : -1.2) * bulge * e;
     float zoom = incoming ? 1.0 + 0.6 * e : 1.0 - 0.45 * e;
     const int N = 20;
+    // Taps scale with the blur's current strength: full quality at the peak, few near the ends.
+    float nF = clamp(ceil(float(N) * (e)), 6.0, float(N));
+    int nI = int(nF);
     vec3 acc = vec3(0.0);
     float j = hash21(uv * u_resolution) - 0.5;
     for (int i = 0; i < N; ++i) {
-        float t = (float(i) + 0.5 + j) / float(N);
+        if (i >= nI) break;
+        float t = (float(i) + 0.5 + j) / nF;
         float s = 1.0 - blur * 0.3 * e * t;
         float c = chroma * 0.03 * e;
         vec2 base = lens(q * zoom * s, k);
@@ -145,7 +149,7 @@ void main() {
         if (incoming) acc += vec3(sampleB(fromCentered(qr)).r, sampleB(fromCentered(base)).g, sampleB(fromCentered(qb)).b);
         else acc += vec3(sampleA(fromCentered(qr)).r, sampleA(fromCentered(base)).g, sampleA(fromCentered(qb)).b);
     }
-    vec3 col = acc / float(N);
+    vec3 col = acc / nF;
     // Lens vignette.
     col *= 1.0 - 0.35 * e * smoothstep(0.3, 0.9, length(q));
     float alpha = incoming ? texture(u_toTexture, uv).a : texture(u_fromTexture, uv).a;

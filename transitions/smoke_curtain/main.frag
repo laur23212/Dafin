@@ -6,6 +6,9 @@ uniform sampler2D u_fromTexture;   // outgoing clip layer (straight alpha)
 uniform sampler2D u_toTexture;     // incoming clip layer (straight alpha)
 uniform vec2 u_resolution;
 uniform float u_progress;          // 0..1 across the transition window
+// The animation below moves only while u_progress is between 0.21 and 0.78; stretch that span
+// over the whole transition so it neither holds still at the start nor finishes early.
+float dfnProgress() { return mix(0.21, 0.78, clamp(u_progress, 0.0, 1.0)); }
 
 const float PI = 3.14159265;
 const float TAU = 6.28318531;
@@ -125,7 +128,7 @@ float smokeFront(vec2 s, float level, float seed) {
 }
 
 void main() {
-    float p = clamp(u_progress, 0.0, 1.0);
+    float p = clamp(dfnProgress(), 0.0, 1.0);
     vec2 uv = v_texCoord;
     vec2 s = fromBelow > 0.5 ? vec2(uv.x, 1.0 - uv.y) : uv;
     s.x *= aspectRatio();

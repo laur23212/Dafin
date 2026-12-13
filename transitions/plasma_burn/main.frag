@@ -7,6 +7,9 @@ uniform sampler2D u_fromTexture;    // outgoing clip layer
 uniform sampler2D u_toTexture;      // incoming clip layer
 uniform vec2 u_resolution;
 uniform float u_progress;           // 0..1 across the transition window
+// The animation below moves only while u_progress is between 0.14 and 0.75; stretch that span
+// over the whole transition so it neither holds still at the start nor finishes early.
+float dfnProgress() { return mix(0.14, 0.75, clamp(u_progress, 0.0, 1.0)); }
 
 float hash11(float p) {
     p = fract(p * 0.1031);
@@ -67,10 +70,10 @@ uniform vec3 coolColor;
 
 void main() {
     vec2 uv = v_texCoord;
-    float n = fbm(uv * scale + vec2(u_progress * 0.4, u_progress * 0.25));
+    float n = fbm(uv * scale + vec2(dfnProgress() * 0.4, dfnProgress() * 0.25));
 
     // The burn front sweeps the whole noise range so p=0 is all A and p=1 is all B.
-    float front = mix(-0.15, 1.15, u_progress);
+    float front = mix(-0.15, 1.15, dfnProgress());
     float d = n - front;
 
     float m = 1.0 - smoothstep(0.0, 0.04, d);
@@ -78,7 +81,7 @@ void main() {
 
     // Emissive band riding just ahead of the front, extinguished as it runs out.
     float band = smoothstep(edgeWidth, 0.0, abs(d));
-    float alive = 1.0 - smoothstep(0.88, 1.0, u_progress);
+    float alive = 1.0 - smoothstep(0.88, 1.0, dfnProgress());
     vec3 fire = mix(coolColor, hotColor, smoothstep(edgeWidth, 0.0, abs(d + 0.02)));
     c.rgb += fire * band * intensity * alive;
 

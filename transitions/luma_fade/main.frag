@@ -7,6 +7,9 @@ uniform sampler2D u_fromTexture;    // outgoing clip layer
 uniform sampler2D u_toTexture;      // incoming clip layer
 uniform vec2 u_resolution;
 uniform float u_progress;           // 0..1 across the transition window
+// The animation below moves only while u_progress is between 0.07 and 0.82; stretch that span
+// over the whole transition so it neither holds still at the start nor finishes early.
+float dfnProgress() { return mix(0.07, 0.82, clamp(u_progress, 0.0, 1.0)); }
 
 float hash11(float p) {
     p = fract(p * 0.1031);
@@ -71,7 +74,7 @@ void main() {
     if (invert > 0.5) l = 1.0 - l;
 
     // Threshold sweeps past the whole luma range, so dark pixels hand over first.
-    float th = mix(-softness, 1.0 + softness, u_progress);
+    float th = mix(-softness, 1.0 + softness, dfnProgress());
     float m = 1.0 - smoothstep(th, th + softness, l);
 
     fragColor = mix(a, b, clamp(m, 0.0, 1.0));

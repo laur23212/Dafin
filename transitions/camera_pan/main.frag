@@ -148,11 +148,15 @@ void main() {
     c = rot2(radians(tilt) * v / 5.0 * sign(d.x + d.y + 0.001)) * c;
     vec2 uvr = c + 0.5;
     const int N = 24;
+    // Taps scale with the blur's current strength: full quality at the peak, few near the ends.
+    float nF = clamp(ceil(float(N) * (clamp(v / 5.0, 0.0, 1.0))), 6.0, float(N));
+    int nI = int(nF);
     vec4 acc = vec4(0.0);
     float j = hash21(uv * u_resolution) - 0.5;
     for (int i = 0; i < N; ++i) {
-        float t = ((float(i) + 0.5 + j) / float(N) - 0.5) * blur * 0.06 * v;
+        if (i >= nI) break;
+        float t = ((float(i) + 0.5 + j) / nF - 0.5) * blur * 0.06 * v;
         acc += panSample(uvr, d, s + t);
     }
-    fragColor = acc / float(N);
+    fragColor = acc / nF;
 }

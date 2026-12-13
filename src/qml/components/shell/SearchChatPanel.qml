@@ -156,29 +156,36 @@ Item {
         }
 
         // An open question from the AI: only these buttons answer it.
-        Flow {
+        // The wrapping question text sits outside the Flow: a word-wrapped child whose height
+        // follows the Flow's own width made the Flow re-polish itself in a loop (thousands of
+        // "possible QQuickItem::polish() loop" warnings and a busy UI thread during playback).
+        ColumnLayout {
             visible: Assistant.ready && (Assistant.question.id || "").length > 0
             Layout.fillWidth: true
             spacing: Theme.spacingSm
             ThemedLabel {
-                width: parent.width
+                Layout.fillWidth: true
                 wrapMode: Text.WordWrap
                 tone: "default"
                 text: Assistant.question.text || ""
             }
-            Repeater {
-                model: Assistant.question.options || []
-                ThemedButton {
-                    required property string modelData
-                    required property int index
-                    text: modelData
-                    onClicked: Assistant.answerQuestion(Assistant.question.id, index)
+            Flow {
+                Layout.fillWidth: true
+                spacing: Theme.spacingSm
+                Repeater {
+                    model: Assistant.question.options || []
+                    ThemedButton {
+                        required property string modelData
+                        required property int index
+                        text: modelData
+                        onClicked: Assistant.answerQuestion(Assistant.question.id, index)
+                    }
                 }
-            }
-            ThemedButton {
-                text: qsTr("Skip")
-                variant: "secondary"
-                onClicked: Assistant.answerQuestion(Assistant.question.id, -1)
+                ThemedButton {
+                    text: qsTr("Skip")
+                    variant: "secondary"
+                    onClicked: Assistant.answerQuestion(Assistant.question.id, -1)
+                }
             }
         }
 

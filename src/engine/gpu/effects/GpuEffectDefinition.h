@@ -58,6 +58,9 @@ struct GpuEffectBufferSpec
 {
     QString id;
     double scale = 1.0;
+    // "format": "rg16f" or "rgba16f" (feature buffer:float): a half-float target, for data such as
+    // motion vectors that must hold values outside 0..1. Both are stored as RGBA16F.
+    bool halfFloat = false;
 };
 
 // Static image asset loaded from the package dir and bound as a sampler.

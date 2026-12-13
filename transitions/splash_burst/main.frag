@@ -6,6 +6,9 @@ uniform sampler2D u_fromTexture;   // outgoing clip layer (straight alpha)
 uniform sampler2D u_toTexture;     // incoming clip layer (straight alpha)
 uniform vec2 u_resolution;
 uniform float u_progress;          // 0..1 across the transition window
+// The animation below moves only while u_progress is between 0.00 and 0.78; stretch that span
+// over the whole transition so it neither holds still at the start nor finishes early.
+float dfnProgress() { return mix(0.00, 0.78, clamp(u_progress, 0.0, 1.0)); }
 
 const float PI = 3.14159265;
 const float TAU = 6.28318531;
@@ -107,7 +110,10 @@ float droplets(vec2 q, float cells, float seed, float amount, vec2 dir, float st
             best = min(best, length(dd) - r);
         }
     }
-    return best / cells;
+    // Clamp the far field: a drop outside the 3x3 window is at least 1.1/(1+stretch) - 0.34 cells
+    // away, so clamping there keeps the field continuous across cells and fwidth()-based
+    // antialiasing no longer draws dashed lines along the grid.
+    return min(best, max(1.1 / (1.0 + stretch) - 0.34, 0.02)) / cells;
 }
 
 uniform vec3 liquidColor;
@@ -119,7 +125,7 @@ uniform float spray;
 // A cartoon water splash erupts from the bottom edge: columns of liquid shoot up with foamy
 // crowns, fill the frame, then fall back to reveal the incoming shot.
 void main() {
-    float p = clamp(u_progress, 0.0, 1.0);
+    float p = clamp(dfnProgress(), 0.0, 1.0);
     vec2 uv = v_texCoord;
     vec2 s = vec2(uv.x * aspectRatio(), 1.0 - uv.y);
     float up = easeOut(clamp(p / 0.38, 0.0, 1.0));

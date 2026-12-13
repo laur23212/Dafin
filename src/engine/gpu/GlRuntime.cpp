@@ -376,6 +376,14 @@ float driftMask(vec2 uv)
 }
 )";
 
+// buffer:float helpers. A flow vector (in uv units, so it can be far outside 0..1 in texels) is
+// written to and read from a half-float intermediate buffer ("format": "rg16f") with these; the
+// engine owns the encoding so packages never depend on it.
+constexpr const char *kFlowPrelude = R"(
+vec4 packFlow(vec2 flow) { return vec4(flow, 0.0, 1.0); }
+vec2 unpackFlow(vec4 texel) { return texel.xy; }
+)";
+
 // The engine declarations a package's passes are compiled with.
 QByteArray packagePrelude(const drift::GpuEffectDefinition &gpu)
 {
@@ -384,6 +392,19 @@ QByteArray packagePrelude(const drift::GpuEffectDefinition &gpu)
         out += kDepthPrelude;
     if (gpu.needsMask)
         out += kMaskPrelude;
+    return out;
+}
+
+// packagePrelude plus the flow helpers when this pass calls them without defining its own.
+QByteArray passPrelude(const drift::GpuEffectDefinition &gpu, const QString &fragmentSource)
+{
+    QByteArray out = packagePrelude(gpu);
+    const bool calls = fragmentSource.contains(QLatin1String("packFlow("))
+                       || fragmentSource.contains(QLatin1String("unpackFlow("));
+    const bool defines = fragmentSource.contains(QLatin1String("vec4 packFlow"))
+                         || fragmentSource.contains(QLatin1String("vec2 unpackFlow"));
+    if (calls && !defines)
+        out += kFlowPrelude;
     return out;
 }
 
@@ -948,12 +969,20 @@ QString describePrime(const VaDrmPrimeSurfaceDescriptor &desc)
 }
 #endif // DRIFT_VAAPI_IMPORT
 
-uint64_t targetPoolKey(int width, int height, bool wantDepth)
+uint64_t targetPoolKey(int width, int height, bool wantDepth, bool halfFloat = false)
 {
-    // w/h fit in 31 bits; the low bit tags depth so colour-only and depth targets never share.
+    // w/h fit in 31 bits; the low bit tags depth and bit 32 tags half-float colour, so targets of
+    // different formats never share a pool slot.
     return (uint64_t(uint32_t(width) & 0x7fffffffu) << 33)
+           | (halfFloat ? (uint64_t(1) << 32) : 0u)
            | (uint64_t(uint32_t(height) & 0x7fffffffu) << 1)
            | (wantDepth ? 1u : 0u);
+}
+
+// Bytes a pooled target holds: 4 (RGBA8) or 8 (RGBA16F) of colour, plus 4 of depth.
+size_t targetBytes(int width, int height, bool depth, bool halfFloat)
+{
+    return size_t(width) * size_t(height) * ((halfFloat ? 8u : 4u) + (depth ? 4u : 0u));
 }
 
 GlRuntime *g_runtime = nullptr;
@@ -1463,27 +1492,29 @@ void GlRuntime::shutdown()
 }
 
 
-GlTarget GlRuntime::acquireTarget(int width, int height, bool wantDepth)
+GlTarget GlRuntime::acquireTarget(int width, int height, bool wantDepth, bool halfFloat)
 {
     GlTarget target;
     target.width = qMax(1, width);
     target.height = qMax(1, height);
     target.hasDepth = wantDepth;
+    target.halfFloat = halfFloat;
 
-    const uint64_t key = targetPoolKey(target.width, target.height, wantDepth);
+    const uint64_t key = targetPoolKey(target.width, target.height, wantDepth, halfFloat);
     const auto it = m_targetPool.find(key);
     if (it != m_targetPool.end()) {
         target.fbo = std::move(it->second);
         m_targetPool.erase(it);
         --m_pooledTargets;
-        m_pooledTargetBytes -= size_t(target.width) * size_t(target.height)
-                               * (wantDepth ? 8u : 4u);
+        m_pooledTargetBytes -= targetBytes(target.width, target.height, wantDepth, halfFloat);
         return target;
     }
 
     QOpenGLFramebufferObjectFormat fmt;
     fmt.setAttachment(wantDepth ? QOpenGLFramebufferObject::Depth
                                 : QOpenGLFramebufferObject::NoAttachment);
+    if (halfFloat)
+        fmt.setInternalTextureFormat(GL_RGBA16F);
     target.fbo = std::make_unique<QOpenGLFramebufferObject>(target.width, target.height, fmt);
     return target;
 }
@@ -1494,18 +1525,18 @@ void GlRuntime::releaseTarget(GlTarget &&target)
         return;
 
     // Count both the color texture and (when present) the depth attachment.
-    const size_t bytes = size_t(target.width) * size_t(target.height)
-                         * (target.hasDepth ? 8u : 4u);
+    const size_t bytes = targetBytes(target.width, target.height, target.hasDepth, target.halfFloat);
     const size_t maxTargets = size_t(qMax(1, drift::tuning::targetPoolMax.load(std::memory_order_relaxed)));
     const size_t maxBytes = size_t(qMax(0, drift::tuning::targetPoolMiB.load(std::memory_order_relaxed)))
                             * size_t(drift::tuning::kMiB);
     if (maxBytes > 0 && bytes > maxBytes)
         return;
 
-    const uint64_t key = targetPoolKey(target.width, target.height, target.hasDepth);
+    const uint64_t key = targetPoolKey(target.width, target.height, target.hasDepth, target.halfFloat);
     const auto entryBytes = [](const QOpenGLFramebufferObject *fbo) {
         const bool depth = fbo->format().attachment() != QOpenGLFramebufferObject::NoAttachment;
-        return size_t(fbo->width()) * size_t(fbo->height()) * (depth ? 8u : 4u);
+        const bool half = fbo->format().internalTextureFormat() == GLenum(GL_RGBA16F);
+        return targetBytes(fbo->width(), fbo->height(), depth, half);
     };
     while (!m_targetPool.empty()
            && (m_pooledTargets >= maxTargets
@@ -3142,7 +3173,7 @@ bool GlRuntime::validateProgram(const drift::GpuEffectDefinition &gpu, QStringLi
                 errors->append(QStringLiteral("%1 vertex: %2").arg(where, program.log().trimmed()));
                 continue;
             }
-            const QByteArray prelude = packagePrelude(gpu);
+            const QByteArray prelude = passPrelude(gpu, pass.fragmentShaderSource);
             if (!program.addShaderFromSourceCode(QOpenGLShader::Fragment,
                                                  translateShader(pass.fragmentShaderSource, true,
                                                                  prelude.isEmpty() ? nullptr
@@ -3170,7 +3201,6 @@ CompiledEffect *GlRuntime::compile(const QString &cacheKey, const drift::GpuEffe
         sourceSig += QLatin1String("#depth");
     if (gpu.needsMask)
         sourceSig += QLatin1String("#mask");
-    const QByteArray prelude = packagePrelude(gpu);
 
     CompiledEffect &cached = programs[cacheKey];
     if (cached.ok && cached.id == cacheKey && cached.sourceSig == sourceSig)
@@ -3182,6 +3212,7 @@ CompiledEffect *GlRuntime::compile(const QString &cacheKey, const drift::GpuEffe
     cached.passes.reserve(static_cast<size_t>(gpu.passes.size()));
 
     for (const drift::GpuEffectPass &pass : gpu.passes) {
+        const QByteArray prelude = passPrelude(gpu, pass.fragmentShaderSource);
         CompiledPass cp;
         cp.program = std::make_unique<QOpenGLShaderProgram>();
         const char *vertexSource = pass.geometry == drift::GpuEffectPass::Geometry::Face111
@@ -4061,7 +4092,7 @@ GlTarget runPipeline(GlRuntime &rt, QOpenGLExtraFunctions *gl, const QString &ca
     for (const drift::GpuEffectBufferSpec &spec : gpu.intermediateBuffers) {
         const int w = qMax(1, int(std::lround(canvasSize.width() * spec.scale)));
         const int h = qMax(1, int(std::lround(canvasSize.height() * spec.scale)));
-        GlTarget target = rt.acquireTarget(w, h);
+        GlTarget target = rt.acquireTarget(w, h, false, spec.halfFloat);
         if (!target.isValid()) {
             qWarning("GlRuntime: FBO alloc failed for buffer %s", qPrintable(spec.id));
             failed = true;

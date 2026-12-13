@@ -67,6 +67,7 @@ struct GlTarget
     int width = 0;
     int height = 0;
     bool hasDepth = false;
+    bool halfFloat = false; // RGBA16F colour instead of RGBA8
     // Colour is already multiplied by alpha (a Skia layer straight off the GPU); every other
     // layer target is straight alpha.
     bool premultiplied = false;
@@ -300,7 +301,7 @@ public:
     // Framebuffers are recycled by size (and depth attachment): allocating a fresh FBO per
     // effect per frame churns GPU memory during steady-state playback. wantDepth is only set
     // for the model3d overlay — every other caller keeps the default.
-    GlTarget acquireTarget(int width, int height, bool wantDepth = false);
+    GlTarget acquireTarget(int width, int height, bool wantDepth = false, bool halfFloat = false);
     void releaseTarget(GlTarget &&target);
 
     // glFinish then read the FBO. Apple's GL can hand toImage() a half-resolved

@@ -6,6 +6,9 @@ uniform sampler2D u_fromTexture;   // outgoing clip layer (straight alpha)
 uniform sampler2D u_toTexture;     // incoming clip layer (straight alpha)
 uniform vec2 u_resolution;
 uniform float u_progress;          // 0..1 across the transition window
+// The animation below moves only while u_progress is between 0.00 and 0.81; stretch that span
+// over the whole transition so it neither holds still at the start nor finishes early.
+float dfnProgress() { return mix(0.00, 0.81, clamp(u_progress, 0.0, 1.0)); }
 
 const float PI = 3.14159265;
 const float TAU = 6.28318531;
@@ -137,7 +140,7 @@ float petalField(vec2 q, float t, float seed, float count) {
 }
 
 void main() {
-    float p = clamp(u_progress, 0.0, 1.0);
+    float p = clamp(dfnProgress(), 0.0, 1.0);
     vec2 uv = v_texCoord;
     vec2 q = toCentered(uv);
     float count = clamp(floor(petals), 8.0, 28.0);

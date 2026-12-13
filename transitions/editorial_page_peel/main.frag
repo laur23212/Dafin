@@ -5,6 +5,9 @@ uniform sampler2D u_fromTexture;
 uniform sampler2D u_toTexture;
 uniform vec2 u_resolution;
 uniform float u_progress;
+// The animation below moves only while u_progress is between 0.19 and 0.74; stretch that span
+// over the whole transition so it neither holds still at the start nor finishes early.
+float dfnProgress() { return mix(0.19, 0.74, clamp(u_progress, 0.0, 1.0)); }
 uniform float curlWidth;
 uniform float tilt;
 uniform float shadow;
@@ -15,7 +18,7 @@ vec4 pmMix(vec4 a,vec4 b,float t){
     return vec4(alpha>1e-6?premul/alpha:vec3(0.0),alpha);
 }
 void main(){
-    float p=clamp(u_progress,0.0,1.0);
+    float p=clamp(dfnProgress(),0.0,1.0);
     vec2 uv=v_texCoord;
     if(p<=0.0){fragColor=texture(u_fromTexture,uv);return;}
     if(p>=1.0){fragColor=texture(u_toTexture,uv);return;}

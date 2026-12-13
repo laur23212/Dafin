@@ -127,13 +127,17 @@ void main() {
     float sp = e * e;
     float dir = direction > 0.5 ? 1.0 : -1.0;
     const int N = 40;
+    // Taps scale with the blur's current strength: full quality at the peak, few near the ends.
+    float nF = clamp(ceil(float(N) * (e)), 6.0, float(N));
+    int nI = int(nF);
     vec3 acc = vec3(0.0);
     float wsum = 0.0;
     float j = hash21(uv * u_resolution) - 0.5;
     // Rows smear by slightly different amounts so the streaks look like real motion blur.
     float rowVar = 0.75 + 0.5 * vnoise(vec2(uv.y * 60.0, 3.0));
     for (int i = 0; i < N; ++i) {
-        float t = (float(i) + 0.5 + j) / float(N);
+        if (i >= nI) break;
+        float t = (float(i) + 0.5 + j) / nF;
         float o = (t - 0.2) * smear * 0.6 * sp * rowVar;
         vec2 suv = vec2(uv.x - dir * o + dir * (incoming ? -1.0 : 1.0) * 0.15 * sp, uv.y);
         vec3 c = incoming ? sampleB(suv).rgb : sampleA(suv).rgb;

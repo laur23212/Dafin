@@ -104,6 +104,52 @@ class TestGpuPackageAlias : public QObject
     Q_OBJECT
 
 private slots:
+    // buffer:float — "format" on an intermediate buffer picks a half-float target (morph_cut's
+    // motion vectors); a format the engine does not know refuses the package.
+    void bufferFormatsParse()
+    {
+        QJsonObject root = package({QStringLiteral("plain"), QStringLiteral("flow"), QStringLiteral("rgba")},
+                                   {pass(0, {source()}, bufferOut(QStringLiteral("flow"))),
+                                    pass(1, {bufferIn(QStringLiteral("flow"))}, canvasOut())});
+        QJsonObject pipe = root.value(QStringLiteral("pipeline")).toObject();
+        QJsonArray buffers = pipe.value(QStringLiteral("intermediateBuffers")).toArray();
+        QJsonObject flow = buffers[1].toObject();
+        flow.insert(QStringLiteral("format"), QStringLiteral("rg16f"));
+        buffers[1] = flow;
+        QJsonObject rgba = buffers[2].toObject();
+        rgba.insert(QStringLiteral("format"), QStringLiteral("RGBA16F"));
+        buffers[2] = rgba;
+        pipe.insert(QStringLiteral("intermediateBuffers"), buffers);
+        root.insert(QStringLiteral("pipeline"), pipe);
+
+        Fixture fx;
+        QString error;
+        bool ok = false;
+        const auto def = fx.load(root, &error, &ok);
+        QVERIFY2(ok, qPrintable(error));
+        QCOMPARE(def.intermediateBuffers.size(), 3);
+        QVERIFY(!def.intermediateBuffers[0].halfFloat);
+        QVERIFY(def.intermediateBuffers[1].halfFloat);
+        QVERIFY(def.intermediateBuffers[2].halfFloat);
+
+        flow.insert(QStringLiteral("format"), QStringLiteral("r11g11b10f"));
+        buffers[1] = flow;
+        pipe.insert(QStringLiteral("intermediateBuffers"), buffers);
+        root.insert(QStringLiteral("pipeline"), pipe);
+        error.clear();
+        fx.load(root, &error, &ok);
+        QVERIFY(!ok);
+        QVERIFY2(error.contains(QStringLiteral("unknown format")), qPrintable(error));
+
+        QString featureError;
+        QVERIFY(checkNextFeatures(QJsonObject{{QStringLiteral("nextFeatures"),
+                                               QJsonArray{QStringLiteral("buffer:float")}}},
+                                  &featureError));
+        QVERIFY(!checkNextFeatures(QJsonObject{{QStringLiteral("nextFeatures"),
+                                                QJsonArray{QStringLiteral("history:source")}}},
+                                   &featureError));
+    }
+
     void aPassThatSamplesItsOwnOutputIsFound()
     {
         Fixture fx;

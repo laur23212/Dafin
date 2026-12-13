@@ -6,6 +6,9 @@ uniform sampler2D u_fromTexture;   // outgoing clip layer (straight alpha)
 uniform sampler2D u_toTexture;     // incoming clip layer (straight alpha)
 uniform vec2 u_resolution;
 uniform float u_progress;          // 0..1 across the transition window
+// The animation below moves only while u_progress is between 0.01 and 0.73; stretch that span
+// over the whole transition so it neither holds still at the start nor finishes early.
+float dfnProgress() { return mix(0.01, 0.73, clamp(u_progress, 0.0, 1.0)); }
 
 const float PI = 3.14159265;
 const float TAU = 6.28318531;
@@ -120,7 +123,7 @@ uniform float spin;
 // A whirlpool spirals in from the edges: a dark body wraps around the frame trailing layered
 // bands of colour, closes on the centre and spins back open onto the incoming shot.
 void main() {
-    float p = clamp(u_progress, 0.0, 1.0);
+    float p = clamp(dfnProgress(), 0.0, 1.0);
     vec2 uv = v_texCoord;
     vec2 q = toCentered(uv);
     float dir = spin > 0.5 ? -1.0 : 1.0;

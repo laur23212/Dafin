@@ -6,6 +6,9 @@ uniform sampler2D u_fromTexture;   // outgoing clip layer (straight alpha)
 uniform sampler2D u_toTexture;     // incoming clip layer (straight alpha)
 uniform vec2 u_resolution;
 uniform float u_progress;          // 0..1 across the transition window
+// The animation below moves only while u_progress is between 0.23 and 0.82; stretch that span
+// over the whole transition so it neither holds still at the start nor finishes early.
+float dfnProgress() { return mix(0.23, 0.82, clamp(u_progress, 0.0, 1.0)); }
 
 const float PI = 3.14159265;
 const float TAU = 6.28318531;
@@ -126,7 +129,7 @@ float waveTop(float x, float level, float seed, float t) {
 }
 
 void main() {
-    float p = clamp(u_progress, 0.0, 1.0);
+    float p = clamp(dfnProgress(), 0.0, 1.0);
     vec2 uv = v_texCoord;
     float y = fromTop > 0.5 ? uv.y : 1.0 - uv.y;
     vec4 outc = texture(u_fromTexture, uv);

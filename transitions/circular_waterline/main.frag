@@ -4,6 +4,9 @@ out vec4 fragColor;
 uniform sampler2D u_fromTexture;
 uniform sampler2D u_toTexture;
 uniform float u_progress;
+// The animation below moves only while u_progress is between 0.00 and 0.81; stretch that span
+// over the whole transition so it neither holds still at the start nor finishes early.
+float dfnProgress() { return mix(0.00, 0.81, clamp(u_progress, 0.0, 1.0)); }
 uniform vec2 u_resolution;
 vec2 mirrorUV(vec2 v){vec2 m=mod(v,2.0);return 1.0-abs(m-1.0);}
 float rnd(vec2 x){return fract(sin(dot(x,vec2(127.1,311.7)))*43758.5453123);}
@@ -15,9 +18,9 @@ uniform float refraction;
 uniform float softness;
 void main(){
  vec2 uv=v_texCoord;vec4 a=texture(u_fromTexture,uv);vec4 b=texture(u_toTexture,uv);
- if(u_progress<=0.0){fragColor=a;return;}
- if(u_progress>=0.985){fragColor=b;return;}
- float p=clamp(u_progress/0.985,0.,1.);
+ if(dfnProgress()<=0.0){fragColor=a;return;}
+ if(dfnProgress()>=0.985){fragColor=b;return;}
+ float p=clamp(dfnProgress()/0.985,0.,1.);
 vec2 d=uv-.5;d.x*=u_resolution.x/max(1.,u_resolution.y);
  float dist=length(d);float radius=p*1.25;
  float wave=exp(-abs(dist-radius)*35.)*sin((dist-radius)*88.)*refraction*.016;

@@ -136,10 +136,14 @@ void main() {
     // Tunnel mapping: pull samples toward the centre, far more at the rim than in the core.
     float pull = 1.0 - stretch * 0.75 * e;
     const int N = 28;
+    // Taps scale with the blur's current strength: full quality at the peak, few near the ends.
+    float nF = clamp(ceil(float(N) * (e)), 6.0, float(N));
+    int nI = int(nF);
     vec3 acc = vec3(0.0);
     float j = hash21(uv * u_resolution) - 0.5;
     for (int i = 0; i < N; ++i) {
-        float t = (float(i) + 0.5 + j) / float(N);
+        if (i >= nI) break;
+        float t = (float(i) + 0.5 + j) / nF;
         float s = mix(1.0, pull, t);
         float k = chroma * 0.12 * e * t;
         vec2 qr = q * (s - k);
@@ -148,7 +152,7 @@ void main() {
         if (incoming) acc += vec3(sampleB(fromCentered(qr)).r, sampleB(fromCentered(qg)).g, sampleB(fromCentered(qb)).b);
         else acc += vec3(sampleA(fromCentered(qr)).r, sampleA(fromCentered(qg)).g, sampleA(fromCentered(qb)).b);
     }
-    vec3 col = acc / float(N);
+    vec3 col = acc / nF;
     // Rim darkening and a bright core give depth to the tunnel.
     col *= mix(1.0, 0.55 + 0.6 * smoothstep(0.7, 0.0, r), e);
     col += vec3(0.25, 0.35, 0.4) * e * e * smoothstep(0.12, 0.0, r);

@@ -494,7 +494,7 @@ bool checkNextFeatures(const QJsonObject &root, QString *errorOut)
         QStringLiteral("param:audio"),      QStringLiteral("param:color-alpha"),
         QStringLiteral("uniform:audio"),    QStringLiteral("requires:mask"),
         QStringLiteral("requires:depth"),   QStringLiteral("requires:face"),
-        QStringLiteral("optional:depth"),
+        QStringLiteral("optional:depth"),   QStringLiteral("buffer:float"),
     };
     QStringList unsupported;
     for (const QJsonValue &v : root.value(QStringLiteral("nextFeatures")).toArray()) {
@@ -559,6 +559,14 @@ bool loadGpuPipeline(const QJsonObject &root, const QString &packageDir, int max
         drift::GpuEffectBufferSpec buf;
         buf.id = b.value(QStringLiteral("id")).toString();
         buf.scale = b.value(QStringLiteral("scale")).toDouble(1.0);
+        const QString format = b.value(QStringLiteral("format")).toString().toLower();
+        if (format == QLatin1String("rg16f") || format == QLatin1String("rgba16f")) {
+            buf.halfFloat = true;
+        } else if (!format.isEmpty() && format != QLatin1String("rgba8")) {
+            fail(errorOut, QStringLiteral("intermediate buffer '%1' has unknown format '%2'")
+                               .arg(buf.id, format));
+            return false;
+        }
         if (buf.id.isEmpty()) {
             fail(errorOut, QStringLiteral("intermediate buffer missing id"));
             return false;

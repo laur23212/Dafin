@@ -68,6 +68,13 @@ Features a package needs from the engine go in `nextFeatures` (`"param:lut"`, `"
 …). A feature this build does not know rejects the package with "needs a newer Drift", so a
 package that uses a new param type never loads silently on an older release.
 
+`"buffer:float"`: an intermediate buffer may set `"format": "rg16f"` (or `"rgba16f"`; both are
+stored as RGBA16F) to hold values outside 0..1, such as motion vectors. `"rgba8"` or no format is
+the usual 8-bit buffer; any other format is a parse error. A pass that calls `packFlow` /
+`unpackFlow` without defining them gets them from the engine:
+`vec4 packFlow(vec2 flowUv)` writes a flow vector (in uv units) to a texel of such a buffer and
+`vec2 unpackFlow(vec4 texel)` reads it back. Morph Cut uses this for its optical flow.
+
 A colour parameter may list `"swatches": ["#rrggbb", …]`, preset shades the inspector shows as a
 grid under the picker, and `"enables": "<bool key>"`, a bool parameter that picking any colour
 switches on in the same undo step (Face Retouch's Lip colour turns on Custom lip colour). An

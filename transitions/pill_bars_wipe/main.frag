@@ -6,6 +6,9 @@ uniform sampler2D u_fromTexture;   // outgoing clip layer (straight alpha)
 uniform sampler2D u_toTexture;     // incoming clip layer (straight alpha)
 uniform vec2 u_resolution;
 uniform float u_progress;          // 0..1 across the transition window
+// The animation below moves only while u_progress is between 0.17 and 1.00; stretch that span
+// over the whole transition so it neither holds still at the start nor finishes early.
+float dfnProgress() { return mix(0.17, 1.00, clamp(u_progress, 0.0, 1.0)); }
 
 const float PI = 3.14159265;
 const float TAU = 6.28318531;
@@ -119,7 +122,7 @@ uniform float direction;   // 0 from left, 1 from right
 // Rounded pill-shaped bars race in row by row (each row a little ahead of the one above):
 // colour 1 leads, colour 2 follows, the incoming shot rides in last.
 void main() {
-    float p = clamp(u_progress, 0.0, 1.0);
+    float p = clamp(dfnProgress(), 0.0, 1.0);
     vec2 uv = v_texCoord;
     float x = direction > 0.5 ? 1.0 - uv.x : uv.x;
     float n = floor(clamp(bars, 2.0, 16.0));

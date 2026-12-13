@@ -5,6 +5,9 @@ uniform sampler2D u_fromTexture;
 uniform sampler2D u_toTexture;
 uniform vec2 u_resolution;
 uniform float u_progress;
+// The animation below moves only while u_progress is between 0.00 and 0.81; stretch that span
+// over the whole transition so it neither holds still at the start nor finishes early.
+float dfnProgress() { return mix(0.00, 0.81, clamp(u_progress, 0.0, 1.0)); }
 float satf(float x){return clamp(x,0.0,1.0);}
 float rnd(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
 vec2 mir(vec2 x){return 1.0-abs(mod(x,2.0)-1.0);}
@@ -12,8 +15,8 @@ vec4 amix(vec4 a,vec4 b,float t){t=clamp(t,0.0,1.0);float al=mix(a.a,b.a,t);retu
 uniform float tilt;
 uniform float feather;
 void main(){vec2 uv=v_texCoord;vec4 a=texture(u_fromTexture,uv);vec4 b=texture(u_toTexture,uv);
-if(u_progress<=0.0){fragColor=a;return;}
-if(u_progress>=0.955){fragColor=b;return;}
-float t=clamp(u_progress/0.955,0.0,1.0);
+if(dfnProgress()<=0.0){fragColor=a;return;}
+if(dfnProgress()>=0.955){fragColor=b;return;}
+float t=clamp(dfnProgress()/0.955,0.0,1.0);
 vec2 q=uv-vec2(.43+.14*(tilt-.5),.53);float shape=abs(q.x)*.92+abs(q.y)*.74+abs(q.x+q.y)*.23;float k=1.-smoothstep(t*1.33-feather,t*1.33+feather,shape);fragColor=amix(a,b,k);
 }

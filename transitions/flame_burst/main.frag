@@ -107,7 +107,10 @@ float droplets(vec2 q, float cells, float seed, float amount, vec2 dir, float st
             best = min(best, length(dd) - r);
         }
     }
-    return best / cells;
+    // Clamp the far field: a drop outside the 3x3 window is at least 1.1/(1+stretch) - 0.34 cells
+    // away, so clamping there keeps the field continuous across cells and fwidth()-based
+    // antialiasing no longer draws dashed lines along the grid.
+    return min(best, max(1.1 / (1.0 + stretch) - 0.34, 0.02)) / cells;
 }
 
 uniform vec3 coreColor;

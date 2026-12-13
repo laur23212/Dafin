@@ -7,6 +7,9 @@ uniform sampler2D u_fromTexture;    // outgoing clip layer
 uniform sampler2D u_toTexture;      // incoming clip layer
 uniform vec2 u_resolution;
 uniform float u_progress;           // 0..1 across the transition window
+// The animation below moves only while u_progress is between 0.00 and 0.55; stretch that span
+// over the whole transition so it neither holds still at the start nor finishes early.
+float dfnProgress() { return mix(0.00, 0.55, clamp(u_progress, 0.0, 1.0)); }
 
 // Integer grid hash — the float fract() form of this can differ by an LSB
 // across scrubs on Apple's GL, which made ink_bleed fail the determinism test.
@@ -60,14 +63,14 @@ void main() {
     float d = min(min(distance(p, c1), distance(p, c2)), distance(p, c3));
 
     float n = fbm(uv * scale) - 0.5;
-    float th = d * 1.5 + n * distort - u_progress * (1.7 + distort);
+    float th = d * 1.5 + n * distort - dfnProgress() * (1.7 + distort);
 
     float m = 1.0 - smoothstep(-softness, softness, th);
     vec4 c = mix(texture(u_fromTexture, uv), texture(u_toTexture, uv), m);
 
     // Dark rim where the paper is still soaking.
     float rim = smoothstep(softness * 3.0, 0.0, abs(th));
-    float alive = 1.0 - smoothstep(0.9, 1.0, u_progress);
+    float alive = 1.0 - smoothstep(0.9, 1.0, dfnProgress());
     c.rgb = mix(c.rgb, inkColor, rim * darkness * alive);
 
     fragColor = c;

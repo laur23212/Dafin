@@ -120,11 +120,15 @@ uniform float spin;      // 0 clockwise, 1 counter-clockwise
 // straight edges smear into the curved streaks of a vortex.
 vec3 vortexSample(bool incoming, vec2 q, float e, float dir) {
     const int N = 40;
+    // Taps scale with the blur's current strength: full quality at the peak, few near the ends.
+    float nF = clamp(ceil(float(N) * (e)), 8.0, float(N));
+    int nI = int(nF);
     vec3 acc = vec3(0.0);
     float wsum = 0.0;
     float j = hash21(q * u_resolution.y + floor(u_progress * 60.0)) - 0.5;
     for (int i = 0; i < N; ++i) {
-        float t = (float(i) + 0.5 + j * 0.9) / float(N);
+        if (i >= nI) break;
+        float t = (float(i) + 0.5 + j * 0.9) / nF;
         float s = 1.0 - blur * 0.85 * e * t;
         float a = dir * twist * e * t * (0.35 + 0.65 * smoothstep(0.0, 0.7, length(q)));
         vec3 c;

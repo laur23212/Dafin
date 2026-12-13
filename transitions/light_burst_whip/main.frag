@@ -131,11 +131,15 @@ void main() {
     float speed = e * e;
     float shift = incoming ? -travel * speed : travel * speed;
     const int N = 36;
+    // Taps scale with the blur's current strength: full quality at the peak, few near the ends.
+    float nF = clamp(ceil(float(N) * (e)), 6.0, float(N));
+    int nI = int(nF);
     vec3 acc = vec3(0.0);
     float wsum = 0.0;
     float j = hash21(uv * u_resolution) - 0.5;
     for (int i = 0; i < N; ++i) {
-        float t = (float(i) + 0.5 + j) / float(N) - 0.5;
+        if (i >= nI) break;
+        float t = (float(i) + 0.5 + j) / nF - 0.5;
         vec2 suv = uv + dir * (shift + t * blur * 0.35 * speed);
         vec3 c = incoming ? sampleB(suv).rgb : sampleA(suv).rgb;
         // Highlights weigh more, so bright things leave long light trails.
