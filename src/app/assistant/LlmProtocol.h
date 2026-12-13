@@ -64,6 +64,7 @@ struct LlmRequest
     QUrl url;
     QList<QPair<QByteArray, QByteArray>> headers;
     QByteArray body;
+    int timeoutMs = 3 * 60 * 1000; // longest wait with nothing received
 };
 
 struct LlmReply

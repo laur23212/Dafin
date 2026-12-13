@@ -24,6 +24,7 @@
 #include <QStorageInfo>
 #include <QStandardPaths>
 #include <QTcpServer>
+#include <QThread>
 #include <QUrl>
 #include <QtConcurrent>
 
@@ -594,11 +595,14 @@ QString LocalLlm::modelPath(const QString &id) const
 QStringList LocalLlm::serverArguments(const QString &model, int port) const
 {
     const int context = contextSize();
+    // Leaves a core for Windows and the editor, so the computer stays usable while the model works.
+    const int threads = qMax(2, QThread::idealThreadCount() / 2 - 1);
     return {QStringLiteral("-m"), model,
             QStringLiteral("--host"), QStringLiteral("127.0.0.1"),
             QStringLiteral("--port"), QString::number(port),
             QStringLiteral("-c"), QString::number(context),
             QStringLiteral("-np"), QStringLiteral("1"),
+            QStringLiteral("-t"), QString::number(threads),
             QStringLiteral("--jinja"),
             QStringLiteral("--alias"), QString::fromLatin1(kServedName)};
 }
@@ -724,6 +728,12 @@ void LocalLlm::launch(bool allowGpu)
                env.value(QStringLiteral("LD_LIBRARY_PATH")).isEmpty() ? libs : libs + QLatin1Char(':') + env.value(QStringLiteral("LD_LIBRARY_PATH")));
 #endif
     m_process->setProcessEnvironment(env);
+#if defined(Q_OS_WIN)
+    // The editor and the desktop go first when the model and they want the processor at once.
+    m_process->setCreateProcessArgumentsModifier([](QProcess::CreateProcessArguments *args) {
+        args->flags |= BELOW_NORMAL_PRIORITY_CLASS;
+    });
+#endif
     m_process->setProcessChannelMode(QProcess::MergedChannels);
     m_stderrTail.clear();
     connect(m_process, &QProcess::readyRead, this, [this] {

@@ -11,14 +11,22 @@ void NetworkTransport::post(const LlmRequest &request, Done done)
     QNetworkRequest req(request.url);
     for (const auto &[name, value] : request.headers)
         req.setRawHeader(name, value);
-    req.setTransferTimeout(180000); // a long tool-planning answer can take a while
+    req.setTransferTimeout(request.timeoutMs); // a long tool-planning answer can take a while
     QNetworkReply *reply = m_nam.post(req, request.body);
     m_reply = reply;
-    QObject::connect(reply, &QNetworkReply::finished, &m_nam, [this, reply, done] {
+    const int timeoutMs = request.timeoutMs;
+    QObject::connect(reply, &QNetworkReply::finished, &m_nam, [this, reply, done, timeoutMs] {
         const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
         const QByteArray body = reply->readAll();
-        const bool aborted = reply->error() == QNetworkReply::OperationCanceledError;
-        const QString netError = reply->error() == QNetworkReply::NoError || status > 0 ? QString() : reply->errorString();
+        // Qt reports its own transfer timeout as "cancelled" too. Only abort() clears m_reply
+        // first; a timeout must reach the chat, or the request waits for ever.
+        const bool cancelled = reply->error() == QNetworkReply::OperationCanceledError;
+        const bool aborted = cancelled && m_reply != reply;
+        QString netError = reply->error() == QNetworkReply::NoError || status > 0 ? QString() : reply->errorString();
+        if (cancelled && !aborted)
+            netError = QStringLiteral("no answer after %1 minutes. A local model answers faster if it is smaller "
+                                      "(AI tab, Local AI chat).")
+                           .arg(timeoutMs / 60000);
         reply->deleteLater();
         if (aborted)
             return;

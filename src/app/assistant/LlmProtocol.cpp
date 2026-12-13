@@ -243,6 +243,10 @@ LlmRequest openAiRequest(const RequestOptions &o, const QList<ToolSpec> &tools, 
     LlmRequest r;
     r.url = QUrl(base + QStringLiteral("/chat/completions"));
     r.headers = {{"content-type", "application/json"}};
+    // A laptop processor can need minutes just to read the instructions. Kept below
+    // LocalLlm::kIdleStopMs, which would stop the server in the middle of the answer.
+    if (o.localServer)
+        r.timeoutMs = 9 * 60 * 1000;
     if (!o.apiKey.isEmpty())
         r.headers.append({"authorization", "Bearer " + o.apiKey.toUtf8()});
     r.body = QJsonDocument(body).toJson(QJsonDocument::Compact);
