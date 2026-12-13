@@ -223,21 +223,15 @@ ProjectBuildResult toProject(const ImportedTimeline &timeline, const QString &pr
             project.tracks().append(track);
             continue;
         }
-        Track pictures;
-        pictures.type = TrackType::Shape;
         Track video;
         video.type = TrackType::Video;
         video.name = in.name;
-        for (Track *t : {&pictures, &video}) {
-            t->hidden = in.muted;
-            t->locked = in.locked;
-        }
+        video.hidden = in.muted;
+        video.locked = in.locked;
+        // Dafin: stills stay on their layer beside the footage, with the cuts they had.
         for (const ImportedClip &c : in.clips)
-            (c.still ? pictures : video).clips.append(makeClip(c, false));
-        if (!pictures.clips.isEmpty())
-            project.tracks().append(pictures);
-        if (!video.clips.isEmpty() || pictures.clips.isEmpty())
-            project.tracks().append(video);
+            video.clips.append(makeClip(c, false));
+        project.tracks().append(video);
     }
 
     // Link each video clip with the audio clip that came with it: the same file at the same

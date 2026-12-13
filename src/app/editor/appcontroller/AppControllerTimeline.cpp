@@ -699,7 +699,8 @@ QVariantMap AppController::activeVideoClipAtPlayhead() const
             continue;
 
         for (const drift::Clip &clip : track.clips) {
-            if (clip.containsTime(m_playheadUs))
+            // Dafin: pictures share video layers, but the callers want footage.
+            if (clip.type != drift::ClipType::Image && clip.containsTime(m_playheadUs))
                 result = clipToMap(clip);
         }
     }

@@ -658,8 +658,8 @@ void EditorStateTest::trackFitAnswersForAKindMatchTheAssetForms()
 
     QCOMPARE(state.trackTypeForKind(QStringLiteral("video")), QStringLiteral("video"));
     QCOMPARE(state.trackTypeForKind(QStringLiteral("audio")), QStringLiteral("audio"));
-    // Stills are not video: they live on a shape track, same as vectors and models.
-    QCOMPARE(state.trackTypeForKind(QStringLiteral("image")), QStringLiteral("shape"));
+    // Stills share video layers; vectors and models live on a shape track.
+    QCOMPARE(state.trackTypeForKind(QStringLiteral("image")), QStringLiteral("video"));
     QCOMPARE(state.trackTypeForKind(QStringLiteral("vector")), QStringLiteral("shape"));
     // An unknown spelling falls back to video rather than to nothing, so a drag of something
     // the probe has not classified yet still gets offered a track.
@@ -678,7 +678,7 @@ void EditorStateTest::trackFitAnswersForAKindMatchTheAssetForms()
         QCOMPARE(state.trackAcceptsKind(i, QStringLiteral("audio")),
                  type == QStringLiteral("audio"));
         QCOMPARE(state.trackAcceptsKind(i, QStringLiteral("image")),
-                 type == QStringLiteral("shape"));
+                 type == QStringLiteral("video") || type == QStringLiteral("shape"));
     }
 
     // A locked lane takes nothing new. This is the predicate the timeline's drop targeting and

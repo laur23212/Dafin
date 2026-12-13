@@ -1229,7 +1229,19 @@ void AppController::freezeFrameAtPlayhead()
 
                 // Inserted at the top: track 0 composites in front, so a freeze frame on a freshly
                 // appended track would sit behind the video it was captured from and show nothing.
-                const int trackIndex = drift::ensureTrackForClipType(m_project, drift::ClipType::Image, true);
+                // Dafin: the top layer is reused only when it is a video layer with room here.
+                bool topIsFree = !m_project.tracks().isEmpty()
+                    && m_project.tracks().at(0).type == drift::TrackType::Video
+                    && !m_project.tracks().at(0).locked && !m_project.tracks().at(0).hidden;
+                if (topIsFree) {
+                    for (const drift::Clip &existing : m_project.tracks().at(0).clips) {
+                        if (playheadUs < existing.timelineEnd()
+                            && existing.timelineStart < playheadUs + drift::imageClipDurationUs())
+                            topIsFree = false;
+                    }
+                }
+                const int trackIndex =
+                    topIsFree ? 0 : drift::insertTrackAtTopForClipType(m_project, drift::ClipType::Image);
 
                 drift::Track &track = m_project.tracks()[trackIndex];
                 const drift::TimeUs start = drift::resolveClipStart(m_project, track, -1, playheadUs,

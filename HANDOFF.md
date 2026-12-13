@@ -22,6 +22,30 @@ No Qt in the cloud session: **not compiled or run; CI is the first run.**
 - Fix: see the `DAFIN.md` row "Extras: install progress in the corner".
 - Look on Windows, Dafin Premium and one system-frame theme: minimize Extras during an install
   (card appears, full text), click the card, minimize Marketplace, reopen both, Win+D and back.
+# HANDOFF: pictures on video layers, branch `claude/pictures-on-video-tracks`
+
+Base: `origin/dafin-edition` (957fb4b7, as last fetched on the user's PC). One commit. Not pushed: the
+push chat merges it (CLAUDE.md rules 2-3).
+
+## Done
+- Cause: `trackTypeForClipType` sent `ClipType::Image` to graphic (Shape) tracks and `allowsClipType`
+  kept pictures off video tracks, so a picture and a video could never share a layer or take a transition.
+- Pictures now go to video tracks. Graphic tracks still accept them (old projects, stickers, emoji).
+- Stickers and emoji are placed as before, on graphic tracks.
+- Freeze frame: the top video layer if it has room at the playhead, else a new one above everything.
+- `activeVideoClipAtPlayhead` skips pictures, so it still returns footage.
+- Imported timelines no longer split a track's stills onto a separate graphic track.
+- Tests updated: `trackAllowsClipTypes`, `trackFitAnswersForAKindMatchTheAssetForms`.
+
+## NOT run (IMPLEMENTED_UNTESTED)
+- No compiler on the user's PC: nothing was built or run. First compile and test run = CI.
+- A picture-to-video transition was not seen in the app.
+
+## Things to know
+- A sticker dragged or pasted onto a new track can now get a video track (same drawing order).
+- Saved projects are not migrated.
+
+---
 
 # HANDOFF: buttons under the preview wrap, branch `claude/transport-wrap`
 

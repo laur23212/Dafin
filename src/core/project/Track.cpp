@@ -76,7 +76,10 @@ bool Track::allowsClipType(ClipType clipType) const
             || clipType == ClipType::Vector || clipType == ClipType::Model3d
             || clipType == ClipType::Pdf || clipType == ClipType::Scene;
     case TrackType::Video:
-        return clipType == ClipType::Video || clipType == ClipType::Composite;
+        // Dafin: pictures share video layers. A graphic layer still takes them too (stickers,
+        // emoji, and pictures in projects saved before this).
+        return clipType == ClipType::Video || clipType == ClipType::Image
+            || clipType == ClipType::Composite;
     case TrackType::Adjustment:
         return clipType == ClipType::Adjustment;
     }

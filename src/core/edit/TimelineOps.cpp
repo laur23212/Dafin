@@ -255,7 +255,6 @@ TrackType trackTypeForClipType(ClipType type)
         return TrackType::Text;
     case ClipType::Subtitle:
         return TrackType::Subtitle;
-    case ClipType::Image:
     case ClipType::Shape:
     case ClipType::Vector:
     case ClipType::Model3d:
@@ -264,6 +263,9 @@ TrackType trackTypeForClipType(ClipType type)
         return TrackType::Shape;
     case ClipType::Adjustment:
         return TrackType::Adjustment;
+    // Dafin: a picture goes where a video goes, as in Filmora, so the two can sit side by side
+    // on one layer and take a transition.
+    case ClipType::Image:
     case ClipType::Video:
     case ClipType::Composite:
         break;

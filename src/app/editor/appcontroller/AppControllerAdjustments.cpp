@@ -923,9 +923,9 @@ void AppController::addImageOverlayClip(const QString &path, const QString &name
     const drift::TimeUs wantStart = atSeconds < 0.0 ? m_playheadUs : drift::secondsToUs(atSeconds);
     int trackIndex = requestedTrack;
     if (trackIndex < 0 || trackIndex >= m_project.tracks().size()
-        || !m_project.tracks().at(trackIndex).allowsClipType(drift::ClipType::Image)) {
+        || !m_project.tracks().at(trackIndex).allowsClipType(drift::ClipType::Shape)) {
         trackIndex = drift::ensureFreeTrackForClipType(
-            m_project, drift::ClipType::Image, wantStart, drift::imageClipDurationUs(), true);
+            m_project, drift::ClipType::Shape, wantStart, drift::imageClipDurationUs(), true);
     }
     if (trackIndex < 0)
         return;
@@ -962,8 +962,10 @@ std::optional<drift::ClipType> placeableClipType(const QString &kind)
 {
     if (kind == QLatin1String("shape"))
         return drift::ClipType::Shape;
+    // Dafin: stickers and emoji are PNG clips, but they are placed like graphics: a sticker is
+    // decoration over the picture, not part of the video layer.
     if (kind == QLatin1String("sticker") || kind == QLatin1String("emoji"))
-        return drift::ClipType::Image;
+        return drift::ClipType::Shape;
     if (kind == QLatin1String("textStyle"))
         return drift::ClipType::Text;
     if (kind == QLatin1String("adjustment"))
