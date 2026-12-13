@@ -357,13 +357,33 @@ PanelFrame {
     readonly property real marqueeWidth: Math.abs(marqueeCurrentX - marqueeOriginX)
     readonly property real marqueeHeight: Math.abs(marqueeCurrentY - marqueeOriginY)
 
+    // Dafin: where each track's clips are drawn, top and bottom in the track column, by track
+    // index. A nested lane (a mask, say) has no row or height of its own: it is a strip across
+    // the top of its parent's row, and the parent's clips sit below the strips.
+    function clipSpans() {
+        const spans = []
+        for (let t = 0; t < tracks.length; t++) {
+            if (!trackOccupiesARow(t))
+                continue
+            const top = trackOffsetY(t)
+            const lanes = EditorState.adjustmentLanes(t)
+            for (let i = 0; i < lanes.length; i++) {
+                spans[lanes[i]] = { "top": top + i * Theme.adjustmentLaneHeight,
+                                    "bottom": top + (i + 1) * Theme.adjustmentLaneHeight }
+            }
+            spans[t] = { "top": top + lanes.length * Theme.adjustmentLaneHeight,
+                         "bottom": top + trackHeight(t) }
+        }
+        return spans
+    }
+
     // Clips whose timeline rect intersects the marquee (track-column coords).
     function clipsInMarquee(left, top, right, bottom) {
         const pairs = []
+        const spans = clipSpans()
         for (let t = 0; t < tracks.length; t++) {
-            const trackTop = trackOffsetY(t)
-            const trackBottom = trackTop + trackHeight(t)
-            if (trackBottom < top || trackTop > bottom)
+            const span = spans[t]
+            if (!span || span.bottom < top || span.top > bottom)
                 continue
             const clips = tracks[t].clips
             for (let c = 0; c < clips.length; c++) {
