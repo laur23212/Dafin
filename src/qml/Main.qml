@@ -1833,8 +1833,11 @@ ApplicationWindow {
         // rejectIfProjectOpenPending() keeps at most one load in flight at a time, so
         // whichever request this is, it's the one the start screen (if up) is waiting on.
         function onProjectLoadFinished(ok) {
-            if (ok)
+            if (ok) {
                 window.showStartScreen = false
+                // Dafin: make this project's proxies again (they last one session).
+                projectPrepareDialogLoader.ensure().prepare()
+            }
             window.openPendingLaunch()
         }
 
@@ -1854,12 +1857,6 @@ ApplicationWindow {
         // Dafin: a Filmora import will not guess between different files of the same name.
         function onImportRelinkQuestions(questions) {
             importRelinkDialogLoader.ensure().openFor(questions)
-        }
-
-        // Dafin: make this project's proxies again (they last one session).
-        function onProjectLoadFinished(ok, message) {
-            if (ok)
-                projectPrepareDialogLoader.ensure().prepare()
         }
 
         function onMissingMediaFound(count) {
