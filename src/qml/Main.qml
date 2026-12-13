@@ -2169,6 +2169,17 @@ ApplicationWindow {
         onRestartRequested: window.restartNormally()
     }
 
+    // Addon installs, while the Extras window is closed or minimized.
+    ExtrasDownloadChip {
+        anchors.left: parent.left
+        anchors.bottom: parent.bottom
+        anchors.leftMargin: window._safeMargin("left") + Theme.spacingLg
+        anchors.bottomMargin: window._safeMargin("bottom") + Theme.spacingLg
+        z: 8000
+        extrasShown: extrasWindowLoader.shown
+        onOpenRequested: window.openExtrasTarget("")
+    }
+
     // Notification host — above all panels, so any message lands in one place.
     ToastHost {
         topMargin: editorHeader.visible ? editorHeader.height : 0

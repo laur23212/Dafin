@@ -11,6 +11,7 @@ ToolWindow {
     height: 760
     minimumWidth: 720
     minimumHeight: 520
+    minimizeHides: true
     title: qsTr("Extras")
     color: Theme.c.extrasStore.background
 

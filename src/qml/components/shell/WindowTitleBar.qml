@@ -19,6 +19,9 @@ Item {
     // Shown in the middle: the project's name in the editor, the tool's title in a tool window.
     property string centerText: ""
     property bool showCenterText: true
+    // False drops the minimize button. minimizeAction, when set, replaces the system minimize.
+    property bool canMinimize: true
+    property var minimizeAction: null
 
     readonly property bool maximized: appWindow.visibility === Window.Maximized
     readonly property color barColor: Theme.c.appWindow.background
@@ -240,7 +243,13 @@ Item {
 
         ChromeButton {
             kind: "minimize"
-            onClicked: root.appWindow.showMinimized()
+            visible: root.canMinimize
+            onClicked: {
+                if (root.minimizeAction)
+                    root.minimizeAction()
+                else
+                    root.appWindow.showMinimized()
+            }
         }
         ChromeButton {
             kind: root.maximized ? "restore" : "maximize"

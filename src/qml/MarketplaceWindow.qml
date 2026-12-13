@@ -10,6 +10,7 @@ ToolWindow {
     height: 760
     minimumWidth: 720
     minimumHeight: 520
+    minimizeHides: true
     title: qsTr("Marketplace")
     color: Theme.c.marketplace.background
 

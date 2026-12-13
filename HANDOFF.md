@@ -12,6 +12,16 @@ Check after the build (Windows):
 - A finished download: success message, entry in the bell with Show (works more than once).
 - Click a row for each kind: Marketplace item, Extras add-on, update dialog.
 - Bell popup with no downloads, one, and more than three.
+# HANDOFF: install progress no longer cut off, branch `claude/extras-corner-progress`
+
+One commit on `dafin-edition` 957fb4b. NOT pushed: the user asked for files for a push chat.
+No Qt in the cloud session: **not compiled or run; CI is the first run.**
+
+- Cause: `WindowTitleBar` minimized tool windows with `showMinimized()`. They are owned by the
+  editor, so Windows drew a cut-off stub above the taskbar (Extras and Marketplace side by side).
+- Fix: see the `DAFIN.md` row "Extras: install progress in the corner".
+- Look on Windows, Dafin Premium and one system-frame theme: minimize Extras during an install
+  (card appears, full text), click the card, minimize Marketplace, reopen both, Win+D and back.
 
 # HANDOFF: buttons under the preview wrap, branch `claude/transport-wrap`
 

@@ -24,6 +24,10 @@ Item {
     }
     property real minimumWidth: 0
     property real minimumHeight: 0
+    // Minimize hides the window, for one whose progress is shown in the editor meanwhile. The
+    // others have no minimize button: a minimized window owned by the editor has no taskbar
+    // entry, so Windows leaves it as a small cut-off stub in the screen's bottom-left corner.
+    property bool minimizeHides: false
 
     // Same contract as Window.closing: a handler may set close.accepted = false to veto.
     signal closing(var close)
@@ -76,7 +80,23 @@ Item {
                                                  ? ShellBridge.main.framelessChrome === true
                                                  : (ThemeManager.window.customChrome === true
                                                     && (Qt.platform.os === "windows" || Qt.platform.os === "linux"))
-            flags: toolHost.customChrome ? (Qt.Window | Qt.FramelessWindowHint) : Qt.Window
+            flags: toolHost.customChrome ? (Qt.Window | Qt.FramelessWindowHint)
+                   : Qt.platform.os !== "windows" ? Qt.Window
+                   : (Qt.Window | Qt.CustomizeWindowHint | Qt.WindowTitleHint | Qt.WindowSystemMenuHint
+                      | Qt.WindowMaximizeButtonHint | Qt.WindowCloseButtonHint
+                      | (root.minimizeHides ? Qt.WindowMinimizeButtonHint : 0))
+
+            // Also catches a minimize from the system frame or the keyboard. showNormal first,
+            // or the next show would bring the window back still minimized.
+            function leaveMinimized() {
+                toolHost.showNormal()
+                if (root.minimizeHides)
+                    root.visible = false
+            }
+            onVisibilityChanged: {
+                if (Qt.platform.os === "windows" && toolHost.visibility === Window.Minimized)
+                    Qt.callLater(toolHost.leaveMinimized)
+            }
             property alias contentArea: contentArea
 
             WindowTitleBar {
@@ -86,6 +106,8 @@ Item {
                 width: parent.width
                 appWindow: toolHost
                 centerText: root.title
+                canMinimize: root.minimizeHides
+                minimizeAction: () => root.visible = false
             }
             Item {
                 id: contentArea
