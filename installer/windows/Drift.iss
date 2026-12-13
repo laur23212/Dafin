@@ -50,7 +50,17 @@ ArchitecturesAllowed={#MyArchSpec}
 ArchitecturesInstallIn64BitMode={#MyArchSpec}
 Compression=lzma
 SolidCompression=yes
-WizardStyle=modern
+; Dafin Premium look (resources/themes/bundled/dafin-premium). Needs Inno Setup 6.6 or newer.
+; The artwork in art\ is drawn by tools/installer-art/generate.py, one file per display scale.
+; A high-contrast Windows theme turns the dark style off by itself.
+WizardStyle=modern dark windows11 hidebevels includetitlebar
+DisableWelcomePage=no
+WizardBackColor=#0A0E18
+WizardBackImageFile=art\back-596.png,art\back-745.png,art\back-894.png,art\back-1192.png,art\back-1630.png
+WizardImageFile=art\side-202.png,art\side-269.png,art\side-336.png,art\side-403.png,art\side-430.png,art\side-498.png,art\side-534.png
+WizardImageBackColor=none
+WizardSmallImageFile=art\small-58.png,art\small-77.png,art\small-97.png,art\small-116.png,art\small-124.png,art\small-143.png,art\small-159.png
+WizardSmallImageBackColor=none
 ; Path is relative to this script. Without these two, setup runs under the stock
 ; Inno icon and the Apps & Features entry falls back to a generic one.
 SetupIconFile=..\..\resources\windows\drift.ico
@@ -64,10 +74,20 @@ OutputBaseFilename={#MyOutputBase}
 [Languages]
 Name: "english"; MessagesFile: "compiler:Default.isl"
 
+[Messages]
+; The stock text without its advice to close all other applications.
+WelcomeLabel2=This will install [name/ver] on your computer.
+
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
 
 [Files]
+; The install progress bar, unpacked by [Code]. First in the list: with SolidCompression a file
+; further down takes long to reach.
+Source: "art\progress-track.png"; Flags: dontcopy
+Source: "art\progress-fill.png"; Flags: dontcopy
+; The fireworks of the finished page.
+Source: "art\fireworks-*.png"; Flags: dontcopy
 ; Recursive: alongside the exe and its Qt runtime this carries the bundled
 ; effects\, transitions\, effect-templates\ and audio-effects\ package
 ; directories, which the app resolves relative to the executable.
@@ -115,6 +135,133 @@ Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchProgram,{#MyAppName}}
 Filename: "{win}\explorer.exe"; Parameters: """{app}\{#MyAppExeName}"""; Flags: nowait; Check: LaunchAfterSilentUpdate
 
 [Code]
+// The green-to-blue progress bar of the Premium look, drawn over the standard one.
+var
+  BarTrack, BarFill: TBitmapImage;
+
+function NewBarImage(const FileName: String): TBitmapImage;
+var
+  Gauge: TNewProgressBar;
+begin
+  ExtractTemporaryFile(FileName);
+  Gauge := WizardForm.ProgressGauge;
+  Result := TBitmapImage.Create(WizardForm);
+  Result.Parent := Gauge.Parent;
+  Result.SetBounds(Gauge.Left, Gauge.Top + (Gauge.Height - ScaleY(10)) div 2, Gauge.Width, ScaleY(10));
+  Result.BackColor := clNone;
+  Result.Stretch := True;
+  Result.PngImage.LoadFromFile(ExpandConstant('{tmp}\') + FileName);
+end;
+
+procedure InitializeWizard;
+begin
+  BarTrack := NewBarImage('progress-track.png');
+  BarFill := NewBarImage('progress-fill.png');
+  BarFill.Visible := False;
+  WizardForm.ProgressGauge.Visible := False;
+end;
+
+procedure CurInstallProgressChanged(CurProgress, MaxProgress: Integer);
+var
+  Done, Total: Extended;
+  Filled: Integer;
+begin
+  if MaxProgress <= 0 then
+    Exit;
+  // Through Extended: the byte counts times a width would overflow an Integer.
+  Done := CurProgress;
+  Total := MaxProgress;
+  Filled := Round(Done / Total * BarTrack.Width);
+  if Filled < BarFill.Height then
+    Exit;
+  BarFill.Width := Filled;
+  BarFill.Visible := True;
+end;
+
+// Fireworks on the finished page, after those at the end of an in-app update (UpdateSafety.cpp):
+// 8 rockets with trails and bursts in seven colours, about 4 seconds. They are drawn in advance
+// (art\fireworks-NN.png, the Dafin card with the show on it) and played on the page's left image:
+// moving a picture per spark kept the page from painting. A silent install has no finished page.
+const
+  FireFrames = 44;
+  FireStep = 100;
+
+var
+  Show: TBitmapImage;
+  FireTimer: Longword;
+  FireStart: DWORD;
+  FireShown: Integer;
+
+function SetTimer(hWnd, nIDEvent, uElapse, lpTimerFunc: Longword): Longword;
+  external 'SetTimer@user32.dll stdcall';
+function KillTimer(hWnd, nIDEvent: Longword): BOOL;
+  external 'KillTimer@user32.dll stdcall';
+function GetTickCount: DWORD;
+  external 'GetTickCount@kernel32.dll stdcall';
+
+function FrameName(Number: Integer): String;
+begin
+  Result := Format('fireworks-%.2d.png', [Number]);
+end;
+
+procedure StopFireworks;
+begin
+  if FireTimer = 0 then
+    Exit;
+  KillTimer(0, FireTimer);
+  FireTimer := 0;
+  // Off again: the card underneath is as it was.
+  Show.Visible := False;
+end;
+
+procedure FireworksTick(Arg1, Arg2, Arg3, Arg4: Longword);
+var
+  Number: Integer;
+begin
+  // By the clock, so a slow computer skips frames instead of stretching the show.
+  Number := (GetTickCount - FireStart) div FireStep;
+  if Number >= FireFrames then
+    StopFireworks
+  else if Number <> FireShown then
+  begin
+    FireShown := Number;
+    Show.PngImage.LoadFromFile(ExpandConstant('{tmp}\') + FrameName(Number));
+    Show.Visible := True;
+  end;
+end;
+
+procedure StartFireworks;
+var
+  I: Integer;
+  Card: TBitmapImage;
+begin
+  for I := 0 to FireFrames - 1 do
+    ExtractTemporaryFile(FrameName(I));
+  // A layer of its own over the card: Inno's own picture is left alone.
+  Card := WizardForm.WizardBitmapImage2;
+  Show := TBitmapImage.Create(WizardForm);
+  Show.Parent := Card.Parent;
+  Show.SetBounds(Card.Left, Card.Top, Card.Width, Card.Height);
+  Show.BackColor := clNone;
+  Show.Stretch := True;
+  Show.Visible := False;
+  FireShown := -1;
+  FireStart := GetTickCount;
+  FireTimer := SetTimer(0, 0, 40, CreateCallback(@FireworksTick));
+end;
+
+procedure CurPageChanged(CurPageID: Integer);
+begin
+  if (CurPageID = wpFinished) and not WizardSilent then
+    StartFireworks;
+end;
+
+procedure DeinitializeSetup;
+begin
+  // The timer must not outlive the script it calls.
+  StopFireworks;
+end;
+
 function LaunchAfterSilentUpdate: Boolean;
 begin
   Result := ExpandConstant('{param:DRIFTUPDATE|}') = '1';

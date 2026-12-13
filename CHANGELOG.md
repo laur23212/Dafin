@@ -88,6 +88,7 @@ Tracks work done on `main` **since the last public release**. Use this to see wh
 
 ## 🎨 Improved
 
+- Windows installer: it now looks like Dafin Premium, with a dark window, Dafin artwork and a green-to-blue progress bar, and it opens on a welcome page. Fireworks go off when it finishes.
 - The Agent button opens one simple menu, Agent access, with Connect Claude Code as the big button and ChatGPT, Cursor and Codex below it. The AI Assist panel at the right is gone; its API-key settings are in Settings › AI & Cloud.
 - The Workspace button in the top bar is now called Change timeline.
 - Stickers: the Dafin section no longer repeats "Dafin / ChatGPT" under every sticker name; the hover tip still shows any attribution and licence.
