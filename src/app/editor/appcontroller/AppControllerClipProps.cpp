@@ -12,6 +12,7 @@
 // caches have no other owner outside src/engine to ask. A one-line forwarder on GpuCompositor
 // would restore the boundary.
 #include "engine/encode/proxies/ProxyNaming.h"
+#include "engine/encode/proxies/DafinProxyPolicy.h"
 #include "engine/encode/proxies/ReverseProxyCache.h"
 #include "engine/encode/proxies/ReverseRenderer.h"
 #ifdef DRIFT_WITH_SKIA
@@ -1985,7 +1986,8 @@ void AppController::startReverseRender(const QString &sourcePath, drift::TimeUs 
                     } else if (ok) {
                         drift::ReverseProxyCache::instance().insert(sourcePath, coverInUs,
                                                                     coverOutUs, proxyPath);
-                        if (m_assetLibrary && drift::isLocalSourcePath(sourcePath))
+                        if (m_assetLibrary && dafin::proxy::besideSource()
+                            && drift::isLocalSourcePath(sourcePath))
                             m_assetLibrary->reportProxyFallback(sourcePath);
                     }
                     setLastMessage(message, ok ? QStringLiteral("info")
@@ -1999,10 +2001,11 @@ void AppController::startReverseRender(const QString &sourcePath, drift::TimeUs 
                 Qt::QueuedConnection);
         };
 
-        // Beside the source when that folder takes a write, else the app cache.
+        // Dafin: in the proxy cache folder, deleted when Dafin closes, unless
+        // "dafin/proxyBesideSource" is set.
         QString proxyPath;
         bool beside = false;
-        if (drift::isLocalSourcePath(sourcePath)) {
+        if (dafin::proxy::besideSource() && drift::isLocalSourcePath(sourcePath)) {
             const QString target = drift::reversedSidecarPath(sourcePath, coverInUs, coverOutUs);
             if (drift::canWriteBeside(target)) {
                 proxyPath = target;

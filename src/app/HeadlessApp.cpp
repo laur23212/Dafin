@@ -148,6 +148,7 @@ int runHeadless(int argc, char *argv[])
     reloadEmojiCatalog();
     drift::sweepDenoisePreviews();
     drift::ReverseProxyCache::instance().load();
+    drift::ReverseProxyCache::instance().beginSession(); // Dafin: proxies last one session
     drift::ReverseProxyCache::instance().sweep(drift::ReverseProxyCache::kDefaultMaxBytes);
 
     const QString glLine = describeOpenGl();
@@ -202,6 +203,9 @@ int runHeadless(int argc, char *argv[])
     std::signal(SIGTERM, onTerminate);
 
     const int code = app.exec();
+    // Dafin: delete this session's proxies (before the _Exit below can skip it).
+    assetLibrary.stopProxies();
+    drift::ReverseProxyCache::instance().endSession();
 
     // aboutToQuit has run by now, so the recovery file and settings are already on disk.
     // What is left is the stdin reader, parked in a blocking read that nothing can wake

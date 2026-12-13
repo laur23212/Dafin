@@ -11628,6 +11628,8 @@ void EditorStateTest::reverseRenderWritesBesideSource()
     AssetLibrary library;
     AppController state(&library);
     ProxyTestScope scope(state);
+    // Dafin: reversed renders go to the cache folder unless "beside the source" is on.
+    QSettings().setValue(QStringLiteral("dafin/proxyBesideSource"), true);
     QVERIFY(importAndAwait(library, source));
     state.addClipFromAsset(0);
     const int track = state.selectedTrack();
@@ -11662,6 +11664,8 @@ void EditorStateTest::reverseRenderFallsBackToCacheWhenFolderIsReadOnly()
     AssetLibrary library;
     AppController state(&library);
     ProxyTestScope scope(state);
+    // Dafin: reversed renders go to the cache folder unless "beside the source" is on.
+    QSettings().setValue(QStringLiteral("dafin/proxyBesideSource"), true);
     QVERIFY(importAndAwait(library, source));
     state.addClipFromAsset(0);
     const int track = state.selectedTrack();

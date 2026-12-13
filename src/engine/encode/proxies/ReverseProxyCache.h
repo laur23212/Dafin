@@ -5,11 +5,13 @@
 
 #include <QHash>
 #include <QList>
+#include <QLockFile>
 #include <QMutex>
 #include <QString>
 
 #include <atomic>
 #include <functional>
+#include <memory>
 
 namespace drift {
 
@@ -93,6 +95,13 @@ public:
     // .part files alone, so a render in progress is safe.
     void trimToSize(qint64 maxBytes);
 
+    // Dafin: proxies last one session. The editor (and the headless app) calls beginSession() after
+    // load() and endSession() on quit. Each deletes every render in the cache folder, unless
+    // another running Dafin shares it; the one at start-up catches what a crash left behind.
+    // Files beside the media are never touched. Both return true when the folder was emptied.
+    bool beginSession();
+    bool endSession();
+
     // Reads the on-disk index, dropping entries whose proxy or source is gone or whose source has
     // changed since the render.
     void load();
@@ -126,6 +135,9 @@ private:
     };
 
     void saveLocked() const;
+    void purgeCacheFolder();
+
+    std::unique_ptr<QLockFile> m_sessionLock; // Dafin: held while this process uses the cache
 
     mutable QMutex m_mutex;
     QHash<QString, QList<Entry>> m_entries; // absolute source path -> proxies covering parts of it

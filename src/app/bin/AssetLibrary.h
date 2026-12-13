@@ -224,6 +224,8 @@ public:
     // proxy is a cache, not project content.
     Q_INVOKABLE void removeProxies(const QStringList &assetIds);
     Q_INVOKABLE void cancelProxies();
+    // Dafin: cancelProxies() and wait for the running render to let go of its file (quitting).
+    void stopProxies();
 
     // The patterns that find proxies made elsewhere (ProxyNaming strings). Setting them
     // re-scans every asset.

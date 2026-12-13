@@ -1588,6 +1588,12 @@ void AssetLibrary::cancelProxies()
     emit proxyJobsChanged();
 }
 
+void AssetLibrary::stopProxies()
+{
+    cancelProxies();
+    m_proxyPool.waitForDone();
+}
+
 void AssetLibrary::startNextProxy()
 {
     if (!m_proxyBuilding.isEmpty())

@@ -1043,6 +1043,7 @@ int main(int argc, char *argv[])
     // Reversed proxies are a pure cache: dropping one only costs the clip its smooth playback, so
     // they are pruned to a budget rather than kept forever the way mattes are.
     drift::ReverseProxyCache::instance().load();
+    drift::ReverseProxyCache::instance().beginSession(); // Dafin: proxies last one session
     drift::ReverseProxyCache::instance().sweep(dafin::proxy::cacheLimitBytes()); // Dafin: user's cap
 
     qmlRegisterType<PreviewItem>("Drift", 1, 0, "PreviewItem");
@@ -1473,5 +1474,9 @@ int main(int argc, char *argv[])
         hookTimer->start(1000);
     }
 
-    return app.exec();
+    const int code = app.exec();
+    // Dafin: stop any proxy still rendering, then delete this session's proxies.
+    assetLibrary.stopProxies();
+    drift::ReverseProxyCache::instance().endSession();
+    return code;
 }

@@ -288,6 +288,80 @@ void ReverseProxyCache::trimToSize(qint64 maxBytes)
     }
 }
 
+namespace {
+
+// Dafin: whether a running process holds one of the session locks in `dir`. A lock left by a
+// dead process can be taken, which also removes it.
+bool sessionLockHeld(const QString &dir)
+{
+    const QFileInfoList locks = QDir(dir).entryInfoList({QStringLiteral("session-*.lock")}, QDir::Files);
+    for (const QFileInfo &info : locks) {
+        QLockFile lock(info.absoluteFilePath());
+        lock.setStaleLockTime(0);
+        if (!lock.tryLock(0))
+            return true;
+        lock.unlock();
+    }
+    return false;
+}
+
+} // namespace
+
+bool ReverseProxyCache::beginSession()
+{
+    const QString dir = reverseCacheDir();
+    if (dir.isEmpty() || m_sessionLock)
+        return false;
+    // Serialises two copies of Dafin starting or quitting at the same moment.
+    QLockFile guard(QDir(dir).filePath(QStringLiteral("guard.lock")));
+    if (!guard.tryLock(2000))
+        return false;
+    const bool alone = !sessionLockHeld(dir);
+    if (alone)
+        purgeCacheFolder();
+    m_sessionLock = std::make_unique<QLockFile>(QDir(dir).filePath(
+        QStringLiteral("session-%1.lock").arg(QUuid::createUuid().toString(QUuid::WithoutBraces))));
+    m_sessionLock->setStaleLockTime(0); // held all session; only a dead process makes it stale
+    m_sessionLock->tryLock(0);
+    return alone;
+}
+
+bool ReverseProxyCache::endSession()
+{
+    const QString dir = reverseCacheDir();
+    if (dir.isEmpty() || !m_sessionLock)
+        return false;
+    QLockFile guard(QDir(dir).filePath(QStringLiteral("guard.lock")));
+    if (!guard.tryLock(2000))
+        return false;
+    m_sessionLock.reset(); // unlocks and removes the file
+    if (sessionLockHeld(dir))
+        return false;
+    purgeCacheFolder();
+    return true;
+}
+
+void ReverseProxyCache::purgeCacheFolder()
+{
+    QStringList registered;
+    {
+        QMutexLocker lock(&m_mutex);
+        for (const QList<Entry> &list : std::as_const(m_entries)) {
+            for (const Entry &entry : list)
+                registered.append(entry.proxyPath);
+        }
+        m_entries.clear();
+        saveLocked();
+    }
+    // Outside m_mutex, as in removePreview. Windows cannot delete a file a decoder holds open.
+    for (const QString &proxyPath : std::as_const(registered))
+        ClipReaderPool::instance().releasePath(proxyPath);
+    const QDir dir(reverseCacheDir());
+    for (const QFileInfo &file :
+         dir.entryInfoList({QStringLiteral("*.mp4"), QStringLiteral("*.part")}, QDir::Files))
+        QFile::remove(file.absoluteFilePath());
+}
+
 void ReverseProxyCache::setSidecars(const QString &sourcePath, const Sidecars &sidecars)
 {
     if (sourcePath.isEmpty())

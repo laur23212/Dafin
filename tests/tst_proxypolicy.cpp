@@ -7,6 +7,7 @@
 #include <QDateTime>
 #include <QDir>
 #include <QFile>
+#include <QLockFile>
 #include <QSettings>
 #include <QStandardPaths>
 #include <QTemporaryDir>
@@ -136,6 +137,46 @@ private slots:
         dafin::proxy::setProjectEnabled(id, true);
         QVERIFY(dafin::proxy::projectEnabled(id));
         QVERIFY(dafin::proxy::projectEnabled(QString()));
+    }
+
+    void proxiesLastOneSession()
+    {
+        QTemporaryDir media;
+        QVERIFY(media.isValid());
+        const QString cacheDir = drift::reverseCacheDir();
+        const QDateTime now = QDateTime::currentDateTime();
+        drift::ReverseProxyCache &cache = drift::ReverseProxyCache::instance();
+        const QString source = media.filePath(QStringLiteral("clip.mp4"));
+        const QString beside = media.filePath(QStringLiteral("clip_proxy_720.mp4"));
+        const QString leftover = QDir(cacheDir).filePath(QStringLiteral("tst-leftover.mp4"));
+        const QString proxy = QDir(cacheDir).filePath(QStringLiteral("tst-session.mp4"));
+        writeFile(source, 10, now);
+        writeFile(beside, 10, now);
+
+        // A crash left a file behind: the next start removes it.
+        writeFile(leftover, 100, now);
+        QVERIFY(cache.beginSession());
+        QVERIFY(!QFile::exists(leftover));
+
+        // Closing removes this session's proxies and leaves the media folder alone.
+        writeFile(proxy, 100, now);
+        cache.insertPreview(source, 720, proxy);
+        QVERIFY(cache.endSession());
+        QVERIFY(!QFile::exists(proxy));
+        QVERIFY(cache.lookupPreview(source, 720).isEmpty());
+        QVERIFY(QFile::exists(source));
+        QVERIFY(QFile::exists(beside));
+
+        // Another running Dafin shares the folder: nothing is deleted under it.
+        QLockFile other(QDir(cacheDir).filePath(QStringLiteral("session-other.lock")));
+        other.setStaleLockTime(0);
+        QVERIFY(other.tryLock(0));
+        writeFile(proxy, 100, now);
+        QVERIFY(!cache.beginSession());
+        QVERIFY(!cache.endSession());
+        QVERIFY(QFile::exists(proxy));
+        other.unlock();
+        QVERIFY(QFile::remove(proxy));
     }
 
     void cacheIsCappedAndCleared()
