@@ -572,6 +572,7 @@ private slots:
     void maskingCutoutPatchSurvivesInspectorEdits();
     void trackerListModelKeepsSelectionAndFiltersCandidates();
     void segmentationNearestPointPicksTheClosestWithinTolerance();
+    void cutoutAcceptsAnImageClip();
     void selectionPromptsFromClicksBoxesAndStrokes();
     void selectionToolsEditTheSessionPromptWithoutAModel();
     void selectionLayersAreNamedRowsThatUndoOneByOne();
@@ -18234,6 +18235,23 @@ void EditorStateTest::trackerListModelKeepsSelectionAndFiltersCandidates()
     model->refresh(-1, -1);
     QCOMPARE(model->rowCount(), 0);
     QVERIFY(model->selectedId().isEmpty());
+}
+
+// Dafin: "Cut out subject" opens on a still too, not only on video.
+void EditorStateTest::cutoutAcceptsAnImageClip()
+{
+    AssetLibrary library;
+    AppController state(&library);
+    appendTwoVideoClips(*state.project());
+    drift::Clip &clip = state.project()->tracks()[0].clips[0];
+    clip.type = drift::ClipType::Image;
+    // No such file, so no model runs: this is about the clip being accepted.
+    clip.path = QStringLiteral("/nowhere/still.png");
+
+    state.segmentation()->beginSession(0, 0, 0.0);
+    QVERIFY(state.segmentation()->sessionActive());
+    QTRY_VERIFY(!state.segmentation()->encoding());
+    state.segmentation()->endSession();
 }
 
 void EditorStateTest::segmentationNearestPointPicksTheClosestWithinTolerance()

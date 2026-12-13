@@ -36,6 +36,9 @@ Item {
                                                && clipKind !== "audio" && clipKind !== "text"
                                                && clipKind !== "subtitle"
 
+    // A still cuts out too.
+    readonly property bool canCutOut: clipKind === "video" || clipKind === "image"
+
     readonly property var masks: EditorState.maskCatalog()
 
     function applyMask(maskId) {
@@ -121,10 +124,10 @@ Item {
                 visible: segmentSection.segmentReady && segmentSection.runtimeReady
                 width: parent.width
                 text: qsTr("Cut out subject…")
-                enabled: !EditorState.segmentation.running && root.clipKind === "video"
-                tooltip: root.clipKind === "video"
+                enabled: !EditorState.segmentation.running && root.canCutOut
+                tooltip: root.canCutOut
                          ? qsTr("Trace the subject and pin the result as a mask layer")
-                         : qsTr("Select a video clip first")
+                         : qsTr("Select a video or image clip first")
                 onClicked: {
                     if (!ShellBridge.phoneShell) {
                         Workspaces.activeId = "masking-tracking"

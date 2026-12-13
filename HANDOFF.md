@@ -90,6 +90,28 @@ Only the edge arithmetic was run, with Node.
   and to both sides; turn the wheel during a drag; Shift/Ctrl drag-select; start a box on the
   bottom row and drag sideways (the view should stay).
 - Tuning, if it feels too fast or slow: `edge` and `step()` in `TimelineMarqueeScroll.qml`.
+# HANDOFF: Cut out subject on image clips, branch `claude/cutout-stills`
+
+Base: `origin/dafin-edition` 957fb4b. NOT pushed: the user asked for files for a push chat.
+
+## Done
+- Cause: the buttons and `SegmentationController` (beginSession, startCutout) accepted only
+  `ClipType::Video`, so a photo on a Graphic track was refused ("Select a video clip first").
+- Image clips are accepted: session frame from `decodeStillImage`, no scrubbing, points kept when
+  the playhead moves; the cutout is one model pass saved as BMP (a PNG in the matte cache means a
+  painted brush mask). `MasksTab`, `AiCutoutPanel` follow. Test `cutoutAcceptsAnImageClip`.
+
+## NOT run (IMPLEMENTED_UNTESTED)
+- Nothing compiled or run (no Qt). First compile and test run = CI.
+- By hand on Windows: photo on a Graphic track > Masks > Cut out subject, click the person, "Cut
+  out through whole clip"; then AI > Remove background (people model); check preview and export.
+
+## Left
+- "Up to here" / "From here" in the masking panel still show for a still (all three do the same).
+- Effect-template cutouts and Properties > AI selection stay video-only.
+- The two changed messages are not in `i18n/*.ts` yet (they show in English).
+
+---
 
 # HANDOFF: buttons under the preview wrap, branch `claude/transport-wrap`
 

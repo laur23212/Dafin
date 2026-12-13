@@ -10,6 +10,7 @@
 #include "app/jobs/vision/SegmentationPlan.h"
 #include "app/jobs/vision/SelectionPrompt.h"
 #include "engine/decode/readers/ClipReaderPool.h"
+#include "engine/decode/probe/StillImage.h"
 
 #include <QCoreApplication>
 #include <QFile>
@@ -171,6 +172,22 @@ void SegmentationController::cancel()
         m_segmentCancel.storeRelaxed(1);
 }
 
+namespace {
+
+bool canCutOut(const drift::Clip &clip)
+{
+    return clip.type == drift::ClipType::Video || clip.type == drift::ClipType::Image;
+}
+
+// An image clip's picture, bounded by the canvas as the compositor decodes it. The compositor
+// applies no rotation correction to stills, so neither does this.
+QImage stillFrame(const QString &path, int canvasW, int canvasH)
+{
+    return drift::decodeStillImage(path, canvasW, canvasH).convertToFormat(QImage::Format_RGBA8888);
+}
+
+} // namespace
+
 void SegmentationController::beginSession(int trackIndex, int clipIndex, double seconds,
                                              bool forTemplate)
 {
@@ -179,8 +196,8 @@ void SegmentationController::beginSession(int trackIndex, int clipIndex, double 
     const drift::Track &track = m_app->m_project.tracks().at(trackIndex);
     if (clipIndex < 0 || clipIndex >= track.clips.size())
         return;
-    if (track.clips.at(clipIndex).type != drift::ClipType::Video) {
-        m_app->setLastMessage(tr("Select a video clip to cut out"), QStringLiteral("warning"));
+    if (!canCutOut(track.clips.at(clipIndex))) {
+        m_app->setLastMessage(tr("Select a video or image clip to cut out"), QStringLiteral("warning"));
         return;
     }
 
@@ -272,7 +289,9 @@ void SegmentationController::setFrame(double seconds)
     const drift::TimeUs timelineUs =
         qBound(clip.timelineStart, drift::secondsToUs(seconds),
                clip.timelineStart + clip.timelineDuration - 1);
-    const drift::TimeUs sourceUs = clip.timelineToSourceUs(timelineUs);
+    // Dafin: a still is the same picture at every time, so the points survive a playhead move.
+    const bool still = clip.type == drift::ClipType::Image;
+    const drift::TimeUs sourceUs = still ? 0 : clip.timelineToSourceUs(timelineUs);
     // Same frame as the one already encoded: the embedding, the points and the preview all still
     // apply, so a playhead that did not move must not wipe them.
     if (sourceUs == m_segSourceUs && !m_segFrame.isNull()
@@ -302,9 +321,11 @@ void SegmentationController::setFrame(double seconds)
     // provider), so it runs off the GUI thread. Decodes after this are milliseconds and stay inline.
     const int rotationCorrection = clip.rotationCorrection;
     (void)QtConcurrent::run([this, path, sourceUs, canvasW, canvasH, generation, rvm, quality,
-                             rotationCorrection]() {
-        const QImage frame = ClipReaderPool::instance().readVideoFrame(
-            path, kSegmentEncodeStreamId, sourceUs, canvasW, canvasH, rotationCorrection);
+                             rotationCorrection, still]() {
+        const QImage frame = still
+            ? stillFrame(path, canvasW, canvasH)
+            : ClipReaderPool::instance().readVideoFrame(
+                  path, kSegmentEncodeStreamId, sourceUs, canvasW, canvasH, rotationCorrection);
         drift::Sam2Embedding embedding;
         QImage mask;
         QString error;
@@ -380,6 +401,8 @@ void SegmentationController::scrubFrame(double seconds)
         return;
 
     const drift::Clip &clip = track.clips.at(m_segClip);
+    if (clip.type == drift::ClipType::Image)
+        return; // one picture: nothing to scrub, and the points stay
     const drift::TimeUs timelineUs =
         qBound(clip.timelineStart, drift::secondsToUs(seconds),
                clip.timelineStart + clip.timelineDuration - 1);
@@ -611,6 +634,7 @@ struct Sam2Job
     int canvasW = 0;
     int canvasH = 0;
     int rotationCorrection = 0;
+    bool still = false; // an image clip: one mask, saved as a picture
     drift::Sam2Prompt normalized;
     int promptIndex = 0;
     drift::segplan::Range range;
@@ -825,6 +849,45 @@ QString runSam2Job(const Sam2Job &job, const std::function<bool()> &isCancelled,
     return {};
 }
 
+// The one-picture form of the two cutouts. Returns an error message, or empty on success. The
+// masks are BMP, not PNG: a PNG in the matte cache means a painted brush mask (MaskingController).
+QString runStillCutout(const Sam2Job &job, bool rvm, const QString &rvmQuality,
+                       const QString &fgrPath)
+{
+    const auto writeError = [] {
+        return QCoreApplication::translate("SegmentationController", "Could not create a cutout file");
+    };
+    const QImage frame = stillFrame(job.path, job.canvasW, job.canvasH);
+    if (frame.isNull())
+        return QCoreApplication::translate("SegmentationController", "Could not open the image");
+
+    QImage mask;
+    if (rvm) {
+        std::unique_ptr<drift::RvmMatter::Track> track = drift::RvmMatter::instance().newTrack(rvmQuality);
+        if (!track)
+            return drift::RvmMatter::instance().lastError();
+        const drift::RvmResult result = track->step(frame);
+        if (!result.ok)
+            return result.error;
+        mask = result.alpha;
+        if (!fgrPath.isEmpty() && !result.foreground.save(fgrPath, "BMP"))
+            return writeError();
+    } else {
+        drift::Sam2Segmenter &sam = drift::Sam2Segmenter::instance();
+        const drift::Sam2Embedding embedding = sam.encode(frame);
+        if (!embedding.valid)
+            return sam.lastError();
+        drift::Sam2Prompt prompt = job.normalized;
+        for (QPointF &point : prompt.points)
+            point = QPointF(point.x() * frame.width(), point.y() * frame.height());
+        const drift::Sam2Result result = sam.segmentSeed(embedding, prompt);
+        if (!result.ok)
+            return result.error;
+        mask = result.mask;
+    }
+    return mask.save(job.mattePath, "BMP") ? QString() : writeError();
+}
+
 } // namespace
 
 void SegmentationController::startCutout(int trackIndex, int clipIndex, const QVariantList &points,
@@ -844,8 +907,8 @@ void SegmentationController::startCutout(int trackIndex, int clipIndex, const QV
         return;
 
     const drift::Clip clip = track.clips.at(clipIndex);
-    if (clip.type != drift::ClipType::Video) {
-        m_app->setLastMessage(tr("Select a video clip to cut out"), QStringLiteral("warning"));
+    if (!canCutOut(clip)) {
+        m_app->setLastMessage(tr("Select a video or image clip to cut out"), QStringLiteral("warning"));
         return;
     }
     if (clip.path.isEmpty() || clip.srcOut <= clip.srcIn) {
@@ -925,6 +988,7 @@ void SegmentationController::startCutout(int trackIndex, int clipIndex, const QV
     // Masks are traced against the frames the compositor shows, so they must decode at the same
     // orientation or the matte lands transposed.
     job.rotationCorrection = clip.rotationCorrection;
+    job.still = clip.type == drift::ClipType::Image;
     job.normalized = normalized;
     job.promptIndex = drift::segplan::frameIndexAt(srcIn, job.step, job.total,
                                                    promptSourceUs < 0 ? srcIn : promptSourceUs);
@@ -995,6 +1059,35 @@ void SegmentationController::startCutout(int trackIndex, int clipIndex, const QV
         drift::Sam2Segmenter &sam = drift::Sam2Segmenter::instance();
         if (!rvm && !sam.available()) {
             finish(false, sam.lastError(), {});
+            return;
+        }
+
+        if (job.still) {
+            setProgress(0.0, tr("Cutting out subject…"));
+            const auto asBmp = [](QString path) {
+                if (!path.isEmpty())
+                    path = path.left(path.lastIndexOf(QLatin1Char('.'))) + QStringLiteral(".bmp");
+                return path;
+            };
+            job.mattePath = asBmp(drift::newMattePath());
+            const QString fgrPath =
+                rvm && mode != QLatin1String("template") ? asBmp(drift::newMattePath()) : QString();
+            if (job.mattePath.isEmpty()) {
+                finish(false, tr("Could not create a cutout file"), {});
+                return;
+            }
+            QString error = runStillCutout(job, rvm, rvmQuality, fgrPath);
+            if (error.isEmpty() && m_segmentCancel.loadRelaxed() != 0)
+                error = tr("Cutout cancelled");
+            if (!error.isEmpty()) {
+                QFile::remove(job.mattePath);
+                if (!fgrPath.isEmpty())
+                    QFile::remove(fgrPath);
+                finish(false, error, {});
+                return;
+            }
+            finish(true, !target.isEmpty() ? tr("Object mask refined") : tr("Cutout complete"),
+                   job.mattePath, fgrPath);
             return;
         }
 

@@ -18,7 +18,7 @@ AiToolPage {
     property bool resultOk: true
 
     readonly property var clip: EditorState.selectedClipData
-    readonly property bool hasVideoClip: clip.kind === "video"
+    readonly property bool hasPictureClip: clip.kind === "video" || clip.kind === "image"
 
     function refresh() {
         root.rvmReady = Addons.hasKind("rvm-model") && Addons.runtimeAvailable()
@@ -59,14 +59,14 @@ AiToolPage {
     }
 
     AiHint {
-        visible: !root.hasVideoClip
-        text: qsTr("Select a video clip on the timeline first.")
+        visible: !root.hasPictureClip
+        text: qsTr("Select a video or image clip on the timeline first.")
     }
 
     Column {
         width: root.contentWidth
         spacing: Theme.spacingSm
-        visible: root.rvmReady && root.hasVideoClip && !EditorState.segmentation.running
+        visible: root.rvmReady && root.hasPictureClip && !EditorState.segmentation.running
 
         Text {
             visible: root.qualities.length > 1
@@ -90,7 +90,7 @@ AiToolPage {
             text: qsTr("Remove background")
             variant: "primary"
             glyph: Theme.icons.mask
-            tooltip: qsTr("Find the people in the whole clip and hide everything else, as a mask on the clip. Undo takes it off.")
+            tooltip: qsTr("Find the people in the clip and hide everything else, as a mask on the clip. Undo takes it off.")
             onClicked: {
                 root.resultText = ""
                 EditorState.segmentation.segmentClip(EditorState.selectedTrack, EditorState.selectedClip,
@@ -116,7 +116,7 @@ AiToolPage {
 
     // Anything that is not a person, or fine-tuning: the full window.
     ThemedButton {
-        visible: root.hasVideoClip && (root.rvmReady || root.sam2Ready) && !EditorState.segmentation.running
+        visible: root.hasPictureClip && (root.rvmReady || root.sam2Ready) && !EditorState.segmentation.running
         text: qsTr("Open full window")
         variant: "secondary"
         glyph: Theme.icons.externalLink
