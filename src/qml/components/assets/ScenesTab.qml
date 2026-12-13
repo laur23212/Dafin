@@ -213,6 +213,7 @@ Item {
     }
 
     EmptyState {
+        id: emptyState
         anchors.top: header.bottom
         anchors.bottom: parent.bottom
         width: parent.width
@@ -222,6 +223,22 @@ Item {
         hint: root.hasVideoClip
               ? qsTr("Run Find scenes to split this clip into its shots.")
               : qsTr("Select a video clip on the timeline to scan it.")
+    }
+
+    // Plain-words explanation under "No scenes yet"; it leaves together with that title.
+    Text {
+        anchors.horizontalCenter: parent.horizontalCenter
+        y: emptyState.y + emptyState.implicitHeight + Theme.spacingLg
+        width: Math.min(parent.width - Theme.pagePadding * 2, 320)
+        height: Math.min(implicitHeight, Math.max(0, parent.height - y))
+        visible: emptyState.visible && root.hasVideoClip && height >= font.pixelSize * 2
+        text: qsTr("This tab splits a video into its shots, the parts between one cut and the next. Select a clip, press Find scenes, then click a shot to jump to it. It saves you from searching through long footage by hand.")
+        color: Theme.c.emptyState.foregroundMuted
+        font.family: Theme.fontFamily
+        font.pixelSize: Theme.fontSizeXs
+        horizontalAlignment: Text.AlignHCenter
+        wrapMode: Text.WordWrap
+        clip: true
     }
 
     ListView {
