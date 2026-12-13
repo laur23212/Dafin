@@ -4,9 +4,9 @@ import QtQuick.Controls.Basic
 import Drift
 
 // Dafin's Learn my style menu, opened from the header button: every style (category) in the list,
-// the one being learned ticked. Click one to learn in it, × removes it (removeRequested; the button
-// asks "are you sure" first), "New style" makes one of your own, and the last button starts or
-// stops learning. Same shape as the Workspaces menu.
+// the one being learned ticked and filled. Click one to learn in it, the arrows move it up or down,
+// × removes it (removeRequested; the button asks "are you sure" first), "New style" makes one of
+// your own, and the last button starts or stops learning. Same shape as the Workspaces menu.
 Popup {
     id: root
 
@@ -19,8 +19,8 @@ Popup {
     dim: false
     closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
 
-    // Leaves the new-style field closed whenever the menu is opened again.
-    onOpened: newStyleRow.shown = false
+    // Leaves the new-style field closed whenever the menu is opened again, with the current style in view.
+    onOpened: { newStyleRow.shown = false; revealCurrent() }
     onClosed: { newStyleRow.shown = false; newStyleField.text = "" }
 
     function createStyle() {
@@ -29,6 +29,53 @@ Popup {
         if (StyleLearner.addStyle(newStyleField.text)) {
             newStyleField.text = ""
             newStyleRow.shown = false
+        }
+    }
+
+    // Lives here, not in the row: reordering rebuilds the rows, so the one that was clicked is gone
+    // before its handler ends. Keeps the list where it was scrolled and the moved style in sight.
+    function moveStyle(name, delta) {
+        const scrolled = listFlick.contentY
+        if (!StyleLearner.moveStyle(name, delta))
+            return
+        const top = StyleLearner.categories.indexOf(name) * listFlick.rowHeight
+        const lowest = Math.max(0, StyleLearner.categories.length * listFlick.rowHeight - listFlick.height)
+        listFlick.contentY = Math.max(top + listFlick.rowHeight - listFlick.height,
+                                      Math.min(top, scrolled, lowest))
+    }
+
+    // Scrolls the list just far enough to show the current style, which is the one being learned.
+    function revealCurrent() {
+        const index = StyleLearner.categories.indexOf(StyleLearner.category)
+        if (index < 0)
+            return
+        const top = index * listFlick.rowHeight
+        const lowest = Math.max(0, StyleLearner.categories.length * listFlick.rowHeight - listFlick.height)
+        listFlick.contentY = Math.max(0, top + listFlick.rowHeight - listFlick.height,
+                                      Math.min(top, listFlick.contentY, lowest))
+    }
+
+    // After the list has been rebuilt and laid out.
+    Connections {
+        target: StyleLearner
+        enabled: root.opened
+        function onLearningChanged() { Qt.callLater(root.revealCurrent) }
+        function onCategoryChanged() { Qt.callLater(root.revealCurrent) }
+    }
+
+    // The "recording" dot: it pulses while the menu is open, so learning is seen to be running.
+    component LiveDot: Rectangle {
+        implicitWidth: 8
+        implicitHeight: 8
+        radius: 4
+        color: Theme.accentOnPanel
+
+        SequentialAnimation on opacity {
+            running: StyleLearner.learning && root.visible && Theme.durationBase > 0
+            loops: Animation.Infinite
+            alwaysRunToEnd: true
+            NumberAnimation { from: 1.0; to: 0.25; duration: 700; easing.type: Easing.InOutSine }
+            NumberAnimation { from: 0.25; to: 1.0; duration: 700; easing.type: Easing.InOutSine }
         }
     }
 
@@ -78,6 +125,47 @@ Popup {
             }
         }
 
+        // While learning: says so, and in which style.
+        Item {
+            width: root.width
+            height: learningBanner.height + Theme.spacingSm
+            visible: StyleLearner.learning
+
+            Rectangle {
+                id: learningBanner
+                x: Theme.spacingLg
+                y: Theme.spacingSm
+                width: parent.width - 2 * Theme.spacingLg
+                height: bannerText.implicitHeight + 2 * Theme.spacingSm
+                radius: Theme.c.iconButton.radius
+                color: Qt.alpha(Theme.accentOnPanel, 0.18)
+                Accessible.role: Accessible.StaticText
+                Accessible.name: bannerText.text
+
+                LiveDot {
+                    id: bannerDot
+                    anchors.left: parent.left
+                    anchors.leftMargin: Theme.spacingMd
+                    anchors.verticalCenter: parent.verticalCenter
+                }
+
+                Text {
+                    id: bannerText
+                    anchors.left: bannerDot.right
+                    anchors.leftMargin: Theme.spacingMd
+                    anchors.right: parent.right
+                    anchors.rightMargin: Theme.spacingMd
+                    anchors.verticalCenter: parent.verticalCenter
+                    wrapMode: Text.WordWrap
+                    text: qsTr("Dafin is now learning your %1 style").arg(StyleLearner.category)
+                    color: Theme.panelForeground
+                    font.family: Theme.fontFamily
+                    font.pixelSize: Theme.fontSizeSm
+                    font.weight: Font.DemiBold
+                }
+            }
+        }
+
         Text {
             x: Theme.spacingLg
             width: root.width - 2 * Theme.spacingLg
@@ -85,7 +173,7 @@ Popup {
             bottomPadding: Theme.spacingMd
             wrapMode: Text.WordWrap
             text: StyleLearner.learning
-                  ? qsTr("Learning your %1 style: %2 edit(s) so far. Pick another style to carry on in it.").arg(StyleLearner.category).arg(StyleLearner.sessionEdits)
+                  ? qsTr("%1 edit(s) so far. Pick another style to carry on in it.").arg(StyleLearner.sessionEdits)
                   : qsTr("Pick the style you are about to edit in, then start learning. Each style keeps its own habits and they are never mixed.")
             color: Theme.mutedForeground
             font.family: Theme.fontFamily
@@ -94,6 +182,7 @@ Popup {
 
         Flickable {
             id: listFlick
+            readonly property int rowHeight: 34
             width: root.width
             height: Math.min(listColumn.implicitHeight, 272)
             contentWidth: width
@@ -112,13 +201,33 @@ Popup {
                     Rectangle {
                         id: row
                         required property string modelData
+                        required property int index
                         readonly property bool isCurrent: modelData === StyleLearner.category
+                        readonly property bool isLearning: isCurrent && StyleLearner.learning
 
                         width: listColumn.width
-                        height: 34
-                        color: rowArea.containsMouse ? Theme.popoverHover : "transparent"
+                        height: listFlick.rowHeight
+                        color: rowArea.containsMouse && !isCurrent ? Theme.popoverHover : "transparent"
+                        Accessible.role: Accessible.ListItem
+                        Accessible.name: isLearning ? qsTr("%1, learning").arg(modelData) : modelData
+                        Accessible.selected: isCurrent
 
-                        // Under the × button, which takes its own clicks.
+                        // The current style: a tinted, outlined pill. accentOnPanel reads on light
+                        // and dark panels alike; Theme.accent is only a surface shade.
+                        Rectangle {
+                            anchors.fill: parent
+                            anchors.leftMargin: Theme.spacingSm
+                            anchors.rightMargin: Theme.spacingSm
+                            anchors.topMargin: 1
+                            anchors.bottomMargin: 1
+                            visible: row.isCurrent
+                            radius: Theme.c.iconButton.radius
+                            color: Qt.alpha(Theme.accentOnPanel, rowArea.containsMouse ? 0.26 : 0.18)
+                            border.width: 1
+                            border.color: Theme.accentOnPanel
+                        }
+
+                        // Under the row's buttons, which take their own clicks.
                         MouseArea {
                             id: rowArea
                             anchors.fill: parent
@@ -134,14 +243,14 @@ Popup {
                             anchors.verticalCenter: parent.verticalCenter
                             glyph: Theme.icons.check
                             iconSize: Theme.iconSizeSm
-                            iconColor: Theme.accent
+                            iconColor: Theme.accentOnPanel
                             opacity: row.isCurrent ? 1 : 0
                         }
 
                         Text {
                             anchors.left: tick.right
                             anchors.leftMargin: Theme.spacingSm
-                            anchors.right: removeButton.left
+                            anchors.right: row.isLearning ? learningTag.left : rowButtons.left
                             anchors.rightMargin: Theme.spacingSm
                             anchors.verticalCenter: parent.verticalCenter
                             text: row.modelData
@@ -152,20 +261,79 @@ Popup {
                             font.weight: row.isCurrent ? Font.DemiBold : Font.Normal
                         }
 
-                        IconButton {
-                            id: removeButton
-                            anchors.right: parent.right
+                        Row {
+                            id: learningTag
+                            visible: row.isLearning
+                            anchors.right: rowButtons.left
                             anchors.rightMargin: Theme.spacingSm
                             anchors.verticalCenter: parent.verticalCenter
-                            glyph: Theme.icons.x
-                            variant: "ghost"
-                            iconSize: Theme.iconSizeSm
-                            // "general" is what learning falls back to, so it always stays.
-                            visible: StyleLearner.canRemoveStyle(row.modelData)
-                            tooltip: qsTr("Remove this style")
-                            onClicked: {
-                                root.close()
-                                root.removeRequested(row.modelData)
+                            spacing: Theme.spacingSm
+
+                            LiveDot {
+                                anchors.verticalCenter: parent.verticalCenter
+                            }
+
+                            Text {
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: qsTr("Learning")
+                                color: Theme.panelForeground
+                                font.family: Theme.fontFamily
+                                font.pixelSize: Theme.fontSizeXs
+                                font.weight: Font.Medium
+                            }
+                        }
+
+                        // A greyed-out arrow lets clicks through; this stops them picking the style.
+                        MouseArea {
+                            anchors.fill: rowButtons
+                        }
+
+                        Row {
+                            id: rowButtons
+                            anchors.right: parent.right
+                            anchors.rightMargin: Theme.spacingMd
+                            anchors.verticalCenter: parent.verticalCenter
+
+                            IconButton {
+                                glyph: Theme.icons.chevronUp
+                                variant: "ghost"
+                                iconSize: Theme.iconSizeSm
+                                enabled: row.index > 0
+                                opacity: enabled ? 1 : 0.3
+                                tooltip: qsTr("Move up")
+                                Accessible.name: qsTr("Move up")
+                                onClicked: root.moveStyle(row.modelData, -1)
+                            }
+
+                            IconButton {
+                                glyph: Theme.icons.chevronDown
+                                variant: "ghost"
+                                iconSize: Theme.iconSizeSm
+                                enabled: row.index < StyleLearner.categories.length - 1
+                                opacity: enabled ? 1 : 0.3
+                                tooltip: qsTr("Move down")
+                                Accessible.name: qsTr("Move down")
+                                onClicked: root.moveStyle(row.modelData, 1)
+                            }
+
+                            // Keeps its room when hidden, so the arrows line up on every row.
+                            Item {
+                                width: removeButton.implicitWidth
+                                height: removeButton.implicitHeight
+
+                                IconButton {
+                                    id: removeButton
+                                    glyph: Theme.icons.x
+                                    variant: "ghost"
+                                    iconSize: Theme.iconSizeSm
+                                    // "general" is what learning falls back to, so it always stays.
+                                    visible: StyleLearner.canRemoveStyle(row.modelData)
+                                    tooltip: qsTr("Remove this style")
+                                    onClicked: {
+                                        root.close()
+                                        root.removeRequested(row.modelData)
+                                    }
+                                }
                             }
                         }
                     }

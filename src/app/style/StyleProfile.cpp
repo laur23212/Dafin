@@ -100,6 +100,18 @@ QString sanitizeCategory(const QString &raw)
     return out.isEmpty() ? QStringLiteral("general") : out;
 }
 
+QStringList orderStyles(const QStringList &styles, const QStringList &order)
+{
+    QStringList out;
+    for (const QString &s : order)
+        if (styles.contains(s) && !out.contains(s))
+            out << s;
+    for (const QString &s : styles)
+        if (!out.contains(s))
+            out << s;
+    return out;
+}
+
 QString normalizeActionLabel(const QString &undoText)
 {
     QString s = undoText;

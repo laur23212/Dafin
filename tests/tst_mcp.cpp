@@ -11723,6 +11723,11 @@ void McpTest::styleProfilesMergeWithinACategory()
 void McpTest::styleStoreSavesExportsImportsAndDeletes()
 {
     using namespace dafin::style;
+    // The list order the user arranged: named styles first, new ones after, gone ones skipped.
+    QCOMPARE(orderStyles({QStringLiteral("a"), QStringLiteral("b"), QStringLiteral("c")},
+                         {QStringLiteral("c"), QStringLiteral("gone"), QStringLiteral("a")}),
+             (QStringList{QStringLiteral("c"), QStringLiteral("a"), QStringLiteral("b")}));
+
     QTemporaryDir dir;
     QVERIFY(dir.isValid());
     const QString folder = dir.filePath(QStringLiteral("Dafin Style"));

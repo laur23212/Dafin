@@ -2,6 +2,7 @@
 
 #include <QJsonObject>
 #include <QString>
+#include <QStringList>
 
 namespace drift {
 class Project;
@@ -17,6 +18,10 @@ constexpr int kFormatVersion = 1;
 // Lower-case slug that keeps letters and digits of any language ("Nuntă" -> "nuntă"); "general" if
 // nothing is left. At most 40 characters. Used for file names, so it never holds a separator.
 QString sanitizeCategory(const QString &raw);
+
+// `styles` put in the order the user arranged them (`order`); those it does not name keep their own
+// order and follow.
+QStringList orderStyles(const QStringList &styles, const QStringList &order);
 
 // An undo-history text with names, paths and numbers removed: "Move clip 'beach.mp4'" -> "move clip …".
 QString normalizeActionLabel(const QString &undoText);

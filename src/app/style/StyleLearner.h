@@ -76,6 +76,9 @@ public:
     // learning moves to "general" first. "general" itself cannot be removed.
     Q_INVOKABLE bool removeStyle(const QString &name);
     Q_INVOKABLE bool canRemoveStyle(const QString &name) const;
+    // Moves a style one place up (delta -1) or down (+1) in the list and keeps that order across
+    // restarts. False when it is already at that end or is not in the list.
+    Q_INVOKABLE bool moveStyle(const QString &name, int delta);
     // Name as shown in the list (what addStyle would store), for the "already exists" check.
     Q_INVOKABLE bool hasStyle(const QString &name) const;
 

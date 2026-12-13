@@ -100,7 +100,20 @@ QStringList StyleLearner::categories() const
             all << c;
     if (!all.contains(m_category))
         all << m_category;
-    return all;
+    return orderStyles(all, QSettings().value(QStringLiteral("style/order")).toStringList());
+}
+
+bool StyleLearner::moveStyle(const QString &name, int delta)
+{
+    QStringList all = categories();
+    const int from = all.indexOf(sanitizeCategory(name));
+    const int to = from + delta;
+    if (from < 0 || to < 0 || to >= all.size() || to == from)
+        return false;
+    all.move(from, to);
+    QSettings().setValue(QStringLiteral("style/order"), all);
+    emit categoriesChanged();
+    return true;
 }
 
 bool StyleLearner::hasStyle(const QString &name) const
@@ -160,6 +173,10 @@ bool StyleLearner::removeStyle(const QString &name)
         hidden << cat;
         settings.setValue(QStringLiteral("style/hiddenCategories"), hidden);
     }
+    // Forgets its place, so a style made again with this name goes to the end like any new one.
+    QStringList order = settings.value(QStringLiteral("style/order")).toStringList();
+    if (order.removeAll(cat) > 0)
+        settings.setValue(QStringLiteral("style/order"), order);
     emit categoriesChanged();
     setStatus(ok ? tr("Removed the %1 style.").arg(cat) : error);
     return ok;
