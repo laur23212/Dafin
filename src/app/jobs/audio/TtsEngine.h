@@ -98,6 +98,9 @@ QList<TtsEngine *> enginesFor(const QList<TtsEngine *> &engines, const QString &
 // speaks it, else the first that does; nullptr when none does.
 TtsEngine *pickEngine(const QList<TtsEngine *> &engines, const QString &lang, const QString &chosen);
 
+// Silence between sentences an engine read separately, as Chatterbox leaves.
+constexpr int kJoinGapMs = 120;
+
 // Speaks text with pauses for an engine that only reads plain sentences: the script is cut at its
 // [pause] marks and line breaks, `one` reads each piece, silence goes between, and when
 // `nativePace` is false the pace is applied afterwards with FFmpeg's atempo (pitch kept).

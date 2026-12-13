@@ -203,6 +203,10 @@ target_compile_definitions(tst_editorstate PRIVATE
 if(DRIFT_WITH_SKIA)
     target_compile_definitions(tst_editorstate PRIVATE DRIFT_WITH_SKIA)
 endif()
+# Dafin: past MSVC's default limit of sections per object file since the speech engines.
+if(MSVC)
+    target_compile_options(tst_editorstate PRIVATE /bigobj)
+endif()
 add_test(NAME EditorState COMMAND tst_editorstate)
 drift_copy_effects(tst_editorstate)
 drift_copy_audio_effects(tst_editorstate)
@@ -609,6 +613,10 @@ qt_add_executable(tst_mcp
     ../src/app/bin/MediaBinController.cpp
     ../src/app/bin/SourceLabController.cpp
     ../src/app/jobs/audio/TtsController.cpp
+    # Dafin: the voice engines TtsController builds (Chatterbox, Supertonic, MOSS).
+    ../src/app/jobs/audio/TtsEngine.cpp
+    ../src/app/jobs/audio/TtsEngines.cpp
+    ../src/app/jobs/audio/MossTts.cpp
     ../src/app/jobs/audio/VoiceLibrary.cpp
     ../src/ui/preview/Outliner3dModel.cpp
     ../src/ui/preview/PreviewController.cpp
@@ -1220,9 +1228,13 @@ add_test(NAME FrameInterp COMMAND tst_frameinterp)
 
 # Dafin: the Romanian voice engines (Supertonic 3, MOSS-TTS v1.5) without their model downloads:
 # text preparation, diacritics, chunking, the engine picker, the MOSS reference WAV, blob hashes.
+# Only what it tests: the engine helpers and the MOSS client, not driftapp (whose AppController
+# needs the add-on manager the app compiles itself).
 qt_add_executable(tst_romanianspeech
     tst_romanianspeech.cpp
+    ../src/app/jobs/audio/TtsEngine.cpp
+    ../src/app/jobs/audio/MossTts.cpp
 )
 target_include_directories(tst_romanianspeech PRIVATE ../src)
-target_link_libraries(tst_romanianspeech PRIVATE Qt6::Test Qt6::Network driftapp driftcore driftengine)
+target_link_libraries(tst_romanianspeech PRIVATE Qt6::Test Qt6::Network driftcore driftengine)
 add_test(NAME RomanianSpeech COMMAND tst_romanianspeech)

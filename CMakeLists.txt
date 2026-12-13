@@ -1868,6 +1868,7 @@ target_sources(driftapp PRIVATE
     src/app/jobs/audio/TtsController.cpp
     src/app/jobs/audio/TtsEngine.h
     src/app/jobs/audio/TtsEngine.cpp
+    src/app/jobs/audio/TtsEngines.cpp
     src/app/jobs/audio/MossTts.h
     src/app/jobs/audio/MossTts.cpp
     src/app/jobs/audio/VoiceLibrary.h
