@@ -21,7 +21,7 @@ Rectangle {
     radius: control && control.radius !== undefined ? control.radius : Theme.radiusSm
     color: {
         if (root.primary)
-            return "transparent"
+            return !root.enabledState && root.lightLook ? Theme.panelMuted : "transparent"
         if (root.flat)
             return root.pressed ? Theme.panelMuted : (root.hovered && root.enabledState ? Theme.popoverHover : "transparent")
         if (!root.enabledState)
@@ -33,7 +33,7 @@ Rectangle {
     border.width: root.focused ? 2 : (root.primary || root.flat ? 0 : 1)
     border.color: root.focused ? Theme.c.themedButton.focusBorder
                                : (root.lightLook ? Theme.panelBorder : Qt.lighter(Theme.panelMuted, 1.15))
-    opacity: root.enabledState ? 1 : 0.6
+    opacity: root.enabledState ? 1 : (root.lightLook ? 0.75 : 0.6)
 
     Behavior on color {
         ColorAnimation { duration: Theme.durationFast; easing.type: Theme.easing }
@@ -43,7 +43,7 @@ Rectangle {
     Rectangle {
         anchors.fill: parent
         radius: root.radius
-        visible: root.primary
+        visible: root.primary && (root.enabledState || !root.lightLook)
         opacity: !root.enabledState ? 0.5 : (root.pressed ? 0.7 : (root.hovered ? 0.88 : 1))
         gradient: Gradient {
             orientation: Gradient.Horizontal

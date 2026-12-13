@@ -17,6 +17,17 @@ Menu {
     padding: Theme.spacingSm
     popupType: (Qt.platform.os === "android" || Qt.platform.os === "wasm") ? Popup.Item : Popup.Window
     margins: Theme.spacingSm
+
+    // A menu in its own window is only as big as the menu, so a skin's shadow had nowhere to go
+    // and was cut off at the window edge, leaving grey square corners behind the rounded card
+    // (plain to see on every light theme). Negative insets make the window this much bigger on
+    // each side (Qt keeps the card where the menu was asked to open).
+    readonly property real shadowRoom: popupType === Popup.Window ? 24 : 0
+    topInset: -shadowRoom
+    bottomInset: -shadowRoom
+    leftInset: -shadowRoom
+    rightInset: -shadowRoom
+
     readonly property real _maxHeight: {
         const host = root.parent
         const avail = popupType === Popup.Window && host
@@ -30,15 +41,43 @@ Menu {
     // Escape closes; clicking outside dismisses.
     closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
 
-    background: ThemeSlot {
-        slot: "ThemedContextMenuBackground"
-        control: root
-        fallback: Component {
-            Rectangle {
-                radius: Theme.c.themedContextMenu.radius
-                color: Theme.c.themedContextMenu.background
-                border.width: Theme.c.themedContextMenu.borderWidth
-                border.color: Theme.c.themedContextMenu.border
+    // The outer item covers the whole window; the skin is the card inside the shadow room, so
+    // every skin keeps drawing from its own bounds outwards.
+    background: Item {
+        implicitWidth: card.implicitWidth + 2 * root.shadowRoom
+        implicitHeight: card.implicitHeight + 2 * root.shadowRoom
+
+        ThemeSlot {
+            id: card
+            anchors.fill: parent
+            anchors.margins: root.shadowRoom
+            slot: "ThemedContextMenuBackground"
+            control: root
+            fallback: Component {
+                Rectangle {
+                    id: plain
+                    radius: Theme.c.themedContextMenu.radius
+                    color: Theme.c.themedContextMenu.background
+                    border.width: Theme.c.themedContextMenu.borderWidth
+                    border.color: Theme.c.themedContextMenu.border
+
+                    // Light themes without a skin get the same quiet lift as the skinned ones.
+                    Repeater {
+                        model: ThemeManager.effectiveVariant === "light" ? 6 : 0
+                        delegate: Rectangle {
+                            required property int index
+                            readonly property real spread: (index + 1) * 2.5
+                            z: -1
+                            x: -spread
+                            y: -spread + 4
+                            width: plain.width + 2 * spread
+                            height: plain.height + 2 * spread
+                            radius: plain.radius + spread
+                            color: "#101828"
+                            opacity: 0.022
+                        }
+                    }
+                }
             }
         }
     }

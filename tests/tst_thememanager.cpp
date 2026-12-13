@@ -191,7 +191,7 @@ void ThemeManagerTest::builtinsLoadDarkAndLight()
     manager.setVariant(QStringLiteral("light"));
     QCOMPARE(spy.count(), 1);
     QCOMPARE(manager.currentTheme(), QStringLiteral("light"));
-    QCOMPARE(tokenColor(manager, "semantic.surface.app"), QColor(QStringLiteral("#ffffff")));
+    QCOMPARE(tokenColor(manager, "semantic.surface.app"), QColor(QStringLiteral("#f2f3f5")));
     QCOMPARE(tokenColor(manager, "semantic.panel.sliderTrack"), tokenColor(manager, "semantic.panel.muted"));
     QCOMPARE(tokenColor(manager, "semantic.panel.muted"), QColor(QStringLiteral("#d4d4d4")));
     QCOMPARE(tokenColor(manager, "semantic.accentOnPanel"), QColor(QStringLiteral("#8a6300")));
@@ -459,8 +459,8 @@ QtObject {
     QCOMPARE(object->property("border").value<QColor>(), QColor(QStringLiteral("#2e2e2e")));
 
     manager->setVariant(QStringLiteral("light"));
-    QCOMPARE(object->property("app").value<QColor>(), QColor(QStringLiteral("#ffffff")));
-    QCOMPARE(object->property("border").value<QColor>(), QColor(QStringLiteral("#dedede")));
+    QCOMPARE(object->property("app").value<QColor>(), QColor(QStringLiteral("#f2f3f5")));
+    QCOMPARE(object->property("border").value<QColor>(), QColor(QStringLiteral("#e3e5e9")));
     QCOMPARE(object->property("radius").toDouble(), 5.6);
 
     QVERIFY(writeJson("button-red.json", R"({

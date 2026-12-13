@@ -115,7 +115,7 @@ def dark_palette(spec):
 
 def light_palette(spec):
     h, s = spec['hue'], spec['sat']
-    page = spec.get('page', 0.952)
+    page = spec.get('page', 0.948)
     primary, end = spec['primary'], spec['end']
     ink = spec.get('ink') or hsl(h, min(0.45, s + 0.1), 0.115)
     p = {}
@@ -127,8 +127,8 @@ def light_palette(spec):
     p['popoverHover'] = hsl(h, s, page - 0.008)
     p['skeleton'] = hsl(h, s, page - 0.03)
     p['skeletonHighlight'] = hsl(h, s, min(0.99, page + 0.025))
-    p['border'] = hsl(h, s * 0.9, page - 0.075)
-    p['panelBorder'] = hsl(h, s * 0.9, page - 0.085)
+    p['border'] = hsl(h, s * 0.9, page - 0.055)
+    p['panelBorder'] = hsl(h, s * 0.9, page - 0.050)
     p['panelMuted'] = hsl(h, s * 0.9, page - 0.06)
     p['sliderTrack'] = hsl(h, s * 0.9, page - 0.12)
     p['scrollbarTrack'] = hsl(h, s, page)

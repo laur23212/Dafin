@@ -9,18 +9,20 @@ Item {
 
     readonly property real cornerRadius: Theme.c.themedContextMenu.radius
 
+    readonly property bool lightLook: ThemeManager.effectiveVariant === "light"
+
     Repeater {
-        model: 5
+        model: 6
         delegate: Rectangle {
             required property int index
-            readonly property real spread: (index + 1) * 3
+            readonly property real spread: (index + 1) * 2.5
             x: -spread
             y: -spread + 4
             width: root.width + 2 * spread
             height: root.height + 2 * spread
             radius: root.cornerRadius + spread
-            color: "#000000"
-            opacity: 0.07
+            color: root.lightLook ? "#101828" : "#000000"
+            opacity: root.lightLook ? 0.022 : 0.06
         }
     }
 
