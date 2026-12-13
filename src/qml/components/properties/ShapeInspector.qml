@@ -139,6 +139,12 @@ Item {
             }
         }
 
+        // ----- Colours ----------------------------------------------------
+        ShapeColoursSection {
+            width: parent.width
+            layers: root.layers
+        }
+
         // ----- Layers -----------------------------------------------------
         Column {
             width: parent.width
