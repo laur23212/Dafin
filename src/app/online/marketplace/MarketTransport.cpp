@@ -184,14 +184,25 @@ QNetworkReply *MarketTransport::post(const QUrl &url, const QByteArray &body)
     return dispatch(buildRequest(url, "POST", body, true), "POST", body);
 }
 
-QNetworkReply *MarketTransport::fetchSigned(const QUrl &url)
+QNetworkReply *MarketTransport::fetchSigned(const QUrl &url, qint64 from)
 {
-    if (url.host() == QUrl(baseUrl()).host())
-        return dispatch(buildRequest(url, "GET", {}, false), "GET", {});
+    const auto askFrom = [from](QNetworkRequest &request) {
+        if (from <= 0)
+            return;
+        request.setRawHeader("Range", "bytes=" + QByteArray::number(from) + '-');
+        request.setAttribute(QNetworkRequest::CacheLoadControlAttribute, QNetworkRequest::AlwaysNetwork);
+        request.setAttribute(QNetworkRequest::CacheSaveControlAttribute, false);
+    };
+    if (url.host() == QUrl(baseUrl()).host()) {
+        QNetworkRequest request = buildRequest(url, "GET", {}, false);
+        askFrom(request);
+        return dispatch(request, "GET", {});
+    }
     QNetworkRequest request(url);
     request.setTransferTimeout(kFileTimeoutMs);
     request.setAttribute(QNetworkRequest::RedirectPolicyAttribute,
                          QNetworkRequest::NoLessSafeRedirectPolicy);
+    askFrom(request);
     return m_network->get(request);
 }
 

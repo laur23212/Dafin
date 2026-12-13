@@ -211,6 +211,30 @@ QtObject {
         }
     }
 
+    // Dafin: opens the place a download was started from (a row in the bell or in Downloads, or
+    // the "Show" button of its success message).
+    function openDownloadOrigin(job) {
+        const main = ShellBridge.main
+        if (!main || !job)
+            return
+        const id = String(job.id || "")
+        const slash = id.indexOf("/")
+        switch (job.kind) {
+        case "update": main.openUpdateDialog(); break
+        case "addon": main.openExtrasTarget("addon:" + id.slice("addon:".length)); break
+        case "stock":
+        case "community":
+            main.openMarketplace("", id.slice(0, slash), id.slice(slash + 1))
+            break
+        case "sfx": main.openMarketplace("", "sfx", id.slice("sfx:".length)); break
+        case "drift-asset":
+            // A variant other than the first is "<item>--<variant>".
+            main.openMarketplace("", "drift-assets", id.slice("drift-asset:".length).split("--")[0])
+            break
+        default: main.openMarketplace("downloads")
+        }
+    }
+
     function _splitOn(text, marker) {
         const at = text.indexOf(marker)
         return at < 0 ? [text, ""] : [text.slice(0, at), text.slice(at + 1)]

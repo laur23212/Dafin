@@ -25,7 +25,7 @@ class DownloadCenter : public QObject
 public:
     // kind: stock | update | community | drift-asset | sfx | addon
     // status: waiting | queued | processing | downloading | importing | installing | done |
-    //         failed | cancelled
+    //         paused | failed | cancelled
     struct Job
     {
         QString id;
@@ -41,6 +41,8 @@ public:
         QString errorCode;
         bool retryable = false;
         bool cancellable = false;
+        // The producer can stop this transfer and continue it later. Only kept while downloading.
+        bool pausable = false;
         QVariantMap result;
         QDateTime startedAt;
         QDateTime finishedAt;
@@ -67,6 +69,11 @@ public:
     QVariantMap jobMap(const QString &id) const;
     void registerHandler(const QString &kind, Handler cancel, Handler retry);
 
+    // Pause and resume go to the job's kind, like cancel and retry.
+    void registerPauseHandler(const QString &kind, Handler pause, Handler resume);
+
+    Q_INVOKABLE void pause(const QString &id);
+    Q_INVOKABLE void resume(const QString &id);
     Q_INVOKABLE void cancel(const QString &id);
     Q_INVOKABLE void retry(const QString &id);
     // Forgets finished, failed and cancelled jobs. Running ones stay.
@@ -95,6 +102,8 @@ private:
     {
         Handler cancel;
         Handler retry;
+        Handler pause;
+        Handler resume;
     };
     QHash<QString, Handlers> m_handlers;
     QElapsedTimer m_lastEmit;

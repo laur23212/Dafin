@@ -19,6 +19,27 @@ Item {
     // Phone updates come from the store, so the row only exists on desktop.
     readonly property bool showUpdate: Updates.updateAvailable && Qt.platform.os !== "android"
 
+    // Downloads still to finish (running, waiting, paused) and failed ones. A finished one
+    // leaves this part and gets its own "downloaded successfully" entry below. Ids, not job
+    // maps, so a row and its progress bar live for the whole download (see
+    // MarketDownloadsSection).
+    property var downloadIds: []
+    readonly property real downloadsHeight: downloadIds.length > 0 ? downloadList.height : 0
+
+    function syncDownloadIds() {
+        const next = Downloads.jobs.filter(job => !job.finished || job.status === "failed")
+                                   .map(job => job.id)
+        if (next.join("\n") !== downloadIds.join("\n"))
+            downloadIds = next
+    }
+
+    Component.onCompleted: syncDownloadIds()
+
+    Connections {
+        target: Downloads
+        function onJobsChanged() { root.syncDownloadIds() }
+    }
+
     function _accent(severity) {
         switch (severity) {
         case "error": return Theme.c.notificationList.accentError
@@ -139,21 +160,39 @@ Item {
         }
     }
 
-    ThemedLabel {
+    ListView {
+        id: downloadList
         anchors.top: aiUpdateRow.bottom
+        anchors.left: parent.left
+        anchors.right: parent.right
+        // Two or three rows, then it scrolls, so the notifications under it stay in reach.
+        height: count > 0 ? Math.min(240, Math.max(contentHeight, root.rowHeight * 2)) : 0
+        visible: count > 0
+        clip: true
+        model: root.downloadIds
+        boundsBehavior: Flickable.StopAtBounds
+        ScrollBar.vertical: AppScrollBar { }
+
+        delegate: DownloadsJobRow {
+            onOpened: root.actionTaken()
+        }
+    }
+
+    ThemedLabel {
+        anchors.top: downloadList.bottom
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.bottom: parent.bottom
         horizontalAlignment: Text.AlignHCenter
         verticalAlignment: Text.AlignVCenter
         wrapMode: Text.WordWrap
-        visible: Toasts.history.count === 0 && !aiUpdateRow.shown
+        visible: Toasts.history.count === 0 && !aiUpdateRow.shown && root.downloadIds.length === 0
         text: qsTr("No notifications yet.")
     }
 
     ListView {
         id: list
-        anchors.top: aiUpdateRow.bottom
+        anchors.top: downloadList.bottom
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.bottom: parent.bottom

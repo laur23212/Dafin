@@ -128,8 +128,11 @@ QtObject {
 
     function trigger(toastId) {
         const action = _actions[toastId]
-        delete _actions[toastId]
-        _setHistory(toastId, "actionText", "")
+        // Dafin: an action marked `keep` only shows something, so its button stays in the bell.
+        if (!action || !action.keep) {
+            delete _actions[toastId]
+            _setHistory(toastId, "actionText", "")
+        }
         acknowledge(toastId)
         if (action)
             action()

@@ -19,7 +19,7 @@ Rectangle {
         return StockInstaller.downloadInfo(jobId)
     }
     readonly property bool busy: job.status === "waiting" || job.status === "queued"
-                                 || job.status === "processing" || job.status === "downloading"
+                                 || job.status === "processing" || job.status === "downloading" || job.status === "paused"
                                  || job.status === "importing"
     readonly property string kind: item.mediaKind || ""
     readonly property bool isVideo: kind === "video" || kind === "greenscreen"

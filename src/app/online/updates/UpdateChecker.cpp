@@ -492,6 +492,8 @@ QVariantMap UpdateChecker::downloadJob() const
         status = QStringLiteral("downloading");
     else if (m_preparing)
         status = QStringLiteral("preparing");
+    else if (m_downloadPaused)
+        status = QStringLiteral("paused");
     else if (m_readyToInstall)
         status = m_installError.isEmpty() ? QStringLiteral("done") : QStringLiteral("failed");
     else
@@ -1214,8 +1216,34 @@ QString UpdateChecker::macBundleName() const
     return QStringLiteral("Drift");
 }
 
+void UpdateChecker::pauseDownload()
+{
+    if (!m_downloading || (!m_reply && !(m_retryTimer && m_retryTimer->isActive())))
+        return;
+    m_pauseRequested = true;
+    cancelDownload();
+}
+
+void UpdateChecker::resumeDownload()
+{
+    if (!m_downloadPaused)
+        return;
+    m_downloadPaused = false;
+    retryDownload();
+    emit downloadJobChanged();
+}
+
 void UpdateChecker::cancelDownload()
 {
+    if (m_downloadPaused) {
+        m_downloadPaused = false;
+        QFile::remove(m_partialPath);
+        QFile::remove(m_partialPath + QStringLiteral(".for"));
+        abandonInstall();
+        m_downloadOutcome = QStringLiteral("cancelled");
+        emit downloadJobChanged();
+        return;
+    }
     m_downloadCancelled = true;
     if (m_reply) {
         m_reply->abort();
@@ -1243,6 +1271,8 @@ void UpdateChecker::beginDownload()
     setInstallError(QString());
     setReadyToInstall(false);
     m_downloadOutcome.clear();
+    m_pauseRequested = false;
+    m_downloadPaused = false;
     m_stagedPath.clear();
     m_packagePath = updatesDir() + QLatin1Char('/') + m_assetName;
 
@@ -1390,6 +1420,15 @@ void UpdateChecker::endDownloadFailed(const QString &message, bool cancelled)
     delete m_hasher;
     m_hasher = nullptr;
     m_downloadWritten = 0;
+    if (cancelled && m_pauseRequested) {
+        m_pauseRequested = false;
+        m_downloadPaused = true;
+        setReconnecting(false);
+        setDownloading(false);
+        emit downloadJobChanged();
+        return;
+    }
+    m_pauseRequested = false;
     QFile::remove(m_partialPath);
     QFile::remove(m_partialPath + QStringLiteral(".for"));
     setReconnecting(false);

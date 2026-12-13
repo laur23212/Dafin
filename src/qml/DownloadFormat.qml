@@ -60,6 +60,8 @@ QtObject {
     }
 
     function statusGlyph(job) {
+        if (job.status === "paused")
+            return Theme.icons.pause
         if (job.status === "done")
             return Theme.icons.check
         if (job.status === "failed")
@@ -88,6 +90,12 @@ QtObject {
             return qsTr("Cancelled")
         if (job.status === "waiting" || job.status === "queued")
             return qsTr("Waiting for a free slot")
+        if (job.status === "paused") {
+            const whole = downloadFormat.formatBytes(job.bytesTotal)
+            const have = downloadFormat.formatBytes(job.bytesReceived)
+            return whole.length > 0 && have.length > 0 ? qsTr("Paused · %1 of %2").arg(have).arg(whole)
+                                                       : qsTr("Paused")
+        }
         if (job.status === "done") {
             if (job.doneDetail)
                 return job.doneDetail

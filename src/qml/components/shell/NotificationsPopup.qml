@@ -10,7 +10,7 @@ Popup {
     signal updateRequested()
 
     width: 380
-    height: Math.min(480, Math.max(160, list.implicitListHeight))
+    height: Math.min(560, Math.max(160, list.implicitListHeight))
     padding: 0
     modal: true
     dim: false
@@ -70,6 +70,7 @@ Popup {
         // Rough fit so a short list does not open as a tall empty box.
         readonly property real implicitListHeight: Theme.controlHeight + Theme.spacingMd
                                                    + (showUpdate ? rowHeight + Theme.spacingSm : 0)
+                                                   + downloadsHeight
                                                    + Math.max(1, Toasts.history.count) * (rowHeight + Theme.spacingMd)
 
         onUpdateRequested: {

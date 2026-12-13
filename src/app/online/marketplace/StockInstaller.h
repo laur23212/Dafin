@@ -77,6 +77,9 @@ public:
     Q_INVOKABLE QVariantMap downloadInfo(const QString &id) const;
     Q_INVOKABLE void cancelDownload(const QString &id);
     Q_INVOKABLE void retryDownload(const QString &id);
+    // By job id, while the file itself is coming.
+    void pauseDownload(const QString &id);
+    void resumeDownload(const QString &id);
 
     // Paste a link: POST /marketplace/resolve, then poll the job until it names an item.
     Q_INVOKABLE void resolveUrl(const QString &url);

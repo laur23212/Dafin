@@ -60,6 +60,24 @@ CommunityInstaller::CommunityInstaller(QObject *parent, MarketTransport *transpo
                     install(item);
             }
         });
+    const auto setPaused = [this](const QString &id, bool paused) {
+        const auto install = m_installs.value(id.mid(id.indexOf(QLatin1Char('/')) + 1));
+        DownloadCenter::Job job = m_center->job(id);
+        if (!install || !install->fetch
+            || job.status != (paused ? QLatin1String("downloading") : QLatin1String("paused")))
+            return;
+        if (paused)
+            install->fetch->pause();
+        job.status = paused ? QStringLiteral("paused") : QStringLiteral("downloading");
+        job.phase = paused ? tr("Paused") : tr("Downloading…");
+        job.pausable = true;
+        m_center->upsert(job);
+        if (!paused)
+            install->fetch->resume();
+    };
+    m_center->registerPauseHandler(
+        QStringLiteral("community"), [setPaused](const QString &id) { setPaused(id, true); },
+        [setPaused](const QString &id) { setPaused(id, false); });
 }
 
 void CommunityInstaller::setHandler(const QString &kind, Handler handler)
@@ -129,6 +147,7 @@ void CommunityInstaller::publish(const std::shared_ptr<Install> &install, const 
     job.error = error;
     job.retryable = retryable;
     job.cancellable = true;
+    job.pausable = install->fetch != nullptr;
     m_center->upsert(job);
 }
 

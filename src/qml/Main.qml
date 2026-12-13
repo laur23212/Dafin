@@ -1059,6 +1059,8 @@ ApplicationWindow {
     // reopening on every later job would yank focus mid-edit for something the header
     // badge already reports.
     property bool downloadsAutoOpened: false
+    // Dafin: the success message on screen, replaced by the next one instead of piling up.
+    property int downloadToastId: -1
 
     Connections {
         target: Downloads
@@ -1067,6 +1069,18 @@ ApplicationWindow {
                 return
             window.downloadsAutoOpened = true
             window.openMarketplace("downloads")
+        }
+        // Dafin: says so in the bell too. The app update has messages of its own.
+        function onJobFinished(id) {
+            const job = Downloads.jobs.find(entry => entry.id === id)
+            if (!job || job.status !== "done" || job.kind === "update")
+                return
+            const show = () => ShellBridge.openDownloadOrigin(job)
+            show.keep = true
+            Toasts.dismiss(window.downloadToastId)
+            window.downloadToastId = Toasts.post("success",
+                                                 qsTr("“%1” was downloaded successfully.").arg(job.title),
+                                                 Toasts.briefTimeout, qsTr("Show"), show, true)
         }
     }
 

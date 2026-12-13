@@ -63,6 +63,10 @@ public:
 
     void start();
     void abort();
+    // Drops the connection and keeps what arrived; resume() asks for the rest. A server that
+    // ignores the Range request sends the whole file, and it starts over.
+    void pause();
+    void resume();
 
 signals:
     void progress(qint64 received, qint64 total);
@@ -71,6 +75,9 @@ signals:
 
 private:
     void finish(const QString &errorCode, const QString &message);
+    void request(qint64 from);
+    // Writes the reply's waiting bytes, first starting over if a resume got the whole file.
+    void take(QNetworkReply *reply);
 
     MarketTransport *m_transport = nullptr;
     InstallFile m_file;
@@ -80,6 +87,9 @@ private:
     QCryptographicHash *m_hash = nullptr;
     bool m_done = false;
     bool m_aborted = false;
+    bool m_paused = false;
+    bool m_replyChecked = false;
+    qint64 m_from = 0;
 };
 
 } // namespace drift::market

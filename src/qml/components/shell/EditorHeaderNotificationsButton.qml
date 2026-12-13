@@ -68,9 +68,11 @@ Item {
         glyph: Theme.icons.bell
         variant: "ghost"
         active: notificationsPopup.opened
-        tooltip: bellButton.updatePending
-                 ? qsTr("Notifications — Dafin %1 is available").arg(Updates.latestVersion)
-                 : qsTr("Notifications")
+        tooltip: Downloads.activeCount > 0
+                 ? qsTr("Notifications — %n download(s) running", "", Downloads.activeCount)
+                 : bellButton.updatePending
+                   ? qsTr("Notifications — Dafin %1 is available").arg(Updates.latestVersion)
+                   : qsTr("Notifications")
         onClicked: notificationsPopup.opened ? notificationsPopup.close()
                                              : notificationsPopup.open()
     }

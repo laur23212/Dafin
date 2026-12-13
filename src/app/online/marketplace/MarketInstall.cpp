@@ -123,22 +123,24 @@ void FileFetch::start()
         return;
     }
     m_hash = new QCryptographicHash(QCryptographicHash::Sha256);
-    m_reply = m_transport->fetchSigned(m_file.url);
-    connect(m_reply, &QNetworkReply::readyRead, this, [this] {
-        const QByteArray chunk = m_reply->readAll();
-        m_out->write(chunk);
-        m_hash->addData(chunk);
+    request(0);
+}
+
+void FileFetch::request(qint64 from)
+{
+    m_from = from;
+    m_replyChecked = false;
+    m_reply = m_transport->fetchSigned(m_file.url, from);
+    connect(m_reply, &QNetworkReply::readyRead, this, [this] { take(m_reply); });
+    connect(m_reply, &QNetworkReply::downloadProgress, this, [this](qint64 received, qint64 total) {
+        emit progress(m_from + received, total > 0 ? m_from + total : total);
     });
-    connect(m_reply, &QNetworkReply::downloadProgress, this,
-            [this](qint64 received, qint64 total) { emit progress(received, total); });
     connect(m_reply, &QNetworkReply::finished, this, [this] {
         QNetworkReply *reply = m_reply;
         reply->deleteLater();
         if (m_aborted)
             return;
-        const QByteArray tail = reply->readAll();
-        m_out->write(tail);
-        m_hash->addData(tail);
+        take(reply);
         const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
         if (reply->error() != QNetworkReply::NoError || (status != 0 && status >= 400)) {
             finish(QStringLiteral("download_failed"),
@@ -158,6 +160,47 @@ void FileFetch::start()
         }
         finish({}, {});
     });
+}
+
+void FileFetch::take(QNetworkReply *reply)
+{
+    if (!m_replyChecked) {
+        const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+        if (status != 0) {
+            m_replyChecked = true;
+            if (m_from > 0 && status == 200) {
+                m_from = 0;
+                m_out->seek(0);
+                m_out->resize(0);
+                m_hash->reset();
+            }
+        }
+    }
+    const QByteArray chunk = reply->readAll();
+    m_out->write(chunk);
+    m_hash->addData(chunk);
+}
+
+void FileFetch::pause()
+{
+    if (m_done || m_paused || !m_reply)
+        return;
+    m_paused = true;
+    disconnect(m_reply, nullptr, this, nullptr);
+    const int status = m_reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+    if (status == 200 || status == 206)
+        take(m_reply);
+    m_reply->abort();
+    m_reply->deleteLater();
+    m_reply = nullptr;
+}
+
+void FileFetch::resume()
+{
+    if (m_done || !m_paused)
+        return;
+    m_paused = false;
+    request(m_out->pos());
 }
 
 void FileFetch::abort()

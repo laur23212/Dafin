@@ -82,7 +82,8 @@ public:
     QNetworkReply *post(const QUrl &url, const QByteArray &body);
     // Signed GET of an absolute URL, for thumbnails and files. Only signed when the host
     // matches the API host; a URL on another host goes out unsigned.
-    QNetworkReply *fetchSigned(const QUrl &url);
+    // With from > 0, asks for the file from that byte on (a resumed download).
+    QNetworkReply *fetchSigned(const QUrl &url, qint64 from = 0);
 
     // Request with one-time clock-skew retry and optional conditional GET. etag is sent as
     // If-None-Match and the cache is bypassed so a 304 reaches the caller.

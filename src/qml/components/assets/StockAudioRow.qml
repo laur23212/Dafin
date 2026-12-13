@@ -108,7 +108,7 @@ Rectangle {
             id: ring
             anchors.right: parent.right
             anchors.verticalCenter: parent.verticalCenter
-            visible: ["waiting", "queued", "processing", "downloading", "importing"].indexOf(root.job.status) >= 0
+            visible: ["waiting", "queued", "processing", "downloading", "paused", "importing"].indexOf(root.job.status) >= 0
             value: Number(root.job.progress || 0)
             indeterminate: Number(root.job.progress || 0) <= 0
             size: Theme.spacing2xl + Theme.spacingSm

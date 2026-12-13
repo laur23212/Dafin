@@ -10,6 +10,8 @@ Rectangle {
     // being torn down and recreated at every progress tick, which restarted the bar from empty.
     // A job map is still accepted, for a caller that has one.
     required property var modelData
+    // The row was clicked and the place the download came from is opening.
+    signal opened()
 
     readonly property var liveJob: {
         if (typeof modelData !== "string")
@@ -34,6 +36,16 @@ Rectangle {
     }
 
     HoverHandler { id: rowHover }
+
+    // Under the row's content, so its buttons keep their own clicks.
+    MouseArea {
+        anchors.fill: parent
+        cursorShape: Qt.PointingHandCursor
+        onClicked: {
+            root.opened()
+            ShellBridge.openDownloadOrigin(root.job)
+        }
+    }
 
     // Dafin: the app update's row is where it lands after its download, so it can be installed
     // from here: a button when it is ready, and a right-click menu with every update action.
@@ -144,7 +156,7 @@ Rectangle {
             // and the first real value has arrived, so a bar parked at 0 never reads as a stall.
             ThemedProgressBar {
                 Layout.fillWidth: true
-                visible: root.job.status === "downloading"
+                visible: root.job.status === "downloading" || root.job.status === "paused"
                 indeterminate: !(Number(root.job.bytesTotal) > 0)
                                || (Number(root.job.progress || 0) <= 0
                                    && Number(root.job.bytesReceived || 0) <= 0)
@@ -180,7 +192,7 @@ Rectangle {
 
         Text {
             Layout.alignment: Qt.AlignVCenter
-            visible: root.job.status === "downloading"
+            visible: (root.job.status === "downloading" || root.job.status === "paused")
                      && Number(root.job.bytesTotal) > 0
             text: Math.round(Number(root.job.progress || 0) * 100) + "%"
             color: Theme.c.downloadsJobRow.foregroundMuted
@@ -206,6 +218,15 @@ Rectangle {
             onClicked: root.job.kind === "update"
                        ? Updates.retryUpdate()
                        : Downloads.retry(root.job.itemId)
+        }
+
+        IconButton {
+            Layout.alignment: Qt.AlignVCenter
+            visible: !!root.job.pausable || !!root.job.paused
+            glyph: root.job.paused ? Theme.icons.play : Theme.icons.pause
+            tooltip: root.job.paused ? qsTr("Resume") : qsTr("Pause")
+            onClicked: root.job.paused ? Downloads.resume(root.job.itemId)
+                                       : Downloads.pause(root.job.itemId)
         }
 
         IconButton {

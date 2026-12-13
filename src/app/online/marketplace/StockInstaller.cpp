@@ -100,6 +100,9 @@ StockInstaller::StockInstaller(QObject *parent, MarketTransport *transport, Down
     m_center->registerHandler(
         QStringLiteral("stock"), [this](const QString &id) { cancelDownload(id); },
         [this](const QString &id) { retryDownload(id); });
+    m_center->registerPauseHandler(
+        QStringLiteral("stock"), [this](const QString &id) { pauseDownload(id); },
+        [this](const QString &id) { resumeDownload(id); });
 }
 
 StockInstaller::~StockInstaller() = default;
@@ -144,6 +147,7 @@ void StockInstaller::publish(const Job &job)
     out.errorCode = job.errorCode;
     out.retryable = job.retryable;
     out.cancellable = !DownloadCenter::isFinished(job.status);
+    out.pausable = job.fetch != nullptr;
     if (!job.filePath.isEmpty())
         out.result.insert(QStringLiteral("path"), job.filePath);
     if (!job.assetId.isEmpty())
@@ -398,6 +402,29 @@ void StockInstaller::cancelDownload(const QString &id)
         job->fetch->abort();
     publish(*job);
     pump();
+}
+
+void StockInstaller::pauseDownload(const QString &id)
+{
+    const auto job = m_jobs.value(id);
+    if (!job || !job->fetch || job->status != QLatin1String("downloading"))
+        return;
+    job->fetch->pause();
+    job->status = QStringLiteral("paused");
+    job->phase = tr("Paused");
+    publish(*job);
+    pump();
+}
+
+void StockInstaller::resumeDownload(const QString &id)
+{
+    const auto job = m_jobs.value(id);
+    if (!job || !job->fetch || job->status != QLatin1String("paused"))
+        return;
+    job->status = QStringLiteral("downloading");
+    job->phase = tr("Downloading…");
+    publish(*job);
+    job->fetch->resume();
 }
 
 void StockInstaller::retryDownload(const QString &id)

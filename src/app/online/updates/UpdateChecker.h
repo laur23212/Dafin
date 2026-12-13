@@ -162,6 +162,9 @@ public:
     // install failed, downloads again otherwise.
     Q_INVOKABLE void retryUpdate();
     Q_INVOKABLE void cancelDownload();
+    // Stops the download and keeps the .part; resumeDownload() continues it.
+    void pauseDownload();
+    void resumeDownload();
     // Forgets a failed or cancelled download so the Downloads window can drop its row.
     Q_INVOKABLE void clearDownloadState();
 
@@ -275,6 +278,8 @@ private:
     // Restart and install was pressed during an export; the restart happens when it ends.
     bool m_restartWhenIdle = false;
     bool m_downloadCancelled = false;
+    bool m_pauseRequested = false;
+    bool m_downloadPaused = false;
     // Dafin: the disk refused a chunk; ends the download instead of retrying it.
     bool m_downloadWriteFailed = false;
     bool m_reconnecting = false;

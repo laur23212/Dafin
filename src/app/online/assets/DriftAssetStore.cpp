@@ -59,6 +59,24 @@ DriftAssetStore::DriftAssetStore(QObject *parent, MarketTransport *transport, Do
             if (it != m_retry.constEnd())
                 install(it->first, it->second);
         });
+    const auto setPaused = [this, prefix](const QString &id, bool paused) {
+        const auto install = m_installs.value(id.mid(prefix));
+        DownloadCenter::Job job = m_center->job(id);
+        if (!install || !install->fetch
+            || job.status != (paused ? QLatin1String("downloading") : QLatin1String("paused")))
+            return;
+        if (paused)
+            install->fetch->pause();
+        job.status = paused ? QStringLiteral("paused") : QStringLiteral("downloading");
+        job.phase = paused ? tr("Paused") : tr("Downloading…");
+        job.pausable = true;
+        m_center->upsert(job);
+        if (!paused)
+            install->fetch->resume();
+    };
+    m_center->registerPauseHandler(
+        QStringLiteral("drift-asset"), [setPaused](const QString &id) { setPaused(id, true); },
+        [setPaused](const QString &id) { setPaused(id, false); });
 }
 
 QString DriftAssetStore::installRoot()
@@ -150,6 +168,7 @@ void DriftAssetStore::publishStatus(const std::shared_ptr<Install> &install, con
     job.error = error;
     job.retryable = retryable;
     job.cancellable = true;
+    job.pausable = install->fetch != nullptr;
     m_center->upsert(job);
 }
 

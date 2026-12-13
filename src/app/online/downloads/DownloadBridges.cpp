@@ -5,6 +5,9 @@
 #include "app/online/updates/UpdateChecker.h"
 
 #include <QCoreApplication>
+#include <QSet>
+
+#include <memory>
 
 namespace {
 
@@ -39,8 +42,10 @@ void bridgeUpdates(DownloadCenter *center, UpdateChecker *updates)
         job.error = map.value(QStringLiteral("errorMessage")).toString();
         job.retryable = status == QLatin1String("failed");
         job.cancellable = !DownloadCenter::isFinished(job.status);
+        job.pausable = job.status == QLatin1String("downloading");
         job.phase = job.status == QLatin1String("done") ? map.value(QStringLiteral("doneDetail")).toString()
                     : job.status == QLatin1String("failed") ? job.error
+                    : job.status == QLatin1String("paused") ? QCoreApplication::translate("DownloadCenter", "Paused")
                                                             : map.value(QStringLiteral("phase")).toString();
         center->upsert(job);
     };
@@ -49,6 +54,9 @@ void bridgeUpdates(DownloadCenter *center, UpdateChecker *updates)
         QStringLiteral("update"), [updates](const QString &) { updates->cancelDownload(); },
         // Dafin: retries the install when only the install failed (the installer is kept).
         [updates](const QString &) { updates->retryUpdate(); });
+    center->registerPauseHandler(
+        QStringLiteral("update"), [updates](const QString &) { updates->pauseDownload(); },
+        [updates](const QString &) { updates->resumeDownload(); });
 }
 
 void bridgeAddons(DownloadCenter *center, AddonManager *addons)
@@ -65,6 +73,10 @@ void bridgeAddons(DownloadCenter *center, AddonManager *addons)
         return job;
     };
 
+    // AddonManager has no pause of its own: a pause is a cancel (which keeps the .part) that
+    // is shown as paused, and resuming installs again from where the file stopped.
+    const auto pausing = std::make_shared<QSet<QString>>();
+
     QObject::connect(addons, &AddonManager::progressChanged, center,
                      [=](const QString &id, double fraction, const QString &phase) {
         DownloadCenter::Job job = base(id);
@@ -78,9 +90,11 @@ void bridgeAddons(DownloadCenter *center, AddonManager *addons)
                                : QCoreApplication::translate("DownloadCenter", "Downloading…");
         job.progress = fraction;
         job.error.clear();
+        job.pausable = job.status == QLatin1String("downloading");
         center->upsert(job);
     });
     QObject::connect(addons, &AddonManager::transferSucceeded, center, [=](const QString &id) {
+        pausing->remove(id); // finished before the pause took hold
         DownloadCenter::Job job = base(id);
         job.status = QStringLiteral("done");
         job.phase = QCoreApplication::translate("DownloadCenter", "Installed");
@@ -92,6 +106,13 @@ void bridgeAddons(DownloadCenter *center, AddonManager *addons)
                      [=](const QString &id, const QString &reason) {
         DownloadCenter::Job job = base(id);
         const bool cancelled = reason == QLatin1String("Cancelled");
+        if (pausing->remove(id) && cancelled) {
+            job.status = QStringLiteral("paused");
+            job.phase = QCoreApplication::translate("DownloadCenter", "Paused");
+            job.error.clear();
+            center->upsert(job);
+            return;
+        }
         job.status = cancelled ? QStringLiteral("cancelled") : QStringLiteral("failed");
         job.phase = cancelled ? QCoreApplication::translate("DownloadCenter", "Cancelled") : reason;
         job.error = cancelled ? QString() : reason;
@@ -100,6 +121,24 @@ void bridgeAddons(DownloadCenter *center, AddonManager *addons)
 
     center->registerHandler(
         QStringLiteral("addon"),
-        [addons](const QString &id) { addons->cancel(id.mid(int(qstrlen("addon:")))); },
+        [addons, center](const QString &id) {
+            DownloadCenter::Job job = center->job(id);
+            if (job.status != QLatin1String("paused")) {
+                addons->cancel(id.mid(int(qstrlen("addon:"))));
+                return;
+            }
+            // Nothing is running for a paused one, so it is ended here.
+            job.status = QStringLiteral("cancelled");
+            job.phase = QCoreApplication::translate("DownloadCenter", "Cancelled");
+            center->upsert(job);
+        },
+        [addons](const QString &id) { addons->install(id.mid(int(qstrlen("addon:")))); });
+    center->registerPauseHandler(
+        QStringLiteral("addon"),
+        [addons, pausing](const QString &id) {
+            const QString addonId = id.mid(int(qstrlen("addon:")));
+            pausing->insert(addonId);
+            addons->cancel(addonId);
+        },
         [addons](const QString &id) { addons->install(id.mid(int(qstrlen("addon:")))); });
 }

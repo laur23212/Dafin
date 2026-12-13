@@ -1,3 +1,18 @@
+# HANDOFF: downloads in the bell (pause, speed, success), branch `claude/download-notifications`
+
+One commit on `dafin-edition` 957fb4b7. NOT pushed: the user asked for files for a push chat.
+Made without Qt: **not compiled or run; CI is the first compile**. No new tests.
+Details and limits: the "Downloads in the bell" row in `DAFIN.md`.
+
+Check after the build (Windows):
+- Start a large add-on (AI model) and a marketplace item, close the window, open the bell: bar, %, speed.
+- Pause, wait a minute, Resume: it continues from the same percentage and installs (marketplace files
+  are checked by sha256, so a bad resume fails instead of installing). Cancel while paused.
+- The same for the app update download (Pause, Resume, Cancel).
+- A finished download: success message, entry in the bell with Show (works more than once).
+- Click a row for each kind: Marketplace item, Extras add-on, update dialog.
+- Bell popup with no downloads, one, and more than three.
+
 # HANDOFF: buttons under the preview wrap, branch `claude/transport-wrap`
 
 One commit on `dafin-edition` a3e163f. NOT pushed: the user asked for files for a push chat.

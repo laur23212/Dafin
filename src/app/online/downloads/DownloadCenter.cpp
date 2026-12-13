@@ -43,6 +43,7 @@ void DownloadCenter::upsert(const Job &incoming)
     const QDateTime previousFinished = entry.job.finishedAt;
 
     entry.job = incoming;
+    entry.job.pausable = incoming.pausable && incoming.status == QLatin1String("downloading");
     const bool finished = isFinished(incoming.status);
     const bool restarted = wasFinished && !finished;
     if (isNew)
@@ -64,6 +65,10 @@ void DownloadCenter::upsert(const Job &incoming)
                                : wasFinished                ? previousFinished
                                                             : QDateTime::currentDateTime();
         entry.job.cancellable = false;
+        entry.speed = 0;
+        entry.sampleClock.invalidate();
+    } else if (incoming.status == QLatin1String("paused")) {
+        // No speed while paused, and the pause is not counted into the next sample.
         entry.speed = 0;
         entry.sampleClock.invalidate();
     } else if (incoming.bytesReceived > 0) {
@@ -127,6 +132,8 @@ QVariantMap DownloadCenter::toMap(const Entry &entry)
         {QStringLiteral("errorCode"), job.errorCode},
         {QStringLiteral("retryable"), job.retryable && (job.status == QLatin1String("failed") || job.status == QLatin1String("cancelled"))},
         {QStringLiteral("cancellable"), job.cancellable && !finished},
+        {QStringLiteral("pausable"), job.pausable && !finished},
+        {QStringLiteral("paused"), job.status == QLatin1String("paused")},
         {QStringLiteral("running"), !finished && job.status != QLatin1String("waiting")},
         {QStringLiteral("finished"), finished},
         {QStringLiteral("startedAt"), job.startedAt},
@@ -159,7 +166,36 @@ int DownloadCenter::activeCount() const
 
 void DownloadCenter::registerHandler(const QString &kind, Handler cancel, Handler retry)
 {
-    m_handlers.insert(kind, {std::move(cancel), std::move(retry)});
+    Handlers &handlers = m_handlers[kind];
+    handlers.cancel = std::move(cancel);
+    handlers.retry = std::move(retry);
+}
+
+void DownloadCenter::registerPauseHandler(const QString &kind, Handler pause, Handler resume)
+{
+    Handlers &handlers = m_handlers[kind];
+    handlers.pause = std::move(pause);
+    handlers.resume = std::move(resume);
+}
+
+void DownloadCenter::pause(const QString &id)
+{
+    const auto it = m_jobs.constFind(id);
+    if (it == m_jobs.constEnd() || !it->job.pausable)
+        return;
+    const Handler fn = m_handlers.value(it->job.kind).pause;
+    if (fn)
+        fn(id);
+}
+
+void DownloadCenter::resume(const QString &id)
+{
+    const auto it = m_jobs.constFind(id);
+    if (it == m_jobs.constEnd() || it->job.status != QLatin1String("paused"))
+        return;
+    const Handler fn = m_handlers.value(it->job.kind).resume;
+    if (fn)
+        fn(id);
 }
 
 void DownloadCenter::cancel(const QString &id)
