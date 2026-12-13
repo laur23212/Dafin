@@ -33,6 +33,12 @@ class PreferencesController : public QObject
     Q_PROPERTY(bool timelineOverviewVisible READ timelineOverviewVisible
                    WRITE setTimelineOverviewVisible NOTIFY timelineOverviewVisibleChanged)
     // On by default. A one-line hint in the timeline toolbar while the cut / trim tool is active.
+    // Dafin: look ("classic", "accent", "grip") and height in pixels (12, 18, 23, 30) of the
+    // timeline's horizontal scrollbar. The defaults, "classic" and 12, are the 5.1.0 bar.
+    Q_PROPERTY(QString timelineScrollBarStyle READ timelineScrollBarStyle
+                   WRITE setTimelineScrollBarStyle NOTIFY timelineScrollBarStyleChanged)
+    Q_PROPERTY(int timelineScrollBarHeight READ timelineScrollBarHeight
+                   WRITE setTimelineScrollBarHeight NOTIFY timelineScrollBarHeightChanged)
     Q_PROPERTY(bool cutToolHintVisible READ cutToolHintVisible
                    WRITE setCutToolHintVisible NOTIFY cutToolHintVisibleChanged)
     // Dafin: on by default. The line across the top of a 360° picture that says how to look around
@@ -221,6 +227,10 @@ public:
 
     bool timelineOverviewVisible() const { return m_timelineOverviewVisible; }
     void setTimelineOverviewVisible(bool visible);
+    QString timelineScrollBarStyle() const { return m_timelineScrollBarStyle; }
+    void setTimelineScrollBarStyle(const QString &style);
+    int timelineScrollBarHeight() const { return m_timelineScrollBarHeight; }
+    void setTimelineScrollBarHeight(int height);
     bool cutToolHintVisible() const { return m_cutToolHintVisible; }
     void setCutToolHintVisible(bool visible);
     QVariantMap controls() const;
@@ -407,6 +417,8 @@ signals:
     void workspaceLayoutPreferenceChanged();
     void timelineOverviewVisibleChanged();
     void cutToolHintVisibleChanged();
+    void timelineScrollBarStyleChanged();
+    void timelineScrollBarHeightChanged();
     void view360HintVisibleChanged();
     void controlsChanged();
     void timelineSpareRowsChanged();
@@ -454,6 +466,8 @@ private:
     QString m_workspaceLayoutPreferred = QStringLiteral("landscape");
     bool m_timelineOverviewVisible = false;
     bool m_cutToolHintVisible = true;
+    QString m_timelineScrollBarStyle = QStringLiteral("classic");
+    int m_timelineScrollBarHeight = 12;
     bool m_view360HintVisible = true;
     QVariantMap m_controls;
     int m_timelineSpareRows = 2;

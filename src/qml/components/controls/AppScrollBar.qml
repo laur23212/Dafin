@@ -9,6 +9,14 @@ import Drift
 ScrollBar {
     id: control
 
+    // Overridable (the timeline's bar does); the defaults are the ordinary app scrollbar.
+    property real thickness: 8
+    property color handleColor: Theme.c.appScrollBar.handleBackground
+    property color handleHoverColor: Theme.c.appScrollBar.handleBackgroundHover
+    property color handlePressedColor: Theme.c.appScrollBar.handleBackgroundPressed
+    property color gripColor: "transparent"
+    property real trackOpacity: 0.45
+
     padding: 2
     hoverEnabled: true
 
@@ -18,13 +26,29 @@ ScrollBar {
         fallback: Component {
             Rectangle {
                 id: handle
-                implicitWidth: control.interactive ? 8 : 2
-                implicitHeight: control.interactive ? 8 : 2
+                implicitWidth: control.interactive ? control.thickness : 2
+                implicitHeight: control.interactive ? control.thickness : 2
                 radius: Theme.c.appScrollBar.handleRadius
-                color: control.pressed ? Theme.c.appScrollBar.handleBackgroundPressed
-                                      : (control.hovered ? Theme.c.appScrollBar.handleBackgroundHover
-                                                         : Theme.c.appScrollBar.handleBackground)
+                color: control.pressed ? control.handlePressedColor
+                                      : (control.hovered ? control.handleHoverColor
+                                                         : control.handleColor)
                 opacity: 0.0
+
+                // Grip lines: "drag me".
+                Row {
+                    anchors.centerIn: parent
+                    visible: control.gripColor.a > 0
+                    spacing: 3
+                    Repeater {
+                        model: 3
+                        Rectangle {
+                            width: 2
+                            height: Math.round(handle.height / 2)
+                            radius: 1
+                            color: control.gripColor
+                        }
+                    }
+                }
 
                 states: State {
                     name: "active"
@@ -50,6 +74,6 @@ ScrollBar {
     background: Rectangle {
         radius: Theme.c.appScrollBar.trackRadius
         color: Theme.c.appScrollBar.trackBackground
-        opacity: control.policy === ScrollBar.AlwaysOn ? 0.45 : 0.0
+        opacity: control.policy === ScrollBar.AlwaysOn ? control.trackOpacity : 0.0
     }
 }

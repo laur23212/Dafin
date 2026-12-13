@@ -286,6 +286,18 @@ void clearCacheFolder(const QString &root)
             QFile::remove(entry.absoluteFilePath());
     }
 }
+QString scrollBarStyleOrDefault(const QString &style)
+{
+    if (style == QLatin1String("accent") || style == QLatin1String("grip"))
+        return style;
+    return QStringLiteral("classic");
+}
+
+int scrollBarHeightOrDefault(int height)
+{
+    return height == 18 || height == 23 || height == 30 ? height : 12;
+}
+
 } // namespace
 
 PreferencesController::PreferencesController(QObject *parent)
@@ -295,6 +307,11 @@ PreferencesController::PreferencesController(QObject *parent)
     m_reopenLastProject = settings.value(QStringLiteral("editor/reopenLastProject"), false).toBool();
     m_timelineOverviewVisible =
         settings.value(QStringLiteral("ui/timelineOverviewVisible"), false).toBool();
+    // Through the setters' checks, so a hand-edited value falls back to the default.
+    m_timelineScrollBarStyle = scrollBarStyleOrDefault(
+        settings.value(QStringLiteral("ui/timelineScrollBarStyle")).toString());
+    m_timelineScrollBarHeight = scrollBarHeightOrDefault(
+        settings.value(QStringLiteral("ui/timelineScrollBarHeight")).toInt());
     m_cutToolHintVisible =
         settings.value(QStringLiteral("ui/cutToolHintVisible"), true).toBool();
     m_view360HintVisible =
@@ -544,6 +561,28 @@ void PreferencesController::setTimelineSpareRows(int rows)
     QSettings settings;
     settings.setValue(QStringLiteral("ui/timelineSpareRows"), m_timelineSpareRows);
     emit timelineSpareRowsChanged();
+}
+
+void PreferencesController::setTimelineScrollBarStyle(const QString &style)
+{
+    const QString next = scrollBarStyleOrDefault(style);
+    if (m_timelineScrollBarStyle == next)
+        return;
+    m_timelineScrollBarStyle = next;
+    QSettings settings;
+    settings.setValue(QStringLiteral("ui/timelineScrollBarStyle"), next);
+    emit timelineScrollBarStyleChanged();
+}
+
+void PreferencesController::setTimelineScrollBarHeight(int height)
+{
+    const int next = scrollBarHeightOrDefault(height);
+    if (m_timelineScrollBarHeight == next)
+        return;
+    m_timelineScrollBarHeight = next;
+    QSettings settings;
+    settings.setValue(QStringLiteral("ui/timelineScrollBarHeight"), next);
+    emit timelineScrollBarHeightChanged();
 }
 
 void PreferencesController::setTimelineOverviewVisible(bool visible)

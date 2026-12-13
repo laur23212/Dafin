@@ -2991,6 +2991,7 @@ qt_add_qml_module(drift
         src/qml/components/timeline/TimelineSnapGuide.qml
         src/qml/components/timeline/TimelineSeekStripFill.qml
         src/qml/components/timeline/TimelineSeekStripEdge.qml
+        src/qml/components/timeline/TimelineScrollBar.qml
         src/qml/components/timeline/TimelineSeekStrip.qml
         src/qml/components/timeline/TimelineRulerTick.qml
         src/qml/components/timeline/TimelineRuler.qml

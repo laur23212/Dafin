@@ -1548,6 +1548,24 @@
       "descriptionSource": "What the mouse wheel moves on the timeline. Hold Shift for the other direction; middle-click drag also pans."
     },
     {
+      "id": "timeline-scrollbar-look",
+      "target": "settings:timeline#timeline-scrollbar-look",
+      "context": "SettingsTimelinePage",
+      "source": "Scrollbar look",
+      "keywords": "scrollbar scroll bar color colour accent grip style drag handle visible",
+      "needs": [],
+      "descriptionSource": "How the timeline's horizontal scrollbar is drawn. Classic is the thin bar of Dafin 5.1.0."
+    },
+    {
+      "id": "timeline-scrollbar-size",
+      "target": "settings:timeline#timeline-scrollbar-size",
+      "context": "SettingsTimelinePage",
+      "source": "Scrollbar size",
+      "keywords": "scrollbar scroll bar height thickness bigger larger small drag handle",
+      "needs": [],
+      "descriptionSource": "Height of the timeline's horizontal scrollbar. Small is the size of Dafin 5.1.0."
+    },
+    {
       "id": "timeline-auto-crossfade",
       "target": "settings:timeline#timeline-auto-crossfade",
       "context": "SettingsTimelinePage",

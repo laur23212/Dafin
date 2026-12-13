@@ -33,6 +33,65 @@ SettingsPage {
         }
     }
 
+    // Dafin: size and look of the bar you drag to move along the timeline.
+    SettingsRow {
+        title: qsTr("Scrollbar look")
+        searchId: "timeline-scrollbar-look"
+        description: qsTr("How the timeline's horizontal scrollbar is drawn. Classic is the thin bar of Dafin 5.1.0.")
+        keywords: "scrollbar scroll bar color colour accent grip style drag handle visible"
+        available: !Theme.touchUi
+        query: page.query
+
+        ThemedComboBox {
+            width: Theme.c.settingsRow.controlWidth
+            textRole: "label"
+            model: [
+                { id: "classic", label: qsTr("Classic") },
+                { id: "accent",  label: qsTr("Accent color") },
+                { id: "grip",    label: qsTr("Accent color with grip lines") }
+            ]
+            currentIndex: Math.max(0, ["classic", "accent", "grip"].indexOf(
+                              EditorState.preferences.timelineScrollBarStyle))
+            onActivated: (index) => EditorState.preferences.timelineScrollBarStyle = model[index].id
+        }
+    }
+
+    SettingsRow {
+        title: qsTr("Scrollbar size")
+        searchId: "timeline-scrollbar-size"
+        description: qsTr("Height of the timeline's horizontal scrollbar. Small is the size of Dafin 5.1.0.")
+        keywords: "scrollbar scroll bar height thickness bigger larger small drag handle"
+        available: !Theme.touchUi
+        query: page.query
+
+        ThemedComboBox {
+            width: Theme.c.settingsRow.controlWidth
+            textRole: "label"
+            model: [
+                { id: 12, label: qsTr("Small") },
+                { id: 18, label: qsTr("Medium") },
+                { id: 23, label: qsTr("Large") },
+                { id: 30, label: qsTr("Extra large") }
+            ]
+            currentIndex: Math.max(0, [12, 18, 23, 30].indexOf(
+                              EditorState.preferences.timelineScrollBarHeight))
+            onActivated: (index) => EditorState.preferences.timelineScrollBarHeight = model[index].id
+        }
+    }
+
+    SettingsRow {
+        title: qsTr("Scrollbar preview")
+        keywords: "scrollbar scroll bar"
+        stacked: true
+        available: !Theme.touchUi
+        query: page.query
+
+        TimelineScrollBar {
+            width: parent.width
+            size: 0.25
+        }
+    }
+
     SettingsGroupHeader {
         text: qsTr("Editing")
         query: page.query

@@ -2056,7 +2056,8 @@ PanelFrame {
                     // Clamped: went negative at small panel heights, which spilled
                     // the absolutely-positioned label rows out of the column.
                     height: Math.max(0, parent.height - Theme.timelineRulerHeight
-                                        - Theme.timelineBookmarkRowHeight)
+                                        - Theme.timelineBookmarkRowHeight
+                                        - timelineScrollBar.reservedHeight)
                     labelsWidth: EditorState.preferences.trackLabelsWidth
                     resizable: true
                     tracks: root.tracks
@@ -2091,10 +2092,15 @@ PanelFrame {
             }
 
             // --- scrollable ruler + tracks --------------------------------------------
-            Flickable {
-                id: flick
+            Item {
+                id: timelineViewArea
                 width: parent.width - EditorState.preferences.trackLabelsWidth - root.rightDockWidth
                 height: parent.height
+
+                Flickable {
+                    id: flick
+                    width: parent.width
+                    height: parent.height - timelineScrollBar.reservedHeight
 
                 // Height of the pinned ruler + bookmark strip at the top.
                 readonly property real headerHeight: Theme.timelineRulerHeight
@@ -2127,7 +2133,7 @@ PanelFrame {
                 }
                 clip: true
                 boundsBehavior: Flickable.StopAtBounds
-                ScrollBar.horizontal: AppScrollBar { policy: ScrollBar.AlwaysOn }
+                    ScrollBar.horizontal: timelineScrollBar
                 ScrollBar.vertical: AppScrollBar { }
 
                 PinchHandler {
@@ -2906,6 +2912,18 @@ PanelFrame {
                         panel: root
                         view: flick
                     }
+                }
+            }
+
+                // Dafin: the 5.1.0 bar lies over the bottom of the view, as a child of it;
+                // a bigger or recoloured one sits under the tracks.
+                TimelineScrollBar {
+                    id: timelineScrollBar
+                    readonly property real reservedHeight: custom ? height : 0
+                    parent: custom ? timelineViewArea : flick
+                    anchors.left: parent.left
+                    anchors.right: parent.right
+                    anchors.bottom: parent.bottom
                 }
             }
 
