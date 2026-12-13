@@ -7,8 +7,6 @@ Column {
     id: section
     required property var dialog
     property alias videoCodecCombo: videoCodecCombo
-    property alias audioCodecCombo: audioCodecCombo
-    property alias audioBitrateCombo: audioBitrateCombo
     property alias presetCombo: presetCombo
 
     width: parent.width
@@ -64,25 +62,34 @@ Column {
                 }
             }
 
-            Row {
+            Item {
                 id: advancedHeader
-                spacing: Theme.spacingXs
+                // Sized from its parts and never shrunk, so the word cannot be cut off at the edge.
+                implicitWidth: advancedLabel.implicitWidth + Theme.spacingXs + Theme.iconSizeSm
+                Layout.minimumWidth: implicitWidth
+                implicitHeight: advancedRow.implicitHeight
 
-                ThemedLabel {
-                    anchors.verticalCenter: parent.verticalCenter
-                    size: "sm"
-                    color: Theme.c.themedChip.primaryBackground
-                    text: qsTr("Advanced")
-                }
+                Row {
+                    id: advancedRow
+                    spacing: Theme.spacingXs
 
-                IconGlyph {
-                    anchors.verticalCenter: parent.verticalCenter
-                    glyph: Theme.icons.chevronRight
-                    iconSize: Theme.iconSizeSm
-                    iconColor: Theme.c.themedChip.primaryBackground
-                    rotation: dialog.advancedOpen ? 90 : 0
-                    Behavior on rotation {
-                        NumberAnimation { duration: Theme.durationFast; easing.type: Theme.easing }
+                    ThemedLabel {
+                        id: advancedLabel
+                        anchors.verticalCenter: parent.verticalCenter
+                        size: "sm"
+                        color: Theme.c.themedChip.primaryBackground
+                        text: qsTr("Advanced")
+                    }
+
+                    IconGlyph {
+                        anchors.verticalCenter: parent.verticalCenter
+                        glyph: Theme.icons.chevronRight
+                        iconSize: Theme.iconSizeSm
+                        iconColor: Theme.c.themedChip.primaryBackground
+                        rotation: dialog.advancedOpen ? 90 : 0
+                        Behavior on rotation {
+                            NumberAnimation { duration: Theme.durationFast; easing.type: Theme.easing }
+                        }
                     }
                 }
 
@@ -313,76 +320,6 @@ Column {
                 onActivated: function (index) {
                     if (index >= 0 && index < dialog.videoPresetList.length)
                         dialog.videoPreset = dialog.videoPresetList[index]
-                }
-            }
-        }
-
-        GridLayout {
-            width: parent.width
-            columns: 2
-            columnSpacing: Theme.spacingLg
-            rowSpacing: Theme.spacingSm
-
-            ThemedLabel {
-                text: qsTr("Audio encoder")
-                size: "sm"
-                Layout.fillWidth: true
-            }
-
-            ThemedLabel {
-                text: qsTr("Bitrate")
-                size: "sm"
-                Layout.fillWidth: true
-                visible: !dialog.audioLossless
-            }
-
-            ThemedComboBox {
-                id: audioCodecCombo
-                Layout.fillWidth: true
-                textRole: "label"
-                valueRole: "id"
-                model: dialog.formatAudioCodecs
-                onActivated: function (index) {
-                    var item = dialog.formatAudioCodecs[index]
-                    if (!item || !item.available) {
-                        currentIndex = Math.max(0, indexOfValue(dialog.audioCodecId))
-                        return
-                    }
-                    dialog.audioCodecId = item.id
-                    dialog.refreshCodecMeta()
-                }
-            }
-
-            ColumnLayout {
-                Layout.fillWidth: true
-                spacing: Theme.spacingSm
-                visible: !dialog.audioLossless
-
-                ThemedComboBox {
-                    id: audioBitrateCombo
-                    Layout.fillWidth: true
-                    textRole: "label"
-                    valueRole: "value"
-                    model: dialog.audioBitrateModel
-                    onActivated: function (index) {
-                        var item = dialog.audioBitrateModel[index]
-                        if (!item)
-                            return
-                        dialog.applyAudioBitrateChoice(item.value)
-                        if (dialog.audioOnlyBitrateCombo)
-                            dialog.audioOnlyBitrateCombo.currentIndex = currentIndex
-                    }
-                }
-
-                ThemedNumberField {
-                    Layout.fillWidth: true
-                    visible: dialog.audioBitrateChoice === "custom"
-                    from: 32
-                    to: 512
-                    step: 16
-                    unit: qsTr("kbps")
-                    value: dialog.audioBitrateKbps
-                    onEdited: function (v) { dialog.audioBitrateKbps = Math.round(v) }
                 }
             }
         }

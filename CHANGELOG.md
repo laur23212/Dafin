@@ -8,6 +8,7 @@ Tracks work done on `main` **since the last public release**. Use this to see wh
 
 ## ✅ Fixed
 
+- Export: Audio encoder and Audio quality (bitrate, up to 320 kbps, or Custom) are now in the main window for video formats, not only under Advanced. The word "Advanced" is no longer pushed out of the summary box.
 - Settings › Appearance: after switching between Dafin Premium and Legacy, clicks no longer land above the pointer (clicking Appearance opened General, and the Dafin Premium / Legacy tiles did nothing). The window frame now stays as it was when Dafin started; when a new style needs the other frame (Premium's own title bar or the normal one), Appearance says so and offers Restart now. The colours change at once.
 - Timeline: while you drag a file or a library item between two tracks, the preview of the new track no longer lies over the rows above and below it. The rows underneath move down to give it its own slot, headers included, and above the top track it shows in the empty space there.
 - Exporting while a game or another heavy program runs: if the graphics card's encoder stops part-way, Dafin waits a moment and tries it again from where it stopped, keeping the parts of a long export already finished, instead of starting over on a slower encoder. One such failure no longer turns the GPU encoder off for good; it is checked again the next time Dafin starts.

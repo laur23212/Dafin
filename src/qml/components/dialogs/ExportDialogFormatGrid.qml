@@ -5,6 +5,7 @@ import Drift
 // Dafin: the Local tab's main choices in a two-column grid, as in Filmora's Export window:
 //   Format      | Resolution
 //   Frame rate  | Quality
+//   Audio encoder | Audio quality
 // Format lists every container Dafin can write (MP4, MOV, MKV, WebM, AVI, M4V, WMV, MPG, TS, 3GP,
 // OGV, GIF, MP3, WAV, M4A, FLAC, OGG, AIFF, AC3, WMA); picking an audio one hides the picture
 // settings. Resolution lists the standard sizes with their names (1920×1080 (Full HD · 1080p),
@@ -16,6 +17,8 @@ Column {
     property alias resolutionCombo: resolutionCombo
     property alias frameRateCombo: frameRateCombo
     property alias audioOnlyBitrateCombo: audioOnlyBitrateCombo
+    property alias audioCodecCombo: audioCodecCombo
+    property alias audioBitrateCombo: audioBitrateCombo
 
     width: parent.width
     spacing: Theme.spacingSm
@@ -161,6 +164,70 @@ Column {
             dialog: grid.dialog
             visible: grid.dialog.isVideoExport
         }
+
+        // ---- row 3 (video): audio encoder | audio quality
+        ThemedLabel {
+            Layout.fillWidth: true
+            Layout.preferredWidth: 1
+            visible: grid.dialog.isVideoExport
+            text: qsTr("Audio encoder")
+        }
+        ThemedLabel {
+            Layout.fillWidth: true
+            Layout.preferredWidth: 1
+            visible: grid.dialog.isVideoExport
+            text: qsTr("Audio quality")
+        }
+
+        ThemedComboBox {
+            id: audioCodecCombo
+            Layout.fillWidth: true
+            Layout.preferredWidth: 1
+            visible: grid.dialog.isVideoExport
+            textRole: "label"
+            valueRole: "id"
+            model: grid.dialog.formatAudioCodecs
+            onActivated: function (index) {
+                var item = grid.dialog.formatAudioCodecs[index]
+                if (!item || !item.available) {
+                    currentIndex = Math.max(0, indexOfValue(grid.dialog.audioCodecId))
+                    return
+                }
+                grid.dialog.audioCodecId = item.id
+                grid.dialog.refreshCodecMeta()
+            }
+        }
+
+        Item {
+            Layout.fillWidth: true
+            Layout.preferredWidth: 1
+            implicitHeight: audioBitrateCombo.implicitHeight
+            visible: grid.dialog.isVideoExport
+
+            ThemedComboBox {
+                id: audioBitrateCombo
+                width: parent.width
+                visible: !grid.dialog.audioLossless
+                textRole: "label"
+                valueRole: "value"
+                model: grid.dialog.audioBitrateModel
+                onActivated: function (index) {
+                    var item = grid.dialog.audioBitrateModel[index]
+                    if (!item)
+                        return
+                    grid.dialog.applyAudioBitrateChoice(item.value)
+                    if (grid.dialog.audioOnlyBitrateCombo)
+                        grid.dialog.audioOnlyBitrateCombo.currentIndex = currentIndex
+                }
+            }
+
+            ThemedLabel {
+                anchors.verticalCenter: parent.verticalCenter
+                visible: grid.dialog.audioLossless
+                size: "sm"
+                text: qsTr("Uncompressed / lossless: no quality loss")
+            }
+        }
     }
 
     // Custom size: a height, the width follows the project's shape.
@@ -193,12 +260,12 @@ Column {
     RowLayout {
         width: parent.width
         spacing: Theme.spacingMd
-        visible: grid.dialog.isAudioOnly && !grid.dialog.audioLossless
+        visible: (grid.dialog.isVideoExport || grid.dialog.isAudioOnly) && !grid.dialog.audioLossless
                  && grid.dialog.audioBitrateChoice === "custom"
 
         ThemedLabel {
             size: "sm"
-            text: qsTr("Custom bitrate")
+            text: qsTr("Custom audio bitrate")
         }
         ThemedNumberField {
             Layout.preferredWidth: 120

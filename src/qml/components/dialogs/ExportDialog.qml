@@ -14,8 +14,8 @@ ThemedDialog {
     property alias formatCombo: formatGrid.formatCombo
     property alias resolutionCombo: formatGrid.resolutionCombo
     property alias videoCodecCombo: videoSection.videoCodecCombo
-    property alias audioCodecCombo: videoSection.audioCodecCombo
-    property alias audioBitrateCombo: videoSection.audioBitrateCombo
+    property alias audioCodecCombo: formatGrid.audioCodecCombo
+    property alias audioBitrateCombo: formatGrid.audioBitrateCombo
     property alias presetCombo: videoSection.presetCombo
     property alias audioOnlyCodecCombo: audioSection.audioOnlyCodecCombo
     property alias audioOnlyBitrateCombo: formatGrid.audioOnlyBitrateCombo
