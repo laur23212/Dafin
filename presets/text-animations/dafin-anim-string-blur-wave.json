@@ -1,0 +1,46 @@
+{
+  "format": 1,
+  "id": "dafin.anim.string-blur-wave",
+  "label": "String Blur Wave",
+  "category": "character",
+  "gallery": [
+    "fadeBlur",
+    "trending"
+  ],
+  "sampleText": "STRING BLUR",
+  "slots": [
+    "in",
+    "out"
+  ],
+  "order": 628,
+  "defaults": {
+    "unit": "character",
+    "stagger": 0.04,
+    "duration": 0.6,
+    "ease": "linear",
+    "order": "forward"
+  },
+  "params": [
+    {
+      "id": "blur",
+      "type": "scalar",
+      "label": "Blur strength",
+      "unit": "px",
+      "min": 0,
+      "max": 48,
+      "step": 1,
+      "default": 24
+    }
+  ],
+  "animators": [
+    {
+      "selectors": [
+        "stagger"
+      ],
+      "props": {
+        "opacity": 0,
+        "blur": "{blur}"
+      }
+    }
+  ]
+}

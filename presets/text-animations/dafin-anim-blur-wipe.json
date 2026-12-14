@@ -1,0 +1,41 @@
+{
+  "format": 1,
+  "id": "dafin.anim.blur-wipe",
+  "label": "Blur Wipe",
+  "category": "basic",
+  "gallery": [
+    "reveal",
+    "fadeBlur"
+  ],
+  "sampleText": "Blur Wipe",
+  "slots": [
+    "in",
+    "out"
+  ],
+  "order": 752,
+  "defaults": {
+    "unit": "block",
+    "duration": 0.8,
+    "ease": "smooth"
+  },
+  "flags": {
+    "unitLocked": true,
+    "orderLocked": true,
+    "mirrorForOut": false
+  },
+  "animators": [
+    {
+      "selectors": [
+        "stagger"
+      ],
+      "props": {
+        "wipe": {
+          "enabled": true,
+          "angleDeg": 0,
+          "softness": 0.5
+        },
+        "blur": 10
+      }
+    }
+  ]
+}

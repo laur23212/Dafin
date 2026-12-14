@@ -328,21 +328,27 @@
           "Cancel the in-flight reverse proxy render. Returns ok even when nothing was running; "
           "confirm with inspect({detail:true}).jobs.reverseRender.active.",
           objectSchema({}) },
-        { "set_animation", "canvas", "Slide/zoom/pop a clip on entrance or exit",
-          "Set the clip's entrance (animIn) or exit (animOut) animation. Only the supplied fields "
-          "change. Setting kind to fade makes the animation follow the clip's fade curve.",
-          objectSchema(mergeProps({{QStringLiteral("which"), enumProp(QStringLiteral("Which end of the clip to animate"),
+        { "set_animation", "canvas", "Animate a clip on entrance, exit or in a loop",
+          "Set the clip's entrance (animIn), exit (animOut) or loop (animLoop) animation. Only the "
+          "supplied fields change. Setting kind to fade makes the animation follow the clip's fade "
+          "curve. animIn / animOut take the entrance kinds (fade … glitch); animLoop takes the loop "
+          "kinds (float, pulse, heartbeat, swing, sway, hop, orbit, wobble, rubberBand, tada, breathe, "
+          "spinLoop, shake, tremble, blink, flicker), where duration is one period and strength (0-3) "
+          "scales the motion. A kind from the other group falls back to none.",
+          objectSchema(mergeProps({{QStringLiteral("which"), enumProp(QStringLiteral("Which slot to animate"),
                                                                        {QStringLiteral("animIn"),
-                                                                        QStringLiteral("animOut")})},
+                                                                        QStringLiteral("animOut"),
+                                                                        QStringLiteral("animLoop")})},
                                    {QStringLiteral("kind"),
                                     enumProp(QStringLiteral("Animation kind; unknown values fall back to none"),
-                                             {QStringLiteral("none"), QStringLiteral("fade"),
-                                              QStringLiteral("slideUp"), QStringLiteral("slideDown"),
-                                              QStringLiteral("slideLeft"), QStringLiteral("slideRight"),
-                                              QStringLiteral("zoomIn"), QStringLiteral("zoomOut"),
-                                              QStringLiteral("pop"), QStringLiteral("spinCW"),
-                                              QStringLiteral("spinCCW"), QStringLiteral("bounce")})},
-                                   {QStringLiteral("duration"), numberProp(QStringLiteral("Seconds"))},
+                                             [] {
+                                                 QStringList kinds{QStringLiteral("none")};
+                                                 for (const drift::ClipAnimKindInfo &info : drift::clipAnimKindTable())
+                                                     kinds.append(QLatin1String(info.id));
+                                                 return kinds;
+                                             }())},
+                                   {QStringLiteral("strength"), numberProp(QStringLiteral("animLoop only: 0-3, 1 = normal"))},
+                                   {QStringLiteral("duration"), numberProp(QStringLiteral("Seconds (animLoop: one period)"))},
                                    {QStringLiteral("ease"),
                                     enumProp(QStringLiteral("Easing; unknown values fall back to easeOut"),
                                              {QStringLiteral("linear"), QStringLiteral("easeInOut"),

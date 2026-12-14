@@ -1,0 +1,34 @@
+{
+  "format": 1,
+  "id": "dafin.anim.pinwheel",
+  "label": "Pinwheel",
+  "category": "character",
+  "gallery": [
+    "rotate"
+  ],
+  "sampleText": "Pinwheel",
+  "slots": [
+    "in",
+    "out"
+  ],
+  "order": 716,
+  "defaults": {
+    "unit": "character",
+    "stagger": 0.03,
+    "duration": 0.6,
+    "ease": "easeOut",
+    "order": "centerOut"
+  },
+  "animators": [
+    {
+      "selectors": [
+        "stagger"
+      ],
+      "props": {
+        "opacity": 0,
+        "rotation": 360,
+        "scale": 0
+      }
+    }
+  ]
+}

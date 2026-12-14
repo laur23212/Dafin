@@ -1,0 +1,74 @@
+{
+  "format": 1,
+  "id": "dafin.anim.rainbow-wave",
+  "label": "Rainbow Wave",
+  "category": "colour",
+  "gallery": [
+    "light",
+    "trending"
+  ],
+  "sampleText": "Rainbow Wave",
+  "slots": [
+    "loop"
+  ],
+  "order": 804,
+  "params": [
+    {
+      "id": "colorA",
+      "type": "color",
+      "label": "Colour A",
+      "default": "#ffff3b3b"
+    },
+    {
+      "id": "colorB",
+      "type": "color",
+      "label": "Colour B",
+      "default": "#ff3bb0ff"
+    },
+    {
+      "id": "speed",
+      "type": "scalar",
+      "label": "Speed",
+      "unit": "Hz",
+      "min": 0.1,
+      "max": 8,
+      "step": 0.1,
+      "default": 0.6
+    }
+  ],
+  "animators": [
+    {
+      "selectors": [
+        {
+          "driver": "wiggle",
+          "domain": "character",
+          "wave": "sine",
+          "frequencyHz": "{speed}",
+          "spatialPhaseDeg": 40,
+          "minAmount": 0,
+          "maxAmount": 100
+        }
+      ],
+      "props": {
+        "fillColor": "{colorA}"
+      }
+    },
+    {
+      "selectors": [
+        {
+          "driver": "wiggle",
+          "domain": "character",
+          "wave": "sine",
+          "frequencyHz": "{speed}",
+          "spatialPhaseDeg": 40,
+          "minAmount": 0,
+          "maxAmount": 100,
+          "temporalPhaseDeg": 180
+        }
+      ],
+      "props": {
+        "fillColor": "{colorB}"
+      }
+    }
+  ]
+}

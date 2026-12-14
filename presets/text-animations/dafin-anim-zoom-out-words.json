@@ -1,0 +1,32 @@
+{
+  "format": 1,
+  "id": "dafin.anim.zoom-out-words",
+  "label": "Zoom Out by Word",
+  "category": "word",
+  "gallery": [
+    "zoom"
+  ],
+  "sampleText": "Zoom Out by Word",
+  "slots": [
+    "in",
+    "out"
+  ],
+  "order": 672,
+  "defaults": {
+    "unit": "word",
+    "stagger": 0.1,
+    "duration": 0.45,
+    "ease": "easeOut"
+  },
+  "animators": [
+    {
+      "selectors": [
+        "stagger"
+      ],
+      "props": {
+        "opacity": 0,
+        "scale": 160
+      }
+    }
+  ]
+}

@@ -1,0 +1,33 @@
+{
+  "format": 1,
+  "id": "dafin.anim.random-words",
+  "label": "Random 2",
+  "category": "word",
+  "gallery": [
+    "fadeBlur"
+  ],
+  "sampleText": "Words in any order",
+  "slots": [
+    "in",
+    "out"
+  ],
+  "order": 660,
+  "defaults": {
+    "unit": "word",
+    "stagger": 0.1,
+    "duration": 0.4,
+    "ease": "smooth",
+    "order": "random"
+  },
+  "animators": [
+    {
+      "selectors": [
+        "stagger"
+      ],
+      "props": {
+        "opacity": 0,
+        "scale": 90
+      }
+    }
+  ]
+}

@@ -1,0 +1,37 @@
+{
+  "format": 1,
+  "id": "dafin.anim.down-insert",
+  "label": "Down Insert",
+  "category": "character",
+  "gallery": [
+    "move"
+  ],
+  "sampleText": "Down Insert",
+  "slots": [
+    "in",
+    "out"
+  ],
+  "order": 694,
+  "defaults": {
+    "unit": "character",
+    "stagger": 0.03,
+    "duration": 0.4,
+    "ease": "easeOut",
+    "order": "forward"
+  },
+  "animators": [
+    {
+      "selectors": [
+        "stagger"
+      ],
+      "props": {
+        "opacity": 0,
+        "position": {
+          "x": 0,
+          "y": -0.8,
+          "unit": "em"
+        }
+      }
+    }
+  ]
+}

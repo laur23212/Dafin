@@ -1,0 +1,58 @@
+{
+  "format": 1,
+  "id": "dafin.anim.text-ripple",
+  "label": "Text Ripple",
+  "category": "kinetic",
+  "gallery": [
+    "motion",
+    "trending"
+  ],
+  "sampleText": "Text Ripple",
+  "slots": [
+    "loop"
+  ],
+  "order": 778,
+  "params": [
+    {
+      "id": "amount",
+      "type": "scalar",
+      "label": "Ripple",
+      "unit": "%",
+      "min": 0,
+      "max": 60,
+      "step": 1,
+      "default": 15
+    },
+    {
+      "id": "speed",
+      "type": "scalar",
+      "label": "Speed",
+      "unit": "Hz",
+      "min": 0.1,
+      "max": 8,
+      "step": 0.1,
+      "default": 1.0
+    }
+  ],
+  "animators": [
+    {
+      "selectors": [
+        {
+          "driver": "wiggle",
+          "domain": "character",
+          "wave": "sine",
+          "frequencyHz": "{speed}",
+          "spatialPhaseDeg": 30,
+          "minAmount": 0,
+          "maxAmount": 100
+        }
+      ],
+      "props": {
+        "scale": {
+          "$": "amount",
+          "add": 100
+        }
+      }
+    }
+  ]
+}

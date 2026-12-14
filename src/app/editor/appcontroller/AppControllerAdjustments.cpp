@@ -1270,12 +1270,12 @@ QVariantMap AppController::dropAsset(const QString &kind, const QString &payload
         else if (kind == QLatin1String("maskMedia"))
             m_masking->addAssetMaskToClip(track, clip, payload.toInt());
         else if (kind == QLatin1String("animation")) {
-            // Dafin: payload is "animIn:<kind>" / "animOut:<kind>", the same slots the Animation
+            // Dafin: payload is "animIn:<kind>" / "animOut:<kind>" / "animLoop:<kind>", the slots the Animation
             // menu edits. Only the kind changes: an existing duration and curve stay, and a slot
             // that had none gets setClipAnimation's 0.5 s default.
             const QString which = payload.section(QLatin1Char(':'), 0, 0);
             const QString animKind = payload.section(QLatin1Char(':'), 1);
-            if ((which == QLatin1String("animIn") || which == QLatin1String("animOut")) && !animKind.isEmpty()) {
+            if ((which == QLatin1String("animIn") || which == QLatin1String("animOut") || which == QLatin1String("animLoop")) && !animKind.isEmpty()) {
                 setClipAnimation(track, clip, which, {{QStringLiteral("kind"), animKind}});
             }
         }

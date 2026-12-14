@@ -1,0 +1,60 @@
+{
+  "format": 1,
+  "id": "dafin.anim.glitch-loop",
+  "label": "Glitch",
+  "category": "kinetic",
+  "gallery": [
+    "vfx",
+    "trending"
+  ],
+  "sampleText": "Glitch",
+  "slots": [
+    "loop"
+  ],
+  "order": 798,
+  "params": [
+    {
+      "id": "skew",
+      "type": "scalar",
+      "label": "Skew",
+      "unit": "°",
+      "min": 0,
+      "max": 60,
+      "step": 1,
+      "default": 14
+    },
+    {
+      "id": "speed",
+      "type": "scalar",
+      "label": "Speed",
+      "unit": "Hz",
+      "min": 0.1,
+      "max": 30,
+      "step": 0.1,
+      "default": 10
+    }
+  ],
+  "animators": [
+    {
+      "selectors": [
+        {
+          "driver": "wiggle",
+          "domain": "character",
+          "wave": "noise",
+          "frequencyHz": "{speed}",
+          "spatialPhaseDeg": 97,
+          "minAmount": -100,
+          "maxAmount": 100
+        }
+      ],
+      "props": {
+        "skew": "{skew}",
+        "position": {
+          "x": 0.04,
+          "y": 0,
+          "unit": "em"
+        }
+      }
+    }
+  ]
+}

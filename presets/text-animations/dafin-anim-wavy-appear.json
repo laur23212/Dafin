@@ -1,0 +1,39 @@
+{
+  "format": 1,
+  "id": "dafin.anim.wavy-appear",
+  "label": "Wavy Appear",
+  "category": "character",
+  "gallery": [
+    "move",
+    "bounce"
+  ],
+  "sampleText": "Wavy Appear",
+  "slots": [
+    "in",
+    "out"
+  ],
+  "order": 700,
+  "defaults": {
+    "unit": "character",
+    "stagger": 0.05,
+    "duration": 0.5,
+    "ease": "back",
+    "order": "forward"
+  },
+  "animators": [
+    {
+      "selectors": [
+        "stagger"
+      ],
+      "props": {
+        "opacity": 0,
+        "rotation": 10,
+        "position": {
+          "x": 0,
+          "y": 0.6,
+          "unit": "em"
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,33 @@
+{
+  "format": 1,
+  "id": "dafin.anim.zoom-punch",
+  "label": "Zoom Punch",
+  "category": "basic",
+  "gallery": [
+    "zoom",
+    "bounce",
+    "trending"
+  ],
+  "sampleText": "Zoom Punch",
+  "slots": [
+    "in",
+    "out"
+  ],
+  "order": 676,
+  "defaults": {
+    "unit": "block",
+    "duration": 0.25,
+    "ease": "back"
+  },
+  "animators": [
+    {
+      "selectors": [
+        "stagger"
+      ],
+      "props": {
+        "opacity": 0,
+        "scale": 135
+      }
+    }
+  ]
+}

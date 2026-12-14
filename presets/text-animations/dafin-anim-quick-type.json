@@ -1,0 +1,94 @@
+{
+  "format": 1,
+  "id": "dafin.anim.quick-type",
+  "label": "Quick Type",
+  "category": "character",
+  "gallery": [
+    "typing"
+  ],
+  "sampleText": "Typing...",
+  "slots": [
+    "in",
+    "out"
+  ],
+  "order": 612,
+  "defaults": {
+    "unit": "character",
+    "stagger": 0.03,
+    "order": "forward"
+  },
+  "flags": {
+    "durationLocked": true,
+    "mirrorForOut": false
+  },
+  "params": [
+    {
+      "id": "caret",
+      "type": "bool",
+      "label": "Caret",
+      "default": false
+    },
+    {
+      "id": "lead",
+      "type": "scalar",
+      "label": "Caret lead",
+      "unit": "s",
+      "min": 0,
+      "max": 2,
+      "step": 0.05,
+      "default": 0.3
+    },
+    {
+      "id": "hold",
+      "type": "scalar",
+      "label": "Hold after",
+      "unit": "s",
+      "min": 0,
+      "max": 5,
+      "step": 0.1,
+      "default": 0.6
+    },
+    {
+      "id": "collapse",
+      "type": "bool",
+      "label": "Re-centre as it types",
+      "default": false
+    }
+  ],
+  "animators": [
+    {
+      "selectors": [
+        {
+          "driver": "stagger",
+          "domain": "{unit}",
+          "order": "{order}",
+          "staggerUs": {
+            "$": "stagger",
+            "mul": 1000000
+          },
+          "durationUs": 0,
+          "ease": "{ease}"
+        }
+      ],
+      "props": {
+        "opacity": 0
+      },
+      "collapseHidden": "{collapse}"
+    }
+  ],
+  "caret": {
+    "enabled": "{caret}",
+    "shape": "bar",
+    "widthEm": 0.08,
+    "leadUs": {
+      "$": "lead",
+      "mul": 1000000
+    },
+    "blinkOnUs": 200000,
+    "blinkOffUs": 300000,
+    "holdAfterUs": {
+      "$": "hold",
+      "mul": 1000000
+    }
+  }
+}

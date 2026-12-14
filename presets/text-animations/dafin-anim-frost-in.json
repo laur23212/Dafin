@@ -1,0 +1,36 @@
+{
+  "format": 1,
+  "id": "dafin.anim.frost-in",
+  "label": "Frost In",
+  "category": "colour",
+  "gallery": [
+    "light",
+    "fadeBlur"
+  ],
+  "sampleText": "Frost In",
+  "slots": [
+    "in",
+    "out"
+  ],
+  "order": 770,
+  "defaults": {
+    "unit": "character",
+    "stagger": 0.03,
+    "duration": 0.6,
+    "ease": "smooth",
+    "order": "random"
+  },
+  "animators": [
+    {
+      "selectors": [
+        "stagger"
+      ],
+      "props": {
+        "opacity": 0,
+        "blur": 12,
+        "scale": 120,
+        "fillColor": "#ff9be7ff"
+      }
+    }
+  ]
+}

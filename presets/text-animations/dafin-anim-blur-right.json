@@ -1,0 +1,67 @@
+{
+  "format": 1,
+  "id": "dafin.anim.blur-right",
+  "label": "Blur Right",
+  "category": "character",
+  "gallery": [
+    "fadeBlur",
+    "move"
+  ],
+  "sampleText": "Blur Right",
+  "slots": [
+    "in",
+    "out"
+  ],
+  "order": 640,
+  "defaults": {
+    "unit": "character",
+    "stagger": 0.04,
+    "duration": 0.5,
+    "ease": "easeOut",
+    "order": "forward"
+  },
+  "flags": {
+    "mirrorForOut": false
+  },
+  "params": [
+    {
+      "id": "blur",
+      "type": "scalar",
+      "label": "Blur",
+      "unit": "px",
+      "min": 0,
+      "max": 48,
+      "step": 1,
+      "default": 16
+    },
+    {
+      "id": "dist",
+      "type": "scalar",
+      "label": "Distance",
+      "unit": "em",
+      "min": 0,
+      "max": 4,
+      "step": 0.05,
+      "default": 0.8
+    }
+  ],
+  "animators": [
+    {
+      "selectors": [
+        "stagger"
+      ],
+      "props": {
+        "opacity": 0,
+        "blur": "{blur}",
+        "position": {
+          "x": {
+            "$": "dist",
+            "mul": -1
+          },
+          "y": 0,
+          "unit": "em"
+        }
+      }
+    }
+  ]
+}

@@ -220,6 +220,8 @@ struct Clip
     // CapCut-style body intro/outro (whole-clip opacity/transform motion).
     ClipAnimation animIn;
     ClipAnimation animOut;
+    // Dafin: a Loop kind (float, pulse, swing…) over the whole clip; durationUs is one period.
+    ClipAnimation animLoop{ClipAnimKind::None, 1000000};
 
     // Layout on the project canvas in pixels: top-left origin, size in px.
     // Empty tracks use defaults (0,0,projectW,projectH) at evaluate time.

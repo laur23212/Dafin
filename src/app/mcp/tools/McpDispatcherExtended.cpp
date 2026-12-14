@@ -1652,8 +1652,8 @@ QJsonObject McpDispatcher::applyOneExtended(const QString &tool, const QJsonObje
         if (!ref.valid())
             return clipRefError(args);
         const QString which = args.value(QStringLiteral("which")).toString().trimmed();
-        if (which != QLatin1String("animIn") && which != QLatin1String("animOut"))
-            return err("bad_args", QStringLiteral("which must be animIn or animOut"));
+        if (which != QLatin1String("animIn") && which != QLatin1String("animOut") && which != QLatin1String("animLoop"))
+            return err("bad_args", QStringLiteral("which must be animIn, animOut or animLoop"));
         QVariantMap patch;
         if (args.contains(QStringLiteral("kind")))
             patch.insert(QStringLiteral("kind"), args.value(QStringLiteral("kind")).toString());
@@ -1663,6 +1663,8 @@ QJsonObject McpDispatcher::applyOneExtended(const QString &tool, const QJsonObje
             patch.insert(QStringLiteral("ease"), args.value(QStringLiteral("ease")).toString());
         if (args.contains(QStringLiteral("curve")))
             patch.insert(QStringLiteral("curve"), args.value(QStringLiteral("curve")).toString());
+        if (args.contains(QStringLiteral("strength")))
+            patch.insert(QStringLiteral("strength"), jsonNumber(args.value(QStringLiteral("strength")), 1));
         if (patch.isEmpty())
             return err("bad_args", QStringLiteral("At least one animation field required"));
         m_controller->setClipAnimation(ref.track, ref.clip, which, patch);

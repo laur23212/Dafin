@@ -1591,10 +1591,19 @@ public:
     Q_INVOKABLE void setClipFade(int trackIndex, int clipIndex, double fadeInSeconds, double fadeOutSeconds);
     Q_INVOKABLE void setClipFadeCurve(int trackIndex, int clipIndex, const QString &curve,
                                       const QVariantList &handles = {});
-    // which: "animIn" | "animOut". Partial patch: kind / duration / curve (or legacy ease) /
-    // handles ([x1, y1, x2, y2] for the bezier curve).
+    // which: "animIn" | "animOut" | "animLoop". Partial patch: kind / duration / curve (or legacy
+    // ease) / handles ([x1, y1, x2, y2] for the bezier curve); animLoop takes kind / duration (one
+    // period) / strength.
     Q_INVOKABLE void setClipAnimation(int trackIndex, int clipIndex, const QString &which,
                                       const QVariantMap &patch);
+    // Dafin: the element animation gallery. slot "in" / "out" / "loop": [{id, label, category,
+    // trending}] in gallery order; categories: [{id, label}] with Trending first.
+    Q_INVOKABLE QVariantList clipAnimationKinds(const QString &slot) const;
+    Q_INVOKABLE QVariantList clipAnimationCategories(const QString &slot) const;
+    // A tile's pose at `progress` (0..1) of its preview cycle: {opacity, dx, dy, scaleX, scaleY,
+    // rotation}, dx / dy as fractions of the tile.
+    Q_INVOKABLE QVariantMap clipAnimationPreviewSample(const QString &kind, const QString &slot,
+                                                       double progress) const;
     // linkedAudio: also add the same transition between the two clips' linked audio, when they sit
     // next to each other on one audio track.
     Q_INVOKABLE void addTransition(int trackIndex, int clipIndex, const QString &kind, double durationSeconds,

@@ -1809,7 +1809,7 @@ QVariantMap PreviewController::dropAsset(const QString &kind, const QString &pay
         else if (kind == QLatin1String("animation")) {
             const QString which = payload.section(QLatin1Char(':'), 0, 0);
             const QString animKind = payload.section(QLatin1Char(':'), 1);
-            if ((which == QLatin1String("animIn") || which == QLatin1String("animOut")) && !animKind.isEmpty())
+            if ((which == QLatin1String("animIn") || which == QLatin1String("animOut") || which == QLatin1String("animLoop")) && !animKind.isEmpty())
                 m_app.setClipAnimation(track, clip, which, {{QStringLiteral("kind"), animKind}});
         }
         if (kind != QLatin1String("effect") && kind != QLatin1String("mask"))

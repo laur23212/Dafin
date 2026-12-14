@@ -1,0 +1,40 @@
+{
+  "format": 1,
+  "id": "dafin.anim.flame-in",
+  "label": "Flame In",
+  "category": "colour",
+  "gallery": [
+    "light",
+    "vfx"
+  ],
+  "sampleText": "Flame In",
+  "slots": [
+    "in",
+    "out"
+  ],
+  "order": 772,
+  "defaults": {
+    "unit": "character",
+    "stagger": 0.03,
+    "duration": 0.5,
+    "ease": "easeOut",
+    "order": "random"
+  },
+  "animators": [
+    {
+      "selectors": [
+        "stagger"
+      ],
+      "props": {
+        "opacity": 0,
+        "blur": 6,
+        "fillColor": "#ffff6a00",
+        "position": {
+          "x": 0,
+          "y": 0.4,
+          "unit": "em"
+        }
+      }
+    }
+  ]
+}

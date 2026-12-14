@@ -1,0 +1,45 @@
+{
+  "format": 1,
+  "id": "dafin.anim.soft-reveal-up",
+  "label": "Soft Reveal Up",
+  "category": "basic",
+  "gallery": [
+    "reveal",
+    "move"
+  ],
+  "sampleText": "Soft Reveal Up",
+  "slots": [
+    "in",
+    "out"
+  ],
+  "order": 750,
+  "defaults": {
+    "unit": "block",
+    "duration": 0.8,
+    "ease": "smooth"
+  },
+  "flags": {
+    "unitLocked": true,
+    "orderLocked": true,
+    "mirrorForOut": false
+  },
+  "animators": [
+    {
+      "selectors": [
+        "stagger"
+      ],
+      "props": {
+        "wipe": {
+          "enabled": true,
+          "angleDeg": -90,
+          "softness": 0.6
+        },
+        "position": {
+          "x": 0,
+          "y": 0.15,
+          "unit": "em"
+        }
+      }
+    }
+  ]
+}

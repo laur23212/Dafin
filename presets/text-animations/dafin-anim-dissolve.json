@@ -1,0 +1,47 @@
+{
+  "format": 1,
+  "id": "dafin.anim.dissolve",
+  "label": "Dissolve",
+  "category": "character",
+  "gallery": [
+    "fadeBlur",
+    "vfx"
+  ],
+  "sampleText": "Dissolve",
+  "slots": [
+    "in",
+    "out"
+  ],
+  "order": 652,
+  "defaults": {
+    "unit": "character",
+    "stagger": 0.025,
+    "duration": 0.6,
+    "ease": "smooth",
+    "order": "random"
+  },
+  "params": [
+    {
+      "id": "blur",
+      "type": "scalar",
+      "label": "Blur",
+      "unit": "px",
+      "min": 0,
+      "max": 48,
+      "step": 1,
+      "default": 30
+    }
+  ],
+  "animators": [
+    {
+      "selectors": [
+        "stagger"
+      ],
+      "props": {
+        "opacity": 0,
+        "blur": "{blur}",
+        "scale": 150
+      }
+    }
+  ]
+}

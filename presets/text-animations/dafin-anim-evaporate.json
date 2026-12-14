@@ -1,0 +1,68 @@
+{
+  "format": 1,
+  "id": "dafin.anim.evaporate",
+  "label": "Evaporate",
+  "category": "character",
+  "gallery": [
+    "fadeBlur",
+    "vfx"
+  ],
+  "sampleText": "Evaporate",
+  "slots": [
+    "in",
+    "out"
+  ],
+  "order": 650,
+  "defaults": {
+    "unit": "character",
+    "stagger": 0.03,
+    "duration": 0.7,
+    "ease": "easeOut",
+    "order": "random"
+  },
+  "flags": {
+    "mirrorForOut": false
+  },
+  "params": [
+    {
+      "id": "blur",
+      "type": "scalar",
+      "label": "Blur",
+      "unit": "px",
+      "min": 0,
+      "max": 48,
+      "step": 1,
+      "default": 16
+    },
+    {
+      "id": "height",
+      "type": "scalar",
+      "label": "Drift up",
+      "unit": "em",
+      "min": 0,
+      "max": 3,
+      "step": 0.05,
+      "default": 0.8
+    }
+  ],
+  "animators": [
+    {
+      "selectors": [
+        "stagger"
+      ],
+      "props": {
+        "opacity": 0,
+        "blur": "{blur}",
+        "scale": 125,
+        "position": {
+          "x": 0,
+          "y": {
+            "$": "height",
+            "mul": -1
+          },
+          "unit": "em"
+        }
+      }
+    }
+  ]
+}

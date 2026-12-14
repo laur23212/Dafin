@@ -1,0 +1,38 @@
+{
+  "format": 1,
+  "id": "dafin.anim.left-roll",
+  "label": "Left Roll",
+  "category": "character",
+  "gallery": [
+    "rotate"
+  ],
+  "sampleText": "Left Roll",
+  "slots": [
+    "in",
+    "out"
+  ],
+  "order": 708,
+  "defaults": {
+    "unit": "character",
+    "stagger": 0.04,
+    "duration": 0.45,
+    "ease": "easeOut",
+    "order": "forward"
+  },
+  "animators": [
+    {
+      "selectors": [
+        "stagger"
+      ],
+      "props": {
+        "opacity": 0,
+        "rotation": -90,
+        "position": {
+          "x": -0.5,
+          "y": 0,
+          "unit": "em"
+        }
+      }
+    }
+  ]
+}

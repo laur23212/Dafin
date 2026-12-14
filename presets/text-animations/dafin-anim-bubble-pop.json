@@ -1,0 +1,38 @@
+{
+  "format": 1,
+  "id": "dafin.anim.bubble-pop",
+  "label": "Bubble Pop",
+  "category": "character",
+  "gallery": [
+    "bounce"
+  ],
+  "sampleText": "Bubble Pop",
+  "slots": [
+    "in",
+    "out"
+  ],
+  "order": 740,
+  "defaults": {
+    "unit": "character",
+    "stagger": 0.05,
+    "duration": 0.45,
+    "ease": "back",
+    "order": "random"
+  },
+  "animators": [
+    {
+      "selectors": [
+        "stagger"
+      ],
+      "props": {
+        "opacity": 0,
+        "scale": 0,
+        "position": {
+          "x": 0,
+          "y": 0.4,
+          "unit": "em"
+        }
+      }
+    }
+  ]
+}

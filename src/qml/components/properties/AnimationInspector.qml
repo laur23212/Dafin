@@ -2,8 +2,9 @@ import QtQuick
 import QtQuick.Controls.Basic
 import QtQuick.Window
 import Drift
-// CapCut-style Animation: In / Out only.
-// Fade is one kind among slide/zoom/pop — same duration + style (Linear/Smooth/Natural/Custom).
+// Filmora-style Animation: In / Out / Loop tabs, category chips and a gallery of tiles that play
+// on hover (ClipAnimTile). Fade is one kind among slide / zoom / pop — same duration + style
+// (Linear / Smooth / Natural / Custom). Loop runs over the whole clip, one period at a time.
 Item {
     id: root
 
@@ -16,17 +17,10 @@ Item {
     readonly property string clipKind: hasSelection ? (clipData.kind || "") : ""
     readonly property bool supportsBodyAnim: clipKind === "video" || clipKind === "image"
                                              || clipKind === "shape" || clipKind === "text"
+                                             || clipKind === "vector" || clipKind === "pdf"
+                                             || clipKind === "composite"
     readonly property bool supportsFade: supportsBodyAnim || clipKind === "audio"
 
-    readonly property var animKinds: [
-        "none", "fade", "slideUp", "slideDown", "slideLeft", "slideRight",
-        "zoomIn", "zoomOut", "pop", "spinCW", "spinCCW", "bounce"
-    ]
-    readonly property var animKindLabels: [
-        qsTr("None"), qsTr("Fade"), qsTr("Slide up"), qsTr("Slide down"),
-        qsTr("Slide left"), qsTr("Slide right"), qsTr("Zoom in"), qsTr("Zoom out"),
-        qsTr("Pop"), qsTr("Spin CW"), qsTr("Spin CCW"), qsTr("Bounce")
-    ]
     readonly property var animIn: {
         void clipDataRevision
         return (clipData && clipData.animIn)
@@ -39,6 +33,27 @@ Item {
                ? clipData.animOut
                : { kind: "none", duration: 0.5, curve: "smooth" }
     }
+    readonly property var animLoop: {
+        void clipDataRevision
+        return (clipData && clipData.animLoop)
+               ? clipData.animLoop
+               : { kind: "none", duration: 1.0, strength: 1.0 }
+    }
+
+    // Gallery state: which tab, which chip. Survives selection changes like the Text tab's.
+    property string slot: "in"
+    property string category: "trending"
+    readonly property string slotKey: slot === "in" ? "animIn" : (slot === "out" ? "animOut" : "animLoop")
+    readonly property var slotData: slot === "in" ? animIn : (slot === "out" ? animOut : animLoop)
+    readonly property var kinds: EditorState.clipAnimationKinds(slot)
+    readonly property var categories: EditorState.clipAnimationCategories(slot)
+    readonly property var tileModel: {
+        const filtered = root.category.length === 0
+                         ? root.kinds
+                         : root.kinds.filter(k => root.category === "trending" ? k.trending
+                                                                               : k.category === root.category)
+        return [{ "id": "", "label": qsTr("None") }].concat(filtered)
+    }
 
     height: column.height
     implicitHeight: column.height
@@ -47,11 +62,8 @@ Item {
         EditorState.setClipAnimation(EditorState.selectedTrack, EditorState.selectedClip, which, patch)
     }
 
-    function applyBoth(kind) {
-        const curve = kind === "none" ? "smooth" : (root.animIn.curve || "smooth")
-        const duration = 0.5
-        root.setAnim("animIn", { kind: kind, duration: duration, curve: curve })
-        root.setAnim("animOut", { kind: kind, duration: duration, curve: curve })
+    function pick(kind) {
+        root.setAnim(root.slotKey, { kind: kind.length > 0 ? kind : "none" })
     }
 
     function setStyle(which, curve, handles) {
@@ -69,6 +81,10 @@ Item {
                 animInDurationField.value = root.animIn.duration || 0.5
             if (animOutDurationField && !animOutDurationField.activeFocus)
                 animOutDurationField.value = root.animOut.duration || 0.5
+            if (loopPeriodField && !loopPeriodField.activeFocus)
+                loopPeriodField.value = root.animLoop.duration || 1.0
+            if (loopStrengthField && !loopStrengthField.activeFocus)
+                loopStrengthField.value = Math.round((root.animLoop.strength === undefined ? 1 : root.animLoop.strength) * 100)
         }
         if (root.clipKind === "audio") {
             if (audioFadeInField && !audioFadeInField.activeFocus)
@@ -98,7 +114,7 @@ Item {
             compact: true
             glyph: Theme.icons.sparkles
             title: qsTr("Not available")
-            hint: qsTr("Animation applies to video, image, shape, text, and audio.")
+            hint: qsTr("Animation applies to video, image, element, shape, text and audio clips.")
         }
 
         // ----- Audio: volume fades only ----------------------------------------------------
@@ -163,49 +179,111 @@ Item {
             }
         }
 
-        // ----- Visual: CapCut In / Out -----------------------------------------------------
-        Text {
+        // ----- Visual: Filmora In / Out / Loop gallery --------------------------------------
+        Row {
             visible: root.supportsBodyAnim
-            width: parent.width
-            wrapMode: Text.WordWrap
-            text: qsTr("Pick how the clip enters and leaves. Fade is one option — same style controls as slide or zoom.")
-            color: Theme.c.animationInspector.foregroundMuted
-            font.family: Theme.fontFamily
-            font.pixelSize: Theme.fontSizeXs
-        }
-
-        Flow {
-            visible: root.supportsBodyAnim
-            width: parent.width
-            spacing: 6
+            spacing: Theme.spacingSm
 
             Repeater {
                 model: [
-                    { label: qsTr("Fade"), kind: "fade" },
-                    { label: qsTr("Slide up"), kind: "slideUp" },
-                    { label: qsTr("Pop"), kind: "pop" },
-                    { label: qsTr("Zoom in"), kind: "zoomIn" },
-                    { label: qsTr("Bounce"), kind: "bounce" },
-                    { label: qsTr("Clear"), kind: "none" }
+                    { "id": "in", "label": qsTr("In") },
+                    { "id": "out", "label": qsTr("Out") },
+                    { "id": "loop", "label": qsTr("Loop") }
                 ]
-                delegate: ThemedChip {
+                delegate: ThemedToggleButton {
                     required property var modelData
+                    width: 64
                     text: modelData.label
-                    selected: modelData.kind !== "none"
-                              && root.animIn.kind === modelData.kind
-                              && root.animOut.kind === modelData.kind
-                    onClicked: root.applyBoth(modelData.kind)
+                    checked: root.slot === modelData.id
+                    onClicked: {
+                        root.slot = modelData.id
+                        root.category = "trending"
+                        root.refreshFields()
+                    }
                 }
             }
         }
 
         Text {
             visible: root.supportsBodyAnim
-            text: qsTr("In")
+            width: parent.width
+            wrapMode: Text.WordWrap
+            text: root.slot === "loop"
+                  ? qsTr("Plays over the whole clip, again and again, on top of In and Out.")
+                  : (root.slot === "in" ? qsTr("How the clip enters. Hover a tile to see it.")
+                                        : qsTr("How the clip leaves. Hover a tile to see it."))
+            color: Theme.c.animationInspector.foregroundMuted
+            font.family: Theme.fontFamily
+            font.pixelSize: Theme.fontSizeXs
+        }
+
+        ScrollStrip {
+            visible: root.supportsBodyAnim
+            width: parent.width
+            height: Theme.controlHeightSm
+
+            Row {
+                height: parent.height
+                spacing: Theme.spacingSm
+
+                ThemedChip {
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: qsTr("All")
+                    variant: "secondary"
+                    selected: root.category.length === 0
+                    onClicked: root.category = ""
+                }
+                Repeater {
+                    model: root.categories
+                    delegate: ThemedChip {
+                        required property var modelData
+                        required property int index
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: modelData.label
+                        variant: "secondary"
+                        accentColor: Theme.categoryColor(index)
+                        selected: root.category === modelData.id
+                        onClicked: root.category = modelData.id
+                    }
+                }
+            }
+        }
+
+        Grid {
+            id: gallery
+            visible: root.supportsBodyAnim
+            width: parent.width
+            readonly property real gap: Theme.spacingMd
+            columns: Math.max(2, Math.floor((width + gap) / (78 + gap)))
+            columnSpacing: gap
+            rowSpacing: gap
+            readonly property real tileWidth: Math.floor((width - gap * (columns - 1)) / columns)
+
+            Repeater {
+                model: root.tileModel
+                delegate: ClipAnimTile {
+                    required property var modelData
+                    slot: root.slot
+                    kind: modelData.id
+                    label: modelData.label
+                    tileWidth: gallery.tileWidth
+                    selected: modelData.id.length === 0
+                              ? (root.slotData.kind || "none") === "none"
+                              : root.slotData.kind === modelData.id
+                    playing: root.visible && !EditorState.playing && modelData.id.length > 0
+                             && (Theme.touchUi ? selected : hovered)
+                    onClicked: root.pick(modelData.id)
+                }
+            }
+        }
+
+        Text {
+            visible: root.supportsBodyAnim && root.slot === "in"
+            text: qsTr("In: style and duration")
             SearchAnchor {
                 searchId: "animation-in"
                 title: qsTr("In animation")
-                keywords: "intro enter fade slide pop zoom bounce"
+                keywords: "intro enter fade slide pop zoom bounce flip spin swing elastic glitch"
             }
             color: Theme.c.animationInspector.foregroundMuted
             font.family: Theme.fontFamily
@@ -213,18 +291,12 @@ Item {
         }
 
         Row {
-            visible: root.supportsBodyAnim
+            visible: root.supportsBodyAnim && root.slot === "in"
             width: parent.width
             spacing: 6
 
-            ThemedComboBox {
-                width: Math.max(40, (parent.width - parent.spacing * 2 - 56) / 2)
-                model: root.animKindLabels
-                currentIndex: Math.max(0, root.animKinds.indexOf(root.animIn.kind || "none"))
-                onActivated: root.setAnim("animIn", { kind: root.animKinds[currentIndex] })
-            }
             CurveField {
-                width: Math.max(40, (parent.width - parent.spacing * 2 - 56) / 2)
+                width: Math.max(40, parent.width - parent.spacing - 72)
                 anchors.verticalCenter: parent.verticalCenter
                 domain: "fade"
                 curve: root.animIn.curve || root.clipData.fadeCurve || "smooth"
@@ -235,7 +307,7 @@ Item {
                 id: animInDurationField
                 to: 10
                 unit: "s"
-                width: 56
+                width: 72
                 decimals: 2
                 step: 0.05
                 from: 0
@@ -244,12 +316,12 @@ Item {
         }
 
         Text {
-            visible: root.supportsBodyAnim
-            text: qsTr("Out")
+            visible: root.supportsBodyAnim && root.slot === "out"
+            text: qsTr("Out: style and duration")
             SearchAnchor {
                 searchId: "animation-out"
                 title: qsTr("Out animation")
-                keywords: "outro exit fade slide pop zoom"
+                keywords: "outro exit fade slide pop zoom flip spin"
             }
             color: Theme.c.animationInspector.foregroundMuted
             font.family: Theme.fontFamily
@@ -257,18 +329,12 @@ Item {
         }
 
         Row {
-            visible: root.supportsBodyAnim
+            visible: root.supportsBodyAnim && root.slot === "out"
             width: parent.width
             spacing: 6
 
-            ThemedComboBox {
-                width: Math.max(40, (parent.width - parent.spacing * 2 - 56) / 2)
-                model: root.animKindLabels
-                currentIndex: Math.max(0, root.animKinds.indexOf(root.animOut.kind || "none"))
-                onActivated: root.setAnim("animOut", { kind: root.animKinds[currentIndex] })
-            }
             CurveField {
-                width: Math.max(40, (parent.width - parent.spacing * 2 - 56) / 2)
+                width: Math.max(40, parent.width - parent.spacing - 72)
                 anchors.verticalCenter: parent.verticalCenter
                 domain: "fade"
                 curve: root.animOut.curve || root.clipData.fadeCurve || "smooth"
@@ -279,11 +345,51 @@ Item {
                 id: animOutDurationField
                 to: 10
                 unit: "s"
-                width: 56
+                width: 72
                 decimals: 2
                 step: 0.05
                 from: 0
                 onEdited: v => root.setAnim("animOut", { duration: v })
+            }
+        }
+
+        Text {
+            visible: root.supportsBodyAnim && root.slot === "loop"
+            text: qsTr("Loop: period and strength")
+            SearchAnchor {
+                searchId: "animation-loop"
+                title: qsTr("Loop animation")
+                keywords: "loop repeat float pulse heartbeat swing sway shake wobble blink"
+            }
+            color: Theme.c.animationInspector.foregroundMuted
+            font.family: Theme.fontFamily
+            font.pixelSize: Theme.fontSizeXs
+        }
+
+        Row {
+            visible: root.supportsBodyAnim && root.slot === "loop"
+            width: parent.width
+            spacing: 6
+
+            ThemedNumberField {
+                id: loopPeriodField
+                width: (parent.width - parent.spacing) / 2
+                from: 0.1
+                to: 10
+                unit: "s"
+                decimals: 2
+                step: 0.05
+                onEdited: v => root.setAnim("animLoop", { duration: v })
+            }
+            ThemedNumberField {
+                id: loopStrengthField
+                width: (parent.width - parent.spacing) / 2
+                from: 0
+                to: 300
+                unit: "%"
+                decimals: 0
+                step: 5
+                onEdited: v => root.setAnim("animLoop", { strength: v / 100 })
             }
         }
 
@@ -295,7 +401,7 @@ Item {
         }
         ThemedButton {
             id: animationCustomCurveButton
-            visible: root.supportsBodyAnim
+            visible: root.supportsBodyAnim && root.slot !== "loop"
                      && ((root.animIn.curve || "") === "custom"
                          || (root.animOut.curve || "") === "custom"
                          || (root.clipData.fadeCurve || "") === "custom")

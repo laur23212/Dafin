@@ -1,0 +1,39 @@
+{
+  "format": 1,
+  "id": "dafin.anim.spring-letters",
+  "label": "Spring Letters",
+  "category": "character",
+  "gallery": [
+    "bounce",
+    "trending"
+  ],
+  "sampleText": "Spring Letters",
+  "slots": [
+    "in",
+    "out"
+  ],
+  "order": 738,
+  "defaults": {
+    "unit": "character",
+    "stagger": 0.04,
+    "duration": 0.55,
+    "ease": "back",
+    "order": "forward"
+  },
+  "animators": [
+    {
+      "selectors": [
+        "stagger"
+      ],
+      "props": {
+        "opacity": 0,
+        "scaleY": 0,
+        "position": {
+          "x": 0,
+          "y": 0.5,
+          "unit": "em"
+        }
+      }
+    }
+  ]
+}

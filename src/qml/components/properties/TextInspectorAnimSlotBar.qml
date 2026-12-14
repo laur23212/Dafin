@@ -19,7 +19,7 @@ Row {
             checked: inspector.animSlot === modelData.id
             onClicked: {
                 inspector.animSlot = modelData.id
-                inspector.animCategory = ""
+                inspector.animCategory = "trending"
             }
         }
     }

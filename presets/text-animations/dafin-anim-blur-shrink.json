@@ -1,0 +1,55 @@
+{
+  "format": 1,
+  "id": "dafin.anim.blur-shrink",
+  "label": "Blur Shrink",
+  "category": "basic",
+  "gallery": [
+    "fadeBlur",
+    "zoom"
+  ],
+  "sampleText": "Blur Shrink",
+  "slots": [
+    "in",
+    "out"
+  ],
+  "order": 644,
+  "defaults": {
+    "unit": "block",
+    "duration": 0.6,
+    "ease": "easeOut"
+  },
+  "params": [
+    {
+      "id": "blur",
+      "type": "scalar",
+      "label": "Blur",
+      "unit": "px",
+      "min": 0,
+      "max": 48,
+      "step": 1,
+      "default": 20
+    },
+    {
+      "id": "from",
+      "type": "scalar",
+      "label": "Start size",
+      "unit": "%",
+      "min": 100,
+      "max": 400,
+      "step": 5,
+      "default": 180
+    }
+  ],
+  "animators": [
+    {
+      "selectors": [
+        "stagger"
+      ],
+      "props": {
+        "opacity": 0,
+        "blur": "{blur}",
+        "scale": "{from}"
+      }
+    }
+  ]
+}

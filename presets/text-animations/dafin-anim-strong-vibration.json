@@ -1,0 +1,59 @@
+{
+  "format": 1,
+  "id": "dafin.anim.strong-vibration",
+  "label": "Strong Vibration",
+  "category": "kinetic",
+  "gallery": [
+    "vfx"
+  ],
+  "sampleText": "Strong Vibration",
+  "slots": [
+    "loop"
+  ],
+  "order": 796,
+  "params": [
+    {
+      "id": "amount",
+      "type": "scalar",
+      "label": "Amount",
+      "unit": "px",
+      "min": 0,
+      "max": 30,
+      "step": 0.5,
+      "default": 6
+    },
+    {
+      "id": "speed",
+      "type": "scalar",
+      "label": "Speed",
+      "unit": "Hz",
+      "min": 0.1,
+      "max": 40,
+      "step": 0.1,
+      "default": 25
+    }
+  ],
+  "animators": [
+    {
+      "selectors": [
+        {
+          "driver": "wiggle",
+          "domain": "block",
+          "wave": "noise",
+          "frequencyHz": "{speed}",
+          "spatialPhaseDeg": 97,
+          "minAmount": -100,
+          "maxAmount": 100
+        }
+      ],
+      "props": {
+        "position": {
+          "x": "{amount}",
+          "y": "{amount}",
+          "unit": "px"
+        },
+        "rotation": 1.5
+      }
+    }
+  ]
+}

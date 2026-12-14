@@ -2025,7 +2025,8 @@ QVariantMap AppController::clipboardAttributes() const
                                            || c.flipH || c.flipV
                                            || !item.masks.isEmpty()
                                            || c.animIn.kind != drift::ClipAnimKind::None
-                                           || c.animOut.kind != drift::ClipAnimKind::None);
+                                           || c.animOut.kind != drift::ClipAnimKind::None
+                                           || c.animLoop.kind != drift::ClipAnimKind::None);
     out.insert(QStringLiteral("hasTransform"), hasTransform);
 
     const bool isAudioOrVideo = (c.type == drift::ClipType::Video || c.type == drift::ClipType::Audio);
@@ -2178,6 +2179,7 @@ void AppController::pasteAttributes(const QVariantMap &options)
             pendingMasks.append(qMakePair(targetClip.id, sourceItem.masks));
             targetClip.animIn = sourceClip.animIn;
             targetClip.animOut = sourceClip.animOut;
+            targetClip.animLoop = sourceClip.animLoop;
             if (targetClip.animIn.durationUs > targetDurationUs)
                 targetClip.animIn.durationUs = targetDurationUs;
             if (targetClip.animOut.durationUs > targetDurationUs)

@@ -10,6 +10,7 @@
 // caches have no other owner outside src/engine to ask. A one-line forwarder on GpuCompositor
 // would restore the boundary.
 #include "engine/encode/MediaEditor.h"
+#include <QCoreApplication>
 #include <atomic>
 #include <memory>
 
@@ -783,7 +784,8 @@ void AppController::dissolveComposite(int trackIndex, int clipIndex)
     const bool discarding =
         !composite.effects.isEmpty() || !composite.audioEffects.isEmpty() || composite.fadeInUs > 0
         || composite.fadeOutUs > 0 || composite.animIn.kind != drift::ClipAnimKind::None
-        || composite.animOut.kind != drift::ClipAnimKind::None || !composite.opacity.isEmpty()
+        || composite.animOut.kind != drift::ClipAnimKind::None
+        || composite.animLoop.kind != drift::ClipAnimKind::None || !composite.opacity.isEmpty()
         || !composite.transformX.isEmpty() || !composite.transformY.isEmpty()
         || !composite.transformW.isEmpty() || !composite.transformH.isEmpty()
         || !composite.rotation.isEmpty() || !composite.volume.isEmpty() || composite.flipH
@@ -1986,12 +1988,37 @@ void AppController::setClipAnimation(int trackIndex, int clipIndex, const QStrin
 
     const bool isIn = which == QLatin1String("animIn");
     const bool isOut = which == QLatin1String("animOut");
+    if (which == QLatin1String("animLoop")) {
+        // Dafin: the Loop slot runs over the whole clip; it has no edge fade and no curve.
+        drift::ClipAnimation next = clip.animLoop;
+        if (patch.contains(QStringLiteral("kind"))) {
+            next.kind = drift::clipAnimKindFromString(patch.value(QStringLiteral("kind")).toString());
+            if (!drift::clipAnimKindIsLoop(next.kind))
+                next.kind = drift::ClipAnimKind::None;
+        }
+        if (patch.contains(QStringLiteral("duration")))
+            next.durationUs = drift::secondsToUs(qBound(0.1, patch.value(QStringLiteral("duration")).toDouble(), 10.0));
+        if (patch.contains(QStringLiteral("strength")))
+            next.strength = qBound(0.0, patch.value(QStringLiteral("strength")).toDouble(), 3.0);
+        if (next.durationUs <= 0)
+            next.durationUs = 1000000;
+        if (next == clip.animLoop)
+            return;
+        const drift::Project before = m_project;
+        m_project.tracks()[trackIndex].clips[clipIndex].animLoop = next;
+        pushProjectEdit(before, tr("Clip animation changed"));
+        finishEdit(tr("Clip animation updated"));
+        return;
+    }
     if (!isIn && !isOut)
         return;
 
     drift::ClipAnimation next = isIn ? clip.animIn : clip.animOut;
-    if (patch.contains(QStringLiteral("kind")))
+    if (patch.contains(QStringLiteral("kind"))) {
         next.kind = drift::clipAnimKindFromString(patch.value(QStringLiteral("kind")).toString());
+        if (drift::clipAnimKindIsLoop(next.kind)) // a Loop kind belongs in animLoop
+            next.kind = drift::ClipAnimKind::None;
+    }
     if (patch.contains(QStringLiteral("duration")))
         next.durationUs =
             drift::secondsToUs(qBound(0.0, patch.value(QStringLiteral("duration")).toDouble(), 10.0));
@@ -2050,4 +2077,56 @@ void AppController::setClipAnimation(int trackIndex, int clipIndex, const QStrin
 
     pushProjectEdit(before, tr("Clip animation changed"));
     finishEdit(tr("Clip animation updated"));
+}
+
+// Dafin: the element animation gallery (AnimationInspector).
+QVariantList AppController::clipAnimationKinds(const QString &slot) const
+{
+    const bool loop = slot == QLatin1String("loop");
+    QVariantList out;
+    for (const drift::ClipAnimKindInfo &info : drift::clipAnimKindTable()) {
+        if (info.loop != loop)
+            continue;
+        out.append(QVariantMap{
+            {QStringLiteral("id"), QLatin1String(info.id)},
+            {QStringLiteral("label"), QCoreApplication::translate("ClipAnimationGallery", info.label)},
+            {QStringLiteral("category"), QLatin1String(info.category)},
+            {QStringLiteral("trending"), info.trending},
+        });
+    }
+    return out;
+}
+
+QVariantList AppController::clipAnimationCategories(const QString &slot) const
+{
+    const bool loop = slot == QLatin1String("loop");
+    const QList<QPair<QString, QString>> order = loop
+        ? QList<QPair<QString, QString>>{{QStringLiteral("trending"), tr("Trending")},
+                                         {QStringLiteral("motion"), tr("Motion")},
+                                         {QStringLiteral("vfx"), tr("VFX")}}
+        : QList<QPair<QString, QString>>{{QStringLiteral("trending"), tr("Trending")},
+                                         {QStringLiteral("basic"), tr("Fade & Basic")},
+                                         {QStringLiteral("slide"), tr("Slide & Move")},
+                                         {QStringLiteral("zoom"), tr("Zoom")},
+                                         {QStringLiteral("rotate"), tr("Rotate")},
+                                         {QStringLiteral("flip"), tr("Flip")},
+                                         {QStringLiteral("bounce"), tr("Bounce & Pop")},
+                                         {QStringLiteral("vfx"), tr("VFX")}};
+    QVariantList out;
+    for (const auto &entry : order)
+        out.append(QVariantMap{{QStringLiteral("id"), entry.first}, {QStringLiteral("label"), entry.second}});
+    return out;
+}
+
+QVariantMap AppController::clipAnimationPreviewSample(const QString &kind, const QString &slot, double progress) const
+{
+    const drift::ClipAnimSample s = drift::previewClipAnimation(drift::clipAnimKindFromString(kind), slot, progress);
+    return {
+        {QStringLiteral("opacity"), qBound(0.0, s.opacity, 1.0)},
+        {QStringLiteral("dx"), s.dx},
+        {QStringLiteral("dy"), s.dy},
+        {QStringLiteral("scaleX"), s.scale * s.scaleX},
+        {QStringLiteral("scaleY"), s.scale * s.scaleY},
+        {QStringLiteral("rotation"), s.rotationDeg},
+    };
 }

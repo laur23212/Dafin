@@ -7,6 +7,7 @@
 #include <QJsonArray>
 #include <QJsonObject>
 #include <QList>
+#include <QPair>
 #include <QMap>
 #include <QString>
 #include <QStringList>
@@ -24,6 +25,10 @@ struct TextAnimationPreset
     QString id;
     QString label;
     QString category;   // gallery chip: basic, character, word, kinetic, light, colour, hold, imported
+    // Dafin: Filmora-style gallery groups ("trending", "fadeBlur", "typing", "zoom", "move",
+    // "rotate", "bounce", "reveal", "vfx", "light", "elegant"; Loop: "motion", "vfx", "karaoke").
+    // Empty in the file = derived from the id, label and category (textAnimationGalleryGroups).
+    QStringList gallery;
     QString sampleText; // thumbnail text
     QList<TextAnimSlotKind> slotKinds;
     int order = 100;
@@ -78,6 +83,14 @@ private:
 };
 
 bool isUserTextAnimationPresetId(const QString &id);
+
+// Dafin: the gallery chips a preset is listed under, a preset can sit under several (a String Blur
+// is under Trending and Fade & Blur). Uses `gallery` when the file names groups, else rules on the
+// id, label and category, so older and user presets land somewhere sensible.
+QStringList textAnimationGalleryGroups(const TextAnimationPreset &preset);
+// The chips in gallery order for one slot ("in" / "out" share a list, "loop" has its own):
+// {id, untranslated label}. Trending first.
+QList<QPair<QString, QString>> textAnimationGalleryOrder(TextAnimSlotKind kind);
 
 // Substitute params into the preset's animators for one slot kind. Fills the caret and the
 // slot's delay/duration when the preset declares them.

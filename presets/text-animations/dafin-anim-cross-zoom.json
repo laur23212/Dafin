@@ -1,0 +1,32 @@
+{
+  "format": 1,
+  "id": "dafin.anim.cross-zoom",
+  "label": "Cross Zoom",
+  "category": "basic",
+  "gallery": [
+    "zoom"
+  ],
+  "sampleText": "Cross Zoom",
+  "slots": [
+    "in",
+    "out"
+  ],
+  "order": 666,
+  "defaults": {
+    "unit": "block",
+    "duration": 0.5,
+    "ease": "easeOut"
+  },
+  "animators": [
+    {
+      "selectors": [
+        "stagger"
+      ],
+      "props": {
+        "opacity": 0,
+        "scale": 300,
+        "blur": 12
+      }
+    }
+  ]
+}

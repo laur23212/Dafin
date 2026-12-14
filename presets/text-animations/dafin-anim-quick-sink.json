@@ -1,0 +1,37 @@
+{
+  "format": 1,
+  "id": "dafin.anim.quick-sink",
+  "label": "Quick Sink",
+  "category": "basic",
+  "gallery": [
+    "fadeBlur",
+    "move"
+  ],
+  "sampleText": "Quick Sink",
+  "slots": [
+    "in",
+    "out"
+  ],
+  "order": 648,
+  "defaults": {
+    "unit": "block",
+    "duration": 0.3,
+    "ease": "easeOut"
+  },
+  "animators": [
+    {
+      "selectors": [
+        "stagger"
+      ],
+      "props": {
+        "opacity": 0,
+        "blur": 12,
+        "position": {
+          "x": 0,
+          "y": -0.25,
+          "unit": "box"
+        }
+      }
+    }
+  ]
+}

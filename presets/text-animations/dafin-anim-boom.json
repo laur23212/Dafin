@@ -1,0 +1,33 @@
+{
+  "format": 1,
+  "id": "dafin.anim.boom",
+  "label": "Boom",
+  "category": "basic",
+  "gallery": [
+    "bounce",
+    "zoom"
+  ],
+  "sampleText": "Boom",
+  "slots": [
+    "in",
+    "out"
+  ],
+  "order": 736,
+  "defaults": {
+    "unit": "block",
+    "duration": 0.35,
+    "ease": "back"
+  },
+  "animators": [
+    {
+      "selectors": [
+        "stagger"
+      ],
+      "props": {
+        "opacity": 0,
+        "scale": 250,
+        "blur": 6
+      }
+    }
+  ]
+}

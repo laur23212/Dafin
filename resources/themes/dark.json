@@ -2518,6 +2518,20 @@
       "foreground": "$semantic.panel.foreground",
       "foregroundSelected": "$semantic.primary"
     },
+    "clipAnimTile": {
+      "background": "$semantic.preview.textStyleBackground",
+      "border": "$semantic.preview.textStyleBorder",
+      "borderHover": "$semantic.panel.muted",
+      "borderSelected": "$semantic.primary",
+      "borderWidth": "$metrics.borderWidth",
+      "borderWidthFocus": "$metrics.borderWidthFocus",
+      "element": "$semantic.primary",
+      "elementForeground": "$semantic.primaryForeground",
+      "foreground": "$semantic.panel.foreground",
+      "foregroundMuted": "$semantic.mutedForeground",
+      "foregroundSelected": "$semantic.primary",
+      "radius": "$metrics.radius.sm"
+    },
     "textContentResizeGrip": {
       "background": "$semantic.panel.border",
       "backgroundActive": "$semantic.mutedForeground",

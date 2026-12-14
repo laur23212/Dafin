@@ -1,0 +1,46 @@
+{
+  "format": 1,
+  "id": "dafin.anim.type-pop",
+  "label": "Type & Pop",
+  "category": "character",
+  "gallery": [
+    "typing",
+    "bounce"
+  ],
+  "sampleText": "Type & Pop",
+  "slots": [
+    "in",
+    "out"
+  ],
+  "order": 616,
+  "defaults": {
+    "unit": "character",
+    "stagger": 0.06,
+    "duration": 0.2,
+    "ease": "back",
+    "order": "forward"
+  },
+  "params": [
+    {
+      "id": "from",
+      "type": "scalar",
+      "label": "Start size",
+      "unit": "%",
+      "min": 0,
+      "max": 200,
+      "step": 5,
+      "default": 40
+    }
+  ],
+  "animators": [
+    {
+      "selectors": [
+        "stagger"
+      ],
+      "props": {
+        "opacity": 0,
+        "scale": "{from}"
+      }
+    }
+  ]
+}

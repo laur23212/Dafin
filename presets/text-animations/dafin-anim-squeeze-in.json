@@ -1,0 +1,32 @@
+{
+  "format": 1,
+  "id": "dafin.anim.squeeze-in",
+  "label": "Squeeze In",
+  "category": "basic",
+  "gallery": [
+    "zoom"
+  ],
+  "sampleText": "Squeeze In",
+  "slots": [
+    "in",
+    "out"
+  ],
+  "order": 678,
+  "defaults": {
+    "unit": "block",
+    "duration": 0.45,
+    "ease": "easeOut"
+  },
+  "animators": [
+    {
+      "selectors": [
+        "stagger"
+      ],
+      "props": {
+        "opacity": 0,
+        "scaleX": 250,
+        "scaleY": 40
+      }
+    }
+  ]
+}

@@ -177,6 +177,7 @@ private slots:
     void textStyleV7RoundTrip();
     void textAnimationPresetsAreWellFormed();
     void textStringBlurIsSynchronisedAndSymmetric();
+    void textAnimationGalleryChips();
     void textScatterGivesEachFragmentItsOwnOffset();
     void legacyTextAnimationParity();
     void textKeyframeKeysAreDynamic();
@@ -259,6 +260,7 @@ private slots:
     void backgroundSerialization();
     void fadeSerializationAndMultiplier();
     void clipAnimationSerializationAndSample();
+    void clipAnimationGalleryKindsSettleAndLoop();
     void rebaseClipLayoutFreezesImplicitSize();
     void rebaseClipLayoutShiftsKeyframedPosition();
     void rebaseClipLayoutHoldsNestedContentStill();
@@ -5234,6 +5236,80 @@ void CoreTest::clipAnimationSerializationAndSample()
     QVERIFY(smoothMid.scale < linearQuarter.scale - 0.01);
 }
 
+// Dafin: every element animation in the gallery is at rest once its In has played and before its
+// Out starts, moves while it plays, and its id reads back; Loop kinds only play from the Loop
+// slot and are saved with the clip only when set.
+void CoreTest::clipAnimationGalleryKindsSettleAndLoop()
+{
+    int inOut = 0, loops = 0;
+    for (const drift::ClipAnimKindInfo &info : drift::clipAnimKindTable()) {
+        QCOMPARE(drift::clipAnimKindFromString(QLatin1String(info.id)), info.kind);
+        QCOMPARE(drift::clipAnimKindIsLoop(info.kind), info.loop);
+        bool moved = info.kind == drift::ClipAnimKind::Fade; // Fade's opacity comes from fadeMultiplier
+        for (double p = 0.0; p <= 1.0 && !moved; p += 0.02) {
+            const drift::ClipAnimSample s = drift::previewClipAnimation(info.kind, info.loop ? QStringLiteral("loop")
+                                                                                          : QStringLiteral("in"), p);
+            moved = std::abs(s.opacity - 1.0) > 1e-3 || std::abs(s.dx) > 1e-3 || std::abs(s.dy) > 1e-3
+                    || std::abs(s.scale * s.scaleX - 1.0) > 1e-3 || std::abs(s.scale * s.scaleY - 1.0) > 1e-3
+                    || std::abs(s.rotationDeg) > 1e-3;
+        }
+        QVERIFY2(moved, info.id);
+        if (info.loop) {
+            ++loops;
+            continue;
+        }
+        ++inOut;
+        drift::ClipAnimation anim;
+        anim.kind = info.kind;
+        anim.durationUs = drift::secondsToUs(0.5);
+        for (double t : {0.5, 1.0, 1.5}) {
+            const drift::ClipAnimSample s =
+                drift::evaluateClipAnimation(0, drift::secondsToUs(2.0), anim, anim, drift::secondsToUs(t), 1920, 1080);
+            QVERIFY2(std::abs(s.opacity - 1.0) < 1e-6 && std::abs(s.dx) < 1e-6 && std::abs(s.dy) < 1e-6
+                         && std::abs(s.scale - 1.0) < 1e-6 && std::abs(s.scaleX - 1.0) < 1e-6
+                         && std::abs(s.scaleY - 1.0) < 1e-6 && std::abs(s.rotationDeg) < 1e-6,
+                     info.id);
+        }
+        // Not a Loop kind, so the Loop slot ignores it.
+        const drift::ClipAnimSample asLoop =
+            drift::evaluateClipAnimation(0, drift::secondsToUs(2.0), {}, {}, anim, drift::secondsToUs(1.0), 100, 100);
+        QCOMPARE(asLoop.opacity, 1.0);
+    }
+    QVERIFY(inOut >= 40);
+    QVERIFY(loops >= 15);
+
+    // A Loop plays over the whole clip, in step with its period.
+    drift::ClipAnimation loop;
+    loop.kind = drift::ClipAnimKind::LoopFloat;
+    loop.durationUs = drift::secondsToUs(1.0);
+    const auto dyAt = [&](double t) {
+        return drift::evaluateClipAnimation(0, drift::secondsToUs(4.0), {}, {}, loop, drift::secondsToUs(t), 100, 100).dy;
+    };
+    QVERIFY(std::abs(dyAt(0.25)) > 1.0);
+    QVERIFY(std::abs(dyAt(0.25) - dyAt(2.25)) < 1e-9);
+    loop.strength = 2.0;
+    QVERIFY(std::abs(dyAt(0.25)) > 5.0);
+
+    // Saved only when set, read back with its period and strength.
+    drift::Project project;
+    project.tracks().clear();
+    project.tracks().append(drift::Track{.type = drift::TrackType::Video});
+    drift::Clip clip;
+    clip.id = QStringLiteral("loop-clip");
+    clip.type = drift::ClipType::Shape;
+    clip.timelineDuration = drift::secondsToUs(3.0);
+    project.tracks()[0].clips.append(clip);
+    QVERIFY(!QJsonDocument(project.toJson()).toJson().contains("animLoop"));
+    project.tracks()[0].clips[0].animLoop = loop;
+    QString error;
+    const drift::Project loaded = drift::Project::fromJson(project.toJson(), &error);
+    QVERIFY2(error.isEmpty(), qPrintable(error));
+    const drift::Clip &c = loaded.tracks()[0].clips[0];
+    QCOMPARE(c.animLoop.kind, drift::ClipAnimKind::LoopFloat);
+    QCOMPARE(c.animLoop.durationUs, drift::secondsToUs(1.0));
+    QCOMPARE(c.animLoop.strength, 2.0);
+}
+
 // A canvas resize must not move or rescale anything: clips that relied on the
 // implicit full-canvas size get that size frozen, so they overflow the smaller
 // frame instead of shrinking with it.
@@ -7961,6 +8037,50 @@ void CoreTest::textAnimationPresetsAreWellFormed()
 // String Blur (Dafin): In and Out as separate slots, no implicit stagger, blur and opacity driven
 // by the same coverage (so they cannot drift apart), Out the exact time-reverse of In, nothing
 // else in the pose touched, and the fitted timing leaves the text readable on short clips.
+// Dafin: the Filmora-style gallery. Every built-in preset sits under at least one chip, the
+// Typewriter and String Blur families are under Trending and their own chip, and a file that
+// names its groups keeps them through a write and read.
+void CoreTest::textAnimationGalleryChips()
+{
+    using namespace drift;
+    for (const TextAnimationPreset &preset : TextAnimationPresetCatalog::instance().presets())
+        QVERIFY2(!textAnimationGalleryGroups(preset).isEmpty(), qPrintable(preset.id));
+    const auto groupsOf = [](const char *id) {
+        const auto preset = TextAnimationPresetCatalog::instance().presetForId(QLatin1String(id));
+        return preset ? textAnimationGalleryGroups(*preset) : QStringList{};
+    };
+    QVERIFY(groupsOf("typewriter").contains(QStringLiteral("trending")));
+    QVERIFY(groupsOf("typewriter").contains(QStringLiteral("typing")));
+    QVERIFY(groupsOf("string-blur-characters").contains(QStringLiteral("fadeBlur")));
+    QVERIFY(groupsOf("dafin.anim.typing-cursor").contains(QStringLiteral("typing")));
+    QVERIFY(groupsOf("dafin.anim.string-blur-wave").contains(QStringLiteral("fadeBlur")));
+    QVERIFY(groupsOf("wave").contains(QStringLiteral("motion")));
+    QVERIFY(groupsOf("karaoke-pop").contains(QStringLiteral("karaoke")));
+    // The new families are there, and each one is a reveal with the common controls.
+    int typing = 0, stringBlur = 0, loops = 0;
+    for (const TextAnimationPreset &preset : TextAnimationPresetCatalog::instance().presets()) {
+        if (!preset.id.startsWith(QLatin1String("dafin.anim.")))
+            continue;
+        const QStringList groups = textAnimationGalleryGroups(preset);
+        typing += groups.contains(QStringLiteral("typing")) ? 1 : 0;
+        stringBlur += preset.label.startsWith(QLatin1String("String Blur")) ? 1 : 0;
+        loops += preset.supportsSlot(TextAnimSlotKind::Loop) ? 1 : 0;
+    }
+    QVERIFY(typing >= 10);
+    QVERIFY(stringBlur >= 7);
+    QVERIFY(loops >= 20);
+
+    TextAnimationPreset named = *TextAnimationPresetCatalog::instance().presetForId(QStringLiteral("fade"));
+    named.gallery = {QStringLiteral("zoom")};
+    const auto back = TextAnimationPreset::fromJson(named.toJson());
+    QVERIFY(back);
+    QCOMPARE(back->gallery, QStringList{QStringLiteral("zoom")});
+    QCOMPARE(textAnimationGalleryGroups(*back), (QStringList{QStringLiteral("trending"), QStringLiteral("zoom")}));
+    // The chip order puts Trending first for both kinds of slot.
+    QCOMPARE(textAnimationGalleryOrder(TextAnimSlotKind::In).first().first, QStringLiteral("trending"));
+    QCOMPARE(textAnimationGalleryOrder(TextAnimSlotKind::Loop).first().first, QStringLiteral("trending"));
+}
+
 void CoreTest::textStringBlurIsSynchronisedAndSymmetric()
 {
     using namespace drift;

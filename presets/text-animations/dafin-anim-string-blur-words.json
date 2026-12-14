@@ -1,0 +1,44 @@
+{
+  "format": 1,
+  "id": "dafin.anim.string-blur-words",
+  "label": "String Blur by Word",
+  "category": "word",
+  "gallery": [
+    "fadeBlur"
+  ],
+  "sampleText": "String blur words",
+  "slots": [
+    "in",
+    "out"
+  ],
+  "order": 626,
+  "defaults": {
+    "unit": "word",
+    "stagger": 0.0,
+    "duration": 0.8,
+    "ease": "linear"
+  },
+  "params": [
+    {
+      "id": "blur",
+      "type": "scalar",
+      "label": "Blur strength",
+      "unit": "px",
+      "min": 0,
+      "max": 48,
+      "step": 1,
+      "default": 24
+    }
+  ],
+  "animators": [
+    {
+      "selectors": [
+        "stagger"
+      ],
+      "props": {
+        "opacity": 0,
+        "blur": "{blur}"
+      }
+    }
+  ]
+}

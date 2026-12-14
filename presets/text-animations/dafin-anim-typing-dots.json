@@ -1,0 +1,58 @@
+{
+  "format": 1,
+  "id": "dafin.anim.typing-dots",
+  "label": "Fade Type",
+  "category": "kinetic",
+  "gallery": [
+    "vfx"
+  ],
+  "sampleText": "Fade Type",
+  "slots": [
+    "loop"
+  ],
+  "order": 818,
+  "params": [
+    {
+      "id": "depth",
+      "type": "scalar",
+      "label": "Depth",
+      "unit": "",
+      "min": 0,
+      "max": 1,
+      "step": 0.05,
+      "default": 0.6
+    },
+    {
+      "id": "speed",
+      "type": "scalar",
+      "label": "Speed",
+      "unit": "Hz",
+      "min": 0.1,
+      "max": 8,
+      "step": 0.1,
+      "default": 1.0
+    }
+  ],
+  "animators": [
+    {
+      "selectors": [
+        {
+          "driver": "wiggle",
+          "domain": "character",
+          "wave": "sine",
+          "frequencyHz": "{speed}",
+          "spatialPhaseDeg": 60,
+          "minAmount": 0,
+          "maxAmount": 100
+        }
+      ],
+      "props": {
+        "opacity": {
+          "$": "depth",
+          "mul": -100,
+          "add": 100
+        }
+      }
+    }
+  ]
+}

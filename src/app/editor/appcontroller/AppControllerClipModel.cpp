@@ -1078,6 +1078,11 @@ QVariantMap AppController::clipToMap(const drift::Clip &clip, const drift::Clip 
              {QStringLiteral("curve"), drift::fadeCurveToString(clip.animOut.curve)},
              {QStringLiteral("handles"), handlesToVariant(clip.animOut.shape)},
          }},
+        {QStringLiteral("animLoop"), QVariantMap{
+             {QStringLiteral("kind"), drift::clipAnimKindToString(clip.animLoop.kind)},
+             {QStringLiteral("duration"), drift::usToSeconds(clip.animLoop.durationUs)},
+             {QStringLiteral("strength"), clip.animLoop.strength},
+         }},
         {QStringLiteral("effects"), effects},
         {QStringLiteral("audioEffects"), audioEffects},
         {QStringLiteral("keyframes"), keyframesToMap(clip)},

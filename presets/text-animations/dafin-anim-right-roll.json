@@ -1,0 +1,38 @@
+{
+  "format": 1,
+  "id": "dafin.anim.right-roll",
+  "label": "Right Roll",
+  "category": "character",
+  "gallery": [
+    "rotate"
+  ],
+  "sampleText": "Right Roll",
+  "slots": [
+    "in",
+    "out"
+  ],
+  "order": 710,
+  "defaults": {
+    "unit": "character",
+    "stagger": 0.04,
+    "duration": 0.45,
+    "ease": "easeOut",
+    "order": "backward"
+  },
+  "animators": [
+    {
+      "selectors": [
+        "stagger"
+      ],
+      "props": {
+        "opacity": 0,
+        "rotation": 90,
+        "position": {
+          "x": 0.5,
+          "y": 0,
+          "unit": "em"
+        }
+      }
+    }
+  ]
+}

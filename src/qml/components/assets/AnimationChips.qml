@@ -3,25 +3,15 @@ import QtQuick.Controls.Basic
 import Drift
 // Dafin: In / Out clip animations as draggable chips, so an animation can be dropped on a clip
 // (or tapped to apply it to the selected clip) instead of going through the Animation menu.
-// Payload is "animIn:<kind>" / "animOut:<kind>", the slots and kinds AnimationInspector edits.
+// Payload is "animIn:<kind>" / "animOut:<kind>" / "animLoop:<kind>", the slots and kinds AnimationInspector edits.
 Column {
     id: root
     spacing: Theme.spacingSm
 
     property string which: "animIn"
-    readonly property var kinds: [
-        { kind: "fade", label: qsTr("Fade") },
-        { kind: "slideUp", label: qsTr("Slide up") },
-        { kind: "slideDown", label: qsTr("Slide down") },
-        { kind: "slideLeft", label: qsTr("Slide left") },
-        { kind: "slideRight", label: qsTr("Slide right") },
-        { kind: "zoomIn", label: qsTr("Zoom in") },
-        { kind: "zoomOut", label: qsTr("Zoom out") },
-        { kind: "pop", label: qsTr("Pop") },
-        { kind: "spinCW", label: qsTr("Spin CW") },
-        { kind: "spinCCW", label: qsTr("Spin CCW") },
-        { kind: "bounce", label: qsTr("Bounce") }
-    ]
+    // The same gallery as the Animation panel (ClipAnimation's kind table).
+    readonly property var kinds: EditorState.clipAnimationKinds(root.which === "animLoop" ? "loop" : "in")
+                                 .map(k => ({ kind: k.id, label: k.label }))
 
     function applyToSelected(kind) {
         if (EditorState.selectedTrack < 0 || EditorState.selectedClip < 0)
@@ -35,7 +25,8 @@ Column {
         Repeater {
             model: [
                 { which: "animIn", label: qsTr("Animation in") },
-                { which: "animOut", label: qsTr("Animation out") }
+                { which: "animOut", label: qsTr("Animation out") },
+                { which: "animLoop", label: qsTr("Loop") }
             ]
             delegate: Rectangle {
                 required property var modelData

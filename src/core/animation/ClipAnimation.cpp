@@ -1,67 +1,100 @@
 #include "core/animation/ClipAnimation.h"
 
 #include <QEasingCurve>
+#include <QtGlobal>
 
 #include <algorithm>
 #include <cmath>
 
 namespace drift {
 
+const QList<ClipAnimKindInfo> &clipAnimKindTable()
+{
+    // Order is the gallery order. Labels are translated by the UI (ClipAnimationGallery context).
+    static const QList<ClipAnimKindInfo> table{
+        {ClipAnimKind::Fade, "fade", QT_TRANSLATE_NOOP("ClipAnimationGallery", "Fade"), "basic", false, true},
+        {ClipAnimKind::Rise, "rise", QT_TRANSLATE_NOOP("ClipAnimationGallery", "Rise"), "basic", false, true},
+        {ClipAnimKind::Sink, "sink", QT_TRANSLATE_NOOP("ClipAnimationGallery", "Sink"), "basic", false, false},
+        {ClipAnimKind::Drift, "drift", QT_TRANSLATE_NOOP("ClipAnimationGallery", "Drift"), "basic", false, false},
+        {ClipAnimKind::Pop, "pop", QT_TRANSLATE_NOOP("ClipAnimationGallery", "Pop"), "bounce", false, true},
+        {ClipAnimKind::SlideUp, "slideUp", QT_TRANSLATE_NOOP("ClipAnimationGallery", "Slide up"), "slide", false, true},
+        {ClipAnimKind::SlideDown, "slideDown", QT_TRANSLATE_NOOP("ClipAnimationGallery", "Slide down"), "slide", false, false},
+        {ClipAnimKind::SlideLeft, "slideLeft", QT_TRANSLATE_NOOP("ClipAnimationGallery", "Slide left"), "slide", false, true},
+        {ClipAnimKind::SlideRight, "slideRight", QT_TRANSLATE_NOOP("ClipAnimationGallery", "Slide right"), "slide", false, false},
+        {ClipAnimKind::FlyLeft, "flyLeft", QT_TRANSLATE_NOOP("ClipAnimationGallery", "Fly left"), "slide", false, false},
+        {ClipAnimKind::FlyRight, "flyRight", QT_TRANSLATE_NOOP("ClipAnimationGallery", "Fly right"), "slide", false, false},
+        {ClipAnimKind::FlyUp, "flyUp", QT_TRANSLATE_NOOP("ClipAnimationGallery", "Fly up"), "slide", false, false},
+        {ClipAnimKind::FlyDown, "flyDown", QT_TRANSLATE_NOOP("ClipAnimationGallery", "Fly down"), "slide", false, false},
+        {ClipAnimKind::Swoop, "swoop", QT_TRANSLATE_NOOP("ClipAnimationGallery", "Swoop"), "slide", false, false},
+        {ClipAnimKind::CornerPop, "cornerPop", QT_TRANSLATE_NOOP("ClipAnimationGallery", "Corner pop"), "slide", false, false},
+        {ClipAnimKind::ZoomIn, "zoomIn", QT_TRANSLATE_NOOP("ClipAnimationGallery", "Zoom in"), "zoom", false, true},
+        {ClipAnimKind::ZoomOut, "zoomOut", QT_TRANSLATE_NOOP("ClipAnimationGallery", "Zoom out"), "zoom", false, true},
+        {ClipAnimKind::Grow, "grow", QT_TRANSLATE_NOOP("ClipAnimationGallery", "Grow"), "zoom", false, false},
+        {ClipAnimKind::CrashZoom, "crashZoom", QT_TRANSLATE_NOOP("ClipAnimationGallery", "Crash zoom"), "zoom", false, true},
+        {ClipAnimKind::ZoomSpin, "zoomSpin", QT_TRANSLATE_NOOP("ClipAnimationGallery", "Zoom spin"), "zoom", false, false},
+        {ClipAnimKind::StretchWide, "stretchWide", QT_TRANSLATE_NOOP("ClipAnimationGallery", "Stretch wide"), "zoom", false, false},
+        {ClipAnimKind::StretchTall, "stretchTall", QT_TRANSLATE_NOOP("ClipAnimationGallery", "Stretch tall"), "zoom", false, false},
+        {ClipAnimKind::Squeeze, "squeeze", QT_TRANSLATE_NOOP("ClipAnimationGallery", "Squeeze"), "zoom", false, false},
+        {ClipAnimKind::SpinCW, "spinCW", QT_TRANSLATE_NOOP("ClipAnimationGallery", "Spin CW"), "rotate", false, false},
+        {ClipAnimKind::SpinCCW, "spinCCW", QT_TRANSLATE_NOOP("ClipAnimationGallery", "Spin CCW"), "rotate", false, false},
+        {ClipAnimKind::Spin360, "spin360", QT_TRANSLATE_NOOP("ClipAnimationGallery", "Spin 360"), "rotate", false, true},
+        {ClipAnimKind::SpiralIn, "spiralIn", QT_TRANSLATE_NOOP("ClipAnimationGallery", "Spiral"), "rotate", false, false},
+        {ClipAnimKind::SwingIn, "swingIn", QT_TRANSLATE_NOOP("ClipAnimationGallery", "Swing"), "rotate", false, false},
+        {ClipAnimKind::RollLeft, "rollLeft", QT_TRANSLATE_NOOP("ClipAnimationGallery", "Roll left"), "rotate", false, false},
+        {ClipAnimKind::RollRight, "rollRight", QT_TRANSLATE_NOOP("ClipAnimationGallery", "Roll right"), "rotate", false, false},
+        {ClipAnimKind::Tilt, "tilt", QT_TRANSLATE_NOOP("ClipAnimationGallery", "Tilt"), "rotate", false, false},
+        {ClipAnimKind::Tumble, "tumble", QT_TRANSLATE_NOOP("ClipAnimationGallery", "Tumble"), "rotate", false, false},
+        {ClipAnimKind::FlipX, "flipX", QT_TRANSLATE_NOOP("ClipAnimationGallery", "Flip"), "flip", false, true},
+        {ClipAnimKind::FlipY, "flipY", QT_TRANSLATE_NOOP("ClipAnimationGallery", "Flip vertical"), "flip", false, false},
+        {ClipAnimKind::Unfold, "unfold", QT_TRANSLATE_NOOP("ClipAnimationGallery", "Unfold"), "flip", false, false},
+        {ClipAnimKind::Bounce, "bounce", QT_TRANSLATE_NOOP("ClipAnimationGallery", "Bounce"), "bounce", false, true},
+        {ClipAnimKind::DropBounce, "dropBounce", QT_TRANSLATE_NOOP("ClipAnimationGallery", "Drop bounce"), "bounce", false, false},
+        {ClipAnimKind::SpringUp, "springUp", QT_TRANSLATE_NOOP("ClipAnimationGallery", "Spring up"), "bounce", false, false},
+        {ClipAnimKind::Elastic, "elastic", QT_TRANSLATE_NOOP("ClipAnimationGallery", "Elastic"), "bounce", false, true},
+        {ClipAnimKind::Jelly, "jelly", QT_TRANSLATE_NOOP("ClipAnimationGallery", "Jelly"), "bounce", false, false},
+        {ClipAnimKind::ShakeIn, "shakeIn", QT_TRANSLATE_NOOP("ClipAnimationGallery", "Shake"), "vfx", false, false},
+        {ClipAnimKind::FlickerIn, "flickerIn", QT_TRANSLATE_NOOP("ClipAnimationGallery", "Flicker"), "vfx", false, false},
+        {ClipAnimKind::Glitch, "glitch", QT_TRANSLATE_NOOP("ClipAnimationGallery", "Glitch"), "vfx", false, true},
+        {ClipAnimKind::LoopFloat, "float", QT_TRANSLATE_NOOP("ClipAnimationGallery", "Float"), "motion", true, true},
+        {ClipAnimKind::LoopPulse, "pulse", QT_TRANSLATE_NOOP("ClipAnimationGallery", "Pulse"), "motion", true, true},
+        {ClipAnimKind::LoopHeartbeat, "heartbeat", QT_TRANSLATE_NOOP("ClipAnimationGallery", "Heartbeat"), "motion", true, true},
+        {ClipAnimKind::LoopSwing, "swing", QT_TRANSLATE_NOOP("ClipAnimationGallery", "Swing"), "motion", true, true},
+        {ClipAnimKind::LoopSway, "sway", QT_TRANSLATE_NOOP("ClipAnimationGallery", "Sway"), "motion", true, false},
+        {ClipAnimKind::LoopHop, "hop", QT_TRANSLATE_NOOP("ClipAnimationGallery", "Bounce"), "motion", true, true},
+        {ClipAnimKind::LoopOrbit, "orbit", QT_TRANSLATE_NOOP("ClipAnimationGallery", "Orbit"), "motion", true, false},
+        {ClipAnimKind::LoopWobble, "wobble", QT_TRANSLATE_NOOP("ClipAnimationGallery", "Wobble"), "motion", true, false},
+        {ClipAnimKind::LoopRubberBand, "rubberBand", QT_TRANSLATE_NOOP("ClipAnimationGallery", "Rubber band"), "motion", true, false},
+        {ClipAnimKind::LoopTada, "tada", QT_TRANSLATE_NOOP("ClipAnimationGallery", "Tada"), "motion", true, true},
+        {ClipAnimKind::LoopBreathe, "breathe", QT_TRANSLATE_NOOP("ClipAnimationGallery", "Breathe"), "motion", true, false},
+        {ClipAnimKind::LoopSpin, "spinLoop", QT_TRANSLATE_NOOP("ClipAnimationGallery", "Spin"), "motion", true, false},
+        {ClipAnimKind::LoopShake, "shake", QT_TRANSLATE_NOOP("ClipAnimationGallery", "Shake"), "vfx", true, true},
+        {ClipAnimKind::LoopTremble, "tremble", QT_TRANSLATE_NOOP("ClipAnimationGallery", "Trembling"), "vfx", true, false},
+        {ClipAnimKind::LoopBlink, "blink", QT_TRANSLATE_NOOP("ClipAnimationGallery", "Blink"), "vfx", true, false},
+        {ClipAnimKind::LoopFlicker, "flicker", QT_TRANSLATE_NOOP("ClipAnimationGallery", "Flicker"), "vfx", true, false},
+    };
+    return table;
+}
+
+const ClipAnimKindInfo *clipAnimKindInfo(ClipAnimKind kind)
+{
+    for (const ClipAnimKindInfo &info : clipAnimKindTable())
+        if (info.kind == kind)
+            return &info;
+    return nullptr;
+}
+
 QString clipAnimKindToString(ClipAnimKind kind)
 {
-    switch (kind) {
-    case ClipAnimKind::None:
-        return QStringLiteral("none");
-    case ClipAnimKind::Fade:
-        return QStringLiteral("fade");
-    case ClipAnimKind::SlideUp:
-        return QStringLiteral("slideUp");
-    case ClipAnimKind::SlideDown:
-        return QStringLiteral("slideDown");
-    case ClipAnimKind::SlideLeft:
-        return QStringLiteral("slideLeft");
-    case ClipAnimKind::SlideRight:
-        return QStringLiteral("slideRight");
-    case ClipAnimKind::ZoomIn:
-        return QStringLiteral("zoomIn");
-    case ClipAnimKind::ZoomOut:
-        return QStringLiteral("zoomOut");
-    case ClipAnimKind::Pop:
-        return QStringLiteral("pop");
-    case ClipAnimKind::SpinCW:
-        return QStringLiteral("spinCW");
-    case ClipAnimKind::SpinCCW:
-        return QStringLiteral("spinCCW");
-    case ClipAnimKind::Bounce:
-        return QStringLiteral("bounce");
-    }
+    if (const ClipAnimKindInfo *info = clipAnimKindInfo(kind))
+        return QLatin1String(info->id);
     return QStringLiteral("none");
 }
 
 ClipAnimKind clipAnimKindFromString(const QString &kind)
 {
-    if (kind == QStringLiteral("fade"))
-        return ClipAnimKind::Fade;
-    if (kind == QStringLiteral("slideUp"))
-        return ClipAnimKind::SlideUp;
-    if (kind == QStringLiteral("slideDown"))
-        return ClipAnimKind::SlideDown;
-    if (kind == QStringLiteral("slideLeft"))
-        return ClipAnimKind::SlideLeft;
-    if (kind == QStringLiteral("slideRight"))
-        return ClipAnimKind::SlideRight;
-    if (kind == QStringLiteral("zoomIn"))
-        return ClipAnimKind::ZoomIn;
-    if (kind == QStringLiteral("zoomOut"))
-        return ClipAnimKind::ZoomOut;
-    if (kind == QStringLiteral("pop"))
-        return ClipAnimKind::Pop;
-    if (kind == QStringLiteral("spinCW"))
-        return ClipAnimKind::SpinCW;
-    if (kind == QStringLiteral("spinCCW"))
-        return ClipAnimKind::SpinCCW;
-    if (kind == QStringLiteral("bounce"))
-        return ClipAnimKind::Bounce;
+    for (const ClipAnimKindInfo &info : clipAnimKindTable())
+        if (kind == QLatin1String(info.id))
+            return info.kind;
     return ClipAnimKind::None;
 }
 
@@ -132,6 +165,8 @@ QJsonObject clipAnimationToJson(const ClipAnimation &anim)
         {QStringLiteral("ease"), clipAnimEaseToString(anim.ease)},
         {QStringLiteral("curve"), fadeCurveToString(anim.curve)},
     };
+    if (!qFuzzyCompare(anim.strength, 1.0))
+        object.insert(QStringLiteral("strength"), anim.strength);
     if ((anim.curve == FadeCurve::Custom && !anim.shape.isEmpty())
         || (anim.curve == FadeCurve::Bezier && anim.shape.hasHandles()))
         object.insert(QStringLiteral("shape"), anim.shape.toJson());
@@ -155,15 +190,50 @@ ClipAnimation clipAnimationFromJson(const QJsonObject &object)
     }
     if (object.contains(QStringLiteral("shape")))
         anim.shape = FadeShape::fromJson(object.value(QStringLiteral("shape")));
+    anim.strength = qBound(0.0, object.value(QStringLiteral("strength")).toDouble(1.0), 3.0);
     anim.ease = clipAnimCurveToEase(anim.curve);
     return anim;
 }
+
+namespace {
+
+// A stable 0..1 value per (step, lane): flickers and glitches look the same on every render.
+double hash01(qint64 step, int lane)
+{
+    quint64 x = static_cast<quint64>(step) * 0x9E3779B97F4A7C15ull + static_cast<quint64>(lane + 1) * 0xBF58476D1CE4E5B9ull;
+    x ^= x >> 31;
+    x *= 0x94D049BB133111EBull;
+    x ^= x >> 29;
+    return static_cast<double>(x & 0xFFFFFFull) / static_cast<double>(0xFFFFFF);
+}
+
+double easeOutBack(double a, double overshoot = 1.70158)
+{
+    QEasingCurve curve(QEasingCurve::OutBack);
+    curve.setOvershoot(overshoot);
+    return curve.valueForProgress(qBound(0.0, a, 1.0));
+}
+
+double easeOutElastic(double a)
+{
+    QEasingCurve curve(QEasingCurve::OutElastic);
+    curve.setAmplitude(1.0);
+    curve.setPeriod(0.35);
+    return curve.valueForProgress(qBound(0.0, a, 1.0));
+}
+
+double ramp(double a, double factor)
+{
+    return qBound(0.0, a * factor, 1.0);
+}
+
+} // namespace
 
 // settled: 0 = fully away, 1 = in place. entering flips slide/spin departure direction.
 void applyKind(ClipAnimKind kind, double settled, bool entering, double layoutW, double layoutH,
                FadeCurve curve, const FadeShape &shape, ClipAnimSample *out)
 {
-    if (kind == ClipAnimKind::None || kind == ClipAnimKind::Fade || !out)
+    if (kind == ClipAnimKind::None || kind == ClipAnimKind::Fade || !out || clipAnimKindIsLoop(kind))
         return;
 
     const double a = shapedProgress(qBound(0.0, settled, 1.0), curve, shape);
@@ -171,11 +241,9 @@ void applyKind(ClipAnimKind kind, double settled, bool entering, double layoutW,
     const double travelX = 0.35 * layoutW;
     const double travelY = 0.35 * layoutH;
     const double sign = entering ? 1.0 : -1.0;
+    constexpr double pi = 3.14159265358979323846;
 
     switch (kind) {
-    case ClipAnimKind::None:
-    case ClipAnimKind::Fade:
-        break;
     case ClipAnimKind::SlideUp:
         out->dy += sign * away * travelY;
         out->opacity *= a;
@@ -201,8 +269,9 @@ void applyKind(ClipAnimKind kind, double settled, bool entering, double layoutW,
         out->opacity *= a;
         break;
     case ClipAnimKind::Pop:
-        out->scale *= 0.6 + 0.4 * a;
-        out->opacity *= qBound(0.0, a, 1.0);
+        // Dafin: overshoots past full size and settles (it was the same as Zoom in).
+        out->scale *= qMax(0.0, easeOutBack(a, 2.2));
+        out->opacity *= ramp(a, 3.0);
         break;
     case ClipAnimKind::SpinCW:
         out->rotationDeg += sign * away * -90.0;
@@ -218,12 +287,268 @@ void applyKind(ClipAnimKind kind, double settled, bool entering, double layoutW,
         out->opacity *= qBound(0.0, a * 4.0, 1.0);
         break;
     }
+    case ClipAnimKind::Rise:
+        out->dy += sign * away * 0.08 * layoutH;
+        out->opacity *= a;
+        break;
+    case ClipAnimKind::Sink:
+        out->dy -= sign * away * 0.08 * layoutH;
+        out->opacity *= a;
+        break;
+    case ClipAnimKind::FlyLeft:
+        out->dx += sign * away * layoutW;
+        break;
+    case ClipAnimKind::FlyRight:
+        out->dx -= sign * away * layoutW;
+        break;
+    case ClipAnimKind::FlyUp:
+        out->dy += sign * away * layoutH;
+        break;
+    case ClipAnimKind::FlyDown:
+        out->dy -= sign * away * layoutH;
+        break;
+    case ClipAnimKind::Grow:
+        out->scale *= a;
+        out->opacity *= ramp(a, 5.0);
+        break;
+    case ClipAnimKind::CrashZoom:
+        out->scale *= 1.0 + 1.5 * away;
+        out->opacity *= a;
+        break;
+    case ClipAnimKind::ZoomSpin:
+        out->scale *= a;
+        out->rotationDeg += sign * away * -180.0;
+        out->opacity *= ramp(a, 3.0);
+        break;
+    case ClipAnimKind::StretchWide:
+        out->scaleX *= 1.0 + 1.2 * away;
+        out->scaleY *= 0.3 + 0.7 * a;
+        out->opacity *= a;
+        break;
+    case ClipAnimKind::StretchTall:
+        out->scaleY *= 1.0 + 1.2 * away;
+        out->scaleX *= 0.3 + 0.7 * a;
+        out->opacity *= a;
+        break;
+    case ClipAnimKind::Spin360:
+        out->rotationDeg += sign * away * -360.0;
+        out->scale *= 0.3 + 0.7 * a;
+        out->opacity *= a;
+        break;
+    case ClipAnimKind::SwingIn:
+        // A pendulum that comes to rest exactly at the end.
+        out->rotationDeg += sign * 35.0 * std::exp(-3.0 * a) * std::cos(3.0 * pi * a) * away;
+        out->opacity *= ramp(a, 4.0);
+        break;
+    case ClipAnimKind::RollLeft:
+        out->dx += sign * away * 0.5 * layoutW;
+        out->rotationDeg += sign * away * 180.0;
+        out->opacity *= a;
+        break;
+    case ClipAnimKind::RollRight:
+        out->dx -= sign * away * 0.5 * layoutW;
+        out->rotationDeg -= sign * away * 180.0;
+        out->opacity *= a;
+        break;
+    case ClipAnimKind::Tilt:
+        out->rotationDeg += sign * away * -15.0;
+        out->dy += sign * away * 0.05 * layoutH;
+        out->opacity *= a;
+        break;
+    case ClipAnimKind::FlipX:
+        out->scaleX *= std::sin(a * pi / 2.0);
+        break;
+    case ClipAnimKind::FlipY:
+        out->scaleY *= std::sin(a * pi / 2.0);
+        break;
+    case ClipAnimKind::Elastic:
+        out->scale *= qMax(0.0, easeOutElastic(a));
+        out->opacity *= ramp(a, 5.0);
+        break;
+    case ClipAnimKind::Jelly: {
+        const double wobble = std::sin(a * pi * 5.0) * std::exp(-3.0 * a) * away;
+        out->scale *= 0.5 + 0.5 * ramp(a, 2.0);
+        out->scaleX *= 1.0 + 0.35 * wobble;
+        out->scaleY *= 1.0 - 0.35 * wobble;
+        out->opacity *= ramp(a, 4.0);
+        break;
+    }
+    case ClipAnimKind::DropBounce: {
+        const double b = QEasingCurve(QEasingCurve::OutBounce).valueForProgress(a);
+        out->dy -= sign * (1.0 - b) * travelY;
+        out->opacity *= ramp(a, 4.0);
+        break;
+    }
+    case ClipAnimKind::SpringUp:
+        out->dy += sign * (1.0 - easeOutBack(a, 2.5)) * travelY * 0.6;
+        out->opacity *= ramp(a, 3.0);
+        break;
+    case ClipAnimKind::ShakeIn:
+        out->dx += std::sin(a * pi * 8.0) * away * 0.06 * layoutW;
+        out->opacity *= ramp(a, 3.0);
+        break;
+    case ClipAnimKind::FlickerIn:
+        if (a < 0.85)
+            out->opacity *= hash01(static_cast<qint64>(std::floor(a * 12.0)), 7) > 0.5 ? 0.9 : 0.05;
+        break;
+    case ClipAnimKind::Glitch:
+        if (a < 0.85) {
+            const qint64 step = static_cast<qint64>(std::floor(a * 14.0));
+            out->dx += (hash01(step, 0) - 0.5) * 0.24 * away * layoutW;
+            out->dy += (hash01(step, 3) - 0.5) * 0.04 * away * layoutH;
+            out->scaleX *= 1.0 + (hash01(step, 1) - 0.5) * 0.5 * away;
+            out->opacity *= hash01(step, 2) > 0.25 ? 1.0 : 0.15;
+        }
+        out->opacity *= ramp(a, 5.0);
+        break;
+    case ClipAnimKind::SpiralIn: {
+        const double angle = away * pi * 1.5;
+        const double radius = away * 0.3;
+        out->dx += sign * std::cos(angle) * radius * layoutW;
+        out->dy += sign * std::sin(angle) * radius * layoutH;
+        out->rotationDeg += sign * away * -270.0;
+        out->scale *= 0.2 + 0.8 * a;
+        out->opacity *= a;
+        break;
+    }
+    case ClipAnimKind::CornerPop:
+        out->dx -= sign * away * 0.3 * layoutW;
+        out->dy += sign * away * 0.3 * layoutH;
+        out->scale *= qMax(0.0, 0.3 + 0.7 * easeOutBack(a, 2.0));
+        out->opacity *= ramp(a, 3.0);
+        break;
+    case ClipAnimKind::Drift:
+        out->dx += sign * away * 0.06 * layoutW;
+        out->dy += sign * away * 0.03 * layoutH;
+        out->scale *= 1.0 + 0.06 * away;
+        out->opacity *= a;
+        break;
+    case ClipAnimKind::Swoop:
+        out->dx += sign * away * 0.4 * layoutW;
+        out->dy -= std::sin(away * pi) * 0.2 * layoutH;
+        out->rotationDeg += sign * away * 12.0;
+        out->opacity *= a;
+        break;
+    case ClipAnimKind::Tumble:
+        out->rotationDeg += sign * away * -540.0;
+        out->dy -= sign * away * 0.5 * layoutH;
+        out->opacity *= ramp(a, 3.0);
+        break;
+    case ClipAnimKind::Squeeze:
+        out->scaleX *= 1.0 + 0.6 * away;
+        out->scaleY *= 1.0 - 0.5 * away;
+        out->opacity *= a;
+        break;
+    case ClipAnimKind::Unfold:
+        out->scaleY *= qMax(0.0, easeOutBack(a, 1.6));
+        out->opacity *= ramp(a, 4.0);
+        break;
+    default:
+        break;
+    }
+}
+
+// One Loop period at `tSec` seconds into the clip.
+void applyLoop(const ClipAnimation &loop, double tSec, double layoutW, double layoutH, ClipAnimSample *out)
+{
+    const double period = qMax(0.05, usToSeconds(loop.durationUs));
+    const double k = loop.strength;
+    const double p = std::fmod(qMax(0.0, tSec), period) / period;
+    constexpr double pi = 3.14159265358979323846;
+    const double wave = std::sin(2.0 * pi * p);
+    const double swell = 0.5 - 0.5 * std::cos(2.0 * pi * p);
+
+    switch (loop.kind) {
+    case ClipAnimKind::LoopFloat:
+        out->dy -= wave * 0.03 * layoutH * k;
+        break;
+    case ClipAnimKind::LoopPulse:
+        out->scale *= 1.0 + 0.06 * k * swell;
+        break;
+    case ClipAnimKind::LoopHeartbeat: {
+        const auto beat = [p](double centre) { return std::exp(-std::pow((p - centre) / 0.045, 2.0)); };
+        out->scale *= 1.0 + 0.1 * k * (beat(0.15) + 0.65 * beat(0.33));
+        break;
+    }
+    case ClipAnimKind::LoopSwing:
+        out->rotationDeg += 8.0 * k * wave;
+        break;
+    case ClipAnimKind::LoopSway:
+        out->dx += 0.03 * layoutW * k * wave;
+        break;
+    case ClipAnimKind::LoopHop:
+        out->dy -= std::abs(std::sin(pi * p)) * 0.06 * layoutH * k;
+        break;
+    case ClipAnimKind::LoopWobble:
+        out->scaleX *= 1.0 + 0.07 * k * wave;
+        out->scaleY *= 1.0 - 0.07 * k * wave;
+        break;
+    case ClipAnimKind::LoopBreathe:
+        out->scale *= 1.0 + 0.035 * k * swell;
+        out->opacity *= qBound(0.0, 1.0 - 0.15 * k * (1.0 - swell), 1.0);
+        break;
+    case ClipAnimKind::LoopSpin:
+        out->rotationDeg += 360.0 * p;
+        break;
+    case ClipAnimKind::LoopShake: {
+        const qint64 n = static_cast<qint64>(std::floor(tSec * 20.0));
+        out->dx += (hash01(n, 0) - 0.5) * 0.03 * layoutW * k;
+        out->dy += (hash01(n, 1) - 0.5) * 0.03 * layoutH * k;
+        out->rotationDeg += (hash01(n, 2) - 0.5) * 3.0 * k;
+        break;
+    }
+    case ClipAnimKind::LoopTremble: {
+        const qint64 n = static_cast<qint64>(std::floor(tSec * 40.0));
+        out->dx += (hash01(n, 4) - 0.5) * 0.008 * layoutW * k;
+        out->dy += (hash01(n, 5) - 0.5) * 0.008 * layoutH * k;
+        break;
+    }
+    case ClipAnimKind::LoopBlink:
+        if (p > 0.8)
+            out->opacity *= qMax(0.0, 1.0 - k);
+        break;
+    case ClipAnimKind::LoopFlicker:
+        if (hash01(static_cast<qint64>(std::floor(tSec * 18.0)), 6) < 0.3)
+            out->opacity *= qMax(0.0, 1.0 - 0.7 * k);
+        break;
+    case ClipAnimKind::LoopOrbit:
+        out->dx += std::cos(2.0 * pi * p) * 0.03 * layoutW * k;
+        out->dy += wave * 0.03 * layoutH * k;
+        break;
+    case ClipAnimKind::LoopTada: {
+        const double q = p / 0.6;
+        if (q < 1.0) {
+            out->scale *= 1.0 + 0.1 * k * std::sin(pi * q);
+            out->rotationDeg += 4.0 * k * std::sin(q * pi * 6.0) * std::sin(pi * q);
+        }
+        break;
+    }
+    case ClipAnimKind::LoopRubberBand: {
+        const double q = p / 0.5;
+        if (q < 1.0) {
+            const double e = std::sin(pi * q * 3.0) * (1.0 - q);
+            out->scaleX *= 1.0 + 0.25 * k * e;
+            out->scaleY *= 1.0 - 0.25 * k * e;
+        }
+        break;
+    }
+    default:
+        break;
     }
 }
 
 ClipAnimSample evaluateClipAnimation(TimeUs timelineStart, TimeUs timelineDuration,
                                      const ClipAnimation &animIn, const ClipAnimation &animOut,
                                      TimeUs timelineUs, double layoutW, double layoutH)
+{
+    return evaluateClipAnimation(timelineStart, timelineDuration, animIn, animOut, ClipAnimation{}, timelineUs,
+                                 layoutW, layoutH);
+}
+
+ClipAnimSample evaluateClipAnimation(TimeUs timelineStart, TimeUs timelineDuration,
+                                     const ClipAnimation &animIn, const ClipAnimation &animOut,
+                                     const ClipAnimation &animLoop, TimeUs timelineUs,
+                                     double layoutW, double layoutH)
 {
     ClipAnimSample sample;
     if (timelineDuration <= 0)
@@ -248,6 +573,31 @@ ClipAnimSample evaluateClipAnimation(TimeUs timelineStart, TimeUs timelineDurati
         }
     }
 
+    if (clipAnimKindIsLoop(animLoop.kind) && animLoop.durationUs > 0)
+        applyLoop(animLoop, usToSeconds(rel), layoutW, layoutH, &sample);
+
+    return sample;
+}
+
+ClipAnimSample previewClipAnimation(ClipAnimKind kind, const QString &slot, double progress)
+{
+    ClipAnimSample sample;
+    progress = qBound(0.0, progress, 1.0);
+    if (slot == QLatin1String("loop")) {
+        ClipAnimation loop;
+        loop.kind = kind;
+        loop.durationUs = 1'000'000;
+        applyLoop(loop, progress * 2.0, 1.0, 1.0, &sample);
+        return sample;
+    }
+    const bool entering = slot != QLatin1String("out");
+    const double settled = entering ? qMin(1.0, progress / 0.55)
+                                    : (progress < 0.45 ? 1.0 : 1.0 - (progress - 0.45) / 0.55);
+    if (kind == ClipAnimKind::Fade) {
+        sample.opacity = shapedProgress(settled, FadeCurve::Smooth, FadeShape{});
+        return sample;
+    }
+    applyKind(kind, settled, entering, 1.0, 1.0, FadeCurve::Smooth, FadeShape{}, &sample);
     return sample;
 }
 

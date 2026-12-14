@@ -1,0 +1,37 @@
+{
+  "format": 1,
+  "id": "dafin.anim.swing-down",
+  "label": "Swing Down",
+  "category": "word",
+  "gallery": [
+    "rotate"
+  ],
+  "sampleText": "Swing Down",
+  "slots": [
+    "in",
+    "out"
+  ],
+  "order": 722,
+  "defaults": {
+    "unit": "word",
+    "stagger": 0.1,
+    "duration": 0.55,
+    "ease": "back"
+  },
+  "animators": [
+    {
+      "selectors": [
+        "stagger"
+      ],
+      "props": {
+        "opacity": 0,
+        "rotation": -60,
+        "position": {
+          "x": 0,
+          "y": -0.5,
+          "unit": "em"
+        }
+      }
+    }
+  ]
+}

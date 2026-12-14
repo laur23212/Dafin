@@ -1,0 +1,40 @@
+{
+  "format": 1,
+  "id": "dafin.anim.left-side-in",
+  "label": "Left Side In",
+  "category": "character",
+  "gallery": [
+    "move"
+  ],
+  "sampleText": "Left Side In",
+  "slots": [
+    "in",
+    "out"
+  ],
+  "order": 696,
+  "defaults": {
+    "unit": "character",
+    "stagger": 0.03,
+    "duration": 0.45,
+    "ease": "easeOut",
+    "order": "forward"
+  },
+  "flags": {
+    "mirrorForOut": false
+  },
+  "animators": [
+    {
+      "selectors": [
+        "stagger"
+      ],
+      "props": {
+        "opacity": 0,
+        "position": {
+          "x": -1.0,
+          "y": 0,
+          "unit": "em"
+        }
+      }
+    }
+  ]
+}

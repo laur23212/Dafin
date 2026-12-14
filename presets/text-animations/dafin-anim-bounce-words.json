@@ -1,0 +1,72 @@
+{
+  "format": 1,
+  "id": "dafin.anim.bounce-words",
+  "label": "Bounce Text",
+  "category": "word",
+  "gallery": [
+    "bounce"
+  ],
+  "sampleText": "Bounce Text",
+  "slots": [
+    "in",
+    "out"
+  ],
+  "order": 730,
+  "defaults": {
+    "unit": "word",
+    "stagger": 0.12,
+    "duration": 0.7,
+    "ease": "bounce"
+  },
+  "flags": {
+    "easeLocked": true
+  },
+  "animators": [
+    {
+      "selectors": [
+        {
+          "driver": "stagger",
+          "domain": "{unit}",
+          "order": "{order}",
+          "staggerUs": {
+            "$": "stagger",
+            "mul": 1000000
+          },
+          "durationUs": {
+            "$": "duration",
+            "mul": 1000000
+          },
+          "ease": "bounce"
+        }
+      ],
+      "props": {
+        "position": {
+          "x": 0,
+          "y": -0.25,
+          "unit": "box"
+        }
+      }
+    },
+    {
+      "selectors": [
+        {
+          "driver": "stagger",
+          "domain": "{unit}",
+          "order": "{order}",
+          "staggerUs": {
+            "$": "stagger",
+            "mul": 1000000
+          },
+          "durationUs": {
+            "$": "duration",
+            "mul": 250000
+          },
+          "ease": "linear"
+        }
+      ],
+      "props": {
+        "opacity": 0
+      }
+    }
+  ]
+}

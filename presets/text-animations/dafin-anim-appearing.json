@@ -1,0 +1,32 @@
+{
+  "format": 1,
+  "id": "dafin.anim.appearing",
+  "label": "Appearing",
+  "category": "word",
+  "gallery": [
+    "fadeBlur"
+  ],
+  "sampleText": "Appearing",
+  "slots": [
+    "in",
+    "out"
+  ],
+  "order": 662,
+  "defaults": {
+    "unit": "word",
+    "stagger": 0.12,
+    "duration": 0.45,
+    "ease": "easeOut"
+  },
+  "animators": [
+    {
+      "selectors": [
+        "stagger"
+      ],
+      "props": {
+        "opacity": 0,
+        "scale": 90
+      }
+    }
+  ]
+}

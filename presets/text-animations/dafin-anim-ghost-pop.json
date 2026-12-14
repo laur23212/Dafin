@@ -1,0 +1,35 @@
+{
+  "format": 1,
+  "id": "dafin.anim.ghost-pop",
+  "label": "Ghost Pop",
+  "category": "character",
+  "gallery": [
+    "bounce",
+    "fadeBlur"
+  ],
+  "sampleText": "Ghost Pop",
+  "slots": [
+    "in",
+    "out"
+  ],
+  "order": 732,
+  "defaults": {
+    "unit": "character",
+    "stagger": 0.03,
+    "duration": 0.4,
+    "ease": "back",
+    "order": "random"
+  },
+  "animators": [
+    {
+      "selectors": [
+        "stagger"
+      ],
+      "props": {
+        "opacity": 0,
+        "scale": 0,
+        "blur": 8
+      }
+    }
+  ]
+}

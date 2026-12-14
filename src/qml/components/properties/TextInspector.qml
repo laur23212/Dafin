@@ -123,7 +123,7 @@ Item {
 
     // ----- Animation ---------------------------------------------------------
     property string animSlot: "in"
-    property string animCategory: ""
+    property string animCategory: "trending"
     readonly property var animPresets: {
         void root.animSlot
         return EditorState.textAnimationPresets(root.animSlot)
@@ -135,7 +135,7 @@ Item {
     readonly property var animTileModel: {
         const filtered = root.animCategory.length === 0
                          ? root.animPresets
-                         : root.animPresets.filter(p => p.category === root.animCategory)
+                         : root.animPresets.filter(p => (p.groups || [p.category]).indexOf(root.animCategory) >= 0)
         return [{ "id": "", "label": qsTr("None") }].concat(filtered)
     }
     readonly property var animation: (textStyle && textStyle.animation) || ({})

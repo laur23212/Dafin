@@ -1,0 +1,47 @@
+{
+  "format": 1,
+  "id": "dafin.anim.soft-typewriter",
+  "label": "Soft Typewriter",
+  "category": "character",
+  "gallery": [
+    "typing",
+    "fadeBlur",
+    "trending"
+  ],
+  "sampleText": "Soft Typewriter",
+  "slots": [
+    "in",
+    "out"
+  ],
+  "order": 620,
+  "defaults": {
+    "unit": "character",
+    "stagger": 0.06,
+    "duration": 0.22,
+    "ease": "linear",
+    "order": "forward"
+  },
+  "params": [
+    {
+      "id": "blur",
+      "type": "scalar",
+      "label": "Blur",
+      "unit": "px",
+      "min": 0,
+      "max": 48,
+      "step": 1,
+      "default": 10
+    }
+  ],
+  "animators": [
+    {
+      "selectors": [
+        "stagger"
+      ],
+      "props": {
+        "opacity": 0,
+        "blur": "{blur}"
+      }
+    }
+  ]
+}

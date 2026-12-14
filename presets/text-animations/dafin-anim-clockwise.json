@@ -1,0 +1,33 @@
+{
+  "format": 1,
+  "id": "dafin.anim.clockwise",
+  "label": "Clockwise",
+  "category": "basic",
+  "gallery": [
+    "rotate",
+    "zoom"
+  ],
+  "sampleText": "Clockwise",
+  "slots": [
+    "in",
+    "out"
+  ],
+  "order": 712,
+  "defaults": {
+    "unit": "block",
+    "duration": 0.6,
+    "ease": "easeOut"
+  },
+  "animators": [
+    {
+      "selectors": [
+        "stagger"
+      ],
+      "props": {
+        "opacity": 0,
+        "rotation": -180,
+        "scale": 0
+      }
+    }
+  ]
+}

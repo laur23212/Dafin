@@ -1,0 +1,32 @@
+{
+  "format": 1,
+  "id": "dafin.anim.rotate-in",
+  "label": "Rotate In",
+  "category": "word",
+  "gallery": [
+    "rotate"
+  ],
+  "sampleText": "Rotate In",
+  "slots": [
+    "in",
+    "out"
+  ],
+  "order": 724,
+  "defaults": {
+    "unit": "word",
+    "stagger": 0.1,
+    "duration": 0.45,
+    "ease": "easeOut"
+  },
+  "animators": [
+    {
+      "selectors": [
+        "stagger"
+      ],
+      "props": {
+        "opacity": 0,
+        "rotation": 90
+      }
+    }
+  ]
+}

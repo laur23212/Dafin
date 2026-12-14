@@ -1,0 +1,45 @@
+{
+  "format": 1,
+  "id": "dafin.anim.string-blur-center",
+  "label": "String Blur Centre",
+  "category": "character",
+  "gallery": [
+    "fadeBlur"
+  ],
+  "sampleText": "STRING BLUR",
+  "slots": [
+    "in",
+    "out"
+  ],
+  "order": 632,
+  "defaults": {
+    "unit": "character",
+    "stagger": 0.04,
+    "duration": 0.6,
+    "ease": "linear",
+    "order": "centerOut"
+  },
+  "params": [
+    {
+      "id": "blur",
+      "type": "scalar",
+      "label": "Blur strength",
+      "unit": "px",
+      "min": 0,
+      "max": 48,
+      "step": 1,
+      "default": 24
+    }
+  ],
+  "animators": [
+    {
+      "selectors": [
+        "stagger"
+      ],
+      "props": {
+        "opacity": 0,
+        "blur": "{blur}"
+      }
+    }
+  ]
+}

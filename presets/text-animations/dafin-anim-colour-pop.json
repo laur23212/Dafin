@@ -1,0 +1,43 @@
+{
+  "format": 1,
+  "id": "dafin.anim.colour-pop",
+  "label": "Colour Pop",
+  "category": "colour",
+  "gallery": [
+    "light",
+    "bounce"
+  ],
+  "sampleText": "Colour Pop",
+  "slots": [
+    "in",
+    "out"
+  ],
+  "order": 768,
+  "defaults": {
+    "unit": "character",
+    "stagger": 0.04,
+    "duration": 0.4,
+    "ease": "back",
+    "order": "forward"
+  },
+  "params": [
+    {
+      "id": "color",
+      "type": "color",
+      "label": "Colour",
+      "default": "#ffff2bd6"
+    }
+  ],
+  "animators": [
+    {
+      "selectors": [
+        "stagger"
+      ],
+      "props": {
+        "opacity": 0,
+        "scale": 50,
+        "fillColor": "{color}"
+      }
+    }
+  ]
+}

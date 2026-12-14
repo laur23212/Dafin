@@ -177,6 +177,8 @@ QJsonObject TextAnimationPreset::toJson() const
     };
     if (!caret.isEmpty())
         o.insert(QStringLiteral("caret"), caret);
+    if (!gallery.isEmpty())
+        o.insert(QStringLiteral("gallery"), QJsonArray::fromStringList(gallery));
     if (!flags.isEmpty())
         o.insert(QStringLiteral("flags"), flags);
     if (!report.isEmpty())
@@ -201,6 +203,9 @@ std::optional<TextAnimationPreset> TextAnimationPreset::fromJson(const QJsonObje
     if (p.slotKinds.isEmpty())
         p.slotKinds.append(TextAnimSlotKind::In);
     p.order = o.value(QStringLiteral("order")).toInt(100);
+    for (const QJsonValue &v : o.value(QStringLiteral("gallery")).toArray())
+        if (!v.toString().isEmpty())
+            p.gallery.append(v.toString());
     p.flags = o.value(QStringLiteral("flags")).toObject();
     p.caret = o.value(QStringLiteral("caret")).toObject();
     for (const QJsonValue &v : o.value(QStringLiteral("report")).toArray())
@@ -253,6 +258,115 @@ std::optional<TextAnimationPreset> TextAnimationPreset::fromJson(const QJsonObje
 bool isUserTextAnimationPresetId(const QString &id)
 {
     return id.startsWith(kUserPrefix);
+}
+
+QStringList textAnimationGalleryGroups(const TextAnimationPreset &preset)
+{
+    // The most used looks, shown first like Filmora's Trending row.
+    static const QStringList trending{
+        QStringLiteral("typewriter"), QStringLiteral("string-blur-characters"), QStringLiteral("string-blur-block"),
+        QStringLiteral("fade"), QStringLiteral("pop"), QStringLiteral("blur-in"), QStringLiteral("slide-up"),
+        QStringLiteral("rise"), QStringLiteral("zoom-in"), QStringLiteral("bounce"), QStringLiteral("glitch-in"),
+        QStringLiteral("wipe"), QStringLiteral("scatter-in"), QStringLiteral("type-on-blur"), QStringLiteral("flip"),
+        QStringLiteral("wave"), QStringLiteral("pulse"), QStringLiteral("float"), QStringLiteral("sway"),
+        QStringLiteral("swing"), QStringLiteral("flicker"), QStringLiteral("karaoke-pop"),
+    };
+    QStringList out;
+    const auto add = [&out](const QString &group) {
+        if (!out.contains(group))
+            out.append(group);
+    };
+    if (trending.contains(preset.id))
+        add(QStringLiteral("trending"));
+    if (!preset.gallery.isEmpty()) {
+        for (const QString &group : preset.gallery)
+            add(group);
+        return out;
+    }
+    if (preset.category == QLatin1String("imported")) {
+        add(QStringLiteral("imported"));
+        return out;
+    }
+
+    const QString text = (preset.id + QLatin1Char(' ') + preset.label).toLower();
+    const auto has = [&text](std::initializer_list<const char *> words) {
+        for (const char *word : words)
+            if (text.contains(QLatin1String(word)))
+                return true;
+        return false;
+    };
+
+    const bool loopOnly = preset.slotKinds.size() == 1 && preset.slotKinds.first() == TextAnimSlotKind::Loop;
+    if (loopOnly) {
+        if (has({"karaoke"}))
+            add(QStringLiteral("karaoke"));
+        else if (has({"colour", "color", "rainbow", "neon"}) || preset.category == QLatin1String("colour"))
+            add(QStringLiteral("light"));
+        else if (has({"flicker", "glitch", "jitter", "blink", "shake", "vibrat"}))
+            add(QStringLiteral("vfx"));
+        else
+            add(QStringLiteral("motion"));
+        return out;
+    }
+
+    const int before = out.size();
+    if (has({"type", "cursor", "terminal"}))
+        add(QStringLiteral("typing"));
+    if (has({"blur", "focus", "fade", "ghost"}))
+        add(QStringLiteral("fadeBlur"));
+    if (has({"zoom", "scale", "shrink", "gather", "compression", "converge", "stamp", "wide-to-normal", "prism"}))
+        add(QStringLiteral("zoom"));
+    if (has({"flip", "spin", "tumble", "swing", "rotat", "hinge", "tilt", "orbit", "arc", "fold"}))
+        add(QStringLiteral("rotate"));
+    if (has({"bounce", "pop", "leap", "squash", "snap", "callout"}))
+        add(QStringLiteral("bounce"));
+    if (has({"wipe", "reveal", "sketch", "handwritten"}))
+        add(QStringLiteral("reveal"));
+    if (has({"glitch", "flicker", "shake", "scatter", "jitter", "rain"}))
+        add(QStringLiteral("vfx"));
+    if (has({"colour", "color", "neon", "glow"}) || preset.category == QLatin1String("light")
+        || preset.category == QLatin1String("colour"))
+        add(QStringLiteral("light"));
+    if (has({"slide", "rise", "drop", "fall", "float", "lift", "drift", "pull", "shift", "tuck", "corner-pin",
+             "cascade", "wake", "remove", "crest", "dip", "retract", "open", "join", "-set", "settle", "move"}))
+        add(QStringLiteral("move"));
+    static const QStringList elegant{
+        QStringLiteral("minimal"), QStringLiteral("editorial"), QStringLiteral("documentary"),
+        QStringLiteral("utility"), QStringLiteral("signature"), QStringLiteral("handwritten"),
+        QStringLiteral("podcast"), QStringLiteral("cinematic"), QStringLiteral("lower-third"),
+    };
+    if (elegant.contains(preset.category))
+        add(QStringLiteral("elegant"));
+    if (out.size() == before)
+        add(preset.category == QLatin1String("basic") ? QStringLiteral("fadeBlur") : QStringLiteral("move"));
+    return out;
+}
+
+QList<QPair<QString, QString>> textAnimationGalleryOrder(TextAnimSlotKind kind)
+{
+    if (kind == TextAnimSlotKind::Loop)
+        return {
+            {QStringLiteral("trending"), QStringLiteral("Trending")},
+            {QStringLiteral("motion"), QStringLiteral("Motion")},
+            {QStringLiteral("vfx"), QStringLiteral("VFX")},
+            {QStringLiteral("light"), QStringLiteral("Light & Colour")},
+            {QStringLiteral("karaoke"), QStringLiteral("Karaoke")},
+            {QStringLiteral("imported"), QStringLiteral("Imported")},
+        };
+    return {
+        {QStringLiteral("trending"), QStringLiteral("Trending")},
+        {QStringLiteral("fadeBlur"), QStringLiteral("Fade & Blur")},
+        {QStringLiteral("typing"), QStringLiteral("Typing")},
+        {QStringLiteral("zoom"), QStringLiteral("Zoom")},
+        {QStringLiteral("move"), QStringLiteral("Slide & Move")},
+        {QStringLiteral("rotate"), QStringLiteral("Rotate & Flip")},
+        {QStringLiteral("bounce"), QStringLiteral("Bounce & Pop")},
+        {QStringLiteral("reveal"), QStringLiteral("Wipe & Reveal")},
+        {QStringLiteral("vfx"), QStringLiteral("Glitch & VFX")},
+        {QStringLiteral("light"), QStringLiteral("Light & Colour")},
+        {QStringLiteral("elegant"), QStringLiteral("Minimal & Editorial")},
+        {QStringLiteral("imported"), QStringLiteral("Imported")},
+    };
 }
 
 TextAnimationPresetCatalog &TextAnimationPresetCatalog::instance()

@@ -2581,6 +2581,7 @@ qt_add_qml_module(drift
         src/qml/components/properties/GradientStopEditor.qml
         src/qml/components/properties/ShadingLayerRow.qml
         src/qml/components/properties/TextAnimPresetTile.qml
+        src/qml/components/properties/ClipAnimTile.qml
         src/qml/components/properties/TextLookPicker.qml
         src/qml/components/properties/TransformInspector.qml
         src/qml/components/properties/CameraInspector.qml

@@ -1,0 +1,36 @@
+{
+  "format": 1,
+  "id": "dafin.anim.upward-float",
+  "label": "Upward Float",
+  "category": "basic",
+  "gallery": [
+    "move"
+  ],
+  "sampleText": "Upward Float",
+  "slots": [
+    "in",
+    "out"
+  ],
+  "order": 688,
+  "defaults": {
+    "unit": "line",
+    "stagger": 0.15,
+    "duration": 0.9,
+    "ease": "smooth"
+  },
+  "animators": [
+    {
+      "selectors": [
+        "stagger"
+      ],
+      "props": {
+        "opacity": 0,
+        "position": {
+          "x": 0,
+          "y": 0.5,
+          "unit": "em"
+        }
+      }
+    }
+  ]
+}

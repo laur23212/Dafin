@@ -76,7 +76,7 @@ PanelFrame {
         id: inspectorUi
         property string textTab: "text"
         property string animSlot: "in"
-        property string animCategory: ""
+        property string animCategory: "trending"
         property var textExpandedLayerIds: ({})
         property real contentFieldHeight: 96
         property var shapeExpandedLayerIds: ({})

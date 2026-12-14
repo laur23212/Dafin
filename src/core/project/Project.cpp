@@ -354,6 +354,9 @@ QJsonObject clipToJson(const Clip &clip)
         {QStringLiteral("effects"), effectsToJson(clip.effects)},
         {QStringLiteral("audioEffects"), effectsToJson(clip.audioEffects)},
     };
+    // Dafin: only clips with a Loop animation carry one, so older Dafin builds read files unchanged.
+    if (clip.animLoop.kind != ClipAnimKind::None)
+        json.insert(QStringLiteral("animLoop"), clipAnimationToJson(clip.animLoop));
     if (clip.audioFadeInUs > 0)
         json.insert(QStringLiteral("audioFadeInUs"), static_cast<double>(clip.audioFadeInUs));
     if (clip.audioFadeOutUs > 0)
@@ -586,6 +589,11 @@ Clip clipFromJsonV2(const QJsonObject &object, int canvasW = 1920, int canvasH =
     clip.fadeShape = FadeShape::fromJson(object.value(QStringLiteral("fadeShape")));
     clip.animIn = clipAnimationFromJson(object.value(QStringLiteral("animIn")).toObject());
     clip.animOut = clipAnimationFromJson(object.value(QStringLiteral("animOut")).toObject());
+    if (object.contains(QStringLiteral("animLoop"))) {
+        clip.animLoop = clipAnimationFromJson(object.value(QStringLiteral("animLoop")).toObject());
+        if (!clipAnimKindIsLoop(clip.animLoop.kind))
+            clip.animLoop.kind = ClipAnimKind::None;
+    }
     clip.timelineStart = static_cast<TimeUs>(object.value(QStringLiteral("timelineStartUs")).toDouble());
     clip.timelineDuration = static_cast<TimeUs>(object.value(QStringLiteral("timelineDurationUs")).toDouble());
     clip.srcIn = static_cast<TimeUs>(object.value(QStringLiteral("srcInUs")).toDouble());

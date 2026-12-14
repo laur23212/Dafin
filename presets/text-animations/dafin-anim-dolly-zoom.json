@@ -1,0 +1,33 @@
+{
+  "format": 1,
+  "id": "dafin.anim.dolly-zoom",
+  "label": "Dolly Zoom",
+  "category": "basic",
+  "gallery": [
+    "zoom"
+  ],
+  "sampleText": "Dolly Zoom",
+  "slots": [
+    "in",
+    "out"
+  ],
+  "order": 680,
+  "defaults": {
+    "unit": "block",
+    "duration": 0.9,
+    "ease": "smooth"
+  },
+  "animators": [
+    {
+      "selectors": [
+        "stagger"
+      ],
+      "props": {
+        "opacity": 0,
+        "scale": 70,
+        "tracking": 0.4,
+        "trackingUnit": "em"
+      }
+    }
+  ]
+}

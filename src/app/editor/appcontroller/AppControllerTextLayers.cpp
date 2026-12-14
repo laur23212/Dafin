@@ -9,6 +9,7 @@
 // would restore the boundary.
 
 
+#include <QSet>
 #include <QStandardPaths>
 #include <QDir>
 using namespace drift::appdetail;
@@ -322,6 +323,7 @@ QVariantMap AppController::textAnimationPresetToMap(const drift::TextAnimationPr
         {QStringLiteral("id"), preset.id},
         {QStringLiteral("label"), preset.label},
         {QStringLiteral("category"), preset.category},
+        {QStringLiteral("groups"), drift::textAnimationGalleryGroups(preset)},
         {QStringLiteral("sampleText"), preset.sampleText},
         {QStringLiteral("slots"), slots_},
         {QStringLiteral("order"), preset.order},
@@ -345,21 +347,41 @@ QVariantList AppController::textAnimationPresets(const QString &slot) const
 
 QVariantList AppController::textAnimationCategories(const QString &slot) const
 {
-    QStringList seen;
-    for (const QVariant &v : textAnimationPresets(slot)) {
-        const QString category = v.toMap().value(QStringLiteral("category")).toString();
-        if (!seen.contains(category))
-            seen.append(category);
-    }
+    // Dafin: Filmora-style chips (Trending, Fade & Blur, Typing, Zoom…), only those with presets
+    // for this slot. A preset sits under every group textAnimationGalleryGroups gives it.
+    QSet<QString> used;
+    for (const QVariant &v : textAnimationPresets(slot))
+        for (const QVariant &group : v.toMap().value(QStringLiteral("groups")).toList())
+            used.insert(group.toString());
     static const QMap<QString, QString> labels{
-        {QStringLiteral("basic"), tr("Basic")},         {QStringLiteral("character"), tr("By character")},
-        {QStringLiteral("word"), tr("By word")},        {QStringLiteral("kinetic"), tr("Kinetic")},
-        {QStringLiteral("light"), tr("Light")},         {QStringLiteral("colour"), tr("Colour")},
-        {QStringLiteral("hold"), tr("Hold")},           {QStringLiteral("imported"), tr("Imported")},
+        {QStringLiteral("trending"), tr("Trending")},   {QStringLiteral("fadeBlur"), tr("Fade & Blur")},
+        {QStringLiteral("typing"), tr("Typing")},       {QStringLiteral("zoom"), tr("Zoom")},
+        {QStringLiteral("move"), tr("Slide & Move")},   {QStringLiteral("rotate"), tr("Rotate & Flip")},
+        {QStringLiteral("bounce"), tr("Bounce & Pop")}, {QStringLiteral("reveal"), tr("Wipe & Reveal")},
+        {QStringLiteral("vfx"), tr("Glitch & VFX")},    {QStringLiteral("light"), tr("Light & Colour")},
+        {QStringLiteral("elegant"), tr("Minimal & Editorial")}, {QStringLiteral("motion"), tr("Motion")},
+        {QStringLiteral("karaoke"), tr("Karaoke")},     {QStringLiteral("imported"), tr("Imported")},
     };
+    const drift::TextAnimSlotKind kind = slot.isEmpty() ? drift::TextAnimSlotKind::In : drift::textAnimSlotKindFromString(slot);
     QVariantList out;
-    for (const QString &id : seen)
+    QStringList listed;
+    for (const auto &entry : drift::textAnimationGalleryOrder(kind)) {
+        if (!used.contains(entry.first))
+            continue;
+        listed.append(entry.first);
+        out.append(QVariantMap{{QStringLiteral("id"), entry.first},
+                               {QStringLiteral("label"), labels.value(entry.first, entry.second)}});
+    }
+    // Groups a user or linked preset named that the order does not know, after the rest.
+    QStringList extra = QStringList(used.cbegin(), used.cend());
+    extra.sort();
+    for (const QString &id : extra) {
+        if (listed.contains(id))
+            continue;
         out.append(QVariantMap{{QStringLiteral("id"), id}, {QStringLiteral("label"), labels.value(id, id)}});
+    }
+    if (out.size() == 1 && out.first().toMap().value(QStringLiteral("id")) == QLatin1String("trending"))
+        return {};
     return out;
 }
 

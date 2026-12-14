@@ -1,0 +1,36 @@
+{
+  "format": 1,
+  "id": "dafin.anim.rise-and-settle",
+  "label": "Rise & Settle",
+  "category": "basic",
+  "gallery": [
+    "move"
+  ],
+  "sampleText": "Rise & Settle",
+  "slots": [
+    "in",
+    "out"
+  ],
+  "order": 706,
+  "defaults": {
+    "unit": "block",
+    "duration": 0.7,
+    "ease": "smooth"
+  },
+  "animators": [
+    {
+      "selectors": [
+        "stagger"
+      ],
+      "props": {
+        "opacity": 0,
+        "scale": 96,
+        "position": {
+          "x": 0,
+          "y": 0.2,
+          "unit": "box"
+        }
+      }
+    }
+  ]
+}

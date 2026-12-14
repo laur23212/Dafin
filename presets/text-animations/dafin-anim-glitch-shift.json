@@ -1,0 +1,47 @@
+{
+  "format": 1,
+  "id": "dafin.anim.glitch-shift",
+  "label": "Glitch Shift",
+  "category": "kinetic",
+  "gallery": [
+    "vfx"
+  ],
+  "sampleText": "Glitch Shift",
+  "slots": [
+    "in",
+    "out"
+  ],
+  "order": 760,
+  "defaults": {
+    "unit": "character",
+    "stagger": 0.02,
+    "duration": 0.25,
+    "ease": "linear",
+    "order": "random"
+  },
+  "params": [
+    {
+      "id": "color",
+      "type": "color",
+      "label": "Glitch colour",
+      "default": "#ff00f0ff"
+    }
+  ],
+  "animators": [
+    {
+      "selectors": [
+        "stagger"
+      ],
+      "props": {
+        "opacity": 0,
+        "skew": 30,
+        "position": {
+          "x": 0.4,
+          "y": 0,
+          "unit": "em"
+        },
+        "fillColor": "{color}"
+      }
+    }
+  ]
+}

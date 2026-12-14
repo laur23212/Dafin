@@ -1,0 +1,41 @@
+{
+  "format": 1,
+  "id": "dafin.anim.letter-bat",
+  "label": "Letter Bat",
+  "category": "character",
+  "gallery": [
+    "vfx",
+    "move"
+  ],
+  "sampleText": "Letter Bat",
+  "slots": [
+    "in",
+    "out"
+  ],
+  "order": 764,
+  "defaults": {
+    "unit": "character",
+    "stagger": 0.03,
+    "duration": 0.55,
+    "ease": "back",
+    "order": "random"
+  },
+  "animators": [
+    {
+      "selectors": [
+        "stagger"
+      ],
+      "props": {
+        "opacity": 0,
+        "scatter": {
+          "x": 1.2,
+          "y": 1.6,
+          "rotation": 60,
+          "scale": 40,
+          "seed": 7
+        },
+        "skew": 25
+      }
+    }
+  ]
+}

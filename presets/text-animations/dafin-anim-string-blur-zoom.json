@@ -1,0 +1,57 @@
+{
+  "format": 1,
+  "id": "dafin.anim.string-blur-zoom",
+  "label": "String Blur Zoom",
+  "category": "character",
+  "gallery": [
+    "fadeBlur",
+    "zoom"
+  ],
+  "sampleText": "STRING BLUR",
+  "slots": [
+    "in",
+    "out"
+  ],
+  "order": 636,
+  "defaults": {
+    "unit": "character",
+    "stagger": 0.03,
+    "duration": 0.7,
+    "ease": "smooth",
+    "order": "forward"
+  },
+  "params": [
+    {
+      "id": "blur",
+      "type": "scalar",
+      "label": "Blur strength",
+      "unit": "px",
+      "min": 0,
+      "max": 48,
+      "step": 1,
+      "default": 24
+    },
+    {
+      "id": "from",
+      "type": "scalar",
+      "label": "Start size",
+      "unit": "%",
+      "min": 0,
+      "max": 300,
+      "step": 5,
+      "default": 160
+    }
+  ],
+  "animators": [
+    {
+      "selectors": [
+        "stagger"
+      ],
+      "props": {
+        "opacity": 0,
+        "blur": "{blur}",
+        "scale": "{from}"
+      }
+    }
+  ]
+}

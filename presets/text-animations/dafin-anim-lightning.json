@@ -1,0 +1,95 @@
+{
+  "format": 1,
+  "id": "dafin.anim.lightning",
+  "label": "Lightning",
+  "category": "light",
+  "gallery": [
+    "vfx",
+    "light"
+  ],
+  "sampleText": "Lightning",
+  "slots": [
+    "in",
+    "out"
+  ],
+  "order": 758,
+  "defaults": {
+    "unit": "block",
+    "duration": 0.9,
+    "ease": "easeOut"
+  },
+  "params": [
+    {
+      "id": "color",
+      "type": "color",
+      "label": "Colour",
+      "default": "#ffbfe9ff"
+    },
+    {
+      "id": "rate",
+      "type": "scalar",
+      "label": "Flicker rate",
+      "unit": "Hz",
+      "min": 2,
+      "max": 30,
+      "step": 1,
+      "default": 14
+    }
+  ],
+  "animators": [
+    {
+      "selectors": [
+        {
+          "driver": "stagger",
+          "domain": "{unit}",
+          "order": "{order}",
+          "staggerUs": {
+            "$": "stagger",
+            "mul": 1000000
+          },
+          "durationUs": {
+            "$": "duration",
+            "mul": 1000000
+          },
+          "ease": "easeIn"
+        }
+      ],
+      "props": {
+        "opacity": 0,
+        "fillColor": "{color}",
+        "scale": 112
+      }
+    },
+    {
+      "selectors": [
+        {
+          "driver": "stagger",
+          "domain": "{unit}",
+          "order": "{order}",
+          "staggerUs": {
+            "$": "stagger",
+            "mul": 1000000
+          },
+          "durationUs": {
+            "$": "duration",
+            "mul": 1000000
+          },
+          "ease": "linear"
+        },
+        {
+          "driver": "wiggle",
+          "domain": "{unit}",
+          "wave": "noise",
+          "frequencyHz": "{rate}",
+          "spatialPhaseDeg": 97,
+          "minAmount": 0,
+          "maxAmount": 100,
+          "mode": "intersect"
+        }
+      ],
+      "props": {
+        "opacity": 0
+      }
+    }
+  ]
+}

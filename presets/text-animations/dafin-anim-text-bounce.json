@@ -1,0 +1,73 @@
+{
+  "format": 1,
+  "id": "dafin.anim.text-bounce",
+  "label": "Text Bounce",
+  "category": "character",
+  "gallery": [
+    "bounce"
+  ],
+  "sampleText": "Text Bounce",
+  "slots": [
+    "in",
+    "out"
+  ],
+  "order": 728,
+  "defaults": {
+    "unit": "character",
+    "stagger": 0.05,
+    "duration": 0.7,
+    "ease": "bounce",
+    "order": "forward"
+  },
+  "flags": {
+    "easeLocked": true
+  },
+  "animators": [
+    {
+      "selectors": [
+        {
+          "driver": "stagger",
+          "domain": "{unit}",
+          "order": "{order}",
+          "staggerUs": {
+            "$": "stagger",
+            "mul": 1000000
+          },
+          "durationUs": {
+            "$": "duration",
+            "mul": 1000000
+          },
+          "ease": "bounce"
+        }
+      ],
+      "props": {
+        "position": {
+          "x": 0,
+          "y": -1.0,
+          "unit": "em"
+        }
+      }
+    },
+    {
+      "selectors": [
+        {
+          "driver": "stagger",
+          "domain": "{unit}",
+          "order": "{order}",
+          "staggerUs": {
+            "$": "stagger",
+            "mul": 1000000
+          },
+          "durationUs": {
+            "$": "duration",
+            "mul": 250000
+          },
+          "ease": "linear"
+        }
+      ],
+      "props": {
+        "opacity": 0
+      }
+    }
+  ]
+}

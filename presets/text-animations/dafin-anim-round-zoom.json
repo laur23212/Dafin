@@ -1,0 +1,35 @@
+{
+  "format": 1,
+  "id": "dafin.anim.round-zoom",
+  "label": "Round Zoom",
+  "category": "character",
+  "gallery": [
+    "zoom",
+    "rotate"
+  ],
+  "sampleText": "Round Zoom",
+  "slots": [
+    "in",
+    "out"
+  ],
+  "order": 670,
+  "defaults": {
+    "unit": "character",
+    "stagger": 0.04,
+    "duration": 0.5,
+    "ease": "back",
+    "order": "forward"
+  },
+  "animators": [
+    {
+      "selectors": [
+        "stagger"
+      ],
+      "props": {
+        "opacity": 0,
+        "scale": 0,
+        "rotation": 180
+      }
+    }
+  ]
+}

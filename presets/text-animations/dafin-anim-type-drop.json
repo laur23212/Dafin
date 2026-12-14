@@ -1,0 +1,53 @@
+{
+  "format": 1,
+  "id": "dafin.anim.type-drop",
+  "label": "Type Drop",
+  "category": "character",
+  "gallery": [
+    "typing",
+    "move"
+  ],
+  "sampleText": "Type Drop",
+  "slots": [
+    "in",
+    "out"
+  ],
+  "order": 618,
+  "defaults": {
+    "unit": "character",
+    "stagger": 0.06,
+    "duration": 0.25,
+    "ease": "easeOut",
+    "order": "forward"
+  },
+  "params": [
+    {
+      "id": "height",
+      "type": "scalar",
+      "label": "Height",
+      "unit": "em",
+      "min": 0,
+      "max": 3,
+      "step": 0.05,
+      "default": 0.6
+    }
+  ],
+  "animators": [
+    {
+      "selectors": [
+        "stagger"
+      ],
+      "props": {
+        "opacity": 0,
+        "position": {
+          "x": 0,
+          "y": {
+            "$": "height",
+            "mul": -1
+          },
+          "unit": "em"
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,44 @@
+{
+  "format": 1,
+  "id": "dafin.anim.focus-pull",
+  "label": "Focus Pull",
+  "category": "basic",
+  "gallery": [
+    "fadeBlur"
+  ],
+  "sampleText": "Focus Pull",
+  "slots": [
+    "in",
+    "out"
+  ],
+  "order": 654,
+  "defaults": {
+    "unit": "block",
+    "duration": 1.0,
+    "ease": "smooth"
+  },
+  "params": [
+    {
+      "id": "blur",
+      "type": "scalar",
+      "label": "Blur",
+      "unit": "px",
+      "min": 0,
+      "max": 64,
+      "step": 1,
+      "default": 40
+    }
+  ],
+  "animators": [
+    {
+      "selectors": [
+        "stagger"
+      ],
+      "props": {
+        "opacity": 0,
+        "blur": "{blur}",
+        "scale": 105
+      }
+    }
+  ]
+}

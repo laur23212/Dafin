@@ -1,6 +1,7 @@
 #include "app/mcp/tools/McpCatalog.h"
 #include "app/mcp/protocol/McpJson.h"
 
+#include "core/animation/ClipAnimation.h"
 #include "core/shapes/ShapeStyle.h"
 
 #include <QHash>

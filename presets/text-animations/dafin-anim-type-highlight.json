@@ -1,0 +1,86 @@
+{
+  "format": 1,
+  "id": "dafin.anim.type-highlight",
+  "label": "Type Highlight",
+  "category": "character",
+  "gallery": [
+    "typing",
+    "light"
+  ],
+  "sampleText": "Type Highlight",
+  "slots": [
+    "in",
+    "out"
+  ],
+  "order": 622,
+  "defaults": {
+    "unit": "character",
+    "stagger": 0.06,
+    "duration": 0.0,
+    "ease": "linear",
+    "order": "forward"
+  },
+  "flags": {
+    "durationLocked": true,
+    "mirrorForOut": false
+  },
+  "params": [
+    {
+      "id": "color",
+      "type": "color",
+      "label": "Highlight colour",
+      "default": "#ffffd23f"
+    },
+    {
+      "id": "decay",
+      "type": "scalar",
+      "label": "Highlight fades over",
+      "unit": "s",
+      "min": 0.05,
+      "max": 2,
+      "step": 0.05,
+      "default": 0.4
+    }
+  ],
+  "animators": [
+    {
+      "selectors": [
+        {
+          "driver": "stagger",
+          "domain": "{unit}",
+          "order": "{order}",
+          "staggerUs": {
+            "$": "stagger",
+            "mul": 1000000
+          },
+          "durationUs": 0,
+          "ease": "{ease}"
+        }
+      ],
+      "props": {
+        "opacity": 0
+      }
+    },
+    {
+      "selectors": [
+        {
+          "driver": "stagger",
+          "domain": "{unit}",
+          "order": "{order}",
+          "staggerUs": {
+            "$": "stagger",
+            "mul": 1000000
+          },
+          "durationUs": {
+            "$": "decay",
+            "mul": 1000000
+          },
+          "ease": "linear"
+        }
+      ],
+      "props": {
+        "fillColor": "{color}"
+      }
+    }
+  ]
+}

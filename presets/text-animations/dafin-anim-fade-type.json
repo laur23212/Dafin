@@ -1,0 +1,33 @@
+{
+  "format": 1,
+  "id": "dafin.anim.fade-type",
+  "label": "Fade Type",
+  "category": "character",
+  "gallery": [
+    "typing",
+    "fadeBlur"
+  ],
+  "sampleText": "Fade Type",
+  "slots": [
+    "in",
+    "out"
+  ],
+  "order": 624,
+  "defaults": {
+    "unit": "character",
+    "stagger": 0.05,
+    "duration": 0.3,
+    "ease": "smooth",
+    "order": "forward"
+  },
+  "animators": [
+    {
+      "selectors": [
+        "stagger"
+      ],
+      "props": {
+        "opacity": 0
+      }
+    }
+  ]
+}

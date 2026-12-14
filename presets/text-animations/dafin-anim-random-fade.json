@@ -1,0 +1,32 @@
+{
+  "format": 1,
+  "id": "dafin.anim.random-fade",
+  "label": "Random",
+  "category": "character",
+  "gallery": [
+    "fadeBlur"
+  ],
+  "sampleText": "Random",
+  "slots": [
+    "in",
+    "out"
+  ],
+  "order": 658,
+  "defaults": {
+    "unit": "character",
+    "stagger": 0.04,
+    "duration": 0.4,
+    "ease": "smooth",
+    "order": "random"
+  },
+  "animators": [
+    {
+      "selectors": [
+        "stagger"
+      ],
+      "props": {
+        "opacity": 0
+      }
+    }
+  ]
+}

@@ -1,0 +1,37 @@
+{
+  "format": 1,
+  "id": "dafin.anim.fly-to-zoom",
+  "label": "Fly to Zoom",
+  "category": "basic",
+  "gallery": [
+    "zoom",
+    "move"
+  ],
+  "sampleText": "Fly to Zoom",
+  "slots": [
+    "in",
+    "out"
+  ],
+  "order": 674,
+  "defaults": {
+    "unit": "block",
+    "duration": 0.6,
+    "ease": "easeOut"
+  },
+  "animators": [
+    {
+      "selectors": [
+        "stagger"
+      ],
+      "props": {
+        "opacity": 0,
+        "scale": 20,
+        "position": {
+          "x": 0,
+          "y": 0.3,
+          "unit": "box"
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,45 @@
+{
+  "format": 1,
+  "id": "dafin.anim.enlarge",
+  "label": "Enlarge",
+  "category": "character",
+  "gallery": [
+    "zoom"
+  ],
+  "sampleText": "Enlarge",
+  "slots": [
+    "in",
+    "out"
+  ],
+  "order": 668,
+  "defaults": {
+    "unit": "character",
+    "stagger": 0.03,
+    "duration": 0.45,
+    "ease": "easeOut",
+    "order": "forward"
+  },
+  "params": [
+    {
+      "id": "from",
+      "type": "scalar",
+      "label": "Start size",
+      "unit": "%",
+      "min": 100,
+      "max": 400,
+      "step": 5,
+      "default": 250
+    }
+  ],
+  "animators": [
+    {
+      "selectors": [
+        "stagger"
+      ],
+      "props": {
+        "opacity": 0,
+        "scale": "{from}"
+      }
+    }
+  ]
+}
