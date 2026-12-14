@@ -103,6 +103,9 @@ extern "C" {
 #ifndef GL_R8
 #define GL_R8 0x8229
 #endif
+#ifndef GL_RGBA16F
+#define GL_RGBA16F 0x881A
+#endif
 #ifndef GL_RG8
 #define GL_RG8 0x822B
 #endif
