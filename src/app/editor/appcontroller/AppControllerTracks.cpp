@@ -796,6 +796,58 @@ int AppController::removeEmptyTracks()
     return indices.size();
 }
 
+int AppController::packEmptiedTracks(const QStringList &trackIds)
+{
+    if (trackIds.isEmpty() || m_trackPackingSuspended || !m_preferences->keepTracksPacked())
+        return 0;
+
+    int topLevelCount = 0;
+    for (const drift::Track &track : m_project.tracks()) {
+        if (!track.isAdjustmentLane())
+            ++topLevelCount;
+    }
+
+    QStringList removable;
+    for (const QString &id : trackIds) {
+        if (id.isEmpty() || removable.contains(id))
+            continue;
+        const int index = m_project.trackIndexById(id);
+        if (index < 0)
+            continue;
+        const drift::Track &track = m_project.tracks().at(index);
+        // Ordinary tracks only: adjustment, transform and camera layers have their own rules for
+        // when they exist, and a locked track was not touched by the edit anyway.
+        if (track.isAdjustmentLane() || track.isAdjustment() || track.isTransformLayer()
+            || track.isCameraLayer() || track.locked || !track.clips.isEmpty()) {
+            continue;
+        }
+        bool laneHoldsClips = false;
+        for (const drift::Track &lane : m_project.tracks()) {
+            if (lane.isAdjustmentLane() && lane.parentTrackId == id && !lane.clips.isEmpty()) {
+                laneHoldsClips = true;
+                break;
+            }
+        }
+        if (!laneHoldsClips)
+            removable.append(id);
+    }
+    // The project always keeps a track.
+    if (!removable.isEmpty() && removable.size() >= topLevelCount)
+        removable.removeLast();
+    if (removable.isEmpty())
+        return 0;
+
+    for (int i = m_project.tracks().size() - 1; i >= 0; --i) {
+        const drift::Track &track = m_project.tracks().at(i);
+        if (removable.contains(track.id)
+            || (track.isAdjustmentLane() && removable.contains(track.parentTrackId))) {
+            m_project.tracks().removeAt(i);
+        }
+    }
+    normalizeAdjustmentLanes(m_project);
+    return int(removable.size());
+}
+
 void AppController::addTrack(const QString &type)
 {
     const QString normalized = type.trimmed().toLower();

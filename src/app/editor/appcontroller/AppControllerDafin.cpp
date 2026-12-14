@@ -1094,6 +1094,10 @@ void AppController::moveClipToNewTrack(int trackIndex, int clipIndex, int insert
         m_project = before;
         return;
     }
+    // By id: when the move leaves its source track empty that track is packed away (Keep tracks
+    // packed together), and the new track's index then moves with it.
+    m_project.ensureTrackIds();
+    const QString newTrackId = m_project.tracks().at(newTrack).id;
     // Indices at and below the new track moved down one.
     const auto shifted = [newTrack](int t) { return t >= newTrack ? t + 1 : t; };
     for (QPair<int, int> &pair : m_selection)
@@ -1106,15 +1110,17 @@ void AppController::moveClipToNewTrack(int trackIndex, int clipIndex, int insert
 
     int t = -1;
     int c = -1;
-    if (!findClipById(m_project, clip.id, &t, &c) || m_project.tracks().at(newTrack).clips.isEmpty()) {
+    const int landedTrack = m_project.trackIndexById(newTrackId);
+    if (!findClipById(m_project, clip.id, &t, &c)
+        || (landedTrack >= 0 && m_project.tracks().at(landedTrack).clips.isEmpty())) {
         // The move was refused (a clip can't cover another completely, …): no empty track left behind.
-        if (m_project.tracks().size() > newTrack && m_project.tracks().at(newTrack).clips.isEmpty()
+        if (landedTrack >= 0 && m_project.tracks().at(landedTrack).clips.isEmpty()
             && m_project.tracks().size() == before.tracks().size() + 1) {
-            m_project.tracks().removeAt(newTrack);
+            m_project.tracks().removeAt(landedTrack);
             for (QPair<int, int> &pair : m_selection)
-                if (pair.first > newTrack)
+                if (pair.first > landedTrack)
                     --pair.first;
-            if (m_selectedTrack > newTrack)
+            if (m_selectedTrack > landedTrack)
                 --m_selectedTrack;
             finishEdit(QString());
         }

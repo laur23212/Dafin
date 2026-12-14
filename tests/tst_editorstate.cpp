@@ -176,6 +176,15 @@ class EditorStateTest : public QObject
     Q_OBJECT
 
 private slots:
+    // Dafin: "Keep tracks packed together" is on by default; the older tests here address tracks by
+    // index and expect them to stay put, so the suite runs with it off and the tests of the packing
+    // itself switch it on.
+    void initTestCase() { QSettings().setValue(QStringLiteral("timeline/keepTracksPacked"), false); }
+    void cleanupTestCase() { QSettings().remove(QStringLiteral("timeline/keepTracksPacked")); }
+    void keepTracksPackedRemovesATrackTheMoveEmptied();
+    void keepTracksPackedAddsOneAdjacentTrackWhenDroppingAboveOrBelow();
+    void keepTracksPackedPacksTracksEmptiedByADeleteAndUndoesInOneStep();
+    void keepTracksPackedOffLeavesEmptyTracks();
     void snapTimeEnabled();
     void draggedClipSnapsToEitherEdgeAndSticks();
     void projectScannerFindsProjectsAndSkipsAutoSaves();
@@ -22195,6 +22204,140 @@ void EditorStateTest::exportStartSnapshotsEditsAndTheTickStaysPaused()
     state.m_exportInProgress = false;
     QMetaObject::invokeMethod(files->m_autosaveTimer, "timeout");
     QTRY_VERIFY(QFile::exists(path));
+}
+
+namespace {
+
+// Tracks "v1" (one clip), "v2" (one clip) and "v3" (one clip), top to bottom, all video, 2 s clips.
+void setUpThreeVideoTracks(AppController &state)
+{
+    drift::Project &project = *state.project();
+    project.tracks().clear();
+    for (const QString &id : {QStringLiteral("v1"), QStringLiteral("v2"), QStringLiteral("v3")}) {
+        drift::Track track{.type = drift::TrackType::Video};
+        track.id = id;
+        drift::Clip clip;
+        clip.id = QStringLiteral("clip-") + id;
+        clip.type = drift::ClipType::Video;
+        clip.timelineStart = 0;
+        clip.timelineDuration = drift::secondsToUs(2.0);
+        clip.srcOut = clip.timelineDuration;
+        track.clips.append(clip);
+        project.tracks().append(track);
+    }
+}
+
+QStringList trackIds(const AppController &state)
+{
+    QStringList ids;
+    for (const drift::Track &track : state.project()->tracks())
+        ids.append(track.id);
+    return ids;
+}
+
+} // namespace
+
+// Dafin: dragging the only clip of a track onto another track leaves no empty row behind, and
+// undo brings the track back in one step.
+void EditorStateTest::keepTracksPackedRemovesATrackTheMoveEmptied()
+{
+    AssetLibrary library;
+    AppController state(&library);
+    state.preferences()->setKeepTracksPacked(true);
+    const auto restore = qScopeGuard([&] { state.preferences()->setKeepTracksPacked(false); });
+    setUpThreeVideoTracks(state);
+    state.setSnapEnabled(false);
+
+    // v2's clip goes to v1, later in time so the two do not overlap.
+    state.moveClipToTrack(1, 0, 0, 3.0);
+    QCOMPARE(trackIds(state), (QStringList{QStringLiteral("v1"), QStringLiteral("v3")}));
+    QCOMPARE(state.project()->tracks().at(0).clips.size(), 2);
+    // The moved clip is still the selection, found again on its new row.
+    QCOMPARE(state.selectedTrack(), 0);
+
+    state.undo();
+    QCOMPARE(trackIds(state), (QStringList{QStringLiteral("v1"), QStringLiteral("v2"), QStringLiteral("v3")}));
+    QCOMPARE(state.project()->tracks().at(1).clips.size(), 1);
+    state.redo();
+    QCOMPARE(trackIds(state), (QStringList{QStringLiteral("v1"), QStringLiteral("v3")}));
+}
+
+// Dafin: a drop above the first track or under the last makes exactly one new track right next to
+// the others, however many times it is repeated; the track the clip left is packed away.
+void EditorStateTest::keepTracksPackedAddsOneAdjacentTrackWhenDroppingAboveOrBelow()
+{
+    AssetLibrary library;
+    AppController state(&library);
+    state.preferences()->setKeepTracksPacked(true);
+    const auto restore = qScopeGuard([&] { state.preferences()->setKeepTracksPacked(false); });
+    setUpThreeVideoTracks(state);
+    state.setSnapEnabled(false);
+
+    // v3's clip above everything: a new track at the top, v3 (now empty) packed away.
+    state.moveClipToNewTrack(2, 0, 0, 0.0);
+    QCOMPARE(state.project()->tracks().size(), 3);
+    QCOMPARE(state.project()->tracks().at(1).id, QStringLiteral("v1"));
+    QCOMPARE(state.project()->tracks().at(2).id, QStringLiteral("v2"));
+    QCOMPARE(state.project()->tracks().at(0).clips.size(), 1);
+    QCOMPARE(state.project()->tracks().at(0).clips.at(0).id, QStringLiteral("clip-v3"));
+    QCOMPARE(state.selectedTrack(), 0);
+
+    // Again: the clip that sits alone on the top track goes under the last one.
+    state.moveClipToNewTrack(0, 0, 3, 0.0);
+    QCOMPARE(state.project()->tracks().size(), 3);
+    QCOMPARE(state.project()->tracks().at(0).id, QStringLiteral("v1"));
+    QCOMPARE(state.project()->tracks().at(1).id, QStringLiteral("v2"));
+    QCOMPARE(state.project()->tracks().at(2).clips.at(0).id, QStringLiteral("clip-v3"));
+    for (const drift::Track &track : state.project()->tracks())
+        QCOMPARE(track.clips.size(), 1);
+
+    // From the middle row to the top: the row it left is packed away and every row is in use.
+    state.moveClipToNewTrack(1, 0, 0, 0.5);
+    for (const drift::Track &track : state.project()->tracks())
+        QVERIFY(!track.clips.isEmpty());
+    QCOMPARE(state.project()->tracks().size(), 3);
+}
+
+// Dafin: deleting the last clip of a track packs the track away, with the delete, in one undo step.
+void EditorStateTest::keepTracksPackedPacksTracksEmptiedByADeleteAndUndoesInOneStep()
+{
+    AssetLibrary library;
+    AppController state(&library);
+    state.preferences()->setKeepTracksPacked(true);
+    const auto restore = qScopeGuard([&] { state.preferences()->setKeepTracksPacked(false); });
+    setUpThreeVideoTracks(state);
+
+    state.selectClip(1, 0);
+    state.deleteSelectedClip();
+    QCOMPARE(trackIds(state), (QStringList{QStringLiteral("v1"), QStringLiteral("v3")}));
+
+    // The project always keeps a track: deleting everything leaves one.
+    state.selectAllClips();
+    state.deleteSelectedClip();
+    QCOMPARE(state.project()->tracks().size(), 1);
+
+    state.undo();
+    QCOMPARE(trackIds(state), (QStringList{QStringLiteral("v1"), QStringLiteral("v3")}));
+    state.undo();
+    QCOMPARE(trackIds(state), (QStringList{QStringLiteral("v1"), QStringLiteral("v2"), QStringLiteral("v3")}));
+}
+
+// Dafin: with the setting off, nothing is removed, as before.
+void EditorStateTest::keepTracksPackedOffLeavesEmptyTracks()
+{
+    AssetLibrary library;
+    AppController state(&library);
+    QVERIFY(!state.preferences()->keepTracksPacked());
+    setUpThreeVideoTracks(state);
+    state.setSnapEnabled(false);
+
+    state.moveClipToTrack(1, 0, 0, 3.0);
+    QCOMPARE(state.project()->tracks().size(), 3);
+    QVERIFY(state.project()->tracks().at(1).clips.isEmpty());
+
+    state.selectClip(2, 0);
+    state.deleteSelectedClip();
+    QCOMPARE(state.project()->tracks().size(), 3);
 }
 
 QTEST_MAIN(EditorStateTest)

@@ -1994,6 +1994,9 @@ public:
     Q_INVOKABLE void addTrack(const QString &type);
     Q_INVOKABLE void removeTrack(int trackIndex);
     Q_INVOKABLE int removeEmptyTracks();
+    // Dafin: automation (MCP) hands track indices from one call to the next, so the tracks it works
+    // on must not shift under it; it holds "Keep tracks packed together" off around its edits.
+    void setTrackPackingSuspended(bool suspended) { m_trackPackingSuspended = suspended; }
     Q_INVOKABLE bool hasEmptyTracks() const;
     Q_INVOKABLE void addBookmark(double seconds, const QString &label);
     Q_INVOKABLE void removeBookmark(int index);
@@ -2777,6 +2780,11 @@ protected:
     void selectClipsById(const QStringList &clipIds);
     // Indices of the tracks removeEmptyTracks() would delete, ascending.
     QList<int> removableEmptyTrackIndices() const;
+    // Dafin "Keep tracks packed together": removes, by id, those of `trackIds` that the edit being
+    // built has just left empty (nested lanes go with them), so no empty row is left between
+    // tracks. No undo step of its own: the caller's pushProjectEdit records it with the edit.
+    // Indices move, so a caller must not hold track indices across it. Returns how many went.
+    int packEmptiedTracks(const QStringList &trackIds);
     // Adds a video Drift rendered to the bin as one undoable edit; returns its asset id.
     QString addRenderedVideoAsset(const QString &path, const QString &name,
                                   const QString &folderId, const MediaInfo &info,
@@ -2944,6 +2952,7 @@ protected:
     // Dafin: set while moveClipToNewTrack runs, so the move it hands to moveClipToTrack records
     // the project from before the new track as its undo state.
     std::optional<drift::Project> m_moveBaseline;
+    bool m_trackPackingSuspended = false;
     struct StackPlan
     {
         int track = -1;        // land here …

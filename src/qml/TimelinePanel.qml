@@ -1871,6 +1871,19 @@ PanelFrame {
         return Math.max(-flick.topMargin, Math.min(maxY, y))
     }
 
+    // Dafin: brings the view back inside the scrollable range. The panel is resized (leaving the
+    // fullscreen preview, a layout change) or shortened (a track packed away) while scrolled down,
+    // which could leave contentY past the end: a blank timeline until the next scroll. Deferred,
+    // so the new size and content height have both settled first.
+    function settleVerticalView() {
+        const y = clampContentY(flick.contentY)
+        if (Math.abs(y - flick.contentY) > 0.5)
+            flick.contentY = y
+    }
+    function queueSettleVerticalView() {
+        Qt.callLater(root.settleVerticalView)
+    }
+
     // Viewport geometry read by TimelineTrackArea's lifted-clip autoscroll (same names as AndroidTimeline).
     readonly property real seekHeaderHeight: flick.headerHeight
     readonly property real timelineViewY: flick.contentY
@@ -2160,6 +2173,10 @@ PanelFrame {
                         contentY = -topMargin
                     _shownTop = topMargin
                 }
+                // Re-clamped after a resize or a shorter timeline (see settleVerticalView).
+                onHeightChanged: root.queueSettleVerticalView()
+                onContentHeightChanged: root.queueSettleVerticalView()
+                onVisibleChanged: if (visible) root.queueSettleVerticalView()
                 clip: true
                 boundsBehavior: Flickable.StopAtBounds
                     ScrollBar.horizontal: timelineScrollBar

@@ -126,6 +126,10 @@ class PreferencesController : public QObject
                    NOTIFY invertTimelineScrollChanged)
     Q_PROPERTY(bool autoCrossfadeOverlaps READ autoCrossfadeOverlaps WRITE setAutoCrossfadeOverlaps
                    NOTIFY autoCrossfadeOverlapsChanged)
+    // Dafin: a track that an edit leaves empty (its last clip dragged to another track or deleted)
+    // is removed in the same undo step, so the tracks stay packed together as in Filmora.
+    Q_PROPERTY(bool keepTracksPacked READ keepTracksPacked WRITE setKeepTracksPacked
+                   NOTIFY keepTracksPackedChanged)
     // Timeline toolbar auto-select: while stopped, moving the playhead selects the clip under it.
     Q_PROPERTY(bool autoSelectUnderPlayhead READ autoSelectUnderPlayhead WRITE setAutoSelectUnderPlayhead
                    NOTIFY autoSelectUnderPlayheadChanged)
@@ -300,6 +304,8 @@ public:
     void setInvertTimelineScroll(bool enabled);
     bool autoCrossfadeOverlaps() const { return m_autoCrossfadeOverlaps; }
     void setAutoCrossfadeOverlaps(bool enabled);
+    bool keepTracksPacked() const { return m_keepTracksPacked; }
+    void setKeepTracksPacked(bool enabled);
     bool autoSelectUnderPlayhead() const { return m_autoSelectUnderPlayhead; }
     void setAutoSelectUnderPlayhead(bool enabled);
     QString networkProxyMode() const { return m_networkProxyMode; }
@@ -443,6 +449,7 @@ signals:
     void uiGraphicsApiChanged();
     void invertTimelineScrollChanged();
     void autoCrossfadeOverlapsChanged();
+    void keepTracksPackedChanged();
     void autoSelectUnderPlayheadChanged();
     void networkProxyChanged();
     void autosaveIntervalSecondsChanged();
@@ -493,6 +500,7 @@ private:
     QString m_uiGraphicsApi;
     bool m_invertTimelineScroll = false;
     bool m_autoCrossfadeOverlaps = true;
+    bool m_keepTracksPacked = true;
     bool m_autoSelectUnderPlayhead = false;
     QString m_networkProxyMode = QStringLiteral("system");
     QString m_networkProxyHost;

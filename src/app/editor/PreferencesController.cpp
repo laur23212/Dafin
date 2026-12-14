@@ -379,6 +379,7 @@ PreferencesController::PreferencesController(QObject *parent)
         settings.value(QStringLiteral("preview/mediaCodecZeroCopy"), false).toBool();
     m_invertTimelineScroll = settings.value(QStringLiteral("timeline/invertScroll"), false).toBool();
     m_autoCrossfadeOverlaps = settings.value(QStringLiteral("timeline/autoCrossfadeOverlaps"), true).toBool();
+    m_keepTracksPacked = settings.value(QStringLiteral("timeline/keepTracksPacked"), true).toBool();
     m_autoSelectUnderPlayhead = settings.value(QStringLiteral("timeline/autoSelectUnderPlayhead"), false).toBool();
     m_networkProxyMode = settings.value(QStringLiteral("network/proxyMode"), QStringLiteral("system")).toString();
     m_networkProxyHost = settings.value(QStringLiteral("network/proxyHost")).toString();
@@ -925,6 +926,16 @@ void PreferencesController::setAutoCrossfadeOverlaps(bool enabled)
     QSettings settings;
     settings.setValue(QStringLiteral("timeline/autoCrossfadeOverlaps"), m_autoCrossfadeOverlaps);
     emit autoCrossfadeOverlapsChanged();
+}
+
+void PreferencesController::setKeepTracksPacked(bool enabled)
+{
+    if (m_keepTracksPacked == enabled)
+        return;
+    m_keepTracksPacked = enabled;
+    QSettings settings;
+    settings.setValue(QStringLiteral("timeline/keepTracksPacked"), m_keepTracksPacked);
+    emit keepTracksPackedChanged();
 }
 
 void PreferencesController::setAutoSelectUnderPlayhead(bool enabled)

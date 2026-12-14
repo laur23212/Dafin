@@ -111,6 +111,19 @@ SettingsPage {
     }
 
     SettingsRow {
+        title: qsTr("Keep tracks packed together")
+        searchId: "timeline-keep-tracks-packed"
+        description: qsTr("When dragging or deleting leaves a track empty, remove it so the tracks stay close together instead of leaving empty rows between them. Dropping a clip above or below the tracks still adds one new track right next to the others, as many times as you like.")
+        keywords: "empty tracks gaps stack compact close filmora"
+        query: page.query
+
+        ThemedSwitch {
+            checked: EditorState.preferences.keepTracksPacked
+            onToggled: EditorState.preferences.keepTracksPacked = checked
+        }
+    }
+
+    SettingsRow {
         title: qsTr("Auto-select clip under playhead")
         searchId: "timeline-auto-select-clip"
         description: qsTr("Select the clip under the playhead as the playhead moves.")

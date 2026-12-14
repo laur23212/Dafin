@@ -1505,6 +1505,16 @@ void AppController::deleteSelectedClip()
             return a.first > b.first;
         return a.second > b.second;
     });
+    // Dafin "Keep tracks packed together": the tracks clips are taken from, by id, packed below.
+    m_project.ensureTrackIds();
+    QStringList emptiedTrackIds;
+    for (const QPair<int, int> &pair : pairs) {
+        if (!isValidClipIndex(pair.first, pair.second))
+            continue;
+        const QString &trackId = m_project.tracks().at(pair.first).id;
+        if (!trackId.isEmpty() && !emptiedTrackIds.contains(trackId))
+            emptiedTrackIds.append(trackId);
+    }
     for (const QPair<int, int> &pair : pairs) {
         if (!isValidClipIndex(pair.first, pair.second))
             continue;
@@ -1527,6 +1537,7 @@ void AppController::deleteSelectedClip()
                 track.transitions.removeAt(i);
         }
     }
+    packEmptiedTracks(emptiedTrackIds);
     pushProjectEdit(before, tr("Clip deleted"));
     clearSelection();
     finishEdit(tr("Clip deleted"));
@@ -3043,6 +3054,18 @@ void AppController::moveClipToTrack(int trackIndex, int clipIndex, int newTrackI
         toMove.append(item);
     }
 
+    // Dafin "Keep tracks packed together": the tracks these clips leave, by id, because indices
+    // shift when a pinned adjustment makes a track below. Packed once the move is settled.
+    m_project.ensureTrackIds();
+    QStringList sourceTrackIds;
+    for (const ClipToMove &item : std::as_const(toMove)) {
+        if (item.fromTrack == item.toTrack)
+            continue;
+        const QString &sourceId = m_project.tracks().at(item.fromTrack).id;
+        if (!sourceId.isEmpty() && !sourceTrackIds.contains(sourceId))
+            sourceTrackIds.append(sourceId);
+    }
+
     if (!m_allowClipOverlap) {
         drift::TimeUs maxPushRight = 0;
         for (const ClipToMove &item : toMove) {
@@ -3157,6 +3180,9 @@ void AppController::moveClipToTrack(int trackIndex, int clipIndex, int newTrackI
         setLastMessage(tr("A clip can't completely cover another"), QStringLiteral("warning"));
         return;
     }
+    // The move is accepted: a track it left empty goes in this same undo step. The selection below
+    // is found again by clip id, so it does not mind the indices that move.
+    packEmptiedTracks(sourceTrackIds);
     QList<QPair<int, int>> newSelection;
     int selectedT = -1;
     int selectedC = -1;

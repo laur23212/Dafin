@@ -1,4 +1,5 @@
 #include "app/mcp/tools/McpDispatcher.h"
+#include <QScopeGuard>
 #include "core/scene/SceneMotionTools.h"
 #include "core/scene/MotionGraphicsTools.h"
 #include "app/editor/sessions/MotionGraphicsController.h"
@@ -1584,7 +1585,12 @@ QJsonObject McpDispatcher::opMoveToTrack(const QJsonObject &args)
     const double at = args.contains(QStringLiteral("at"))
                           ? jsonNumber(args.value(QStringLiteral("at")), before.value(QStringLiteral("start")).toDouble())
                           : before.value(QStringLiteral("start")).toDouble();
-    m_controller->moveClipToTrack(ref.track, ref.clip, toTrack, at);
+    {
+        // Track indices are handed on between calls: no track may vanish under the agent.
+        m_controller->setTrackPackingSuspended(true);
+        const auto resumePacking = qScopeGuard([this] { m_controller->setTrackPackingSuspended(false); });
+        m_controller->moveClipToTrack(ref.track, ref.clip, toTrack, at);
+    }
     const ClipRef after = resolveClip(QJsonObject{{QStringLiteral("clip"), ref.id}});
     if (!after.valid())
         return err("type_mismatch", QStringLiteral("Move refused (type or locked)"));
@@ -1624,7 +1630,11 @@ QJsonObject McpDispatcher::opDeleteClip(const QJsonObject &args)
     if (!ref.valid())
         return clipRefError(args);
     m_controller->selectClip(ref.track, ref.clip);
-    m_controller->deleteSelectedClip();
+    {
+        m_controller->setTrackPackingSuspended(true);
+        const auto resumePacking = qScopeGuard([this] { m_controller->setTrackPackingSuspended(false); });
+        m_controller->deleteSelectedClip();
+    }
     if (m_controller->mcp()->locateClip(ref.id).first >= 0)
         return err("bad_args", QStringLiteral("Delete refused"));
     return ok({{QStringLiteral("removed"), ref.id}});
