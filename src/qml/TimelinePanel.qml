@@ -1476,6 +1476,11 @@ PanelFrame {
         placeAt(0, atSeconds, target)
     }
 
+    // Dafin: how far the tracks move up or down for the wheel's raw delta. One notch (120) is
+    // 75 px, Filmora's step; 1:1 jumped more than a whole track row. Time panning and zoom
+    // keep their own steps.
+    readonly property real wheelTrackStep: 75 / 120
+
     function handleTimelineWheel(wheel) {
         if (wheel.modifiers & Qt.ControlModifier) {
             // Wheel MouseAreas live in content space, so wheel.x is already a
@@ -1496,7 +1501,7 @@ PanelFrame {
         if (invert) {
             if (wheel.modifiers & Qt.ShiftModifier) {
                 const delta = dy !== 0 ? dy : dx
-                panTimelineBy(0, delta)
+                panTimelineBy(0, delta * wheelTrackStep)
                 return
             }
             if (dx !== 0)
@@ -1524,7 +1529,7 @@ PanelFrame {
             const maxY = Math.max(0, flick.contentHeight + flick.topMargin + flick.bottomMargin
                                      - flick.height)
             if (maxY > 0)
-                panTimelineBy(0, dy)
+                panTimelineBy(0, dy * wheelTrackStep)
             else
                 panTimelineBy(dy, 0)
         }
@@ -2086,7 +2091,8 @@ PanelFrame {
                     slotIndex: root.dropSlotIndex
                     slotHeight: root.dropSlotHeight
                     onScrollRequested: (dy) => {
-                        flick.contentY = root.clampContentY(flick.contentY + dy)
+                        flick.contentY = root.clampContentY(flick.contentY
+                                                            + dy * root.wheelTrackStep)
                     }
 
                     // Labels drop zone, headers part. Declared here, so it sits above the
@@ -2222,8 +2228,10 @@ PanelFrame {
                         x: 0
                         y: Theme.timelineRulerHeight + Theme.timelineBookmarkRowHeight - flick.topMargin
                         width: parent.width
-                        height: Math.max(root.totalTracksHeightCached, Theme.trackHeightVideo)
-                                + flick.topMargin
+                        // Down to the last empty row, so the wheel steps the same there too.
+                        height: Math.max(root.totalTracksHeightCached,
+                                         flick.contentHeight - flick.headerHeight)
+                                + flick.topMargin + flick.bottomMargin
                         z: 150
                         acceptedButtons: Qt.MiddleButton
                         preventStealing: true
