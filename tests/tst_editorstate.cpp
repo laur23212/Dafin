@@ -380,6 +380,7 @@ private slots:
     void textStyleBlendModeKeyframesAndEffects();
     void previewSetTextRectScalesPixelSize();
     void fitTextPixelSizeFollowsTheBox();
+    void textHeightForWidthGrowsAsTheBoxNarrows();
     void controlsDefaultToFilmoraAndValidate();
     void previewDragUndoEdges();
     void fontCatalogIsExposedToQml();
@@ -7390,6 +7391,28 @@ void EditorStateTest::fitTextPixelSizeFollowsTheBox()
     // The cap wins when the box is big, and a missing clip gives the cap back.
     QCOMPARE(state.fitTextPixelSize(track, clip, 4000.0, 4000.0, base / 2), base / 2);
     QCOMPARE(state.fitTextPixelSize(-1, -1, 600.0, 100.0, base), base);
+#endif
+}
+
+void EditorStateTest::textHeightForWidthGrowsAsTheBoxNarrows()
+{
+#ifndef DRIFT_WITH_SKIA
+    QSKIP("text is measured with DRIFT_WITH_SKIA");
+#else
+    AssetLibrary library;
+    AppController state(&library);
+    state.addTextClip(QStringLiteral("Did you know this wraps onto several lines"), 0.0);
+    const int track = state.selectedTrack();
+    const int clip = state.selectedClip();
+
+    // A narrower column wraps onto more lines, so the box gets taller; a wide one is a single line.
+    const double wide = state.textHeightForWidth(track, clip, 4000.0);
+    const double narrow = state.textHeightForWidth(track, clip, 300.0);
+    QVERIFY(wide > 0.0);
+    QVERIFY(narrow > wide);
+    // Unknown clips and widths give 0, which the handle reads as "keep the height".
+    QCOMPARE(state.textHeightForWidth(-1, -1, 300.0), 0.0);
+    QCOMPARE(state.textHeightForWidth(track, clip, 0.0), 0.0);
 #endif
 }
 

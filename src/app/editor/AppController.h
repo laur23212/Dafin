@@ -916,6 +916,10 @@ public:
     // instead of being cut off by it.
     Q_INVOKABLE int fitTextPixelSize(int trackIndex, int clipIndex, double widthPixels, double heightPixels,
                                      int maxPixelSize) const;
+    // Dafin: the height of the text wrapped to `widthPixels` at its current size, rounded up (0 when
+    // unknown). The side handles of a text box re-wrap the text at the new width, as in Filmora, and
+    // the box takes this height so no empty row is left under the last line.
+    Q_INVOKABLE double textHeightForWidth(int trackIndex, int clipIndex, double widthPixels) const;
     Q_INVOKABLE void previewSetClipRotation(int trackIndex, int clipIndex, double degrees);
     Q_INVOKABLE void previewSetClipKeyframe(int trackIndex, int clipIndex, const QString &prop,
                                             double atSeconds, double value);

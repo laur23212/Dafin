@@ -30,11 +30,19 @@ Item {
                                           || grip.target.box.kind === "image"
                                           || grip.target.box.kind === "composite"
 
+    // Dafin: the left and right dots of a text box change the width the text wraps at; the glyphs stay
+    // the size they are and the box takes the height of the re-wrapped text (Settings > Controls:
+    // "text follows the box" off leaves them a plain edge drag).
+    readonly property bool wrapsText: grip.target.isText && grip.modelData.dx !== 0 && grip.modelData.dy === 0
+                                      && EditorState.preferences.controls.textResizeFit !== "off"
+
     width: hs
     height: hs
     // On a small box the edge dots would cover most of it and leave nothing to drag the
     // box by: only the corners stay, and they resize in both axes anyway.
-    visible: grip.isCorner || (grip.modelData.dx !== 0 ? grip.target.height >= 72 : grip.target.width >= 72)
+    // Dafin: a text box keeps its left and right dots however short it is (Filmora): they re-wrap the text.
+    visible: grip.isCorner || grip.wrapsText
+             || (grip.modelData.dx !== 0 ? grip.target.height >= 72 : grip.target.width >= 72)
 
     ThemeSlot {
         anchors.fill: parent
@@ -164,12 +172,20 @@ Item {
                 }
             }
         }
+        // Dafin: a side dot only re-wraps; the box is as tall as the wrapped text and its top stays put.
+        let heightSign = dySign
+        if (grip.wrapsText) {
+            const needed = EditorState.textHeightForWidth(grip.target.box.track, grip.target.box.clip, w)
+            h = needed > 0 ? needed : grip.target.dragStartH
+            heightSign = 1
+            guideY = -1
+        }
         grip.target.publishGuides(guideX, guideY)
 
         // Keeping the anchor still means the centre moves by half
         // the size change, toward the grip, in box axes.
         const shiftX = grip.target.is3d ? 0 : (w - grip.target.dragStartW) / 2 * dxSign
-        const shiftY = grip.target.is3d ? 0 : (h - grip.target.dragStartH) / 2 * dySign
+        const shiftY = grip.target.is3d ? 0 : (h - grip.target.dragStartH) / 2 * heightSign
         const cx = grip.target.dragStartX + grip.target.dragStartW / 2
                    + shiftX * Math.cos(a) - shiftY * Math.sin(a)
         const cy = grip.target.dragStartY + grip.target.dragStartH / 2
@@ -183,7 +199,13 @@ Item {
         grip.target.liveH = h
         // Settings > Controls: with "text follows the box" off, only a corner scales the glyphs.
         const fitText = EditorState.preferences.controls.textResizeFit !== "off"
-        if (grip.target.isText && (fitText || grip.isCorner)) {
+        if (grip.wrapsText) {
+            // The glyph size does not change: the text just wraps at the new width.
+            EditorState.previewSetTextRect(
+                grip.target.box.track,
+                grip.target.box.clip,
+                x, y, w, h, grip.target.dragStartPixelSize)
+        } else if (grip.target.isText && (fitText || grip.isCorner)) {
             // Dafin: the text follows the box, as in Filmora, instead of being cut off by it. The
             // box is the wrap width; the glyphs shrink until the wrapped text is no taller than the
             // box (any handle, edges too). They only grow back when the box gets bigger in both

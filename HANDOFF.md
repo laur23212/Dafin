@@ -1,3 +1,22 @@
+# HANDOFF: side dots of a text box re-wrap the text, branch `claude/text-side-handles`
+
+Base: `origin/dafin-edition` (395ba34). One commit. NOT pushed: the user asked for files for a push chat,
+which merges it (CLAUDE.md rules 2-3). No Qt in the cloud session: **not compiled or run; CI is the first compile.**
+
+Done (row "Text box side dots re-wrap" in `DAFIN.md`):
+- Left and right dots of a text box change the wrap width only, as in Filmora: glyph size stays, the box
+  takes the height of the re-wrapped text, top edge fixed. Before they shrank the glyphs.
+- Those two dots are always shown on a text box (they were hidden under 72 px of box height).
+- New `AppController::textHeightForWidth` (wrapped height via `contentHeightFor`).
+- Files: `AppController.h`, `AppControllerClipProps.cpp`, `TransformOverlayResizeGrip.qml`,
+  `AndroidTransformResizeGrip.qml`, `tests/tst_editorstate.cpp`, `DAFIN.md`.
+
+Check after the build (Windows): drag a side dot on a one-line title (re-wraps, size unchanged), on a
+wrapped paragraph, on a rotated box; corner dots still scale; undo is one step; with *text follows the box* off,
+side dots are plain edge drags.
+
+---
+
 # HANDOFF: downloads in the bell (pause, speed, success), branch `claude/download-notifications`
 
 One commit on `dafin-edition` 957fb4b7. NOT pushed: the user asked for files for a push chat.

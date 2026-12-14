@@ -25,6 +25,11 @@ Item {
                 || frameItem.box.kind === "image"
                 || frameItem.box.kind === "composite")
 
+    // Dafin: the left and right handles of a text box re-wrap the text at the new width and keep the
+    // glyph size; the box takes the height of the wrapped text, its top staying put.
+    readonly property bool wrapsText: frameItem.isText && modelData.dx !== 0 && modelData.dy === 0
+                                      && EditorState.preferences.controls.textResizeFit !== "off"
+
     x: (modelData.dx === 0 ? frameItem.width / 2
                            : (modelData.dx < 0 ? 0 : frameItem.width)) - width / 2
     y: (modelData.dy === 0 ? frameItem.height / 2
@@ -138,12 +143,19 @@ Item {
                 }
             }
         }
+        let heightSign = dySign
+        if (grip.wrapsText) {
+            const needed = EditorState.textHeightForWidth(frameItem.box.track, frameItem.box.clip, w)
+            h = needed > 0 ? needed : frameItem.dragStartH
+            heightSign = 1
+            guideY = -1
+        }
         frameItem.publishGuides(guideX, guideY)
 
         // Keeping the anchor still means the centre moves by half the
         // size change, toward the grip, in box axes.
         const shiftX = frameItem.is3d ? 0 : (w - frameItem.dragStartW) / 2 * dxSign
-        const shiftY = frameItem.is3d ? 0 : (h - frameItem.dragStartH) / 2 * dySign
+        const shiftY = frameItem.is3d ? 0 : (h - frameItem.dragStartH) / 2 * heightSign
         const cx = frameItem.dragStartX + frameItem.dragStartW / 2
                    + shiftX * Math.cos(a) - shiftY * Math.sin(a)
         const cy = frameItem.dragStartY + frameItem.dragStartH / 2
@@ -157,7 +169,12 @@ Item {
         frameItem.liveH = h
         // Settings > Controls: with "text follows the box" off, only a corner scales the glyphs.
         const fitText = EditorState.preferences.controls.textResizeFit !== "off"
-        if (frameItem.isText && (fitText || grip.isCorner)) {
+        if (grip.wrapsText) {
+            EditorState.previewSetTextRect(
+                frameItem.box.track,
+                frameItem.box.clip,
+                x, y, w, h, frameItem.dragStartPixelSize)
+        } else if (frameItem.isText && (fitText || grip.isCorner)) {
             // Dafin: the text follows the box, as in Filmora, instead of being cut off by it. The
             // box is the wrap width; the glyphs shrink until the wrapped text is no taller than the
             // box (any handle, edges too). They only grow back when the box gets bigger in both

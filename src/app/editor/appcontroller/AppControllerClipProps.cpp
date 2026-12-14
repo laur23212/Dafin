@@ -1876,6 +1876,29 @@ int AppController::fitTextPixelSize(int trackIndex, int clipIndex, double widthP
 #endif
 }
 
+double AppController::textHeightForWidth(int trackIndex, int clipIndex, double widthPixels) const
+{
+#ifdef DRIFT_WITH_SKIA
+    if (trackIndex < 0 || trackIndex >= m_project.tracks().size() || widthPixels <= 0.0)
+        return 0.0;
+    const drift::Track &track = m_project.tracks().at(trackIndex);
+    if (clipIndex < 0 || clipIndex >= track.clips.size())
+        return 0.0;
+    const drift::Clip &clip = track.clips.at(clipIndex);
+    if (clip.type != drift::ClipType::Text)
+        return 0.0;
+    const QString shown = drift::applyTextCase(clip.textContent, clip.textStyle.textCase);
+    if (shown.trimmed().isEmpty())
+        return 0.0;
+    return std::ceil(drift::text::contentHeightFor(shown, clip.textStyle, widthPixels, 1.0));
+#else
+    Q_UNUSED(trackIndex);
+    Q_UNUSED(clipIndex);
+    Q_UNUSED(widthPixels);
+    return 0.0;
+#endif
+}
+
 void AppController::setClipBlendMode(int trackIndex, int clipIndex, const QString &mode)
 {
     if (trackIndex < 0 || trackIndex >= m_project.tracks().size())
