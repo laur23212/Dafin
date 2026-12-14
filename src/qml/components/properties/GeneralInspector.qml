@@ -222,6 +222,30 @@ Item {
         width: root.width
         spacing: Theme.spacingXl
 
+        // Dafin: a title's own controls live on its Text tab; these two buttons make sure they
+        // are never more than a click away from General.
+        Column {
+            width: root.width
+            spacing: Theme.spacingSm
+            visible: root.clipKind === "text"
+
+            ThemedButton {
+                width: parent.width
+                variant: "primary"
+                glyph: Theme.icons.type
+                text: qsTr("Text, colour, spacing and shape")
+                tooltip: qsTr("Open the Text tab: alignment, font, colour, letter spacing, shape, border and shadow")
+                onClicked: ShellBridge.panelRequest = { "panel": "properties", "tab": "text" }
+            }
+            ThemedButton {
+                width: parent.width
+                glyph: Theme.icons.sliders
+                text: qsTr("Advanced Text Edit")
+                tooltip: qsTr("Open the title in the big editor, as in Filmora")
+                onClicked: ShellBridge.panelRequest = { "panel": "properties", "tab": "text", "action": "advancedText" }
+            }
+        }
+
         // Read-only name plus a rename dialog: an editable field at the top of the panel kept
         // being mistaken for the text clip's content box.
         Column {

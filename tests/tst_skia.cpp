@@ -308,6 +308,7 @@ private slots:
     void systemFontFamiliesAreListed();
     void gradientFillSweepsTheBlock();
     void pathBendArchesTheLine();
+    void warpShapesTheText();
     void emojiOutlineDrawsARing();
     void systemEmojiFallbackDraws();
     void textPrimitivesRender();
@@ -1082,6 +1083,71 @@ void SkiaTest::gradientFillSweepsTheBlock()
     Ink b = ink;
     a.r = a.g = a.b = b.r = b.g = b.b = 0; // colour deliberately differs
     QVERIFY2(inkClose(a, b, &why), qPrintable(why));
+}
+
+// Dafin: a text shape (TextWarp.h) bends the glyph outlines. Arc lifts the middle of the
+// block over its ends, keeps the letters, and the picture grows so nothing is clipped; every
+// shape draws, on one line and on several.
+void SkiaTest::warpShapesTheText()
+{
+    reloadFontCatalog({QString::fromUtf8(DRIFT_TEST_FONTS_DIR)});
+    SKIP_WITHOUT_FONTS();
+    TextStyle style;
+    style.fontFamily = QStringLiteral("Inter");
+    style.pixelSize = 40;
+    setSolidFill(style, Qt::white);
+    style.wordWrap = false;
+    const QString text = QStringLiteral("shape this line");
+    const QRectF layout(0, 0, 420, 120);
+    const Clip flat = textClip(style, text);
+    QRectF flatRect;
+    const Ink straight = inkOf(skiaText(flat, text, layout, 1.0, -1, &flatRect));
+
+    Clip arc = flat;
+    arc.textStyle.warpShape = TextWarpShape::Arc;
+    arc.textStyle.warpAmount = 80.0;
+    QRectF arcRect;
+    const QImage arcImage = skiaText(arc, text, layout, 1.0, -1, &arcRect);
+    const Ink arched = inkOf(arcImage);
+    QVERIFY(arched.count > straight.count * 0.7);
+    QVERIFY(arched.bbox.top() >= 1 && arched.bbox.bottom() < arcImage.height() - 1);
+    QVERIFY(arched.bbox.left() >= 1 && arched.bbox.right() < arcImage.width() - 1);
+    // The ends drop below the middle (the block arches upward).
+    auto bottomAt = [&](int x0, int x1) {
+        int bottom = -1;
+        for (int x = x0; x < x1; ++x)
+            for (int y = arcImage.height() - 1; y >= 0; --y)
+                if (qAlpha(arcImage.pixel(x, y)) > 60) {
+                    bottom = qMax(bottom, y);
+                    break;
+                }
+        return bottom;
+    };
+    const int leftBottom = bottomAt(arched.bbox.left(), arched.bbox.left() + 25);
+    const int midBottom = bottomAt(arched.bbox.center().x() - 15, arched.bbox.center().x() + 15);
+    QVERIFY2(leftBottom > midBottom + 15,
+             qPrintable(QStringLiteral("left %1 mid %2").arg(leftBottom).arg(midBottom)));
+
+    // Amount 0 is the straight text.
+    Clip none = arc;
+    none.textStyle.warpAmount = 0.0;
+    QCOMPARE(inkOf(skiaText(none, text, layout, 1.0, -1, nullptr)).count, straight.count);
+
+    // Every shape draws its letters, on one line and on two.
+    for (const TextWarpShapeInfo &info : textWarpShapes()) {
+        if (info.shape == TextWarpShape::None)
+            continue;
+        Clip shaped = flat;
+        shaped.textStyle.warpShape = info.shape;
+        shaped.textStyle.warpAmount = 100.0;
+        const QImage image = skiaText(shaped, text, layout, 1.0, -1, nullptr);
+        const Ink ink = inkOf(image);
+        QVERIFY2(ink.count > straight.count * 0.4, info.id);
+        QVERIFY2(ink.bbox.top() >= 0 && ink.bbox.bottom() < image.height(), info.id);
+        Clip twoLines = shaped;
+        const QString wrapped = QStringLiteral("shape this\nline");
+        QVERIFY2(inkOf(skiaText(twoLines, wrapped, layout, 1.0, -1, nullptr)).count > 0, info.id);
+    }
 }
 
 // A bent line rises above where the straight one sits, keeps every glyph, and reserves the rise

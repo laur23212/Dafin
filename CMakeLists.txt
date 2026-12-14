@@ -823,6 +823,7 @@ add_library(driftcore STATIC
     src/core/text/animation/TextAnimator.cpp
     src/core/text/TextStyle.h
     src/core/text/TextBoxFit.h
+    src/core/text/TextWarp.h
     src/core/text/TextStyle.cpp
     src/core/text/TextPresetStore.h
     src/core/text/TextPresetStore.cpp
@@ -2618,6 +2619,10 @@ qt_add_qml_module(drift
         src/qml/components/properties/TextInspectorTabBar.qml
         src/qml/components/properties/TextInspectorStylePage.qml
         src/qml/components/properties/TextInspectorSpacingSection.qml
+        src/qml/components/properties/TextInspectorShapeSection.qml
+        src/qml/components/properties/TextInspectorBorderShadowSection.qml
+        src/qml/components/properties/TextShapePicker.qml
+        src/qml/components/properties/TextQuickValueRow.qml
         src/qml/components/properties/TextInspectorPresetSection.qml
         src/qml/components/properties/TextInspectorLookSection.qml
         src/qml/components/properties/TextInspectorFontSection.qml

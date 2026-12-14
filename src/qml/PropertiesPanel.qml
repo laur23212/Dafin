@@ -126,6 +126,12 @@ PanelFrame {
             root.syncAdjustmentTab()
         root.syncActiveTab()
         root.openTitleTab()
+        // Dafin: a title selected (again) while the panel shows General goes to its own controls
+        // (Text: alignment, colour, spacing, shape, border, shadow) — General only names and times
+        // the clip. Reported: selecting a title that had been shown on General once kept General,
+        // so the text options seemed to have disappeared.
+        if (syncAdjustment)
+            root.leaveGeneralForOwnTab()
     }
 
     Connections {
@@ -176,6 +182,9 @@ PanelFrame {
         const index = root.tabIndexOf(request.tab)
         if (index >= 0)
             root.activeTab = index
+        // Dafin: General's "Advanced Text Edit" button opens the big editor on the selected title.
+        if (request.action === "advancedText" && root.clipKind === "text")
+            Qt.callLater(() => advancedTextDialog.openFor(EditorState.selectedTrack, EditorState.selectedClip))
     }
     Connections {
         target: ShellBridge
@@ -315,6 +324,17 @@ PanelFrame {
         if (root.locked || id.length === 0)
             return
         for (const tabId of ["motionGraphic", "splitScreen", "template", "scene", "text", "vector", "video"]) {
+            if (root.tabVisible(tabId)) {
+                root.activeTab = root.tabIndexOf(tabId)
+                return
+            }
+        }
+    }
+
+    function leaveGeneralForOwnTab() {
+        if (root.locked || !root.hasSelection || root.currentTabId !== "general")
+            return
+        for (const tabId of ["motionGraphic", "splitScreen", "template", "scene", "text", "vector"]) {
             if (root.tabVisible(tabId)) {
                 root.activeTab = root.tabIndexOf(tabId)
                 return

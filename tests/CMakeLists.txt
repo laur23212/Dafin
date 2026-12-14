@@ -18,6 +18,12 @@ target_include_directories(tst_textboxfit PRIVATE ${CMAKE_SOURCE_DIR}/src)
 target_link_libraries(tst_textboxfit PRIVATE Qt6::Gui Qt6::Test)
 add_test(NAME TextBoxFit COMMAND tst_textboxfit)
 
+# Dafin: Filmora's text shapes (core/text/TextWarp.h): the warp maths, header only, no Skia.
+qt_add_executable(tst_textwarp tst_textwarp.cpp)
+target_include_directories(tst_textwarp PRIVATE ${CMAKE_SOURCE_DIR}/src)
+target_link_libraries(tst_textwarp PRIVATE Qt6::Gui Qt6::Test)
+add_test(NAME TextWarp COMMAND tst_textwarp)
+
 # Dafin: places that must notice a speed curve (audio tempo of a reversed ramp, beat-cache identity,
 # tracker placement). Pure logic, no GPU, no decoder.
 qt_add_executable(tst_speedcurveidentity tst_speedcurveidentity.cpp)

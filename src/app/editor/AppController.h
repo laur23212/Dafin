@@ -1083,6 +1083,9 @@ public:
     Q_INVOKABLE void upsertSubtitleCueAtPlayhead(int trackIndex, int clipIndex, const QString &text);
     Q_INVOKABLE void seekToSubtitleCue(int trackIndex, int clipIndex, int cueIndex);
     Q_INVOKABLE void setTextStyle(int trackIndex, int clipIndex, const QVariantMap &style);
+    // Dafin: Filmora's text shapes (TextWarp.h) for the shape pickers: [{id, label, lines}], where
+    // `lines` is a small grid bent by the shape (flat x,y lists in 0..1) to draw as its thumbnail.
+    Q_INVOKABLE QVariantList textWarpShapes() const;
     // The shading stack of a text, subtitle or shape clip: layers[0] is drawn first. Each call
     // is one undo step; the preview variants coalesce into one through begin/commitPreviewDrag.
     Q_INVOKABLE QString addStyleLayer(int trackIndex, int clipIndex, const QString &kind, int atIndex = -1);

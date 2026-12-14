@@ -2704,6 +2704,28 @@ void CoreTest::textStyleKeyframesSerialization()
     QCOMPARE(drift::firstTextLayerOfKind(bare.layers, drift::TextLayerKind::Fill, true)->paint.kind, drift::TextPaintKind::Solid);
     QCOMPARE(bare.pathBend, 0.0);
 
+    // Dafin: a text shape and its amount round-trip, read as none when missing or unknown, and the
+    // amount is a keyframable scalar.
+    drift::TextStyle warped;
+    warped.warpShape = drift::TextWarpShape::Wave;
+    warped.warpAmount = -35.0;
+    const QJsonObject warpedJson = drift::textStyleToJson(warped);
+    QCOMPARE(warpedJson.value(QStringLiteral("warp")).toString(), QStringLiteral("wave"));
+    const drift::TextStyle warpedBack = drift::textStyleFromJson(warpedJson);
+    QCOMPARE(warpedBack.warpShape, drift::TextWarpShape::Wave);
+    QCOMPARE(warpedBack.warpAmount, -35.0);
+    QCOMPARE(bare.warpShape, drift::TextWarpShape::None);
+    QCOMPARE(bare.warpAmount, 50.0);
+    const drift::TextStyle unknown = drift::textStyleFromJson(
+        QJsonObject{{QStringLiteral("pixelSize"), 12}, {QStringLiteral("warp"), QStringLiteral("spiral")}});
+    QCOMPARE(unknown.warpShape, drift::TextWarpShape::None);
+    QVERIFY(drift::textKeyframeProperties(warped).contains(QStringLiteral("warpAmount")));
+    double warpScalar = 0;
+    QVERIFY(drift::textStyleScalar(warped, QStringLiteral("warpAmount"), &warpScalar));
+    QCOMPARE(warpScalar, -35.0);
+    QVERIFY(drift::setTextStyleScalar(warped, QStringLiteral("warpAmount"), 250.0));
+    QCOMPARE(warped.warpAmount, 100.0);
+
     // Legacy key names keep resolving onto the layers they became.
     double scalar = 0;
     QVERIFY(drift::textStyleScalar(style, QStringLiteral("color.r"), &scalar));

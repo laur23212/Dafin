@@ -44,7 +44,14 @@ user-facing surface is the Text tab (Type · Look · Animate) and the `text` MCP
   unit, order and ease. `resolveTextAnimation` caches the expanded set per style.
 - **Looks** (`TextLook.h`): recipes that rewrite the stack from a few params; the style keeps
   `lookId` + `lookParams` so sliders regenerate it. A hand edit of a layer clears the id.
-- **Keyframe keys**: `pixelSize`, `letterSpacing`, `lineHeight`, `boxPadding`, `pathBend`, and
+- **Text shapes** (Dafin, `TextWarp.h`): `warp` (none, arc, arcLower, arcUpper, arch, bulge, pinch,
+  flag, wave, fish, rise, fisheye, inflate, twist, circle) and `warpAmount` (-100..100, default 50)
+  bend the whole block, any number of lines: `SkiaTextPainter` moves every point of the glyph
+  outlines (curves cut into ~1.5 px runs first), pills, underline and strikethrough with them;
+  colour emoji are only shifted. Measured on the block's ink box, applied before per-fragment
+  animation; the picture grows by `textWarpBounds`. The inline editor's caret stays on the straight
+  layout, as with `pathBend`.
+- **Keyframe keys**: `pixelSize`, `letterSpacing`, `lineHeight`, `boxPadding`, `pathBend`, `warpAmount`, and
   `layer.<id>.<opacity|offsetX|offsetY|blur|width|spread|trimStart|trimEnd|dashOffset|
   sketchLength|sketchDeviation|color.r|g|b|a|gradient.angle|gradient.offset|gradient.scale|
   gradient.center.x|y|gradient.stop.<n>.pos|effect.<param>>` (the layer registry is shared

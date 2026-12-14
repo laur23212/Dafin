@@ -908,7 +908,8 @@ const QStringList &flatKeyframeKeys()
     static const QStringList keys{QStringLiteral("pixelSize"), QStringLiteral("letterSpacing"),
                                   QStringLiteral("lineHeight"), QStringLiteral("boxPadding"),
                                   QStringLiteral("pathBend"), QStringLiteral("underlineWidth"),
-                                  QStringLiteral("underlineOffset"), QStringLiteral("underlineReveal")};
+                                  QStringLiteral("underlineOffset"), QStringLiteral("underlineReveal"),
+                                  QStringLiteral("warpAmount")};
     return keys;
 }
 
@@ -975,6 +976,8 @@ QString textKeyframeLabel(const QString &key, const TextStyle &s)
         return QCoreApplication::translate("TextStyle", "Box padding");
     if (canonical == QLatin1String("pathBend"))
         return QCoreApplication::translate("TextStyle", "Bend");
+    if (canonical == QLatin1String("warpAmount"))
+        return QCoreApplication::translate("TextStyle", "Shape · Amount");
     if (canonical == QLatin1String("underlineWidth"))
         return QCoreApplication::translate("TextStyle", "Underline · Thickness");
     if (canonical == QLatin1String("underlineOffset"))
@@ -999,6 +1002,8 @@ bool textStyleScalar(const TextStyle &s, const QString &rawKey, double *out)
         *out = s.boxPadding;
     else if (key == QStringLiteral("pathBend"))
         *out = s.pathBend;
+    else if (key == QStringLiteral("warpAmount"))
+        *out = s.warpAmount;
     else if (key == QStringLiteral("underlineWidth"))
         *out = s.underlineWidth;
     else if (key == QStringLiteral("underlineOffset"))
@@ -1028,6 +1033,8 @@ bool setTextStyleScalar(TextStyle &s, const QString &rawKey, double value)
         s.boxPadding = qMax(0.0, value);
     else if (key == QStringLiteral("pathBend"))
         s.pathBend = qBound(-100.0, value, 100.0);
+    else if (key == QStringLiteral("warpAmount"))
+        s.warpAmount = qBound(-100.0, value, 100.0);
     else if (key == QStringLiteral("underlineWidth"))
         s.underlineWidth = qMax(0.0, value);
     else if (key == QStringLiteral("underlineOffset"))
@@ -1085,6 +1092,8 @@ QJsonObject textStyleToJson(const TextStyle &s)
         {QStringLiteral("italic"), s.italic},
         {QStringLiteral("layers"), layers},
         {QStringLiteral("pathBend"), s.pathBend},
+        {QStringLiteral("warp"), textWarpShapeToString(s.warpShape)},
+        {QStringLiteral("warpAmount"), s.warpAmount},
         {QStringLiteral("align"), textAlignToString(s.align)},
         {QStringLiteral("valign"), textVAlignToString(s.valign)},
         {QStringLiteral("wordWrap"), s.wordWrap},
@@ -1199,6 +1208,8 @@ TextStyle textStyleFromJson(const QJsonObject &o)
         s.fontWeight = o.value(QStringLiteral("bold")).toBool(true) ? 700 : 400;
     s.italic = o.value(QStringLiteral("italic")).toBool(s.italic);
     s.pathBend = o.value(QStringLiteral("pathBend")).toDouble(s.pathBend);
+    s.warpShape = textWarpShapeFromString(o.value(QStringLiteral("warp")).toString());
+    s.warpAmount = qBound(-100.0, o.value(QStringLiteral("warpAmount")).toDouble(s.warpAmount), 100.0);
     s.align = textAlignFromString(o.value(QStringLiteral("align")).toString());
     s.valign = textVAlignFromString(o.value(QStringLiteral("valign")).toString());
     s.wordWrap = o.value(QStringLiteral("wordWrap")).toBool(s.wordWrap);

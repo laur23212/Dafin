@@ -47,7 +47,7 @@ quint64 styleHash(const drift::TextStyle &s)
     // time, so the laid-out pieces serve every frame.
     const drift::WordAccent &a = s.accent;
     return qHashMulti(0, s.fontFamily, s.pixelSize, s.fontWeight, s.italic, drift::textLayersHash(s.layers),
-                      s.pathBend, static_cast<int>(s.align), static_cast<int>(s.valign), s.wordWrap,
+                      qHashMulti(0, s.pathBend, static_cast<int>(s.warpShape), s.warpAmount), static_cast<int>(s.align), static_cast<int>(s.valign), s.wordWrap,
                       s.lineHeight, s.letterSpacing, static_cast<int>(s.textCase), s.boxEnabled,
                       s.boxColor.rgba(), s.boxPadding, s.boxRadius, highlightHash(s.wordHighlight), s.underlineEnabled,
                       s.underlineColor.rgba(), s.underlineWidth, s.underlineOffset,

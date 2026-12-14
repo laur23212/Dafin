@@ -210,6 +210,10 @@ const QList<TemplateBindingForm> &templateBindingCatalog()
         {QStringLiteral("lineHeight"), QStringLiteral("scalar"), QStringLiteral("Multiple of the font's line spacing")},
         {QStringLiteral("boxPadding"), QStringLiteral("scalar"), QStringLiteral("px")},
         {QStringLiteral("pathBend"), QStringLiteral("scalar"), QStringLiteral("-100..100")},
+        {QStringLiteral("warp"), QStringLiteral("enum"),
+         QStringLiteral("Text shape: none | arc | arcLower | arcUpper | arch | bulge | pinch | flag | wave | fish | rise | "
+                        "fisheye | inflate | twist | circle")},
+        {QStringLiteral("warpAmount"), QStringLiteral("scalar"), QStringLiteral("-100..100, how strongly the text shape bends")},
         {QStringLiteral("underlineWidth"), QStringLiteral("scalar"), QStringLiteral("px")},
         {QStringLiteral("underlineOffset"), QStringLiteral("scalar"), QStringLiteral("px below the baseline")},
         {QStringLiteral("underlineReveal"), QStringLiteral("scalar"), QStringLiteral("0..1, drawn part of the underline")},
@@ -245,7 +249,8 @@ const QStringList &flatScalarBindings()
     static const QStringList keys{QStringLiteral("pixelSize"),       QStringLiteral("letterSpacing"),
                                   QStringLiteral("lineHeight"),      QStringLiteral("boxPadding"),
                                   QStringLiteral("pathBend"),        QStringLiteral("underlineWidth"),
-                                  QStringLiteral("underlineOffset"), QStringLiteral("underlineReveal")};
+                                  QStringLiteral("underlineOffset"), QStringLiteral("underlineReveal"),
+                                  QStringLiteral("warpAmount")};
     return keys;
 }
 
@@ -420,6 +425,7 @@ static QStringList concreteBindings(const TextStyle &style, const QList<Effect> 
 {
     QStringList out{QStringLiteral("text"),        QStringLiteral("font.family"), QStringLiteral("font.weight"),
                     QStringLiteral("font.size"),   QStringLiteral("font.italic"), QStringLiteral("align")};
+    out << QStringLiteral("warp");
     out += flatScalarBindings();
     out << QStringLiteral("effectPadding");
     for (const TextShadingLayer &l : style.layers) {
@@ -484,6 +490,14 @@ QString templateBindingType(const QString &bind, const TextStyle &style, const Q
         if (enumValues)
             *enumValues = {QStringLiteral("left"), QStringLiteral("center"), QStringLiteral("right"),
                            QStringLiteral("justify")};
+        return QStringLiteral("enum");
+    }
+    if (bind == QLatin1String("warp")) {
+        if (enumValues) {
+            enumValues->clear();
+            for (const TextWarpShapeInfo &info : textWarpShapes())
+                enumValues->append(QString::fromLatin1(info.id));
+        }
         return QStringLiteral("enum");
     }
     if (flatScalarBindings().contains(bind))
@@ -661,6 +675,8 @@ QVariant readTemplateBinding(const QString &bind, const TextStyle &style, const 
         return style.italic;
     if (bind == QLatin1String("align"))
         return textAlignToString(style.align);
+    if (bind == QLatin1String("warp"))
+        return textWarpShapeToString(style.warpShape);
     if (bind == QLatin1String("effectPadding"))
         return style.effectPadding;
     if (bind == QLatin1String("box.enabled"))
@@ -778,6 +794,14 @@ bool writeTemplateBinding(const QString &bind, const QVariant &value, TextStyle 
             && a != QLatin1String("justify"))
             return false;
         style->align = textAlignFromString(a);
+        return true;
+    }
+    if (bind == QLatin1String("warp")) {
+        const QString id = value.toString();
+        const TextWarpShape shape = textWarpShapeFromString(id);
+        if (shape == TextWarpShape::None && id.compare(QLatin1String("none"), Qt::CaseInsensitive) != 0)
+            return false;
+        style->warpShape = shape;
         return true;
     }
     if (bind == QLatin1String("effectPadding")) {

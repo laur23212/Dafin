@@ -84,6 +84,8 @@ black at 50 %, `"#ff22e3ff"` is opaque cyan.
 | `letterSpacing` | `0` | px |
 | `textCase` | `"none"` | `none` · `upper` · `lower` |
 | `pathBend` | `0` | −100…100, bends a single line into an arc |
+| `warp` | `"none"` | Text shape: none · arc · arcLower · arcUpper · arch · bulge · pinch · flag · wave · fish · rise · fisheye · inflate · twist · circle |
+| `warpAmount` | `50` | −100…100, how strongly the text shape bends (negative bends the other way) |
 | `boxEnabled`, `boxColor`, `boxPadding`, `boxRadius` | `false`, `"#80000000"`, `8`, `0` | Background box behind the block |
 | `underlineEnabled`, `underlineColor`, `underlineWidth`, `underlineOffset` | `false`, `"#ffe62828"`, `6`, `4` | |
 | `underlineReveal` | `1` | 0–1, how much of each line's underline is drawn, from the left (keyframe it for a draw-on) |
@@ -325,7 +327,7 @@ or `period` (loop).
 ## 5. Keyframes (optional)
 
 These style scalars can be keyframed: `pixelSize`, `letterSpacing`, `lineHeight`, `boxPadding`,
-`pathBend`, `underlineWidth`, `underlineOffset`, `underlineReveal`, and `layer.<id>.<field>` (the
+`pathBend`, `warpAmount`, `underlineWidth`, `underlineOffset`, `underlineReveal`, and `layer.<id>.<field>` (the
 fields in section 7). Times are microseconds from the clip's start and absolute: they do not
 stretch with the clip.
 
@@ -396,7 +398,8 @@ needs `options` (values) and may give `optionLabels`. `group` folds controls int
 | `font.weight` (100–900), `font.size` | scalar |
 | `font.italic` | bool |
 | `align` | enum: left · center · right |
-| `pixelSize`, `letterSpacing`, `lineHeight`, `boxPadding`, `pathBend`, `underlineWidth`, `underlineOffset`, `underlineReveal`, `effectPadding` | scalar |
+| `warp` | enum: none · arc · arcLower · arcUpper · arch · bulge · pinch · flag · wave · fish · rise · fisheye · inflate · twist · circle |
+| `pixelSize`, `letterSpacing`, `lineHeight`, `boxPadding`, `pathBend`, `warpAmount`, `underlineWidth`, `underlineOffset`, `underlineReveal`, `effectPadding` | scalar |
 | `layer.<id>.enabled` | bool |
 | `layer.<id>.color` | color (solid, texture or effect paints; for a gradient use the stops) |
 | `layer.<id>.gradient.stop.<n>.color` | color (`n` from 0) |

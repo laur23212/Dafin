@@ -556,6 +556,8 @@ QVariantMap textStyleToMap(const drift::TextStyle &s, drift::TimeUs timelineStar
         {QStringLiteral("lookId"), s.lookId},
         {QStringLiteral("lookParams"), paramsToMap(s.lookParams)},
         {QStringLiteral("pathBend"), s.pathBend},
+        {QStringLiteral("warp"), drift::textWarpShapeToString(s.warpShape)},
+        {QStringLiteral("warpAmount"), s.warpAmount},
         {QStringLiteral("align"), drift::textAlignToString(s.align)},
         {QStringLiteral("valign"), drift::textVAlignToString(s.valign)},
         {QStringLiteral("wordWrap"), s.wordWrap},

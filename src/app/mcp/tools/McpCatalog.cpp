@@ -73,7 +73,7 @@ QJsonObject animPropProp()
         "Animated property: x, y, width, height, rotation, rotationX, rotationY, z, anchorX, anchorY, anchorZ, perspective, "
         "opacity, volume, fx.<effectIndex>.<paramKey>, afx.<audioEffectIndex>.<paramKey> "
         "(e.g. fx.0.amount), mask.<x|y|w|h|rotation|feather>, or on a text/subtitle clip text.<key> with "
-        "key one of pixelSize, letterSpacing, lineHeight, boxPadding, pathBend, or a shading layer field "
+        "key one of pixelSize, letterSpacing, lineHeight, boxPadding, pathBend, warpAmount, or a shading layer field "
         "text.layer.<layerId>.<opacity|offsetX|offsetY|blur|width|spread|trimStart|trimEnd|dashOffset|"
         "sketchLength|sketchDeviation|color.r|color.g|color.b|color.a|gradient.angle|gradient.offset|"
         "gradient.scale|gradient.center.x|gradient.center.y|gradient.stop.<n>.pos|effect.<param>> (the legacy names "
@@ -358,6 +358,13 @@ QJsonObject textStyleSchema()
         {QStringLiteral("colorSecondary"), stringProp(QStringLiteral("Legacy: gradient end colour"))},
         {QStringLiteral("gradientAngle"), numberProp(QStringLiteral("Legacy: gradient angle in degrees"))},
         {QStringLiteral("pathBend"), numberProp(QStringLiteral("Arch a single-line block along an arc: -100..100, positive bends upward; ignored on multi-line blocks"), -100.0, 100.0)},
+        {QStringLiteral("warp"), enumProp(QStringLiteral("Text shape (Filmora's warp): the whole block bent into a shape; works on any number of lines"),
+                                         {QStringLiteral("none"), QStringLiteral("arc"), QStringLiteral("arcLower"),
+                                          QStringLiteral("arcUpper"), QStringLiteral("arch"), QStringLiteral("bulge"),
+                                          QStringLiteral("pinch"), QStringLiteral("flag"), QStringLiteral("wave"),
+                                          QStringLiteral("fish"), QStringLiteral("rise"), QStringLiteral("fisheye"),
+                                          QStringLiteral("inflate"), QStringLiteral("twist"), QStringLiteral("circle")})},
+        {QStringLiteral("warpAmount"), numberProp(QStringLiteral("How strongly the text shape bends: -100..100, negative bends the other way (default 50)"), -100.0, 100.0)},
         {QStringLiteral("italic"), boolProp(QStringLiteral("Italic"))},
         {QStringLiteral("align"), enumProp(QStringLiteral("Horizontal alignment"),
                                           {QStringLiteral("left"), QStringLiteral("center"),

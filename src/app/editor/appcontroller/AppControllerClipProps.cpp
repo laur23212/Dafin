@@ -1254,6 +1254,50 @@ void AppController::setTextStyle(int trackIndex, int clipIndex, const QVariantMa
     finishEdit(tr("Text style updated"));
 }
 
+QVariantList AppController::textWarpShapes() const
+{
+    // A text-shaped grid: four rows (top, x-height, baseline, bottom) and seven columns, bent at a
+    // clear strength, then fitted into a unit square keeping its proportions.
+    const QRectF box(0.0, 0.0, 100.0, 34.0);
+    const double amount = 70.0;
+    QVariantList out;
+    for (const drift::TextWarpShapeInfo &info : drift::textWarpShapes()) {
+        QList<QList<QPointF>> lines;
+        for (double fy : {0.0, 0.35, 0.75, 1.0}) {
+            QList<QPointF> line;
+            for (int i = 0; i <= 24; ++i)
+                line << drift::warpTextPoint(info.shape, amount, box,
+                                             QPointF(box.width() * i / 24.0, box.height() * fy));
+            lines << line;
+        }
+        for (int c = 0; c <= 6; ++c) {
+            QList<QPointF> line;
+            for (int j = 0; j <= 8; ++j)
+                line << drift::warpTextPoint(info.shape, amount, box,
+                                             QPointF(box.width() * c / 6.0, box.height() * j / 8.0));
+            lines << line;
+        }
+        QRectF bounds;
+        for (const QList<QPointF> &line : lines)
+            for (const QPointF &p : line)
+                bounds = bounds.isNull() ? QRectF(p, QSizeF(0.001, 0.001)) : bounds.united(QRectF(p, QSizeF(0.001, 0.001)));
+        const double scale = 1.0 / qMax(bounds.width(), bounds.height());
+        const double ox = (1.0 - bounds.width() * scale) / 2.0;
+        const double oy = (1.0 - bounds.height() * scale) / 2.0;
+        QVariantList flatLines;
+        for (const QList<QPointF> &line : lines) {
+            QVariantList flat;
+            for (const QPointF &p : line)
+                flat << ox + (p.x() - bounds.left()) * scale << oy + (p.y() - bounds.top()) * scale;
+            flatLines << QVariant(flat);
+        }
+        out << QVariantMap{{QStringLiteral("id"), QString::fromLatin1(info.id)},
+                           {QStringLiteral("label"), drift::textWarpShapeLabel(info.shape)},
+                           {QStringLiteral("lines"), flatLines}};
+    }
+    return out;
+}
+
 // The partial patch both the inspector and set_text send: the canonical keys (layers, layer,
 // animation, lookId) and, for one release, the flat v6 keys routed onto the well-known layers.
 void AppController::applyTextStylePatch(drift::TextStyle &s, const QVariantMap &m)
@@ -1268,6 +1312,11 @@ void AppController::applyTextStylePatch(drift::TextStyle &s, const QVariantMap &
         s.italic = m.value(QStringLiteral("italic")).toBool();
     if (m.contains(QStringLiteral("pathBend")))
         s.pathBend = qBound(-100.0, m.value(QStringLiteral("pathBend")).toDouble(), 100.0);
+    // Dafin: text shape (TextWarp.h) and how strongly it bends.
+    if (m.contains(QStringLiteral("warp")))
+        s.warpShape = drift::textWarpShapeFromString(m.value(QStringLiteral("warp")).toString());
+    if (m.contains(QStringLiteral("warpAmount")))
+        s.warpAmount = qBound(-100.0, m.value(QStringLiteral("warpAmount")).toDouble(), 100.0);
     if (m.contains(QStringLiteral("align")))
         s.align = drift::textAlignFromString(m.value(QStringLiteral("align")).toString());
     if (m.contains(QStringLiteral("valign")))

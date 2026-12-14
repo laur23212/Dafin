@@ -884,8 +884,23 @@ ThemedDialog {
                         Section {
                             title: qsTr("Shape")
                             switchable: false
-                            open: false
+                            open: true
 
+                            // Dafin: Filmora's text shapes: the whole block warped (TextWarp.h).
+                            TextShapePicker {
+                                width: parent.width
+                                shape: root.textStyle.warp || "none"
+                                onPicked: id => root.setStyleKey("warp", id)
+                            }
+                            StyleRow {
+                                dlg: root
+                                key: "warpAmount"
+                                label: qsTr("Amount")
+                                from: -100
+                                to: 100
+                                stepSize: 1
+                                visible: (root.textStyle.warp || "none") !== "none"
+                            }
                             StyleRow { dlg: root; key: "pathBend"; label: qsTr("Bend"); from: -100; to: 100; stepSize: 1 }
                             Text {
                                 width: parent.width

@@ -1,5 +1,6 @@
 #pragma once
 
+#include "core/text/TextWarp.h"
 #include "core/effects/Effect.h"
 #include "core/text/TemplateControl.h"
 
@@ -93,6 +94,10 @@ struct TextStyle
     // Bends a single-line block along an arc: -100..100, the rise at the middle as a fraction of
     // two em (positive arches upward). Multi-line blocks ignore it.
     double pathBend = 0.0;
+    // Dafin: Filmora's text shapes (TextWarp.h): the whole block warped into an arc, a wave, a
+    // flag... `warpAmount` is -100..100 and can be keyframed; works on any number of lines.
+    TextWarpShape warpShape = TextWarpShape::None;
+    double warpAmount = 50.0;
 
     TextAlign align = TextAlign::Center;
     TextVAlign valign = TextVAlign::Middle;

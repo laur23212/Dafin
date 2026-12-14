@@ -58,6 +58,8 @@ struct Piece
     int wordIndex = 0;
     bool accent = false;
     sk_sp<SkTextBlob> emoji; // colour-glyph cluster (no outline), drawn as glyphs in block coordinates
+    // Dafin: how far a text shape (warp) moved a colour glyph, which has no outline to bend.
+    QPointF emojiShift;
 };
 
 struct BlockGeometry
@@ -100,6 +102,142 @@ std::shared_ptr<const BlockGeometry> geometryFor(const text::FragmentSet &set)
     QMutexLocker lock(&g_geometryMutex);
     g_geometryCache.insert(key, new std::shared_ptr<const BlockGeometry>(geometry));
     return geometry;
+}
+
+// Dafin: Filmora's text shapes (core/text/TextWarp.h). The warp is measured on the block's ink box
+// and applied to the glyph outlines before any per-fragment animation, so the letters animate
+// along the shape they were given.
+struct Warp
+{
+    bool active = false;
+    TextWarpShape shape = TextWarpShape::None;
+    double amount = 0.0;
+    QRectF box;
+
+    QPointF map(const QPointF &p) const { return warpTextPoint(shape, amount, box, p); }
+    SkPoint map(const SkPoint &p) const
+    {
+        const QPointF q = map(QPointF(p.x(), p.y()));
+        return SkPoint::Make(float(q.x()), float(q.y()));
+    }
+};
+
+Warp warpFor(const text::FragmentSet &set, const TextStyle &style)
+{
+    Warp warp;
+    if (!textWarpActive(style.warpShape, style.warpAmount) || set.ink.width() < 1.0 || set.ink.height() < 1.0)
+        return warp;
+    warp.active = true;
+    warp.shape = style.warpShape;
+    warp.amount = style.warpAmount;
+    warp.box = set.ink;
+    return warp;
+}
+
+// The outline moved through the warp. Curves are cut into short straight runs first (about
+// `step` px each), so a straight edge bends smoothly instead of staying straight between its two
+// moved ends.
+SkPath warpPath(const SkPath &src, const Warp &warp, double step)
+{
+    if (!warp.active || src.isEmpty())
+        return src;
+    step = qMax(0.5, step);
+    SkPathBuilder out(src.getFillType());
+    SkPath::Iter it(src, false);
+    SkPoint pts[4];
+    SkPoint last = SkPoint::Make(0, 0);
+    const auto segments = [step](double length) { return qBound(1, int(std::ceil(length / step)), 256); };
+    const auto lineTo = [&](const SkPoint &a, const SkPoint &b) {
+        const int n = segments(SkPoint::Distance(a, b));
+        for (int i = 1; i <= n; ++i) {
+            const float t = float(i) / float(n);
+            out.lineTo(warp.map(SkPoint::Make(a.x() + (b.x() - a.x()) * t, a.y() + (b.y() - a.y()) * t)));
+        }
+    };
+    for (SkPath::Verb verb = it.next(pts); verb != SkPath::kDone_Verb; verb = it.next(pts)) {
+        switch (verb) {
+        case SkPath::kMove_Verb:
+            out.moveTo(warp.map(pts[0]));
+            last = pts[0];
+            break;
+        case SkPath::kLine_Verb:
+            lineTo(pts[0], pts[1]);
+            last = pts[1];
+            break;
+        case SkPath::kQuad_Verb:
+        case SkPath::kConic_Verb: {
+            const float w = verb == SkPath::kConic_Verb ? it.conicWeight() : 1.0f;
+            const double hull = SkPoint::Distance(pts[0], pts[1]) + SkPoint::Distance(pts[1], pts[2]);
+            const int n = qMax(2, segments(hull));
+            for (int i = 1; i <= n; ++i) {
+                const float t = float(i) / float(n);
+                const float a = (1 - t) * (1 - t), b = 2 * t * (1 - t) * w, c = t * t;
+                const float d = a + b + c;
+                out.lineTo(warp.map(SkPoint::Make((a * pts[0].x() + b * pts[1].x() + c * pts[2].x()) / d,
+                                                  (a * pts[0].y() + b * pts[1].y() + c * pts[2].y()) / d)));
+            }
+            last = pts[2];
+            break;
+        }
+        case SkPath::kCubic_Verb: {
+            const double hull = SkPoint::Distance(pts[0], pts[1]) + SkPoint::Distance(pts[1], pts[2])
+                                + SkPoint::Distance(pts[2], pts[3]);
+            const int n = qMax(2, segments(hull));
+            for (int i = 1; i <= n; ++i) {
+                const float t = float(i) / float(n);
+                const float mt = 1 - t;
+                const float a = mt * mt * mt, b = 3 * mt * mt * t, c = 3 * mt * t * t, d = t * t * t;
+                out.lineTo(warp.map(SkPoint::Make(a * pts[0].x() + b * pts[1].x() + c * pts[2].x() + d * pts[3].x(),
+                                                  a * pts[0].y() + b * pts[1].y() + c * pts[2].y() + d * pts[3].y())));
+            }
+            last = pts[3];
+            break;
+        }
+        case SkPath::kClose_Verb:
+            out.close();
+            break;
+        default:
+            break;
+        }
+    }
+    Q_UNUSED(last);
+    return out.detach();
+}
+
+QCache<quint64, std::shared_ptr<const BlockGeometry>> g_warpedCache(24);
+
+// The block's pieces with the warp applied, built once per layout and shape.
+std::shared_ptr<const BlockGeometry> warpedGeometryFor(const text::FragmentSet &set,
+                                                       std::shared_ptr<const BlockGeometry> plain, const Warp &warp,
+                                                       double renderScale)
+{
+    if (!warp.active)
+        return plain;
+    const quint64 key = qHashMulti(set.key, static_cast<int>(warp.shape), qRound(warp.amount * 100.0),
+                                   qRound(warp.box.x() * 4.0), qRound(warp.box.y() * 4.0),
+                                   qRound(warp.box.width() * 4.0), qRound(warp.box.height() * 4.0));
+    {
+        QMutexLocker lock(&g_geometryMutex);
+        if (const auto *hit = g_warpedCache.object(key))
+            return *hit;
+    }
+    auto warped = std::make_shared<BlockGeometry>(*plain);
+    const double step = qMax(1.0, 1.5 * renderScale);
+    for (Piece &piece : warped->pieces) {
+        if (piece.emoji) {
+            const QPointF centre = piece.inkRect.center();
+            piece.emojiShift = warp.map(centre) - centre;
+            piece.inkRect.translate(piece.emojiShift);
+            continue;
+        }
+        if (piece.glyphs.isEmpty())
+            continue;
+        piece.glyphs = warpPath(piece.glyphs, warp, step);
+        piece.inkRect = fromSkRect(piece.glyphs.getBounds());
+    }
+    QMutexLocker lock(&g_geometryMutex);
+    g_warpedCache.insert(key, new std::shared_ptr<const BlockGeometry>(warped));
+    return warped;
 }
 
 // The arc a bent single line sits on: chord = the line's extent, rise = textBendRise. Glyphs keep
@@ -222,9 +360,10 @@ class AnimatedTextPainter final : public VectorPainter
 {
 public:
     AnimatedTextPainter(QSize size, quint64 key, const TextPaintRequest &request,
-                        std::shared_ptr<const BlockGeometry> geometry, const Bend &bend, double bleedPx)
+                        std::shared_ptr<const BlockGeometry> geometry, const Bend &bend, const Warp &warp,
+                        double bleedPx)
         : m_size(size), m_key(key == 0 ? 0 : (key | 1)), m_style(request.style), m_scale(request.renderScale),
-          m_set(request.set), m_geometry(std::move(geometry)), m_frame(request.frame), m_bend(bend),
+          m_set(request.set), m_geometry(std::move(geometry)), m_frame(request.frame), m_bend(bend), m_warp(warp),
           m_bleed(bleedPx), m_timeSec(request.timeSec), m_frameRate(request.frameRate),
           m_grouping(request.anchorGrouping),
           m_alignment(request.anchorAlignment)
@@ -264,7 +403,7 @@ public:
                 fill.setColor(toSkColor(withAlpha(highlight->color, props(i).opacity)));
                 canvas.save();
                 canvas.concat(m_matrices.at(i));
-                canvas.drawRoundRect(toSkRect(piece.cellRect.adjusted(-pad, -pad, pad, pad)), r, r, fill);
+                drawRoundRect(canvas, piece.cellRect.adjusted(-pad, -pad, pad, pad), r, fill);
                 canvas.restore();
             }
         }
@@ -356,6 +495,8 @@ private:
             anim.preConcat(SkMatrix::Scale(float(p.scaleX), float(p.scaleY)));
             anim.preConcat(SkMatrix::Translate(float(-anchor.x()), float(-anchor.y())));
             m.preConcat(anim);
+            if (piece.emoji && !piece.emojiShift.isNull())
+                m.preConcat(SkMatrix::Translate(float(piece.emojiShift.x()), float(piece.emojiShift.y())));
             m_matrices.append(m);
         }
         m_strokeWidthPx = widestStroke(m_style) * m_scale;
@@ -606,6 +747,18 @@ private:
         canvas.restore();
     }
 
+    // A pill or a rule, bent with the text when it has a shape.
+    void drawRoundRect(SkCanvas &canvas, const QRectF &rect, float radius, const SkPaint &paint) const
+    {
+        if (!m_warp.active) {
+            canvas.drawRoundRect(toSkRect(rect), radius, radius, paint);
+            return;
+        }
+        SkPathBuilder b;
+        b.addRRect(SkRRect::MakeRectXY(toSkRect(rect), radius, radius));
+        canvas.drawPath(warpPath(b.detach(), m_warp, qMax(1.0, 1.5 * m_scale)), paint);
+    }
+
     void drawEmoji(SkCanvas &canvas, const Piece &piece, const SkPaint *paint) const
     {
         canvas.drawTextBlob(piece.emoji, 0, 0, paint ? *paint : SkPaint());
@@ -637,7 +790,7 @@ private:
         const double reveal = qBound(0.0, m_style.underlineReveal, 1.0);
         for (QRectF rule : std::as_const(perLine)) {
             rule.setWidth(rule.width() * reveal); // draw-on from the left of each line
-            canvas.drawRoundRect(toSkRect(rule), r, r, fill);
+            drawRoundRect(canvas, rule, r, fill);
         }
     }
 
@@ -666,7 +819,7 @@ private:
         fill.setAntiAlias(true);
         fill.setColor(toSkColor(textFillColor(m_style, false)));
         for (const QRectF &rule : std::as_const(perLine))
-            canvas.drawRect(toSkRect(rule), fill);
+            drawRoundRect(canvas, rule, 0.0f, fill);
     }
 
     void drawCaret(SkCanvas &canvas) const
@@ -710,6 +863,7 @@ private:
     std::shared_ptr<const BlockGeometry> m_geometry;
     textanim::Frame m_frame;
     Bend m_bend;
+    Warp m_warp;
     double m_bleed;
     double m_timeSec;
     double m_frameRate;
@@ -840,7 +994,18 @@ TextPainterResult makeTextPainter(const TextPaintRequest &request)
     const double rotationPad = env.maxRotationDeg > 0.0 ? maxCell * 0.5 : 0.0;
     const double envelope = qMax(env.maxDx, env.maxDy) + env.maxBlurPx * 2.0 + (env.maxScale - 1.0) * maxCell * 0.5
                             + rotationPad + env.maxTrackingPx * lines * 0.5;
-    const double bleed = std::ceil(text::bleedFor(style) * scale + envelope) + 2.0;
+    // Dafin: a text shape can carry the letters past the layout box (an arc, a circle): the
+    // picture grows by however far the warped ink reaches beyond it.
+    const Warp warp = warpFor(*request.set, style);
+    double warpReach = 0.0;
+    if (warp.active) {
+        const QRectF layoutBox(0.0, 0.0, request.layoutRect.width(), request.layoutRect.height());
+        const QRectF reach = textWarpBounds(warp.shape, warp.amount, warp.box);
+        warpReach = qMax(qMax(layoutBox.left() - reach.left(), reach.right() - layoutBox.right()),
+                         qMax(layoutBox.top() - reach.top(), reach.bottom() - layoutBox.bottom()));
+        warpReach = qMax(0.0, warpReach);
+    }
+    const double bleed = std::ceil(text::bleedFor(style) * scale + envelope + warpReach) + 2.0;
     const int imageW = qMax(1, qRound(request.layoutRect.width() + bleed * 2.0));
     const int imageH = qMax(1, qRound(request.layoutRect.height() + bleed * 2.0));
 
@@ -848,7 +1013,8 @@ TextPainterResult makeTextPainter(const TextPaintRequest &request)
     result.rect = QRectF(request.layoutRect.x() - bleed, request.layoutRect.y() - bleed, imageW, imageH);
     result.block = request.frame.block;
 
-    std::shared_ptr<const BlockGeometry> geometry = geometryFor(*request.set);
+    std::shared_ptr<const BlockGeometry> geometry =
+        warpedGeometryFor(*request.set, geometryFor(*request.set), warp, scale);
     const Bend bend = bendFor(request.set->frags, style, scale);
 
     const bool cacheable = request.frame.isStatic && !style.isAnimated() && !timeDrivenPaint(style);
@@ -856,7 +1022,7 @@ TextPainterResult makeTextPainter(const TextPaintRequest &request)
                                                qRound(scale * 1000.0), request.frame.poseHash)
                                   : 0;
     result.painter = std::make_shared<AnimatedTextPainter>(QSize(imageW, imageH), key, request, std::move(geometry),
-                                                           bend, bleed);
+                                                           bend, warp, bleed);
     return result;
 }
 
@@ -890,6 +1056,7 @@ void clearTextGeometryCache()
 {
     QMutexLocker lock(&g_geometryMutex);
     g_geometryCache.clear();
+    g_warpedCache.clear();
     clearTextEffectCaches();
 }
 
