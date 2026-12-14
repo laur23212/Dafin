@@ -372,6 +372,7 @@ private slots:
     void approximatePreviewStopsAtKeyframe();
     void approximatePreviewBackwardHitsCache();
     void approximatePreviewForwardStepIsBounded();
+    void clipReaderHoldsLastFramePastEnd();
     void readerHandoffKeepsDecoderPosition();
     void pressureReleaseKeepsDecodersInUse();
     void playbackOpensUpcomingAudioAhead();
@@ -7111,6 +7112,59 @@ void EngineTest::clipReaderSequentialAndSeek()
 // to treat the overshot next-frame PTS as "we have gone backwards" and re-seek the
 // GOP on every tick — that is the stutter. Sampling 10 fps source at 60 Hz is the
 // same pattern with a file ffmpeg can make.
+// A transition across a butt cut holds the outgoing clip on its last frame, asking for srcOut on
+// every tick: one frame past the last pts. That missed the cache, drained the stream, and the
+// drain left the reader unpositioned, so every tick re-seeked and decoded the whole last GOP.
+void EngineTest::clipReaderHoldsLastFramePastEnd()
+{
+    const QString ffmpeg = QStandardPaths::findExecutable(QStringLiteral("ffmpeg"));
+    if (ffmpeg.isEmpty())
+        QSKIP("ffmpeg not available to generate a test clip");
+
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString path = dir.filePath(QStringLiteral("onegop.mp4"));
+    QProcess proc;
+    proc.start(ffmpeg,
+               {QStringLiteral("-y"), QStringLiteral("-f"), QStringLiteral("lavfi"),
+                QStringLiteral("-i"), QStringLiteral("testsrc2=s=64x64:r=30:d=2"),
+                QStringLiteral("-c:v"), QStringLiteral("libx264"), QStringLiteral("-g"),
+                QStringLiteral("60"), QStringLiteral("-pix_fmt"), QStringLiteral("yuv420p"),
+                path});
+    QVERIFY(proc.waitForFinished(30000));
+    QCOMPARE(proc.exitCode(), 0);
+
+    const auto previous = ClipReader::hardwareDecodeMode();
+    ClipReader::setHardwareDecodeMode(ClipReader::HardwareDecodeMode::Software);
+    const auto restore = qScopeGuard([previous] {
+        ClipReader::setHardwareDecodeMode(previous);
+    });
+
+    ClipReader reader;
+    QVERIFY(reader.open(path));
+
+    // The file's end: 60 frames, the last at 1.9667 s. srcOut is 2 s.
+    constexpr drift::TimeUs kEnd = 2'000'000;
+    PreviewVideoFrame last;
+    QVERIFY(reader.readPreviewVideoFrame(kEnd, last, 64, 64) && last.isValid());
+
+    const quint64 before = ClipReader::videoFramesDecoded();
+    for (int i = 0; i < 12; ++i) {
+        PreviewVideoFrame frame;
+        QVERIFY2(reader.readPreviewVideoFrame(kEnd, frame, 64, 64) && frame.isValid(),
+                 qPrintable(QStringLiteral("hold %1 failed").arg(i)));
+    }
+    const quint64 decoded = ClipReader::videoFramesDecoded() - before;
+    QVERIFY2(decoded == 0,
+             qPrintable(QStringLiteral("holding the end decoded %1 frames").arg(decoded)));
+
+    // Earlier frames still decode, and the end is still served after moving away.
+    PreviewVideoFrame early;
+    QVERIFY(reader.readPreviewVideoFrame(500'000, early, 64, 64) && early.isValid());
+    PreviewVideoFrame again;
+    QVERIFY(reader.readPreviewVideoFrame(kEnd, again, 64, 64) && again.isValid());
+}
+
 void EngineTest::clipReaderHoldsFrameAcrossGaps()
 {
     const QString ffmpeg = QStandardPaths::findExecutable(QStringLiteral("ffmpeg"));

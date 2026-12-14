@@ -350,6 +350,7 @@ void ClipReader::teardownVideoDecoder()
     m_hwFormatRequest = {};
     m_videoPositioned = false;
     m_lastVideoPtsUs = 0;
+    m_videoEndPtsUs = -1;
     m_decodeW = 0;
     m_decodeH = 0;
     m_videoCache.clear();
@@ -1908,6 +1909,7 @@ bool ClipReader::advanceVideoTo(drift::TimeUs sourceUs, bool *hwFailure,
         noteDecodeProblem(m_path, sourceUs, QStringLiteral("the video decoder could not be opened"));
         return false;
     }
+    sourceUs = clampToVideoEnd(sourceUs);
 
     while (m_hasPeek && sourceUs >= m_peekPtsUs)
         promotePeekToCover();
@@ -2058,6 +2060,10 @@ bool ClipReader::advanceVideoTo(drift::TimeUs sourceUs, bool *hwFailure,
         // Leaves the decoder usable; the demuxer is at EOF, so the next call has to seek.
         avcodec_flush_buffers(m_videoCtx);
         drained = true;
+        // Everything up to the end was decoded and nothing came after the cover, so the cover
+        // is the stream's last frame. Later requests past it are served from it (clampToVideoEnd).
+        if (m_hasCover && !m_hasPeek && m_lastVideoPtsUs == m_coverPtsUs)
+            m_videoEndPtsUs = m_coverPtsUs;
     }
 
     av_frame_unref(frame);
@@ -2093,6 +2099,7 @@ bool ClipReader::decodeVideoFrameAtOnce(drift::TimeUs sourceUs, QImage &out, int
         return false;
 
     applyDecodeSize(decodeSizeFor(maxWidth, maxHeight));
+    sourceUs = clampToVideoEnd(sourceUs);
 
     while (m_hasPeek && sourceUs >= m_peekPtsUs)
         promotePeekToCover();
@@ -2257,6 +2264,7 @@ bool ClipReader::decodePreviewVideoFrameAtOnce(drift::TimeUs sourceUs, PreviewVi
         return false;
 
     applyDecodeSize(decodeSizeFor(maxWidth, maxHeight));
+    sourceUs = clampToVideoEnd(sourceUs);
 
     while (m_hasPeek && sourceUs >= m_peekPtsUs)
         promotePeekToCover();
@@ -2359,6 +2367,7 @@ bool ClipReader::decodePreviewVideoFrameApprox(drift::TimeUs sourceUs, PreviewVi
         return false;
 
     applyDecodeSize(decodeSizeFor(maxWidth, maxHeight));
+    sourceUs = clampToVideoEnd(sourceUs);
 
     while (m_hasPeek && sourceUs >= m_peekPtsUs)
         promotePeekToCover();
@@ -2450,6 +2459,9 @@ bool ClipReader::prefetchNextPreviewVideoFrame(int maxWidth, int maxHeight, drif
     }
 
     drift::TimeUs target = nextPrefetchTargetUs();
+    // Past the stream's last frame there is nothing more to read ahead.
+    if (m_videoEndPtsUs >= 0 && target > m_videoEndPtsUs)
+        return false;
     PreviewVideoFrame cached;
     while (target - m_lastRequestedPreviewUs < m_readAheadUs && lookupCachedPreview(target, cached))
         target += m_sourceFrameDurationUs;

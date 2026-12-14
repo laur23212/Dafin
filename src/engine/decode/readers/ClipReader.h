@@ -367,6 +367,15 @@ private:
     // to a keyframe on every frame. Only seek on a backward jump or a large gap.
     bool m_videoPositioned = false;
     drift::TimeUs m_lastVideoPtsUs = 0;
+    // Dafin: the pts of the stream's last frame, -1 until a decode has drained the stream to its
+    // end. A request past it (a transition holding the outgoing clip on its final frame asks for
+    // srcOut, one frame after the last pts) is served as that frame instead of seeking back and
+    // decoding the whole last GOP again on every frame.
+    drift::TimeUs m_videoEndPtsUs = -1;
+    drift::TimeUs clampToVideoEnd(drift::TimeUs sourceUs) const
+    {
+        return m_videoEndPtsUs >= 0 && sourceUs > m_videoEndPtsUs ? m_videoEndPtsUs : sourceUs;
+    }
     int m_decodeW = 0;
     int m_decodeH = 0;
     drift::TimeUs m_sourceFrameDurationUs = 0; // 0 until the stream is opened
