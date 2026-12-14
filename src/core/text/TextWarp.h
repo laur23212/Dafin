@@ -158,7 +158,7 @@ inline QPointF warpTextPoint(TextWarpShape shape, double amount, const QRectF &b
         dy = k * h * 0.7 * hump * v; // taller in the middle
         break;
     case TextWarpShape::Pinch:
-        dy = -k * h * 0.5 * hump * v; // thinner in the middle
+        dy = -k * h * 0.35 * hump * v; // thinner in the middle (0.5 flattened the middle to nothing)
         break;
     case TextWarpShape::Flag:
         dy = -k * h * 0.45 * std::sin(M_PI * u); // one ripple, top and bottom together

@@ -1092,8 +1092,6 @@ QJsonObject textStyleToJson(const TextStyle &s)
         {QStringLiteral("italic"), s.italic},
         {QStringLiteral("layers"), layers},
         {QStringLiteral("pathBend"), s.pathBend},
-        {QStringLiteral("warp"), textWarpShapeToString(s.warpShape)},
-        {QStringLiteral("warpAmount"), s.warpAmount},
         {QStringLiteral("align"), textAlignToString(s.align)},
         {QStringLiteral("valign"), textVAlignToString(s.valign)},
         {QStringLiteral("wordWrap"), s.wordWrap},
@@ -1127,6 +1125,11 @@ QJsonObject textStyleToJson(const TextStyle &s)
         json.insert(QStringLiteral("effectPadding"), s.effectPadding);
     if (!s.templateId.isEmpty())
         json.insert(QStringLiteral("templateId"), s.templateId);
+    // Dafin: a straight text carries no shape keys, so the compact inspect row stays small.
+    if (s.warpShape != TextWarpShape::None || s.warpAmount != TextStyle{}.warpAmount) {
+        json.insert(QStringLiteral("warp"), textWarpShapeToString(s.warpShape));
+        json.insert(QStringLiteral("warpAmount"), s.warpAmount);
+    }
     return json;
 }
 
