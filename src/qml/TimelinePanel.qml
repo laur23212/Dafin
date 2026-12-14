@@ -1184,7 +1184,8 @@ PanelFrame {
         for (let i = 0; i < urls.length; ++i)
             (String(urls[i]).toLowerCase().endsWith(".mogrt") ? templates : rest).push(urls[i])
         if (templates.length > 0) {
-            const at = Math.max(0, dropX / pxPerSecond)
+            // Dafin: snapped like the outline that was shown for it.
+            const at = snapClipStart(Math.max(0, dropX / pxPerSecond), urlDropPreviewDuration).start
             const target = resolveDropTarget("video", dropY)
             const track = target && !target.newTrack ? target.track : -1
             for (let i = 0; i < templates.length; ++i)
@@ -1219,7 +1220,9 @@ PanelFrame {
         // Frozen here rather than read back in the callback: the import is asynchronous, and the
         // user is free to scroll and zoom while it runs — by then dropY would name a different
         // track and dropX a different second.
-        const atSeconds = Math.max(0, dropX / pxPerSecond)
+        // Dafin: snapped the way the outline was (updateDropPreviewForKind), so the clip lands
+        // where it was shown rather than at the raw pointer time a few pixels off.
+        const atSeconds = snapClipStart(Math.max(0, dropX / pxPerSecond), urlDropPreviewDuration).start
         const target = resolveDropTarget(kind, dropY)
 
         root.importDropPending = true

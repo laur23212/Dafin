@@ -7,9 +7,15 @@ import Drift
 // (grabToImage) when the card is pressed. Use:
 //   AssetDragGhost { id: ghost; thumbnail: ...; label: ...; glyph: ... }
 //   Drag.imageSource: ghost.imageUrl
-//   Drag.hotSpot.x: ghost.ready ? ghost.hotX : <old>      (the pointer sits mid-card)
+//   Drag.hotSpot.x: ghost.ready ? ghost.hotX : <old>      (the pointer at the card's corner)
 //   on press: ghost.prepare()
 // Until the image is ready (or if it fails) the drag looks as it did before.
+//
+// As in Filmora, the pointer's tip sits on the card's bottom-left corner, the card hangs up and to
+// the right of it and the plus just under the tip. The point that decides where the clip lands
+// (the pointer) is therefore never hidden under the card, and the landing outline on the timeline
+// starts exactly at the tip. With the pointer mid-card the outline started under the card, 40 px
+// from the plus that looked like the drop point.
 Item {
     id: g
 
@@ -18,12 +24,19 @@ Item {
     property string label: ""
     property string glyph: ""
 
-    readonly property real ghostWidth: 104
-    readonly property real ghostHeight: 72
-    // Pointer position inside the picture: its centre, the same hot spot the cards used before
-    // (Wayland compositors deliver the drop point relative to it).
-    readonly property real hotX: ghostWidth / 2
-    readonly property real hotY: ghostHeight / 2
+    // The card itself, and the picture around it: room on the left for the pointer's tip and
+    // below for the plus.
+    readonly property real cardWidth: 96
+    readonly property real cardHeight: 60
+    readonly property real cardLeft: 3
+    readonly property real cardTop: 2
+    readonly property real plusSize: 18
+    readonly property real ghostWidth: cardLeft + cardWidth + 2
+    readonly property real ghostHeight: cardTop + cardHeight + 9 + plusSize + 2
+    // Pointer position inside the picture: the card's bottom-left corner (Wayland compositors
+    // deliver the drop point relative to it, so it must be the point the timeline places at).
+    readonly property real hotX: cardLeft
+    readonly property real hotY: cardTop + cardHeight
     property bool ready: false
     property url imageUrl: ""
 
@@ -65,8 +78,10 @@ Item {
             width: g.ghostWidth
             height: g.ghostHeight
             Rectangle {
-                anchors.fill: parent
-                anchors.margins: 6
+                x: g.cardLeft
+                y: g.cardTop
+                width: g.cardWidth
+                height: g.cardHeight
                 radius: Theme.c.touchDragGhost.radius
                 color: Theme.c.touchDragGhost.background
                 border.width: Theme.c.touchDragGhost.borderWidth
@@ -107,13 +122,13 @@ Item {
                     elide: Text.ElideRight
                 }
             }
-            // The green "will be added" plus.
+            // The green "will be added" plus, just under the pointer's tip as in Filmora.
             Rectangle {
-                width: 18
-                height: 18
-                radius: 9
-                x: 0
-                y: parent.height - height
+                width: g.plusSize
+                height: g.plusSize
+                radius: g.plusSize / 2
+                x: g.hotX - 3
+                y: g.hotY + 9
                 color: "#2fd6a5"
                 border.width: 2
                 border.color: "#1b1f24"

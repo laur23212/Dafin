@@ -49,15 +49,40 @@ QtObject {
     }
 
     function planAt(kind, payload, contentX, columnY) {
+        return landingAt(kind, payload, contentX, columnY).plan
+    }
+
+    // Dafin: where a drop at this point lands, snapped. Returns { plan, seconds, guide }: the plan
+    // for the snapped start, the start itself and the time snapped to (-1 for none). The hover
+    // and the drop both come here, so the clip lands where the outline was: the drop used to
+    // place at the raw pointer time while the outline showed the snapped one, a few pixels off,
+    // and a drop into a new track never snapped at all.
+    //
+    // Only a placement (a gap or a new track) snaps. A drop that acts on what is under the
+    // pointer (restyling a title, a transition on a cut) reads the raw point, and a snap that
+    // would turn a placement into one of those (a start pulled onto the start of a title) is
+    // dropped rather than changing what the drop does.
+    function landingAt(kind, payload, contentX, columnY) {
         const target = targetAt(kind, columnY)
-        const seconds = Math.max(0, contentX / panel.pxPerSecond)
-        return EditorState.planAssetDrop(kind, String(payload), target.track, seconds,
-                                         target.newTrackIndex)
+        const raw = Math.max(0, contentX / panel.pxPerSecond)
+        const plan = EditorState.planAssetDrop(kind, String(payload), target.track, raw,
+                                               target.newTrackIndex)
+        if (!plan.accepted || (plan.mode !== "gap" && plan.mode !== "newTrack"))
+            return { "plan": plan, "seconds": raw, "guide": -1 }
+        const snapped = panel.snapClipStart(raw, plan.landingDuration || 0)
+        if (Math.abs(snapped.start - raw) < 1e-6)
+            return { "plan": plan, "seconds": raw, "guide": snapped.guide }
+        const snappedPlan = EditorState.planAssetDrop(kind, String(payload), target.track,
+                                                      snapped.start, target.newTrackIndex)
+        if (!snappedPlan.accepted || snappedPlan.mode !== plan.mode)
+            return { "plan": plan, "seconds": raw, "guide": -1 }
+        return { "plan": snappedPlan, "seconds": snapped.start, "guide": snapped.guide }
     }
 
     // Shows where the drop would land and returns whether it would be taken at all.
     function hover(kind, payload, contentX, columnY) {
-        const plan = planAt(kind, payload, contentX, columnY)
+        const landing = landingAt(kind, payload, contentX, columnY)
+        const plan = landing.plan
         if (!plan.accepted) {
             clear()
             return false
@@ -69,7 +94,11 @@ QtObject {
         } else if (plan.mode === "gap") {
             panel.clearEffectDropHighlight()
             panel.dropCreatesNewTrack = false
-            panel.showLandingPreview(plan.track, plan.landingStart, plan.landingDuration)
+            // Already snapped above; shown as it is, with the guide where it snapped.
+            panel.dropTrackIndex = plan.track
+            panel.dropStartSeconds = plan.landingStart
+            panel.dropDurationSeconds = plan.landingDuration
+            panel.snapGuideSeconds = landing.guide
         } else if (plan.mode === "newTrack") {
             panel.clearEffectDropHighlight()
             panel.pendingDropKind = placeableClipType[kind] || ""
@@ -78,14 +107,15 @@ QtObject {
             panel.dropTrackIndex = -1
             panel.dropStartSeconds = plan.landingStart
             panel.dropDurationSeconds = plan.landingDuration
-            panel.snapGuideSeconds = -1
+            panel.snapGuideSeconds = landing.guide
         }
         return true
     }
 
     function drop(kind, payload, label, contentX, columnY) {
         const target = targetAt(kind, columnY)
-        const seconds = Math.max(0, contentX / panel.pxPerSecond)
+        // The start the outline showed, snapped the same way (landingAt).
+        const seconds = landingAt(kind, payload, contentX, columnY).seconds
         clear()
         const plan = EditorState.dropAsset(kind, String(payload), label || "", target.track,
                                            seconds, target.newTrackIndex)
