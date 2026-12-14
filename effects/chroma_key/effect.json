@@ -4,7 +4,7 @@
   "category": "keying",
   "thumbnail": "thumbnail.webp",
   "order": 400,
-  "description": "Remove a green or blue screen background. Drag Key Colour to match your backdrop, then raise Tolerance until the background disappears.",
+  "description": "Remove a green, blue, white or any other solid background. Pick the backdrop with Key Colour, then raise Tolerance until it disappears.",
   "backend": "gpu",
   "parameters": [
     {
@@ -14,6 +14,22 @@
       "minValue": 0.0,
       "maxValue": 360.0,
       "defaultValue": 120.0
+    },
+    {
+      "identifier": "u_keySat",
+      "displayName": "Key Saturation",
+      "type": "float",
+      "minValue": 0.0,
+      "maxValue": 1.0,
+      "defaultValue": 1.0
+    },
+    {
+      "identifier": "u_keyValue",
+      "displayName": "Key Brightness",
+      "type": "float",
+      "minValue": 0.0,
+      "maxValue": 1.0,
+      "defaultValue": 1.0
     },
     {
       "identifier": "u_tolerance",

@@ -202,6 +202,7 @@ private slots:
     void retimeKeepsDisabledKeyframeTrackDisabled();
     void effectStackCopyPasteAppendsAndRescales();
     void chromaKeyHueIsFlaggedForTheColourSwatch();
+    void chromaKeyTakesWhiteGreyAndBlack();
     void splitScreenFillsCellsWithCoveredMaskedClips();
     void splitScreenLayoutsCoverTheCanvasAndUnfold();
     void splitScreenClipTakesMediaInItsCells();
@@ -12598,6 +12599,66 @@ void EditorStateTest::frameInterpolationIsSetPerVideoClipAndUndoes()
     state.pasteAttributes(options);
     QCOMPARE(modeOf(0, 1), drift::FrameInterpMode::Flow);
     QCOMPARE(state.project()->tracks().at(0).clips.at(1).speed, 0.25);
+}
+
+// A white backdrop has no hue, so a hue-only key could not take it: picking #ffffff wrote nothing
+// and the key stayed on whatever hue it had (red, after auto-detect read the subject). The key
+// colour is now HSV — u_keyHue plus u_keySat and u_keyValue, both defaulting to 1 so a key from
+// before them is the same pure hue — and a pick writes all three as one undo step, leaving the hue
+// alone for white, grey and black.
+void EditorStateTest::chromaKeyTakesWhiteGreyAndBlack()
+{
+    AssetLibrary library;
+    AppController state(&library);
+    appendTwoVideoClips(*state.project());
+
+    state.selectClip(0, 0);
+    state.addEffect(0, 0, QStringLiteral("key.chroma"));
+    QList<drift::Effect> stack = videoEffectsOf(*state.project(), mediaClip(*state.project(), 0, 0));
+    QCOMPARE(stack.size(), 1);
+    QStringList keys;
+    for (const QVariant &value : state.selectedClipEffects().first().toMap().value(QStringLiteral("params")).toList())
+        keys.append(value.toMap().value(QStringLiteral("key")).toString());
+    QVERIFY(keys.contains(QStringLiteral("u_keySat")));
+    QVERIFY(keys.contains(QStringLiteral("u_keyValue")));
+    QCOMPARE(stack.first().parameters.value(QStringLiteral("u_keySat")).toDouble(), 1.0);
+    QCOMPARE(stack.first().parameters.value(QStringLiteral("u_keyValue")).toDouble(), 1.0);
+    const double hueBefore = stack.first().parameters.value(QStringLiteral("u_keyHue")).toDouble();
+
+    // What the swatch does for #ffffff: saturation 0, brightness 1, hue untouched; one undo step.
+    state.beginPreviewDrag(QStringLiteral("Edit Select Color"));
+    state.previewSetClipKeyframe(0, 0, QStringLiteral("fx.0.u_keySat"), 1.0, 0.0);
+    state.previewSetClipKeyframe(0, 0, QStringLiteral("fx.0.u_keyValue"), 1.0, 1.0);
+    state.commitPreviewDrag();
+    stack = videoEffectsOf(*state.project(), mediaClip(*state.project(), 0, 0));
+    QCOMPARE(stack.first().parameters.value(QStringLiteral("u_keySat")).toDouble(), 0.0);
+    QCOMPARE(stack.first().parameters.value(QStringLiteral("u_keyValue")).toDouble(), 1.0);
+    QCOMPARE(stack.first().parameters.value(QStringLiteral("u_keyHue")).toDouble(), hueBefore);
+    QVERIFY(stack.first().paramKeyframes.value(QStringLiteral("u_keySat")).isEmpty());
+
+    // Black next: brightness 0.
+    state.beginPreviewDrag(QStringLiteral("Edit Select Color"));
+    state.previewSetClipKeyframe(0, 0, QStringLiteral("fx.0.u_keyValue"), 1.0, 0.0);
+    state.commitPreviewDrag();
+    stack = videoEffectsOf(*state.project(), mediaClip(*state.project(), 0, 0));
+    QCOMPARE(stack.first().parameters.value(QStringLiteral("u_keyValue")).toDouble(), 0.0);
+
+    state.undo();
+    stack = videoEffectsOf(*state.project(), mediaClip(*state.project(), 0, 0));
+    QCOMPARE(stack.first().parameters.value(QStringLiteral("u_keyValue")).toDouble(), 1.0);
+    QCOMPARE(stack.first().parameters.value(QStringLiteral("u_keySat")).toDouble(), 0.0);
+    state.undo();
+    stack = videoEffectsOf(*state.project(), mediaClip(*state.project(), 0, 0));
+    QCOMPARE(stack.first().parameters.value(QStringLiteral("u_keySat")).toDouble(), 1.0);
+
+    // Reset puts the colour back to the default pure hue.
+    state.beginPreviewDrag(QStringLiteral("Edit Select Color"));
+    state.previewSetClipKeyframe(0, 0, QStringLiteral("fx.0.u_keySat"), 1.0, 0.0);
+    state.commitPreviewDrag();
+    const int track = mediaTrackIndex(*state.project(), 0);
+    state.resetChromaKey(track, 0);
+    stack = videoEffectsOf(*state.project(), mediaClip(*state.project(), 0, 0));
+    QCOMPARE(stack.first().parameters.value(QStringLiteral("u_keySat")).toDouble(), 1.0);
 }
 
 // Dafin: the Video tab's chroma key — its switch keeps the media clip selected, and Reset puts the

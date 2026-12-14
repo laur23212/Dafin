@@ -3,6 +3,8 @@ in vec2 v_texCoord; out vec4 fragColor;
 uniform sampler2D u_currentTexture;
 
 uniform float u_keyHue;    // backdrop hue in degrees: 120 = green, 240 = blue
+uniform float u_keySat;    // backdrop saturation 0..1 (HSV); 0 = white, grey or black
+uniform float u_keyValue;  // backdrop brightness 0..1 (HSV); with u_keySat 0, 1 = white, 0 = black
 uniform float u_tolerance; // how far off the key hue still counts as background
 uniform float u_softness;  // width of the alpha ramp at the edge
 uniform float u_spill;     // how hard to pull the key colour out of what remains
@@ -23,6 +25,12 @@ vec2 chromaOf(vec3 c, float y)
 {
     return vec2((c.b - y) * 0.5389, (c.r - y) * 0.6350);
 }
+
+// A key with this little chroma has no usable hue (white, grey, black, a washed-out pastel), so
+// the matte moves from the hue key to a colour-distance key across this range of key chroma.
+// Every fully saturated hue lies well above it (pure yellow, the least, has ~0.50), so keys picked
+// as a hue — every key made before saturation and brightness existed — stay on the hue key alone.
+const vec2 kNeutralChroma = vec2(0.04, 0.10);
 
 vec3 hueToRgb(float degrees)
 {
@@ -57,21 +65,51 @@ float keyAlpha(vec3 rgb, vec2 keyDir)
     return 1.0 - smoothstep(centre - width * 0.5, centre + width * 0.5, score);
 }
 
+// The colour-distance key for keys with no hue: how far the pixel is from the key colour in
+// luma and chroma. Chroma counts double, so an off-white (cream paper, a pale skin tone) reads as
+// further from a white key than its brightness alone would say. Tolerance's range is tighter than
+// the hue key's: near-white subject detail (silver, paper, highlights) sits close to a white
+// backdrop, and the default should keep it.
+float neutralAlpha(vec3 rgb, vec3 keyRgb)
+{
+    float y = dot(rgb, kRec709);
+    float keyY = dot(keyRgb, kRec709);
+    vec2 dc = chromaOf(rgb, y) - chromaOf(keyRgb, keyY);
+    float dist = sqrt((y - keyY) * (y - keyY) + 4.0 * dot(dc, dc));
+    float centre = mix(0.01, 0.20, clamp(u_tolerance, 0.0, 1.0));
+    float width = mix(0.02, 0.30, clamp(u_softness, 0.0, 1.0));
+    return smoothstep(centre - width * 0.5, centre + width * 0.5, dist);
+}
+
+// Both keys, weighted by how much hue the key colour has.
+float matteAlpha(vec3 rgb, vec2 keyDir, vec3 keyRgb, float hueWeight)
+{
+    if (hueWeight >= 1.0)
+        return keyAlpha(rgb, keyDir);
+    if (hueWeight <= 0.0)
+        return neutralAlpha(rgb, keyRgb);
+    return mix(neutralAlpha(rgb, keyRgb), keyAlpha(rgb, keyDir), hueWeight);
+}
+
 void main()
 {
     vec4 src = texture(u_currentTexture, v_texCoord);
 
-    // Effect parameters are plain floats, so the key is a hue rather than a picked
-    // colour: we never learn how saturated the actual backdrop is. Splitting the
-    // pixel's chroma into a component along the key hue and one across it keys on
-    // hue alone, which holds up whether the screen is vivid or washed out.
-    vec3 keyRgb = hueToRgb(u_keyHue);
-    vec2 keyDir = normalize(chromaOf(keyRgb, dot(keyRgb, kRec709)));
+    // For a coloured backdrop only the hue matters: splitting the pixel's chroma into a
+    // component along the key hue and one across it keys on hue alone, which holds up whether
+    // the screen is vivid or washed out. A white, grey or black backdrop has no hue at all, so
+    // the key colour is the full HSV triple and a low-chroma key falls back to colour distance.
+    vec3 hueRgb = hueToRgb(u_keyHue);
+    vec2 keyDir = normalize(chromaOf(hueRgb, dot(hueRgb, kRec709)));
+    vec3 keyRgb = clamp(u_keyValue, 0.0, 1.0)
+                  * mix(vec3(1.0), hueRgb, clamp(u_keySat, 0.0, 1.0));
+    float keyChroma = length(chromaOf(keyRgb, dot(keyRgb, kRec709)));
+    float hueWeight = smoothstep(kNeutralChroma.x, kNeutralChroma.y, keyChroma);
 
     float y = dot(src.rgb, kRec709);
     vec2 pc = chromaOf(src.rgb, y);
     float along = dot(pc, keyDir);
-    float alpha = keyAlpha(src.rgb, keyDir);
+    float alpha = matteAlpha(src.rgb, keyDir, keyRgb, hueWeight);
 
     // Edge Thickness: the matte's smallest (thinner) or largest (thicker) value over a ring of
     // that many pixels — an erode or a dilate of the subject's edge. 0, the default, skips it.
@@ -83,7 +121,7 @@ void main()
         for (int i = 0; i < 8; ++i) {
             float angle = float(i) * 0.78539816;
             vec2 uv = v_texCoord + vec2(cos(angle), sin(angle)) * ring;
-            float a = keyAlpha(texture(u_currentTexture, uv).rgb, keyDir);
+            float a = matteAlpha(texture(u_currentTexture, uv).rgb, keyDir, keyRgb, hueWeight);
             thinner = min(thinner, a);
             thicker = max(thicker, a);
         }
@@ -113,5 +151,16 @@ void main()
     float b = corrected.x / 0.5389 + y;
     float g = (y - 0.2126 * r - 0.0722 * b) / 0.7152;
 
-    fragColor = vec4(clamp(vec3(r, g, b), 0.0, 1.0), src.a * alpha);
+    vec3 hueKeyed = clamp(vec3(r, g, b), 0.0, 1.0);
+
+    // A white (or grey, or black) backdrop has no hue to subtract; what it leaves on the edge is
+    // the backdrop blended in. Undo that blend — the edge pixel is alpha parts subject and the
+    // rest key colour — so a soft edge does not keep a pale (or dark) halo over the new
+    // background. Spill Suppression sets how much; the floor on alpha keeps the near-transparent
+    // rim, where the division would only amplify noise, from flaring.
+    float kept = max(alpha, 0.05);
+    vec3 unblended = clamp((src.rgb - (1.0 - kept) * keyRgb) / kept, 0.0, 1.0);
+    vec3 neutralKeyed = mix(src.rgb, unblended, clamp(u_spill, 0.0, 1.0));
+
+    fragColor = vec4(mix(neutralKeyed, hueKeyed, hueWeight), src.a * alpha);
 }

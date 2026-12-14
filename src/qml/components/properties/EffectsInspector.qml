@@ -41,10 +41,14 @@ Item {
     }
 
     // Hue params (effectToMap's `hue` flag) are degrees on the keyframe stack but are picked as a
-    // colour. Only the hue survives the round trip: saturation and brightness are the shader's
-    // business (chroma key's Tolerance), so the swatch always shows the pure, fully saturated hue.
-    function hueToHex(hue) {
-        return Qt.hsva((((hue % 360) + 360) % 360) / 360, 1, 1, 1).toString()
+    // colour. On their own only the hue survives the round trip, so the swatch shows the pure,
+    // fully saturated hue; a param with <prefix>Sat and <prefix>Value siblings (chroma key's
+    // u_keySat and u_keyValue) carries the whole colour, white, grey and black included — see
+    // EffectsHueParam.
+    function hueToHex(hue, sat, value) {
+        const s = sat === undefined ? 1 : Math.max(0, Math.min(1, sat))
+        const v = value === undefined ? 1 : Math.max(0, Math.min(1, value))
+        return Qt.hsva((((hue % 360) + 360) % 360) / 360, s, v, 1).toString()
     }
 
     // Returns NaN for a grey, which has no hue to key on — the caller keeps the current value
@@ -259,6 +263,7 @@ Item {
                                     row: paramRow
                                     effectIndex: effectCard.index
                                     inspector: root
+                                    siblingParams: effectCard.effectParams
                                 }
 
                                 EffectsFaceIndexParam {

@@ -117,13 +117,43 @@ Item {
                                                                   EditorState.inspectorPlayheadSeconds, param.value)
         return isNaN(v) ? 0 : v
     }
-    // The key is a hue (see the Chroma Key shader); the swatch shows it fully saturated.
-    function hueToHex(hue) {
-        return Qt.hsva((((hue % 360) + 360) % 360) / 360, 1, 1, 1).toString()
+    // The key colour is three params, HSV (see the Chroma Key shader): u_keyHue in degrees and
+    // u_keySat / u_keyValue 0..1. A saturated key is keyed on its hue; white, grey and black have
+    // no hue and are keyed on the whole colour. The two later params default to 1, so a key from
+    // before them shows, and keys, as the pure hue it always did.
+    function chromaKeyHex() {
+        const hue = chromaValue(chromaParam("u_keyHue"))
+        const satParam = chromaParam("u_keySat")
+        const valueParam = chromaParam("u_keyValue")
+        const sat = satParam ? chromaValue(satParam) : 1
+        const value = valueParam ? chromaValue(valueParam) : 1
+        return Qt.hsva((((hue % 360) + 360) % 360) / 360, Math.max(0, Math.min(1, sat)),
+                       Math.max(0, Math.min(1, value)), 1).toString()
     }
-    function hexToHue(hex) {
-        const c = Qt.lighter(hex, 1)
-        return c.hsvHue < 0 ? NaN : c.hsvHue * 360
+    // Writes a picked colour as one undo step. Grey has no hue, so the hue is left as it is and
+    // saturation 0 makes it irrelevant. The hex field also re-emits its value on focus loss; a
+    // colour equal to the current one writes nothing, so that never becomes an undo step.
+    function applyChromaKeyColour(hex) {
+        const c = Qt.lighter(hex, 1) // string -> color; Qt.color() needs a newer Qt than we require
+        const hueParam = chromaParam("u_keyHue")
+        const satParam = chromaParam("u_keySat")
+        const valueParam = chromaParam("u_keyValue")
+        if (!hueParam)
+            return
+        const writes = []
+        if (c.hsvHue >= 0 && Math.abs(c.hsvHue * 360 - chromaValue(hueParam)) >= 0.01)
+            writes.push([hueParam, c.hsvHue * 360])
+        if (satParam && Math.abs(c.hsvSaturation - chromaValue(satParam)) >= 0.002)
+            writes.push([satParam, c.hsvSaturation])
+        if (valueParam && Math.abs(c.hsvValue - chromaValue(valueParam)) >= 0.002)
+            writes.push([valueParam, c.hsvValue])
+        if (writes.length === 0)
+            return
+        EditorState.beginPreviewDrag(qsTr("Edit %1").arg(qsTr("Select Color")))
+        for (let i = 0; i < writes.length; ++i)
+            EditorState.previewSetClipKeyframe(trackIndex, clipIndex, writes[i][0].prop,
+                                               EditorState.playheadSeconds, writes[i][1])
+        EditorState.commitPreviewDrag()
     }
 
     // ---- Mask -------------------------------------------------------------------------------------
@@ -541,7 +571,7 @@ Item {
                 SearchAnchor {
                     searchId: "video-chroma-key"
                     title: qsTr("Chroma Key")
-                    keywords: "green screen blue screen key background remove"
+                    keywords: "green screen blue screen white background key background remove"
                 }
             }
             Column {
@@ -553,7 +583,6 @@ Item {
                     id: colorRow
                     width: parent.width
                     spacing: 8
-                    readonly property var keyHue: root.chromaParam("u_keyHue")
                     RowLabel {
                         width: parent.width - 148
                         anchors.verticalCenter: parent.verticalCenter
@@ -561,7 +590,7 @@ Item {
                     }
                     ColorSwatchField {
                         anchors.verticalCenter: parent.verticalCenter
-                        hex: root.hueToHex(root.chromaValue(colorRow.keyHue))
+                        hex: root.chromaKeyHex()
                         tooltip: qsTr("Pick the backdrop colour (the eyedropper picks it from the preview)")
                         // The key is turned off while picking, so the backdrop shows to be picked.
                         onEyedropperStarted: {
@@ -569,17 +598,7 @@ Item {
                             EditorState.previewSetEffectEnabled(root.trackIndex, root.clipIndex, root.chromaIndex, false)
                         }
                         onEyedropperEnded: EditorState.cancelPreviewDrag()
-                        onEdited: (value) => {
-                            const param = colorRow.keyHue
-                            const deg = root.hexToHue(value)
-                            // Grey has no hue; the field also re-emits its value on focus loss.
-                            if (!param || isNaN(deg) || Math.abs(deg - root.chromaValue(param)) < 0.01)
-                                return
-                            EditorState.beginPreviewDrag(qsTr("Edit %1").arg(qsTr("Select Color")))
-                            EditorState.previewSetClipKeyframe(root.trackIndex, root.clipIndex, param.prop,
-                                                               EditorState.playheadSeconds, deg)
-                            EditorState.commitPreviewDrag()
-                        }
+                        onEdited: (value) => root.applyChromaKeyColour(value)
                     }
                 }
 

@@ -517,8 +517,9 @@ void AppController::addTemplateTitle(const QString &text, const QString &presetI
 // ---- Chroma key (the timeline toolbar's button) ----------------------------------------------
 //
 // Drift already keys green and blue screens (effects/chroma_key, a hue key with spill removal and
-// an eyedropper in the Effects inspector). The button puts it on the selected clip in one click,
-// with the backdrop colour read from the frame at the playhead, and switches it off and on again.
+// an eyedropper in the Effects inspector); Dafin's u_keySat / u_keyValue let it key white, grey and
+// black backdrops too. The button puts it on the selected clip in one click, with the backdrop
+// colour read from the frame at the playhead, and switches it off and on again.
 
 namespace {
 
@@ -546,35 +547,97 @@ QImage chromaAnalysisFrame(const QString &path, drift::ClipType type, drift::Tim
     return ClipReaderPool::instance().readVideoFrame(path, kChromaStreamId, sourceUs + 1000, kSide, kSide, rotation);
 }
 
-// The backdrop's hue in degrees: the dominant strongly saturated hue of the frame, its outer fifth
-// counting three times (the subject usually stands in the middle). NaN when no hue dominates, e.g.
-// a frame with no screen in it.
-double dominantBackdropHue(const QImage &source)
+// The backdrop colour as the key's HSV params. hue is NaN when nothing was found; a white, grey or
+// black backdrop has saturation 0 and no hue (the key keeps its default hue, which saturation 0
+// makes irrelevant), so its hue is NaN too and `neutral` says it was found.
+struct BackdropKey
 {
-    const double none = std::numeric_limits<double>::quiet_NaN();
+    double hue = std::numeric_limits<double>::quiet_NaN();
+    double saturation = 1.0;
+    double value = 1.0;
+    bool neutral = false;
+};
+
+// The backdrop of the frame. A plain white, grey or black surround first: when most of the frame's
+// outer fifth is one such shade, and coloured pixels there are rare, that is the backdrop — a logo
+// or product shot on white. (The hue vote below never sees it: it counts saturated pixels only, so
+// on such a frame the subject's own strongest colour won and the key took the subject out.)
+// Otherwise the dominant strongly saturated hue of the frame, its outer fifth counting three times
+// (the subject usually stands in the middle). Nothing when neither dominates, e.g. a frame with no
+// screen in it. Transparent pixels (a PNG already cut out) are no backdrop and are skipped.
+BackdropKey dominantBackdrop(const QImage &source)
+{
+    BackdropKey none;
     if (source.isNull())
         return none;
-    const QImage image = source.convertToFormat(QImage::Format_RGB32);
+    const QImage image = source.convertToFormat(QImage::Format_ARGB32);
     constexpr int kBins = 72; // 5 degrees each
     std::array<double, kBins> weight{};
     double total = 0.0;
+    constexpr int kShades = 32; // brightness bins for the plain backdrop
+    std::array<int, kShades> shades{};
+    std::array<double, kShades> shadeSum{};
+    int edgeSamples = 0;
+    int edgeColoured = 0;
     const int w = image.width();
     const int h = image.height();
     const int step = std::max(1, std::max(w, h) / 160);
     for (int y = 0; y < h; y += step) {
         const QRgb *row = reinterpret_cast<const QRgb *>(image.constScanLine(y));
         for (int x = 0; x < w; x += step) {
+            if (qAlpha(row[x]) < 250)
+                continue;
             const QColor colour = QColor::fromRgb(row[x]);
             const float hue = colour.hsvHueF();
             const float saturation = colour.hsvSaturationF();
-            if (hue < 0.0f || saturation < 0.25f || colour.valueF() < 0.15f)
-                continue;
+            const float value = colour.valueF();
             const bool edge = x < w / 5 || x >= w - w / 5 || y < h / 5 || y >= h - h / 5;
+            if (edge) {
+                ++edgeSamples;
+                // Near black, saturation is mostly noise: dark pixels count as plain whatever it says.
+                if (saturation < 0.12f || value < 0.15f) {
+                    const int bin = std::min(kShades - 1, int(value * kShades));
+                    ++shades[bin];
+                    shadeSum[bin] += value;
+                } else if (saturation >= 0.25f) {
+                    ++edgeColoured;
+                }
+            }
+            if (hue < 0.0f || saturation < 0.25f || value < 0.15f)
+                continue;
             const double vote = saturation * (edge ? 3.0 : 1.0);
             weight[std::min(kBins - 1, int(hue * kBins))] += vote;
             total += vote;
         }
     }
+
+    // The plain shade: the busiest three neighbouring brightness bins of the surround.
+    if (edgeSamples > 0) {
+        int bestShade = 0;
+        int bestCount = -1;
+        for (int i = 0; i < kShades; ++i) {
+            int count = shades[i];
+            if (i > 0)
+                count += shades[i - 1];
+            if (i + 1 < kShades)
+                count += shades[i + 1];
+            if (count > bestCount) {
+                bestCount = count;
+                bestShade = i;
+            }
+        }
+        if (bestCount >= edgeSamples / 2 && bestCount >= 2 * edgeColoured) {
+            double sum = 0.0;
+            for (int i = std::max(0, bestShade - 1); i <= std::min(kShades - 1, bestShade + 1); ++i)
+                sum += shadeSum[i];
+            BackdropKey plain;
+            plain.neutral = true;
+            plain.saturation = 0.0;
+            plain.value = std::clamp(sum / std::max(1, bestCount), 0.0, 1.0);
+            return plain;
+        }
+    }
+
     if (total <= 0.0)
         return none;
     int best = 0;
@@ -588,6 +651,7 @@ double dominantBackdropHue(const QImage &source)
     }
     if (bestMass < 0.2 * total)
         return none;
+    BackdropKey key;
     double sx = 0.0;
     double sy = 0.0;
     for (int d = -2; d <= 2; ++d) {
@@ -599,7 +663,9 @@ double dominantBackdropHue(const QImage &source)
     double degrees = std::atan2(sy, sx) * 180.0 / std::numbers::pi;
     if (degrees < 0.0)
         degrees += 360.0;
-    return degrees;
+    // Saturation and brightness stay at 1: a screen is keyed on its hue, as before they existed.
+    key.hue = degrees;
+    return key;
 }
 
 } // namespace
@@ -687,19 +753,19 @@ void AppController::toggleChromaKey(int trackIndex, int clipIndex)
     const QString targetId = target.id;
     m_chromaDetecting = true;
     (void)QtConcurrent::run([this, targetId, path, type, sourceUs, rotation]() {
-        const double hue = path.isEmpty() ? std::numeric_limits<double>::quiet_NaN()
-                                          : dominantBackdropHue(chromaAnalysisFrame(path, type, sourceUs, rotation));
+        const BackdropKey key = path.isEmpty() ? BackdropKey{}
+                                               : dominantBackdrop(chromaAnalysisFrame(path, type, sourceUs, rotation));
         QMetaObject::invokeMethod(
             this,
-            [this, targetId, hue]() {
+            [this, targetId, key]() {
                 m_chromaDetecting = false;
-                addChromaKey(targetId, hue);
+                addChromaKey(targetId, key.hue, key.neutral ? key.saturation : 1.0, key.neutral ? key.value : 1.0);
             },
             Qt::QueuedConnection);
     });
 }
 
-void AppController::addChromaKey(const QString &clipId, double hue)
+void AppController::addChromaKey(const QString &clipId, double hue, double saturation, double value)
 {
     int trackIndex = -1;
     int clipIndex = -1;
@@ -723,9 +789,15 @@ void AppController::addChromaKey(const QString &clipId, double hue)
         effect.parameters.insert(it.key(), it.value());
     for (const drift::EffectParamSpec &p : def->meta.parameters)
         p.insertDefault(effect.parameters);
-    const bool detected = std::isfinite(hue);
-    if (detected)
+    // A white, grey or black backdrop has no hue: saturation below 1 with no hue is one of those.
+    const bool plain = !std::isfinite(hue) && saturation < 1.0;
+    const bool detected = std::isfinite(hue) || plain;
+    if (std::isfinite(hue))
         effect.parameters.insert(QStringLiteral("u_keyHue"), hue);
+    if (plain) {
+        effect.parameters.insert(QStringLiteral("u_keySat"), std::clamp(saturation, 0.0, 1.0));
+        effect.parameters.insert(QStringLiteral("u_keyValue"), std::clamp(value, 0.0, 1.0));
+    }
 
     m_project.ensureTrackIds();
     const drift::Project before = m_project;
@@ -741,9 +813,13 @@ void AppController::addChromaKey(const QString &clipId, double hue)
     finishEdit(tr("Chroma key"));
 
     const bool onMedia = !(trackIndex == hostTrack && clipIndex == hostClip);
-    const bool green = detected && hue >= 70.0 && hue <= 170.0;
-    const bool blue = detected && hue >= 180.0 && hue <= 260.0;
-    if (onMedia) {
+    const bool green = !plain && detected && hue >= 70.0 && hue <= 170.0;
+    const bool blue = !plain && detected && hue >= 180.0 && hue <= 260.0;
+    if (plain) {
+        const QString shade = value >= 0.85 ? tr("white") : value <= 0.2 ? tr("black") : tr("grey");
+        setLastMessage(onMedia ? tr("Chroma key on: %1 background found. Fine-tune it under Video › Chroma Key.").arg(shade)
+                               : tr("Chroma key on: %1 background found. Fine-tune Tolerance and Edge Softness in Effects.").arg(shade));
+    } else if (onMedia) {
         setLastMessage(green  ? tr("Chroma key on: green screen found. Fine-tune it under Video › Chroma Key.")
                        : blue ? tr("Chroma key on: blue screen found. Fine-tune it under Video › Chroma Key.")
                        : detected
