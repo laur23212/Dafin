@@ -189,6 +189,18 @@ __declspec(dllexport) unsigned long NvOptimusEnablement = 0;
 __declspec(dllexport) int AmdPowerXpressRequestHighPerformance = 0;
 }
 
+// Dafin: Automatic asks for the discrete card on battery as well as on mains, as Filmora does
+// (it runs on the NVIDIA card either way). The card is chosen once, before the first OpenGL
+// context, and cannot follow the power cable afterwards: started on battery, a whole session
+// (plugged in later or not) decoded and composited on the integrated GPU. The perf lab's 4K
+// project on the RTX 3070 laptop played at ~8 fps there (composite p95 160 ms) against ~23.5 of
+// 25 fps (8 ms) on the NVIDIA card. Power saving still keeps Dafin on the integrated GPU; a
+// single-GPU machine ignores the request.
+static bool asksForDiscreteGpu(drift::gpu::Preference preference)
+{
+    return preference != drift::gpu::Preference::PowerSaving;
+}
+
 // Dafin: the GPU the editor asks for (main(), before QApplication), asked for in the processes
 // that render without it: the export worker and the benchmark runs. They returned before the
 // editor's request, so on a hybrid laptop in Auto every export composited on the integrated GPU
@@ -199,9 +211,7 @@ static void requestEditorGpuForWorker()
 {
     QCoreApplication::setApplicationName(QStringLiteral("Dafin"));
     QCoreApplication::setOrganizationName(QStringLiteral("Dafin"));
-    const drift::gpu::Preference preference = drift::gpu::storedPreference();
-    if (preference == drift::gpu::Preference::HighPerformance
-        || (preference == drift::gpu::Preference::Auto && !drift::resources::onBattery())) {
+    if (asksForDiscreteGpu(drift::gpu::storedPreference())) {
         NvOptimusEnablement = 1;
         AmdPowerXpressRequestHighPerformance = 1;
     }
@@ -838,13 +848,9 @@ int main(int argc, char *argv[])
 #ifdef Q_OS_WIN
     // Before QApplication, while no graphics driver is loaded and the GPU is still unchosen. The
     // registry preference and the exports each cover drivers that ignore the other.
-    // Dafin: Automatic asks for the discrete card when Dafin starts on mains power. Left to
-    // Windows, a hybrid laptop usually runs an app it does not know on the built-in graphics; a
-    // video editor wants the fast one when power is not the concern. On battery the choice stays
-    // Windows'; a single-GPU machine ignores the request.
-    const drift::gpu::Preference gpuPreference = drift::gpu::applyStoredPreference();
-    if (gpuPreference == drift::gpu::Preference::HighPerformance
-        || (gpuPreference == drift::gpu::Preference::Auto && !drift::resources::onBattery())) {
+    // Dafin: Automatic asks for the discrete card, on battery too (asksForDiscreteGpu). Left to
+    // Windows, a hybrid laptop usually runs an app it does not know on the built-in graphics.
+    if (asksForDiscreteGpu(drift::gpu::applyStoredPreference())) {
         NvOptimusEnablement = 1;
         AmdPowerXpressRequestHighPerformance = 1;
     }

@@ -844,7 +844,7 @@ QVariantMap DebugReport::collect()
     appendRouteRows(system, gpus);
 #if defined(Q_OS_WIN)
     if (drift::gpu::preferenceSupported()) {
-        QString preference = trReport("Windows default");
+        QString preference = trReport("Automatic (fast graphics card)");
         switch (drift::gpu::storedPreference()) {
         case drift::gpu::Preference::PowerSaving:
             preference = trReport("Power saving");

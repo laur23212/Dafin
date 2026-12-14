@@ -262,7 +262,7 @@ SettingsPage {
     SettingsRow {
         title: qsTr("Graphics card")
         searchId: "preview-graphics-card"
-        description: qsTr("Which graphics card Drift runs on. High performance keeps video decoded on an NVIDIA card on that card; power saving uses less battery. Takes effect after restart.")
+        description: qsTr("Which graphics card Dafin runs on. Automatic and High performance use the fast (discrete) card when the computer has one, on battery too, so the preview plays smoothly; Power saving uses the built-in graphics and less battery. Takes effect after restart.")
         keywords: "gpu integrated discrete nvidia power battery"
         available: EditorState.preferences.gpuPreferenceSupported
         query: page.query
@@ -272,7 +272,7 @@ SettingsPage {
             textRole: "label"
             valueRole: "id"
             model: [
-                { id: "auto", label: qsTr("Windows default") },
+                { id: "auto", label: qsTr("Automatic (fast graphics card)") },
                 { id: "integrated", label: qsTr("Power saving (integrated GPU)") },
                 { id: "discrete", label: qsTr("High performance (discrete GPU)") }
             ]
