@@ -9,20 +9,6 @@
 
 #include <memory>
 
-namespace {
-
-QString addonTitle(AddonManager *addons, const QString &id)
-{
-    for (const QVariant &row : addons->catalog()) {
-        const QVariantMap addon = row.toMap();
-        if (addon.value(QStringLiteral("id")).toString() == id)
-            return addon.value(QStringLiteral("name")).toString();
-    }
-    return id;
-}
-
-} // namespace
-
 void bridgeUpdates(DownloadCenter *center, UpdateChecker *updates)
 {
     const auto sync = [center, updates] {
@@ -67,7 +53,11 @@ void bridgeAddons(DownloadCenter *center, AddonManager *addons)
         job.id = idFor(addonId);
         job.kind = QStringLiteral("addon");
         job.mediaKind = QStringLiteral("addon");
-        job.title = addonTitle(addons, addonId);
+        const QVariantMap row = addons->entry(addonId);
+        job.title = row.value(QStringLiteral("name"), addonId).toString();
+        // Without a byte total the bell's bar can only sweep. The catalog's size is what
+        // AddonManager measures its fraction against.
+        job.bytesTotal = qint64(row.value(QStringLiteral("downloadSize")).toDouble());
         job.cancellable = true;
         job.retryable = true;
         return job;
@@ -88,7 +78,11 @@ void bridgeAddons(DownloadCenter *center, AddonManager *addons)
         job.phase = installing ? QCoreApplication::translate("DownloadCenter", "Installing…")
                     : queued   ? QCoreApplication::translate("DownloadCenter", "Waiting…")
                                : QCoreApplication::translate("DownloadCenter", "Downloading…");
-        job.progress = fraction;
+        // Resuming looks the file up again first: keep what is already there on the bar.
+        if (phase != QLatin1String("Finding the download")) {
+            job.progress = fraction;
+            job.bytesReceived = qint64(fraction * double(job.bytesTotal));
+        }
         job.error.clear();
         job.pausable = job.status == QLatin1String("downloading");
         center->upsert(job);
@@ -99,6 +93,7 @@ void bridgeAddons(DownloadCenter *center, AddonManager *addons)
         job.status = QStringLiteral("done");
         job.phase = QCoreApplication::translate("DownloadCenter", "Installed");
         job.progress = 1;
+        job.bytesReceived = job.bytesTotal;
         job.result = {{QStringLiteral("addonId"), id}};
         center->upsert(job);
     });

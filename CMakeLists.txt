@@ -3484,7 +3484,6 @@ qt_add_qml_module(drift
         src/qml/components/extras/ExtrasIconTile.qml
         src/qml/components/extras/ExtrasCard.qml
         src/qml/components/extras/ExtrasDetail.qml
-        src/qml/components/extras/ExtrasDownloadChip.qml
         src/qml/components/extras/ExtrasInstallBar.qml
         src/qml/components/extras/ExtrasStore.qml
         src/qml/components/shell/SettingsAccentPicker.qml
