@@ -8,6 +8,7 @@ Tracks work done on `main` **since the last public release**. Use this to see wh
 
 ## ✅ Fixed
 
+- Menus (Settings and the other drop-down and right-click menus) show all their entries at once again instead of being cut short and having to be scrolled.
 - Export: Audio encoder and Audio quality (bitrate, up to 320 kbps, or Custom) are now in the main window for video formats, not only under Advanced. The word "Advanced" is no longer pushed out of the summary box.
 - Ctrl+Y now redoes (the opposite of Ctrl+Z), as well as Ctrl+Shift+Z.
 - Settings › Appearance: after switching between Dafin Premium and Legacy, clicks no longer land above the pointer (clicking Appearance opened General, and the Dafin Premium / Legacy tiles did nothing). The window frame now stays as it was when Dafin started; when a new style needs the other frame (Premium's own title bar or the normal one), Appearance says so and offers Restart now. The colours change at once.

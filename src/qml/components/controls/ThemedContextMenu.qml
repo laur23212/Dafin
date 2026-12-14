@@ -38,6 +38,14 @@ Menu {
     implicitHeight: Math.min(Math.max(implicitBackgroundHeight + topInset + bottomInset,
                                       implicitContentHeight + topPadding + bottomPadding),
                              _maxHeight)
+    // Qt 6.10 sizes the menu's window without the shadow room above, so the card comes out
+    // 2 * shadowRoom short and the last entries can only be reached by scrolling: on opening, and
+    // again when an entry appears while it is open. Setting the height again puts it right.
+    readonly property Timer _fitWindow: Timer {
+        interval: 1
+        running: root.visible && root.height !== root.implicitHeight
+        onTriggered: root.height = Qt.binding(() => root.implicitHeight)
+    }
     // Escape closes; clicking outside dismisses.
     closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
 
