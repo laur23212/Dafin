@@ -720,6 +720,11 @@ AppController::AppController(AssetLibrary *assetLibrary, QObject *parent)
     if (m_assetLibrary) {
         connect(m_assetLibrary, &AssetLibrary::assetMetadataChanged, this,
                 &AppController::editCapabilitiesChanged);
+        // Dafin: a bin strip that lands after its clips were placed reaches their timeline rows
+        // (clipRow falls back to it). Cheap when nothing the rows read changed: the globals hash
+        // matches and each track is one comparison.
+        connect(m_assetLibrary, &AssetLibrary::assetMetadataChanged, this,
+                [this] { syncClipModels(); });
     }
 
     connect(&m_filmstripTiles, &FilmstripTileCache::tileReady, this,

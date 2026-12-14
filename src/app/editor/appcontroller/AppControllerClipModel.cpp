@@ -1120,6 +1120,15 @@ TimelineClipsModel::Row AppController::clipRow(const drift::Clip &clip,
     row.linkId = clip.linkId;
     row.linked = !clip.linkId.isEmpty();
     row.filmstripPath = clip.filmstripPath;
+    // Dafin: a video clip shows its bin asset's strip whenever it has none of its own (or only
+    // the cover picture). The clip copies the path once, when it is placed, so a clip dropped
+    // before the bin finished making the strip (a drop straight from the file manager, a big
+    // camera file), a relinked clip or an undo back to such a state kept an empty strip, and
+    // the timeline drew no thumbnails at all for it.
+    if (clip.type == drift::ClipType::Video && sourceAsset && !sourceAsset->filmstripPath.isEmpty()
+        && (row.filmstripPath.isEmpty() || row.filmstripPath == clip.thumbnailPath)) {
+        row.filmstripPath = sourceAsset->filmstripPath;
+    }
     row.textContent = clip.textContent;
     row.rotationCorrection = clip.rotationCorrection;
     row.start = drift::usToSeconds(clip.timelineStart);
@@ -1197,7 +1206,9 @@ size_t AppController::clipModelGlobalsHash(const FollowTrackers &followers) cons
     size_t assets = 0;
     for (auto it = m_project.assets().constBegin(); it != m_project.assets().constEnd(); ++it) {
         const drift::MediaAsset &asset = it.value();
-        assets += qHashMulti(0, it.key(), asset.durationUs, asset.hasAudioKnown, asset.hasAudio);
+        // filmstripPath: rows fall back to the asset's strip (clipRow), so one landing rebuilds them.
+        assets += qHashMulti(0, it.key(), asset.durationUs, asset.hasAudioKnown, asset.hasAudio,
+                             asset.filmstripPath);
     }
     size_t follow = 0;
     for (auto it = followers.constBegin(); it != followers.constEnd(); ++it)

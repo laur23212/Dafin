@@ -943,7 +943,11 @@ void TimelineTrackItem::appendClip(int index, const QRectF &baseRect, bool selec
     const double barHeight = std::max(12.0, std::round((rect.height() - band) * 0.3));
 
     // --- filmstrip ---------------------------------------------------------------------------
-    const bool filmstrip = !row.filmstripPath.isEmpty() && !showWaveform
+    // Dafin: a video clip draws its per-zoom tiles even before (or without) the coarse strip;
+    // they decode from the source file itself, so an empty strip path no longer hides them.
+    const bool hasStripSource = !row.filmstripPath.isEmpty()
+                                || (row.kind == QLatin1String("video") && !row.path.isEmpty());
+    const bool filmstrip = hasStripSource && !showWaveform
                            && (m_trackType == QLatin1String("video")
                                || m_trackType == QLatin1String("shape")
                                || row.kind == QLatin1String("image"));
