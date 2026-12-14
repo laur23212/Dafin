@@ -114,7 +114,7 @@ Item {
     Component { id: assetsC; LazyPanel { panel: AssetsPanel {} } }
     Component { id: propertiesC; LazyPanel { panel: PropertiesPanel {} } }
     Component { id: previewC; PreviewPanel {} }
-    Component { id: timelineC; LazyPanel { panel: TimelinePanel {} } }
+    Component { id: timelineC; LazyPanel { panel: TimelinePanel {}; keepInFullscreen: true } }
     Component { id: audioMixerC; LazyPanel { panel: AudioMixerPanel {} } }
     Component { id: subtitlesC; LazyPanel { panel: SubtitlesPanel {} } }
     Component { id: subtitleLaneC; LazyPanel { panel: SubtitleLanePanel {} } }
@@ -182,11 +182,17 @@ Item {
         property var props: ({})
         property string tab: ""
         property var setup: null
+        // Dafin: a panel that must come back exactly as it was left when fullscreen preview
+        // ends (the timeline: its zoom and scroll). Fullscreen hides every other panel, which
+        // would otherwise destroy it after the grace period and rebuild it at zoom 1, scroll 0.
+        property bool keepInFullscreen: false
+        readonly property bool held: lazy.keepInFullscreen && (ShellBridge.main?.previewFullscreen ?? false)
         property var _item: null
         readonly property var item: lazy._item
 
         function refresh() {
-            const wanted = lazy.shown || grace.running
+            // Held only while it already exists: fullscreen must not build a panel nobody sees.
+            const wanted = lazy.shown || grace.running || (lazy.held && !!lazy._item)
             if (wanted && !lazy._item) {
                 const inner = lazy.panel.createObject(lazy, lazy.props)
                 inner.anchors.fill = lazy
@@ -219,6 +225,14 @@ Item {
             if (lazy.shown)
                 grace.stop()
             else
+                grace.restart()
+            lazy.refresh()
+        }
+
+        // Leaving fullscreen: the panel is shown again in the same pass, but the order the two
+        // bindings update in is not fixed, so the grace period covers the gap.
+        onHeldChanged: {
+            if (!lazy.held)
                 grace.restart()
             lazy.refresh()
         }
