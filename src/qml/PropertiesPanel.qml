@@ -611,7 +611,9 @@ PanelFrame {
 
                 Loader {
                     active: root.currentTabId === "video"
-                    visible: active
+                    // Dafin: hidden until fully built, so the inspector appears at once instead of
+                    // growing and shifting while its parts arrive.
+                    visible: active && status === Loader.Ready
                     // Dafin: built over a few frames, so selecting a clip (a drop does) never
                     // stalls the window.
                     asynchronous: true
@@ -636,7 +638,10 @@ PanelFrame {
                     }
                     onActiveChanged: if (!active) focusWhenReady = false
                     active: root.currentTabId === "text"
-                    visible: active
+                    // Dafin: hidden until fully built, so the inspector appears at once instead of
+                    // growing and shifting while its parts arrive (the template controls used to
+                    // pop in one by one and push the Save button and Text box down).
+                    visible: active && status === Loader.Ready
                     // Dafin: built over a few frames, so selecting a clip (a drop does) never
                     // stalls the window.
                     asynchronous: true
