@@ -17,6 +17,19 @@ side dots are plain edge drags.
 
 ---
 
+# HANDOFF: scissors chip pinned to the visible timeline, branch `day14-playhead-pinned`
+
+One commit on `origin/dafin-edition` 395ba34. NOT pushed: the user asked for files for a push chat.
+Only file changed in code: `src/qml/components/timeline/TimelinePlayhead.qml` (+ the "Playhead scissors" row in `DAFIN.md`).
+Made without the real app: **not built in Dafin; CI is the first compile.** The logic was run offscreen on Qt 6.12
+with stand-in Theme/EditorState (chip stays put at every scroll position, click cuts, vertical drag, sideways drag).
+
+Why: in the user's video the chip sat inside the scrolling tracks and scrolled away; Filmora's big tip is always visible.
+
+Check after the build (Windows):
+- Add several tracks, scroll the tracks up and down with the wheel: the chip stays in the same place and the green line runs under it.
+- Click the chip: it cuts at the bar. Drag it up/down: it moves and keeps its place while scrolling.
+- Drag it sideways: the playhead follows (also near the left/right edge, the timeline scrolls); no cut on release.
 # HANDOFF: downloads in the bell (pause, speed, success), branch `claude/download-notifications`
 
 One commit on `dafin-edition` 957fb4b7. NOT pushed: the user asked for files for a push chat.

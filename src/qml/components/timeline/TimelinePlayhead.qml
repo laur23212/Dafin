@@ -16,12 +16,28 @@ Item {
     property real scrubViewX: 0
     property real scrubGrabX: 0
     // The scissors chip sits on the bar: click it to cut at the bar, drag it up or down along the
-    // bar to put it where you like (kept while the timeline is open).
+    // bar to put it where you like (kept while the timeline is open), drag it sideways to move the
+    // playhead.
+    //
+    // Dafin: like Filmora's big tip, the chip is pinned to what is on screen. scissorsY is measured
+    // from the top of the visible timeline, not from the top of the tracks, so scrolling the tracks
+    // up and down never carries the chip away and it is always there to grab. viewTopY is that
+    // visible top edge in this item's own coordinates (this item rides up with the spare rows
+    // above the first track, see y below, and stays at the content's top otherwise).
     readonly property real scissorsWidth: 28
     readonly property real scissorsHeight: 42
+    readonly property real viewTopY: view ? view.contentY - y : 0
     readonly property real scissorsMinY: Theme.timelineRulerHeight
-    readonly property real scissorsMaxY: Math.max(scissorsMinY, height - scissorsHeight)
+    // Not past the bottom of the visible timeline, nor past the end of the bar.
+    readonly property real scissorsMaxY: Math.max(scissorsMinY,
+        Math.min(view ? view.height : height, height - viewTopY) - scissorsHeight)
     property real scissorsY: Theme.timelineRulerHeight + Theme.timelineBookmarkRowHeight + 8
+    // Where the chip is drawn, from the top of the visible timeline.
+    readonly property real scissorsShownY: clampScissorsY(scissorsY)
+
+    function clampScissorsY(v) {
+        return Math.max(scissorsMinY, Math.min(scissorsMaxY, v))
+    }
     // The chip answers clicks a little outside its drawn edge, and a press only turns into a
     // drag after this many pixels, so a slightly shaky click still cuts.
     readonly property real scissorsHitMargin: 6
@@ -46,8 +62,14 @@ Item {
     }
 
     function pressScrub(area, mouse) {
+        startScrub(area.mapToItem(view, mouse.x, mouse.y).x)
+    }
+
+    // viewX: where the pointer is in the visible timeline. The chip calls this late, once a drag
+    // is known to be sideways, with the place where the press began.
+    function startScrub(viewX) {
         panel.beginPlayheadSeek()
-        scrubViewX = area.mapToItem(view, mouse.x, mouse.y).x
+        scrubViewX = viewX
         scrubGrabX = view.contentX + scrubViewX - playhead.x
     }
 
@@ -199,7 +221,7 @@ Item {
         height: playhead.scissorsHeight
         radius: width / 2
         x: -(width - Theme.playheadLineWidth) / 2
-        y: Math.max(playhead.scissorsMinY, Math.min(playhead.scissorsMaxY, playhead.scissorsY))
+        y: playhead.viewTopY + playhead.scissorsShownY
         color: Theme.c.timelinePlayheadHead.background
         border.width: scissorsDrag.containsMouse || scissorsDrag.pressed ? 1 : 0
         border.color: "white"
@@ -225,25 +247,51 @@ Item {
             anchors.margins: -playhead.scissorsHitMargin
             hoverEnabled: true
             preventStealing: true
-            cursorShape: pressed ? Qt.SizeVerCursor : Qt.PointingHandCursor
-            property real pressSceneY: 0
+            cursorShape: !pressed ? Qt.PointingHandCursor
+                         : dragMode === "scrub" ? Qt.SizeHorCursor : Qt.SizeVerCursor
+            // The press place and the pointer are read in the visible timeline's own coordinates,
+            // which do not shift when the tracks scroll under a held chip.
+            property real pressViewX: 0
+            property real pressViewY: 0
             property real pressChipY: 0
             property bool moved: false
+            // "" until the press has moved past the threshold, then "move" (up or down the bar)
+            // or "scrub" (sideways: the playhead follows), whichever way it went first.
+            property string dragMode: ""
             onPressed: (mouse) => {
-                pressSceneY = mapToItem(playhead, mouse.x, mouse.y).y
-                pressChipY = scissorsChip.y
+                const p = mapToItem(playhead.view, mouse.x, mouse.y)
+                pressViewX = p.x
+                pressViewY = p.y
+                pressChipY = playhead.scissorsShownY
                 moved = false
+                dragMode = ""
             }
             onPositionChanged: (mouse) => {
                 if (!pressed)
                     return
-                const dy = mapToItem(playhead, mouse.x, mouse.y).y - pressSceneY
-                if (!moved && Math.abs(dy) < playhead.scissorsDragThreshold)
+                if (dragMode === "scrub") {
+                    playhead.moveScrub(scissorsDrag, mouse)
                     return
-                moved = true
-                playhead.scissorsY = Math.max(playhead.scissorsMinY,
-                                              Math.min(playhead.scissorsMaxY, pressChipY + dy))
+                }
+                const p = mapToItem(playhead.view, mouse.x, mouse.y)
+                const dx = p.x - pressViewX
+                const dy = p.y - pressViewY
+                if (dragMode === "") {
+                    if (Math.max(Math.abs(dx), Math.abs(dy)) < playhead.scissorsDragThreshold)
+                        return
+                    moved = true
+                    if (Math.abs(dx) > Math.abs(dy)) {
+                        dragMode = "scrub"
+                        playhead.startScrub(pressViewX)
+                        playhead.moveScrub(scissorsDrag, mouse)
+                        return
+                    }
+                    dragMode = "move"
+                }
+                playhead.scissorsY = playhead.clampScissorsY(pressChipY + dy)
             }
+            onReleased: if (dragMode === "scrub") playhead.finishSeek()
+            onCanceled: if (dragMode === "scrub") playhead.finishSeek()
             onClicked: {
                 if (!moved)
                     EditorState.splitSelectionOrAllAtPlayhead()
