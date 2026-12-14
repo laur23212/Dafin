@@ -107,6 +107,10 @@ Column {
         width: root.width
         height: root.areaHeight
         enabled: root.editable
+        // Dafin: pressing a chip or a button moves the focus off the text, and a Qt text area drops
+        // its selection when it loses focus unless this is on; mark() and clearMarks() would then
+        // read an empty selection and colour nothing.
+        persistentSelection: true
         placeholderText: qsTr("Type what the voice should say")
         placeholderTextColor: Theme.c.speechTab.foregroundMuted
 
@@ -131,6 +135,9 @@ Column {
         readonly property bool available: root.have.indexOf(tone.id) >= 0
 
         hoverEnabled: true
+        // Dafin: a click must not take the focus from the script (the caret stays where it was);
+        // Tab still reaches the chips.
+        focusPolicy: Qt.TabFocus
         enabled: root.editable && root.tonesAvailable
         implicitHeight: Theme.controlHeightSm
         implicitWidth: chipRow.implicitWidth + Theme.spacingMd * 2
