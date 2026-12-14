@@ -549,7 +549,8 @@ QImage chromaAnalysisFrame(const QString &path, drift::ClipType type, drift::Tim
 
 // The backdrop colour as the key's HSV params. hue is NaN when nothing was found; a white, grey or
 // black backdrop has saturation 0 and no hue (the key keeps its default hue, which saturation 0
-// makes irrelevant), so its hue is NaN too and `neutral` says it was found.
+// makes irrelevant), so its hue is NaN too and `neutral` says it was found. A coloured backdrop
+// carries its measured saturation and brightness.
 struct BackdropKey
 {
     double hue = std::numeric_limits<double>::quiet_NaN();
@@ -573,6 +574,8 @@ BackdropKey dominantBackdrop(const QImage &source)
     const QImage image = source.convertToFormat(QImage::Format_ARGB32);
     constexpr int kBins = 72; // 5 degrees each
     std::array<double, kBins> weight{};
+    std::array<double, kBins> saturationSum{}; // vote-weighted, for the backdrop's own colour
+    std::array<double, kBins> valueSum{};
     double total = 0.0;
     constexpr int kShades = 32; // brightness bins for the plain backdrop
     std::array<int, kShades> shades{};
@@ -606,7 +609,10 @@ BackdropKey dominantBackdrop(const QImage &source)
             if (hue < 0.0f || saturation < 0.25f || value < 0.15f)
                 continue;
             const double vote = saturation * (edge ? 3.0 : 1.0);
-            weight[std::min(kBins - 1, int(hue * kBins))] += vote;
+            const int bin = std::min(kBins - 1, int(hue * kBins));
+            weight[bin] += vote;
+            saturationSum[bin] += vote * saturation;
+            valueSum[bin] += vote * value;
             total += vote;
         }
     }
@@ -654,17 +660,29 @@ BackdropKey dominantBackdrop(const QImage &source)
     BackdropKey key;
     double sx = 0.0;
     double sy = 0.0;
+    double mass = 0.0;
+    double saturation = 0.0;
+    double value = 0.0;
     for (int d = -2; d <= 2; ++d) {
         const int i = (best + d + kBins) % kBins;
         const double angle = (i + 0.5) * (2.0 * std::numbers::pi / kBins);
         sx += weight[i] * std::cos(angle);
         sy += weight[i] * std::sin(angle);
+        mass += weight[i];
+        saturation += saturationSum[i];
+        value += valueSum[i];
     }
     double degrees = std::atan2(sy, sx) * 180.0 / std::numbers::pi;
     if (degrees < 0.0)
         degrees += 360.0;
-    // Saturation and brightness stay at 1: a screen is keyed on its hue, as before they existed.
+    // The backdrop's own saturation and brightness too, so the key measures pixels against this
+    // backdrop rather than against the pure hue: a pale, muted, dark or very bright backdrop keys
+    // as well as a vivid green screen (see the Chroma Key shader's measured key).
     key.hue = degrees;
+    if (mass > 0.0) {
+        key.saturation = std::clamp(saturation / mass, 0.0, 1.0);
+        key.value = std::clamp(value / mass, 0.0, 1.0);
+    }
     return key;
 }
 
@@ -759,7 +777,7 @@ void AppController::toggleChromaKey(int trackIndex, int clipIndex)
             this,
             [this, targetId, key]() {
                 m_chromaDetecting = false;
-                addChromaKey(targetId, key.hue, key.neutral ? key.saturation : 1.0, key.neutral ? key.value : 1.0);
+                addChromaKey(targetId, key.hue, key.saturation, key.value);
             },
             Qt::QueuedConnection);
     });
@@ -794,7 +812,7 @@ void AppController::addChromaKey(const QString &clipId, double hue, double satur
     const bool detected = std::isfinite(hue) || plain;
     if (std::isfinite(hue))
         effect.parameters.insert(QStringLiteral("u_keyHue"), hue);
-    if (plain) {
+    if (detected) {
         effect.parameters.insert(QStringLiteral("u_keySat"), std::clamp(saturation, 0.0, 1.0));
         effect.parameters.insert(QStringLiteral("u_keyValue"), std::clamp(value, 0.0, 1.0));
     }

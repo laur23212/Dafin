@@ -3134,9 +3134,9 @@ protected:
     int inlineRenderedPos(int modelPos) const;
     int inlineModelPos(int renderedPos) const;
     bool m_previewDragActive = false;
-    // Dafin chroma key: adds the effect once the backdrop colour has been read. hue NaN with
-    // saturation 1: nothing found; hue NaN with saturation below 1: a white, grey or black backdrop
-    // of that brightness (value), keyed on the whole colour.
+    // Dafin chroma key: adds the effect once the backdrop colour has been read, as HSV (the key's
+    // u_keyHue, u_keySat, u_keyValue). hue NaN with saturation 1: nothing found; hue NaN with
+    // saturation below 1: a white, grey or black backdrop of that brightness (value).
     void addChromaKey(const QString &clipId, double hue, double saturation = 1.0, double value = 1.0);
     bool m_chromaDetecting = false;
     // Dafin speed: clips showing the speed strip (by id), and the one place a retime settles —
