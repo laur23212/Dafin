@@ -4,7 +4,7 @@ import QtQuick.Controls.Basic
 import Drift
 
 // Dafin's Learn my style menu, opened from the header button: every style (category) in the list,
-// the one being learned ticked and filled. Click one to learn in it, the arrows move it up or down,
+// the one being learned ticked and filled. Click one to learn in it, drag it up or down to reorder,
 // × removes it (removeRequested; the button asks "are you sure" first), "New style" makes one of
 // your own, and the last button starts or stops learning. Same shape as the Workspaces menu.
 Popup {
@@ -12,6 +12,16 @@ Popup {
 
     // The button confirms before anything learned is deleted.
     signal removeRequested(string name)
+
+    // The row being dragged and the place it would land in; -1 while nothing is dragged.
+    property int dragFrom: -1
+    property int dragTo: -1
+    // How far the dragged row is from its own place, in list coordinates.
+    property real dragOffset: 0
+    // Where the pointer is over the list's visible area, and where in the list it was pressed.
+    property real dragPointerY: 0
+    property real dragPressY: 0
+    readonly property bool dragging: dragFrom >= 0
 
     width: 340
     padding: 0
@@ -21,7 +31,7 @@ Popup {
 
     // Leaves the new-style field closed whenever the menu is opened again, with the current style in view.
     onOpened: { newStyleRow.shown = false; revealCurrent() }
-    onClosed: { newStyleRow.shown = false; newStyleField.text = "" }
+    onClosed: { endDrag(); newStyleRow.shown = false; newStyleField.text = "" }
 
     function createStyle() {
         if (newStyleField.text.trim().length === 0)
@@ -44,6 +54,44 @@ Popup {
                                       Math.min(top, scrolled, lowest))
     }
 
+    // The dragged row follows the pointer but stays inside the list; the others make room for it.
+    function updateDrag() {
+        if (!dragging)
+            return
+        const last = StyleLearner.categories.length - 1
+        const offset = dragPointerY + listFlick.contentY - dragPressY
+        dragOffset = Math.max(-dragFrom * listFlick.rowHeight,
+                              Math.min((last - dragFrom) * listFlick.rowHeight, offset))
+        dragTo = dragFrom + Math.round(dragOffset / listFlick.rowHeight)
+    }
+
+    function endDrag() {
+        dragFrom = -1
+        dragTo = -1
+        dragOffset = 0
+    }
+
+    // How far a row that is not being dragged steps aside.
+    function shiftFor(index) {
+        if (!dragging)
+            return 0
+        if (index > dragFrom && index <= dragTo)
+            return -listFlick.rowHeight
+        if (index < dragFrom && index >= dragTo)
+            return listFlick.rowHeight
+        return 0
+    }
+
+    // The keyboard way to reorder: the row's grip keeps the focus after the list is rebuilt.
+    function moveStyleByKey(name, delta) {
+        moveStyle(name, delta)
+        Qt.callLater(() => {
+            const row = styleRows.itemAt(StyleLearner.categories.indexOf(name))
+            if (row)
+                row.focusGrip()
+        })
+    }
+
     // Scrolls the list just far enough to show the current style, which is the one being learned.
     function revealCurrent() {
         const index = StyleLearner.categories.indexOf(StyleLearner.category)
@@ -61,6 +109,26 @@ Popup {
         enabled: root.opened
         function onLearningChanged() { Qt.callLater(root.revealCurrent) }
         function onCategoryChanged() { Qt.callLater(root.revealCurrent) }
+        // A rebuilt list no longer holds the row that was being dragged.
+        function onCategoriesChanged() { root.endDrag() }
+    }
+
+    // Scrolls a long list while a row is held at its top or bottom edge.
+    Timer {
+        interval: 16
+        repeat: true
+        running: root.dragging
+        onTriggered: {
+            const edge = listFlick.rowHeight / 2
+            const step = root.dragPointerY < edge ? -4
+                       : root.dragPointerY > listFlick.height - edge ? 4 : 0
+            const lowest = Math.max(0, listFlick.contentHeight - listFlick.height)
+            const next = Math.max(0, Math.min(lowest, listFlick.contentY + step))
+            if (next === listFlick.contentY)
+                return
+            listFlick.contentY = next
+            root.updateDrag()
+        }
     }
 
     // The "recording" dot: it pulses while the menu is open, so learning is seen to be running.
@@ -196,6 +264,7 @@ Popup {
                 width: listFlick.width
 
                 Repeater {
+                    id: styleRows
                     model: StyleLearner.categories
 
                     Rectangle {
@@ -204,10 +273,23 @@ Popup {
                         required property int index
                         readonly property bool isCurrent: modelData === StyleLearner.category
                         readonly property bool isLearning: isCurrent && StyleLearner.learning
+                        readonly property bool isDragged: index === root.dragFrom
+
+                        function focusGrip() { grip.forceActiveFocus(Qt.TabFocusReason) }
 
                         width: listColumn.width
                         height: listFlick.rowHeight
-                        color: rowArea.containsMouse && !isCurrent ? Theme.popoverHover : "transparent"
+                        color: isDragged || (rowArea.containsMouse && !isCurrent && !root.dragging)
+                               ? Theme.popoverHover : "transparent"
+                        z: isDragged ? 1 : 0
+                        // Moved with a transform: the Column owns each row's y.
+                        transform: Translate {
+                            y: row.isDragged ? root.dragOffset : root.shiftFor(row.index)
+                            Behavior on y {
+                                enabled: root.dragging && !row.isDragged
+                                NumberAnimation { duration: Theme.durationFast; easing.type: Theme.easing }
+                            }
+                        }
                         Accessible.role: Accessible.ListItem
                         Accessible.name: isLearning ? qsTr("%1, learning").arg(modelData) : modelData
                         Accessible.selected: isCurrent
@@ -232,8 +314,42 @@ Popup {
                             id: rowArea
                             anchors.fill: parent
                             hoverEnabled: true
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: StyleLearner.category = row.modelData
+                            cursorShape: root.dragging ? Qt.ClosedHandCursor : Qt.PointingHandCursor
+                            // Otherwise the list takes the gesture as a scroll.
+                            preventStealing: true
+
+                            // Set once a press has turned into a drag, so letting go picks nothing.
+                            property bool dragged: false
+
+                            onPressed: mouse => {
+                                dragged = false
+                                root.dragPressY = mapToItem(listColumn, mouse.x, mouse.y).y
+                            }
+                            onPositionChanged: mouse => {
+                                if (!pressed)
+                                    return
+                                const y = mapToItem(listFlick, mouse.x, mouse.y).y
+                                if (!dragged) {
+                                    if (Math.abs(y + listFlick.contentY - root.dragPressY)
+                                            < Application.styleHints.startDragDistance)
+                                        return
+                                    dragged = true
+                                    root.dragTo = row.index
+                                    root.dragFrom = row.index
+                                }
+                                root.dragPointerY = y
+                                root.updateDrag()
+                            }
+                            onReleased: {
+                                if (!root.dragging)
+                                    return
+                                const delta = root.dragTo - root.dragFrom
+                                root.endDrag()
+                                if (delta !== 0)
+                                    root.moveStyle(row.modelData, delta)
+                            }
+                            onCanceled: root.endDrag()
+                            onClicked: if (!dragged) StyleLearner.category = row.modelData
                         }
 
                         IconGlyph {
@@ -283,43 +399,54 @@ Popup {
                             }
                         }
 
-                        // A greyed-out arrow lets clicks through; this stops them picking the style.
-                        MouseArea {
-                            anchors.fill: rowButtons
-                        }
-
                         Row {
                             id: rowButtons
                             anchors.right: parent.right
                             anchors.rightMargin: Theme.spacingMd
                             anchors.verticalCenter: parent.verticalCenter
 
-                            IconButton {
-                                glyph: Theme.icons.chevronUp
-                                variant: "ghost"
-                                iconSize: Theme.iconSizeSm
-                                enabled: row.index > 0
-                                opacity: enabled ? 1 : 0.3
-                                tooltip: qsTr("Move up")
-                                Accessible.name: qsTr("Move up")
-                                onClicked: root.moveStyle(row.modelData, -1)
+                            // Shows that the row can be dragged. It takes no clicks of its own, so
+                            // a press here drags the row like anywhere else on it.
+                            Item {
+                                id: grip
+                                width: removeButton.implicitWidth
+                                height: removeButton.implicitHeight
+                                activeFocusOnTab: true
+                                Accessible.role: Accessible.Button
+                                Accessible.name: qsTr("Reorder %1 with the Up and Down keys").arg(row.modelData)
+                                Keys.onUpPressed: root.moveStyleByKey(row.modelData, -1)
+                                Keys.onDownPressed: root.moveStyleByKey(row.modelData, 1)
+
+                                Rectangle {
+                                    anchors.fill: parent
+                                    visible: grip.activeFocus
+                                    color: "transparent"
+                                    radius: Theme.c.iconButton.radius
+                                    border.width: 1
+                                    border.color: Theme.accentOnPanel
+                                }
+
+                                IconGlyph {
+                                    anchors.centerIn: parent
+                                    glyph: Theme.icons.gripVertical
+                                    iconSize: Theme.iconSizeSm
+                                    iconColor: Theme.mutedForeground
+                                }
+
+                                HoverHandler {
+                                    cursorShape: root.dragging ? Qt.ClosedHandCursor : Qt.OpenHandCursor
+                                }
                             }
 
-                            IconButton {
-                                glyph: Theme.icons.chevronDown
-                                variant: "ghost"
-                                iconSize: Theme.iconSizeSm
-                                enabled: row.index < StyleLearner.categories.length - 1
-                                opacity: enabled ? 1 : 0.3
-                                tooltip: qsTr("Move down")
-                                Accessible.name: qsTr("Move down")
-                                onClicked: root.moveStyle(row.modelData, 1)
-                            }
-
-                            // Keeps its room when hidden, so the arrows line up on every row.
+                            // Keeps its room when hidden, so the grips line up on every row.
                             Item {
                                 width: removeButton.implicitWidth
                                 height: removeButton.implicitHeight
+
+                                // A press here never picks or drags the style.
+                                MouseArea {
+                                    anchors.fill: parent
+                                }
 
                                 IconButton {
                                     id: removeButton
