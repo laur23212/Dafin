@@ -1545,6 +1545,15 @@ void AppController::pasteAtPlayhead()
         m_selectedClip = m_selection.constLast().second;
     }
     finishEdit(tr("Pasted %n clips", "", int(inserted.size())));
+    // Dafin, like Filmora: the playhead moves to the end of what was pasted, so pressing Paste
+    // again puts the next copy right after this one instead of stacking it on a new track.
+    drift::TimeUs pastedEnd = 0;
+    for (const QPair<int, int> &pair : std::as_const(m_selection)) {
+        if (isValidClipIndex(pair.first, pair.second))
+            pastedEnd = qMax(pastedEnd, m_project.tracks().at(pair.first).clips.at(pair.second).timelineEnd());
+    }
+    if (pastedEnd > 0)
+        setPlayheadUs(pastedEnd);
 }
 
 void AppController::nudgeSelection(double deltaSeconds)

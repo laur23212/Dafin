@@ -195,6 +195,7 @@ private slots:
     void transformLayerEntryPoints();
     void linkedVideoMovesWithItsAudioAndAdjustments();
     void pasteSelectsWhatItPastedWhenATrackIsAdded();
+    void pasteMovesThePlayheadSoTheNextPasteLandsAfterTheCopy();
     void compositeTabEditUndoesFromMain();
     void removeEmptyTracksKeepsPopulatedAndUndoes();
     void compositeSeparateAudioAndRemoval();
@@ -2279,6 +2280,38 @@ void EditorStateTest::pasteSelectsWhatItPastedWhenATrackIsAdded()
         kinds.insert(clip.type);
     }
     QCOMPARE(kinds, (QSet<drift::ClipType>{drift::ClipType::Shape, drift::ClipType::Text}));
+}
+
+// Like Filmora: Ctrl+V puts the copy at the playhead and moves the playhead to its end, so
+// pressing it again chains the next copy onto the same track instead of stacking a new one.
+void EditorStateTest::pasteMovesThePlayheadSoTheNextPasteLandsAfterTheCopy()
+{
+    AssetLibrary library;
+    AppController state(&library);
+    drift::Track text{.type = drift::TrackType::Text};
+    drift::Clip caption;
+    caption.id = QStringLiteral("caption");
+    caption.type = drift::ClipType::Text;
+    caption.timelineDuration = drift::secondsToUs(2.0);
+    caption.srcOut = caption.timelineDuration;
+    text.clips.append(caption);
+    state.project()->tracks().append(text);
+    state.project()->ensureTrackIds();
+
+    state.selectClip(0, 0);
+    state.copySelection();
+    // The playhead cannot pass the end of the project, so start right at the end of the clip.
+    state.setPlayheadSeconds(2.0);
+    state.pasteAtPlayhead();
+    QCOMPARE(state.playheadSeconds(), 4.0);
+    state.pasteAtPlayhead();
+    QCOMPARE(state.playheadSeconds(), 6.0);
+
+    QCOMPARE(state.project()->tracks().size(), 1);
+    const QList<drift::Clip> &clips = state.project()->tracks().at(0).clips;
+    QCOMPARE(clips.size(), 3);
+    QCOMPARE(clips.at(1).timelineStart, drift::secondsToUs(2.0));
+    QCOMPARE(clips.at(2).timelineStart, drift::secondsToUs(4.0));
 }
 
 void EditorStateTest::removeEmptyTracksKeepsPopulatedAndUndoes()

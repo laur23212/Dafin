@@ -18,6 +18,7 @@
 #include <QDateTime>
 #include <QTimer>
 #include <QGuiApplication>
+#include <QKeySequence>
 #include <QMatrix4x4>
 #include <QPointingDevice>
 #include <QQuickWindow>
@@ -1974,6 +1975,23 @@ void TimelineTrackItem::keyPressEvent(QKeyEvent *event)
         m_editor->deleteSelectedClip();
         event->accept();
         return;
+    }
+    // Dafin: Copy, Cut and Paste are bound as application shortcuts, which a key press only
+    // reaches here when nothing took them first. When the timeline holds the focus and the
+    // shortcut did not fire (it is skipped on some platforms and keyboard layouts), the chord
+    // still does its job: whatever the user bound to the action, checked against the live map so
+    // a rebound or cleared chord is respected.
+    if (m_editor && !event->isAutoRepeat()) {
+        const QKeySequence pressed(event->keyCombination());
+        for (const QString &actionId : {QStringLiteral("copy"), QStringLiteral("cut"),
+                                        QStringLiteral("paste")}) {
+            const QString chord = m_editor->shortcutFor(actionId);
+            if (chord.isEmpty() || QKeySequence::fromString(chord) != pressed)
+                continue;
+            m_editor->triggerAction(actionId);
+            event->accept();
+            return;
+        }
     }
     event->ignore();
 }
