@@ -22,6 +22,10 @@ struct TransitionPresetEntry
     QString previewStripPath;            // absolute path to the horizontal sprite-sheet (optional)
     int previewFrames = 0;               // number of cells in the strip
     int catalogOrder = 0;
+    // Dafin: "overridesAddon": true in transition.json. This package replaces any of the same id
+    // without the mark, whichever root it is in: a transition Dafin has changed, which the upstream
+    // add-on's copy would otherwise supersede. Same rule as EffectPresetEntry::overridesAddon.
+    bool overridesAddon = false;
 };
 
 const QList<TransitionPresetEntry> &transitionCatalog();

@@ -5,12 +5,12 @@
 
 #include <QDir>
 #include <QFileInfo>
+#include <QHash>
 #include <QImage>
 #include <QImageReader>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
-#include <QSet>
 
 #include <algorithm>
 
@@ -62,6 +62,7 @@ TransitionPresetEntry TransitionPackageLoader::loadPackage(const QString &packag
     GpuPackageParse::parseCategories(root, QStringLiteral("basic"), &entry.meta.category, &entry.meta.categories);
     entry.meta.tags = GpuPackageParse::parseTags(root);
     entry.catalogOrder = root.value(QStringLiteral("order")).toInt(0);
+    entry.overridesAddon = root.value(QStringLiteral("overridesAddon")).toBool(false);
 
     entry.audioCurve = root.value(QStringLiteral("audioCurve")).toString();
     if (entry.audioCurve.isEmpty())
@@ -133,7 +134,7 @@ TransitionPresetEntry TransitionPackageLoader::loadPackage(const QString &packag
 QList<TransitionPresetEntry> TransitionPackageLoader::scanDirectories(const QStringList &rootDirs)
 {
     QList<TransitionPresetEntry> loaded;
-    QSet<QString> seenIds;
+    QHash<QString, int> seenIds; // id -> index in loaded
 
     for (const QString &root : rootDirs) {
         if (root.isEmpty())
@@ -156,10 +157,15 @@ QList<TransitionPresetEntry> TransitionPackageLoader::scanDirectories(const QStr
                          qPrintable(error.isEmpty() ? QStringLiteral("invalid package") : error));
                 continue;
             }
-            // Installed addons supersede the bundled <appDir> copy — expected, so silent.
-            if (seenIds.contains(entry.meta.id))
+            // Installed addons supersede the bundled <appDir> copy — expected, so silent. Dafin:
+            // except where the bundled one is marked as Dafin's own version of the transition.
+            const auto seen = seenIds.constFind(entry.meta.id);
+            if (seen != seenIds.constEnd()) {
+                if (entry.overridesAddon && !loaded.at(seen.value()).overridesAddon)
+                    loaded[seen.value()] = entry;
                 continue;
-            seenIds.insert(entry.meta.id);
+            }
+            seenIds.insert(entry.meta.id, int(loaded.size()));
             loaded.append(entry);
         }
     }

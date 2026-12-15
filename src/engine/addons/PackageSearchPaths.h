@@ -16,8 +16,8 @@ namespace PackageSearchPaths {
 //
 // Every catalog resolves duplicate ids by first-root-wins, so this ordering is what lets an
 // addon update replace a bundled package of the same id without touching the install.
-// Dafin: an effect package with "overridesAddon": true wins over one without it from any root
-// (EffectPackageLoader::scanDirectories).
+// Dafin: an effect or transition package with "overridesAddon": true wins over one without it from
+// any root (EffectPackageLoader::scanDirectories, TransitionPackageLoader::scanDirectories).
 QStringList defaultSearchPaths(const QString &envVar, const QString &subdir,
                                const QString &addonKind = {});
 

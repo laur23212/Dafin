@@ -7,9 +7,6 @@ uniform sampler2D u_fromTexture;    // outgoing clip layer
 uniform sampler2D u_toTexture;      // incoming clip layer
 uniform vec2 u_resolution;
 uniform float u_progress;           // 0..1 across the transition window
-// The animation below moves only while u_progress is between 0.00 and 0.55; stretch that span
-// over the whole transition so it neither holds still at the start nor finishes early.
-float dfnProgress() { return mix(0.00, 0.55, clamp(u_progress, 0.0, 1.0)); }
 
 // Integer grid hash — the float fract() form of this can differ by an LSB
 // across scrubs on Apple's GL, which made ink_bleed fail the determinism test.
@@ -51,27 +48,40 @@ uniform float darkness;
 uniform float softness;
 uniform vec3 inkColor;
 
+// Three drops; distance to the nearest.
+float dropDistance(vec2 p, float aspect) {
+    vec2 c1 = vec2(0.30 * aspect, 0.35);
+    vec2 c2 = vec2(0.78 * aspect, 0.62);
+    vec2 c3 = vec2(0.52 * aspect, 0.18);
+    return min(min(distance(p, c1), distance(p, c2)), distance(p, c3));
+}
+
 void main() {
     vec2 uv = v_texCoord;
     float aspect = aspectRatio();
     vec2 p = vec2(uv.x * aspect, uv.y);
 
-    // Three drops spreading into each other, their fronts chewed up by fbm.
-    vec2 c1 = vec2(0.30 * aspect, 0.35);
-    vec2 c2 = vec2(0.78 * aspect, 0.62);
-    vec2 c3 = vec2(0.52 * aspect, 0.18);
-    float d = min(min(distance(p, c1), distance(p, c2)), distance(p, c3));
-
+    // The drops spread into each other, their fronts chewed up by fbm.
+    float d = dropDistance(p, aspect);
     float n = fbm(uv * scale) - 0.5;
-    float th = d * 1.5 + n * distort - dfnProgress() * (1.7 + distort);
 
-    float m = 1.0 - smoothstep(-softness, softness, th);
+    // The front travels from just before the drops to just past the farthest corner, with room for
+    // the rim on both sides, so it moves from the first frame to the last at any softness and shape.
+    float farthest = max(max(dropDistance(vec2(0.0), aspect), dropDistance(vec2(aspect, 0.0), aspect)),
+                         max(dropDistance(vec2(0.0, 1.0), aspect), dropDistance(vec2(aspect, 1.0), aspect)));
+    float reach = softness * 3.0;
+    float prog = clamp(u_progress, 0.0, 1.0);
+    float th = d * 1.5 + n * distort - mix(-reach, farthest * 1.5 + reach, prog);
+    // What the noise pushes past those ends fades in and out, so both ends are exactly one clip.
+    float begin = smoothstep(0.0, 0.05, prog);
+    float finish = smoothstep(0.9, 1.0, prog);
+
+    float m = max((1.0 - smoothstep(-softness, softness, th)) * begin, finish);
     vec4 c = mix(texture(u_fromTexture, uv), texture(u_toTexture, uv), m);
 
     // Dark rim where the paper is still soaking.
-    float rim = smoothstep(softness * 3.0, 0.0, abs(th));
-    float alive = 1.0 - smoothstep(0.9, 1.0, dfnProgress());
-    c.rgb = mix(c.rgb, inkColor, rim * darkness * alive);
+    float rim = smoothstep(reach, 0.0, abs(th));
+    c.rgb = mix(c.rgb, inkColor, rim * darkness * begin * (1.0 - finish));
 
     fragColor = c;
 }

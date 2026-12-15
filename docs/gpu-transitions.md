@@ -26,6 +26,7 @@ Search order: `DRIFT_TRANSITIONS_DIR`, `<applicationDir>/transitions`, `<AppData
 | `categories` / `tags` | Optional. `category` is the main category; `categories` (a list, or one string with commas) names others the transition also lists under, so it shows in each of those chips, and any new name gets a chip of its own. If `category` is missing the first of `categories` is the main one. `tags` (a list of words or phrases, or one string) are extra search words. Packages with only `category` work as before |
 | `audioCurve` | `"crossfade"` (default, linear), `"dip"` (silent at the midpoint), `"hold"` (no ducking) |
 | `previewStrip` / `previewFrames` | Optional. Defaults to `preview_strip.png`; frame count is inferred from the aspect ratio if omitted |
+| `overridesAddon` | Optional, Dafin only. `true` makes this package win over an unmarked one of the same id from any root. For an upstream transition Dafin has changed: without it, an installed add-on's copy replaces the bundled one |
 | `parameters[]` / `fixedParams` | Same as effects |
 | `pipeline` | Same as effects, but `source_texture` accepts `"index": 0` (outgoing) or `"index": 1` (incoming) |
 

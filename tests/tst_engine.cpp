@@ -435,6 +435,7 @@ private slots:
     void compositorDipToBlackMidpointIsBlack();
     void compositorWipeRightRevealsIncomingClip();
     void transitionCatalogLoadsAllPackages();
+    void dafinsChangedTransitionsBeatTheAddonsCopies();
     void gpuTransitionBindsBothSources();
     void brokenTransitionShaderFallsBackToCrossfade();
     void transitionRenderingIsDeterministic();
@@ -11244,6 +11245,50 @@ void EngineTest::transitionCatalogLoadsAllPackages()
     QVERIFY(rain);
     QCOMPARE(rain->gpu.textures.size(), 1);
     QVERIFY(QFileInfo::exists(rain->gpu.textures.first().path));
+}
+
+// Dafin: as dafinsChromaKeyBeatsTheAddonsCopy, for transitions. transitions.core has the upstream
+// copies of these three, which hold still for part of their window: Dafin's have to win, and only they.
+void EngineTest::dafinsChangedTransitionsBeatTheAddonsCopies()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QStringList changed{QStringLiteral("ink_bleed"), QStringLiteral("luma_fade"),
+                              QStringLiteral("plasma_burn")};
+    const QString plain = QStringLiteral("wipe_left");
+    const QString fromAddon = QStringLiteral("From the add-on");
+    for (const QString &id : changed + QStringList{plain}) {
+        const QString pkg = dir.filePath(id);
+        QVERIFY(QDir().mkpath(pkg));
+        QFile frag(QDir(pkg).filePath(QStringLiteral("main.frag")));
+        QVERIFY(frag.open(QIODevice::WriteOnly));
+        frag.write("#version 330 core\nout vec4 fragColor;\nvoid main() { fragColor = vec4(1.0); }\n");
+        QFile json(QDir(pkg).filePath(QStringLiteral("transition.json")));
+        QVERIFY(json.open(QIODevice::WriteOnly));
+        json.write("{\"id\": \"" + id.toUtf8() + "\", \"displayName\": \"" + fromAddon.toUtf8()
+                   + "\", \"pipeline\": {\"passes\": [{\"passIndex\": 0, \"fragmentShader\": \"main.frag\","
+                     " \"inputs\": [{\"type\": \"source_texture\", \"index\": 0},"
+                     " {\"type\": \"source_texture\", \"index\": 1}],"
+                     " \"output\": {\"type\": \"canvas\"}}]}}");
+    }
+
+    // The add-on's root comes first, as PackageSearchPaths orders them.
+    const QString bundled = QString::fromUtf8(DRIFT_TEST_TRANSITIONS_DIR);
+    reloadTransitionCatalog({dir.path(), bundled});
+    const auto restore = qScopeGuard([&] { reloadTransitionCatalog({bundled}); });
+
+    for (const QString &id : changed) {
+        const TransitionPresetEntry *def = transitionDefForId(id);
+        QVERIFY2(def, qPrintable(id));
+        QVERIFY2(def->meta.displayName != fromAddon, qPrintable(id));
+        QVERIFY2(QFileInfo(def->gpu.packageDir) == QFileInfo(QDir(bundled).filePath(id)), qPrintable(id));
+        QCOMPARE(transitionPresetIds().count(id), 1);
+    }
+
+    // Every other transition: the add-on's copy still wins.
+    const TransitionPresetEntry *wipe = transitionDefForId(plain);
+    QVERIFY(wipe);
+    QCOMPARE(wipe->meta.displayName, fromAddon);
 }
 
 // Two solid layers through the real GPU path: the shader must actually receive source 1 as

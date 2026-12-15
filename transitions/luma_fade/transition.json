@@ -4,6 +4,7 @@
   "category": "basic",
   "previewStrip": "preview_strip.webp",
   "order": 109,
+  "overridesAddon": true,
   "parameters": [
     {
       "identifier": "softness",

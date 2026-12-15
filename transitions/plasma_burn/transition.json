@@ -4,6 +4,7 @@
   "category": "liquid",
   "previewStrip": "preview_strip.webp",
   "order": 320,
+  "overridesAddon": true,
   "parameters": [
     {
       "identifier": "scale",

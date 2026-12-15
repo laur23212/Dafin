@@ -494,6 +494,9 @@ list(APPEND DRIFT_CORE_EFFECTS ${DAFIN_WEATHER_EFFECTS})
 # the same id (effects.core has one) from replacing them.
 set(DAFIN_CHANGED_EFFECTS chroma_key)
 list(APPEND DRIFT_CORE_EFFECTS ${DAFIN_CHANGED_EFFECTS})
+# Dafin: the Brushes category (Blur, Lighten and Darken brushes). Dafin's own, in no add-on.
+set(DAFIN_BRUSH_EFFECTS brush_blur brush_darken brush_lighten)
+list(APPEND DRIFT_CORE_EFFECTS ${DAFIN_BRUSH_EFFECTS})
 list(APPEND DRIFT_CORE_TRANSITIONS ${DAFIN_HANDOFF_TRANSITIONS})
 # Dafin Motion Pack (docs/gpu-transitions.md "Dafin Motion Pack"): 49 original transitions made from
 # the creator's reference GIFs (zoom distortions, liquid and splash reveals, shape sequences, glitch
@@ -508,6 +511,15 @@ set(DAFIN_MOTION_TRANSITIONS
     spike_wave_wipe spinning_card_wipe splash_burst splat_pop stacked_panel_slide strip_shuffle
     stripe_rush torn_iris twirl_spin vortex_zoom whirlpool_wrap)
 list(APPEND DRIFT_CORE_TRANSITIONS ${DAFIN_MOTION_TRANSITIONS})
+# Dafin: the dissolves and fades that open the Transitions tab. Dafin's own, in no add-on.
+set(DAFIN_DISSOLVE_TRANSITIONS
+    additive_dissolve blur_dissolve diagonal_dissolve dip_gray dip_sepia dither_dissolve fade_zoom
+    flash_fade linear_light_dissolve radial_dissolve soft_dissolve)
+list(APPEND DRIFT_CORE_TRANSITIONS ${DAFIN_DISSOLVE_TRANSITIONS})
+# Dafin: upstream transitions this fork has changed, as DAFIN_CHANGED_EFFECTS above: shipped, and
+# marked "overridesAddon" in their transition.json because transitions.core has the older copies.
+set(DAFIN_CHANGED_TRANSITIONS ink_bleed luma_fade plasma_burn)
+list(APPEND DRIFT_CORE_TRANSITIONS ${DAFIN_CHANGED_TRANSITIONS})
 set(DRIFT_CORE_AUDIO_EFFECTS "")
 # Dafin: the 40 colour looks from ChatGPT batch 11 (looks/<id>/look.cube + look.json), baked into every build.
 set(DRIFT_CORE_LOOKS
