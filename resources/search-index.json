@@ -1721,9 +1721,18 @@
       "target": "settings:updates#updates-flatpak",
       "context": "SettingsUpdatesPage",
       "source": "Updates come through Flatpak",
-      "keywords": "update flatpak discover gnome software",
+      "keywords": "update flatpak discover gnome software install restart",
       "needs": [],
-      "descriptionSource": "Updates come through Flatpak (flatpak update). GNOME Software and KDE Discover install them too."
+      "descriptionSource": "Updates come through Flatpak (flatpak update). Dafin tells you when a new version is ready; GNOME Software and KDE Discover install them too."
+    },
+    {
+      "id": "updates-converted",
+      "target": "settings:updates#updates-converted",
+      "context": "SettingsUpdatesPage",
+      "source": "This copy can't update itself",
+      "keywords": "update flatpak appimage converted install repository",
+      "needs": [],
+      "descriptionSource": "This Dafin is a Flatpak made from the AppImage, so new versions can't reach it. Install Dafin's own Flatpak once (copy the commands and run them in a terminal), then every new version arrives through Flatpak updates, GNOME Software or KDE Discover. Your projects are not affected."
     },
     {
       "id": "updates-unavailable",

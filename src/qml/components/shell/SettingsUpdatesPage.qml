@@ -221,14 +221,98 @@ SettingsPage {
     }
 
     // Dafin: the Flatpak gets new versions from the Dafin Flatpak repository, like any other
-    // Flatpak app, so there is nothing to check or install here.
+    // Flatpak app. FlatpakUpdates asks the Flatpak portal whether one is out and installs it on
+    // Update; without the portal the row shows the flatpak update command to copy.
     SettingsRow {
-        title: qsTr("Updates come through Flatpak")
+        id: flatpakRow
+        readonly property string flatpakState: FlatpakUpdates.state
+        title: {
+            switch (flatpakState) {
+            case "available": return qsTr("A new version of Dafin is ready")
+            case "updating": return qsTr("Updating Dafin… %1%").arg(Math.round(FlatpakUpdates.progress * 100))
+            case "done": return qsTr("Update installed")
+            case "failed": return qsTr("The update didn't install")
+            default: return qsTr("Updates come through Flatpak")
+            }
+        }
         searchId: "updates-flatpak"
-        description: qsTr("Updates come through Flatpak (flatpak update). GNOME Software and KDE Discover install them too.")
-        keywords: "update flatpak discover gnome software"
+        description: {
+            switch (flatpakState) {
+            case "available":
+                return qsTr("Press Update to install it through Flatpak.")
+            case "updating":
+                return qsTr("Flatpak is downloading and installing the new version.")
+            case "done":
+                return qsTr("Restart Dafin to use the new version. You can save your work first.")
+            case "failed":
+                return qsTr("%1 You can also run this in a terminal: %2").arg(FlatpakUpdates.error).arg(FlatpakUpdates.updateCommand)
+            case "unsupported":
+                return qsTr("Updates come through Flatpak (flatpak update). GNOME Software and KDE Discover install them too, or run: %1").arg(FlatpakUpdates.updateCommand)
+            default:
+                return qsTr("Updates come through Flatpak (flatpak update). Dafin tells you when a new version is ready; GNOME Software and KDE Discover install them too.")
+            }
+        }
+        keywords: "update flatpak discover gnome software install restart"
         available: Updates.flatpak
         query: page.query
+
+        Row {
+            spacing: Theme.spacingSm
+
+            ThemedButton {
+                variant: "secondary"
+                glyph: Theme.icons.copy
+                text: qsTr("Copy command")
+                visible: flatpakRow.flatpakState === "unsupported" || flatpakRow.flatpakState === "failed"
+                onClicked: FlatpakUpdates.copyToClipboard(FlatpakUpdates.updateCommand)
+            }
+
+            ThemedButton {
+                variant: "primary"
+                glyph: flatpakRow.flatpakState === "done" ? Theme.icons.refresh : Theme.icons.download
+                text: flatpakRow.flatpakState === "done" ? qsTr("Restart Dafin")
+                      : flatpakRow.flatpakState === "failed" ? qsTr("Retry")
+                      : qsTr("Update")
+                visible: flatpakRow.flatpakState === "available" || flatpakRow.flatpakState === "updating"
+                         || flatpakRow.flatpakState === "done" || flatpakRow.flatpakState === "failed"
+                enabled: flatpakRow.flatpakState !== "updating"
+                onClicked: {
+                    if (flatpakRow.flatpakState === "done")
+                        FlatpakUpdates.restart()
+                    else
+                        FlatpakUpdates.update()
+                }
+            }
+        }
+    }
+
+    // Dafin: a Flatpak made by hand from the AppImage has no repository to update from, and the
+    // AppImage updater can't replace it. Install Dafin's own Flatpak once instead.
+    SettingsRow {
+        title: qsTr("This copy can't update itself")
+        searchId: "updates-converted"
+        description: qsTr("This Dafin is a Flatpak made from the AppImage, so new versions can't reach it. Install Dafin's own Flatpak once (copy the commands and run them in a terminal), then every new version arrives through Flatpak updates, GNOME Software or KDE Discover. Your projects are not affected.")
+        keywords: "update flatpak appimage converted install repository"
+        available: FlatpakUpdates.converted
+        query: page.query
+
+        Row {
+            spacing: Theme.spacingSm
+
+            ThemedButton {
+                variant: "ghost"
+                glyph: Theme.icons.externalLink
+                text: qsTr("Instructions")
+                onClicked: Qt.openUrlExternally(FlatpakUpdates.instructionsUrl)
+            }
+
+            ThemedButton {
+                variant: "primary"
+                glyph: Theme.icons.copy
+                text: qsTr("Copy commands")
+                onClicked: FlatpakUpdates.copyToClipboard(FlatpakUpdates.installCommands)
+            }
+        }
     }
 
     SettingsRow {

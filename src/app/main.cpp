@@ -65,6 +65,7 @@
 #include "app/online/assets/DriftAssetStore.h"
 #include "app/online/assets/SfxLibrary.h"
 #include "app/online/updates/UpdateChecker.h"
+#include "app/online/updates/FlatpakUpdater.h"
 #include "app/editor/export/ExportQueue.h"
 #include "app/editor/export/ExportQueueEditor.h"
 #include "engine/face/props/FacePropCatalog.h"
@@ -1163,6 +1164,10 @@ int main(int argc, char *argv[])
     qmlRegisterType<MarketItemLoader>("Drift", 1, 0, "MarketItemLoader");
     qmlRegisterSingletonInstance("Drift", 1, 0, "Downloads", downloads);
     qmlRegisterSingletonInstance("Drift", 1, 0, "Updates", &updateChecker);
+    // Dafin: Flatpak copies update through the Flatpak portal instead (FlatpakUpdater.h).
+    static FlatpakUpdater flatpakUpdater(updateChecker.flatpak());
+    qmlRegisterSingletonInstance("Drift", 1, 0, "FlatpakUpdates", &flatpakUpdater);
+    flatpakUpdater.start();
     static ExportQueue exportQueue; // Dafin: background export queue
     installExportQueue(exportQueue, editorState);
     qmlRegisterSingletonInstance("Drift", 1, 0, "ExportQueue", &exportQueue);

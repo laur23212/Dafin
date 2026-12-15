@@ -739,6 +739,21 @@ ApplicationWindow {
         }
     }
 
+    // Dafin: Dafin's Flatpak updates through Flatpak (FlatpakUpdater). A new version is offered
+    // in a toast; Update installs it and Settings > Updates shows the progress and Restart.
+    Connections {
+        target: FlatpakUpdates
+        function onUpdateFound() {
+            Toasts.post("info", qsTr("A new version of Dafin is ready to install."), 0, qsTr("Update"), function () {
+                FlatpakUpdates.update()
+                window.openSettings("updates")
+            })
+        }
+        function onQuitRequested() {
+            window.close()
+        }
+    }
+
     Connections {
         target: Updates
         // Dafin: the download is done. The progress window (hidden or not) shows the opened gift.

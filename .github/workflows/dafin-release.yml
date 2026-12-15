@@ -148,6 +148,15 @@ jobs:
             echo "- **Windows installer**: run \`Dafin-Setup-${VERSION}-x64.exe\`. An installed Dafin finds newer releases on its own and offers to install them."
             echo "- **Windows portable**: extract \`Dafin-Portable-${VERSION}-x64.zip\` anywhere and run \`dafin.exe\` from the \`Dafin\` folder inside it. The portable copy does not update itself."
             echo "- **Linux AppImage** (any distro): \`chmod +x Dafin-${VERSION}-x86_64.AppImage && ./Dafin-${VERSION}-x86_64.AppImage\`"
+            echo "- **Linux Flatpak** (updates through \`flatpak update\`, GNOME Software or KDE Discover): run once"
+            echo
+            echo "  \`\`\`"
+            echo "  flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo"
+            echo "  flatpak remote-add --user --if-not-exists dafin https://laur23212.github.io/dafin/Dafin.flatpakrepo"
+            echo "  flatpak install --user dafin io.github.laur23212.Dafin"
+            echo "  \`\`\`"
+            echo
+            echo "  A Flatpak you made yourself from the AppImage can't update; remove it (\`flatpak list --app\`, then \`flatpak uninstall <its id>\`) and install as above. Your projects are not affected."
           } > notes.md
           gh release create "v${VERSION}" \
             --repo "${GITHUB_REPOSITORY}" \

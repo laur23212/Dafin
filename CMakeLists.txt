@@ -1573,6 +1573,8 @@ qt_add_executable(drift
     src/core/base/VersionCompare.h
     src/app/online/updates/UpdateChecker.h
     src/app/online/updates/UpdateChecker.cpp
+    src/app/online/updates/FlatpakUpdater.h
+    src/app/online/updates/FlatpakUpdater.cpp
     src/app/editor/export/ExportQueue.h
     src/app/editor/export/ExportQueue.cpp
     src/app/editor/export/ExportQueueEditor.h
@@ -3596,6 +3598,15 @@ target_link_libraries(drift PRIVATE
     driftcore
     driftengine
 )
+# Dafin: the Flatpak build updates itself through the Flatpak portal over D-Bus (FlatpakUpdater).
+# Optional: without Qt DBus, Settings shows the flatpak update command instead.
+if(UNIX AND NOT APPLE AND NOT ANDROID AND NOT EMSCRIPTEN)
+    find_package(Qt6 QUIET OPTIONAL_COMPONENTS DBus)
+    if(TARGET Qt6::DBus)
+        target_link_libraries(drift PRIVATE Qt6::DBus)
+        target_compile_definitions(drift PRIVATE DAFIN_HAVE_QTDBUS=1)
+    endif()
+endif()
 target_include_directories(drift PRIVATE src)
 # qmltyperegistrar emits bare-basename includes (<ThemeManager.h>) for the qml module's headers.
 target_include_directories(drift PRIVATE src/ui/theme src/ui/theme/backdrop src/app/online/marketplace)
