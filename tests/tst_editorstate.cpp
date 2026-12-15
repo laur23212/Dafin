@@ -2317,30 +2317,30 @@ void EditorStateTest::pasteMovesThePlayheadSoTheNextPasteLandsAfterTheCopy()
 {
     AssetLibrary library;
     AppController state(&library);
-    drift::Track text{.type = drift::TrackType::Text};
-    drift::Clip caption;
-    caption.id = QStringLiteral("caption");
-    caption.type = drift::ClipType::Text;
-    caption.timelineDuration = drift::secondsToUs(2.0);
-    caption.srcOut = caption.timelineDuration;
-    text.clips.append(caption);
-    state.project()->tracks().append(text);
-    state.project()->ensureTrackIds();
+    // A real title (with words), as the editor makes one: a clip with no text can be dropped on the way.
+    state.addTextClip(QStringLiteral("Caption"), 0.0);
+    const int track = state.selectedTrack();
+    QVERIFY(track >= 0);
+    QCOMPARE(state.project()->tracks().at(track).clips.size(), 1);
+    const drift::TimeUs length = state.project()->tracks().at(track).clips.at(0).timelineDuration;
+    QVERIFY(length > 0);
+    const double len = drift::usToSeconds(length);
 
-    state.selectClip(0, 0);
+    state.selectClip(track, 0);
     state.copySelection();
     // The playhead cannot pass the end of the project, so start right at the end of the clip.
-    state.setPlayheadSeconds(2.0);
+    state.setPlayheadSeconds(len);
+    QCOMPARE(state.playheadSeconds(), len);
     state.pasteAtPlayhead();
-    QCOMPARE(state.playheadSeconds(), 4.0);
+    QCOMPARE(state.playheadSeconds(), 2 * len);
     state.pasteAtPlayhead();
-    QCOMPARE(state.playheadSeconds(), 6.0);
+    QCOMPARE(state.playheadSeconds(), 3 * len);
 
     QCOMPARE(state.project()->tracks().size(), 1);
     const QList<drift::Clip> &clips = state.project()->tracks().at(0).clips;
     QCOMPARE(clips.size(), 3);
-    QCOMPARE(clips.at(1).timelineStart, drift::secondsToUs(2.0));
-    QCOMPARE(clips.at(2).timelineStart, drift::secondsToUs(4.0));
+    QCOMPARE(clips.at(1).timelineStart, length);
+    QCOMPARE(clips.at(2).timelineStart, 2 * length);
 }
 
 void EditorStateTest::removeEmptyTracksKeepsPopulatedAndUndoes()
