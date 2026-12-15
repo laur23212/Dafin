@@ -114,7 +114,13 @@ Item {
     Component { id: assetsC; LazyPanel { panel: AssetsPanel {} } }
     Component { id: propertiesC; LazyPanel { panel: PropertiesPanel {} } }
     Component { id: previewC; PreviewPanel {} }
-    Component { id: timelineC; LazyPanel { panel: TimelinePanel {}; keepInFullscreen: true } }
+    Component {
+        id: timelineC
+        LazyPanel {
+            panel: TimelinePanel {}
+            keepInFullscreen: true
+        }
+    }
     Component { id: audioMixerC; LazyPanel { panel: AudioMixerPanel {} } }
     Component { id: subtitlesC; LazyPanel { panel: SubtitlesPanel {} } }
     Component { id: subtitleLaneC; LazyPanel { panel: SubtitleLanePanel {} } }
