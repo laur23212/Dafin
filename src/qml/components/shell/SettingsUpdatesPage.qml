@@ -220,11 +220,22 @@ SettingsPage {
         }
     }
 
+    // Dafin: the Flatpak gets new versions from the Dafin Flatpak repository, like any other
+    // Flatpak app, so there is nothing to check or install here.
+    SettingsRow {
+        title: qsTr("Updates come through Flatpak")
+        searchId: "updates-flatpak"
+        description: qsTr("Updates come through Flatpak (flatpak update). GNOME Software and KDE Discover install them too.")
+        keywords: "update flatpak discover gnome software"
+        available: Updates.flatpak
+        query: page.query
+    }
+
     SettingsRow {
         title: qsTr("No update check")
         searchId: "updates-unavailable"
         description: qsTr("This build of Dafin doesn't check for updates.")
-        available: !Updates.canCheck
+        available: !Updates.canCheck && !Updates.flatpak
         query: page.query
     }
 }

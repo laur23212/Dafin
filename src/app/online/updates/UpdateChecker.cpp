@@ -238,6 +238,11 @@ bool UpdateChecker::portable() const
 #endif
 }
 
+bool UpdateChecker::flatpak() const
+{
+    return kDistribution == QLatin1String("flatpak") || kDistribution == QLatin1String("flathub");
+}
+
 QString UpdateChecker::releasesUrl() const
 {
     return drift::releasesPageUrl(kFeedUrl);

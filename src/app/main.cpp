@@ -898,7 +898,10 @@ int main(int argc, char *argv[])
     }
     // Associates the window with the installed .desktop entry so shells (notably
     // Wayland) can find its icon and app metadata.
-    QGuiApplication::setDesktopFileName(QStringLiteral("org.cutwire.Drift"));
+    // Dafin: a Flatpak has its own app id (FLATPAK_ID, set by Flatpak inside the sandbox), and its
+    // window has to carry that id or the shell shows a generic icon.
+    const QString flatpakId = qEnvironmentVariable("FLATPAK_ID");
+    QGuiApplication::setDesktopFileName(flatpakId.isEmpty() ? QStringLiteral("org.cutwire.Drift") : flatpakId);
     // Title bar / taskbar icon when no desktop entry is available (Windows, and
     // Linux runs from the build tree). The .exe still needs the Windows .rc icon
     // for Explorer and pinned-taskbar identity.

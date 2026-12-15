@@ -1,0 +1,215 @@
+name: Dafin Flatpak repo
+
+# Publishes Dafin's Flatpak repository on this repository's GitHub Pages:
+#   <pages>/repo/              the OSTree repository, GPG-signed
+#   <pages>/Dafin.flatpakrepo  adds the repository:  flatpak remote-add --user --if-not-exists dafin <pages>/Dafin.flatpakrepo
+#   <pages>/Dafin.flatpakref   installs Dafin (and adds the repository) in one step
+# Copies installed from it get every later release through flatpak update, GNOME Software or
+# KDE Discover. The in-app updater stays off in the Flatpak (Settings > Updates says so).
+#
+# Run by Dafin release after it publishes a release (with the OSTree repositories its flatpak job
+# built), or by hand (Run workflow) with the version of an existing release, which builds the
+# Flatpak from that release's tag first.
+#
+# Each run publishes only the newest release: Flatpak downloads just the files that changed, so
+# old versions are not kept, and the site stays small. Needs (see DAFIN.md, "Flatpak updates"):
+#   - secret DAFIN_FLATPAK_GPG_KEY: an ASCII-armoured GPG private key without a passphrase;
+#   - Settings > Pages > Source: GitHub Actions.
+on:
+  workflow_call:
+    inputs:
+      version:
+        description: "Version that was released, X.Y.Z"
+        required: true
+        type: string
+      prebuilt:
+        description: "The calling run already built the Flatpak (artifacts flatpak-repo-<arch>)"
+        required: false
+        default: true
+        type: boolean
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version of an existing release to publish as the Flatpak, e.g. 1.0.0"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dafin-flatpak-repo
+  cancel-in-progress: false
+
+env:
+  APP_ID: io.github.laur23212.Dafin
+
+jobs:
+  verify:
+    name: Check the version
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - name: Validate
+        id: version
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
+          GPG_KEY: ${{ secrets.DAFIN_FLATPAK_GPG_KEY }}
+        run: |
+          version="${VERSION#v}"
+          if ! [[ "${version}" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::The version must look like 1.2.3, not '${VERSION}'"
+            exit 1
+          fi
+          if ! gh release view "v${version}" --repo "${GITHUB_REPOSITORY}" >/dev/null 2>&1; then
+            echo "::error::There is no release v${version}"
+            exit 1
+          fi
+          if [ -z "${GPG_KEY}" ]; then
+            echo "::error::The secret DAFIN_FLATPAK_GPG_KEY is missing (see DAFIN.md, Flatpak updates)"
+            exit 1
+          fi
+          echo "version=${version}" >> "$GITHUB_OUTPUT"
+
+  # Only when run by hand: Dafin release has already built the Flatpak in the same run. Works for
+  # releases whose tag has scripts/make-dafin-flatpak-manifest.py (made after it was added).
+  build:
+    name: Build
+    needs: verify
+    if: inputs.prebuilt != true
+    permissions:
+      contents: read
+      actions: write
+    uses: ./.github/workflows/package.yml
+    with:
+      version: ${{ needs.verify.outputs.version }}
+      app_version: ${{ needs.verify.outputs.version }}
+      ref: v${{ needs.verify.outputs.version }}
+      platforms: flatpak
+    secrets: inherit
+
+  # A failed aarch64 build still publishes x86_64; x86_64 is required.
+  assemble:
+    name: Sign the repository
+    needs: [verify, build]
+    if: always() && needs.verify.result == 'success' && needs.build.result != 'cancelled'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: read
+    steps:
+      - name: Install flatpak and ostree
+        env:
+          DEBIAN_FRONTEND: noninteractive
+        run: |
+          sudo rm -f /etc/apt/sources.list.d/*microsoft* /etc/apt/sources.list.d/*azure-cli*
+          sudo apt-get update -o Acquire::Retries=3
+          sudo apt-get install -y -o Acquire::Retries=3 flatpak ostree
+
+      - uses: actions/download-artifact@v4
+        with:
+          path: built
+          pattern: flatpak-repo-*
+
+      - name: Configure Pages
+        id: pages
+        uses: actions/configure-pages@v5
+
+      - name: Sign and assemble
+        shell: bash
+        env:
+          GPG_KEY: ${{ secrets.DAFIN_FLATPAK_GPG_KEY }}
+          BASE_URL: ${{ steps.pages.outputs.base_url }}
+          VERSION: ${{ needs.verify.outputs.version }}
+        run: |
+          set -euo pipefail
+          base="${BASE_URL%/}"
+          export GNUPGHOME="$(mktemp -d)"
+          chmod 700 "${GNUPGHOME}"
+          printf '%s\n' "${GPG_KEY}" | gpg --batch --import
+          key="$(gpg --batch --list-secret-keys --with-colons | awk -F: '/^fpr:/ { print $10; exit }')"
+          if [ -z "${key}" ]; then echo "::error::DAFIN_FLATPAK_GPG_KEY holds no private key"; exit 1; fi
+          pubkey="$(gpg --batch --export "${key}" | base64 -w0)"
+
+          mkdir -p site
+          ostree --repo=site/repo init --mode=archive-z2
+          found=""
+          for tarball in built/flatpak-repo-*/*.tar; do
+            [ -f "${tarball}" ] || continue
+            dir="$(mktemp -d)"
+            tar -C "${dir}" -xf "${tarball}"
+            refs="$(ostree --repo="${dir}/dafin-repo" refs)"
+            echo "${tarball}:"; echo "${refs}"
+            flatpak build-commit-from --no-update-summary --src-repo="${dir}/dafin-repo" \
+              --gpg-sign="${key}" --gpg-homedir="${GNUPGHOME}" site/repo ${refs}
+            found="${found} ${refs}"
+          done
+          if ! grep -q "app/${APP_ID}/x86_64/stable" <<< "${found}"; then
+            echo "::error::The x86_64 Flatpak was not built, so nothing is published"
+            exit 1
+          fi
+          flatpak build-update-repo --title=Dafin --default-branch=stable \
+            --gpg-sign="${key}" --gpg-homedir="${GNUPGHOME}" \
+            --generate-static-deltas --prune site/repo
+          rm -rf site/repo/tmp/* site/repo/.lock
+
+          cat > site/Dafin.flatpakrepo <<EOF
+          [Flatpak Repo]
+          Title=Dafin
+          Url=${base}/repo/
+          Homepage=https://github.com/${GITHUB_REPOSITORY}
+          Comment=Dafin video editor, updated with every release
+          Description=Dafin releases, published by the Dafin release workflow.
+          GPGKey=${pubkey}
+          EOF
+          cat > site/Dafin.flatpakref <<EOF
+          [Flatpak Ref]
+          Title=Dafin
+          Name=${APP_ID}
+          Branch=stable
+          Url=${base}/repo/
+          SuggestRemoteName=dafin
+          Homepage=https://github.com/${GITHUB_REPOSITORY}
+          IsRuntime=false
+          RuntimeRepo=https://dl.flathub.org/repo/flathub.flatpakrepo
+          GPGKey=${pubkey}
+          EOF
+          cat > site/index.html <<EOF
+          <!DOCTYPE html>
+          <html lang="en"><head><meta charset="utf-8"><title>Dafin Flatpak</title></head>
+          <body style="font-family: sans-serif; max-width: 46em; margin: 3em auto; line-height: 1.5">
+          <h1>Dafin for Linux (Flatpak)</h1>
+          <p>Current version: ${VERSION}. Install once; every later release then arrives through
+          <code>flatpak update</code>, GNOME Software or KDE Discover.</p>
+          <pre>flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+          flatpak remote-add --user --if-not-exists dafin ${base}/Dafin.flatpakrepo
+          flatpak install --user dafin ${APP_ID}</pre>
+          <p>Or in one step: <code>flatpak install --user ${base}/Dafin.flatpakref</code></p>
+          <p><a href="https://github.com/${GITHUB_REPOSITORY}/releases">All releases</a></p>
+          </body></html>
+          EOF
+          du -sh site site/repo
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+
+  deploy:
+    name: Publish on GitHub Pages
+    needs: assemble
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy
+        id: deployment
+        uses: actions/deploy-pages@v4
+        with:
+          timeout: 1800000

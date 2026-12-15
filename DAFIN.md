@@ -252,6 +252,7 @@ Dafin is not affiliated with Wondershare or CutWire Studios.
 
 To switch the asset panel back to Drift's vertical rail, set `assets/tabStyle` to `rail` (Settings
 UI for it is still to do). The old layout is still available as the "Edit" workspace.
+| Flatpak updates | Dafin has its own Flatpak, `io.github.laur23212.Dafin` (installs beside Drift's `org.cutwire.Drift`), and every **Dafin release** publishes it to Dafin's Flatpak repository on this repository's GitHub Pages, so a copy installed from there gets each new release through `flatpak update`, GNOME Software or KDE Discover. The manifest is generated from `org.cutwire.Drift.yml` (like the nightly's, so Skia/JUCE pins never go stale) by `scripts/make-dafin-flatpak-manifest.py`, which swaps in Dafin's app id, desktop entry, metainfo, MIME file and icons, adds `-DDAFIN_VERSION=<version>` (the app reports the release) and a `<release>` in the metainfo. `package.yml`'s flatpak job builds it (non-nightly), honours `ref` and `app_version`, names the bundle `Dafin-<version>-<arch>.flatpak` and uploads the OSTree repository (app + Locale, no Debug) as `flatpak-repo-<arch>`; `dafin-flatpak-repo.yml` (called by Dafin release after the release is published, or run by hand for a newer release) signs it with the `DAFIN_FLATPAK_GPG_KEY` secret, writes `Dafin.flatpakrepo`, `Dafin.flatpakref` and an index page, and deploys it with GitHub Pages (Source: GitHub Actions; only the newest release is kept, so no gh-pages branch grows). In the Flatpak, Settings › Updates says "Updates come through Flatpak (flatpak update)" and the app never installs an update itself (it was already built with no update feed); the window's desktop id follows `FLATPAK_ID`. Also fixed: the Flatpak manifest still downloaded ONNX Runtime headers from GitHub (404 since 2026-11-17); it now uses `third_party/onnxruntime`. The AppImage updater is unchanged. IMPLEMENTED_UNTESTED (no Qt or flatpak-builder here; CI is the test) | `flatpak/io.github.laur23212.Dafin.desktop`, `flatpak/io.github.laur23212.Dafin.metainfo.xml`, `flatpak/org.cutwire.Drift.yml` (ONNX headers), `scripts/make-dafin-flatpak-manifest.py`, `.gitignore`, `.github/workflows/package.yml` (flatpak job), `dafin-release.yml` (`package-flatpak`, `flatpak-repo`), `dafin-flatpak-repo.yml`, `UpdateChecker.*` (`flatpak`), `SettingsUpdatesPage.qml` (`updates-flatpak`), `resources/search-index.json`, `main.cpp` (`setDesktopFileName`) |
 
 ## Stock Media sources
 
@@ -284,6 +285,29 @@ A Windows crash report reads back the same way: **Build** → **Run workflow**, 
 `crash-report`, paste the `crash-<time>.txt` text into **crash** (and the build number into
 **build_run** if the report does not name it). The run's summary, and a notice on the run, list
 each `dafin.exe` frame as function, file and line. It takes about a minute and never cancels a build.
+
+## Flatpak updates
+
+Every **Dafin release** also publishes Dafin's Flatpak to `https://laur23212.github.io/dafin/`.
+Users add it once and then get every release through normal Flatpak updates:
+
+    flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+    flatpak remote-add --user --if-not-exists dafin https://laur23212.github.io/dafin/Dafin.flatpakrepo
+    flatpak install --user dafin io.github.laur23212.Dafin
+
+One-time setup on GitHub (once, before the first release that should carry the Flatpak):
+
+1. Make a signing key without a passphrase (the workflow cannot type one). On any Linux computer,
+   in a terminal: `gpg --batch --passphrase '' --quick-gen-key "Dafin Flatpak" rsa4096 sign never`.
+2. Print it: `gpg --armor --export-secret-keys "Dafin Flatpak"`. Copy everything from
+   `-----BEGIN PGP PRIVATE KEY BLOCK-----` to `-----END PGP PRIVATE KEY BLOCK-----`.
+3. On GitHub: **Settings** → **Secrets and variables** → **Actions** → **New repository secret**,
+   name `DAFIN_FLATPAK_GPG_KEY`, paste the key, **Add secret**. Keep a backup of the key: a new key
+   means every user has to add the repository again.
+4. **Settings** → **Pages** → **Build and deployment** → **Source**: **GitHub Actions**.
+5. Publish a release as usual (Publishing an update, below). Its last job, **Flatpak repository**, puts
+   the Flatpak on Pages. To publish again without a new release: **Actions** → **Dafin Flatpak repo**
+   → **Run workflow** with the version (only for releases made after this was added).
 
 ## Publishing an update
 

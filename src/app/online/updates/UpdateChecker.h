@@ -40,6 +40,10 @@ class UpdateChecker : public QObject
     // checks (the update is the installer, which would install a second copy), and Settings says
     // where new versions are instead. False everywhere else.
     Q_PROPERTY(bool portable READ portable CONSTANT)
+    // Dafin: a Flatpak build (flatpak or flathub). Flatpak itself delivers new versions
+    // (flatpak update, GNOME Software, KDE Discover), so the app never installs one itself and
+    // Settings > Updates says so.
+    Q_PROPERTY(bool flatpak READ flatpak CONSTANT)
     // The releases page of the feed's repository ("https://github.com/laur23212/Dafin/releases"),
     // or empty without a feed.
     Q_PROPERTY(QString releasesUrl READ releasesUrl CONSTANT)
@@ -105,6 +109,7 @@ public:
 
     bool supported() const;
     bool portable() const;
+    bool flatpak() const;
     QString releasesUrl() const;
     bool installSupported() const;
     bool enabled() const;

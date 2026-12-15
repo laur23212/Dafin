@@ -79,6 +79,20 @@ jobs:
       platforms: linux
     secrets: inherit
 
+  # Dafin's Flatpak at the same version; published by flatpak-repo once the release exists.
+  package-flatpak:
+    name: Package (Flatpak)
+    needs: verify
+    permissions:
+      contents: read
+      actions: write
+    uses: ./.github/workflows/package.yml
+    with:
+      version: ${{ needs.verify.outputs.version }}
+      app_version: ${{ needs.verify.outputs.version }}
+      platforms: flatpak
+    secrets: inherit
+
   release:
     name: Publish GitHub release
     runs-on: ubuntu-latest
@@ -144,3 +158,20 @@ jobs:
             dist/windows-portable-*/*.zip \
             "dist/Dafin-${VERSION}-x86_64.AppImage" \
             SHA256SUMS
+
+  # Signs the Flatpak and publishes it to Dafin's Flatpak repository on GitHub Pages, from which
+  # installed Flatpaks update. Runs after the release, so a failed Flatpak never blocks it; a
+  # failed aarch64 build still publishes x86_64.
+  flatpak-repo:
+    name: Flatpak repository
+    needs: [verify, package-flatpak, release]
+    if: always() && needs.release.result == 'success' && needs.package-flatpak.result != 'cancelled'
+    permissions:
+      contents: read
+      actions: write
+      pages: write
+      id-token: write
+    uses: ./.github/workflows/dafin-flatpak-repo.yml
+    with:
+      version: ${{ needs.verify.outputs.version }}
+    secrets: inherit

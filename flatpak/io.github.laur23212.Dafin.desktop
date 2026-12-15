@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=Dafin
+GenericName=Video Editor
+Comment=Edit and export videos easily
+Exec=drift %u
+Icon=io.github.laur23212.Dafin
+Terminal=false
+Categories=AudioVideo;Video;AudioVideoEditing;
+Keywords=video;editor;movie;clip;ffmpeg;subtitles;
+MimeType=application/x-drift-project;x-scheme-handler/cutwire;
+StartupWMClass=drift

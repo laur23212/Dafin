@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!-- Dafin, based on Drift by CutWire Studios (GPL-3.0) -->
+<component type="desktop-application">
+  <id>io.github.laur23212.Dafin</id>
+  <name>Dafin</name>
+  <summary>Edit and export videos easily</summary>
+  <description>
+    <p>
+      Dafin is a free desktop video editor, based on Drift, that feels simple from the first cut.
+      Drop in video, photos, and music, add effects and stickers, generate captions
+      automatically, and export — no subscription, no watermark, and no account
+      required.
+    </p>
+    <p>
+      Great for social videos, explainers, and everyday projects. Cut subjects out of
+      a frame, animate to the beat, style text and shapes, then add fonts and stickers
+      only when you need them.
+    </p>
+    <p>What you get:</p>
+    <ul>
+      <li>Multi-track timeline — trim, split, snap, and undo as you go</li>
+      <li>Effects, transitions, and reusable look templates</li>
+      <li>Stickers, emoji, titles, and shapes for a finished look</li>
+      <li>Auto captions from speech in your video</li>
+      <li>Cut out subjects, mask clips, and key out green screens</li>
+      <li>Speed changes, reverse playback, and fades</li>
+      <li>Animate to the beat of your music</li>
+      <li>Mix audio and clean up background noise</li>
+      <li>Optional addons for fonts, stickers, and extras</li>
+      <li>Project bundles that keep your media together</li>
+    </ul>
+  </description>
+  <branding>
+    <color type="primary" scheme_preference="light">#ffc780</color>
+    <color type="primary" scheme_preference="dark">#5c3300</color>
+  </branding>
+  <launchable type="desktop-id">io.github.laur23212.Dafin.desktop</launchable>
+  <provides>
+    <mediatype>application/x-drift-project</mediatype>
+  </provides>
+  <developer id="io.github.laur23212">
+    <name>Laur23212</name>
+  </developer>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>GPL-3.0-or-later</project_license>
+  <content_rating type="oars-1.1" />
+  <categories>
+    <category>AudioVideo</category>
+    <category>Video</category>
+    <category>AudioVideoEditing</category>
+  </categories>
+  <url type="homepage">https://github.com/Laur23212/dafin</url>
+  <url type="bugtracker">https://github.com/Laur23212/dafin/issues</url>
+  <url type="vcs-browser">https://github.com/Laur23212/dafin</url>
+  <!-- Screenshot URLs are pinned to a commit: Flathub rejects branch-based git URLs
+       because their contents change under the published listing. -->
+  <!-- The Dafin release workflow fills this in with the version it builds, so GNOME Software and
+       KDE Discover show it. Dafin's own release notes are on the GitHub release page. -->
+  <releases>
+  </releases>
+</component>

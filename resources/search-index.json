@@ -1717,6 +1717,15 @@
       "descriptionSource": "This copy of Drift was not installed, so it doesn't update itself. Install Drift with its Setup installer to get updates automatically, or download new versions from the releases page."
     },
     {
+      "id": "updates-flatpak",
+      "target": "settings:updates#updates-flatpak",
+      "context": "SettingsUpdatesPage",
+      "source": "Updates come through Flatpak",
+      "keywords": "update flatpak discover gnome software",
+      "needs": [],
+      "descriptionSource": "Updates come through Flatpak (flatpak update). GNOME Software and KDE Discover install them too."
+    },
+    {
       "id": "updates-unavailable",
       "target": "settings:updates#updates-unavailable",
       "context": "SettingsUpdatesPage",

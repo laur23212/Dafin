@@ -95,6 +95,11 @@ jobs:
       contents: read
       actions: write
     if: inputs.platforms == 'all' || inputs.platforms == 'flatpak'
+    env:
+      # Dafin: stable builds are Dafin's own Flatpak (manifest generated from org.cutwire.Drift.yml
+      # by scripts/make-dafin-flatpak-manifest.py); the nightly keeps Drift's.
+      FLATPAK_APP_ID: ${{ inputs.channel == 'nightly' && 'org.cutwire.Drift.Nightly' || 'io.github.laur23212.Dafin' }}
+      FLATPAK_BRANCH: ${{ inputs.channel == 'nightly' && 'master' || 'stable' }}
     strategy:
       # Each arch reports its own result: a failing aarch64 build should not hide x86_64's.
       fail-fast: false
@@ -106,6 +111,8 @@ jobs:
             runner: ubuntu-24.04-arm
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref }}
 
       - name: Install flatpak tooling
         timeout-minutes: 10
@@ -133,11 +140,29 @@ jobs:
               | sudo tee /etc/apt/apt-mirrors.txt
           fi
           sudo apt-get update -o Acquire::Retries=3
-          sudo apt-get install -y -o Acquire::Retries=3 flatpak flatpak-builder appstream desktop-file-utils ccache
+          sudo apt-get install -y -o Acquire::Retries=3 flatpak flatpak-builder ostree appstream desktop-file-utils ccache
           flatpak remote-add --if-not-exists --user flathub https://flathub.org/repo/flathub.flatpakrepo
+
+      # Dafin: the manifest with the release version in it (the app reports it) and a <release>
+      # in the metainfo. Without app_version the app reports the version in CMakeLists.txt.
+      - name: Generate the Dafin manifest
+        if: inputs.channel != 'nightly'
+        env:
+          APP_VERSION: ${{ inputs.app_version }}
+        run: |
+          if [ ! -f scripts/make-dafin-flatpak-manifest.py ]; then
+            echo "::error::This commit predates Dafin's Flatpak (no scripts/make-dafin-flatpak-manifest.py); publish a new release instead"
+            exit 1
+          fi
+          python3 scripts/make-dafin-flatpak-manifest.py "${APP_VERSION}"
 
       - name: Lint flatpak manifest and metadata
         run: |
+          if [ "${{ inputs.channel }}" != "nightly" ]; then
+            appstreamcli validate --no-net flatpak/io.github.laur23212.Dafin.metainfo.xml
+            desktop-file-validate flatpak/io.github.laur23212.Dafin.desktop
+            flatpak-builder --show-manifest flatpak/io.github.laur23212.Dafin.yml > /dev/null
+          fi
           appstreamcli validate --no-net flatpak/org.cutwire.Drift.metainfo.xml
           desktop-file-validate flatpak/org.cutwire.Drift.desktop
           flatpak-builder --show-manifest flatpak/org.cutwire.Drift.yml > /dev/null
@@ -176,9 +201,10 @@ jobs:
       - name: Build flatpak
         id: build
         env:
-          MANIFEST: ${{ inputs.channel == 'nightly' && 'flatpak/org.cutwire.Drift.Nightly.yml' || 'flatpak/org.cutwire.Drift.yml' }}
+          MANIFEST: ${{ inputs.channel == 'nightly' && 'flatpak/org.cutwire.Drift.Nightly.yml' || 'flatpak/io.github.laur23212.Dafin.yml' }}
         run: |
           flatpak-builder --user --force-clean --ccache --install-deps-from=flathub \
+            --default-branch="${FLATPAK_BRANCH}" \
             --repo="${{ runner.temp }}/flatpak-repo" \
             "${{ runner.temp }}/flatpak-build" \
             "${MANIFEST}"
@@ -195,12 +221,35 @@ jobs:
 
       - name: Export bundle
         env:
-          APP_ID: ${{ inputs.channel == 'nightly' && 'org.cutwire.Drift.Nightly' || 'org.cutwire.Drift' }}
+          NAME: ${{ inputs.channel == 'nightly' && 'Drift' || 'Dafin' }}
         run: |
           mkdir -p dist
           flatpak build-bundle "${{ runner.temp }}/flatpak-repo" \
-            "dist/Drift-${{ env.ASSET_LABEL }}-${{ matrix.arch }}.flatpak" \
-            "${APP_ID}" --arch="${{ matrix.arch }}"
+            "dist/${NAME}-${{ env.ASSET_LABEL }}-${{ matrix.arch }}.flatpak" \
+            "${FLATPAK_APP_ID}" "${FLATPAK_BRANCH}" --arch="${{ matrix.arch }}"
+
+      # Dafin: the built OSTree repository (the app and its Locale extension, not the large Debug
+      # one), which dafin-flatpak-repo.yml signs and publishes on GitHub Pages.
+      - name: Pack the OSTree repository
+        if: inputs.channel != 'nightly'
+        run: |
+          src="${{ runner.temp }}/flatpak-repo"
+          out="${{ runner.temp }}/dafin-repo"
+          ostree --repo="${out}" init --mode=archive-z2
+          refs=$(ostree --repo="${src}" refs | grep -E "^(app/${FLATPAK_APP_ID}|runtime/${FLATPAK_APP_ID}\.Locale)/" || true)
+          if [ -z "${refs}" ]; then echo "::error::No ${FLATPAK_APP_ID} refs in the built repository"; exit 1; fi
+          echo "${refs}"
+          ostree --repo="${out}" pull-local "${src}" ${refs}
+          tar -C "${{ runner.temp }}" -cf "dafin-flatpak-repo-${{ matrix.arch }}.tar" dafin-repo
+
+      - name: Upload the OSTree repository
+        if: inputs.channel != 'nightly'
+        uses: actions/upload-artifact@v4
+        with:
+          name: flatpak-repo-${{ matrix.arch }}
+          path: dafin-flatpak-repo-${{ matrix.arch }}.tar
+          compression-level: 0
+          retention-days: 7
 
       - name: Upload flatpak bundle
         uses: actions/upload-artifact@v4
