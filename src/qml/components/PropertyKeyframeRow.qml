@@ -46,6 +46,20 @@ Column {
 
     spacing: 4
 
+    // Dafin: narrowest slider track that is still comfortable to grab. In a half-width column the
+    // key buttons and readout used to leave ~40 px (or a negative width, which put the thumb on top
+    // of the readout), so below this the slider moves to its own full-width line under the value row.
+    readonly property real minSliderWidth: 120
+    // Frozen while the slider is pressed: the readout's width changes with the value, and moving the
+    // slider to another parent mid-drag would drop the drag.
+    property bool stackSlider: false
+    readonly property real sliderRoom: useSlider
+        ? valueRow.editorWidth - readoutBox.width - sliderRow.spacing : Number.MAX_VALUE
+    Binding on stackSlider {
+        when: !valueSlider.pressed
+        value: root.sliderRoom < root.minSliderWidth
+    }
+
     // Bumped whenever external state that affects the displayed value changes.
     // TextField/Slider bindings are fragile once the user interacts; this forces
     // a refresh from WYSIWYG preview drags and playhead moves.
@@ -631,15 +645,18 @@ Column {
 
         // Slider (opt-in), in place of the numeric field.
         Row {
+            id: sliderRow
             visible: root.useSlider
             width: valueRow.editorWidth
             spacing: 8
 
             ThemedSlider {
                 id: valueSlider
+                parent: root.stackSlider ? stackedSliderSlot : sliderRow
                 lockWhilePlaying: !root.editableWhilePlaying || root.animated || EditorState.autoKeyEnabled
                 label: root.propDef.label
-                width: parent.width - readoutBox.width - parent.spacing
+                width: root.stackSlider ? stackedSliderSlot.width
+                                        : Math.max(0, sliderRow.width - readoutBox.width - sliderRow.spacing)
                 anchors.verticalCenter: parent.verticalCenter
                 from: root.sliderFrom
                 to: root.sliderTo
@@ -792,5 +809,13 @@ Column {
                 }
             }
         }
+    }
+
+    // Dafin: where the slider lives when it does not fit beside the readout.
+    Item {
+        id: stackedSliderSlot
+        visible: root.stackSlider
+        width: root.width
+        height: root.stackSlider ? valueSlider.implicitHeight : 0
     }
 }
