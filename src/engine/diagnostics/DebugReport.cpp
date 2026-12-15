@@ -7,6 +7,7 @@
 #include "engine/encode/export/Exporter.h"
 #include "engine/gpu/GlRuntime.h"
 #include "engine/compositor/GpuCompositor.h"
+#include "engine/gpu/device/CardMemory.h"
 #include "engine/gpu/device/GpuDevice.h"
 #include "engine/gpu/device/GpuPreference.h"
 #include "engine/decode/hw/HwAccel.h"
@@ -906,6 +907,14 @@ QVariantMap DebugReport::collect()
                      "without a DRM modifier, so Drift refuses zero-copy preview and copies "
                      "each frame through system memory. Vega, Navi and newer can enable "
                      "Settings → Preview → Faster preview.")));
+    }
+    if (drift::gpu::cardMemoryShort()) {
+        hints.append(hintRow(
+            QStringLiteral("card-memory-short"),
+            trReport("Another program is filling the graphics card's memory"),
+            trReport("Auto decode stays on the processor until there is room again, so the preview "
+                     "does not freeze. Closing or pausing programs that use the graphics card "
+                     "heavily (AI tools, transcription, games) makes the preview smoother.")));
     }
     if (GpuCompositor::previewGpuIsLimited()) {
         hints.append(hintRow(

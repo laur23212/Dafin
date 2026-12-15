@@ -1411,6 +1411,8 @@ add_library(driftengine STATIC
     src/engine/project/ProjectDependencies.cpp
     src/engine/gpu/device/GpuPreference.h
     src/engine/gpu/device/GpuPreference.cpp
+    src/engine/gpu/device/CardMemory.h
+    src/engine/gpu/device/CardMemory.cpp
     src/engine/gpu/device/GpuDevice.h
     src/engine/gpu/device/GpuDevice.cpp
 )

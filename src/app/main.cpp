@@ -19,6 +19,7 @@
 #include "app/online/library/SecretStore.h"
 #include "engine/packages/assets/EmojiCatalog.h"
 #include "engine/packages/assets/FontCatalog.h"
+#include "engine/gpu/device/CardMemory.h"
 #include "engine/gpu/device/GpuDevice.h"
 #include "engine/gpu/device/GpuPreference.h"
 #include "engine/decode/hw/HwAccel.h"
@@ -1017,6 +1018,17 @@ int main(int argc, char *argv[])
             // of normal after that lets them grow again (resources::checkPressure).
             static drift::resources::PressureWatch pressureWatch;
             drift::resources::checkPressure(pressureWatch);
+            // Dafin: the graphics card's memory too (CardMemory.h). Once other programs have filled
+            // it, decoders already open on the card reopen on the processor; only Auto asks, so a
+            // Hardware or Software choice reopens as it was. Nothing is reopened when there is room
+            // again: the next clip to open takes the card.
+            static bool cardWasShort = false;
+            drift::gpu::sampleCardMemory();
+            const bool cardShort = drift::gpu::cardMemoryShort();
+            if (cardShort && !cardWasShort
+                && ClipReader::hardwareDecodeMode() == ClipReader::HardwareDecodeMode::Auto)
+                ClipReaderPool::instance().resetVideoDecoders();
+            cardWasShort = cardShort;
         });
         memoryWatch.start();
     }

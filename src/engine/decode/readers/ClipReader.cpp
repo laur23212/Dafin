@@ -4,6 +4,7 @@
 #include "engine/EngineTuning.h"
 
 #include "engine/gpu/GlRuntime.h"
+#include "engine/gpu/device/CardMemory.h"
 #include "engine/compositor/GpuCompositor.h"
 #include "engine/decode/hw/HwAccel.h"
 #include "engine/decode/probe/MediaProbe.h"
@@ -1308,6 +1309,11 @@ bool ClipReader::tryOpenHardwareDecoder()
     // Sandy/Ivy Intel: D3D11VA decode plus a CPU preview upload is slower than
     // software and is the path that published empty NV12 (solid green) on HD 2500.
     if (mode == HardwareDecodeMode::Auto && GpuCompositor::previewGpuIsLimited())
+        return false;
+    // Dafin: other programs have filled the graphics card. Decoder surfaces would make Windows move
+    // memory in and out of it, which stops the preview and the window for seconds at a time. Not
+    // sticky: the next open asks again.
+    if (mode == HardwareDecodeMode::Auto && drift::gpu::cardMemoryShort())
         return false;
 
 #ifdef Q_OS_ANDROID

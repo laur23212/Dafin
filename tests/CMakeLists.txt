@@ -992,6 +992,11 @@ add_test(NAME SafeMode COMMAND tst_safemode)
 add_executable(tst_lowspec tst_lowspec.cpp)
 target_include_directories(tst_lowspec PRIVATE ../src)
 add_test(NAME LowSpec COMMAND tst_lowspec)
+# Dafin, pure C++ (no Qt): when other programs have filled the graphics card, so Auto decodes the
+# preview on the processor (engine/gpu/device/CardMemory.h).
+add_executable(tst_cardmemory tst_cardmemory.cpp)
+target_include_directories(tst_cardmemory PRIVATE ../src)
+add_test(NAME CardMemory COMMAND tst_cardmemory)
 # Dafin: heavy work in a separate process — the supervisor's heartbeat timeout, crash and cancel
 # handling and the watchdog's restart, against the test binary itself as a stand-in worker.
 qt_add_executable(tst_workers
