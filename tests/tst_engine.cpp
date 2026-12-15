@@ -405,6 +405,7 @@ private slots:
     void gpuGaussianBlurChangesImage();
     void gpuMultiPassPreservesVerticalOrientation();
     void gpuBrokenShaderPassthrough();
+    void dafinsChromaKeyBeatsTheAddonsCopy();
     void rgbSplitZeroAmountPassthrough();
     void rgbSplitShiftsColorChannels();
     void blockGlitchDeterministicForSameTimeAndSeed();
@@ -10329,6 +10330,44 @@ void EngineTest::trackParamResolvesItsSourceClip()
     QVERIFY(scene.items.at(0).layer.trackInputs.isEmpty());
 
     reloadEffectCatalog({QString::fromUtf8(DRIFT_TEST_EFFECTS_DIR)});
+}
+
+// Dafin: an installed add-on normally supersedes the bundled package of the same id. effects.core has
+// its own key.chroma, which knows no white, grey or black, so with it installed picking a white
+// backdrop did nothing: Dafin's copy ("overridesAddon") has to win, and only it.
+void EngineTest::dafinsChromaKeyBeatsTheAddonsCopy()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const auto writePackage = [&](const QString &folder, const QByteArray &id) {
+        const QString pkg = dir.filePath(folder);
+        QVERIFY(QDir().mkpath(pkg));
+        QFile json(QDir(pkg).filePath(QStringLiteral("effect.json")));
+        QVERIFY(json.open(QIODevice::WriteOnly | QIODevice::Text));
+        json.write("{\"id\": \"" + id + "\", \"displayName\": \"From the add-on\", \"category\": \"color\","
+                   " \"backend\": \"libav\", \"filterName\": \"null\", \"parameters\": []}");
+    };
+    writePackage(QStringLiteral("chroma_key"), "key.chroma");
+    writePackage(QStringLiteral("film_grain"), "film_grain");
+
+    // The add-on's root comes first, as PackageSearchPaths orders them.
+    reloadEffectCatalog({dir.path(), QString::fromUtf8(DRIFT_TEST_EFFECTS_DIR)});
+    const auto restore = qScopeGuard([] { reloadEffectCatalog({QString::fromUtf8(DRIFT_TEST_EFFECTS_DIR)}); });
+
+    const EffectPresetEntry *key = effectDefForId(QStringLiteral("key.chroma"));
+    QVERIFY(key);
+    QVERIFY(key->isGpu);
+    const bool knowsWhite = std::any_of(key->meta.parameters.cbegin(), key->meta.parameters.cend(),
+                                        [](const drift::EffectParamSpec &spec) {
+                                            return spec.key == QLatin1String("u_keySat");
+                                        });
+    QVERIFY(knowsWhite);
+    QCOMPARE(effectPresetIds().count(QStringLiteral("key.chroma")), 1);
+
+    // Every other effect: the add-on's copy still wins.
+    const EffectPresetEntry *grain = effectDefForId(QStringLiteral("film_grain"));
+    QVERIFY(grain);
+    QCOMPARE(grain->meta.displayName, QStringLiteral("From the add-on"));
 }
 
 void EngineTest::gpuBrokenShaderPassthrough()

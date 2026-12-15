@@ -6,6 +6,7 @@
   "order": 400,
   "description": "Remove a green, blue, white or any other solid background. Pick the backdrop with Key Colour, then raise Tolerance until it disappears.",
   "backend": "gpu",
+  "overridesAddon": true,
   "parameters": [
     {
       "identifier": "u_keyHue",

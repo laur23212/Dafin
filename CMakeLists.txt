@@ -489,6 +489,11 @@ set(DAFIN_FACE_FUN_EFFECTS
     face_mewing face_tiny_face face_jelly face_heart_eyes retro_digicam camera_flash)
 list(APPEND DRIFT_CORE_EFFECTS ${DAFIN_FACE_FUN_EFFECTS})
 list(APPEND DRIFT_CORE_EFFECTS ${DAFIN_WEATHER_EFFECTS})
+# Dafin: upstream effects this fork has changed. The app's own code relies on these versions, so they
+# ship with every build, and "overridesAddon" in their effect.json keeps the upstream add-on's copy of
+# the same id (effects.core has one) from replacing them.
+set(DAFIN_CHANGED_EFFECTS chroma_key)
+list(APPEND DRIFT_CORE_EFFECTS ${DAFIN_CHANGED_EFFECTS})
 list(APPEND DRIFT_CORE_TRANSITIONS ${DAFIN_HANDOFF_TRANSITIONS})
 # Dafin Motion Pack (docs/gpu-transitions.md "Dafin Motion Pack"): 49 original transitions made from
 # the creator's reference GIFs (zoom distortions, liquid and splash reveals, shape sequences, glitch

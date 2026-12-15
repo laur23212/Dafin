@@ -52,6 +52,8 @@ class CoreTest : public QObject
     Q_OBJECT
 
 private slots:
+    // Dafin: keys made with the add-on's Chroma Key
+    void addonChromaKeyMovesOntoDafinsParameters();
     // Dafin: protected source ranges and sampled content hash
     void protect_lossDetected();
     void protect_reorderIsNotLoss();
@@ -7527,6 +7529,44 @@ void CoreTest::textAnimationParamsAcceptPlainValues()
     e.catalogId = QStringLiteral("bling_sparkle");
     e.templateKey = QStringLiteral("sparks");
     QCOMPARE(effectsFromJson(effectsToJson({e})).first().templateKey, QStringLiteral("sparks"));
+}
+
+// The upstream add-on's Chroma Key has its own parameters for brightness, choke and matte view. A key
+// saved with them has to key the same colour in Dafin's.
+void CoreTest::addonChromaKeyMovesOntoDafinsParameters()
+{
+    using Params = QMap<QString, QVariant>;
+    const auto reload = [](const Params &params) {
+        Effect e;
+        e.catalogId = QStringLiteral("key.chroma");
+        e.parameters = params;
+        return effectsFromJson(effectsToJson({e})).first().parameters;
+    };
+
+    // White found by Dafin's auto-detect, saved while the add-on's effect was in use.
+    const Params white = reload({{QStringLiteral("u_keyMode"), 0.0}, {QStringLiteral("u_keyLuma"), 0.0},
+                                 {QStringLiteral("u_keyHue"), 120.0}, {QStringLiteral("u_keySat"), 0.0},
+                                 {QStringLiteral("u_keyValue"), 0.9997}, {QStringLiteral("u_choke"), 0.0}});
+    QCOMPARE(white.value(QStringLiteral("u_keySat")).toDouble(), 0.0);
+    QCOMPARE(white.value(QStringLiteral("u_keyValue")).toDouble(), 0.9997);
+    QVERIFY(!white.contains(QStringLiteral("u_keyMode")));
+    QVERIFY(!white.contains(QStringLiteral("u_edgeThickness")));
+
+    // Brightness mode, choked in, showing the matte.
+    const Params luma = reload({{QStringLiteral("u_keyMode"), 1.0}, {QStringLiteral("u_keyLuma"), 0.8},
+                                {QStringLiteral("u_choke"), 14.0}, {QStringLiteral("u_matteView"), 1.0}});
+    QCOMPARE(luma.value(QStringLiteral("u_keySat")).toDouble(), 0.0);
+    QCOMPARE(luma.value(QStringLiteral("u_keyValue")).toDouble(), 0.8);
+    QCOMPARE(luma.value(QStringLiteral("u_edgeThickness")).toDouble(), -10.0);
+    QCOMPARE(luma.value(QStringLiteral("u_alphaView")).toDouble(), 1.0);
+
+    // A green key from the add-on stays the pure hue, and Dafin's own keys are left alone.
+    const Params green = reload({{QStringLiteral("u_keyMode"), 0.0}, {QStringLiteral("u_keyHue"), 118.0}});
+    QCOMPARE(green.value(QStringLiteral("u_keyHue")).toDouble(), 118.0);
+    QVERIFY(!green.contains(QStringLiteral("u_keySat")));
+    const Params own = reload({{QStringLiteral("u_keyHue"), 200.0}, {QStringLiteral("u_keySat"), 0.5}});
+    QCOMPARE(own.size(), 2);
+    QCOMPARE(own.value(QStringLiteral("u_keySat")).toDouble(), 0.5);
 }
 
 void CoreTest::loopNeverRevealsHiddenText()

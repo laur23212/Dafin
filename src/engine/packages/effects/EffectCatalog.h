@@ -28,6 +28,10 @@ struct EffectPresetEntry
     // effect turns painting on and strokes land in this instance's own matte. Empty for every
     // other effect. The named parameter must be an "image" one.
     QString brushMatteParam;
+    // Dafin: "overridesAddon": true in effect.json. This package replaces any of the same id without
+    // the mark, whichever root it is in: an effect Dafin has changed and its own code relies on (the
+    // Chroma Key), which the upstream add-on's copy would otherwise supersede.
+    bool overridesAddon = false;
     drift::GpuEffectDefinition gpu;        // valid when isGpu && gpu.valid; packageDir also set for model3d
     int catalogOrder = 0;                  // lower sorts first in the browser catalog
     QString thumbnailPath;                 // absolute path to package thumbnail (optional)

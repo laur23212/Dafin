@@ -4,6 +4,7 @@
 #include <QJsonArray>
 #include <QJsonObject>
 
+#include <algorithm>
 #include <cmath>
 
 namespace drift {
@@ -113,6 +114,35 @@ QJsonArray effectsToJson(const QList<Effect> &effects)
     return array;
 }
 
+// Dafin: a Chroma Key added while the upstream add-on's version of the effect was in use (it always
+// carries u_keyMode, which Dafin's does not have), moved onto Dafin's parameters so it keys the same
+// colour. Matte Blur has no counterpart and goes; a key set to Colour keeps the colour it has.
+static void convertAddonChromaKey(Effect *effect)
+{
+    if (effect->catalogId != QLatin1String("key.chroma")
+        || !effect->parameters.contains(QStringLiteral("u_keyMode")))
+        return;
+    QMap<QString, QVariant> &params = effect->parameters;
+    // Brightness mode keys on luma, whatever the hue: a key colour without saturation.
+    if (params.value(QStringLiteral("u_keyMode")).toDouble() > 0.5) {
+        params.insert(QStringLiteral("u_keySat"), 0.0);
+        params.insert(QStringLiteral("u_keyValue"), params.value(QStringLiteral("u_keyLuma")).toDouble());
+        if (effect->paramKeyframes.contains(QStringLiteral("u_keyLuma")))
+            effect->paramKeyframes.insert(QStringLiteral("u_keyValue"),
+                                          effect->paramKeyframes.value(QStringLiteral("u_keyLuma")));
+    }
+    // Choke shrinks the matte above 0; Edge Thickness grows it.
+    const double choke = params.value(QStringLiteral("u_choke")).toDouble();
+    if (choke != 0.0)
+        params.insert(QStringLiteral("u_edgeThickness"), std::clamp(-choke, -10.0, 10.0));
+    if (params.value(QStringLiteral("u_matteView")).toDouble() > 0.5)
+        params.insert(QStringLiteral("u_alphaView"), 1.0);
+    for (const char *key : {"u_keyMode", "u_keyLuma", "u_choke", "u_matteBlur", "u_matteView"}) {
+        params.remove(QLatin1String(key));
+        effect->paramKeyframes.remove(QLatin1String(key));
+    }
+}
+
 QList<Effect> effectsFromJson(const QJsonArray &array)
 {
     QList<Effect> effects;
@@ -129,6 +159,7 @@ QList<Effect> effectsFromJson(const QJsonArray &array)
         const QJsonObject paramKeyframes = object.value(QStringLiteral("paramKeyframes")).toObject();
         for (auto it = paramKeyframes.constBegin(); it != paramKeyframes.constEnd(); ++it)
             effect.paramKeyframes.insert(it.key(), keyframesFromJson(it.value().toObject()));
+        convertAddonChromaKey(&effect);
         effects.append(effect);
     }
     return effects;

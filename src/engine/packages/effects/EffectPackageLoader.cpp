@@ -6,10 +6,10 @@
 
 #include <QDir>
 #include <QFileInfo>
+#include <QHash>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
-#include <QSet>
 
 #include <algorithm>
 
@@ -68,6 +68,7 @@ EffectPresetEntry EffectPackageLoader::loadPackage(const QString &packageDir, QS
     // Dafin: the image parameter a brush effect paints into (checked against the parameter list
     // once it is parsed, below).
     entry.brushMatteParam = root.value(QStringLiteral("paints")).toString();
+    entry.overridesAddon = root.value(QStringLiteral("overridesAddon")).toBool(false);
 
     // A single name, or a list when a package needs more than one kind of per-frame data.
     const QJsonValue requiresValue = root.value(QStringLiteral("requires"));
@@ -229,7 +230,7 @@ EffectPresetEntry EffectPackageLoader::loadPackage(const QString &packageDir, QS
 QList<EffectPresetEntry> EffectPackageLoader::scanDirectories(const QStringList &rootDirs)
 {
     QList<EffectPresetEntry> loaded;
-    QSet<QString> seenIds;
+    QHash<QString, int> seenIds; // id -> index in loaded
 
     for (const QString &root : rootDirs) {
         if (root.isEmpty())
@@ -252,10 +253,15 @@ QList<EffectPresetEntry> EffectPackageLoader::scanDirectories(const QStringList 
                          qPrintable(error.isEmpty() ? QStringLiteral("invalid package") : error));
                 continue;
             }
-            // Installed addons supersede the bundled <appDir> copy — expected, so silent.
-            if (seenIds.contains(entry.meta.id))
+            // Installed addons supersede the bundled <appDir> copy — expected, so silent. Dafin:
+            // except where the bundled one is marked as Dafin's own version of the effect.
+            const auto seen = seenIds.constFind(entry.meta.id);
+            if (seen != seenIds.constEnd()) {
+                if (entry.overridesAddon && !loaded.at(seen.value()).overridesAddon)
+                    loaded[seen.value()] = entry;
                 continue;
-            seenIds.insert(entry.meta.id);
+            }
+            seenIds.insert(entry.meta.id, int(loaded.size()));
             loaded.append(entry);
         }
     }
