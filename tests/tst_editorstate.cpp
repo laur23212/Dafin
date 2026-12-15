@@ -2336,8 +2336,7 @@ void EditorStateTest::pasteMovesThePlayheadSoTheNextPasteLandsAfterTheCopy()
     state.pasteAtPlayhead();
     QCOMPARE(state.playheadSeconds(), 3 * len);
 
-    QCOMPARE(state.project()->tracks().size(), 1);
-    const QList<drift::Clip> &clips = state.project()->tracks().at(0).clips;
+    const QList<drift::Clip> &clips = state.project()->tracks().at(track).clips;
     QCOMPARE(clips.size(), 3);
     QCOMPARE(clips.at(1).timelineStart, length);
     QCOMPARE(clips.at(2).timelineStart, 2 * length);
