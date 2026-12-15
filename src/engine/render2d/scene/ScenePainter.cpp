@@ -134,6 +134,8 @@ QString resolveFont(const scene::FontSpec &spec, const QStringList &dirs, QStrin
     QStringList candidates;
     if (QFileInfo(spec.file).isAbsolute() && QFileInfo::exists(spec.file))
         candidates << spec.file;
+    else if (QFileInfo(spec.file).isAbsolute()) // Dafin: a picked font whose folder moved (another install): by its file name
+        candidates = fontIndex(dirs).value(QFileInfo(spec.file).fileName());
     else
         candidates = fontIndex(dirs).value(spec.file);
     const QString package = spec.package.isEmpty() ? QString() : QStringLiteral(" (package: %1)").arg(spec.package);
@@ -1816,6 +1818,38 @@ SkColor skColor(const Rgba &c, double alphaScale = 1.0)
 
 } // namespace
 
+// Dafin: a text that is wider than the frame used to run off both sides (its first and last letters
+// were cut, so a long sentence could not be read in full). The Golden Run effects that draw the text on
+// ONE line (their letters move one by one along it) now take the size at which the whole line fits the
+// frame, less a margin on each side. A text that already fits keeps the size it has, so every approved
+// frame stays as it was. The effects that wrap in a box (gold::wrapsText) break the text onto more lines
+// instead, and the Draft titles wrap or fit their text themselves, so neither is touched here.
+static void fitLongTexts(Scene &sc, const QHash<QString, sk_sp<SkTypeface>> &faces)
+{
+    if (sc.profile != Profile::Gold1x)
+        return;
+    const double room = sc.width * 0.92;
+    for (Actor &a : sc.actors) {
+        if (a.type != QLatin1String("text") || a.effect.isEmpty() || a.text.isEmpty() || a.size <= 10.0)
+            continue;
+        if (a.text.contains(QLatin1Char('\n')) || scene::gold::wrapsText(a.effect))
+            continue;
+        const sk_sp<SkTypeface> tf = faces.value(a.font);
+        if (!tf)
+            continue;
+        const int letters = int(a.text.toUcs4().size());
+        const double tracking = a.effect.value(QStringLiteral("tracking")).toDouble() * qMax(0, letters - 1);
+        const PilBox b = pilBBox(pixelFont(tf, a.size), a.text);
+        const double width = double(b.right - b.left) + tracking;
+        if (width <= room)
+            continue;
+        // The tracking does not shrink with the letters, so solve for the letters' share of the room.
+        const double inkRoom = room - tracking;
+        const double ratio = inkRoom > 0 ? inkRoom / double(b.right - b.left) : room / width;
+        a.size = qMax(10.0, std::floor(a.size * qBound(0.05, ratio, 1.0)));
+    }
+}
+
 class SceneRenderer
 {
 public:
@@ -1834,6 +1868,18 @@ public:
     {
         QHash<QString, sk_sp<SkTypeface>> faces;
         for (auto it = scene.fonts.begin(); it != scene.fonts.end(); ++it) {
+            if (it.value().system) {
+                // Dafin: a font picked in the Template tab that is installed on the computer (or added by the
+                // person): matched by family and weight by the system font manager, not read from a file.
+                const SkFontStyle style(it.value().weight, SkFontStyle::kNormal_Width, SkFontStyle::kUpright_Slant);
+                sk_sp<SkTypeface> sys = systemFontMgr()->matchFamilyStyle(it.value().family.toUtf8().constData(), style);
+                if (!sys) {
+                    *error = QStringLiteral("font %1 is not installed").arg(it.value().family);
+                    return;
+                }
+                faces.insert(it.key(), sys);
+                continue;
+            }
             const QString path = resolveFont(it.value(), dirs, error);
             if (path.isEmpty())
                 return;
@@ -1845,6 +1891,7 @@ public:
             faces.insert(it.key(), tf);
         }
         fontFaces = faces;
+        fitLongTexts(scene, faces);
         // Smart Keycaps, phase B (docs/scene-keycaps.md): widths, rows and anchors from the same ink
         // the sprites are placed by, before any text art is made from those anchors.
         if (scene.keycaps) {

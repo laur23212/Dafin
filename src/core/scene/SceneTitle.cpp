@@ -1860,7 +1860,8 @@ std::optional<Scene> loadScene(const QJsonObject &doc, const QJsonObject &overri
             spec.package = f.value(QStringLiteral("package")).toString();
             spec.sha256 = f.value(QStringLiteral("sha256")).toString().toLower();
             spec.weight = f.value(QStringLiteral("weight")).toInt(400);
-            if (spec.file.isEmpty())
+            spec.system = f.value(QStringLiteral("system")).toBool();
+            if (spec.file.isEmpty() && !(spec.system && !spec.family.isEmpty()))
                 fail(QStringLiteral("font '%1' names no file").arg(spec.key));
             sc.fonts.insert(spec.key, spec);
         }

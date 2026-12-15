@@ -39,6 +39,8 @@ float softClip(float sample)
 
 double volumeForClip(const drift::Clip &clip, drift::TimeUs timelineUs)
 {
+    if (clip.audioMuted) // Dafin: Mute on the clip's menu; the volume line is kept for Unmute
+        return 0.0;
     if (clip.volume.isEmpty())
         return 1.0;
     const drift::TimeUs relative = qMax<drift::TimeUs>(0, timelineUs - clip.timelineStart);

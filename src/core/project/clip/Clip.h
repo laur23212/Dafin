@@ -95,6 +95,9 @@ struct Clip
 
     // When true, AudioMixer skips this video clip's embedded audio (companion audio track plays it).
     bool suppressEmbeddedAudio = false;
+    // Dafin: "Mute" on the clip's right-click menu. The clip plays no sound while it is set, and its volume
+    // line, fades and effects stay as they are, so unmuting brings back exactly what was there.
+    bool audioMuted = false;
     // 0-based index among the audio streams in `path` (for multi-track video/audio files from OBS, etc.)
     int audioStreamIndex = 0;
     // Stereo balance: -1 hard left, 0 centre, +1 hard right. A balance law rather than a

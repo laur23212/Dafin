@@ -6,7 +6,8 @@ import Drift
 // included. Every text the title shows is a field here: its params (title, shortcut, footer…) and
 // the fixed words of the design ("WINDOWS" over the keys), then its other settings (numbers,
 // choices, colours). Each change is one undo step. The same texts can be edited in place on the
-// preview with a double-click.
+// preview with a double-click. Each text has a roomy box (no length limit: a long text shrinks to fit
+// the frame, or wraps, in the painter) and, as in Filmora, a font menu and a size menu under it.
 Item {
     id: root
 
@@ -19,13 +20,15 @@ Item {
     }
     // Dafin: a motion graphic's clip (MgClipInspector) shows its pinned controls only: no fixed words, no shapes.
     property bool paramsOnly: false
-    // Fixed words of the design, which have no param until their first edit.
-    readonly property var literals: {
+    // Every editable text of the title (fixed words, params, keys); a motion graphic's clip has its own controls.
+    readonly property var allSlots: {
         void clipDataRevision
         if (root.paramsOnly)
             return []
-        return EditorState.sceneTextSlots(root.track, root.clip).filter(s => s.kind === "literal")
+        return EditorState.sceneTextSlots(root.track, root.clip)
     }
+    // Fixed words of the design, which have no param until their first edit.
+    readonly property var literals: allSlots.filter(s => s.kind === "literal")
     readonly property var textParams: params.filter(p => p.type === "text")
     readonly property var otherParams: params.filter(p => p.type !== "text")
     readonly property bool changed: params.some(p => JSON.stringify(p.value) !== JSON.stringify(p["default"]))
@@ -33,6 +36,16 @@ Item {
 
     function setParam(id, value) {
         const r = EditorState.setSceneParam(root.track, root.clip, id, value)
+        root.lastError = r.ok ? "" : (r.error || "")
+    }
+    // The slot a text param is drawn by ("" when it is not drawn as one text, which has no font or size).
+    function slotIdOfParam(paramId) {
+        const s = root.allSlots.find(x => x.kind === "param" && x.paramId === paramId)
+        return s ? s.id : ""
+    }
+    // Font family and/or size of one text (an empty family, or a size of 0, is left as it is).
+    function setStyle(slotId, family, size) {
+        const r = EditorState.setSceneTextStyle(root.track, root.clip, slotId, family, size)
         root.lastError = r.ok ? "" : (r.error || "")
     }
     function setLiteral(slotId, text) {
@@ -64,12 +77,27 @@ Item {
         function onTracksChanged() { root.clipDataRevision++ }
     }
 
-    // One text field: committed when you leave it, or after a short pause in typing.
+    // One text: a roomy box (about four lines, growing with the text, no length limit) committed when you
+    // leave it or after a short pause in typing, then, when the text has a font and size, the two menus.
     component TextRow: Column {
         id: textRow
         property string label
         property string stored
+        property string slotId: ""
         signal commitText(string text)
+        readonly property var style: {
+            void root.clipDataRevision
+            return textRow.slotId === "" ? ({ ok: false }) : EditorState.sceneTextStyle(root.track, root.clip, textRow.slotId)
+        }
+        readonly property var sizeChoices: {
+            const list = [24, 32, 40, 48, 56, 64, 72, 80, 96, 100, 120, 140, 160, 200, 240, 300, 400]
+            const now = Math.round(Number(textRow.style.size) || 0)
+            if (now > 0 && list.indexOf(now) < 0) {
+                list.push(now)
+                list.sort((a, b) => a - b)
+            }
+            return list
+        }
         width: contentCol.width
         spacing: 4
         Text {
@@ -83,6 +111,7 @@ Item {
         ThemedTextArea {
             id: area
             width: parent.width
+            height: Math.max(120, implicitHeight)
             wrapMode: TextEdit.Wrap
             function commit() {
                 pause.stop()
@@ -103,6 +132,24 @@ Item {
                 id: pause
                 interval: 900
                 onTriggered: area.commit()
+            }
+        }
+        Row {
+            visible: textRow.style.ok === true
+            width: parent.width
+            spacing: Theme.spacingSm
+            FontPicker {
+                width: parent.width - sizeBox.width - parent.spacing
+                family: textRow.style.ok === true ? String(textRow.style.family || "") : ""
+                onFamilyPicked: family => root.setStyle(textRow.slotId, family, 0)
+            }
+            ThemedComboBox {
+                id: sizeBox
+                width: 92
+                tooltip: qsTr("Font size")
+                model: textRow.sizeChoices
+                currentIndex: textRow.sizeChoices.indexOf(Math.round(Number(textRow.style.size) || 0))
+                onActivated: i => root.setStyle(textRow.slotId, "", Number(textRow.sizeChoices[i]))
             }
         }
     }
@@ -150,6 +197,7 @@ Item {
                     readonly property var p: root.textParams[index] || ({})
                     label: p.label || p.id || ""
                     stored: String(p.value === undefined ? "" : p.value)
+                    slotId: root.slotIdOfParam(p.id)
                     onCommitText: text => root.setParam(p.id, text)
                 }
             }
@@ -160,6 +208,7 @@ Item {
                     readonly property var s: root.literals[index] || ({})
                     label: s.label || ""
                     stored: s.value || ""
+                    slotId: s.id || ""
                     onCommitText: text => root.setLiteral(s.id, text)
                 }
             }

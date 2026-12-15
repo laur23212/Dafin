@@ -1245,6 +1245,13 @@ public:
     Q_INVOKABLE QVariantList sceneTextSlots(int trackIndex, int clipIndex) const;
     // One field written as one undo step (fixed words become a param of the clip's copy of the scene).
     Q_INVOKABLE QVariantMap setSceneTextSlot(int trackIndex, int clipIndex, const QString &slotId, const QString &text);
+    // Dafin: the font family and size of one text (a slot that is not a key), for the Template tab's font and
+    // size menus: {ok, family, size}. setSceneTextStyle writes them in one undo step: an empty family or a size
+    // <= 0 is left as it is; a font that cannot be drawn answers ok = false with the reason, and the clip keeps
+    // what it had.
+    Q_INVOKABLE QVariantMap sceneTextStyle(int trackIndex, int clipIndex, const QString &slotId) const;
+    Q_INVOKABLE QVariantMap setSceneTextStyle(int trackIndex, int clipIndex, const QString &slotId, const QString &family,
+                                              double size);
     // Editing on the preview: begin, one update per keystroke (redraws, no undo step), end once —
     // committed as one undo step, or cancelled back to what the clip had. An update the scene refuses
     // (a key the dictionary does not know) answers ok = false with the reason and changes nothing.
@@ -1284,6 +1291,9 @@ public:
     Q_INVOKABLE void setClipBlendMode(int trackIndex, int clipIndex, const QString &mode);
     Q_INVOKABLE bool setClipSpeed(int trackIndex, int clipIndex, double speed);
     Q_INVOKABLE void setClipReverse(int trackIndex, int clipIndex, bool reverse);
+    // Dafin: Mute / Unmute on the clip's right-click menu. A muted clip plays no sound; its volume line, fades
+    // and effects are kept. One undo step. Only clips that carry sound (video, audio, composite).
+    Q_INVOKABLE void setClipAudioMuted(int trackIndex, int clipIndex, bool muted);
     // Dafin: what a video clip shows between two of its real frames, which is most of what slow
     // motion shows — "sampling" (hold the frame, the default), "blending" (mix the two) or
     // "flow" (build the frame between them along the motion, blending where it cannot).

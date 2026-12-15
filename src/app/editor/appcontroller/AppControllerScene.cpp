@@ -17,6 +17,7 @@
 #include "core/scene/SceneTitle.h"
 #include "core/text/TitleIndex.h"
 #include "engine/render2d/scene/SceneGoldEffects.h" // Dafin: gold::wrapsText (header only, no Skia)
+#include "engine/packages/assets/FontCatalog.h"     // Dafin: the font a text is set in (sceneTextStyle)
 #ifdef DRIFT_WITH_SKIA
 #include "engine/render2d/scene/ScenePainter.h"
 #endif
@@ -785,6 +786,114 @@ QVariantMap AppController::setSceneTextSlot(int trackIndex, int clipIndex, const
     clip.scene.params = edit->params;
     pushProjectEdit(before, tr("Title text changed"));
     finishEdit(tr("Title text changed"));
+    return {{QStringLiteral("ok"), true}};
+}
+
+QVariantMap AppController::sceneTextStyle(int trackIndex, int clipIndex, const QString &slotId) const
+{
+    QVariantMap none;
+    none.insert(QStringLiteral("ok"), false);
+    if (!isValidClipIndex(trackIndex, clipIndex)
+        || m_project.tracks().at(trackIndex).clips.at(clipIndex).type != drift::ClipType::Scene)
+        return none;
+    const drift::Clip &clip = m_project.tracks().at(trackIndex).clips.at(clipIndex);
+    const std::optional<drift::scene::Scene> sc = drift::scene::loadScene(clip.scene.document, clip.scene.params);
+    const std::optional<drift::scene::TextSlot> slot = sc ? drift::scene::findTextSlot(*sc, slotId) : std::nullopt;
+    if (!slot || slot->kind == QLatin1String("key") || slot->actorId.isEmpty())
+        return none;
+    const drift::scene::Actor *actor = sc->actor(slot->actorId);
+    if (!actor || actor->type != QLatin1String("text") || actor->size <= 0.0)
+        return none;
+    return {{QStringLiteral("ok"), true},
+            {QStringLiteral("family"), sc->fonts.value(actor->font).family},
+            {QStringLiteral("size"), qRound(actor->size)}};
+}
+
+QVariantMap AppController::setSceneTextStyle(int trackIndex, int clipIndex, const QString &slotId, const QString &family,
+                                             double size)
+{
+    const auto fail = [](const QString &why) -> QVariantMap {
+        return {{QStringLiteral("ok"), false}, {QStringLiteral("error"), why}};
+    };
+    if (!isValidClipIndex(trackIndex, clipIndex)
+        || m_project.tracks().at(trackIndex).clips.at(clipIndex).type != drift::ClipType::Scene)
+        return fail(QStringLiteral("not a scene title clip"));
+    const drift::Clip &current = m_project.tracks().at(trackIndex).clips.at(clipIndex);
+    const std::optional<drift::scene::Scene> sc = drift::scene::loadScene(current.scene.document, current.scene.params);
+    const std::optional<drift::scene::TextSlot> slot = sc ? drift::scene::findTextSlot(*sc, slotId) : std::nullopt;
+    if (!slot || slot->kind == QLatin1String("key") || slot->actorId.isEmpty())
+        return fail(QStringLiteral("this text has no font or size to set"));
+    const drift::scene::Actor *actor = sc->actor(slot->actorId);
+    if (!actor || actor->type != QLatin1String("text"))
+        return fail(QStringLiteral("this text has no font or size to set"));
+
+    // The clip's own copy of the scene: the actor's size, and its font (a new entry of the scene's fonts).
+    QJsonObject doc = current.scene.document;
+    QJsonArray actors = doc.value(QStringLiteral("actors")).toArray();
+    QJsonObject fonts = doc.value(QStringLiteral("fonts")).toObject();
+    const drift::scene::FontSpec now = sc->fonts.value(actor->font);
+    const bool newFamily = !family.isEmpty() && family != now.family;
+    bool found = false;
+    for (int i = 0; i < actors.size(); ++i) {
+        QJsonObject a = actors.at(i).toObject();
+        if (a.value(QStringLiteral("id")).toString() != slot->actorId)
+            continue;
+        if (size > 0)
+            a.insert(QStringLiteral("size"), qRound(qBound(8.0, size, 1000.0)));
+        if (newFamily) {
+            QJsonObject spec;
+            int weight = now.weight;
+            // A font Dafin ships (the catalog) is read from its file, the nearest upright weight to the
+            // one the text had; any other (installed, or added by the person) is matched by its name.
+            if (const FontFamilyEntry *entry = ::fontFamilyForName(family); entry && !entry->faces.isEmpty()) {
+                const FontFace *best = nullptr;
+                for (const FontFace &face : entry->faces)
+                    if (!face.italic && (!best || qAbs(face.weight - now.weight) < qAbs(best->weight - now.weight)))
+                        best = &face;
+                if (!best)
+                    best = &entry->faces.constFirst();
+                weight = best->weight;
+                spec = QJsonObject{{QStringLiteral("family"), entry->family},
+                                   {QStringLiteral("weight"), weight},
+                                   {QStringLiteral("file"), best->file}};
+            } else {
+                spec = QJsonObject{{QStringLiteral("family"), family},
+                                   {QStringLiteral("weight"), weight},
+                                   {QStringLiteral("system"), true}};
+            }
+            QString key = QStringLiteral("pick_");
+            for (const QChar c : family)
+                key += (c.isLetterOrNumber() && c.unicode() < 128) ? c : QLatin1Char('_');
+            key += QLatin1Char('_') + QString::number(weight);
+            fonts.insert(key, spec);
+            a.insert(QStringLiteral("font"), key);
+        }
+        actors.replace(i, a);
+        found = true;
+        break;
+    }
+    if (!found)
+        return fail(QStringLiteral("no such text"));
+    doc.insert(QStringLiteral("actors"), actors);
+    doc.insert(QStringLiteral("fonts"), fonts);
+    if (doc == current.scene.document)
+        return {{QStringLiteral("ok"), true}};
+    QString error;
+    if (!drift::scene::loadScene(doc, current.scene.params, &error))
+        return fail(error);
+#ifdef DRIFT_WITH_SKIA
+    // A font that is not installed is only found when the scene is built: say so now, and keep what the clip had.
+    if (newFamily) {
+        const drift::skia::SceneBuild build = drift::skia::sceneRenderer(doc, current.scene.params);
+        if (!build.renderer)
+            return fail(build.error.isEmpty() ? QStringLiteral("this font can't be used here") : build.error);
+    }
+#endif
+    const drift::Project before = m_project;
+    drift::Clip &clip = m_project.tracks()[trackIndex].clips[clipIndex];
+    clip.scene.document = doc;
+    pushProjectEdit(before, tr("Title text style changed"));
+    finishEdit(tr("Title text style changed"));
     return {{QStringLiteral("ok"), true}};
 }
 

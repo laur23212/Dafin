@@ -31,6 +31,7 @@ inline QByteArray audioLayoutFingerprint(const Project &project)
                                     .arg(clip.audioEffects.size())
                                     .arg(clip.pan);
             hash.addData(row.toUtf8());
+            hash.addData(clip.audioMuted ? "|muted" : "|-"); // Dafin: Mute on the clip's menu
             // The mixer reads this file and this stream of it; a relink or a language switch moves
             // the audio under an unchanged asset id. Added on its own: a path may hold "%1".
             hash.addData("|");

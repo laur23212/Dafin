@@ -209,6 +209,9 @@ struct FontSpec
 {
     QString key, family, file, package, sha256;
     int weight = 400;
+    // Dafin: a font the person picked in the Template tab that has no file Dafin ships: the painter asks
+    // the system font manager for `family` at `weight` (installed or user-added fonts) instead of a file.
+    bool system = false;
 };
 
 struct ParamSpec

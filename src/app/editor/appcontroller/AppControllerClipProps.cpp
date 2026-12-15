@@ -1965,6 +1965,22 @@ void AppController::setClipReverse(int trackIndex, int clipIndex, bool reverse)
     finishEdit(reverse ? tr("Clip reversed") : tr("Clip forward"));
 }
 
+void AppController::setClipAudioMuted(int trackIndex, int clipIndex, bool muted)
+{
+    if (!isValidClipIndex(trackIndex, clipIndex))
+        return;
+    drift::Clip &clip = m_project.tracks()[trackIndex].clips[clipIndex];
+    if (clip.type != drift::ClipType::Video && clip.type != drift::ClipType::Audio
+        && clip.type != drift::ClipType::Composite)
+        return;
+    if (clip.audioMuted == muted)
+        return;
+    const drift::Project before = m_project;
+    clip.audioMuted = muted;
+    pushProjectEdit(before, muted ? tr("Mute clip") : tr("Unmute clip"));
+    finishEdit(muted ? tr("Clip muted") : tr("Clip unmuted"));
+}
+
 bool AppController::setClipFrameInterpolation(int trackIndex, int clipIndex, const QString &mode)
 {
     if (!isValidClipIndex(trackIndex, clipIndex))

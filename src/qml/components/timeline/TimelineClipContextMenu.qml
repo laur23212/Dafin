@@ -25,6 +25,7 @@ ThemedContextMenu {
                 && EditorState.canMergeAllSubtitlesOnTrack(owner.trackIndex)
         const clip = EditorState.clipAt(owner.trackIndex, owner.clipIndex) || {}
         clipReversed = !!clip.reverse
+        clipMuted = !!clip.audioMuted
         rebuildMoveToTrackMenu()
         rebuildSpeedMenu()
     }
@@ -35,6 +36,7 @@ ThemedContextMenu {
     readonly property bool retimable: owner.clipData.kind === "video" || owner.clipData.kind === "audio"
                                       || owner.clipData.kind === "composite"
     property bool clipReversed: false
+    property bool clipMuted: false // Dafin: Mute / Unmute
     property var speedMenu: null
 
     function rebuildSpeedMenu() {
@@ -246,6 +248,14 @@ ThemedContextMenu {
                 && EditorState.playheadSeconds < owner.clipData.start + owner.clipData.duration
         onTriggered: EditorState.splitClipAt(owner.trackIndex, owner.clipIndex,
                                              EditorState.playheadSeconds)
+    }
+    ThemedMenuItem {
+        // Dafin: silences just this clip and keeps its volume line, so Unmute brings the sound back as it was.
+        text: clipContextMenu.clipMuted ? qsTr("Unmute") : qsTr("Mute")
+        icon.name: clipContextMenu.clipMuted ? Theme.icons.volumeHigh : Theme.icons.volumeOff
+        visible: owner.clipData.kind === "video" || owner.clipData.kind === "audio"
+                 || owner.clipData.kind === "composite"
+        onTriggered: EditorState.setClipAudioMuted(owner.trackIndex, owner.clipIndex, !clipContextMenu.clipMuted)
     }
     ThemedMenuItem {
         text: qsTr("Separate audio")

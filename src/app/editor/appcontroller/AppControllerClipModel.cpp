@@ -1056,6 +1056,7 @@ QVariantMap AppController::clipToMap(const drift::Clip &clip, const drift::Clip 
         {QStringLiteral("linkId"), clip.linkId},
         {QStringLiteral("audioStreamIndex"), clip.audioStreamIndex},
         {QStringLiteral("pan"), clip.pan},
+        {QStringLiteral("audioMuted"), clip.audioMuted},
         {QStringLiteral("volume"), clip.volume.isEmpty() ? 1.0 : clip.volume.evaluateAt(0)},
         {QStringLiteral("fadeIn"), drift::usToSeconds(edgeHandleUs(clip, true))},
         {QStringLiteral("fadeOut"), drift::usToSeconds(edgeHandleUs(clip, false))},

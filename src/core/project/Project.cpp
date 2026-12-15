@@ -296,6 +296,7 @@ QJsonObject clipToJson(const Clip &clip)
         {QStringLiteral("sourceVideoClipId"), clip.sourceVideoClipId},
         {QStringLiteral("linkLoose"), clip.linkLoose},
         {QStringLiteral("suppressEmbeddedAudio"), clip.suppressEmbeddedAudio},
+        {QStringLiteral("audioMuted"), clip.audioMuted},
         {QStringLiteral("audioStreamIndex"), clip.audioStreamIndex},
         {QStringLiteral("type"), clipTypeToString(clip.type)},
         {QStringLiteral("adjustmentKind"), adjustmentKindToString(clip.adjustmentKind)},
@@ -500,6 +501,7 @@ Clip clipFromJsonV2(const QJsonObject &object, int canvasW = 1920, int canvasH =
     clip.sourceVideoClipId = object.value(QStringLiteral("sourceVideoClipId")).toString();
     clip.linkLoose = object.value(QStringLiteral("linkLoose")).toBool(false);
     clip.suppressEmbeddedAudio = object.value(QStringLiteral("suppressEmbeddedAudio")).toBool(false);
+    clip.audioMuted = object.value(QStringLiteral("audioMuted")).toBool(false);
     clip.audioStreamIndex = object.value(QStringLiteral("audioStreamIndex")).toInt(0);
     clip.type = clipTypeFromString(object.value(QStringLiteral("type")).toString());
     clip.adjustmentKind =
