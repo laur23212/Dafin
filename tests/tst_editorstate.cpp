@@ -175,12 +175,31 @@ class EditorStateTest : public QObject
 {
     Q_OBJECT
 
+    QString m_savedOrg;
+    QString m_savedApp;
+
 private slots:
     // Dafin: "Keep tracks packed together" is on by default; the older tests here address tracks by
     // index and expect them to stay put, so the suite runs with it off and the tests of the packing
     // itself switch it on.
-    void initTestCase() { QSettings().setValue(QStringLiteral("timeline/keepTracksPacked"), false); }
-    void cleanupTestCase() { QSettings().remove(QStringLiteral("timeline/keepTracksPacked")); }
+    // The names make QSettings() persist on Windows too (the registry needs them); without them the
+    // setting was not stored there and the packing stayed on for every test.
+    void initTestCase()
+    {
+        m_savedOrg = QCoreApplication::organizationName();
+        m_savedApp = QCoreApplication::applicationName();
+        QCoreApplication::setOrganizationName(QStringLiteral("DriftTest"));
+        QCoreApplication::setApplicationName(QStringLiteral("DriftTestEditorState"));
+        QSettings().setValue(QStringLiteral("timeline/keepTracksPacked"), false);
+        QSettings().sync();
+    }
+    void cleanupTestCase()
+    {
+        QSettings().remove(QStringLiteral("timeline/keepTracksPacked"));
+        QSettings().sync();
+        QCoreApplication::setOrganizationName(m_savedOrg);
+        QCoreApplication::setApplicationName(m_savedApp);
+    }
     void keepTracksPackedRemovesATrackTheMoveEmptied();
     void keepTracksPackedAddsOneAdjacentTrackWhenDroppingAboveOrBelow();
     void keepTracksPackedPacksTracksEmptiedByADeleteAndUndoesInOneStep();
