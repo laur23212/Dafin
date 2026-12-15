@@ -6,9 +6,12 @@ import Drift
 // Dafin: shown after a project opens with media files that could not be found. It lists them
 // (EditorState.bin.missingMediaList): the files that must be found again first, each with its own
 // Relink…, then derived files (mattes, face tracks, depth maps) that re-running their tool can
-// re-make. Thumbnails and filmstrips are rebuilt on their own and never listed. "Find in folder…"
-// walks the chosen folder (and the folders inside it) by name and size. Every relink is one
-// undoable edit; nothing is repaired, deleted or repointed without the person choosing it.
+// re-make. Thumbnails and filmstrips are rebuilt on their own and never listed. "Add folder…" builds
+// a list of places to look (an SD card, the desktop, a backup drive); "Search" walks all of them, and
+// the folders inside them, by name and size in one go. The dialog stays open after a search, so
+// more folders can be added for what is still missing; it can be opened again at any time from the
+// Media bin's missing-media bar or File › Find missing media…. Every relink is one undoable edit;
+// nothing is repaired, deleted or repointed without the person choosing it.
 ThemedDialog {
     id: root
 
@@ -17,12 +20,26 @@ ThemedDialog {
     // Dafin: the missing files Dafin downloaded itself, and how many are being fetched again.
     property var restorable: []
     property int restoring: 0
+    // Dafin: the folders to search, [{ url, text }], kept while the dialog lives so a second search
+    // for what is still missing does not need them picked again.
+    property var folders: []
 
     title: qsTr("Some media can’t be found")
-    acceptText: qsTr("Find in folder…")
-    rejectText: qsTr("Later")
+    // The search button lives in the footer extras: the dialog has to stay open after a search.
+    showAccept: false
+    rejectText: qsTr("Close")
     rejectVariant: "secondary"
-    preferredWidth: 560
+    preferredWidth: 600
+
+    footerExtra: [
+        ThemedButton {
+            text: root.folders.length > 1 ? qsTr("Search %n folder(s)", "", root.folders.length)
+                                          : qsTr("Search folder")
+            variant: "primary"
+            enabled: root.folders.length > 0
+            onClicked: root.searchFolders()
+        }
+    ]
 
     function refresh() {
         entries = EditorState.bin.missingMediaList()
@@ -57,16 +74,45 @@ ThemedDialog {
         refresh()
     }
 
-    onAccepted: {
-        var url = FileDialogs.openDirectory(qsTr("Find Missing Media"))
+    function folderText(url) {
+        var text = decodeURIComponent(url.toString().replace(/^file:\/\//, ""))
+        // file:///E:/clips -> E:/clips (a leading slash only belongs before a Unix path).
+        if (/^\/[A-Za-z]:/.test(text))
+            text = text.slice(1)
+        return text
+    }
+
+    function addFolder() {
+        var url = FileDialogs.openDirectory(qsTr("Add a folder to search"))
         if (!url || url.toString() === "")
             return
-        var found = EditorState.bin.relinkMissingFromFolder(url)
-        const unsure = EditorState.bin.ambiguousRelinks()
+        var text = folderText(url)
+        for (var i = 0; i < folders.length; ++i) {
+            if (folders[i].text === text)
+                return
+        }
+        folders = folders.concat([{ "url": url, "text": text }])
+    }
+
+    function removeFolder(index) {
+        var next = folders.slice()
+        next.splice(index, 1)
+        folders = next
+    }
+
+    function searchFolders() {
+        if (folders.length === 0)
+            return
+        var urls = folders.map(function (f) { return f.url })
+        var found = EditorState.bin.relinkMissingFromFolders(urls)
+        var unsure = EditorState.bin.ambiguousRelinks()
+        refresh()
         if (unsure > 0)
             Toasts.warning(qsTr("%n file(s) have more than one possible match there. Use Relink… to choose each.", "", unsure))
         else if (found === 0)
-            Toasts.warning(qsTr("No missing files were found in that folder."))
+            Toasts.warning(qsTr("No missing files were found in those folders. Is the SD card or drive plugged in?"))
+        if (EditorState.bin.missingMediaCount() === 0 && entries.length === 0)
+            close()
     }
 
     Connections {
@@ -90,7 +136,51 @@ ThemedDialog {
             Layout.fillWidth: true
             size: "sm"
             wrapMode: Text.WordWrap
-            text: qsTr("%n media file(s) used by this project are missing. Relink each one, or pick the folder they are in now (or a folder above it) and Dafin will look for them by name and size.", "", root.count)
+            text: qsTr("%n media file(s) used by this project are missing. Add the folders they are in now (an SD card, the desktop, a backup drive, or a folder above them) and Dafin will look through all of them by name and size. Or relink the files one at a time.", "", root.count)
+        }
+
+        RowLayout {
+            Layout.fillWidth: true
+            spacing: Theme.spacingSm
+
+            ThemedLabel {
+                Layout.fillWidth: true
+                size: "sm"
+                font.bold: true
+                text: root.folders.length > 0 ? qsTr("Folders to search") : qsTr("No folders added yet")
+            }
+
+            ThemedButton {
+                variant: "secondary"
+                text: qsTr("Add folder…")
+                onClicked: root.addFolder()
+            }
+        }
+
+        Repeater {
+            model: root.folders
+
+            RowLayout {
+                id: folderRow
+                Layout.fillWidth: true
+                spacing: Theme.spacingSm
+
+                required property var modelData
+                required property int index
+
+                ThemedLabel {
+                    Layout.fillWidth: true
+                    size: "sm"
+                    elide: Text.ElideMiddle
+                    text: folderRow.modelData.text
+                }
+
+                ThemedButton {
+                    variant: "secondary"
+                    text: qsTr("Remove")
+                    onClicked: root.removeFolder(folderRow.index)
+                }
+            }
         }
 
         RowLayout {

@@ -143,6 +143,15 @@ public:
     // name and, when the project knows it, size; relinks what it finds as one undoable edit, through
     // relinkSiblings. Returns how many files were found (0 = nothing changed).
     Q_INVOKABLE int relinkMissingFromFolder(const QUrl &folder);
+    // Dafin: the same search over several folders at once (half the recordings on the SD card, half
+    // on the desktop). `folders` holds QUrls; ones that are not there, repeats, and folders inside
+    // another listed folder are skipped. One undoable edit for everything found. A file that fits
+    // two missing files, or that two folders both hold, is left alone and counted in
+    // ambiguousRelinks().
+    Q_INVOKABLE int relinkMissingFromFolders(const QVariantList &folders);
+    // Dafin: how many of the project's media files are not on disk right now. Counts the same files
+    // the red ! badge marks in the Media bin, so a bar can show while any are missing.
+    Q_INVOKABLE int missingMediaCount() const;
     // Dafin: missing files the last folder search left alone because more than one match fitted.
     Q_INVOKABLE int ambiguousRelinks() const { return m_ambiguousRelinks; }
     // Dafin: the files the open project uses that are not on disk, one entry per path, from

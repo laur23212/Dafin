@@ -642,6 +642,48 @@ Item {
         onCancelRequested: EditorState.bin.cancelEdit()
     }
 
+    // Dafin: stays for as long as any of the project's media is missing, so the relink dialog is one
+    // click away after it was closed with "Close" (the red ! on a thumbnail marks which files).
+    Item {
+        id: missingMediaRow
+        readonly property int missing: {
+            void root._badgeRevision
+            return EditorState.bin.missingMediaCount()
+        }
+        anchors.top: conversionStatusRow.bottom
+        anchors.topMargin: visible ? Theme.spacingSm : 0
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.leftMargin: Theme.pagePadding
+        anchors.rightMargin: Theme.pagePadding
+        visible: missing > 0
+        height: visible ? Math.max(missingText.implicitHeight, findMissingButton.implicitHeight) : 0
+
+        Text {
+            id: missingText
+            anchors.left: parent.left
+            anchors.right: findMissingButton.left
+            anchors.rightMargin: Theme.spacingMd
+            anchors.verticalCenter: parent.verticalCenter
+            text: qsTr("%n media file(s) can’t be found", "", missingMediaRow.missing)
+            color: Theme.c.scenesTab.warning
+            font.family: Theme.fontFamily
+            font.pixelSize: Theme.fontSizeXs
+            elide: Text.ElideRight
+        }
+        ThemedButton {
+            id: findMissingButton
+            anchors.right: parent.right
+            anchors.verticalCenter: parent.verticalCenter
+            variant: "secondary"
+            text: qsTr("Find…")
+            onClicked: {
+                if (ShellBridge.main && ShellBridge.main.openMissingMedia)
+                    ShellBridge.main.openMissingMedia()
+            }
+        }
+    }
+
     GridView {
         id: grid
         // As many columns as fit at the nominal card size, rounded, with the cards stretched or
@@ -651,7 +693,7 @@ Item {
         readonly property real cardSize: Math.floor(width / columnCount) - Theme.assetCardGap
         visible: root.gridMode && root.combinedItems.length > 0
 
-        anchors.top: conversionStatusRow.bottom
+        anchors.top: missingMediaRow.bottom
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.bottom: parent.bottom
@@ -682,7 +724,7 @@ Item {
         id: listColumn
         visible: !root.gridMode && root.combinedItems.length > 0
 
-        anchors.top: conversionStatusRow.bottom
+        anchors.top: missingMediaRow.bottom
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.bottom: parent.bottom

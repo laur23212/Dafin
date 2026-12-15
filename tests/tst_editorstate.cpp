@@ -321,6 +321,7 @@ private slots:
     void downloadOnlyInUndoHistoryTravelsInTheProject();
     void downloadsAreKeptOnlyForSavedProjectsThatExist();
     void folderRelinkLeavesAmbiguousMatchesAlone();
+    void folderRelinkSearchesSeveralFoldersAtOnce();
     void unreadableRecoveryIsKeptAndAskedAboutAgain();
     void pendingRecoverySnapshotIsNeverOverwritten();
     void discardedRecoverySnapshotsKeepTheNewestThree();
@@ -3202,6 +3203,69 @@ void EditorStateTest::folderRelinkLeavesAmbiguousMatchesAlone()
     QCOMPARE(state.m_project.asset(QStringLiteral("ambiguous"))->path, dir.filePath(QStringLiteral("gone/x/shot.wav")));
     QCOMPARE(state.m_project.asset(QStringLiteral("byFolder"))->path, dir.filePath(QStringLiteral("found/camB/clip.wav")));
     QCOMPARE(state.m_project.asset(QStringLiteral("unique"))->path, dir.filePath(QStringLiteral("found/only.wav")));
+}
+
+void EditorStateTest::folderRelinkSearchesSeveralFoldersAtOnce()
+{
+    // Half the recordings on an SD card, half on the desktop, one clip missing from both, and a
+    // third folder that is not there at all (the card is out).
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const auto put = [&dir](const QString &rel, const char *bytes) {
+        const QString path = dir.filePath(rel);
+        QDir().mkpath(QFileInfo(path).absolutePath());
+        QFile file(path);
+        if (file.open(QIODevice::WriteOnly))
+            file.write(bytes);
+        return path;
+    };
+    put(QStringLiteral("card/DCIM/c1115.wav"), "AAAA");
+    put(QStringLiteral("card/DCIM/c1116.wav"), "BBBB");
+    put(QStringLiteral("desktop/clips/c1117.wav"), "CCCC");
+
+    AssetLibrary library;
+    AppController state(&library);
+    const auto missing = [&](const QString &id, const QString &name) {
+        drift::MediaAsset asset;
+        asset.id = id;
+        asset.path = dir.filePath(QStringLiteral("gone/") + name);
+        asset.name = name;
+        asset.kind = drift::MediaKind::Audio;
+        asset.sourceSize = 4;
+        state.m_project.addAsset(asset);
+    };
+    missing(QStringLiteral("a"), QStringLiteral("c1115.wav"));
+    missing(QStringLiteral("b"), QStringLiteral("c1116.wav"));
+    missing(QStringLiteral("c"), QStringLiteral("c1117.wav"));
+    missing(QStringLiteral("d"), QStringLiteral("c1122.wav"));
+    library.setProject(&state.m_project);
+    QCOMPARE(state.m_bin->missingMediaCount(), 4);
+
+    const QVariantList folders{
+        QVariant::fromValue(QUrl::fromLocalFile(dir.filePath(QStringLiteral("card")))),
+        QVariant::fromValue(QUrl::fromLocalFile(dir.filePath(QStringLiteral("desktop")))),
+        // Inside a folder already listed, and one that does not exist: both skipped.
+        QVariant::fromValue(QUrl::fromLocalFile(dir.filePath(QStringLiteral("card/DCIM")))),
+        QVariant::fromValue(QUrl::fromLocalFile(dir.filePath(QStringLiteral("unplugged")))),
+    };
+    QCOMPARE(state.m_bin->relinkMissingFromFolders(folders), 3);
+    QCOMPARE(state.m_bin->ambiguousRelinks(), 0);
+    QCOMPARE(state.m_project.asset(QStringLiteral("a"))->path, dir.filePath(QStringLiteral("card/DCIM/c1115.wav")));
+    QCOMPARE(state.m_project.asset(QStringLiteral("b"))->path, dir.filePath(QStringLiteral("card/DCIM/c1116.wav")));
+    QCOMPARE(state.m_project.asset(QStringLiteral("c"))->path, dir.filePath(QStringLiteral("desktop/clips/c1117.wav")));
+    QCOMPARE(state.m_project.asset(QStringLiteral("d"))->path, dir.filePath(QStringLiteral("gone/c1122.wav")));
+    QCOMPARE(state.m_bin->missingMediaCount(), 1);
+
+    // The same file in two of the folders is not a guess to make: it is left for the person.
+    put(QStringLiteral("backup/c1122.wav"), "DDDD");
+    put(QStringLiteral("desktop/c1122.wav"), "DDDD");
+    const QVariantList both{
+        QVariant::fromValue(QUrl::fromLocalFile(dir.filePath(QStringLiteral("backup")))),
+        QVariant::fromValue(QUrl::fromLocalFile(dir.filePath(QStringLiteral("desktop")))),
+    };
+    QCOMPARE(state.m_bin->relinkMissingFromFolders(both), 0);
+    QCOMPARE(state.m_bin->ambiguousRelinks(), 1);
+    QCOMPARE(state.m_bin->missingMediaCount(), 1);
 }
 
 void EditorStateTest::unreadableRecoveryIsKeptAndAskedAboutAgain()

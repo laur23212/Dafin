@@ -1209,6 +1209,11 @@ ApplicationWindow {
 
     readonly property bool mediaPreviewWindowOpen: mediaPreviewWindowLoader.shown
 
+    // Dafin: reopens the missing-media dialog, for after "Close" (Media bin bar, File menu).
+    function openMissingMedia() {
+        missingMediaDialogLoader.ensure().openFor(EditorState.bin.missingMediaCount())
+    }
+
     function openMediaPreview(assetIndex) {
         if (workspace.pool.sourceLabShown) {
             EditorState.sourceLab.load(AssetLibrary.assetIdAt(assetIndex))

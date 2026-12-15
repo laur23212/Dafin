@@ -54,6 +54,18 @@ EditorHeaderMenuButton {
         enabled: !MediaImport.importing
         onTriggered: MediaImport.browseAndImport()
     }
+    // Dafin: greyed out unless some of the project's media is missing.
+    EditorHeaderMenuItem {
+        text: qsTr("Find missing media…")
+        enabled: {
+            void AssetLibrary.badgeRevision
+            return EditorState.bin.missingMediaCount() > 0
+        }
+        onTriggered: {
+            if (ShellBridge.main && ShellBridge.main.openMissingMedia)
+                ShellBridge.main.openMissingMedia()
+        }
+    }
     ThemedMenuSeparator { }
     EditorHeaderMenuItem {
         text: qsTr("Save project")

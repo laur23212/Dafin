@@ -14,6 +14,7 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QFutureWatcher>
+#include <QMap>
 #include <QSet>
 #include <QtConcurrent>
 
@@ -1101,10 +1102,54 @@ void MediaBinController::relinkSiblings()
 
 int MediaBinController::relinkMissingFromFolder(const QUrl &folder)
 {
+    return relinkMissingFromFolders(QVariantList{QVariant::fromValue(folder)});
+}
+
+int MediaBinController::missingMediaCount() const
+{
+    return m_app->m_assetLibrary ? m_app->m_assetLibrary->missingCount() : 0;
+}
+
+int MediaBinController::relinkMissingFromFolders(const QVariantList &folders)
+{
     AssetLibrary *library = m_app->m_assetLibrary;
     m_ambiguousRelinks = 0;
-    const QString root = folder.toLocalFile();
-    if (!library || root.isEmpty() || !QFileInfo(root).isDir())
+    if (!library)
+        return 0;
+
+    // Dafin: the folders to search. Ones that are gone (an SD card that is not in), repeats, and
+    // folders inside another listed folder are dropped, so no file is walked or counted twice.
+    constexpr Qt::CaseSensitivity kPathCase =
+#ifdef Q_OS_WIN
+        Qt::CaseInsensitive;
+#else
+        Qt::CaseSensitive;
+#endif
+    // Resolved path -> the path as picked: the resolved one finds repeats and nesting, the picked
+    // one is walked, so a relinked file keeps the drive letter or link the person chose.
+    QMap<QString, QString> picked;
+    for (const QVariant &value : folders) {
+        const QUrl url = value.userType() == QMetaType::QUrl ? value.toUrl() : QUrl::fromUserInput(value.toString());
+        const QString local = url.isLocalFile() ? url.toLocalFile() : value.toString();
+        const QFileInfo info(local);
+        if (local.isEmpty() || !info.isDir())
+            continue;
+        const QString canonical = info.canonicalFilePath();
+        if (!canonical.isEmpty() && !picked.contains(canonical))
+            picked.insert(canonical, info.absoluteFilePath());
+    }
+    QStringList searchRoots;
+    const QStringList resolved = picked.keys();
+    for (auto root = picked.cbegin(); root != picked.cend(); ++root) {
+        const bool inside = std::any_of(resolved.cbegin(), resolved.cend(), [&](const QString &other) {
+            return other != root.key()
+                && root.key().startsWith(other.endsWith(QLatin1Char('/')) ? other : other + QLatin1Char('/'),
+                                         kPathCase);
+        });
+        if (!inside)
+            searchRoots.append(root.value());
+    }
+    if (searchRoots.isEmpty())
         return 0;
 
     // The missing files, by lower-cased name: one walk of the folder serves all of them.
@@ -1121,30 +1166,39 @@ int MediaBinController::relinkMissingFromFolder(const QUrl &folder)
     // Dafin: every candidate is collected before any is taken. A name and a size do not identify a
     // file, so one is used only when it is the single best match for exactly one missing file.
     QHash<QString, QStringList> candidates; // missing path -> files that could be it
+    QSet<QString> seenPairs;               // "file|missing path" pairs already noted, whichever folder found them
     constexpr int kMaxFilesWalked = 200000;
-    int walked = 0;
-    QDirIterator it(root, QDir::Files | QDir::Readable, QDirIterator::Subdirectories);
-    while (it.hasNext() && walked < kMaxFilesWalked) {
-        ++walked;
-        const QFileInfo candidate(it.next());
-        const auto found = wanted.constFind(candidate.fileName().toLower());
-        if (found == wanted.constEnd())
-            continue;
-        const QString candidatePath = candidate.absoluteFilePath();
-        if (library->indexOfPath(candidatePath) >= 0)
-            continue;
-        for (const drift::MediaAsset *asset : found.value()) {
-            // Projects from before fingerprints have no size to compare; the name has to do.
-            if (asset->sourceSize > 0 && candidate.size() != asset->sourceSize)
+    for (const QString &root : std::as_const(searchRoots)) {
+        int walked = 0;
+        QDirIterator it(root, QDir::Files | QDir::Readable, QDirIterator::Subdirectories);
+        while (it.hasNext() && walked < kMaxFilesWalked) {
+            ++walked;
+            const QFileInfo candidate(it.next());
+            const auto found = wanted.constFind(candidate.fileName().toLower());
+            if (found == wanted.constEnd())
                 continue;
-            candidates[asset->path].append(candidatePath);
+            const QString candidatePath = candidate.absoluteFilePath();
+            if (library->indexOfPath(candidatePath) >= 0)
+                continue;
+            const QString identity = candidate.canonicalFilePath();
+            for (const drift::MediaAsset *asset : found.value()) {
+                // Projects from before fingerprints have no size to compare; the name has to do.
+                if (asset->sourceSize > 0 && candidate.size() != asset->sourceSize)
+                    continue;
+                // The same file reached twice (a link, a shortcut folder) is one candidate.
+                if (!seenPairs.contains(identity + QLatin1Char('|') + asset->path)) {
+                    seenPairs.insert(identity + QLatin1Char('|') + asset->path);
+                    candidates[asset->path].append(candidatePath);
+                }
+            }
         }
-    }
-    // A search cut short cannot say a match is the only one.
-    if (it.hasNext()) {
-        m_app->setLastMessage(tr("That folder holds too many files to search. Pick a folder closer to the media."),
-                              QStringLiteral("warning"));
-        return 0;
+        // A search cut short cannot say a match is the only one.
+        if (it.hasNext()) {
+            m_app->setLastMessage(tr("“%1” holds too many files to search. Pick a folder closer to the media.")
+                                      .arg(QDir::toNativeSeparators(root)),
+                                  QStringLiteral("warning"));
+            return 0;
+        }
     }
 
     // Between files of the same name, the one sharing more of the old folder names wins.
