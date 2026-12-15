@@ -14,6 +14,7 @@
 #include "app/assistant/LocalLlm.h"
 #include "app/style/StyleDriveSync.h"
 #include "app/jobs/audio/TtsController.h"
+#include "app/jobs/audio/AiMusicController.h"
 #include "app/jobs/audio/SpeechScriptHighlighter.h"
 #include "app/style/StyleLearner.h"
 #include "app/online/library/SecretStore.h"
@@ -1131,6 +1132,12 @@ int main(int argc, char *argv[])
              });
          }});
     qmlRegisterSingletonInstance("Drift", 1, 0, "Assistant", &assistant);
+    // Dafin: Audio › AI music (ACE-Step 1.5, HeartMuLa, YuE2 on audio.cpp). Nothing runs until a
+    // model is installed and the user makes a song; it reads the same hardware probe as local AI.
+    static AiMusicController aiMusic(&editorState, &addonManager);
+    aiMusic.setHardware([] { return localLlm.vramGb(); }, [] { return localLlm.ramGb(); });
+    QObject::connect(&localLlm, &dafin::assistant::LocalLlm::hardwareChanged, &aiMusic, &AiMusicController::refresh);
+    qmlRegisterSingletonInstance("Drift", 1, 0, "AiMusic", &aiMusic);
     // Dafin: learning mode ("Learn my style"). Records nothing until the user switches it on.
     static dafin::style::StyleLearner styleLearner(&editorState);
     qmlRegisterSingletonInstance("Drift", 1, 0, "StyleLearner", &styleLearner);

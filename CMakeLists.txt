@@ -1875,6 +1875,10 @@ target_sources(driftapp PRIVATE
     src/app/jobs/audio/TtsEngines.cpp
     src/app/jobs/audio/MossTts.h
     src/app/jobs/audio/MossTts.cpp
+    src/app/jobs/audio/AiMusic.h
+    src/app/jobs/audio/AiMusic.cpp
+    src/app/jobs/audio/AiMusicController.h
+    src/app/jobs/audio/AiMusicController.cpp
     src/app/jobs/audio/VoiceLibrary.h
     src/app/jobs/audio/VoiceLibrary.cpp
     src/app/jobs/audio/SpeechScriptHighlighter.h
@@ -2748,6 +2752,9 @@ qt_add_qml_module(drift
         src/qml/components/assets/SpeechScriptEditor.qml
         src/qml/components/assets/SpeechNotice.qml
         src/qml/components/assets/SpeechExtras.qml
+        src/qml/components/assets/AiMusicPanel.qml
+        src/qml/components/assets/AiMusicModelCard.qml
+        src/qml/components/assets/AiMusicDisclaimer.qml
         src/qml/components/assets/SpeechSamplePlayer.qml
         src/qml/components/assets/SpeechEnginePicker.qml
         src/qml/components/assets/StickersTab.qml

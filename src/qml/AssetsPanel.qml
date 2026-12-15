@@ -1334,6 +1334,11 @@ PanelFrame {
                         densityKey: "sounds"
                         builtinLabel: qsTr("Audio effects")
                         onAdded: root.addCompleted()
+                        // Dafin: songs made on this computer (ACE-Step 1.5, HeartMuLa, YuE2), each an optional download.
+                        extraLabel: qsTr("AI music")
+                        extra: Component {
+                            AiMusicPanel { }
+                        }
                         builtin: Component {
                             SoundsTab {
                                 Component.onCompleted: root.restoreBrowserTab(this, "sounds")

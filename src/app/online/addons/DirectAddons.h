@@ -50,6 +50,11 @@ struct Resolve
     QStringList patterns;  // regular expressions on the file / asset name, best first
     QString targetDir;     // where the file goes inside the add-on, e.g. "models/llm"
     qint64 approxSize = 0; // shown until the real size is known
+    // Dafin AI music: a model in several pieces (weights, a codec, small config files). Every
+    // pattern must find its own file, each file keeps its path in the repository under targetDir,
+    // and a small file Hugging Face keeps in git rather than LFS (no SHA-256 published) is checked
+    // by its git blob id and size instead. Hugging Face only.
+    bool everyPattern = false;
 };
 
 struct Addon

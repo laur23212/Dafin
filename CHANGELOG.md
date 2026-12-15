@@ -46,6 +46,8 @@ Tracks work done on `main` **since the last public release**. Use this to see wh
 
 ## ✨ Added
 
+- **AI music** (Audio › AI music): make songs with vocals, or instrumentals, on your own computer, free and offline. Three models, each an optional download with one button that also sets up the engine they run on: **ACE-Step 1.5** (fast, songs or instrumentals, MIT, fine for monetised videos), **HeartMuLa** (follows your lyrics closely, Apache-2.0) and **YuE2** (the most polished, but non-commercial only: its licence is accepted before it downloads). Describe the music, add lyrics if you want vocals, pick a length, and the song goes into Media or straight onto the timeline. Each card says whether your computer runs the model well. A note at the top explains what to check before publishing an AI song.
+
 - Start screen: 35 more messages under the Dafin title, and the one about God and Claude now says "a Claude subscription".
 - Stock Media: Internet Archive, Wikimedia Commons, NASA and Europeana have **All / Videos / Pictures** buttons, so you can list only videos or only pictures.
 - Learn my style: drag a style up or down in the menu to reorder the list, and the order is kept. The current style is now filled, outlined and ticked in the theme colour, so it is clear which one is selected. While learning, the menu says which style is being learned and marks its row with a pulsing **Learning** tag.

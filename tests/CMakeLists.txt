@@ -1258,3 +1258,13 @@ qt_add_executable(tst_romanianspeech
 target_include_directories(tst_romanianspeech PRIVATE ../src)
 target_link_libraries(tst_romanianspeech PRIVATE Qt6::Test Qt6::Network driftcore driftengine)
 add_test(NAME RomanianSpeech COMMAND tst_romanianspeech)
+
+# Dafin AI music (Audio › AI music) without the models or audio.cpp: request checks, where a song
+# is made on given hardware, each model's command line, finding an installed model, reading the log.
+qt_add_executable(tst_aimusic
+    tst_aimusic.cpp
+    ../src/app/jobs/audio/AiMusic.cpp
+)
+target_include_directories(tst_aimusic PRIVATE ../src)
+target_link_libraries(tst_aimusic PRIVATE Qt6::Test driftcore driftengine)
+add_test(NAME AiMusic COMMAND tst_aimusic)

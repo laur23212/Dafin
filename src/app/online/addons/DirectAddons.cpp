@@ -21,6 +21,7 @@
 
 #include "core/base/ZipArchive.h"
 
+#include <algorithm>
 #include <memory>
 #include <optional>
 #include <vector>
@@ -741,6 +742,283 @@ bool unpackArchive(const QString &archive, const QString &dir, const std::functi
 #endif
 }
 
+// ---- Dafin AI music: ACE-Step 1.5, HeartMuLa, YuE2 on audio.cpp ---------------------------------
+
+// audio.cpp (github.com/0xShug0/audio.cpp, Apache-2.0, ShugoAI LLC): one C++ program on ggml that runs
+// all three song models, so nothing needs Python. Its release builds bundle audiocpp_cli with the ggml
+// libraries; Dafin runs the CLI once per song (AiMusic.cpp). The Vulkan build runs on NVIDIA, AMD and
+// Intel graphics cards and still has the processor backend; the CPU build is for computers without one.
+constexpr char kAudioCppTag[] = "v0.9.8";
+
+QStringList audioCppAssetPatterns(bool vulkan)
+{
+    const QString platform = currentPlatform();
+    const QString flavour = vulkan ? QStringLiteral("vulkan") : QStringLiteral("cpu");
+    // The "portable" builds leave out instructions an older processor may not have; they come first.
+    if (platform == QLatin1String("win-x64"))
+        return {QStringLiteral("^audio-v.+-bin-windows-x64-%1-portable\\.zip$").arg(flavour),
+                QStringLiteral("^audio-v.+-bin-windows-x64-%1\\.zip$").arg(flavour)};
+    if (platform == QLatin1String("linux-x64"))
+        return {QStringLiteral("^audio-v.+-bin-ubuntu-x64-%1-portable\\.tar\\.gz$").arg(flavour),
+                QStringLiteral("^audio-v.+-bin-ubuntu-x64-%1\\.tar\\.gz$").arg(flavour)};
+    return {};
+}
+
+const char kAudioCppNotice[] =
+    "audio.cpp, Copyright 2026 ShugoAI LLC, and contributors.\n"
+    "Licensed under the Apache License, Version 2.0 (the \"License\"); you may not use these files\n"
+    "except in compliance with the License. You may obtain a copy of the License at\n"
+    "\n"
+    "    https://www.apache.org/licenses/LICENSE-2.0\n"
+    "\n"
+    "Unless required by applicable law or agreed to in writing, software distributed under the\n"
+    "License is distributed on an \"AS IS\" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND,\n"
+    "either express or implied. See the License for the specific language governing permissions\n"
+    "and limitations under the License.\n"
+    "\n"
+    "The release build bundles ggml (MIT, the ggml authors). The complete licence is installed beside\n"
+    "the program as LICENSE.\n";
+
+const char kAceStepNotice[] =
+    "ACE-Step 1.5 by ACE Studio and StepFun, MIT License. GGUF conversion by the audio.cpp project.\n"
+    "\n"
+    "Permission is hereby granted, free of charge, to any person obtaining a copy of this software\n"
+    "and associated documentation files (the \"Software\"), to deal in the Software without\n"
+    "restriction, including without limitation the rights to use, copy, modify, merge, publish,\n"
+    "distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the\n"
+    "Software is furnished to do so, subject to the following conditions:\n"
+    "\n"
+    "The above copyright notice and this permission notice shall be included in all copies or\n"
+    "substantial portions of the Software.\n"
+    "\n"
+    "THE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING\n"
+    "BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND\n"
+    "NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM,\n"
+    "DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,\n"
+    "OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.\n";
+
+const char kHeartMuLaNotice[] =
+    "HeartMuLa-oss-3B and HeartCodec-oss by the HeartMuLa team. GGUF conversion by the audio.cpp project.\n"
+    "Licensed under the Apache License, Version 2.0 (the \"License\"); you may not use these files\n"
+    "except in compliance with the License. You may obtain a copy of the License at\n"
+    "\n"
+    "    https://www.apache.org/licenses/LICENSE-2.0\n"
+    "\n"
+    "Unless required by applicable law or agreed to in writing, software distributed under the\n"
+    "License is distributed on an \"AS IS\" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND,\n"
+    "either express or implied. See the License for the specific language governing permissions\n"
+    "and limitations under the License.\n";
+
+const char kYue2Notice[] =
+    "YuE2-3B and YuE2-Vae by M-A-P (Multimodal Art Projection) and HKUST. GGUF conversion by the\n"
+    "audio.cpp project. Licensed under the Creative Commons Attribution-NonCommercial 4.0\n"
+    "International License (CC BY-NC 4.0): https://creativecommons.org/licenses/by-nc/4.0/legalcode\n"
+    "\n"
+    "You may share and adapt the model for non-commercial purposes only, giving appropriate credit\n"
+    "(\"YuE2 by M-A-P\"), linking to the licence and saying whether changes were made. The licence\n"
+    "comes with no warranties. The legal code at the address above is the binding text.\n";
+
+// Shown in Extras and in the Audio tab with an "I accept" box; installing waits for it.
+const char kYue2Terms[] =
+    "YuE2 is licensed for non-commercial use only (CC BY-NC 4.0). By installing it you agree that:\n"
+    "1. you will not use YuE2, or the songs it makes, for commercial purposes: no monetised videos or "
+    "channels, no sponsored content, no paid client work, no selling or licensing the songs, and no "
+    "streaming-platform releases that earn money, unless M-A-P gives you permission;\n"
+    "2. when you share a song made with it, you credit \"YuE2 by M-A-P\" and say it was made with AI;\n"
+    "3. you will not use it to imitate a real singer's voice or to copy an existing song.\n"
+    "For monetised videos, use ACE-Step 1.5 (MIT) or HeartMuLa (Apache-2.0) instead. "
+    "The full licence is installed with the model and is the binding text.";
+
+QJsonObject audioCppRequirement()
+{
+    return QJsonObject{{QStringLiteral("kind"), QStringLiteral("audiocpp")},
+                       {QStringLiteral("prefer"),
+                        QJsonObject{{currentPlatform(), QStringLiteral("dafin.audiocpp.vulkan")}}},
+                       {QStringLiteral("default"), QStringLiteral("dafin.audiocpp.vulkan")},
+                       {QStringLiteral("reason"), QStringLiteral("Runs on the AI music engine")}};
+}
+
+Addon audioCppEngine(bool vulkan)
+{
+    Addon a;
+    a.id = vulkan ? QStringLiteral("dafin.audiocpp.vulkan") : QStringLiteral("dafin.audiocpp.cpu");
+    a.version = QStringLiteral("0.9.8");
+    a.name = vulkan ? QStringLiteral("AI music engine — graphics card (Vulkan)")
+                    : QStringLiteral("AI music engine — processor (CPU)");
+    a.description = vulkan
+        ? QStringLiteral("Runs the AI music models on any graphics card (NVIDIA, AMD or Intel), and on the processor when a song needs more memory than the card has.")
+        : QStringLiteral("Runs the AI music models on the processor, for computers without a graphics card. A song takes many minutes.");
+    a.details = QStringLiteral(
+        "audio.cpp's command-line program (audiocpp_cli), a C++ program on ggml that runs ACE-Step 1.5, "
+        "HeartMuLa and YuE2 without Python. Dafin starts it once for each song you make, on this computer "
+        "only, and it closes when the song is written, so the memory is given back.");
+    a.author = QStringLiteral("ShugoAI LLC and contributors (audio.cpp)");
+    a.license = QStringLiteral("Apache-2.0");
+    a.licenseText = QString::fromLatin1(kAudioCppNotice);
+    a.source = QStringLiteral("Release build from https://github.com/0xShug0/audio.cpp/releases (tag %1 or newer), "
+                              "checked against the SHA-256 GitHub publishes for it.")
+                   .arg(QLatin1String(kAudioCppTag));
+    a.kind = QStringLiteral("audiocpp");
+    a.root = vulkan ? QStringLiteral("audiocpp/vulkan") : QStringLiteral("audiocpp/cpu");
+    a.extract = true;
+    a.resolve.source = Resolve::Source::GitHubRelease;
+    a.resolve.repo = QStringLiteral("0xShug0/audio.cpp");
+    a.resolve.tag = QLatin1String(kAudioCppTag);
+    a.resolve.patterns = audioCppAssetPatterns(vulkan);
+    a.resolve.targetDir = QStringLiteral("download");
+    a.resolve.approxSize = vulkan ? 90ll * 1000 * 1000 : 60ll * 1000 * 1000;
+    a.catalogEntry = QJsonObject{
+        {QStringLiteral("id"), a.id},
+        {QStringLiteral("tagline"), vulkan ? QStringLiteral("Makes AI songs on your graphics card")
+                                           : QStringLiteral("Makes AI songs on the processor")},
+        {QStringLiteral("summary"), a.description},
+        {QStringLiteral("categories"), QJsonArray{QStringLiteral("engines-runtimes")}},
+        {QStringLiteral("keywords"), QJsonArray{QStringLiteral("music"), QStringLiteral("audio.cpp"),
+                                                vulkan ? QStringLiteral("gpu") : QStringLiteral("cpu")}},
+        {QStringLiteral("icon"), vulkan ? QStringLiteral("gauge") : QStringLiteral("cpu")},
+        {QStringLiteral("unlocks"),
+         QJsonArray{QJsonObject{{QStringLiteral("label"), QStringLiteral("AI music")},
+                                {QStringLiteral("location"), QStringLiteral("Audio tab")}}}},
+        {QStringLiteral("order"), vulkan ? 44 : 45},
+    };
+    return a;
+}
+
+struct MusicModelSpec
+{
+    const char *id;
+    const char *version;
+    const char *name;
+    const char *kind;
+    const char *root;
+    const char *repo;
+    QStringList patterns;
+    qint64 approxSize;
+    const char *description;
+    const char *details;
+    const char *author;
+    const char *license;
+    const char *notice;
+    const char *terms; // nullptr: none to accept
+    const char *source;
+    const char *tagline;
+    const char *tryUrl;
+    int order;
+};
+
+Addon musicModel(const MusicModelSpec &spec)
+{
+    Addon a;
+    a.id = QLatin1String(spec.id);
+    a.version = QLatin1String(spec.version);
+    a.name = QString::fromUtf8(spec.name);
+    a.description = QString::fromUtf8(spec.description);
+    a.details = QString::fromUtf8(spec.details);
+    a.author = QString::fromUtf8(spec.author);
+    a.license = QLatin1String(spec.license);
+    a.licenseText = QString::fromUtf8(spec.notice);
+    if (spec.terms)
+        a.terms = QString::fromUtf8(spec.terms);
+    a.source = QString::fromUtf8(spec.source);
+    a.kind = QLatin1String(spec.kind);
+    a.root = QLatin1String(spec.root);
+    a.resolve.source = Resolve::Source::HuggingFace;
+    a.resolve.repo = QLatin1String(spec.repo);
+    a.resolve.patterns = spec.patterns;
+    a.resolve.targetDir = QLatin1String(spec.root);
+    a.resolve.approxSize = spec.approxSize;
+    a.resolve.everyPattern = true;
+    a.catalogEntry = QJsonObject{
+        {QStringLiteral("id"), a.id},
+        {QStringLiteral("tagline"), QString::fromUtf8(spec.tagline)},
+        {QStringLiteral("summary"), a.description},
+        {QStringLiteral("categories"), QJsonArray{QStringLiteral("ai-music")}},
+        {QStringLiteral("keywords"), QJsonArray{QStringLiteral("music"), QStringLiteral("song"),
+                                                QStringLiteral("ai music"), QStringLiteral("lyrics"),
+                                                QStringLiteral("suno")}},
+        {QStringLiteral("icon"), QStringLiteral("audio")},
+        {QStringLiteral("unlocks"),
+         QJsonArray{QJsonObject{{QStringLiteral("label"), QStringLiteral("AI music")},
+                                {QStringLiteral("location"), QStringLiteral("Audio tab › AI music")}}}},
+        {QStringLiteral("requires"), QJsonArray{audioCppRequirement()}},
+        {QStringLiteral("tryOnline"),
+         QJsonObject{{QStringLiteral("url"), QLatin1String(spec.tryUrl)},
+                     {QStringLiteral("label"), QStringLiteral("Hear it online first")},
+                     {QStringLiteral("note"),
+                      QStringLiteral("The makers' demo on Hugging Face, before you download several gigabytes. "
+                                     "What you type there goes to Hugging Face, not to Dafin.")}}},
+        {QStringLiteral("order"), spec.order},
+    };
+    return a;
+}
+
+void appendAiMusic(QList<Addon> &out)
+{
+    if (audioCppAssetPatterns(true).isEmpty())
+        return; // no build of the engine for this computer
+    out.append(audioCppEngine(true));
+    out.append(audioCppEngine(false));
+
+    out.append(musicModel(MusicModelSpec{
+        "dafin.music.acestep15", "1.5.0", "ACE-Step 1.5 (songs and instrumentals, MIT)", "music-acestep",
+        "models/ace-step-1.5", "audio-cpp/audio.cpp-gguf",
+        {QStringLiteral("^ACE-Step1\\.5-GGUF/turbo/ace-step-1\\.5-turbo-q8_0\\.gguf$")},
+        6200ll * 1000 * 1000,
+        "Songs with vocals, or instrumentals, from a style description and optional lyrics, in 50+ "
+        "languages. The fastest of the three and the lightest: a graphics card with 8 GB is enough. "
+        "MIT licence: you may use the songs in monetised videos.",
+        "ACE-Step 1.5 Turbo by ACE Studio and StepFun (MIT): a 1.7B planner that writes the song's "
+        "structure, a diffusion model that renders it in 8 steps, and a VAE, as one 8-bit GGUF (6.2 GB) "
+        "for audio.cpp. Stereo, 48 kHz, up to about 4 minutes. On a graphics card with less than 12 GB "
+        "Dafin turns on audio.cpp's memory saver, which is a little slower.",
+        "ACE Studio and StepFun · GGUF by the audio.cpp project", "MIT", kAceStepNotice, nullptr,
+        "Weights: https://huggingface.co/ACE-Step/Ace-Step1.5 (MIT). GGUF: "
+        "https://huggingface.co/audio-cpp/audio.cpp-gguf, file ACE-Step1.5-GGUF/turbo/ace-step-1.5-turbo-q8_0.gguf, "
+        "at the commit current when you install, checked against the SHA-256 Hugging Face publishes.",
+        "Fast songs and instrumentals, free for monetised videos",
+        "https://huggingface.co/spaces/ACE-Music/Ace-Step-v1.5", 60}));
+
+    out.append(musicModel(MusicModelSpec{
+        "dafin.music.heartmula", "1.0.0", "HeartMuLa (songs with lyrics, Apache-2.0)", "music-heartmula",
+        "models/heartmula", "audio-cpp/audio.cpp-gguf",
+        {QStringLiteral("^HeartMuLa-GGUF/heartmula-q8_0\\.gguf$")},
+        7700ll * 1000 * 1000,
+        "Full songs from lyrics and a few style tags (pop, piano, female vocal…), strongest at following "
+        "the lyrics. English, Chinese, Japanese, Korean and Spanish. Needs a graphics card with about "
+        "10 GB. Apache-2.0: you may use the songs in monetised videos.",
+        "HeartMuLa-oss-3B with HeartCodec-oss by the HeartMuLa team (Apache-2.0), as one 8-bit GGUF "
+        "(7.7 GB) for audio.cpp. It always needs lyrics; for an instrumental use ACE-Step. It makes a song "
+        "at about real time on a good graphics card, so a 2-minute song takes a few minutes.",
+        "HeartMuLa team · GGUF by the audio.cpp project", "Apache-2.0", kHeartMuLaNotice, nullptr,
+        "Weights: https://huggingface.co/HeartMuLa/HeartMuLa-oss-3B and HeartCodec-oss-20260123 (Apache-2.0). "
+        "GGUF: https://huggingface.co/audio-cpp/audio.cpp-gguf, file HeartMuLa-GGUF/heartmula-q8_0.gguf, at the "
+        "commit current when you install, checked against the SHA-256 Hugging Face publishes.",
+        "Songs that follow your lyrics closely",
+        "https://huggingface.co/spaces/HeartMuLa/heartmula", 61}));
+
+    out.append(musicModel(MusicModelSpec{
+        "dafin.music.yue2", "1.0.0", "YuE2 (best quality, non-commercial only)", "music-yue2",
+        "models/yue2-3b", "audio-cpp/Yue2-3B-GGUF",
+        {QStringLiteral("^yue2-3b-q8_0\\.gguf$"), QStringLiteral("^yue2-vae-f16\\.gguf$"),
+         QStringLiteral("^sidecars/yue2-model-config\\.json$"),
+         QStringLiteral("^sidecars/yue2-generation-config\\.json$"),
+         QStringLiteral("^sidecars/yue2-qwen\\.tiktoken$"), QStringLiteral("^sidecars/yue2-vae-config\\.json$")},
+        4570ll * 1000 * 1000,
+        "The most polished songs of the three, from lyrics and a style prompt; it plans the melody and "
+        "chords first. Needs a graphics card with about 8 GB. NON-COMMERCIAL ONLY (CC BY-NC 4.0): not for "
+        "monetised videos or paid work.",
+        "YuE2-3B and YuE2-Vae by M-A-P (CC BY-NC 4.0), 8-bit GGUF (4.3 GB) with its VAE (265 MB) and four "
+        "small configuration files, for audio.cpp. It writes a score (melody and chords) before the audio, "
+        "which takes longer but holds a song together. Stereo, 48 kHz; the length follows the lyrics.",
+        "M-A-P (Multimodal Art Projection) · GGUF by the audio.cpp project", "CC-BY-NC-4.0", kYue2Notice,
+        kYue2Terms,
+        "Weights: https://huggingface.co/m-a-p/YuE2-3B and m-a-p/YuE2-Vae (CC BY-NC 4.0). GGUF: "
+        "https://huggingface.co/audio-cpp/Yue2-3B-GGUF, at the commit current when you install; the GGUF files "
+        "are checked against the SHA-256 Hugging Face publishes, the small configuration files by their git blob ids.",
+        "Top-quality songs, for non-commercial projects",
+        "https://huggingface.co/spaces/mrfakename/yue2-3b", 62}));
+}
+
 QList<Addon> buildAddons()
 {
     QList<Addon> out;
@@ -792,6 +1070,7 @@ QList<Addon> buildAddons()
         out.append(voicePack());
     out.append(supertonicAddon());
     appendMoss(out);
+    appendAiMusic(out);
     appendLocalAi(out);
     return out;
 }
@@ -851,7 +1130,56 @@ struct Candidate
     QString url;
     qint64 size = 0;
     QByteArray sha256;
+    QByteArray gitBlobSha1; // Hugging Face, a file kept in git: its blob id (everyPattern only)
 };
+
+// Dafin AI music: a repository path that stays inside the add-on ("sidecars/x.json", never
+// "../x" or "/x"), so a crafted file list cannot write outside it.
+bool safeRelativePath(const QString &path)
+{
+    if (path.isEmpty() || path.startsWith(QLatin1Char('/')) || path.contains(QLatin1Char('\\'))
+        || path.contains(QLatin1Char(':')))
+        return false;
+    const QStringList parts = path.split(QLatin1Char('/'));
+    return std::none_of(parts.cbegin(), parts.cend(), [](const QString &part) {
+        return part.isEmpty() || part == QLatin1String(".") || part == QLatin1String("..");
+    });
+}
+
+// Every pattern finds its own file (Resolve::everyPattern): the first candidate it matches, kept
+// at its repository path under targetDir. All of them or nothing.
+QList<File> pickEveryFile(const Addon &addon, const QList<Candidate> &candidates, QString *error)
+{
+    const auto fail = [error](const QString &message) {
+        if (error)
+            *error = message;
+        return QList<File>();
+    };
+    QList<File> files;
+    for (const QString &pattern : addon.resolve.patterns) {
+        const QRegularExpression re(pattern, QRegularExpression::CaseInsensitiveOption);
+        const auto it = std::find_if(candidates.cbegin(), candidates.cend(),
+                                     [&](const Candidate &c) { return re.match(c.name).hasMatch(); });
+        if (it == candidates.cend())
+            return fail(QStringLiteral("A part of this model is missing on the server, so Dafin will not install it."));
+        const Candidate &c = *it;
+        const bool hashed = c.sha256.size() == 64 || c.gitBlobSha1.size() == 40;
+        if (!hashed || c.size <= 0 || !c.url.startsWith(QLatin1String("https://")))
+            return fail(QStringLiteral("The server lists %1 without a checksum, so Dafin will not install it.")
+                            .arg(c.name));
+        if (!safeRelativePath(c.name))
+            return fail(QStringLiteral("The server lists a file with an unsafe name (%1), so Dafin will not install it.")
+                            .arg(c.name));
+        const QString path = addon.resolve.targetDir + QLatin1Char('/') + c.name;
+        if (std::any_of(files.cbegin(), files.cend(), [&](const File &f) { return f.path == path; }))
+            continue; // two patterns that found the same file
+        files.append(File{c.url, path, c.size, c.sha256.size() == 64 ? c.sha256 : QByteArray(),
+                          c.sha256.size() == 64 ? QByteArray() : c.gitBlobSha1});
+    }
+    if (files.isEmpty())
+        return fail(QStringLiteral("No download for this computer was found."));
+    return files;
+}
 
 // The add-on's files among `candidates`: the first pattern with a match wins. `matched` says
 // whether any file matched at all (a match can still fail, without a checksum).
@@ -963,14 +1291,22 @@ QList<File> resolveFiles(const Addon &addon, const QByteArray &json, QString *er
             const QJsonObject sibling = value.toObject();
             const QJsonObject lfs = sibling.value(QStringLiteral("lfs")).toObject();
             const QString name = sibling.value(QStringLiteral("rfilename")).toString();
-            if (name.isEmpty() || lfs.isEmpty())
+            if (name.isEmpty())
                 continue;
-            candidates.append({name,
-                               QStringLiteral("https://huggingface.co/%1/resolve/%2/%3")
-                                   .arg(addon.resolve.repo, commit, name),
-                               qint64(lfs.value(QStringLiteral("size")).toDouble()),
-                               lfs.value(QStringLiteral("sha256")).toString().toLatin1().toLower()});
+            const QString url = QStringLiteral("https://huggingface.co/%1/resolve/%2/%3")
+                                    .arg(addon.resolve.repo, commit, name);
+            if (lfs.isEmpty()) {
+                // Dafin AI music: a small file kept in git, checked by its blob id and size.
+                const QByteArray blob = sibling.value(QStringLiteral("blobId")).toString().toLatin1().toLower();
+                if (addon.resolve.everyPattern && blob.size() == 40)
+                    candidates.append({name, url, qint64(sibling.value(QStringLiteral("size")).toDouble()), {}, blob});
+                continue;
+            }
+            candidates.append({name, url, qint64(lfs.value(QStringLiteral("size")).toDouble()),
+                               lfs.value(QStringLiteral("sha256")).toString().toLatin1().toLower(), {}});
         }
+        if (addon.resolve.everyPattern)
+            return pickEveryFile(addon, candidates, error);
     } else if (addon.resolve.source == Resolve::Source::GitHubRelease) {
         candidates = releaseCandidates(root);
     }
