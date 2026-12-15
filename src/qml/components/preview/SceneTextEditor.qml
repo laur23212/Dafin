@@ -18,6 +18,10 @@ import Drift
 // its width, not just the ink. The side handles change the width the words wrap at, the corner
 // handles the font size, and Enter starts a new line (Ctrl+Enter, or a click outside, keeps the
 // edit). The caret and the selection follow the lines (slot "tops" / "heights").
+//
+// Dafin, very big text: every text of a title (one-line titles such as Revolve too, slot "sizable")
+// shows its box with handles in the middle of each edge and on the corners; they stay inside the
+// visible picture when the box is bigger than it, and the dotted edges can be dragged as well.
 Item {
     id: root
 
@@ -599,10 +603,18 @@ Item {
         }
     }
 
-    // ---- Dafin: the box's handles (Filmora) ------------------------------------------------------
-    // Sides: the width the words wrap at (the box stays centred on the text, so both edges move).
-    // Corners: the font size, by how far the pointer moved from the box's centre. Each drag redraws
-    // as it goes and is part of the edit's one undo step.
+    // ---- Dafin: the box's handles and edges (Filmora) --------------------------------------------
+    // A text that wraps in a box: the sides change the width the words wrap at (the box stays
+    // centred on the text, so both edges move). Every other grab, and every grab on a one-line
+    // title (Revolve, Kinetic, …, which has no wrapping box), changes the font size: the box scales
+    // about its centre by how far the pointer moved the grabbed edge or corner.
+    // Reachable when the text is very big: the box may be wider or taller than the picture, so each
+    // handle is kept inside the visible picture (the middle of the part of the edge that shows), and
+    // the dotted edge itself can be grabbed too. A drag is measured from where the grab began, from the
+    // grabbed edge's real place, so a handle pulled into view does not jump. Each drag redraws as
+    // it goes and is part of the edit's one undo step.
+    readonly property bool sizable: !!slot.sizable
+    readonly property bool boxed: wraps || sizable
     property real _dragWrap: -1
     property real _dragSize: -1
     function queueBox(wrap, size) {
@@ -626,27 +638,175 @@ Item {
         onTriggered: root.pushBox()
     }
 
+    // The part of this item that shows the picture (the canvas), inset so a handle is never half cut off.
+    readonly property rect viewRect: {
+        const inset = 10
+        const c = root.canvas
+        const l = Math.max(0, c ? c.x : 0) + inset
+        const t = Math.max(0, c ? c.y : 0) + inset
+        const r = Math.min(root.width, c ? c.x + c.width : root.width) - inset
+        const b = Math.min(root.height, c ? c.y + c.height : root.height) - inset
+        return Qt.rect(l, t, Math.max(0, r - l), Math.max(0, b - t))
+    }
+    function clampTo(v, lo, hi) {
+        return Math.min(Math.max(v, lo), Math.max(lo, hi))
+    }
+    // The middle of the part of [lo, hi] that is inside [vlo, vhi] (else the nearest end of the view).
+    function visibleMid(lo, hi, vlo, vhi) {
+        const a = Math.max(lo, vlo)
+        const b = Math.min(hi, vhi)
+        return a <= b ? (a + b) / 2 : clampTo((lo + hi) / 2, vlo, vhi)
+    }
+
+    // One drag, shared by the handles and the edges. `id` is l, r, t, b (edges) or tl, tr, bl, br.
+    property string _gId: ""
+    property point _gPress
+    property point _gReal
+    property point _gCentre
+    property real _gStartWrap: 0
+    property real _gStartSize: 0
+    property real _gPxPerDesign: 1
+    function gripReal(id) { // where the grabbed edge or corner really is (maybe out of view)
+        const f = root.frameRect
+        const cx = f.x + f.width / 2
+        const cy = f.y + f.height / 2
+        return Qt.point(id.indexOf("l") >= 0 ? f.x : (id.indexOf("r") >= 0 ? f.x + f.width : cx),
+                        id.indexOf("t") >= 0 ? f.y : (id.indexOf("b") >= 0 ? f.y + f.height : cy))
+    }
+    function gripPress(id, p) {
+        const f = root.frameRect
+        if (!f)
+            return
+        root._gId = id
+        root._gPress = p
+        root._gReal = root.gripReal(id)
+        root._gCentre = Qt.point(f.x + f.width / 2, f.y + f.height / 2)
+        root._gStartWrap = root.slot.wrapWidth || 0
+        root._gStartSize = root.slot.size || 0
+        root._gPxPerDesign = root.fit ? root.fit.s * root.canvas.width / root.projectW : 1
+    }
+    function gripMove(p) {
+        const id = root._gId
+        if (id === "")
+            return
+        const dx = p.x - root._gPress.x
+        const dy = p.y - root._gPress.y
+        const sx = id.indexOf("l") >= 0 ? -1 : (id.indexOf("r") >= 0 ? 1 : 0)
+        const sy = id.indexOf("t") >= 0 ? -1 : (id.indexOf("b") >= 0 ? 1 : 0)
+        if (root.wraps && sy === 0) { // a side of a wrapping box: the width the words wrap at
+            const w = Math.max(40, root._gStartWrap + 2 * sx * dx / Math.max(0.01, root._gPxPerDesign))
+            root.liveWrap = w
+            root.queueBox(w, -1)
+            return
+        }
+        if (!(root._gStartSize > 0))
+            return
+        const c = root._gCentre
+        const r = root._gReal
+        let k = 1
+        if (sy === 0) { // l / r: the box's half width follows the pointer
+            const d0 = Math.max(4, Math.abs(r.x - c.x))
+            k = (d0 + sx * dx) / d0
+        } else if (sx === 0) { // t / b
+            const d0 = Math.max(4, Math.abs(r.y - c.y))
+            k = (d0 + sy * dy) / d0
+        } else { // a corner
+            const d0 = Math.max(4, Math.hypot(r.x - c.x, r.y - c.y))
+            k = Math.hypot(r.x + dx - c.x, r.y + dy - c.y) / d0
+        }
+        root.queueBox(-1, Math.max(8, Math.round(root._gStartSize * k)))
+    }
+    function gripEnd() {
+        boxPush.stop()
+        root.pushBox()
+        root.liveWrap = -1
+        root._gId = ""
+        proxy.forceActiveFocus()
+    }
+
+    // The dotted edges: a thin strip along the part of each edge that shows, grabbed like the handle
+    // in its middle. A line shows solid while the pointer is on it.
     Repeater {
         model: [
-            { "id": "l", "fx": 0, "fy": 0.5, "side": -1, "cursor": Qt.SizeHorCursor },
-            { "id": "r", "fx": 1, "fy": 0.5, "side": 1, "cursor": Qt.SizeHorCursor },
-            { "id": "tl", "fx": 0, "fy": 0, "side": 0, "cursor": Qt.SizeFDiagCursor },
-            { "id": "tr", "fx": 1, "fy": 0, "side": 0, "cursor": Qt.SizeBDiagCursor },
-            { "id": "bl", "fx": 0, "fy": 1, "side": 0, "cursor": Qt.SizeBDiagCursor },
-            { "id": "br", "fx": 1, "fy": 1, "side": 0, "cursor": Qt.SizeFDiagCursor }
+            { "id": "l", "cursor": Qt.SizeHorCursor },
+            { "id": "r", "cursor": Qt.SizeHorCursor },
+            { "id": "t", "cursor": Qt.SizeVerCursor },
+            { "id": "b", "cursor": Qt.SizeVerCursor }
+        ]
+        delegate: Item {
+            id: edge
+            required property var modelData
+            readonly property bool vertical: modelData.id === "l" || modelData.id === "r"
+            readonly property var f: root.frameRect
+            readonly property rect v: root.viewRect
+            // The edge's own coordinate (x for l / r, y for t / b) and the span of it that shows.
+            readonly property real at: !f ? 0 : (modelData.id === "l" ? f.x : modelData.id === "r" ? f.x + f.width
+                                                  : modelData.id === "t" ? f.y : f.y + f.height)
+            readonly property real lo: !f ? 0 : Math.max(vertical ? f.y : f.x, vertical ? v.y : v.x)
+            readonly property real hi: !f ? 0 : Math.min(vertical ? f.y + f.height : f.x + f.width,
+                                                         vertical ? v.y + v.height : v.x + v.width)
+            visible: root.active && root.boxed && !!f && hi > lo
+                     && at >= (vertical ? v.x : v.y) - 10 && at <= (vertical ? v.x + v.width : v.y + v.height) + 10
+            x: vertical ? at - 5 : lo
+            y: vertical ? lo : at - 5
+            width: vertical ? 10 : hi - lo
+            height: vertical ? hi - lo : 10
+            z: 9
+
+            Rectangle { // the line, drawn solid while it is hovered or dragged
+                visible: edgeArea.containsMouse || edgeArea.pressed
+                x: edge.vertical ? 4 : 0
+                y: edge.vertical ? 0 : 4
+                width: edge.vertical ? 2 : parent.width
+                height: edge.vertical ? parent.height : 2
+                color: Theme.c.transformOverlayBoxBorder.borderSelected
+            }
+            MouseArea {
+                id: edgeArea
+                anchors.fill: parent
+                hoverEnabled: true
+                preventStealing: true
+                cursorShape: edge.modelData.cursor
+                onPressed: mouse => root.gripPress(edge.modelData.id, mapToItem(root, mouse.x, mouse.y))
+                onPositionChanged: mouse => {
+                    if (pressed)
+                        root.gripMove(mapToItem(root, mouse.x, mouse.y))
+                }
+                onReleased: root.gripEnd()
+                onCanceled: root.gripEnd()
+            }
+        }
+    }
+
+    // The handles: squares in the middle of each edge, dots on the corners (as the transform box draws them).
+    Repeater {
+        model: [
+            { "id": "l", "fx": 0, "fy": 0.5, "cursor": Qt.SizeHorCursor },
+            { "id": "r", "fx": 1, "fy": 0.5, "cursor": Qt.SizeHorCursor },
+            { "id": "t", "fx": 0.5, "fy": 0, "cursor": Qt.SizeVerCursor },
+            { "id": "b", "fx": 0.5, "fy": 1, "cursor": Qt.SizeVerCursor },
+            { "id": "tl", "fx": 0, "fy": 0, "cursor": Qt.SizeFDiagCursor },
+            { "id": "tr", "fx": 1, "fy": 0, "cursor": Qt.SizeBDiagCursor },
+            { "id": "bl", "fx": 0, "fy": 1, "cursor": Qt.SizeBDiagCursor },
+            { "id": "br", "fx": 1, "fy": 1, "cursor": Qt.SizeFDiagCursor }
         ]
         delegate: Item {
             id: grip
             required property var modelData
-            readonly property bool isSide: modelData.side !== 0
-            visible: root.active && root.wraps && !!root.frameRect
+            readonly property bool isSide: modelData.id.length === 1
+            readonly property var f: root.frameRect
+            readonly property rect v: root.viewRect
+            visible: root.active && root.boxed && !!f
             width: 10
             height: 10
-            x: root.frameRect ? root.frameRect.x + root.frameRect.width * modelData.fx - width / 2 : 0
-            y: root.frameRect ? root.frameRect.y + root.frameRect.height * modelData.fy - height / 2 : 0
+            // At its edge or corner, or, when that is out of the picture, in the middle of what shows.
+            x: (!f ? 0 : (modelData.fx === 0.5 ? root.visibleMid(f.x, f.x + f.width, v.x, v.x + v.width)
+                                               : root.clampTo(f.x + f.width * modelData.fx, v.x, v.x + v.width))) - width / 2
+            y: (!f ? 0 : (modelData.fy === 0.5 ? root.visibleMid(f.y, f.y + f.height, v.y, v.y + v.height)
+                                               : root.clampTo(f.y + f.height * modelData.fy, v.y, v.y + v.height))) - height / 2
             z: 10
 
-            Rectangle { // squares on the sides, dots on the corners, as the transform box draws them
+            Rectangle {
                 anchors.fill: parent
                 radius: grip.isSide ? 2 : width / 2
                 color: Theme.c.transformOverlayBoxBorder.borderSelected
@@ -660,45 +820,13 @@ Item {
                 hoverEnabled: true
                 preventStealing: true
                 cursorShape: grip.modelData.cursor
-                property point press
-                property real startWrap: 0
-                property real startSize: 0
-                property real startDist: 1
-                property point centre
-                property real pxPerDesign: 1
-                onPressed: mouse => {
-                    press = mapToItem(root, mouse.x, mouse.y)
-                    startWrap = root.slot.wrapWidth || 0
-                    startSize = root.slot.size || 0
-                    const f = root.frameRect
-                    centre = Qt.point(f.x + f.width / 2, f.y + f.height / 2)
-                    startDist = Math.max(4, Math.hypot(press.x - centre.x, press.y - centre.y))
-                    pxPerDesign = root.fit ? root.fit.s * root.canvas.width / root.projectW : 1
-                }
+                onPressed: mouse => root.gripPress(grip.modelData.id, mapToItem(root, mouse.x, mouse.y))
                 onPositionChanged: mouse => {
-                    if (!pressed)
-                        return
-                    const p = mapToItem(root, mouse.x, mouse.y)
-                    if (grip.isSide) {
-                        const w = Math.max(40, startWrap + 2 * grip.modelData.side * (p.x - press.x) / Math.max(0.01, pxPerDesign))
-                        root.liveWrap = w
-                        root.queueBox(w, -1)
-                    } else if (startSize > 0) {
-                        const k = Math.hypot(p.x - centre.x, p.y - centre.y) / startDist
-                        root.queueBox(-1, Math.max(8, Math.round(startSize * k)))
-                    }
+                    if (pressed)
+                        root.gripMove(mapToItem(root, mouse.x, mouse.y))
                 }
-                onReleased: {
-                    boxPush.stop()
-                    root.pushBox()
-                    root.liveWrap = -1
-                    proxy.forceActiveFocus()
-                }
-                onCanceled: {
-                    boxPush.stop()
-                    root.pushBox()
-                    root.liveWrap = -1
-                }
+                onReleased: root.gripEnd()
+                onCanceled: root.gripEnd()
             }
         }
     }

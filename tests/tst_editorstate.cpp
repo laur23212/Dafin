@@ -412,6 +412,7 @@ private slots:
     void previewTrimMatchesTheCommittedTrim();
     void trimmingOneSelectedClipTrimsTheWholeSelection();
     void sceneTextBoxIsPartOfTheTextEdit();
+    void oneLineTitleTakesAFontSizeFromItsBox();
     void compositorStreamsTakeTurns();
     void movedClipDoesNotSnapToItsOwnEdges();
     void snapTargetsStillIncludeOtherClips();
@@ -21075,6 +21076,53 @@ void EditorStateTest::sceneTextBoxIsPartOfTheTextEdit()
     state.undo();
     QVERIFY(!actor().value(QStringLiteral("effect")).toObject().contains(QStringLiteral("wrapWidth")));
     QCOMPARE(actor().value(QStringLiteral("size")).toInt(), 328);
+}
+
+// Dafin: a one-line title (Revolve draws letter by letter, no wrapping box) has no width to change, but
+// its handles and edges still scale the font, so a text that is far too big can be made smaller.
+void EditorStateTest::oneLineTitleTakesAFontSizeFromItsBox()
+{
+    AssetLibrary library;
+    AppController state(&library);
+    const QVariantMap added = state.addSceneTitleClip(QStringLiteral("dafin.golden.revolve"), 0.0);
+    if (!added.value(QStringLiteral("ok")).toBool())
+        QSKIP("Revolve is not in this build's scene catalog");
+    const int track = state.selectedTrack();
+    const int clip = state.selectedClip();
+    const auto actor = [&] {
+        const drift::Clip &c = state.project()->tracks().at(track).clips.at(clip);
+        return c.scene.document.value(QStringLiteral("actors")).toArray().at(0).toObject();
+    };
+    const int sizeBefore = actor().value(QStringLiteral("size")).toInt();
+    QVERIFY(sizeBefore > 0);
+    const int undoBefore = state.undoIndex();
+
+    QVERIFY(state.beginSceneTextEdit(track, clip));
+    // A width means nothing here: refused, and nothing changes.
+    QCOMPARE(state.updateSceneTextBox(QStringLiteral("t:word"), 900, -1).value(QStringLiteral("ok")).toBool(), false);
+    QCOMPARE(actor().value(QStringLiteral("size")).toInt(), sizeBefore);
+    QVERIFY(!actor().value(QStringLiteral("effect")).toObject().contains(QStringLiteral("wrapWidth")));
+    // The font size goes through, and the effect is left as it was.
+    QVERIFY(state.updateSceneTextBox(QStringLiteral("t:word"), -1, 120).value(QStringLiteral("ok")).toBool());
+    QCOMPARE(actor().value(QStringLiteral("size")).toInt(), 120);
+    QVERIFY(!actor().value(QStringLiteral("effect")).toObject().contains(QStringLiteral("wrapWidth")));
+#ifdef DRIFT_WITH_SKIA
+    bool seen = false;
+    for (const QVariant &v : state.sceneTextSlots(track, clip)) {
+        const QVariantMap row = v.toMap();
+        if (row.value(QStringLiteral("id")).toString() != QLatin1String("t:word"))
+            continue;
+        seen = true;
+        QVERIFY(!row.value(QStringLiteral("wraps")).toBool());
+        QVERIFY(row.value(QStringLiteral("sizable")).toBool());
+        QCOMPARE(row.value(QStringLiteral("size")).toDouble(), 120.0);
+    }
+    QVERIFY(seen);
+#endif
+    state.endSceneTextEdit(true);
+    QCOMPARE(state.undoIndex(), undoBefore + 1);
+    state.undo();
+    QCOMPARE(actor().value(QStringLiteral("size")).toInt(), sizeBefore);
 }
 
 // Dafin: a worst-case project built through the editor's own edit calls, timing each kind of edit

@@ -751,6 +751,15 @@ QVariantList AppController::sceneTextSlots(int trackIndex, int clipIndex) const
             row.insert(QStringLiteral("actorId"), s.actorId);
             row.insert(QStringLiteral("wrapWidth"), wrapWidths.value(s.actorId));
             row.insert(QStringLiteral("size"), actor ? actor->size : 0.0);
+        } else if (s.direct && s.kind != QLatin1String("key") && !s.actorId.isEmpty() && row.contains(QStringLiteral("box"))) {
+            // Dafin: a one-line text (no wrapping box, e.g. Revolve) still gets a frame with handles on
+            // the preview; they change its font size, so a text that is too big can be made smaller.
+            const drift::scene::Actor *actor = sc->actor(s.actorId);
+            if (actor && actor->size > 0.0) {
+                row.insert(QStringLiteral("sizable"), true);
+                row.insert(QStringLiteral("actorId"), s.actorId);
+                row.insert(QStringLiteral("size"), actor->size);
+            }
         }
         out << row;
     }
@@ -836,14 +845,16 @@ QVariantMap AppController::updateSceneTextBox(const QString &slotId, double wrap
         QJsonObject actor = actors.at(i).toObject();
         if (actor.value(QStringLiteral("id")).toString() != slot->actorId)
             continue;
-        QJsonObject effect = actor.value(QStringLiteral("effect")).toObject();
-        if (!drift::scene::gold::wrapsText(effect))
-            return {{QStringLiteral("ok"), false}, {QStringLiteral("error"), QStringLiteral("this text has no box")}};
-        if (wrapWidth > 0)
+        // Dafin: the font size can change for any text; the box width only for a text that wraps.
+        if (wrapWidth > 0) {
+            QJsonObject effect = actor.value(QStringLiteral("effect")).toObject();
+            if (!drift::scene::gold::wrapsText(effect))
+                return {{QStringLiteral("ok"), false}, {QStringLiteral("error"), QStringLiteral("this text has no box")}};
             effect.insert(QStringLiteral("wrapWidth"), qRound(qBound(40.0, wrapWidth, 1880.0)));
+            actor.insert(QStringLiteral("effect"), effect);
+        }
         if (size > 0)
             actor.insert(QStringLiteral("size"), qRound(qBound(8.0, size, 1000.0)));
-        actor.insert(QStringLiteral("effect"), effect);
         actors.replace(i, actor);
         found = true;
         break;

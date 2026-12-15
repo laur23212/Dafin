@@ -1252,8 +1252,10 @@ public:
     Q_INVOKABLE QVariantMap updateSceneTextEdit(const QString &slotId, const QString &text);
     // Dafin: the text box while editing on the preview, as in Filmora: `wrapWidth` (design px, the
     // side handles) is the width the text wraps at, `size` (px, the corner handles) its font size.
-    // A value <= 0 is left as it is. Only a text that wraps in a box (slot row "wraps") takes them;
-    // part of the same undo step as the typing.
+    // A value <= 0 is left as it is. `size` works for any text with a frame (slot row "wraps" or
+    // "sizable": a one-line title such as Revolve has no box, its handles only scale the font);
+    // `wrapWidth` only for a text that wraps in a box (slot row "wraps"). Part of the same undo
+    // step as the typing.
     Q_INVOKABLE QVariantMap updateSceneTextBox(const QString &slotId, double wrapWidth, double size);
     Q_INVOKABLE void endSceneTextEdit(bool commit);
     // Where the playhead has to be for the scene's texts to stand still (its hold): seconds, and the
