@@ -81,6 +81,13 @@
       "order": 110
     },
     {
+      "id": "ai-music",
+      "title": "AI Music",
+      "subtitle": "Make songs and instrumentals on your own computer",
+      "icon": "audio",
+      "order": 115
+    },
+    {
       "id": "engines-runtimes",
       "title": "Engines & Runtimes",
       "subtitle": "Behind-the-scenes parts other add-ons rely on",

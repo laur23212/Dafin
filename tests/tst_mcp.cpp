@@ -16,6 +16,7 @@
 #include "app/online/library/SecretStore.h"
 #include "app/online/CloudProviders.h"
 
+#include <algorithm>
 #include <QAbstractSocket>
 #include <QBuffer>
 #include <QCoreApplication>
@@ -306,6 +307,8 @@ private slots:
     void modelCatalogParsesAndFilters();
     void localAiResolvesAModelFromHuggingFace();
     void localAiResolvesTheEngineFromGitHub();
+    void aiMusicResolvesEveryPieceOfAModel();
+    void aiMusicEnginePicksThePortableBuild();
     void localAiModelCanBeInstalledInAnotherFolder();
     void localAiInstallLocationWindowHelpers();
     void localAiFitSaysWhatThisPcCanRun();
@@ -11330,6 +11333,117 @@ void McpTest::localAiResolvesTheEngineFromGitHub()
     // Marker-only releases give "no download", not a crash or an unreadable answer.
     QVERIFY(direct::resolveFiles(*engine, QJsonDocument(QJsonArray{releases.at(0)}).toJson(), &error).isEmpty());
     QCOMPARE(error, QStringLiteral("No download for this computer was found."));
+}
+
+// Dafin AI music: YuE2 is six files (weights, VAE, four small configuration files kept in git), all
+// found in one Hugging Face answer, each kept at its path in the repository; a missing piece or a
+// file without a checksum installs nothing.
+void McpTest::aiMusicResolvesEveryPieceOfAModel()
+{
+    namespace direct = drift::addon::direct;
+    const direct::Addon *yue = direct::find(QStringLiteral("dafin.music.yue2"));
+    if (!yue)
+        QSKIP("No audio.cpp build for this platform, so no AI music models");
+    QVERIFY(yue->needsResolve());
+    QVERIFY(yue->resolve.everyPattern);
+    QVERIFY(!yue->terms.isEmpty()); // non-commercial: accepted before it downloads
+    QCOMPARE(yue->license, QStringLiteral("CC-BY-NC-4.0"));
+    QVERIFY(direct::resolveUrl(*yue).toString().contains(QStringLiteral("audio-cpp/Yue2-3B-GGUF/revision/main?blobs=true")));
+    const QString sha(64, QLatin1Char('c'));
+    const QString blob(40, QLatin1Char('d'));
+    const auto lfs = [&](const QString &name, int size) {
+        return QJsonObject{{QStringLiteral("rfilename"), name},
+                           {QStringLiteral("blobId"), QString(40, QLatin1Char('e'))},
+                           {QStringLiteral("size"), 130},
+                           {QStringLiteral("lfs"), QJsonObject{{QStringLiteral("sha256"), sha}, {QStringLiteral("size"), size}}}};
+    };
+    const auto git = [&](const QString &name, int size) {
+        return QJsonObject{{QStringLiteral("rfilename"), name}, {QStringLiteral("blobId"), blob}, {QStringLiteral("size"), size}};
+    };
+    QJsonArray siblings{git(QStringLiteral("README.md"), 10),
+                        lfs(QStringLiteral("yue2-3b-bf16.gguf"), 9000),
+                        lfs(QStringLiteral("yue2-3b-q8_0.gguf"), 4300),
+                        lfs(QStringLiteral("yue2-vae-f16.gguf"), 265),
+                        lfs(QStringLiteral("examples/demo1.wav"), 77),
+                        git(QStringLiteral("sidecars/yue2-model-config.json"), 959),
+                        git(QStringLiteral("sidecars/yue2-generation-config.json"), 466),
+                        git(QStringLiteral("sidecars/yue2-qwen.tiktoken"), 2600),
+                        git(QStringLiteral("sidecars/yue2-vae-config.json"), 1400)};
+    QString error;
+    const QList<direct::File> files = direct::resolveFiles(
+        *yue, QJsonDocument(QJsonObject{{QStringLiteral("sha"), QStringLiteral("abc")}, {QStringLiteral("siblings"), siblings}}).toJson(),
+        &error);
+    QCOMPARE(files.size(), 6);
+    QCOMPARE(files.at(0).path, QStringLiteral("models/yue2-3b/yue2-3b-q8_0.gguf"));
+    QCOMPARE(files.at(0).sha256, sha.toLatin1());
+    QCOMPARE(files.at(0).url, QStringLiteral("https://huggingface.co/audio-cpp/Yue2-3B-GGUF/resolve/abc/yue2-3b-q8_0.gguf"));
+    QCOMPARE(files.at(1).path, QStringLiteral("models/yue2-3b/yue2-vae-f16.gguf"));
+    QCOMPARE(files.at(2).path, QStringLiteral("models/yue2-3b/sidecars/yue2-model-config.json"));
+    QVERIFY(files.at(2).sha256.isEmpty());
+    QCOMPARE(files.at(2).gitBlobSha1, blob.toLatin1());
+    QCOMPARE(files.at(2).size, 959);
+    QVERIFY(std::none_of(files.cbegin(), files.cend(), [](const direct::File &f) { return f.path.contains(QStringLiteral("bf16")); }));
+
+    // A piece missing on the server: nothing.
+    QJsonArray missing = siblings;
+    missing.removeAt(8);
+    QVERIFY(direct::resolveFiles(*yue, QJsonDocument(QJsonObject{{QStringLiteral("sha"), QStringLiteral("abc")}, {QStringLiteral("siblings"), missing}}).toJson(), &error).isEmpty());
+    QVERIFY(!error.isEmpty());
+    // A small file without a blob id: nothing.
+    QJsonArray unhashed = siblings;
+    unhashed.replace(5, QJsonObject{{QStringLiteral("rfilename"), QStringLiteral("sidecars/yue2-model-config.json")}, {QStringLiteral("size"), 959}});
+    QVERIFY(direct::resolveFiles(*yue, QJsonDocument(QJsonObject{{QStringLiteral("sha"), QStringLiteral("abc")}, {QStringLiteral("siblings"), unhashed}}).toJson(), &error).isEmpty());
+
+    // ACE-Step and HeartMuLa are one file each, in subfolders of audio.cpp's shared repository.
+    const direct::Addon *ace = direct::find(QStringLiteral("dafin.music.acestep15"));
+    QVERIFY(ace);
+    const QJsonArray shared{lfs(QStringLiteral("ACE-Step1.5-GGUF/turbo/ace-step-1.5-turbo-bf16.gguf"), 10),
+                            lfs(QStringLiteral("ACE-Step1.5-GGUF/turbo/ace-step-1.5-turbo-q8_0.gguf"), 6),
+                            lfs(QStringLiteral("HeartMuLa-GGUF/heartmula-q8_0.gguf"), 7)};
+    const QList<direct::File> aceFiles = direct::resolveFiles(
+        *ace, QJsonDocument(QJsonObject{{QStringLiteral("sha"), QStringLiteral("c0")}, {QStringLiteral("siblings"), shared}}).toJson(), &error);
+    QCOMPARE(aceFiles.size(), 1);
+    QCOMPARE(aceFiles.first().path, QStringLiteral("models/ace-step-1.5/ACE-Step1.5-GGUF/turbo/ace-step-1.5-turbo-q8_0.gguf"));
+    const QJsonObject catalog = ace->catalogEntry;
+    QCOMPARE(catalog.value(QStringLiteral("requires")).toArray().first().toObject().value(QStringLiteral("kind")).toString(),
+             QStringLiteral("audiocpp"));
+    QVERIFY(direct::find(QStringLiteral("dafin.music.heartmula")));
+}
+
+void McpTest::aiMusicEnginePicksThePortableBuild()
+{
+    namespace direct = drift::addon::direct;
+    const direct::Addon *vulkan = direct::find(QStringLiteral("dafin.audiocpp.vulkan"));
+    const direct::Addon *cpu = direct::find(QStringLiteral("dafin.audiocpp.cpu"));
+    if (!vulkan)
+        QSKIP("No audio.cpp build for this platform");
+    QVERIFY(cpu);
+    QVERIFY(vulkan->extract);
+    QCOMPARE(vulkan->kind, QStringLiteral("audiocpp"));
+    QCOMPARE(cpu->kind, QStringLiteral("audiocpp"));
+    QVERIFY(direct::resolveUrl(*vulkan).toString().endsWith(QStringLiteral("0xShug0/audio.cpp/releases/tags/v0.9.8")));
+    const QString sha(64, QLatin1Char('f'));
+    QJsonArray assets;
+    for (const QString &flavour : {QStringLiteral("cpu"), QStringLiteral("cpu-portable"), QStringLiteral("vulkan"),
+                                   QStringLiteral("vulkan-portable"), QStringLiteral("cuda12.8")}) {
+        for (const QString &name : {QStringLiteral("audio-v0.9.8-bin-windows-x64-%1.zip").arg(flavour),
+                                    QStringLiteral("audio-v0.9.8-bin-ubuntu-x64-%1.tar.gz").arg(flavour),
+                                    QStringLiteral("audio-v0.9.8-lib-windows-x64-%1.zip").arg(flavour)}) {
+            assets.append(QJsonObject{{QStringLiteral("name"), name},
+                                      {QStringLiteral("size"), 1000},
+                                      {QStringLiteral("browser_download_url"), QStringLiteral("https://github.com/a/") + name},
+                                      {QStringLiteral("digest"), QStringLiteral("sha256:") + sha}});
+        }
+    }
+    QString error;
+    const QByteArray answer = QJsonDocument(QJsonObject{{QStringLiteral("assets"), assets}}).toJson();
+    const QList<direct::File> v = direct::resolveFiles(*vulkan, answer, &error);
+    QCOMPARE(v.size(), 1);
+    QVERIFY(v.first().url.contains(QStringLiteral("-bin-")));
+    QVERIFY(v.first().url.contains(QStringLiteral("vulkan-portable")));
+    const QList<direct::File> c = direct::resolveFiles(*cpu, answer, &error);
+    QCOMPARE(c.size(), 1);
+    QVERIFY(c.first().url.contains(QStringLiteral("cpu-portable")));
 }
 
 void McpTest::localAiFitSaysWhatThisPcCanRun()

@@ -26,6 +26,10 @@ Item {
     property bool allowLinks: true
     // Dafin: Titles lists its built-in Text styles first and opens on them.
     property bool builtinFirst: false
+    // Dafin: an optional last section of the tab's own (Audio › AI music), after the others.
+    property Component extra
+    property string extraLabel: ""
+    readonly property bool hasExtra: !!root.extra
 
     readonly property string userCollection: OnlineAssets.userCollectionForKinds(root.onlineKinds)
 
@@ -53,6 +57,8 @@ Item {
     property string mode: {
         const fallback = root.hasOriginals ? "originals" : (builtinFirst ? "builtin" : "online")
         const saved = LayoutMemory.layoutString(root.modeKey, fallback)
+        if (saved === "extra" && !root.hasExtra)
+            return fallback
         return (saved === "originals" && !root.hasOriginals) ? fallback : saved
     }
     readonly property bool online: root.mode === "online"
@@ -91,12 +97,15 @@ Item {
         spacing: 2
 
         Repeater {
-            model: root.hasOriginals
-                   ? [{ mode: "originals", label: root.originalsLabel }, { mode: "builtin", label: root.builtinLabel },
-                      { mode: "online", label: qsTr("Online") }]
-                   : root.builtinFirst
-                     ? [{ mode: "builtin", label: root.builtinLabel }, { mode: "online", label: qsTr("Online") }]
-                     : [{ mode: "online", label: qsTr("Online") }, { mode: "builtin", label: root.builtinLabel }]
+            model: {
+                const base = root.hasOriginals
+                    ? [{ mode: "originals", label: root.originalsLabel }, { mode: "builtin", label: root.builtinLabel },
+                       { mode: "online", label: qsTr("Online") }]
+                    : root.builtinFirst
+                      ? [{ mode: "builtin", label: root.builtinLabel }, { mode: "online", label: qsTr("Online") }]
+                      : [{ mode: "online", label: qsTr("Online") }, { mode: "builtin", label: root.builtinLabel }]
+                return root.hasExtra ? base.concat([{ mode: "extra", label: root.extraLabel }]) : base
+            }
             delegate: Rectangle {
                 required property var modelData
                 readonly property bool selected: root.mode === modelData.mode
@@ -143,7 +152,8 @@ Item {
         anchors.bottom: dropHint.visible ? dropHint.top : parent.bottom
         anchors.bottomMargin: dropHint.visible ? Theme.spacingXs : 0
         sourceComponent: root.mode === "online" ? onlineComponent
-                       : root.mode === "originals" ? root.originals : root.builtin
+                       : root.mode === "originals" ? root.originals
+                       : root.mode === "extra" ? root.extra : root.builtin
         onLoaded: {
             root.pushColumns()
             if (root.mode === "builtin")
@@ -154,7 +164,7 @@ Item {
     // A quiet reminder, in both modes, that the tab takes the user's own files.
     Text {
         id: dropHint
-        visible: root.userCollection.length > 0
+        visible: root.userCollection.length > 0 && root.mode !== "extra"
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.bottom: parent.bottom

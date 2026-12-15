@@ -427,6 +427,17 @@ QVariantList AddonManager::categories() const
     QList<QJsonObject> sorted;
     for (const QJsonValue &value : m_catalog.categories())
         sorted.append(value.toObject());
+    // Dafin: the AI music models' own section, also when the catalog came from a store that has
+    // never heard of it (a cached copy from before this version).
+    const bool hasAiMusic = std::any_of(sorted.cbegin(), sorted.cend(), [](const QJsonObject &c) {
+        return c.value(QStringLiteral("id")).toString() == QLatin1String("ai-music");
+    });
+    if (!hasAiMusic)
+        sorted.append(QJsonObject{{QStringLiteral("id"), QStringLiteral("ai-music")},
+                                  {QStringLiteral("title"), QStringLiteral("AI Music")},
+                                  {QStringLiteral("subtitle"), QStringLiteral("Make songs and instrumentals on your own computer")},
+                                  {QStringLiteral("icon"), QStringLiteral("audio")},
+                                  {QStringLiteral("order"), 115}});
     std::stable_sort(sorted.begin(), sorted.end(), [](const QJsonObject &a, const QJsonObject &b) {
         return a.value(QStringLiteral("order")).toInt() < b.value(QStringLiteral("order")).toInt();
     });
