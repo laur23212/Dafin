@@ -6,9 +6,9 @@ uniform sampler2D u_fromTexture;   // outgoing clip layer (straight alpha)
 uniform sampler2D u_toTexture;     // incoming clip layer (straight alpha)
 uniform vec2 u_resolution;
 uniform float u_progress;          // 0..1 across the transition window
-// The animation below moves only while u_progress is between 0.13 and 0.66; stretch that span
-// over the whole transition so it neither holds still at the start nor finishes early.
-float dfnProgress() { return mix(0.13, 0.66, clamp(u_progress, 0.0, 1.0)); }
+// Where the animation starts and ends is worked out from the settings (dfnAnimate), so it moves for
+// the whole transition and neither holds still nor jumps at either end.
+float dfnTime() { return clamp(u_progress, 0.0, 1.0); }
 
 const float PI = 3.14159265;
 const float TAU = 6.28318531;
@@ -119,8 +119,8 @@ uniform float roundness;
 
 // A torn-paper hole opens from the centre: the edge is ragged and fibrous with a thin white
 // paper rim and a soft shadow, and the incoming shot is seen through it.
-void main() {
-    float p = clamp(dfnProgress(), 0.0, 1.0);
+void dfnAnimate() {
+    float p = mix(0.13, 0.66, dfnTime());
     vec2 uv = v_texCoord;
     vec2 q = toCentered(uv);
     float asp = aspectRatio();
@@ -129,7 +129,9 @@ void main() {
     vec2 e = q / vec2(mix(1.0, asp, roundness), 1.0);
     float r = length(e);
     float t = easeInOut(p);
-    float R = t * (0.85 + 0.1);
+    // Grows until the torn edge has passed the corners, however round the hole is.
+    float corner = length(vec2(0.5 * asp / mix(1.0, asp, roundness), 0.5));
+    float R = t / easeInOut(0.66) * (corner + 0.09);
     float jag = (fbm(vec2(ang * 6.0, 1.3)) - 0.5) * 0.12 + (vnoise(vec2(ang * 60.0, 2.0)) - 0.5) * 0.04 * fiber;
     float spikes = pow(vnoise(vec2(ang * 30.0, 5.0)), 6.0) * 0.08 * fiber;
     float d = r - (R + (jag + spikes) * smoothstep(0.0, 0.2, t) * (0.4 + R));
@@ -143,7 +145,19 @@ void main() {
     float rimW = 0.012 + 0.012 * fiber * vnoise(vec2(ang * 40.0, 7.0));
     float rim = aaInside(d - rimW) * (1.0 - aaInside(d)) * step(0.01, t);
     outc = straightMix(outc, vec4(paperColor * (0.92 + 0.08 * vnoise(q * 200.0)), 1.0), rim);
-    if (p <= 0.0) outc = a;
-    if (p >= 1.0) outc = b;
     fragColor = outc;
+}
+
+vec4 dfnMix(vec4 a, vec4 b, float t) {
+    float alpha = mix(a.a, b.a, t);
+    vec3 premul = mix(a.rgb * a.a, b.rgb * b.a, t);
+    return vec4(alpha > 1e-6 ? premul / alpha : vec3(0.0), alpha);
+}
+
+// The little that is left at either end fades in and out: the first and last frames are one clip.
+void main() {
+    dfnAnimate();
+    float t = dfnTime();
+    vec4 c = dfnMix(texture(u_fromTexture, v_texCoord), fragColor, smoothstep(0.0, 0.05, t));
+    fragColor = dfnMix(c, texture(u_toTexture, v_texCoord), smoothstep(0.9, 1.0, t));
 }

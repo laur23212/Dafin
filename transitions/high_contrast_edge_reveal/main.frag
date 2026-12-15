@@ -5,9 +5,9 @@ uniform sampler2D u_fromTexture;
 uniform sampler2D u_toTexture;
 uniform vec2 u_resolution;
 uniform float u_progress;
-// The animation below moves only while u_progress is between 0.27 and 0.98; stretch that span
-// over the whole transition so it neither holds still at the start nor finishes early.
-float dfnProgress() { return mix(0.27, 0.98, clamp(u_progress, 0.0, 1.0)); }
+// Where the animation starts and ends is worked out from the settings (dfnAnimate), so it moves for
+// the whole transition and neither holds still nor jumps at either end.
+float dfnTime() { return clamp(u_progress, 0.0, 1.0); }
 uniform float softness;
 uniform float edgePriority;
 
@@ -18,8 +18,25 @@ float reveal(float rank,float p,float feather){float f=max(.001,feather);return 
 vec4 blend(vec4 a,vec4 b,float t){float alpha=mix(a.a,b.a,t);vec3 rgb=mix(a.rgb*a.a,b.rgb*b.a,t);return vec4(alpha>1e-5?rgb/alpha:vec3(0.),alpha);}
 float edgeTo(vec2 uv){vec2 d=1./max(vec2(1.),u_resolution);vec3 r=texture(u_toTexture,clamp(uv+vec2(d.x,0.),vec2(0.),vec2(1.))).rgb;vec3 l=texture(u_toTexture,clamp(uv-vec2(d.x,0.),vec2(0.),vec2(1.))).rgb;vec3 u=texture(u_toTexture,clamp(uv+vec2(0.,d.y),vec2(0.),vec2(1.))).rgb;vec3 dn=texture(u_toTexture,clamp(uv-vec2(0.,d.y),vec2(0.),vec2(1.))).rgb;return length(vec2(lum(r)-lum(l),lum(u)-lum(dn)))*.8;}
 
-void main(){
+void dfnAnimate(){
 
-vec4 a=texture(u_fromTexture,v_texCoord),b=texture(u_toTexture,v_texCoord);float e=edgeTo(v_texCoord);float rank=1.-edgePriority*smoothstep(.04,.35,e)*.8;float m=reveal(rank,dfnProgress(),softness);fragColor=blend(a,b,m);
+vec4 a=texture(u_fromTexture,v_texCoord),b=texture(u_toTexture,v_texCoord);float e=edgeTo(v_texCoord);float rank=1.-edgePriority*smoothstep(.04,.35,e)*.8;
+// Edges lead and flat areas, at rank 1, finish.
+float f=max(.001,softness);float start=(1.-.8*edgePriority)/(1.+2.*f);
+float m=reveal(rank,mix(start,1.,dfnTime()),softness);fragColor=blend(a,b,m);
 
+}
+
+vec4 dfnMix(vec4 a, vec4 b, float t) {
+    float alpha = mix(a.a, b.a, t);
+    vec3 premul = mix(a.rgb * a.a, b.rgb * b.a, t);
+    return vec4(alpha > 1e-6 ? premul / alpha : vec3(0.0), alpha);
+}
+
+// The little that is left at either end fades in and out: the first and last frames are one clip.
+void main() {
+    dfnAnimate();
+    float t = dfnTime();
+    vec4 c = dfnMix(texture(u_fromTexture, v_texCoord), fragColor, smoothstep(0.0, 0.05, t));
+    fragColor = dfnMix(c, texture(u_toTexture, v_texCoord), smoothstep(0.9, 1.0, t));
 }

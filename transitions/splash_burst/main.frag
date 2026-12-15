@@ -6,9 +6,9 @@ uniform sampler2D u_fromTexture;   // outgoing clip layer (straight alpha)
 uniform sampler2D u_toTexture;     // incoming clip layer (straight alpha)
 uniform vec2 u_resolution;
 uniform float u_progress;          // 0..1 across the transition window
-// The animation below moves only while u_progress is between 0.00 and 0.78; stretch that span
-// over the whole transition so it neither holds still at the start nor finishes early.
-float dfnProgress() { return mix(0.00, 0.78, clamp(u_progress, 0.0, 1.0)); }
+// Where the animation starts and ends is worked out from the settings (dfnAnimate), so it moves for
+// the whole transition and neither holds still nor jumps at either end.
+float dfnTime() { return clamp(u_progress, 0.0, 1.0); }
 
 const float PI = 3.14159265;
 const float TAU = 6.28318531;
@@ -124,8 +124,8 @@ uniform float spray;
 
 // A cartoon water splash erupts from the bottom edge: columns of liquid shoot up with foamy
 // crowns, fill the frame, then fall back to reveal the incoming shot.
-void main() {
-    float p = clamp(dfnProgress(), 0.0, 1.0);
+void dfnAnimate() {
+    float p = 0.78 * dfnTime();
     vec2 uv = v_texCoord;
     vec2 s = vec2(uv.x * aspectRatio(), 1.0 - uv.y);
     float up = easeOut(clamp(p / 0.38, 0.0, 1.0));
@@ -136,7 +136,7 @@ void main() {
     float mound = (1.0 - 1.6 * cx * cx);
     float jag = fbm(vec2(s.x * 6.0, p * 3.0)) - 0.5;
     float spikes = pow(abs(sin(s.x * 9.0 + jag * 4.0)), 6.0) * 0.25;
-    float top = (up * (1.25 + height) * mound + spikes * up + jag * 0.3) * (1.0 - down * 0.0);
+    float top = (up * (1.25 + height) * mound + spikes * up + jag * 0.3 * smoothstep(0.0, 0.3, up)) * (1.0 - down * 0.0);
     float d = s.y - top;
     // Falling back: the liquid drains from the top down.
     float drain = mix(1.1, -0.35, down) + (fbm(vec2(s.x * 3.0, 7.0)) - 0.5) * 0.4;
@@ -144,7 +144,7 @@ void main() {
     float liquid = aaInside(d) * (1.0 - drained);
     // Spray: droplets above the crown, flying upward.
     float dr = droplets(s - vec2(0.0, up * 0.5), 12.0, 2.0, 0.45 * spray, vec2(0.0, 1.0), 1.8);
-    float sprayM = aaInside(dr) * smoothstep(0.5, 0.0, d) * step(0.0, d) * (1.0 - smoothstep(0.6, 0.9, p));
+    float sprayM = smoothstep(0.0, 0.3, up) * aaInside(dr) * smoothstep(0.5, 0.0, d) * step(0.0, d) * (1.0 - smoothstep(0.6, 0.9, p));
     // Foam rim along the crown.
     float foam = aaInside(abs(d + 0.04) - 0.03) * liquid;
     vec4 a = texture(u_fromTexture, uv);
@@ -156,6 +156,19 @@ void main() {
     lc.rgb = mix(lc.rgb, lc.rgb * 0.82, streak);
     outc = straightMix(outc, lc, clamp(liquid + sprayM, 0.0, 1.0));
     outc = straightMix(outc, layerFill(fill, foamColor, uv, 0.9), foam);
-    if (p >= 1.0) outc = b;
     fragColor = outc;
+}
+
+vec4 dfnMix(vec4 a, vec4 b, float t) {
+    float alpha = mix(a.a, b.a, t);
+    vec3 premul = mix(a.rgb * a.a, b.rgb * b.a, t);
+    return vec4(alpha > 1e-6 ? premul / alpha : vec3(0.0), alpha);
+}
+
+// The little that is left at either end fades in and out: the first and last frames are one clip.
+void main() {
+    dfnAnimate();
+    float t = dfnTime();
+    vec4 c = dfnMix(texture(u_fromTexture, v_texCoord), fragColor, smoothstep(0.0, 0.05, t));
+    fragColor = dfnMix(c, texture(u_toTexture, v_texCoord), smoothstep(0.9, 1.0, t));
 }

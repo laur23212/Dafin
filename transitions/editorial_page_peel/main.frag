@@ -5,9 +5,9 @@ uniform sampler2D u_fromTexture;
 uniform sampler2D u_toTexture;
 uniform vec2 u_resolution;
 uniform float u_progress;
-// The animation below moves only while u_progress is between 0.19 and 0.74; stretch that span
-// over the whole transition so it neither holds still at the start nor finishes early.
-float dfnProgress() { return mix(0.19, 0.74, clamp(u_progress, 0.0, 1.0)); }
+// Where the animation starts and ends is worked out from the settings (dfnAnimate), so it moves for
+// the whole transition and neither holds still nor jumps at either end.
+float dfnTime() { return clamp(u_progress, 0.0, 1.0); }
 uniform float curlWidth;
 uniform float tilt;
 uniform float shadow;
@@ -17,16 +17,15 @@ vec4 pmMix(vec4 a,vec4 b,float t){
     vec3 premul=mix(a.rgb*a.a,b.rgb*b.a,t);
     return vec4(alpha>1e-6?premul/alpha:vec3(0.0),alpha);
 }
-void main(){
-    float p=clamp(dfnProgress(),0.0,1.0);
+void dfnAnimate(){
+    float p=dfnTime();
     vec2 uv=v_texCoord;
-    if(p<=0.0){fragColor=texture(u_fromTexture,uv);return;}
-    if(p>=1.0){fragColor=texture(u_toTexture,uv);return;}
     // A normalized diagonal coordinate: incoming side is behind the moving fold.
     vec2 w=vec2(.6+.34*tilt,.4-.34*tilt);
     float position=dot(uv,w);
-    float sweep=smoothstep(0.0,1.0,p);
-    float edge=mix(-.24,1.26,sweep);
+    float sweep=mix(p,smoothstep(0.0,1.0,p),.5);
+    // From the curl just outside one corner to its shadow just outside the other.
+    float edge=mix(-curlWidth,1.065,sweep);
     float dist=position-edge;
     float antialias=max(1.4/min(u_resolution.x,u_resolution.y),.001);
     vec4 old=texture(u_fromTexture,uv);
@@ -53,3 +52,16 @@ void main(){
     fragColor=pmMix(incoming,undersideColor,revealEdge);
 }
 
+vec4 dfnMix(vec4 a, vec4 b, float t) {
+    float alpha = mix(a.a, b.a, t);
+    vec3 premul = mix(a.rgb * a.a, b.rgb * b.a, t);
+    return vec4(alpha > 1e-6 ? premul / alpha : vec3(0.0), alpha);
+}
+
+// The little that is left at either end fades in and out: the first and last frames are one clip.
+void main() {
+    dfnAnimate();
+    float t = dfnTime();
+    vec4 c = dfnMix(texture(u_fromTexture, v_texCoord), fragColor, smoothstep(0.0, 0.05, t));
+    fragColor = dfnMix(c, texture(u_toTexture, v_texCoord), smoothstep(0.9, 1.0, t));
+}

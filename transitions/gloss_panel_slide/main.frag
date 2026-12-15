@@ -6,9 +6,9 @@ uniform sampler2D u_fromTexture;   // outgoing clip layer (straight alpha)
 uniform sampler2D u_toTexture;     // incoming clip layer (straight alpha)
 uniform vec2 u_resolution;
 uniform float u_progress;          // 0..1 across the transition window
-// The animation below moves only while u_progress is between 0.00 and 0.68; stretch that span
-// over the whole transition so it neither holds still at the start nor finishes early.
-float dfnProgress() { return mix(0.00, 0.68, clamp(u_progress, 0.0, 1.0)); }
+// Where the animation starts and ends is worked out from the settings (dfnAnimate), so it moves for
+// the whole transition and neither holds still nor jumps at either end.
+float dfnTime() { return clamp(u_progress, 0.0, 1.0); }
 
 const float PI = 3.14159265;
 const float TAU = 6.28318531;
@@ -120,19 +120,20 @@ uniform float edgeWidth;
 uniform float skew;
 uniform float parallax;
 
-void main() {
-    float p = clamp(dfnProgress(), 0.0, 1.0);
+void dfnAnimate() {
+    float p = dfnTime();
     vec2 uv = v_texCoord;
     // Work in a frame where the incoming panel always travels toward -x.
     vec2 s = uv;
     if (direction > 2.5) s = vec2(1.0 - uv.y, uv.x);
     else if (direction > 1.5) s = vec2(uv.y, 1.0 - uv.x);
     else if (direction > 0.5) s = vec2(1.0 - uv.x, uv.y);
-    float t = easeInOut(p);
+    float t = easeInOut(0.68 * p) / easeInOut(0.68);
     float w = edgeWidth;
-    float total = 1.0 + 2.0 * w + abs(skew);
     // Leading edge of the whole stack (accent bar, then gloss bar, then the clip).
-    float lead = 1.0 + abs(skew) - t * total;
+    // The clip covers everything up to 2w past it, and throws its shadow 0.08 ahead.
+    float room = 0.5 * abs(skew);
+    float lead = mix(1.0 + room + max(2.0 * w, 0.08), 2.0 * w - room - 0.005, t);
     float edge = (lead + skew * (s.y - 0.5)) - s.x;
     vec2 back = s;
     back.x += t * parallax * 0.3;
@@ -146,9 +147,6 @@ void main() {
     a.rgb *= 1.0 - 0.25 * t;
     // Incoming clip trails 2w behind the lead edge; its own picture slides with it.
     float clipEdge = edge - 2.0 * w;
-    vec2 inS = vec2(s.x - (lead + 2.0 * w) + 0.0, s.y);
-    inS.x += (1.0 - t) * 0.0;
-    vec2 cs = vec2(s.x + (1.0 - t) * total * 0.0, s.y);
     vec2 buv = uv;
     vec4 b = texture(u_toTexture, buv);
     float px = 1.5 / max(u_resolution.x, 1.0);
@@ -165,6 +163,19 @@ void main() {
     float sheen = 0.75 + 0.25 * sin((s.y * 6.0 + t * 4.0));
     outc = mix(outc, vec4(edgeColor * sheen, 1.0), inGloss);
     outc = mix(outc, b, inClip);
-    if (p >= 1.0) outc = b;
     fragColor = outc;
+}
+
+vec4 dfnMix(vec4 a, vec4 b, float t) {
+    float alpha = mix(a.a, b.a, t);
+    vec3 premul = mix(a.rgb * a.a, b.rgb * b.a, t);
+    return vec4(alpha > 1e-6 ? premul / alpha : vec3(0.0), alpha);
+}
+
+// The little that is left at either end fades in and out: the first and last frames are one clip.
+void main() {
+    dfnAnimate();
+    float t = dfnTime();
+    vec4 c = dfnMix(texture(u_fromTexture, v_texCoord), fragColor, smoothstep(0.0, 0.05, t));
+    fragColor = dfnMix(c, texture(u_toTexture, v_texCoord), smoothstep(0.9, 1.0, t));
 }

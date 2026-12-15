@@ -6,9 +6,9 @@ uniform sampler2D u_fromTexture;   // outgoing clip layer (straight alpha)
 uniform sampler2D u_toTexture;     // incoming clip layer (straight alpha)
 uniform vec2 u_resolution;
 uniform float u_progress;          // 0..1 across the transition window
-// The animation below moves only while u_progress is between 0.21 and 0.75; stretch that span
-// over the whole transition so it neither holds still at the start nor finishes early.
-float dfnProgress() { return mix(0.21, 0.75, clamp(u_progress, 0.0, 1.0)); }
+// Where the animation starts and ends is worked out from the settings (dfnAnimate), so it moves for
+// the whole transition and neither holds still nor jumps at either end.
+float dfnTime() { return clamp(u_progress, 0.0, 1.0); }
 
 const float PI = 3.14159265;
 const float TAU = 6.28318531;
@@ -132,8 +132,22 @@ float brush(vec2 s, float front, float seed) {
     return (s.x - edge) + dry * 0.5;
 }
 
-void main() {
-    float p = clamp(dfnProgress(), 0.0, 1.0);
+// The time at which easeInOut reaches e.
+float dfnEaseInv(float e) {
+    e = clamp(e, 0.0, 1.0);
+    return e < 0.5 ? pow(e * 0.25, 1.0 / 3.0) : 1.0 - 0.5 * pow(2.0 * (1.0 - e), 1.0 / 3.0);
+}
+// How far the frame reaches from the centre along the sweep, in units of s.x.
+float dfnReach() {
+    float r = radians(angle);
+    return 0.5 * (aspectRatio() * abs(cos(r)) + abs(sin(r))) / (aspectRatio() + 1.0);
+}
+
+void dfnAnimate() {
+    // From the first stroke at the near corner to the last one past the far corner, bristles included.
+    float far0 = 0.5 - dfnReach() - 0.05;
+    float far1 = 0.5 + dfnReach() + 0.03 + 0.5 * bristle;
+    float p = mix(0.64 * dfnEaseInv((far0 + 0.4) / 2.1), 0.36 + 0.64 * dfnEaseInv((far1 + 0.4) / 2.1), dfnTime());
     vec2 uv = v_texCoord;
     vec2 q = toCentered(uv);
     vec2 s = rot2(radians(angle)) * q;
@@ -149,6 +163,19 @@ void main() {
         if (i < 2) c.rgb *= 0.94 + 0.08 * vnoise(vec2(s.x * 4.0, s.y * 90.0));
         outc = straightMix(outc, c, aaInside(d));
     }
-    if (p >= 1.0) outc = texture(u_toTexture, uv);
     fragColor = outc;
+}
+
+vec4 dfnMix(vec4 a, vec4 b, float t) {
+    float alpha = mix(a.a, b.a, t);
+    vec3 premul = mix(a.rgb * a.a, b.rgb * b.a, t);
+    return vec4(alpha > 1e-6 ? premul / alpha : vec3(0.0), alpha);
+}
+
+// The little that is left at either end fades in and out: the first and last frames are one clip.
+void main() {
+    dfnAnimate();
+    float t = dfnTime();
+    vec4 c = dfnMix(texture(u_fromTexture, v_texCoord), fragColor, smoothstep(0.0, 0.05, t));
+    fragColor = dfnMix(c, texture(u_toTexture, v_texCoord), smoothstep(0.9, 1.0, t));
 }

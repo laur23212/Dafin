@@ -6,9 +6,9 @@ uniform sampler2D u_fromTexture;   // outgoing clip layer (straight alpha)
 uniform sampler2D u_toTexture;     // incoming clip layer (straight alpha)
 uniform vec2 u_resolution;
 uniform float u_progress;          // 0..1 across the transition window
-// The animation below moves only while u_progress is between 0.23 and 0.88; stretch that span
-// over the whole transition so it neither holds still at the start nor finishes early.
-float dfnProgress() { return mix(0.23, 0.88, clamp(u_progress, 0.0, 1.0)); }
+// Where the animation starts and ends is worked out from the settings (dfnAnimate), so it moves for
+// the whole transition and neither holds still nor jumps at either end.
+float dfnTime() { return clamp(u_progress, 0.0, 1.0); }
 
 const float PI = 3.14159265;
 const float TAU = 6.28318531;
@@ -121,8 +121,24 @@ uniform float stripes;
 
 // Stripe rush: slanted stripes in two colours race across at different speeds, lock into a
 // full frame of stripes, then race off revealing the incoming shot.
-void main() {
-    float p = clamp(dfnProgress(), 0.0, 1.0);
+// The time at which easeInOut reaches e.
+float dfnEaseInv(float e) {
+    e = clamp(e, 0.0, 1.0);
+    return e < 0.5 ? pow(e * 0.25, 1.0 / 3.0) : 1.0 - 0.5 * pow(2.0 * (1.0 - e), 1.0 / 3.0);
+}
+// How far the frame reaches from the centre along the sweep, in units of s.x.
+float dfnReach() {
+    float r = radians(angle);
+    return 0.5 * (aspectRatio() * abs(cos(r)) + abs(sin(r))) / (aspectRatio() + 1.0);
+}
+
+void dfnAnimate() {
+    // Starts when the earliest stripe, round end included, reaches the near corner and ends when the
+    // slowest one has left the far corner. Stripes run at 0.7 to 1.3 speed, the fast ones start later.
+    float near0 = 0.5 - dfnReach() - 1.0 / floor(clamp(stripes, 4.0, 40.0)) + 0.2;
+    float start = 0.5 * min(dfnEaseInv(near0 / 1.5) / 0.7, dfnEaseInv((near0 - 0.15) / 1.5) / 1.3 + 0.3);
+    float end = 0.5 + 0.5 * dfnEaseInv((0.5 + dfnReach() + 0.4) / 1.7) / 0.7;
+    float p = mix(start, min(end, 1.0), dfnTime());
     vec2 uv = v_texCoord;
     vec2 q = toCentered(uv);
     vec2 s = rot2(radians(angle)) * q;
@@ -147,6 +163,19 @@ void main() {
     vec4 c = mod(id, 2.0) < 0.5 ? layerFill(fill, color1, uv, 0.5) : layerFill(fill, color2, uv, -0.5);
     vec4 base = p < 0.5 ? texture(u_fromTexture, uv) : texture(u_toTexture, uv);
     vec4 outc = straightMix(base, c, cov);
-    if (p >= 1.0) outc = texture(u_toTexture, uv);
     fragColor = outc;
+}
+
+vec4 dfnMix(vec4 a, vec4 b, float t) {
+    float alpha = mix(a.a, b.a, t);
+    vec3 premul = mix(a.rgb * a.a, b.rgb * b.a, t);
+    return vec4(alpha > 1e-6 ? premul / alpha : vec3(0.0), alpha);
+}
+
+// The little that is left at either end fades in and out: the first and last frames are one clip.
+void main() {
+    dfnAnimate();
+    float t = dfnTime();
+    vec4 c = dfnMix(texture(u_fromTexture, v_texCoord), fragColor, smoothstep(0.0, 0.05, t));
+    fragColor = dfnMix(c, texture(u_toTexture, v_texCoord), smoothstep(0.9, 1.0, t));
 }
