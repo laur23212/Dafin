@@ -42,15 +42,18 @@ Item {
     // drag after this many pixels, so a slightly shaky click still cuts.
     readonly property real scissorsHitMargin: 6
     readonly property real scissorsDragThreshold: 8
-    // Dafin: up with the pinned ruler while the spare rows above the first track show (contentY
-    // is negative then), so the handle stays on the ruler and the line runs through those rows.
-    y: view ? Math.min(0, view.contentY) : 0
+    // Dafin: always at the top of what is on screen, riding with the pinned ruler, so the head (the
+    // thick part you grab to drag the bar over the clips) never scrolls away with the tracks.
+    // contentY is negative while the spare rows above the first track show, and positive once the
+    // tracks are scrolled down; either way the head sits on the ruler and the line runs from there
+    // to the bottom of the last track.
+    y: view ? view.contentY : 0
     // Above the seek strip (z: 2), otherwise the scrub area
     // covers the handle and swallows the press before drag starts.
     z: 3
     width: Theme.playheadLineWidth
     height: Theme.timelineRulerHeight + Theme.timelineBookmarkRowHeight
-            + panel.totalTracksHeightCached - y
+            + Math.max(0, panel.totalTracksHeightCached - y)
 
     Binding {
         target: playhead
