@@ -623,6 +623,12 @@ QJsonObject mcpDetailRow(const QVariantMap &clipMap, const QVariantMap &transfor
         if (!animation.value(QStringLiteral("custom")).toBool())
             animation.remove(QStringLiteral("custom"));
         style.insert(QStringLiteral("animation"), animation);
+        // Straight text has no shape: say nothing of it (an absent shape reads as none).
+        if (const QString warp = style.value(QStringLiteral("warp")).toString();
+            warp.isEmpty() || warp == QLatin1String("none")) {
+            style.remove(QStringLiteral("warp"));
+            style.remove(QStringLiteral("warpAmount"));
+        }
         m.insert(QStringLiteral("textStyle"), style);
     }
     if (kind != QLatin1String("shape"))
@@ -666,7 +672,7 @@ QJsonObject mcpDetailRow(const QVariantMap &clipMap, const QVariantMap &transfor
                                 "stabilizeStatus"})
             m.remove(QLatin1String(key));
     }
-    for (const char *which : {"animIn", "animOut"}) {
+    for (const char *which : {"animIn", "animOut", "animLoop"}) {
         if (m.value(QLatin1String(which)).toMap().value(QStringLiteral("kind")).toString() == QLatin1String("none"))
             m.remove(QLatin1String(which));
     }
@@ -690,6 +696,8 @@ QJsonObject mcpDetailRow(const QVariantMap &clipMap, const QVariantMap &transfor
         m.insert(QStringLiteral("cropAngle"), angle);
     if (m.value(QStringLiteral("audioStreamIndex")).toInt() == 0)
         m.remove(QStringLiteral("audioStreamIndex"));
+    if (!m.value(QStringLiteral("audioMuted")).toBool())
+        m.remove(QStringLiteral("audioMuted"));
     if (m.value(QStringLiteral("pan")).toDouble() == 0.0)
         m.remove(QStringLiteral("pan"));
     if (m.value(QStringLiteral("assetIndex")).toInt() < 0)
