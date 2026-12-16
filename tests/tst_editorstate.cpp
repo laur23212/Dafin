@@ -224,6 +224,7 @@ private slots:
     void linkedVideoMovesWithItsAudioAndAdjustments();
     void pasteSelectsWhatItPastedWhenATrackIsAdded();
     void pasteMovesThePlayheadSoTheNextPasteLandsAfterTheCopy();
+    void pasteKeepsTheCopyOnTheRowItCameFrom();
     void compositeTabEditUndoesFromMain();
     void removeEmptyTracksKeepsPopulatedAndUndoes();
     void compositeSeparateAudioAndRemoval();
@@ -2342,6 +2343,42 @@ void EditorStateTest::pasteMovesThePlayheadSoTheNextPasteLandsAfterTheCopy()
     QCOMPARE(clips.size(), 3);
     QCOMPARE(clips.at(1).timelineStart, length);
     QCOMPARE(clips.at(2).timelineStart, 2 * length);
+}
+
+// Ctrl+C then Ctrl+V on a lower row used to put the copy on the first free track of its kind, at
+// the top, rows away from the clip being edited. It stays on the row it came from when that is free.
+void EditorStateTest::pasteKeepsTheCopyOnTheRowItCameFrom()
+{
+    AssetLibrary library;
+    AppController state(&library);
+    for (int i = 0; i < 3; ++i) {
+        drift::Track text{.type = drift::TrackType::Text};
+        state.project()->tracks().append(text);
+    }
+    drift::Clip caption;
+    caption.id = QStringLiteral("caption");
+    caption.type = drift::ClipType::Text;
+    caption.timelineDuration = drift::secondsToUs(2.0);
+    caption.srcOut = caption.timelineDuration;
+    state.project()->tracks()[2].clips.append(caption);
+    state.project()->ensureTrackIds();
+
+    state.selectClip(2, 0);
+    state.copySelection();
+    state.setPlayheadSeconds(4.0);
+    state.pasteAtPlayhead();
+
+    QCOMPARE(state.project()->tracks().size(), 3);
+    QCOMPARE(state.project()->tracks().at(0).clips.size(), 0);
+    QCOMPARE(state.project()->tracks().at(1).clips.size(), 0);
+    QCOMPARE(state.project()->tracks().at(2).clips.size(), 2);
+    QCOMPARE(state.project()->tracks().at(2).clips.at(1).timelineStart, drift::secondsToUs(4.0));
+
+    // Pasting over the original (row taken at the playhead) falls back to another free track.
+    state.setPlayheadSeconds(0.0);
+    state.pasteAtPlayhead();
+    QCOMPARE(state.project()->tracks().at(2).clips.size(), 2);
+    QCOMPARE(state.project()->tracks().at(0).clips.size(), 1);
 }
 
 void EditorStateTest::removeEmptyTracksKeepsPopulatedAndUndoes()

@@ -3230,6 +3230,9 @@ protected:
         // Dafin: the row it was copied from (index at copy time), so a paste keeps clips from
         // different tracks on different tracks, in the same order, in any workspace.
         int sourceTrack = -1;
+        // Dafin: the id of that row, so a paste can put the copy back on the same row even after
+        // tracks were added or removed since (empty in a project whose tracks have no id yet).
+        QString sourceTrackId;
         QList<drift::Transition> transitions;
         // Carried separately because a mask lives on the adjustments pinned to the clip, not on
         // the clip: copying the Clip alone would silently drop it.

@@ -1328,6 +1328,8 @@ void AppController::freezeFrameAtPlayhead()
 void AppController::copySelection()
 {
     m_clipboard.clear();
+    // Tracks are told apart by id when a paste looks for the row a clip came from.
+    m_project.ensureTrackIds();
     QList<QPair<int, int>> pairs = m_selection;
     if (pairs.isEmpty() && m_selectedTrack >= 0 && m_selectedClip >= 0)
         pairs.append(qMakePair(m_selectedTrack, m_selectedClip));
@@ -1338,6 +1340,7 @@ void AppController::copySelection()
         item.clip = m_project.tracks().at(pair.first).clips.at(pair.second);
         item.trackType = m_project.tracks().at(pair.first).type;
         item.sourceTrack = pair.first;
+        item.sourceTrackId = m_project.tracks().at(pair.first).id;
         for (const drift::Transition &tr : m_project.tracks().at(pair.first).transitions) {
             if (tr.fromClipId == item.clip.id || tr.toClipId == item.clip.id)
                 item.transitions.append(tr);
@@ -1396,6 +1399,7 @@ void AppController::pasteAtPlayhead()
         drift::TrackType trackType;
     };
     QMap<int, QList<Pending>> groups;
+    QMap<int, QString> groupSourceIds;
     for (const ClipboardItem &item : m_clipboard) {
         // Composites live on the main timeline only, and never outlive their sequence.
         if (!item.clip.sequenceId.isEmpty()
@@ -1415,10 +1419,13 @@ void AppController::pasteAtPlayhead()
             clip.linkLoose = false;
         }
         groups[item.sourceTrack].append(Pending{clip, item.trackType});
+        groupSourceIds.insert(item.sourceTrack, item.sourceTrackId);
     }
 
-    // Where a pasted track's clips go: a track of the same kind that takes them all and is free
-    // over every one of them, below the previous group's track when there is one; otherwise a new
+    // Where a pasted track's clips go: the row they were copied from when it takes them all and is
+    // free over every one of them (so a copy stays in the row being edited, not on the first free
+    // track at the top); otherwise a track of the same kind that is, below the previous group's
+    // track when there is one; otherwise a new
     // track, next to the previous group's or at the top of its kind (audio: at the bottom).
     const auto fitsOn = [this](int index, const QList<Pending> &group) {
         const drift::Track &track = m_project.tracks().at(index);
@@ -1446,6 +1453,16 @@ void AppController::pasteAtPlayhead()
                                            == drift::AdjustmentKind::Transform;
         int target = -1;
         if (!transformGroup) {
+            const QString sourceId = groupSourceIds.value(group.key());
+            if (!sourceId.isEmpty() && !usedTrackIds.contains(sourceId)) {
+                for (int i = 0; i < m_project.tracks().size(); ++i) {
+                    if (m_project.tracks().at(i).id == sourceId) {
+                        if (fitsOn(i, pendingClips))
+                            target = i;
+                        break;
+                    }
+                }
+            }
             for (int pass = 0; pass < 2 && target < 0; ++pass) {
                 for (int i = pass == 0 ? lastTarget + 1 : 0; i < m_project.tracks().size(); ++i) {
                     if (!usedTrackIds.contains(m_project.tracks().at(i).id) && fitsOn(i, pendingClips)) {
