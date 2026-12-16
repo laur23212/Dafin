@@ -6,6 +6,8 @@
 #include "engine/decode/interp/FrameBlend.h"
 #include "engine/decode/interp/FrameBracket.h"
 
+#include <algorithm>
+
 using namespace drift;
 using namespace drift::interp;
 
@@ -36,6 +38,8 @@ private slots:
 
     void flowDeclinesRatherThanGuessOnAFeaturelessWall();
     void flowBeatsBlendOnACleanTranslation();
+    void flowIsBuiltWhenMostOfTheFrameIsPlain();
+    void flowDeclinesACut();
     void flowIsExactAtBothEnds();
     void flowIsSymmetricUnderSwappingTheFrames();
     void flowNeverPunchesAHoleInThePicture();
@@ -577,6 +581,52 @@ void FrameInterpTest::flowBeatsBlendOnACleanTranslation()
                             .arg(blendPsnr, 0, 'f', 2)));
 }
 
+void FrameInterpTest::flowIsBuiltWhenMostOfTheFrameIsPlain()
+{
+    // Ordinary footage: a textured subject crossing a wall that has next to nothing on it. The
+    // average confidence over such a frame is low without anything being wrong with it, and a
+    // limit set too high turned nearly all of it into a blend.
+    const auto subjectAt = [](int left) {
+        QImage image = flatWall();
+        const QImage subject = texturedWindow(0, 0, 80, 90);
+        for (int y = 0; y < subject.height(); ++y) {
+            std::copy_n(subject.constScanLine(y), subject.width() * 4,
+                        image.scanLine(y + 27) + left * 4);
+        }
+        return image;
+    };
+    const QImage a = subjectAt(50);
+    const QImage truth = subjectAt(53);
+    const QImage b = subjectAt(56);
+
+    FlowSynthStats stats;
+    const QImage flowed = synthesizeFlowFrame(a, b, 0.5, estimateFlow(a, b, FlowOptions{}),
+                                              FlowSynthOptions{}, &stats);
+    QVERIFY2(!flowed.isNull(), qPrintable(QStringLiteral("declined at confidence %1, uncovered %2")
+                                              .arg(stats.meanConfidence)
+                                              .arg(stats.disoccludedFraction)));
+    const double flowPsnr = psnrAgainst(flowed, truth);
+    const double blendPsnr = psnrAgainst(blendFrames(a, b, 0.5), truth);
+    QVERIFY2(flowPsnr > blendPsnr + 1.0,
+             qPrintable(QStringLiteral("flow %1 dB vs blend %2 dB").arg(flowPsnr).arg(blendPsnr)));
+}
+
+void FrameInterpTest::flowDeclinesACut()
+{
+    // Two pictures with nothing in common. Any motion found between them is invented.
+    const QImage a = texturedWindow(0, 0);
+    const QImage b = texturedWindow(5000, 3000);
+
+    FlowSynthStats stats;
+    const QImage result = synthesizeFlowFrame(a, b, 0.5, estimateFlow(a, b, FlowOptions{}),
+                                              FlowSynthOptions{}, &stats);
+    QVERIFY2(result.isNull(), qPrintable(QStringLiteral("built at confidence %1, uncovered %2, unexplained %3")
+                                             .arg(stats.meanConfidence)
+                                             .arg(stats.disoccludedFraction)
+                                             .arg(stats.unexplainedDifference)));
+    QVERIFY(stats.declined);
+}
+
 void FrameInterpTest::flowIsExactAtBothEnds()
 {
     const QImage a = texturedWindow(0, 0);
@@ -747,7 +797,7 @@ void FrameInterpTest::flowCacheKeyCoversEverythingTheFieldDependsOn()
     FlowCacheKey turned = base; // same size, every vector flipped
     turned.rotation = 180;
     FlowCacheKey otherSolver = base;
-    otherSolver.settings = QStringLiteral("dense-lk-v2/480/96/4/3/3");
+    otherSolver.settings = QStringLiteral("dense-lk-v1/480/96/4/3/3");
 
     FlowAnalysisCache cache(16);
     CountingSolver solver;

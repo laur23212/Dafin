@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <thread>
 
 namespace drift::interp {
 namespace {
@@ -126,6 +127,41 @@ void boxBlur(Plane &plane, int radius)
     }
 }
 
+// The smaller eigenvalue of a window's structure tensor: how much gradient there is in its weaker
+// direction. A blank wall and a single straight edge both leave it near zero, which is exactly
+// when a vector cannot be determined.
+float weakerGradient(float xx, float xy, float yy)
+{
+    const float diff = std::sqrt(std::max(0.0f, (xx - yy) * (xx - yy) + 4.0f * xy * xy));
+    return 0.5f * (xx + yy - diff);
+}
+
+// Let the places that could be solved lend their motion to the ones that could not. `weight` is
+// how far each place is trusted, 0..1; a place keeps that share of its own vector and takes the
+// rest from the weighted average around it.
+void fillFromTexture(Plane &dx, Plane &dy, const Plane &weight, int radius)
+{
+    Plane sumX = dx;
+    Plane sumY = dy;
+    Plane sumW = weight;
+    for (size_t i = 0; i < weight.v.size(); ++i) {
+        sumX.v[i] *= weight.v[i];
+        sumY.v[i] *= weight.v[i];
+    }
+    // Two box passes make a tent, so the reach falls off instead of ending at a square edge.
+    for (int pass = 0; pass < 2; ++pass) {
+        boxBlur(sumX, radius);
+        boxBlur(sumY, radius);
+        boxBlur(sumW, radius);
+    }
+    for (size_t i = 0; i < weight.v.size(); ++i) {
+        const float around = std::max(sumW.v[i], 1e-6f);
+        const float borrowed = clampf(1.0f - weight.v[i], 0.0f, 1.0f);
+        dx.v[i] += borrowed * (sumX.v[i] / around - dx.v[i]);
+        dy.v[i] += borrowed * (sumY.v[i] / around - dy.v[i]);
+    }
+}
+
 struct Pyramid
 {
     std::vector<Plane> levels; // 0 = full analysis size
@@ -229,9 +265,21 @@ void solveDirection(const Pyramid &from, const Pyramid &to, const FlowOptions &o
             // texture, or only an edge in one direction — which is most of a typical frame — and
             // the solution runs off to whatever the rounding says.
             constexpr float kRegularization = 1.0f;
+            // Never quite zero, so a wholly flat neighbourhood averages to its own vectors
+            // rather than dividing nothing by nothing.
+            constexpr float kLeastTrust = 0.002f;
+            const bool fill = options.fillRadius > 0;
+            Plane trust;
+            if (fill)
+                trust.resize(w, h);
 
             for (int y = 0; y < h; ++y) {
                 for (int x = 0; x < w; ++x) {
+                    if (fill) {
+                        const float texture =
+                            std::max(0.0f, weakerGradient(sxx.at(x, y), sxy.at(x, y), syy.at(x, y)));
+                        trust.at(x, y) = texture / (texture + options.fillKnee) + kLeastTrust;
+                    }
                     const float a11 = sxx.at(x, y) + kRegularization;
                     const float a12 = sxy.at(x, y);
                     const float a22 = syy.at(x, y) + kRegularization;
@@ -249,6 +297,8 @@ void solveDirection(const Pyramid &from, const Pyramid &to, const FlowOptions &o
                 }
             }
 
+            if (fill)
+                fillFromTexture(outDx, outDy, trust, options.fillRadius);
             boxBlur(outDx, 1);
             boxBlur(outDy, 1);
         }
@@ -306,15 +356,13 @@ ScalarMap confidenceOf(const Plane &src, const Plane &dst, const Plane &dx, cons
 
     for (int y = 0; y < h; ++y) {
         for (int x = 0; x < w; ++x) {
-            const float a = sxx.at(x, y);
-            const float b = sxy.at(x, y);
-            const float c = syy.at(x, y);
-            const float trace = a + c;
-            const float diff = std::sqrt(std::max(0.0f, (a - c) * (a - c) + 4.0f * b * b));
-            const float smaller = 0.5f * (trace - diff);
+            const float smaller = weakerGradient(sxx.at(x, y), sxy.at(x, y), syy.at(x, y));
             // 12 is a gentle knee: a window whose weaker direction carries this much gradient
             // energy is solvable, below it the answer is increasingly a guess.
-            const float texture = clampf(smaller / 12.0f, 0.0f, 1.0f);
+            // It does not fall to nothing: a plain patch carries its neighbours' motion now, and
+            // where that motion also explains the picture it is worth more than one that fails to.
+            const float texture = options.flatConfidence
+                + (1.0f - options.flatConfidence) * clampf(smaller / 12.0f, 0.0f, 1.0f);
 
             const float warped = sampleBilinear(dst, static_cast<float>(x) + dx.at(x, y),
                                                 static_cast<float>(y) + dy.at(x, y));
@@ -356,6 +404,38 @@ ScalarMap coverageOf(const Plane &dx, const Plane &dy, int w, int h)
     return out;
 }
 
+// Whether a cell was reached, counting one that was missed but has at least four covered cells in
+// its 3x3. Where motion stretches the picture slightly the rounding above leaves single-cell gaps
+// in the middle of perfectly visible things; those are not uncovered background, which comes in
+// strips.
+bool isReached(const ScalarMap &coverage, int x, int y)
+{
+    if (coverage.at(x, y) != 0)
+        return true;
+    int reached = 0;
+    for (int j = -1; j <= 1; ++j) {
+        for (int i = -1; i <= 1; ++i) {
+            const int nx = std::clamp(x + i, 0, coverage.width - 1);
+            const int ny = std::clamp(y + j, 0, coverage.height - 1);
+            reached += coverage.at(nx, ny) != 0 ? 1 : 0;
+        }
+    }
+    return reached >= 4;
+}
+
+double movedDifference(const Plane &src, const Plane &dst, const Plane &dx, const Plane &dy)
+{
+    double total = 0.0;
+    for (int y = 0; y < src.height; ++y) {
+        for (int x = 0; x < src.width; ++x) {
+            const float there = sampleBilinear(dst, static_cast<float>(x) + dx.at(x, y),
+                                               static_cast<float>(y) + dy.at(x, y));
+            total += std::abs(there - src.at(x, y));
+        }
+    }
+    return total / static_cast<double>(src.v.size());
+}
+
 void copyInto(FlowField &field, const Plane &dx, const Plane &dy)
 {
     field.width = dx.width;
@@ -368,13 +448,16 @@ void copyInto(FlowField &field, const Plane &dx, const Plane &dy)
 
 QString FlowOptions::settingsFingerprint() const
 {
-    return QStringLiteral("%1/%2/%3/%4/%5/%6")
+    return QStringLiteral("%1/%2/%3/%4/%5/%6/%7/%8/%9")
         .arg(algorithmId())
         .arg(analysisLongSide)
         .arg(static_cast<double>(maxDisplacement))
         .arg(pyramidLevels)
         .arg(iterationsPerLevel)
-        .arg(windowRadius);
+        .arg(windowRadius)
+        .arg(fillRadius)
+        .arg(static_cast<double>(fillKnee))
+        .arg(static_cast<double>(flatConfidence));
 }
 
 FlowPairAnalysis estimateFlow(const QImage &a, const QImage &b, const FlowOptions &options)
@@ -404,8 +487,10 @@ FlowPairAnalysis estimateFlow(const QImage &a, const QImage &b, const FlowOption
     // Both directions are solved independently rather than one being negated into the other.
     // Negating assumes the motion is reversible, which is precisely false where something is
     // being covered up -- the case the visibility maps below exist to find.
+    // Independent also means they can run side by side; neither writes anything the other reads.
+    std::thread backward([&] { solveDirection(pyrB, pyrA, options, bdx, bdy); });
     solveDirection(pyrA, pyrB, options, fdx, fdy);
-    solveDirection(pyrB, pyrA, options, bdx, bdy);
+    backward.join();
 
     copyInto(result.forward, fdx, fdy);
     copyInto(result.backward, bdx, bdy);
@@ -419,12 +504,19 @@ FlowPairAnalysis estimateFlow(const QImage &a, const QImage &b, const FlowOption
 
     result.visibleFromA.resize(aw, ah, 255);
     result.visibleFromB.resize(aw, ah, 255);
-    for (size_t i = 0; i < result.visibleFromA.value.size(); ++i) {
-        // A cell of B that nothing from A landed on is being uncovered, so it is not in A.
-        result.visibleFromA.value[i] = coverageB.value[i] == 0 ? 0 : 255;
-        // And the mirror: a cell of A that nothing from B reached is about to be covered up.
-        result.visibleFromB.value[i] = coverageA.value[i] == 0 ? 0 : 255;
+    for (int y = 0; y < ah; ++y) {
+        for (int x = 0; x < aw; ++x) {
+            const size_t i = static_cast<size_t>(y) * aw + x;
+            // A cell of B that nothing from A landed on is being uncovered, so it is not in A.
+            result.visibleFromA.value[i] = isReached(coverageB, x, y) ? 255 : 0;
+            // And the mirror: a cell of A that nothing from B reached is about to be covered up.
+            result.visibleFromB.value[i] = isReached(coverageA, x, y) ? 255 : 0;
+        }
     }
+
+    result.movedDifference =
+        static_cast<float>(0.5 * (movedDifference(lumaA, lumaB, fdx, fdy)
+                                  + movedDifference(lumaB, lumaA, bdx, bdy)));
 
     result.analysisWidth = aw;
     result.analysisHeight = ah;

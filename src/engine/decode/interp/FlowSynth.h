@@ -12,12 +12,28 @@ struct FlowSynthOptions
     // blends instead. A frame built mostly from vectors the solver does not believe is worse
     // than a blend, not better: the blend's fault is a ghost in the right place, and this
     // path's fault is detail in the wrong one.
-    double minMeanConfidence = 0.35;
+    //
+    // Measured on eleven handheld 1080p clips: 38 pairs of real motion scored 0.19 to 0.57, a blank
+    // wall 0.15. The limit was 0.35, which turned most ordinary footage away and left Optical Flow
+    // looking like Frame Blending.
+    double minMeanConfidence = 0.17;
 
     // Fraction of the frame that is being uncovered, above which the pair is declined. Large
     // disocclusion means a big object crossing the frame or a cut nobody declared; neither is
     // something to warp through.
-    double maxDisoccludedFraction = 0.25;
+    // The same pairs: at most 0.12 for real motion, and over 0.26 for nearly every cut.
+    double maxDisoccludedFraction = 0.2;
+
+    // Mean luma difference (0..255) the motion may leave unexplained. This is what tells a cut
+    // between two pictures that resemble each other, where vectors are found easily and mean
+    // nothing: the same pairs left at most 9.2, and 144 cuts between the clips at least 15.1.
+    double maxUnexplainedDifference = 12.0;
+
+    // How many times the vector is read again from where it pointed. A field says how far the
+    // pixel *it starts at* moves, and the pixel being built is partway along that path, so the
+    // first reading is of whatever stood there instead; next to a moving edge that is something
+    // else entirely.
+    int pathRefinements = 2;
 
     // Per-pixel. Where the two endpoints' weights add up to less than this, that pixel takes
     // the plain unwarped blend. This is the floor that keeps the output a picture: a pixel the
@@ -33,6 +49,8 @@ struct FlowSynthStats
 {
     double meanConfidence = 0.0;
     double disoccludedFraction = 0.0;
+    // What the motion left unexplained, in luma levels.
+    double unexplainedDifference = 0.0;
     // Share of output pixels that fell back to the plain blend.
     double blendFallbackFraction = 0.0;
     bool declined = false;
@@ -49,7 +67,7 @@ struct FlowSynthStats
 // from the one that does not.
 //
 // Returns a null image when the pair is declined -- too little confidence across the frame, too
-// much of it being uncovered, or a malformed analysis. A null return is an instruction to the
+// much of it being uncovered, motion that does not explain the picture, or a malformed analysis. A null return is an instruction to the
 // caller to blend, not an error and not a frame to show. Every pixel of a returned image is
 // written, so nothing of whatever the buffer held before survives into the picture.
 QImage synthesizeFlowFrame(const QImage &a, const QImage &b, double alpha,

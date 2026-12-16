@@ -9,6 +9,7 @@ Tracks work done on `main` **since the last public release**. Use this to see wh
 ## ✅ Fixed
 - **Flatpak build:** FreeType (scene titles) is now bundled as a source instead of downloaded, so the Flatpak builds in its no-network sandbox again.
 
+- Slow motion: **Optical Flow** (Properties › Speed › Frame interpolation) now really builds the in-between frames on ordinary footage, so slowed clips move smoothly. Before, it gave up on almost every frame and blended instead, which left double edges.
 - Timeline: a muted clip no longer shows its audio waveform, and has a small mute icon next to its name.
 - Online assets (Stock Media, Stickers, Audio and the rest): switching to another source now shows that source's results straight away. The previous source's results used to stay until you clicked around.
 - Search box: type a sentence or a question and press Enter to ask the AI. The start of its reply now shows right in the box, and clicking the box opens the whole conversation. While you have a conversation, a click on the box always brings it back; Ctrl+K still searches.

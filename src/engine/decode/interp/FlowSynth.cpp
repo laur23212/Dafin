@@ -116,12 +116,14 @@ QImage synthesizeFlowFrame(const QImage &a, const QImage &b, double alpha,
 
     local.meanConfidence = meanOf(analysis.confidenceA, analysis.confidenceB);
     local.disoccludedFraction = zeroFractionOf(analysis.visibleFromA, analysis.visibleFromB);
+    local.unexplainedDifference = analysis.movedDifference;
 
     // Decline for the whole pair before touching a pixel. Declining is a first-class outcome
     // here: the blend is a working picture, and this path only earns a frame when it can beat
     // it. Measured on footage, not asserted.
     if (local.meanConfidence < options.minMeanConfidence
-        || local.disoccludedFraction > options.maxDisoccludedFraction) {
+        || local.disoccludedFraction > options.maxDisoccludedFraction
+        || local.unexplainedDifference > options.maxUnexplainedDifference) {
         report(true);
         return {};
     }
@@ -193,15 +195,20 @@ QImage synthesizeFlowFrame(const QImage &a, const QImage &b, double alpha,
                 // B backward by the rest. Symmetric on purpose -- swapping the two frames and
                 // taking 1-alpha has to give the same picture, or a reversed clip would not match
                 // the same footage played forwards.
-                const float fdx = sampleGrid(analysis.forward.dx, gw, gh, gx, gy);
-                const float fdy = sampleGrid(analysis.forward.dy, gw, gh, gx, gy);
-                const float bdx = sampleGrid(analysis.backward.dx, gw, gh, gx, gy);
-                const float bdy = sampleGrid(analysis.backward.dy, gw, gh, gx, gy);
-
-                const float aGridX = gx - alphaF * fdx;
-                const float aGridY = gy - alphaF * fdy;
-                const float bGridX = gx - (1.0f - alphaF) * bdx;
-                const float bGridY = gy - (1.0f - alphaF) * bdy;
+                float aGridX = gx;
+                float aGridY = gy;
+                float bGridX = gx;
+                float bGridY = gy;
+                for (int pass = 0; pass <= options.pathRefinements; ++pass) {
+                    const float fdx = sampleGrid(analysis.forward.dx, gw, gh, aGridX, aGridY);
+                    const float fdy = sampleGrid(analysis.forward.dy, gw, gh, aGridX, aGridY);
+                    const float bdx = sampleGrid(analysis.backward.dx, gw, gh, bGridX, bGridY);
+                    const float bdy = sampleGrid(analysis.backward.dy, gw, gh, bGridX, bGridY);
+                    aGridX = gx - alphaF * fdx;
+                    aGridY = gy - alphaF * fdy;
+                    bGridX = gx - (1.0f - alphaF) * bdx;
+                    bGridY = gy - (1.0f - alphaF) * bdy;
+                }
 
                 // Confidence is read where the sample is taken from. Visibility is read on the
                 // other frame's grid, because it is a statement about the opposite frame: "can this

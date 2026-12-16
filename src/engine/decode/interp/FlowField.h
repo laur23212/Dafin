@@ -94,6 +94,10 @@ struct FlowPairAnalysis
     // visibleFromA at the pixel's position in B.
     ScalarMap visibleFromA;
     ScalarMap visibleFromB;
+    // Mean luma difference (0..255) left between the frames once each is moved along its vectors.
+    // Real motion explains nearly all of it; between two unrelated pictures much of it stays,
+    // however sure the solver is of its vectors.
+    float movedDifference = 0.0f;
     int analysisWidth = 0;
     int analysisHeight = 0;
     // The frame size the fields were scaled down from, so a caller can convert units without

@@ -17,12 +17,25 @@ struct FlowOptions
     // frame rates nothing in shot moves a quarter of the frame between two frames except a cut
     // or a whip pan, and in both cases a tween of the two frames is not what should be shown.
     float maxDisplacement = 96.0f;
-    int pyramidLevels = 4;
+    // Six, so that at 480 wide the coarsest level is about 15 pixels across and a subject moving
+    // a tenth of the frame is still within reach of one step there. Small frames stop earlier.
+    int pyramidLevels = 6;
     int iterationsPerLevel = 3;
     // Half-width of the window each pixel's vector is solved over.
     int windowRadius = 3;
+    // After every step, places with little texture take the motion of the textured places around
+    // them: two box passes of this radius, weighted by how well each place could be solved. Sky,
+    // walls and skin otherwise keep whatever vector the noise gave them.
+    int fillRadius = 6;
+    // Gradient energy at which a place is trusted half for its own vector and half for its
+    // neighbours'.
+    float fillKnee = 12.0f;
+    // Confidence a vector can still earn with no texture at all, if it explains the picture.
+    // It ranks a plain patch that matches above one that does not; it is kept under
+    // FlowSynthOptions::minMeanConfidence so that a frame with nothing but plain wall is declined.
+    float flatConfidence = 0.15f;
 
-    QString algorithmId() const { return QStringLiteral("dense-lk-v1"); }
+    QString algorithmId() const { return QStringLiteral("dense-lk-v2"); }
     // Everything that changes the numbers, for a cache key. Deliberately not a hash of the
     // struct's bytes, which would change with padding and with fields that do not affect output.
     QString settingsFingerprint() const;
