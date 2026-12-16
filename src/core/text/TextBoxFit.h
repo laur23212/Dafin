@@ -27,6 +27,7 @@ struct TextMeasure
     double widest = 0.0;      // the longest laid-out line
     double height = 0.0;      // all lines together
     bool softWrapped = false; // at least one line broke because it ran out of width
+    int lines = 0;            // how many lines it was laid out in
 };
 
 // `ref` and `oldText` are the box and the text as they were before the edit. `rotation` is degrees

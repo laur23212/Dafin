@@ -495,10 +495,16 @@ TextLayoutResult layoutStyledText(const QString &text, const drift::TextStyle &s
         blockTop = (blockHeight - totalH) * 0.5;
     else if (style.valign == drift::TextVAlign::Bottom)
         blockTop = blockHeight - totalH;
-    // Dafin: lines set tighter than the font's own spacing give up the room above and below the
-    // letters alike. Taken from below only, the letters hung out under the box that holds them.
-    if (style.lineHeight < 1.0 && !steps.isEmpty())
-        blockTop -= steps.first() * (1.0 / qMax(0.1, style.lineHeight) - 1.0) * 0.5;
+    // Dafin: tight lines give up their room between the lines, not at the edge the block is held
+    // to. All of it used to come off the bottom, so the letters hung out under their box: the last
+    // line gets its own room back when the block sits on the bottom edge, half of each when centred.
+    if (style.lineHeight < 1.0 && !steps.isEmpty()) {
+        const double trimmed = 1.0 / qMax(0.1, style.lineHeight) - 1.0;
+        if (style.valign == drift::TextVAlign::Middle)
+            blockTop -= (steps.first() + steps.last()) * trimmed * 0.25;
+        else if (style.valign == drift::TextVAlign::Bottom)
+            blockTop -= steps.last() * trimmed;
+    }
     layoutData->blockTop = blockTop;
     layoutData->totalHeight = totalH;
     for (int i = 0; i < lineCount; ++i) {
@@ -1183,6 +1189,7 @@ drift::TextMeasure measureText(const QString &text, const drift::TextStyle &styl
                                                                       : below;
         }
         out.softWrapped = set->paragraph->softWrapped;
+        out.lines = int(set->paragraph->lineBaseline.size());
     }
     return out;
 }

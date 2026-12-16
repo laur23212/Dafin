@@ -926,6 +926,11 @@ public:
     // Empty when unknown (no Skia, not a text clip, blank text), which callers read as "keep the box".
     Q_INVOKABLE QVariantMap textBoxHuggingText(int trackIndex, int clipIndex, double wrapWidthPixels,
                                                int pixelSize) const;
+    // Dafin: the same box while the text is being scaled: `startWidthPixels` and `startPixelSize` are what
+    // the drag started from, `scale` how far it has gone. {width, height, pixelSize}. The text keeps
+    // the lines it started with at every size; empty in the same cases as above.
+    Q_INVOKABLE QVariantMap textBoxScaled(int trackIndex, int clipIndex, double startWidthPixels,
+                                          int startPixelSize, double scale) const;
     Q_INVOKABLE void previewSetClipRotation(int trackIndex, int clipIndex, double degrees);
     Q_INVOKABLE void previewSetClipKeyframe(int trackIndex, int clipIndex, const QString &prop,
                                             double atSeconds, double value);

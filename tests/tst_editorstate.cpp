@@ -414,6 +414,7 @@ private slots:
     void fitTextPixelSizeFollowsTheBox();
     void textHeightForWidthGrowsAsTheBoxNarrows();
     void textBoxHuggingTextWrapsTheLongestLine();
+    void scalingATextBoxKeepsItsLines();
     void controlsDefaultToFilmoraAndValidate();
     void previewDragUndoEdges();
     void fontCatalogIsExposedToQml();
@@ -7630,6 +7631,52 @@ void EditorStateTest::textBoxHuggingTextWrapsTheLongestLine()
     // Unknown clips and widths give an empty map, which the handle reads as "keep the box".
     QVERIFY(state.textBoxHuggingText(-1, -1, 300.0, 0).isEmpty());
     QVERIFY(state.textBoxHuggingText(track, clip, 0.0, 0).isEmpty());
+#endif
+}
+
+// Reported: while a corner of a text box is dragged, the text flashes between different positions.
+// It was wrapping onto one more line at some sizes and not at the next.
+void EditorStateTest::scalingATextBoxKeepsItsLines()
+{
+#ifndef DRIFT_WITH_SKIA
+    QSKIP("text is measured with DRIFT_WITH_SKIA");
+#else
+    const auto number = [](const QVariantMap &box, const char *key) {
+        return box.value(QLatin1String(key)).toDouble();
+    };
+    AssetLibrary library;
+    AppController state(&library);
+    state.addTextClip(QStringLiteral("Volume up on the side"), 0.0);
+    const int track = state.selectedTrack();
+    const int clip = state.selectedClip();
+    constexpr int kSize = 225;
+    const double oneLine = number(state.textBoxHuggingText(track, clip, 1.0e6, kSize), "height");
+    const double longest = number(state.textBoxHuggingText(track, clip, 1.0e6, kSize), "width");
+    QVERIFY(oneLine > 0.0);
+
+    // One line, and the same text wrapped in a box about half as wide.
+    for (const double wrap : {1.0e6, longest * 0.6}) {
+        const QVariantMap start = state.textBoxHuggingText(track, clip, wrap, kSize);
+        const double startWidth = number(start, "width");
+        const double startHeight = number(start, "height");
+        QCOMPARE(startHeight > oneLine * 1.5, wrap < 1.0e6);
+        for (double scale = 0.3; scale < 2.5; scale += 0.0007) {
+            const QVariantMap box = state.textBoxScaled(track, clip, startWidth, kSize, scale);
+            const int size = box.value(QStringLiteral("pixelSize")).toInt();
+            QCOMPARE(size, qRound(kSize * scale));
+            const double ratio = double(size) / kSize;
+            const QString seen = QStringLiteral("scale %1: %2 x %3")
+                                     .arg(scale).arg(number(box, "width")).arg(number(box, "height"));
+            // In step with the glyphs, never a line taller or shorter.
+            QVERIFY2(qAbs(number(box, "height") - startHeight * ratio) <= 4.0, qPrintable(seen));
+            QVERIFY2(qAbs(number(box, "width") - startWidth * ratio) <= 6.0, qPrintable(seen));
+            // And the box it gives wraps the text the same way when it is drawn.
+            const QVariantMap drawn = state.textBoxHuggingText(track, clip, number(box, "width"), size);
+            QCOMPARE(number(drawn, "height"), number(box, "height"));
+        }
+    }
+    QVERIFY(state.textBoxScaled(-1, -1, 300.0, kSize, 1.0).isEmpty());
+    QVERIFY(state.textBoxScaled(track, clip, 0.0, kSize, 1.0).isEmpty());
 #endif
 }
 

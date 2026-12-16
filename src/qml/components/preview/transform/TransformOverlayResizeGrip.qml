@@ -182,16 +182,17 @@ Item {
         let textSize = grip.target.dragStartPixelSize
         let hugsText = false
         if (grip.target.isText && fitText) {
-            let wrapAt = w
-            if (!grip.wrapsText) {
+            let hug
+            if (grip.wrapsText) {
+                hug = EditorState.textBoxHuggingText(grip.target.box.track, grip.target.box.clip, w, textSize)
+            } else {
                 const rw = w / Math.max(1, grip.target.dragStartW)
                 const rh = h / Math.max(1, grip.target.dragStartH)
                 const scale = grip.isCorner ? (rw + rh) / 2 : rh
                 textSize = Math.max(8, Math.min(800, Math.round(grip.target.dragStartPixelSize * scale)))
-                wrapAt = Math.max(1, grip.target.dragStartW * scale)
+                hug = EditorState.textBoxScaled(grip.target.box.track, grip.target.box.clip, grip.target.dragStartW,
+                                                grip.target.dragStartPixelSize, scale)
             }
-            const hug = EditorState.textBoxHuggingText(grip.target.box.track, grip.target.box.clip,
-                                                       wrapAt, textSize)
             if (hug.width > 0 && hug.height > 0) {
                 w = hug.width
                 h = hug.height

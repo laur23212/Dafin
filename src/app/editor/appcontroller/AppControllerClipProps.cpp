@@ -1914,6 +1914,56 @@ QVariantMap AppController::textBoxHuggingText(int trackIndex, int clipIndex, dou
 #endif
 }
 
+QVariantMap AppController::textBoxScaled(int trackIndex, int clipIndex, double startWidthPixels,
+                                         int startPixelSize, double scale) const
+{
+#ifdef DRIFT_WITH_SKIA
+    if (trackIndex < 0 || trackIndex >= m_project.tracks().size() || startWidthPixels <= 0.0
+        || startPixelSize <= 0 || scale <= 0.0)
+        return {};
+    const drift::Track &track = m_project.tracks().at(trackIndex);
+    if (clipIndex < 0 || clipIndex >= track.clips.size())
+        return {};
+    const drift::Clip &clip = track.clips.at(clipIndex);
+    if (clip.type != drift::ClipType::Text)
+        return {};
+    const QString shown = drift::applyTextCase(clip.textContent, clip.textStyle.textCase);
+    drift::TextStyle style = clip.textStyle;
+    const auto linesAt = [&](int pixelSize, double width) {
+        style.pixelSize = pixelSize;
+        return drift::text::measureText(shown, style, width, 1.0);
+    };
+
+    // Sizes are whole pixels and the pointer is not. Wrapping the rounded glyphs at the unrounded width
+    // left a hugging box a pixel or two short at about every fifth size, so the last word dropped to
+    // a new line and came back at the next one: the text flashed between two layouts.
+    const int pixelSize = qBound(8, qRound(startPixelSize * scale), 800);
+    const drift::TextMeasure start = linesAt(startPixelSize, startWidthPixels);
+    double wrapAt = 1.0e6; // nothing wrapped at the start, so nothing wraps now
+    if (start.softWrapped) {
+        wrapAt = qMax(1.0, startWidthPixels * pixelSize / startPixelSize);
+        // Letter spacing is a fixed number of pixels, so the glyphs do not scale quite in proportion.
+        for (int i = 0; i < 40; ++i) {
+            const int lines = linesAt(pixelSize, wrapAt).lines;
+            if (lines == start.lines)
+                break;
+            wrapAt *= lines > start.lines ? 1.01 : 0.993;
+        }
+    }
+    QVariantMap out = textBoxHuggingText(trackIndex, clipIndex, wrapAt, pixelSize);
+    if (!out.isEmpty())
+        out.insert(QStringLiteral("pixelSize"), pixelSize);
+    return out;
+#else
+    Q_UNUSED(trackIndex);
+    Q_UNUSED(clipIndex);
+    Q_UNUSED(startWidthPixels);
+    Q_UNUSED(startPixelSize);
+    Q_UNUSED(scale);
+    return {};
+#endif
+}
+
 double AppController::textHeightForWidth(int trackIndex, int clipIndex, double widthPixels) const
 {
 #ifdef DRIFT_WITH_SKIA
