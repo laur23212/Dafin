@@ -116,6 +116,7 @@ modules:
         -DDRIFT_BUNDLE_CORE_PACKAGES_ONLY=ON
         -DONNXRUNTIME_ROOT="$PWD/third_party/onnxruntime"
         -DDRIFT_FETCH_JUCE=OFF
+        -DDAFIN_FREETYPE_DIR=freetype
         -DDRIFT_JUCE_DIR=juce
         -DDRIFT_UPDATE_FEED_URL=
         -DDRIFT_DISTRIBUTION=flatpak
@@ -153,6 +154,12 @@ modules:
         tag: 8.0.15
         commit: 91ad83ae34a81e0833b1a2b0866f54846370ae53
         dest: juce
+      # FreeType 2.14.3 for the scene titles (cmake/DafinFreeType.cmake), unpacked where
+      # -DDAFIN_FREETYPE_DIR points: the build has no network. Keep the tag in step with DAFIN_FREETYPE_TAG.
+      - type: git
+        url: https://github.com/freetype/freetype.git
+        tag: VER-2-14-3
+        dest: freetype
       # Skia at the commit third_party/build-skia.sh pins, unpacked where the script looks for it so
       # it never reaches for the network. Keep url, sha256 and dest in step with the script.
       - type: archive

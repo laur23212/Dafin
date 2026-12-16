@@ -8,15 +8,27 @@
 # Defines the static library `dafin_freetype`; link it PRIVATE and include dafin_ft_prefix.h before
 # <ft2build.h>.
 set(DAFIN_FREETYPE_TAG "VER-2-14-3" CACHE STRING "FreeType tag for the scene renderer (Pillow's)")
-include(FetchContent)
-FetchContent_Declare(dafin_freetype_src
-    GIT_REPOSITORY https://github.com/freetype/freetype.git
-    GIT_TAG ${DAFIN_FREETYPE_TAG}
-    GIT_SHALLOW TRUE
-    PATCH_COMMAND ${CMAKE_COMMAND} -DFT_SOURCE_DIR=<SOURCE_DIR> -P "${CMAKE_CURRENT_LIST_DIR}/freetype/PatchFreeType.cmake"
-    SOURCE_SUBDIR dafin-no-cmake) # sources only: FreeType's own CMakeLists stays out of the build
-FetchContent_MakeAvailable(dafin_freetype_src)
-set(_ft "${dafin_freetype_src_SOURCE_DIR}")
+# A sandboxed build with no network (Flatpak) passes the FreeType sources it already unpacked:
+# -DDAFIN_FREETYPE_DIR=<dir> (relative to the source tree is fine). Same patch, no download.
+set(DAFIN_FREETYPE_DIR "" CACHE PATH "Use these FreeType sources instead of downloading them")
+if(DAFIN_FREETYPE_DIR)
+    get_filename_component(_ft "${DAFIN_FREETYPE_DIR}" ABSOLUTE BASE_DIR "${CMAKE_SOURCE_DIR}")
+    execute_process(COMMAND ${CMAKE_COMMAND} -DFT_SOURCE_DIR=${_ft} -P "${CMAKE_CURRENT_LIST_DIR}/freetype/PatchFreeType.cmake"
+                    RESULT_VARIABLE _ft_patch_rc)
+    if(NOT _ft_patch_rc EQUAL 0)
+        message(FATAL_ERROR "DAFIN_FREETYPE_DIR=${_ft}: patching FreeType failed")
+    endif()
+else()
+    include(FetchContent)
+    FetchContent_Declare(dafin_freetype_src
+        GIT_REPOSITORY https://github.com/freetype/freetype.git
+        GIT_TAG ${DAFIN_FREETYPE_TAG}
+        GIT_SHALLOW TRUE
+        PATCH_COMMAND ${CMAKE_COMMAND} -DFT_SOURCE_DIR=<SOURCE_DIR> -P "${CMAKE_CURRENT_LIST_DIR}/freetype/PatchFreeType.cmake"
+        SOURCE_SUBDIR dafin-no-cmake) # sources only: FreeType's own CMakeLists stays out of the build
+    FetchContent_MakeAvailable(dafin_freetype_src)
+    set(_ft "${dafin_freetype_src_SOURCE_DIR}")
+endif()
 add_library(dafin_freetype STATIC
     ${_ft}/src/base/ftsystem.c ${_ft}/src/base/ftinit.c ${_ft}/src/base/ftdebug.c ${_ft}/src/base/ftbase.c
     ${_ft}/src/base/ftbbox.c ${_ft}/src/base/ftglyph.c ${_ft}/src/base/ftbitmap.c ${_ft}/src/base/ftstroke.c
