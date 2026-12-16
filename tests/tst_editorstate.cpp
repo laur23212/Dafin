@@ -2368,7 +2368,8 @@ void EditorStateTest::pasteKeepsTheCopyOnTheRowItCameFrom()
 
     state.selectClip(base + 1, 0);
     state.copySelection();
-    state.setPlayheadSeconds(4.0);
+    // The playhead cannot pass the end of the project: paste right at the end of the clip.
+    state.setPlayheadSeconds(2.0);
     state.pasteAtPlayhead();
 
     const auto row = [&](const QString &id) -> const drift::Track * {
@@ -2381,7 +2382,7 @@ void EditorStateTest::pasteKeepsTheCopyOnTheRowItCameFrom()
     // The copy went to the row it came from, not to the first free text track above it.
     QVERIFY(row(rowId));
     QCOMPARE(row(rowId)->clips.size(), 2);
-    QCOMPARE(row(rowId)->clips.at(1).timelineStart, drift::secondsToUs(4.0));
+    QCOMPARE(row(rowId)->clips.at(1).timelineStart, drift::secondsToUs(2.0));
     int textClips = 0;
     for (const drift::Track &t : state.project()->tracks()) {
         if (t.type == drift::TrackType::Text)
