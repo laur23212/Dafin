@@ -10,11 +10,13 @@ Popup {
     id: root
 
     property int highlightIndex: 0
-    // Dafin: "search" lists results; "chat" shows the AI conversation (SearchChatPanel).
+    // Dafin: "search" lists results; "ask" is one line offering to send what is typed to the AI;
+    // "chat" shows the AI conversation (SearchChatPanel).
     property string mode: "search"
 
     signal finished()
     signal searchModeRequested()
+    signal sendRequested()
 
     padding: Theme.spacingMd
     modal: false
@@ -48,6 +50,12 @@ Popup {
 
     function showChat() {
         mode = "chat"
+        if (!opened)
+            open()
+    }
+
+    function showAsk() {
+        mode = "ask"
         if (!opened)
             open()
     }
@@ -88,6 +96,7 @@ Popup {
 
     contentItem: Item {
         implicitHeight: root.mode === "chat" ? chatPanel.implicitHeight
+                        : root.mode === "ask" ? askRow.implicitHeight
                         : SearchIndex.count > 0 ? Math.min(list.contentHeight, 420) : empty.implicitHeight
 
         SearchChatPanel {
@@ -96,6 +105,50 @@ Popup {
             visible: root.mode === "chat"
             onSearchRequested: root.searchModeRequested()
             onCloseRequested: root.close()
+        }
+
+        Rectangle {
+            id: askRow
+            visible: root.mode === "ask"
+            width: parent.width
+            implicitHeight: askText.implicitHeight + Theme.spacingMd * 2
+            radius: Theme.c.globalSearchResultRow.radius
+            color: Theme.c.globalSearchResultRow.backgroundHover
+
+            Accessible.role: Accessible.Button
+            Accessible.name: askText.text
+            Accessible.onPressAction: root.sendRequested()
+
+            IconGlyph {
+                id: askIcon
+                anchors.left: parent.left
+                anchors.leftMargin: Theme.spacingLg
+                anchors.verticalCenter: parent.verticalCenter
+                glyph: Theme.icons.messageCircle
+                iconSize: Theme.iconSizeMd
+                iconColor: Theme.c.globalSearchResultRow.foregroundMuted
+            }
+            Text {
+                id: askText
+                anchors.left: askIcon.right
+                anchors.right: parent.right
+                anchors.leftMargin: Theme.spacingMd
+                anchors.rightMargin: Theme.spacingLg
+                anchors.verticalCenter: parent.verticalCenter
+                text: Assistant.busy ? qsTr("The AI is still working on your last message")
+                                     : qsTr("Press Enter to ask the AI (%1)").arg(Assistant.model)
+                textFormat: Text.PlainText
+                elide: Text.ElideRight
+                color: Theme.c.globalSearchResultRow.foreground
+                font.family: Theme.fontFamily
+                font.pixelSize: Theme.fontSizeSm
+            }
+            MouseArea {
+                anchors.fill: parent
+                enabled: !Assistant.busy
+                cursorShape: Qt.PointingHandCursor
+                onClicked: root.sendRequested()
+            }
         }
 
         Text {

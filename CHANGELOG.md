@@ -9,6 +9,7 @@ Tracks work done on `main` **since the last public release**. Use this to see wh
 ## ✅ Fixed
 - **Flatpak build:** FreeType (scene titles) is now bundled as a source instead of downloaded, so the Flatpak builds in its no-network sandbox again.
 
+- Search box: type a sentence or a question and press Enter to ask the AI. The start of its reply now shows right in the box, and clicking the box opens the whole conversation. While you have a conversation, a click on the box always brings it back; Ctrl+K still searches.
 - Titles: text is no longer cut off at the bottom of its box when Line height is low. The box now wraps around the letters themselves, and a box that is too short never hides part of the text.
 - Inspector sliders (Spacing: Line height, Letter spacing, Bend, and every other slider in a half-width column) are no longer tiny. When there is too little room beside the value, the slider now moves to its own full-width line under it, so it is easy to grab and the thumb no longer lands on top of the number.
 - Preview: no more freezes of several seconds (picture and playhead) when another program, such as an AI transcription tool or a game, has filled an NVIDIA graphics card's memory. With decoding on Auto, Dafin now notices this and decodes on the processor until there is room again. Windows only; a Hardware or Software choice in the preview toolbar is kept.

@@ -891,6 +891,14 @@ if(TARGET Qt6::QuickTest)
     add_test(NAME MarqueeScroll COMMAND tst_marqueescroll)
     set_tests_properties(MarqueeScroll PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
+    # What the search box says about the AI conversation while it is closed (ChatBrief.js).
+    qt_add_executable(tst_chatbrief tst_chatbrief.cpp)
+    target_compile_definitions(tst_chatbrief PRIVATE
+        QUICK_TEST_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/qml/chatbrief")
+    target_link_libraries(tst_chatbrief PRIVATE Qt6::QuickTest Qt6::Test Qt6::Quick Qt6::Qml)
+    add_test(NAME ChatBrief COMMAND tst_chatbrief)
+    set_tests_properties(ChatBrief PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
     # The donation window's addresses and link, pinned character for character (DonationOptions.js).
     qt_add_executable(tst_donate tst_donate.cpp)
     target_compile_definitions(tst_donate PRIVATE

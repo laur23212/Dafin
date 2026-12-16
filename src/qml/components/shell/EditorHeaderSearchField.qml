@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Controls.Basic
 import Drift
 import QtQuick.Window
+import "ChatBrief.js" as ChatBrief
 
 // --- Centre: workspace switcher + global search -------------------------
 // One bar, two targets: the left segment switches workspaces, the rest is the search field.
@@ -13,9 +14,16 @@ Rectangle {
     signal languageRequested()
     signal videoSizeRequested()
     signal searchFinished()
+    // The search shortcut: always the search, also while a conversation exists (a click on the
+    // box is what opens that).
     function focusField() {
+        searchBox.searchVisit = true
         searchInput.forceActiveFocus()
         searchInput.selectAll()
+        if (searchPopup.visible && searchPopup.mode === "chat")
+            searchPopup.search(searchInput.text)
+        else
+            searchBox.route(searchInput.text)
     }
     function dismiss() {
         searchInput.text = ""
@@ -24,9 +32,28 @@ Rectangle {
     }
 
     // Dafin: the box is also the AI chat. A sentence or a question goes to the AI; a few words
-    // search Dafin. Once a chat has started, clicking the box brings the conversation back until
-    // the user picks Search (or starts a new chat).
-    property bool chatActive: false
+    // search Dafin. Sent from the box, the conversation stays closed: the box itself says what the
+    // AI is doing, then shows the start of its reply (ChatBrief.js). While there is a conversation,
+    // clicking the box always opens it, whatever the box was used for before.
+    readonly property bool hasChat: Assistant.messages.length > 0
+    // The user asked for the search (its shortcut, or Search in the chat): until the popup closes.
+    property bool searchVisit: false
+    // The × on the brief hides it until the conversation moves on.
+    property int briefHiddenAt: -1
+    readonly property var brief: ChatBrief.brief(Assistant.messages, Assistant.busy,
+                                                 (Assistant.question.id || "").length > 0
+                                                 ? Assistant.question.text : "")
+    readonly property bool briefShown: hasChat && brief.state !== "" && !searchPopup.visible
+                                       && !searchInput.activeFocus && searchInput.text.length === 0
+                                       && briefHiddenAt !== Assistant.messages.length
+    readonly property string briefText: {
+        switch (brief.state) {
+        case "question": return qsTr("The AI asks: %1").arg(brief.text)
+        case "working": return brief.text.length > 0 ? brief.text : qsTr("The AI is working…")
+        case "done": return qsTr("Done. Click to see what changed")
+        default: return brief.text
+        }
+    }
     readonly property bool aiOffered: Assistant.ready || LocalAi.available
     property bool showChatHint: false
     function looksLikeChat(text) {
@@ -38,25 +65,48 @@ Rectangle {
         return t.split(/\s+/).length >= 4
     }
     function route(text) {
-        if (searchBox.chatActive || searchBox.looksLikeChat(text)) {
-            searchBox.chatActive = true
+        // An open conversation keeps the box as its text box, whatever is typed.
+        if (searchPopup.visible && searchPopup.mode === "chat" && (hasChat || Assistant.ready))
+            return
+        if (searchBox.looksLikeChat(text)) {
+            // Without an AI the chat panel is what offers to set one up.
+            if (Assistant.ready)
+                searchPopup.showAsk()
+            else
+                searchPopup.showChat()
+        } else if (hasChat && !searchVisit) {
             searchPopup.showChat()
         } else {
             searchPopup.search(text)
         }
     }
+    function openChat() {
+        searchBox.searchVisit = false
+        searchInput.forceActiveFocus()
+        searchPopup.showChat()
+    }
     function sendChat() {
         const text = searchInput.text.trim().replace(/^(ai|chat)[:,]?\s+/i, "")
         if (text.length === 0 || !Assistant.ready || Assistant.busy)
             return
+        // An open question is answered only by its buttons, which are in the conversation.
+        if ((Assistant.question.id || "").length > 0) {
+            searchPopup.showChat()
+            return
+        }
+        const fromBox = searchPopup.mode !== "chat"
         Assistant.send(text)
         searchInput.text = ""
+        // Closes the popup and gives the keyboard back to the editor; the brief takes over the box.
+        if (fromBox)
+            searchBox.searchFinished()
     }
     // The placeholder takes turns saying Search and Chat, so people find out the box talks back.
     Timer {
         interval: 3500
         repeat: true
         running: searchBox.aiOffered && !searchInput.activeFocus && searchInput.text.length === 0
+                 && !searchBox.briefShown
         onTriggered: searchBox.showChatHint = !searchBox.showChatHint
         onRunningChanged: if (!running) searchBox.showChatHint = false
     }
@@ -221,7 +271,8 @@ Rectangle {
         anchors.left: segmentDivider.right
         anchors.leftMargin: Theme.spacingLg
         anchors.verticalCenter: parent.verticalCenter
-        glyph: searchPopup.opened && searchPopup.mode === "chat" || searchBox.showChatHint
+        glyph: searchPopup.visible && searchPopup.mode !== "search" || searchBox.briefShown
+               || searchBox.showChatHint
                ? Theme.icons.messageCircle : Theme.icons.search
         iconSize: Theme.iconSizeMd
         iconColor: Theme.c.editorHeaderSearchField.icon
@@ -239,7 +290,9 @@ Rectangle {
         rightPadding: 0
         color: Theme.c.editorHeaderSearchField.foreground
         placeholderText: {
-            if (searchBox.chatActive && Assistant.ready)
+            if (searchBox.briefShown)
+                return ""
+            if (searchPopup.visible && searchPopup.mode === "chat" && Assistant.ready)
                 return qsTr("Message the AI…")
             if (searchBox.showChatHint)
                 return qsTr("Chat with AI: type a question")
@@ -256,21 +309,72 @@ Rectangle {
 
         onTextEdited: searchBox.route(text)
         onActiveFocusChanged: if (activeFocus) searchBox.route(text)
+        // Clicking elsewhere can close the popup and leave the keyboard here, so the next click on
+        // the box changes no focus: without this it opened nothing.
+        onPressed: if (!searchPopup.visible) searchBox.route(text)
 
         // The popup never takes focus, so the field drives it.
         Keys.onUpPressed: (event) => { if (searchPopup.mode === "search") searchPopup.moveHighlight(-1); event.accepted = true }
         Keys.onDownPressed: (event) => { if (searchPopup.mode === "search") searchPopup.moveHighlight(1); event.accepted = true }
         Keys.onReturnPressed: (event) => {
-            if (searchPopup.mode === "chat") searchBox.sendChat()
+            if (searchPopup.mode !== "search") searchBox.sendChat()
             else searchPopup.activate(searchPopup.highlightIndex)
             event.accepted = true
         }
         Keys.onEnterPressed: (event) => {
-            if (searchPopup.mode === "chat") searchBox.sendChat()
+            if (searchPopup.mode !== "search") searchBox.sendChat()
             else searchPopup.activate(searchPopup.highlightIndex)
             event.accepted = true
         }
         Keys.onEscapePressed: (event) => { searchBox.searchFinished(); event.accepted = true }
+    }
+
+    // Dafin: the conversation in one line, over the empty field. Clicking it opens the conversation.
+    Item {
+        id: briefRow
+        visible: searchBox.briefShown
+        anchors.left: searchLens.right
+        anchors.right: parent.right
+        anchors.top: parent.top
+        anchors.bottom: parent.bottom
+        anchors.leftMargin: Theme.spacingMd
+        anchors.rightMargin: Theme.spacingSm
+
+        Accessible.role: Accessible.Button
+        Accessible.name: qsTr("AI chat: %1").arg(searchBox.briefText)
+        Accessible.onPressAction: searchBox.openChat()
+
+        Text {
+            anchors.left: parent.left
+            anchors.right: briefClose.left
+            anchors.rightMargin: Theme.spacingSm
+            anchors.verticalCenter: parent.verticalCenter
+            text: searchBox.briefText
+            textFormat: Text.PlainText
+            elide: Text.ElideRight
+            maximumLineCount: 1
+            color: searchBox.brief.state === "error" ? Theme.destructive
+                 : searchBox.brief.state === "working" ? Theme.c.editorHeaderSearchField.placeholder
+                 : Theme.c.editorHeaderSearchField.foreground
+            font.family: Theme.fontFamily
+            font.pixelSize: Theme.fontSizeSm
+        }
+        MouseArea {
+            anchors.fill: parent
+            cursorShape: Qt.PointingHandCursor
+            onClicked: searchBox.openChat()
+        }
+        IconButton {
+            id: briefClose
+            anchors.right: parent.right
+            anchors.verticalCenter: parent.verticalCenter
+            buttonSize: Math.min(Theme.iconButtonSize, searchBox.height - 4)
+            iconSize: Theme.iconSizeSm
+            glyph: Theme.icons.x
+            tooltip: qsTr("Hide until the AI's next message")
+            Accessible.name: tooltip
+            onClicked: searchBox.briefHiddenAt = Assistant.messages.length
+        }
     }
 
     GlobalSearchPopup {
@@ -279,18 +383,12 @@ Rectangle {
         x: (searchBox.width - width) / 2
         width: Math.max(searchBox.width, 480)
         onFinished: searchBox.searchFinished()
+        onClosed: searchBox.searchVisit = false
+        onSendRequested: searchBox.sendChat()
         onSearchModeRequested: {
-            searchBox.chatActive = false
+            searchBox.searchVisit = true
             searchPopup.search(searchInput.text)
             searchInput.forceActiveFocus()
-        }
-    }
-    Connections {
-        target: Assistant
-        // A new chat leaves the box a search box again until the next sentence.
-        function onMessagesChanged() {
-            if (Assistant.messages.length === 0 && !searchPopup.opened)
-                searchBox.chatActive = false
         }
     }
 

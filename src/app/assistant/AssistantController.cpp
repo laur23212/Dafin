@@ -422,7 +422,8 @@ QString AssistantController::systemPrompt() const
         "Rules: do only what the user asked. Never cut protected footage (list_protected_ranges); if an op "
         "fails with protected_range, move the cut. Some ops make the editor ask the user first; if one fails "
         "with not_confirmed, do not retry it, tell the user. Use ask_user only for a choice that changes the "
-        "result. Reply briefly, in the user's language, and end with what changed and how to undo it.\n");
+        "result. Reply briefly, in the user's language. Open with one short plain sentence that answers or says "
+        "what changed (the search box shows only that sentence), then any detail and how to undo it.\n");
     if (isLocal())
         s += QStringLiteral("You run as a small model on the user's own computer: keep to a few tool calls, prefer "
                             "search({q}) to find the one op you need, and answer in a few short sentences.\n");
