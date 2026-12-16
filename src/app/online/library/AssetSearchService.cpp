@@ -7,6 +7,7 @@
 #include <QSet>
 
 #include <algorithm>
+#include <utility>
 
 namespace dafin::assets {
 
@@ -137,12 +138,11 @@ AssetSearchModel::AssetSearchModel(QObject *parent)
     : QAbstractListModel(parent)
 {
     m_debounce.setSingleShot(true);
-    m_debounce.setInterval(300);
     connect(&m_debounce, &QTimer::timeout, this, &AssetSearchModel::refresh);
     if (s_service) {
         // A connect/logout in Settings changes which providers answer: search again.
         connect(s_service->auth(), &AuthManager::stateChanged, this, [this](const QString &) { scheduleRefresh(); });
-        connect(s_service->registry(), &ProviderRegistry::providersChanged, this, &AssetSearchModel::scheduleRefresh);
+        connect(s_service->registry(), &ProviderRegistry::providersChanged, this, [this] { scheduleRefresh(); });
         // The user's own library: a file added or deleted reloads the grid; a save only
         // updates its card, so the grid does not jump back to the top.
         connect(s_service->registry(), &ProviderRegistry::contentChanged, this,
@@ -220,7 +220,7 @@ void AssetSearchModel::setKinds(const QStringList &kinds)
         return;
     m_kinds = kinds;
     emit kindsChanged();
-    scheduleRefresh();
+    scheduleRefresh(0);
 }
 
 void AssetSearchModel::setProviderId(const QString &id)
@@ -229,7 +229,7 @@ void AssetSearchModel::setProviderId(const QString &id)
         return;
     m_providerId = id;
     emit providerIdChanged();
-    scheduleRefresh();
+    scheduleRefresh(0);
 }
 
 void AssetSearchModel::setQuery(const QString &query)
@@ -247,7 +247,7 @@ void AssetSearchModel::setCategory(const QString &category)
         return;
     m_category = category;
     emit categoryChanged();
-    scheduleRefresh();
+    scheduleRefresh(0);
 }
 
 void AssetSearchModel::setFilters(const QVariantMap &filters)
@@ -269,16 +269,23 @@ void AssetSearchModel::setPageSize(int size)
     scheduleRefresh();
 }
 
-void AssetSearchModel::scheduleRefresh()
+// Typing waits for a pause; a click on another source, kind or category is answered at once (after
+// the other properties of the same click are set), so its tab never sits over the old results.
+void AssetSearchModel::scheduleRefresh(int delayMs)
 {
-    m_debounce.start();
+    if (delayMs > 0 && m_debounce.isActive() && m_debounce.interval() == 0)
+        return; // a click is already being answered: typing does not put it off
+    m_debounce.start(delayMs);
 }
 
 void AssetSearchModel::cancelAll()
 {
-    for (RequestHandle &h : m_handles)
+    // First, so a request that answers its own cancel finds itself out of date and neither shows
+    // anything nor ends the round; and on a copy, because ending a round clears the list.
+    ++m_generation;
+    const QList<RequestHandle> handles = std::exchange(m_handles, {});
+    for (RequestHandle h : handles)
         h.cancel();
-    m_handles.clear();
     m_roundBuffer.clear();
     m_pending = 0;
 }
@@ -287,13 +294,15 @@ void AssetSearchModel::refresh()
 {
     m_debounce.stop();
     cancelAll();
-    ++m_generation;
+    // The old source goes before the reset is announced. The grid answers a reset by asking for more
+    // (it has just become short), and with the old source still listed that fetched the old
+    // source's next page into the new search: the NASA tab showed Europeana's results.
+    m_streams.clear();
+    m_problems.clear();
     beginResetModel();
     m_items.clear();
     m_keys.clear();
     endResetModel();
-    m_streams.clear();
-    m_problems.clear();
     if (!s_service) {
         emit stateChanged();
         return;
@@ -341,7 +350,8 @@ bool AssetSearchModel::canFetchMore(const QModelIndex &parent) const
 
 void AssetSearchModel::fetchMore(const QModelIndex &parent)
 {
-    if (canFetchMore(parent))
+    // A new search is about to replace these results: nothing more of the old one is wanted.
+    if (canFetchMore(parent) && !m_debounce.isActive())
         startRound();
 }
 

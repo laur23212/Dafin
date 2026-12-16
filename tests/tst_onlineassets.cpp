@@ -609,6 +609,50 @@ private slots:
         AssetSearchModel::setService(nullptr);
     }
 
+    // Reported: the NASA tab showed Europeana's results (and Iconify GIPHY's) until it was clicked
+    // again. The grid asks for more as soon as the model is reset, and the old source still answered.
+    void switchingSourceNeverShowsTheOldOne()
+    {
+        QTemporaryDir dir;
+        QNetworkAccessManager net;
+        AuthManager auth(SecretStore::createFileStore(dir.path()));
+        ProviderRegistry registry(&net, &auth);
+        auth.setRegistry(&registry);
+        for (const QString &id : {QStringLiteral("europeana"), QStringLiteral("nasa")}) {
+            auto p = std::make_unique<FakeProvider>(&registry, id, QList<AssetKind>{AssetKind::Video});
+            p->total = 40;
+            registry.add(std::move(p));
+        }
+        auth.restore();
+        AssetSearchService service(&registry, &auth);
+        AssetSearchModel::setService(&service);
+
+        AssetSearchModel model;
+        // What OnlineAssetBrowser's grid does when the list gets shorter than the view.
+        connect(&model, &QAbstractItemModel::modelReset, &model, [&model] { model.loadMore(); });
+        model.setKinds({QStringLiteral("video")});
+        model.setPageSize(6);
+        const auto only = [&model](const QString &id) {
+            for (int row = 0; row < model.rowCount(); ++row) {
+                if (model.get(row).value(QStringLiteral("providerId")).toString() != id)
+                    return false;
+            }
+            return model.rowCount() == 6;
+        };
+        for (const QString &id : {QStringLiteral("europeana"), QStringLiteral("nasa"), QStringLiteral("europeana")}) {
+            model.setProviderId(id);
+            model.refresh();
+            QVERIFY2(only(id), qPrintable(QStringLiteral("%1: %2 rows").arg(id).arg(model.rowCount())));
+        }
+        // A click does not wait for the typing pause, and asking for more meanwhile adds nothing old.
+        model.setProviderId(QStringLiteral("nasa"));
+        model.loadMore();
+        QVERIFY(only(QStringLiteral("europeana")));
+        QCoreApplication::processEvents();
+        QTRY_VERIFY_WITH_TIMEOUT(only(QStringLiteral("nasa")), 200);
+        AssetSearchModel::setService(nullptr);
+    }
+
     void rateLimitedProviderIsSkippedUntilRetryAfter()
     {
         QTemporaryDir dir;

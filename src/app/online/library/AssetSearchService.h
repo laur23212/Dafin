@@ -124,7 +124,8 @@ private:
         int nextPage = 1;
         bool exhausted = false;
     };
-    void scheduleRefresh();
+    static constexpr int kTypingPauseMs = 300;
+    void scheduleRefresh(int delayMs = kTypingPauseMs);
     void startRound();
     void finishRound();
     void cancelAll();
