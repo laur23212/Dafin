@@ -157,6 +157,26 @@ SettingsPage {
         }
     }
 
+    SettingsRow {
+        title: qsTr("Time size")
+        searchId: "preview-time-size"
+        description: qsTr("How big the time under the preview is. You can also hold Ctrl and turn the mouse wheel over it.")
+        keywords: "timecode time clock counter duration size bigger larger font text under preview"
+        stacked: true
+        query: page.query
+
+        ThemedSlider {
+            width: parent.width
+            label: qsTr("Time size")
+            from: 1
+            to: 3
+            stepSize: 0.05
+            valueFormatter: function (v) { return Math.round(v * 100) + " %" }
+            value: EditorState.preferences.previewTimecodeScale
+            onValueChanged: if (pressed) EditorState.preferences.previewTimecodeScale = value
+        }
+    }
+
     SettingsGroupHeader {
         text: qsTr("Playback quality")
         query: page.query

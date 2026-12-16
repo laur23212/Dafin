@@ -11,6 +11,9 @@ Grid {
     required property real durationSeconds
     required property var formatTimecode
 
+    // Dafin: the time's size, 1 to 3 times the normal text (Settings > Preview, or Ctrl + wheel here).
+    readonly property real textSize: Theme.fontSizeSm * EditorState.preferences.previewTimecodeScale
+
     // The width the bar has for one item.
     property real availableWidth: 0
     readonly property bool stacked: availableWidth > 0
@@ -25,6 +28,15 @@ Grid {
 
     HoverHandler { id: timecodeHover }
 
+    // Ctrl + wheel over the time makes it bigger or smaller.
+    WheelHandler {
+        acceptedModifiers: Qt.ControlModifier
+        onWheel: (event) => {
+            const step = event.angleDelta.y > 0 ? 0.1 : -0.1
+            EditorState.preferences.previewTimecodeScale = EditorState.preferences.previewTimecodeScale + step
+        }
+    }
+
     // Dafin: made on the first hover or focus, not with the control. Hundreds were built with every
     // panel and most never show. visible is bound after creation so the reveal delay still applies.
     Loader {
@@ -37,7 +49,7 @@ Grid {
         sourceComponent: Component {
             ThemedToolTip {
                 parent: tipLoader.parent
-                text: qsTr("Current time / total · %1 frames per second").arg(timecode.projectFps)
+                text: qsTr("Current time / total · %1 frames per second · Ctrl + wheel changes the size").arg(timecode.projectFps)
                 Component.onCompleted: visible = Qt.binding(() => tipLoader.want)
             }
         }
@@ -48,7 +60,7 @@ Grid {
         text: timecode.formatTimecode(timecode.currentSeconds)
         color: Theme.c.previewTransportTimecode.foreground
         font.family: Theme.monoFontFamily
-        font.pixelSize: Theme.fontSizeSm
+        font.pixelSize: timecode.textSize
     }
     Text {
         id: separator
@@ -56,13 +68,13 @@ Grid {
         text: " / "
         color: Theme.c.previewTransportTimecode.foregroundMuted
         font.family: Theme.monoFontFamily
-        font.pixelSize: Theme.fontSizeSm
+        font.pixelSize: timecode.textSize
     }
     Text {
         id: totalText
         text: timecode.formatTimecode(timecode.durationSeconds)
         color: Theme.c.previewTransportTimecode.foregroundMuted
         font.family: Theme.monoFontFamily
-        font.pixelSize: Theme.fontSizeSm
+        font.pixelSize: timecode.textSize
     }
 }

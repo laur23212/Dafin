@@ -1468,6 +1468,15 @@
       "descriptionSource": "How much the background is blurred behind clips."
     },
     {
+      "id": "preview-time-size",
+      "target": "settings:preview#preview-time-size",
+      "context": "SettingsPreviewPage",
+      "source": "Time size",
+      "keywords": "timecode time clock counter duration size bigger larger font text under preview",
+      "needs": [],
+      "descriptionSource": "How big the time under the preview is. You can also hold Ctrl and turn the mouse wheel over it."
+    },
+    {
       "id": "preview-quality",
       "target": "settings:preview#preview-quality",
       "context": "SettingsPreviewPage",

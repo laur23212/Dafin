@@ -336,6 +336,7 @@ PreferencesController::PreferencesController(QObject *parent)
     if (m_screenshotFormat != QLatin1String("jpg"))
         m_screenshotFormat = QStringLiteral("png");
     m_screenshotRemember = settings.value(QStringLiteral("screenshot/remember"), false).toBool();
+    m_previewTimecodeScale = qBound(1.0, settings.value(QStringLiteral("ui/previewTimecodeScale"), 1.7).toDouble(), 3.0);
     m_screenshotSetThumbnail = settings.value(QStringLiteral("screenshot/setThumbnail"), false).toBool();
     m_exportSound = normalisedExportSound(
         settings.value(QStringLiteral("export/sound"), QStringLiteral("success")).toString());
@@ -651,6 +652,17 @@ void PreferencesController::setScreenshotRemember(bool remember)
     QSettings settings;
     settings.setValue(QStringLiteral("screenshot/remember"), m_screenshotRemember);
     emit screenshotRememberChanged();
+}
+
+void PreferencesController::setPreviewTimecodeScale(qreal scale)
+{
+    scale = qBound(1.0, qRound(scale * 20.0) / 20.0, 3.0);
+    if (qFuzzyCompare(m_previewTimecodeScale, scale))
+        return;
+    m_previewTimecodeScale = scale;
+    QSettings settings;
+    settings.setValue(QStringLiteral("ui/previewTimecodeScale"), m_previewTimecodeScale);
+    emit previewTimecodeScaleChanged();
 }
 
 void PreferencesController::setScreenshotSetThumbnail(bool on)

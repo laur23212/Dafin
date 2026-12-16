@@ -1,3 +1,23 @@
+# HANDOFF: screenshot button feedback and bigger, adjustable time, branch `claude/preview-screenshot-feedback-time-size`
+
+Base: `origin/dafin-edition` (038fa16). One commit. NOT pushed: the user asked for files for a push chat,
+which merges it (CLAUDE.md rules 2-3). No Qt in the cloud session: **not compiled or run; CI is the first compile.**
+
+Done (row "Screenshot feedback and time size" in `DAFIN.md`):
+- Camera button: white flash over the preview at the click, button breathes while saving, then a green check
+  (red cross on failure) with a ring pulse for 2.2 s; tooltip shows the saved path. Toast at the end unchanged.
+- Time under the preview: 1.7x larger by default, 1x to 3x in Settings > Preview > Time size, or Ctrl + wheel on it.
+- Files: `AppController.h`, `AppControllerProject.cpp`, `PreferencesController.h/.cpp`, `PreviewPanel.qml`,
+  `PreviewTransportScreenshotButton.qml`, `PreviewTransportTimecode.qml`, `SettingsPreviewPage.qml`,
+  `resources/search-index.json`, `DAFIN.md`.
+
+Check after the build (Windows): click the camera (flash, breathing, check, toast), with "Remember" on and off, with
+the folder unwritable (red cross); the time is bigger on a fresh settings file; slider and Ctrl + wheel change it and
+it is kept after a restart; a narrow preview still stacks the time (`stacked`) and the bar grows taller.
+Possible catch: `Theme.constructive` / `Theme.destructive` and the icons `success` / `error` were taken from Theme.qml by name only.
+
+---
+
 # HANDOFF: side dots of a text box re-wrap the text, branch `claude/text-side-handles`
 
 Base: `origin/dafin-edition` (395ba34). One commit. NOT pushed: the user asked for files for a push chat,

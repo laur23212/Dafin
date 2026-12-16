@@ -73,6 +73,10 @@ class PreferencesController : public QObject
                    NOTIFY screenshotRememberChanged)
     Q_PROPERTY(bool screenshotSetThumbnail READ screenshotSetThumbnail WRITE setScreenshotSetThumbnail
                    NOTIFY screenshotSetThumbnailChanged)
+    // Dafin: size of the time under the preview ("00:19:01:36 / 00:19:57:52") as a multiple of the
+    // normal text size: 1 to 3, default 1.7 (it used to be 1). Settings > Preview, or Ctrl + wheel on it.
+    Q_PROPERTY(qreal previewTimecodeScale READ previewTimecodeScale WRITE setPreviewTimecodeScale
+                   NOTIFY previewTimecodeScaleChanged)
     Q_PROPERTY(bool masterMeterVisible READ masterMeterVisible
                    WRITE setMasterMeterVisible NOTIFY masterMeterVisibleChanged)
     Q_PROPERTY(bool audioMixerVisible READ audioMixerVisible
@@ -250,6 +254,8 @@ public:
     QString exportWhenDone() const { return m_exportWhenDone; }
     QString screenshotFormat() const { return m_screenshotFormat; }
     bool screenshotRemember() const { return m_screenshotRemember; }
+    qreal previewTimecodeScale() const { return m_previewTimecodeScale; }
+    void setPreviewTimecodeScale(qreal scale);
     bool screenshotSetThumbnail() const { return m_screenshotSetThumbnail; }
     void setScreenshotFormat(const QString &format);
     void setScreenshotRemember(bool remember);
@@ -431,6 +437,7 @@ signals:
     void exportWhenDoneChanged();
     void screenshotFormatChanged();
     void screenshotRememberChanged();
+    void previewTimecodeScaleChanged();
     void screenshotSetThumbnailChanged();
     void exportSoundChanged();
     void exportSoundCustomPathChanged();
@@ -481,6 +488,7 @@ private:
     QString m_exportWhenDone = QStringLiteral("sound");
     QString m_screenshotFormat = QStringLiteral("png");
     bool m_screenshotRemember = false;
+    qreal m_previewTimecodeScale = 1.7;
     bool m_screenshotSetThumbnail = false;
     QString m_exportSound = QStringLiteral("success");
     QString m_exportSoundCustomPath;

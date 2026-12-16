@@ -222,6 +222,29 @@ PanelFrame {
                             - root.border.width * 2)
         clip: true
 
+        // Dafin: camera flash over the picture when a screenshot is taken (the camera button under it).
+        Rectangle {
+            id: screenshotFlash
+            anchors.fill: parent
+            z: 1000
+            color: "white"
+            opacity: 0
+            visible: opacity > 0
+            enabled: false
+            NumberAnimation on opacity {
+                id: flashAnim
+                running: false
+                from: 0.75; to: 0; duration: 380
+                easing.type: Easing.OutQuad
+            }
+            Connections {
+                target: EditorState
+                function onPreviewScreenshotStarted() {
+                    flashAnim.restart()
+                }
+            }
+        }
+
         PreviewViewport {
             id: panelViewport
             anchors.fill: parent

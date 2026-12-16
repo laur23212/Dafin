@@ -699,10 +699,12 @@ void AppController::savePreviewScreenshot(const QString &formatArg, const QStrin
 {
     if (m_project.width() <= 0 || m_project.height() <= 0) {
         setLastMessage(tr("Nothing to capture yet."), QStringLiteral("warning"));
+        emit previewScreenshotFinished(false, QString());
         return;
     }
     const drift::Project snapshot = m_project;
     const drift::TimeUs at = m_playheadUs;
+    emit previewScreenshotStarted();
     QString dir = folderArg.trimmed().isEmpty() ? screenshotFolder() : QDir::fromNativeSeparators(folderArg.trimmed());
     if (dir.startsWith(QStringLiteral("file:")))
         dir = QUrl(dir).toLocalFile();
@@ -741,6 +743,7 @@ void AppController::savePreviewScreenshot(const QString &formatArg, const QStrin
         }
         // Dafin: "Set the snapshot as thumbnail": the start screen's picture for this project, in
         // the file the save normally writes. Pinned, so the next save does not replace it.
+        const bool saved = severity == QLatin1String("info");
         bool thumbnailSet = false;
         if (!frame.isNull() && !projectId.isEmpty()) {
             const QString appData = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
@@ -758,8 +761,9 @@ void AppController::savePreviewScreenshot(const QString &formatArg, const QStrin
         if (thumbnailSet)
             message += QCoreApplication::translate("AppController", " It is now the project's thumbnail.");
         if (self)
-            QMetaObject::invokeMethod(self.data(), [self, message, severity, thumbnailSet]() {
+            QMetaObject::invokeMethod(self.data(), [self, message, severity, thumbnailSet, saved, path]() {
                 if (self) {
+                    emit self->previewScreenshotFinished(saved, path);
                     self->setLastMessage(message, severity);
                     if (thumbnailSet && self->projectFile())
                         emit self->projectFile()->recentProjectsChanged();

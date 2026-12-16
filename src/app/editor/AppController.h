@@ -2326,6 +2326,9 @@ signals:
     void sizeLinkedChanged();
     void masterVolumeChanged();
     void screenshotFolderChanged();
+    // Dafin: the preview screenshot started (the click was accepted) / finished (ok = the file was written).
+    void previewScreenshotStarted();
+    void previewScreenshotFinished(bool ok, const QString &path);
     void masterMutedChanged();
     // Carries the finished benchmark, merged into whatever the dialog already collected.
     void playbackBenchmarkFinished(const QVariantMap &info);
