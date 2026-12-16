@@ -1146,6 +1146,7 @@ TimelineClipsModel::Row AppController::clipRow(const drift::Clip &clip,
     // audio stream. An unprobed source gets the benefit of the doubt; its waveform stays empty.
     row.hasEmbeddedAudio = clip.type == drift::ClipType::Video && !clip.suppressEmbeddedAudio
         && (!sourceAsset || !sourceAsset->hasAudioKnown || sourceAsset->hasAudio);
+    row.audioMuted = clip.audioMuted;
     row.fadeIn = drift::usToSeconds(edgeHandleUs(clip, true));
     row.fadeOut = drift::usToSeconds(edgeHandleUs(clip, false));
     row.fadeCurve = drift::fadeCurveToString(clip.fadeCurve);

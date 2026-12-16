@@ -657,6 +657,7 @@ private slots:
     void pasteAttributesToMultipleClips();
     void clipsModelFeedsDelegateRequiredProperties();
     void clipsModelNotifiesOnlyTheClipThatChanged();
+    void mutingAClipTellsTheStrip();
     void clipsModelInsertsAndRemovesWithoutReset();
     void clipsModelDerivesGapsAndOverlaps();
     void closeGapBeforeFirstClipMovesTrackToStart();
@@ -17397,6 +17398,30 @@ void EditorStateTest::clipsModelNotifiesOnlyTheClipThatChanged()
     QCOMPARE(args.at(1).toModelIndex().row(), 1);
     const QList<int> roles = args.at(2).value<QList<int>>();
     QCOMPARE(roles, QList<int>{TimelineClipsModel::StartRole});
+}
+
+// A muted clip is drawn without its waveform, so muting has to reach the strip, and only as that.
+void EditorStateTest::mutingAClipTellsTheStrip()
+{
+    AssetLibrary library;
+    TestController state(&library);
+    appendTwoVideoClips(*state.project());
+    state.notifyTracksChanged();
+
+    auto *model = qobject_cast<QAbstractItemModel *>(state.clipsModel(0));
+    QVERIFY(model);
+    QVERIFY(!model->index(1, 0).data(TimelineClipsModel::AudioMutedRole).toBool());
+    QSignalSpy dataSpy(model, &QAbstractItemModel::dataChanged);
+
+    state.project()->tracks()[0].clips[1].audioMuted = true;
+    state.notifyTracksChanged();
+
+    QCOMPARE(dataSpy.count(), 1);
+    const QList<QVariant> args = dataSpy.takeFirst();
+    QCOMPARE(args.at(0).toModelIndex().row(), 1);
+    QCOMPARE(args.at(2).value<QList<int>>(), QList<int>{TimelineClipsModel::AudioMutedRole});
+    QVERIFY(model->index(1, 0).data(TimelineClipsModel::AudioMutedRole).toBool());
+    QVERIFY(!model->index(0, 0).data(TimelineClipsModel::AudioMutedRole).toBool());
 }
 
 // Adding or removing a clip must leave every other delegate on the track standing.

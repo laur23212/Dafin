@@ -52,6 +52,7 @@ QList<int> changedRoles(const TimelineClipsModel::Row &a, const TimelineClipsMod
     diff(a.speedControl != b.speedControl, TimelineClipsModel::SpeedControlRole);
     diff(a.loopSpeed != b.loopSpeed, TimelineClipsModel::LoopSpeedRole);
     diff(a.loopPhase != b.loopPhase, TimelineClipsModel::LoopPhaseRole);
+    diff(a.audioMuted != b.audioMuted, TimelineClipsModel::AudioMutedRole);
     return roles;
 }
 
@@ -225,6 +226,7 @@ QVariant TimelineClipsModel::data(const QModelIndex &index, int role) const
     case SpeedControlRole: return row.speedControl;
     case LoopSpeedRole: return row.loopSpeed;
     case LoopPhaseRole: return row.loopPhase;
+    case AudioMutedRole: return row.audioMuted;
     default: return {};
     }
 }
@@ -264,6 +266,7 @@ QHash<int, QByteArray> TimelineClipsModel::roleNames() const
         {SpeedControlRole, "speedControl"},
         {LoopSpeedRole, "loopSpeed"},
         {LoopPhaseRole, "loopPhase"},
+        {AudioMutedRole, "audioMuted"},
     };
 }
 

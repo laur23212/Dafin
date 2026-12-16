@@ -69,6 +69,8 @@ public:
         // it starts, in source seconds, so the thumbnail strip can repeat once per pass.
         LoopSpeedRole,
         LoopPhaseRole,
+        // Dafin: Mute on the clip's menu. The strip then shows a mute icon and no waveform.
+        AudioMutedRole,
     };
     Q_ENUM(Role)
 
@@ -92,6 +94,7 @@ public:
         double sourceDuration = 0.0;
         int audioStreamIndex = 0;
         bool hasEmbeddedAudio = false;
+        bool audioMuted = false;
         double fadeIn = 0.0;
         double fadeOut = 0.0;
         QString fadeCurve;

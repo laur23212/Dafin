@@ -196,6 +196,20 @@ void appendStroke(QVector<Vertex> &out, const QVector<QPointF> &pts, double widt
     }
 }
 
+// Dafin: a speaker with a cross, drawn from the same triangles as the rest of the strip (the icon
+// glyphs are QML items, which a clip drawn here does not have).
+void appendMuteIcon(QVector<Vertex> &out, const QRectF &r, const QColor &c, double ox)
+{
+    const auto at = [&r](double x, double y) {
+        return QPointF(r.left() + x * r.width(), r.top() + y * r.height());
+    };
+    appendConvex(out, {at(0.04, 0.36), at(0.22, 0.36), at(0.50, 0.10), at(0.50, 0.90), at(0.22, 0.64), at(0.04, 0.64)},
+                 c, ox);
+    const double stroke = std::max(1.2, r.width() * 0.12);
+    appendStroke(out, {at(0.64, 0.34), at(0.96, 0.66)}, stroke, c, ox);
+    appendStroke(out, {at(0.96, 0.34), at(0.64, 0.66)}, stroke, c, ox);
+}
+
 QFont labelFont(const QString &family, double pixelSize, bool bold)
 {
     QFont font(family);
@@ -940,7 +954,7 @@ void TimelineTrackItem::appendClip(int index, const QRectF &baseRect, bool selec
     const double band = std::min(s.headerBandHeight, std::max(0.0, rect.height() * 0.5));
     const bool showWaveform = m_clipDisplay == 2;
     const bool showWaveformBar = m_trackType == QLatin1String("video") && m_clipDisplay == 1
-                                 && row.hasEmbeddedAudio && rect.height() - band >= 30.0;
+                                 && row.hasEmbeddedAudio && !row.audioMuted && rect.height() - band >= 30.0;
     const double barHeight = std::max(12.0, std::round((rect.height() - band) * 0.3));
 
     // --- filmstrip ---------------------------------------------------------------------------
@@ -962,7 +976,16 @@ void TimelineTrackItem::appendClip(int index, const QRectF &baseRect, bool selec
     const bool waveform = m_trackType == QLatin1String("audio")
                           || (m_trackType == QLatin1String("video") && showWaveform)
                           || showWaveformBar;
-    if (waveform) {
+    if (waveform && row.audioMuted) {
+        // Dafin: a muted clip has no waveform, so it reads as silent at a glance; the mute icon is
+        // in the band above. A clip that is all waveform keeps a faint centre line.
+        const double mid = rect.top() + band + std::max(0.0, rect.height() - band) / 2.0;
+        QColor line = s.waveform;
+        line.setAlphaF(line.alphaF() * 0.35);
+        const double left = std::max(rect.left(), m_window.left);
+        const double right = std::min(rect.right(), m_window.right);
+        appendRect(m_over, QRectF(left, mid - 0.5, right - left, 1.0), line, ox);
+    } else if (waveform) {
         const QRectF area(rect.left(), showWaveformBar ? rect.bottom() - barHeight : rect.top() + band,
                           rect.width(),
                           showWaveformBar ? barHeight : std::max(0.0, rect.height() - band));
@@ -1034,6 +1057,15 @@ void TimelineTrackItem::appendClip(int index, const QRectF &baseRect, bool selec
             visual.toolTips.append({badge, tip});
             x += size + spacing;
         };
+        if (row.audioMuted) {
+            const double size = std::min(s.iconSizeSm, band - 2.0);
+            if (x + size <= rect.right() - 4.0) {
+                const QRectF icon(x, centerY - size / 2.0, size, size);
+                appendMuteIcon(m_over, icon, s.onMedia, ox);
+                visual.toolTips.append({icon, tr("Muted. Right-click the clip and choose Unmute to hear it.")});
+                x += size + spacing;
+            }
+        }
         if (vfr)
             drawBadge(s.warning, s.vfrTooltip);
         if (missing)
