@@ -1609,11 +1609,12 @@ public:
     Q_INVOKABLE void setClipAnimation(int trackIndex, int clipIndex, const QString &which,
                                       const QVariantMap &patch);
     // Dafin: the element animation gallery. slot "in" / "out" / "loop": [{id, label, category,
-    // trending}] in gallery order; categories: [{id, label}] with Trending first.
+    // keywords}] in gallery order (keywords: extra words the gallery search matches); categories:
+    // [{id, label}].
     Q_INVOKABLE QVariantList clipAnimationKinds(const QString &slot) const;
     Q_INVOKABLE QVariantList clipAnimationCategories(const QString &slot) const;
     // A tile's pose at `progress` (0..1) of its preview cycle: {opacity, dx, dy, scaleX, scaleY,
-    // rotation}, dx / dy as fractions of the tile.
+    // rotation, blur, reveal}, dx / dy / blur as fractions of the tile, reveal 0..1 from the left.
     Q_INVOKABLE QVariantMap clipAnimationPreviewSample(const QString &kind, const QString &slot,
                                                        double progress) const;
     // linkedAudio: also add the same transition between the two clips' linked audio, when they sit

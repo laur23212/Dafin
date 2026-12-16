@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Effects
 import Drift
 // Dafin: one entry in the element Animation gallery (AnimationInspector). A small stand-in for
 // the clip (a rounded card) moves the way the animation moves the real clip: the pose comes from
@@ -28,7 +29,7 @@ Column {
         void tile.progress
         return tile.kind.length > 0
                ? EditorState.clipAnimationPreviewSample(tile.kind, tile.slot, tile.progress)
-               : ({ "opacity": 1, "dx": 0, "dy": 0, "scaleX": 1, "scaleY": 1, "rotation": 0 })
+               : ({ "opacity": 1, "dx": 0, "dy": 0, "scaleX": 1, "scaleY": 1, "rotation": 0, "blur": 0, "reveal": 1 })
     }
 
     onPlayingChanged: {
@@ -78,6 +79,13 @@ Column {
             radius: 3
             color: Theme.c.clipAnimTile.element
             opacity: tile.pose.opacity === undefined ? 1 : tile.pose.opacity
+            // String blur: the pose's blur is a share of the tile's height.
+            layer.enabled: (tile.pose.blur || 0) > 0.001
+            layer.effect: MultiEffect {
+                blurEnabled: true
+                blurMax: 32
+                blur: Math.min(1.0, (tile.pose.blur || 0) * frame.height * 2.5 / 32)
+            }
             transform: [
                 Scale {
                     origin.x: card.width / 2
@@ -99,6 +107,16 @@ Column {
                 font.family: Theme.fontFamily
                 font.pixelSize: Math.max(8, Math.round(parent.height * 0.5))
                 font.bold: true
+            }
+
+            // Typewriter: the part of the card not typed yet is covered by the tile's own background.
+            Rectangle {
+                visible: (tile.pose.reveal === undefined ? 1 : tile.pose.reveal) < 0.999
+                anchors.top: parent.top
+                anchors.bottom: parent.bottom
+                anchors.right: parent.right
+                width: Math.ceil(parent.width * (1 - (tile.pose.reveal === undefined ? 1 : tile.pose.reveal)))
+                color: Theme.c.clipAnimTile.background
             }
         }
 

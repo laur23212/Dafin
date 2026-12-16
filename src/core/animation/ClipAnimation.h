@@ -60,6 +60,8 @@ enum class ClipAnimKind {
     Tumble,
     Squeeze,
     Unfold,
+    StringBlur,
+    Typewriter,
     // Loop, Dafin
     LoopFloat,
     LoopPulse,
@@ -80,7 +82,7 @@ enum class ClipAnimKind {
 };
 
 // One gallery entry. `category` is the chip it sits under (basic, slide, zoom, rotate, flip,
-// bounce, vfx for In / Out; motion, vfx for Loop); `trending` also lists it under Trending.
+// bounce, vfx for In / Out; motion, vfx for Loop).
 struct ClipAnimKindInfo
 {
     ClipAnimKind kind;
@@ -88,7 +90,6 @@ struct ClipAnimKindInfo
     const char *label;
     const char *category;
     bool loop;
-    bool trending;
 };
 const QList<ClipAnimKindInfo> &clipAnimKindTable();
 const ClipAnimKindInfo *clipAnimKindInfo(ClipAnimKind kind);
@@ -121,6 +122,8 @@ struct ClipAnimSample
     double rotationDeg = 0.0;
     double scaleX = 1.0; // Dafin: on top of `scale`, for flips, stretches and wobbles
     double scaleY = 1.0;
+    double blur = 0.0;   // Dafin: a blur radius as a share of the layout height (String blur)
+    double reveal = 1.0; // Dafin: how much of the clip shows, from its left edge, 0..1 (Typewriter)
 };
 
 QString clipAnimKindToString(ClipAnimKind kind);

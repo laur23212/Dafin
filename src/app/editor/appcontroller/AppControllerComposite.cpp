@@ -2079,6 +2079,25 @@ void AppController::setClipAnimation(int trackIndex, int clipIndex, const QStrin
     finishEdit(tr("Clip animation updated"));
 }
 
+namespace {
+// Extra search words for the gallery, beyond the label, id and category the search already reads.
+QString clipAnimationSearchWords(QLatin1String id)
+{
+    static const QHash<QLatin1String, QString> words{
+        {QLatin1String("typewriter"), QStringLiteral("typing type text write reveal letters")},
+        {QLatin1String("stringBlur"), QStringLiteral("blur streak smear stretch focus motion")},
+        {QLatin1String("glitch"), QStringLiteral("distort digital noise")},
+        {QLatin1String("flickerIn"), QStringLiteral("flash strobe")},
+        {QLatin1String("flicker"), QStringLiteral("flash strobe")},
+        {QLatin1String("pop"), QStringLiteral("appear scale")},
+        {QLatin1String("heartbeat"), QStringLiteral("beat pulse")},
+        {QLatin1String("shake"), QStringLiteral("vibrate rumble")},
+        {QLatin1String("shakeIn"), QStringLiteral("vibrate rumble")},
+    };
+    return words.value(id);
+}
+} // namespace
+
 // Dafin: the element animation gallery (AnimationInspector).
 QVariantList AppController::clipAnimationKinds(const QString &slot) const
 {
@@ -2091,7 +2110,9 @@ QVariantList AppController::clipAnimationKinds(const QString &slot) const
             {QStringLiteral("id"), QLatin1String(info.id)},
             {QStringLiteral("label"), QCoreApplication::translate("ClipAnimationGallery", info.label)},
             {QStringLiteral("category"), QLatin1String(info.category)},
-            {QStringLiteral("trending"), info.trending},
+            // Words the gallery search also matches, so an effect is found by what it does as well
+            // as by its name.
+            {QStringLiteral("keywords"), clipAnimationSearchWords(QLatin1String(info.id))},
         });
     }
     return out;
@@ -2101,11 +2122,9 @@ QVariantList AppController::clipAnimationCategories(const QString &slot) const
 {
     const bool loop = slot == QLatin1String("loop");
     const QList<QPair<QString, QString>> order = loop
-        ? QList<QPair<QString, QString>>{{QStringLiteral("trending"), tr("Trending")},
-                                         {QStringLiteral("motion"), tr("Motion")},
+        ? QList<QPair<QString, QString>>{{QStringLiteral("motion"), tr("Motion")},
                                          {QStringLiteral("vfx"), tr("VFX")}}
-        : QList<QPair<QString, QString>>{{QStringLiteral("trending"), tr("Trending")},
-                                         {QStringLiteral("basic"), tr("Fade & Basic")},
+        : QList<QPair<QString, QString>>{{QStringLiteral("basic"), tr("Fade & Basic")},
                                          {QStringLiteral("slide"), tr("Slide & Move")},
                                          {QStringLiteral("zoom"), tr("Zoom")},
                                          {QStringLiteral("rotate"), tr("Rotate")},
@@ -2128,5 +2147,7 @@ QVariantMap AppController::clipAnimationPreviewSample(const QString &kind, const
         {QStringLiteral("scaleX"), s.scale * s.scaleX},
         {QStringLiteral("scaleY"), s.scale * s.scaleY},
         {QStringLiteral("rotation"), s.rotationDeg},
+        {QStringLiteral("blur"), s.blur},     // a share of the tile's height
+        {QStringLiteral("reveal"), qBound(0.0, s.reveal, 1.0)},
     };
 }

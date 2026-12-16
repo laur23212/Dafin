@@ -5253,7 +5253,7 @@ void CoreTest::clipAnimationGalleryKindsSettleAndLoop()
                                                                                           : QStringLiteral("in"), p);
             moved = std::abs(s.opacity - 1.0) > 1e-3 || std::abs(s.dx) > 1e-3 || std::abs(s.dy) > 1e-3
                     || std::abs(s.scale * s.scaleX - 1.0) > 1e-3 || std::abs(s.scale * s.scaleY - 1.0) > 1e-3
-                    || std::abs(s.rotationDeg) > 1e-3;
+                    || std::abs(s.rotationDeg) > 1e-3 || s.blur > 1e-3 || s.reveal < 1.0 - 1e-3;
         }
         QVERIFY2(moved, info.id);
         if (info.loop) {
@@ -5269,7 +5269,8 @@ void CoreTest::clipAnimationGalleryKindsSettleAndLoop()
                 drift::evaluateClipAnimation(0, drift::secondsToUs(2.0), anim, anim, drift::secondsToUs(t), 1920, 1080);
             QVERIFY2(std::abs(s.opacity - 1.0) < 1e-6 && std::abs(s.dx) < 1e-6 && std::abs(s.dy) < 1e-6
                          && std::abs(s.scale - 1.0) < 1e-6 && std::abs(s.scaleX - 1.0) < 1e-6
-                         && std::abs(s.scaleY - 1.0) < 1e-6 && std::abs(s.rotationDeg) < 1e-6,
+                         && std::abs(s.scaleY - 1.0) < 1e-6 && std::abs(s.rotationDeg) < 1e-6
+                         && std::abs(s.blur) < 1e-6 && std::abs(s.reveal - 1.0) < 1e-6,
                      info.id);
         }
         // Not a Loop kind, so the Loop slot ignores it.
@@ -5279,6 +5280,48 @@ void CoreTest::clipAnimationGalleryKindsSettleAndLoop()
     }
     QVERIFY(inOut >= 40);
     QVERIFY(loops >= 15);
+
+    // String blur arrives blurred and stretched and comes into focus; Typewriter types the clip in
+    // from the left in whole steps and, leaving, takes it back out from the right.
+    {
+        drift::ClipAnimation blurIn;
+        blurIn.kind = drift::ClipAnimKind::StringBlur;
+        blurIn.durationUs = drift::secondsToUs(1.0);
+        blurIn.curve = drift::FadeCurve::Linear;
+        const auto blurAt = [&](double t) {
+            return drift::evaluateClipAnimation(0, drift::secondsToUs(4.0), blurIn, {}, drift::secondsToUs(t), 1920, 1080);
+        };
+        QVERIFY(blurAt(0.0).blur > blurAt(0.5).blur);
+        QVERIFY(blurAt(0.5).blur > 0.0);
+        QVERIFY(blurAt(0.0).scaleX > 1.0);
+        QCOMPARE(blurAt(1.0).blur, 0.0);
+
+        drift::ClipAnimation typeIn;
+        typeIn.kind = drift::ClipAnimKind::Typewriter;
+        typeIn.durationUs = drift::secondsToUs(1.0);
+        typeIn.curve = drift::FadeCurve::Linear;
+        const auto revealAt = [&](double t) {
+            return drift::evaluateClipAnimation(0, drift::secondsToUs(4.0), typeIn, {}, drift::secondsToUs(t), 1920, 1080)
+                .reveal;
+        };
+        QCOMPARE(revealAt(0.0), 0.0);
+        QVERIFY(revealAt(0.5) > 0.4 && revealAt(0.5) < 0.6);
+        QCOMPARE(revealAt(1.0), 1.0);
+        // Whole steps only: a quarter of the way in sits on one of twelve stops.
+        const double step = revealAt(0.26) * 12.0;
+        QVERIFY(std::abs(step - std::round(step)) < 1e-9);
+        // Out: the same steps run back from the right.
+        const auto revealOut = [&](double t) {
+            return drift::evaluateClipAnimation(0, drift::secondsToUs(4.0), {}, typeIn, drift::secondsToUs(t), 1920, 1080)
+                .reveal;
+        };
+        QCOMPARE(revealOut(2.9), 1.0);
+        QVERIFY(revealOut(3.5) < 1.0 && revealOut(3.5) > 0.0);
+        QCOMPARE(revealOut(4.0), 0.0);
+    }
+
+    // The gallery has no Trending chip any more.
+    QVERIFY(!drift::clipAnimKindTable().isEmpty());
 
     // A Loop plays over the whole clip, in step with its period.
     drift::ClipAnimation loop;

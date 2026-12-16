@@ -53,6 +53,7 @@ Tracks work done on `main` **since the last public release**. Use this to see wh
 
 ## ✨ Added
 
+- Animation (video, image, element, shape and text clips): a search box above the effects finds an animation by name, or by what it does (type "typing", "blur", "flash"), across all the chips of the In, Out or Loop tab. The Trending chip is gone. Two new In / Out effects: **String blur** (arrives stretched and blurred, then pulls into focus) and **Typewriter** (types the clip in from the left a step at a time, and takes it back out from the right when it leaves).
 - **AI music** (Audio › AI music): make songs with vocals, or instrumentals, on your own computer, free and offline. Three models, each an optional download with one button that also sets up the engine they run on: **ACE-Step 1.5** (fast, songs or instrumentals, MIT, fine for monetised videos), **HeartMuLa** (follows your lyrics closely, Apache-2.0) and **YuE2** (the most polished, but non-commercial only: its licence is accepted before it downloads). Describe the music, add lyrics if you want vocals, pick a length, and the song goes into Media or straight onto the timeline. Each card says whether your computer runs the model well. A note at the top explains what to check before publishing an AI song.
 
 - Start screen: 35 more messages under the Dafin title, and the one about God and Claude now says "a Claude subscription".

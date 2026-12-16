@@ -42,18 +42,32 @@ Item {
 
     // Gallery state: which tab, which chip. Survives selection changes like the Text tab's.
     property string slot: "in"
-    property string category: "trending"
+    property string category: ""
+    // Dafin: the gallery search. It looks across every chip of the tab, so a name known in advance
+    // is one search away instead of a trawl through the categories.
+    property string searchQuery: ""
+    readonly property string searchNeedle: searchQuery.trim().toLowerCase()
     readonly property string slotKey: slot === "in" ? "animIn" : (slot === "out" ? "animOut" : "animLoop")
     readonly property var slotData: slot === "in" ? animIn : (slot === "out" ? animOut : animLoop)
     readonly property var kinds: EditorState.clipAnimationKinds(slot)
     readonly property var categories: EditorState.clipAnimationCategories(slot)
-    readonly property var tileModel: {
-        const filtered = root.category.length === 0
-                         ? root.kinds
-                         : root.kinds.filter(k => root.category === "trending" ? k.trending
-                                                                               : k.category === root.category)
-        return [{ "id": "", "label": qsTr("None") }].concat(filtered)
+    // The words a tile answers to: its label, its id split into words, its category's label and
+    // the extra words the engine lists for it (AppController::clipAnimationKinds).
+    function tileMatches(k, needle) {
+        const cat = root.categories.find(c => c.id === k.category)
+        const haystack = [k.label, (k.id || "").replace(/([a-z])([A-Z0-9])/g, "$1 $2"),
+                          cat ? cat.label : "", k.keywords || ""].join(" ").toLowerCase()
+        return needle.split(/\s+/).every(word => haystack.indexOf(word) >= 0)
     }
+    readonly property var visibleKinds: {
+        if (root.searchNeedle.length > 0)
+            return root.kinds.filter(k => root.tileMatches(k, root.searchNeedle))
+        return root.category.length === 0 ? root.kinds : root.kinds.filter(k => k.category === root.category)
+    }
+    // None stays first when browsing; a search shows only what matches.
+    readonly property var tileModel: root.searchNeedle.length > 0
+                                     ? root.visibleKinds
+                                     : [{ "id": "", "label": qsTr("None") }].concat(root.visibleKinds)
 
     height: column.height
     implicitHeight: column.height
@@ -197,7 +211,7 @@ Item {
                     checked: root.slot === modelData.id
                     onClicked: {
                         root.slot = modelData.id
-                        root.category = "trending"
+                        root.category = ""
                         root.refreshFields()
                     }
                 }
@@ -217,8 +231,32 @@ Item {
             font.pixelSize: Theme.fontSizeXs
         }
 
-        ScrollStrip {
+        ThemedTextField {
+            id: searchField
             visible: root.supportsBodyAnim
+            width: parent.width
+            font.family: Theme.fontFamily
+            placeholderText: qsTr("Search animations")
+            text: root.searchQuery
+            onTextChanged: root.searchQuery = text
+            Accessible.name: qsTr("Search animations")
+            rightPadding: text.length > 0 ? Theme.controlHeightSm + Theme.spacingSm : Theme.spacingLg
+            Keys.onEscapePressed: text = ""
+
+            IconButton {
+                visible: searchField.text.length > 0
+                anchors.right: parent.right
+                anchors.verticalCenter: parent.verticalCenter
+                glyph: Theme.icons.x
+                variant: "ghost"
+                buttonSize: Theme.controlHeightSm
+                tooltip: qsTr("Clear search")
+                onClicked: searchField.text = ""
+            }
+        }
+
+        ScrollStrip {
+            visible: root.supportsBodyAnim && root.searchNeedle.length === 0
             width: parent.width
             height: Theme.controlHeightSm
 
@@ -278,12 +316,22 @@ Item {
         }
 
         Text {
+            visible: root.supportsBodyAnim && root.searchNeedle.length > 0 && root.tileModel.length === 0
+            width: parent.width
+            wrapMode: Text.WordWrap
+            text: qsTr("No animations match “%1”.").arg(root.searchQuery.trim())
+            color: Theme.c.animationInspector.foregroundMuted
+            font.family: Theme.fontFamily
+            font.pixelSize: Theme.fontSizeXs
+        }
+
+        Text {
             visible: root.supportsBodyAnim && root.slot === "in"
             text: qsTr("In: style and duration")
             SearchAnchor {
                 searchId: "animation-in"
                 title: qsTr("In animation")
-                keywords: "intro enter fade slide pop zoom bounce flip spin swing elastic glitch"
+                keywords: "intro enter fade slide pop zoom bounce flip spin swing elastic glitch string blur typewriter typing"
             }
             color: Theme.c.animationInspector.foregroundMuted
             font.family: Theme.fontFamily

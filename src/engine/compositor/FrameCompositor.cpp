@@ -1176,8 +1176,12 @@ int karaokeWordIndex(const drift::Clip &clip, const drift::SubtitleCue &cue, dri
 }
 
 // CapCut-style body intro/outro: opacity/offset/scale/rotation on top of fades and text anims.
+// Dafin: String blur and Typewriter cannot be a pose, so they come back as `blurPx` (render-scaled
+// pixels) and `reveal` (the share of the clip, from its left edge, that shows) for the caller to put
+// on the layer.
 void applyClipBodyAnimation(const drift::Clip &clip, drift::TimeUs timelineUs, double layoutW,
-                            double layoutH, QRectF *destRect, double *opacity, double *rotation)
+                            double layoutH, QRectF *destRect, double *opacity, double *rotation,
+                            double *blurPx, double *reveal)
 {
     if (!destRect || !opacity || !rotation)
         return;
@@ -1199,6 +1203,27 @@ void applyClipBodyAnimation(const drift::Clip &clip, drift::TimeUs timelineUs, d
         destRect->moveCenter(centre);
     }
     *rotation += body.rotationDeg;
+    *blurPx = body.blur * layoutH;
+    *reveal = body.reveal;
+}
+
+// Dafin: the Typewriter animation's reveal as a mask on the layer: a rectangle from the clip's left
+// edge, intersected with whatever masks the lane already stacked. Call it after fillGpuLayerMasks,
+// which assumes the layer's mask list is only its own.
+void applyBodyReveal(GpuLayer &layer, double reveal)
+{
+    if (reveal >= 0.999)
+        return;
+    drift::Mask mask;
+    mask.shape = drift::MaskShape::Rectangle;
+    mask.op = layer.masks.isEmpty() ? drift::MaskOp::Add : drift::MaskOp::Intersect;
+    mask.w = qMax(reveal, 0.0005);
+    mask.x = mask.w / 2.0;
+    mask.y = 0.5;
+    mask.h = 1.0;
+    layer.masks.append(mask);
+    layer.maskMedia.resize(layer.masks.size());
+    layer.maskPatch.resize(layer.masks.size());
 }
 
 // One media file's pixels at `mediaUs`. Video goes through the preview read, the same path
@@ -1738,10 +1763,19 @@ GpuLayer buildGpuLayer(const drift::Project &project, const drift::Clip &clip,
     if (!layer.hasPixels())
         return layer;
 
+    double bodyBlurPx = 0.0;
+    double bodyReveal = 1.0;
     if (!editingText && !layer.sky)
-        applyClipBodyAnimation(clip, timelineUs, w, h, &destRect, &opacity, &rotation);
+        applyClipBodyAnimation(clip, timelineUs, w, h, &destRect, &opacity, &rotation, &bodyBlurPx, &bodyReveal);
+    if (bodyBlurPx > 0.5) {
+        drift::Effect blur;
+        blur.catalogId = QStringLiteral("builtin.effects.gaussian_blur");
+        blur.parameters.insert(QStringLiteral("u_blurRadius"), qMin(bodyBlurPx, 100.0));
+        layer.effects.append(blur);
+    }
 
     fillGpuLayerMasks(layer, clip, laneMasks, timelineUs, canvasWidth, canvasHeight, projectFps);
+    applyBodyReveal(layer, bodyReveal);
     layer.rect = destRect;
     layer.rotation = rotation;
     // Depth sorting needs a pose to sort by, and the dest-reading blend modes copy the canvas
