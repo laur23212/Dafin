@@ -70,12 +70,19 @@ Column {
         onEditingFinished: if (text !== String(root.control.value || "")) root.commit(text)
     }
 
-    // font
-    FontPicker {
-        visible: root.type === "font"
+    // font. Dafin: only a font control makes a font picker: it is by far the heaviest widget here,
+    // and every control of the template used to carry a hidden one.
+    Loader {
         width: parent.width
-        family: root.type === "font" ? String(root.control.value || "") : ""
-        onFamilyPicked: family => root.commit(family)
+        active: root.type === "font"
+        visible: active
+        sourceComponent: Component {
+            FontPicker {
+                width: root.width
+                family: String(root.control.value || "")
+                onFamilyPicked: family => root.commit(family)
+            }
+        }
     }
 
     // color

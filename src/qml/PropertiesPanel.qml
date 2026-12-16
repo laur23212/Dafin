@@ -174,6 +174,23 @@ PanelFrame {
         }
     }
 
+    // Dafin: a heavy tab. It is built over a few frames, so selecting a clip (a drop does) never
+    // stalls the window, and shown once complete, so it does not grow and shift while its parts
+    // arrive. Those frames are not guaranteed: while anything on screen moves Qt builds for a few
+    // milliseconds per drawn frame, and with a slow or still picture that can take many seconds.
+    // The tab stayed blank all that time, so what is left after a moment is finished in one go.
+    component HeavyTab: Loader {
+        id: heavyTab
+        visible: active && status === Loader.Ready
+        asynchronous: true
+        onStatusChanged: if (status !== Loader.Loading) asynchronous = true
+        Timer {
+            interval: 150
+            running: heavyTab.status === Loader.Loading
+            onTriggered: heavyTab.asynchronous = false
+        }
+    }
+
     function applyPanelRequest() {
         const request = ShellBridge.panelRequest
         if (!request || request.panel !== "properties" || root.locked)
@@ -609,14 +626,8 @@ PanelFrame {
                     sourceComponent: Component { SplitScreenInspector { width: tabColumn.width } }
                 }
 
-                Loader {
+                HeavyTab {
                     active: root.currentTabId === "video"
-                    // Dafin: hidden until fully built, so the inspector appears at once instead of
-                    // growing and shifting while its parts arrive.
-                    visible: active && status === Loader.Ready
-                    // Dafin: built over a few frames, so selecting a clip (a drop does) never
-                    // stalls the window.
-                    asynchronous: true
                     sourceComponent: Component {
                         VideoInspector {
                             width: tabColumn.width
@@ -628,7 +639,7 @@ PanelFrame {
                     }
                 }
 
-                Loader {
+                HeavyTab {
                     id: textLoader
                     property bool focusWhenReady: false
                     onLoaded: {
@@ -638,13 +649,6 @@ PanelFrame {
                     }
                     onActiveChanged: if (!active) focusWhenReady = false
                     active: root.currentTabId === "text"
-                    // Dafin: hidden until fully built, so the inspector appears at once instead of
-                    // growing and shifting while its parts arrive (the template controls used to
-                    // pop in one by one and push the Save button and Text box down).
-                    visible: active && status === Loader.Ready
-                    // Dafin: built over a few frames, so selecting a clip (a drop does) never
-                    // stalls the window.
-                    asynchronous: true
                     sourceComponent: Component {
                         TextInspector {
                             width: tabColumn.width

@@ -316,6 +316,9 @@ Item {
         if (!root.hasTextStyle)
             return
         const s = root.textStyle
+        const stylePage = styleLoader.item
+        if (!stylePage)
+            return
         if (stylePage.boxPaddingField && !stylePage.boxPaddingField.activeFocus)
             stylePage.boxPaddingField.value = s.boxPadding
         if (stylePage.boxRadiusField && !stylePage.boxRadiusField.activeFocus)
@@ -426,16 +429,40 @@ Item {
             inspector: root
         }
 
-        TextInspectorStylePage {
-            id: stylePage
+        // Dafin: Style and Animate are made when first opened, then kept. They used to be built
+        // together with the Text page, hidden, and since the panel shows a title's properties only
+        // once they are complete, alignment and spacing waited for both.
+        Loader {
+            id: styleLoader
+            readonly property bool want: root.showStyle && root.hasTextStyle
+            property bool made: false
+            onWantChanged: made = true
             width: parent.width
-            inspector: root
+            active: want || made
+            visible: want
+            sourceComponent: Component {
+                TextInspectorStylePage {
+                    width: contentCol.width
+                    inspector: root
+                }
+            }
+            onLoaded: root.refreshFields()
         }
 
-        TextInspectorAnimatePage {
-            id: animatePage
+        Loader {
+            id: animateLoader
+            readonly property bool want: root.showAnimate && root.hasTextStyle
+            property bool made: false
+            onWantChanged: made = true
             width: parent.width
-            inspector: root
+            active: want || made
+            visible: want
+            sourceComponent: Component {
+                TextInspectorAnimatePage {
+                    width: contentCol.width
+                    inspector: root
+                }
+            }
         }
     }
 

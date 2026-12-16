@@ -61,435 +61,443 @@ Column {
 
     ShadingLayerHeader { shading: row }
 
-    Column {
+    // Dafin: made when the layer is opened, not with the list. Closed layers used to build all of
+    // their controls too, which made the Style page the slowest part of a title's properties.
+    Loader {
         width: parent.width
-        spacing: Theme.spacingMd
-        visible: row.expanded
-        opacity: row.layerEnabled ? 1 : 0.45
-        leftPadding: Theme.spacingSm
-        rightPadding: Theme.spacingSm
-
-        Row {
-            width: parent.width - parent.leftPadding - parent.rightPadding
-            spacing: 8
-
-            PropertyKeyframeRow {
-                width: (parent.width - parent.spacing) / 2
-                propDef: row.prop("opacity", qsTr("Opacity"), 2)
-                keyframeList: row.keyframes("opacity")
-                useSlider: true
-                sliderFrom: 0
-                sliderTo: 1
-            }
-
+        active: row.expanded
+        visible: active
+        sourceComponent: Component {
             Column {
-                width: (parent.width - parent.spacing) / 2
-                spacing: 4
-                Text {
-                    text: qsTr("Blend")
-                    color: Theme.c.shadingLayerRow.foregroundMuted
-                    font.pixelSize: Theme.fontSizeXs
-                    font.family: Theme.fontFamily
-                }
-                ThemedComboBox {
-                    width: parent.width
-                    model: row.blendLabels
-                    currentIndex: Math.max(0, row.blendModes.indexOf(row.layerData.blend || "normal"))
-                    onActivated: row.setLayer({ "blend": row.blendModes[currentIndex] })
-                }
-            }
-        }
-
-        // Fill and stroke carry a full paint; the back layers are colour only.
-        PaintEditor {
-            width: parent.width - parent.leftPadding - parent.rightPadding
-            visible: row.kind === "fill" || row.kind === "stroke"
-            layerId: row.layerId
-            paint: row.paint
-            styleData: row.styleData
-            keyPrefix: row.keyPrefix
-        }
-
-        Row {
-            width: parent.width - parent.leftPadding - parent.rightPadding
-            spacing: 8
-            visible: row.kind === "stroke"
-
-            PropertyKeyframeRow {
-                width: (parent.width - parent.spacing) / 2
-                propDef: row.prop("width", qsTr("Width"), 1)
-                keyframeList: row.keyframes("width")
-                useSlider: true
-                sliderFrom: 0
-                sliderTo: 100
-                unit: "px"
-            }
-
-            Column {
-                width: (parent.width - parent.spacing) / 2
-                spacing: 4
-                Text {
-                    text: qsTr("Placement")
-                    color: Theme.c.shadingLayerRow.foregroundMuted
-                    font.pixelSize: Theme.fontSizeXs
-                    font.family: Theme.fontFamily
-                }
-                ThemedComboBox {
-                    width: parent.width
-                    model: row.strokeAlignLabels
-                    tooltip: qsTr("Centre the stroke on the outline, grow it outward, or keep it inside")
-                    currentIndex: Math.max(0, row.strokeAligns.indexOf(row.layerData.strokeAlign || "outside"))
-                    onActivated: row.setLayer({ "strokeAlign": row.strokeAligns[currentIndex] })
-                }
-            }
-        }
-
-        Row {
-            width: parent.width - parent.leftPadding - parent.rightPadding
-            spacing: 8
-            visible: row.kind === "stroke"
-
-            Column {
-                width: (parent.width - parent.spacing) / 2
-                spacing: 4
-                Text {
-                    text: qsTr("Dash")
-                    color: Theme.c.shadingLayerRow.foregroundMuted
-                    font.pixelSize: Theme.fontSizeXs
-                    font.family: Theme.fontFamily
-                }
-                ThemedComboBox {
-                    width: parent.width
-                    model: row.dashLabels
-                    currentIndex: Math.max(0, row.dashes.indexOf(row.layerData.dash || "solid"))
-                    onActivated: row.setLayer({ "dash": row.dashes[currentIndex] })
-                }
-            }
-
-            PropertyKeyframeRow {
-                width: (parent.width - parent.spacing) / 2
-                visible: (row.layerData.dash || "solid") !== "solid"
-                propDef: row.prop("dashOffset", qsTr("Dash offset"), 2)
-                keyframeList: row.keyframes("dashOffset")
-                useSlider: true
-                sliderFrom: -20
-                sliderTo: 20
-            }
-        }
-
-        Column {
-            width: (parent.width - parent.leftPadding - parent.rightPadding - 8) / 2
-            spacing: 4
-            visible: row.kind === "stroke"
-            Text {
-                text: qsTr("Join")
-                color: Theme.c.shadingLayerRow.foregroundMuted
-                font.pixelSize: Theme.fontSizeXs
-                font.family: Theme.fontFamily
-            }
-            ThemedComboBox {
-                width: parent.width
-                model: row.joinLabels
-                tooltip: qsTr("How the stroke turns a corner: sharp, rounded or cut off")
-                currentIndex: Math.max(0, row.joins.indexOf(row.layerData.join || "round"))
-                onActivated: row.setLayer({ "join": row.joins[currentIndex] })
-            }
-        }
-
-        Column {
-            width: (parent.width - parent.leftPadding - parent.rightPadding - 8) / 2
-            spacing: 4
-            visible: row.kind === "stroke" && (row.layerData.join || "round") === "miter"
-            Text {
-                text: qsTr("Miter limit")
-                color: Theme.c.shadingLayerRow.foregroundMuted
-                font.pixelSize: Theme.fontSizeXs
-                font.family: Theme.fontFamily
-            }
-            ThemedNumberField {
-                id: miterLimitField
-                width: parent.width
-                decimals: 1
-                step: 0.5
-                from: 1
-                to: 100
-                Binding on value {
-                    when: !miterLimitField.activeFocus
-                    value: row.layerData.miterLimit === undefined ? 4 : Number(row.layerData.miterLimit)
-                }
-                onEdited: v => row.setLayer({ "miterLimit": Math.max(1, Math.min(100, v)) })
-            }
-        }
-
-        Row {
-            width: parent.width - parent.leftPadding - parent.rightPadding
-            spacing: 8
-            visible: row.kind === "stroke"
-
-            PropertyKeyframeRow {
-                width: (parent.width - parent.spacing) / 2
-                propDef: row.prop("trimStart", qsTr("Trim start"), 2)
-                keyframeList: row.keyframes("trimStart")
-                useSlider: true
-                sliderFrom: 0
-                sliderTo: 1
-                percent: true
-            }
-            PropertyKeyframeRow {
-                width: (parent.width - parent.spacing) / 2
-                propDef: { "key": row.keyPrefix + ".layer." + row.layerId + ".trimEnd", "label": qsTr("Trim end"),
-                           "def": row.layerData.trimEnd !== undefined ? Number(row.layerData.trimEnd) : 1, "decimals": 2 }
-                keyframeList: row.keyframes("trimEnd")
-                useSlider: true
-                sliderFrom: 0
-                sliderTo: 1
-                percent: true
-            }
-        }
-
-        // Hand-drawn jitter on the outline, for fills and strokes.
-        Column {
-            width: parent.width - parent.leftPadding - parent.rightPadding
-            spacing: Theme.spacingSm
-            visible: row.kind === "stroke" || row.kind === "fill"
-
-            Row {
-                spacing: 4
-                IconButton {
-                    glyph: row.sketchExpanded || row.sketchy ? Theme.icons.chevronDown : Theme.icons.chevronRight
-                    variant: "ghost"
-                    buttonSize: 20
-                    iconSize: 11
-                    anchors.verticalCenter: parent.verticalCenter
-                    onClicked: row.sketchExpanded = !row.sketchExpanded
-                }
-                Text {
-                    text: qsTr("Sketchy")
-                    anchors.verticalCenter: parent.verticalCenter
-                    color: row.sketchy ? Theme.c.shadingLayerRow.foreground : Theme.c.shadingLayerRow.foregroundMuted
-                    font.pixelSize: Theme.fontSizeXs
-                    font.family: Theme.fontFamily
-                    MouseArea {
-                        anchors.fill: parent
-                        onClicked: row.sketchExpanded = !row.sketchExpanded
-                    }
-                }
-            }
-
-            Column {
-                width: parent.width
+                width: row.width
                 spacing: Theme.spacingMd
-                visible: row.sketchExpanded || row.sketchy
+                opacity: row.layerEnabled ? 1 : 0.45
+                leftPadding: Theme.spacingSm
+                rightPadding: Theme.spacingSm
 
                 Row {
-                    width: parent.width
+                    width: parent.width - parent.leftPadding - parent.rightPadding
                     spacing: 8
+
                     PropertyKeyframeRow {
                         width: (parent.width - parent.spacing) / 2
-                        propDef: row.prop("sketchLength", qsTr("Segment"), 1)
-                        keyframeList: row.keyframes("sketchLength")
+                        propDef: row.prop("opacity", qsTr("Opacity"), 2)
+                        keyframeList: row.keyframes("opacity")
                         useSlider: true
                         sliderFrom: 0
-                        sliderTo: 60
+                        sliderTo: 1
+                    }
+
+                    Column {
+                        width: (parent.width - parent.spacing) / 2
+                        spacing: 4
+                        Text {
+                            text: qsTr("Blend")
+                            color: Theme.c.shadingLayerRow.foregroundMuted
+                            font.pixelSize: Theme.fontSizeXs
+                            font.family: Theme.fontFamily
+                        }
+                        ThemedComboBox {
+                            width: parent.width
+                            model: row.blendLabels
+                            currentIndex: Math.max(0, row.blendModes.indexOf(row.layerData.blend || "normal"))
+                            onActivated: row.setLayer({ "blend": row.blendModes[currentIndex] })
+                        }
+                    }
+                }
+
+                // Fill and stroke carry a full paint; the back layers are colour only.
+                PaintEditor {
+                    width: parent.width - parent.leftPadding - parent.rightPadding
+                    visible: row.kind === "fill" || row.kind === "stroke"
+                    layerId: row.layerId
+                    paint: row.paint
+                    styleData: row.styleData
+                    keyPrefix: row.keyPrefix
+                }
+
+                Row {
+                    width: parent.width - parent.leftPadding - parent.rightPadding
+                    spacing: 8
+                    visible: row.kind === "stroke"
+
+                    PropertyKeyframeRow {
+                        width: (parent.width - parent.spacing) / 2
+                        propDef: row.prop("width", qsTr("Width"), 1)
+                        keyframeList: row.keyframes("width")
+                        useSlider: true
+                        sliderFrom: 0
+                        sliderTo: 100
                         unit: "px"
                     }
+
+                    Column {
+                        width: (parent.width - parent.spacing) / 2
+                        spacing: 4
+                        Text {
+                            text: qsTr("Placement")
+                            color: Theme.c.shadingLayerRow.foregroundMuted
+                            font.pixelSize: Theme.fontSizeXs
+                            font.family: Theme.fontFamily
+                        }
+                        ThemedComboBox {
+                            width: parent.width
+                            model: row.strokeAlignLabels
+                            tooltip: qsTr("Centre the stroke on the outline, grow it outward, or keep it inside")
+                            currentIndex: Math.max(0, row.strokeAligns.indexOf(row.layerData.strokeAlign || "outside"))
+                            onActivated: row.setLayer({ "strokeAlign": row.strokeAligns[currentIndex] })
+                        }
+                    }
+                }
+
+                Row {
+                    width: parent.width - parent.leftPadding - parent.rightPadding
+                    spacing: 8
+                    visible: row.kind === "stroke"
+
+                    Column {
+                        width: (parent.width - parent.spacing) / 2
+                        spacing: 4
+                        Text {
+                            text: qsTr("Dash")
+                            color: Theme.c.shadingLayerRow.foregroundMuted
+                            font.pixelSize: Theme.fontSizeXs
+                            font.family: Theme.fontFamily
+                        }
+                        ThemedComboBox {
+                            width: parent.width
+                            model: row.dashLabels
+                            currentIndex: Math.max(0, row.dashes.indexOf(row.layerData.dash || "solid"))
+                            onActivated: row.setLayer({ "dash": row.dashes[currentIndex] })
+                        }
+                    }
+
                     PropertyKeyframeRow {
                         width: (parent.width - parent.spacing) / 2
-                        propDef: row.prop("sketchDeviation", qsTr("Wobble"), 1)
-                        keyframeList: row.keyframes("sketchDeviation")
+                        visible: (row.layerData.dash || "solid") !== "solid"
+                        propDef: row.prop("dashOffset", qsTr("Dash offset"), 2)
+                        keyframeList: row.keyframes("dashOffset")
                         useSlider: true
-                        sliderFrom: 0
-                        sliderTo: 30
-                        unit: "px"
+                        sliderFrom: -20
+                        sliderTo: 20
                     }
                 }
 
                 Column {
-                    width: (parent.width - 8) / 2
+                    width: (parent.width - parent.leftPadding - parent.rightPadding - 8) / 2
                     spacing: 4
+                    visible: row.kind === "stroke"
                     Text {
-                        text: qsTr("Seed")
+                        text: qsTr("Join")
+                        color: Theme.c.shadingLayerRow.foregroundMuted
+                        font.pixelSize: Theme.fontSizeXs
+                        font.family: Theme.fontFamily
+                    }
+                    ThemedComboBox {
+                        width: parent.width
+                        model: row.joinLabels
+                        tooltip: qsTr("How the stroke turns a corner: sharp, rounded or cut off")
+                        currentIndex: Math.max(0, row.joins.indexOf(row.layerData.join || "round"))
+                        onActivated: row.setLayer({ "join": row.joins[currentIndex] })
+                    }
+                }
+
+                Column {
+                    width: (parent.width - parent.leftPadding - parent.rightPadding - 8) / 2
+                    spacing: 4
+                    visible: row.kind === "stroke" && (row.layerData.join || "round") === "miter"
+                    Text {
+                        text: qsTr("Miter limit")
                         color: Theme.c.shadingLayerRow.foregroundMuted
                         font.pixelSize: Theme.fontSizeXs
                         font.family: Theme.fontFamily
                     }
                     ThemedNumberField {
-                        id: sketchSeedField
+                        id: miterLimitField
                         width: parent.width
-                        decimals: 0
-                        step: 1
-                        from: 0
-                        to: 9999
+                        decimals: 1
+                        step: 0.5
+                        from: 1
+                        to: 100
                         Binding on value {
-                            when: !sketchSeedField.activeFocus
-                            value: Number(row.layerData.sketchSeed) || 0
+                            when: !miterLimitField.activeFocus
+                            value: row.layerData.miterLimit === undefined ? 4 : Number(row.layerData.miterLimit)
                         }
-                        onEdited: v => row.setLayer({ "sketchSeed": Math.round(v) })
+                        onEdited: v => row.setLayer({ "miterLimit": Math.max(1, Math.min(100, v)) })
                     }
                 }
-            }
-        }
 
-        Column {
-            width: parent.width - parent.leftPadding - parent.rightPadding
-            spacing: 4
-            visible: row.kind === "shadow" || row.kind === "glow" || row.kind === "extrude"
-            Text {
-                text: qsTr("Colour")
-                color: Theme.c.shadingLayerRow.foregroundMuted
-                font.pixelSize: Theme.fontSizeXs
-                font.family: Theme.fontFamily
-            }
-            ColorSwatchField {
-                hex: row.paint.color || "#ff000000"
-                tooltip: qsTr("Choose the layer colour")
-                onEdited: value => row.setLayer({ "paint": { "color": value } })
-            }
-        }
+                Row {
+                    width: parent.width - parent.leftPadding - parent.rightPadding
+                    spacing: 8
+                    visible: row.kind === "stroke"
 
-        Row {
-            width: parent.width - parent.leftPadding - parent.rightPadding
-            spacing: 8
-            visible: row.kind === "shadow"
-
-            PropertyKeyframeRow {
-                width: (parent.width - parent.spacing) / 2
-                propDef: row.prop("offsetX", qsTr("Offset X"), 1)
-                keyframeList: row.keyframes("offsetX")
-                useSlider: true
-                sliderFrom: -500
-                sliderTo: 500
-                unit: "px"
-            }
-            PropertyKeyframeRow {
-                width: (parent.width - parent.spacing) / 2
-                propDef: row.prop("offsetY", qsTr("Offset Y"), 1)
-                keyframeList: row.keyframes("offsetY")
-                useSlider: true
-                sliderFrom: -500
-                sliderTo: 500
-                unit: "px"
-            }
-        }
-
-        Row {
-            width: parent.width - parent.leftPadding - parent.rightPadding
-            spacing: 8
-            visible: row.kind === "shadow" || row.kind === "glow"
-
-            PropertyKeyframeRow {
-                width: (parent.width - parent.spacing) / 2
-                propDef: row.prop("blur", row.kind === "glow" ? qsTr("Radius") : qsTr("Blur"), 1)
-                keyframeList: row.keyframes("blur")
-                useSlider: true
-                sliderFrom: 0
-                sliderTo: 200
-                unit: "px"
-            }
-            PropertyKeyframeRow {
-                width: (parent.width - parent.spacing) / 2
-                propDef: row.prop("spread", qsTr("Spread"), 1)
-                keyframeList: row.keyframes("spread")
-                useSlider: true
-                sliderFrom: -50
-                sliderTo: 100
-                unit: "px"
-            }
-        }
-
-        Row {
-            width: parent.width - parent.leftPadding - parent.rightPadding
-            spacing: 8
-            visible: row.kind === "extrude"
-
-            PropertyKeyframeRow {
-                width: (parent.width - parent.spacing) / 2
-                propDef: row.prop("width", qsTr("Depth"), 1)
-                keyframeList: row.keyframes("width")
-                useSlider: true
-                sliderFrom: 0
-                sliderTo: 100
-                unit: "px"
-            }
-
-            Column {
-                width: (parent.width - parent.spacing) / 2
-                spacing: 4
-                Text {
-                    text: qsTr("Angle")
-                    color: Theme.c.shadingLayerRow.foregroundMuted
-                    font.pixelSize: Theme.fontSizeXs
-                    font.family: Theme.fontFamily
-                }
-                ThemedNumberField {
-                    id: extrudeAngleField
-                    width: parent.width
-                    decimals: 0
-                    step: 5
-                    from: -360
-                    to: 360
-                    unit: "°"
-                    Binding on value {
-                        when: !extrudeAngleField.activeFocus
-                        value: Number(row.layerData.extrudeAngle) || 0
+                    PropertyKeyframeRow {
+                        width: (parent.width - parent.spacing) / 2
+                        propDef: row.prop("trimStart", qsTr("Trim start"), 2)
+                        keyframeList: row.keyframes("trimStart")
+                        useSlider: true
+                        sliderFrom: 0
+                        sliderTo: 1
+                        percent: true
                     }
-                    onEdited: v => row.setLayer({ "extrudeAngle": v })
+                    PropertyKeyframeRow {
+                        width: (parent.width - parent.spacing) / 2
+                        propDef: { "key": row.keyPrefix + ".layer." + row.layerId + ".trimEnd", "label": qsTr("Trim end"),
+                                   "def": row.layerData.trimEnd !== undefined ? Number(row.layerData.trimEnd) : 1, "decimals": 2 }
+                        keyframeList: row.keyframes("trimEnd")
+                        useSlider: true
+                        sliderFrom: 0
+                        sliderTo: 1
+                        percent: true
+                    }
                 }
-            }
-        }
 
-        Column {
-            width: parent.width - parent.leftPadding - parent.rightPadding
-            spacing: 4
-            visible: row.kind === "extrude"
-            Text {
-                text: qsTr("Darken")
-                HoverHandler { id: darkenHover }
-                // Dafin: made on the first hover or focus, not with the control. Hundreds were built with every
-                // panel and most never show. visible is bound after creation so the reveal delay still applies.
-                Loader {
-                    id: tipLoader
-                    visible: false
-                    readonly property bool want: darkenHover.hovered
-                    property bool made: false
-                    onWantChanged: if (want) made = true
-                    active: made || want
-                    sourceComponent: Component {
-                        ThemedToolTip {
-                            parent: tipLoader.parent
-                            text: qsTr("How much the extruded side fades toward black")
-                            Component.onCompleted: visible = Qt.binding(() => tipLoader.want)
+                // Hand-drawn jitter on the outline, for fills and strokes.
+                Column {
+                    width: parent.width - parent.leftPadding - parent.rightPadding
+                    spacing: Theme.spacingSm
+                    visible: row.kind === "stroke" || row.kind === "fill"
+
+                    Row {
+                        spacing: 4
+                        IconButton {
+                            glyph: row.sketchExpanded || row.sketchy ? Theme.icons.chevronDown : Theme.icons.chevronRight
+                            variant: "ghost"
+                            buttonSize: 20
+                            iconSize: 11
+                            anchors.verticalCenter: parent.verticalCenter
+                            onClicked: row.sketchExpanded = !row.sketchExpanded
+                        }
+                        Text {
+                            text: qsTr("Sketchy")
+                            anchors.verticalCenter: parent.verticalCenter
+                            color: row.sketchy ? Theme.c.shadingLayerRow.foreground : Theme.c.shadingLayerRow.foregroundMuted
+                            font.pixelSize: Theme.fontSizeXs
+                            font.family: Theme.fontFamily
+                            MouseArea {
+                                anchors.fill: parent
+                                onClicked: row.sketchExpanded = !row.sketchExpanded
+                            }
+                        }
+                    }
+
+                    Column {
+                        width: parent.width
+                        spacing: Theme.spacingMd
+                        visible: row.sketchExpanded || row.sketchy
+
+                        Row {
+                            width: parent.width
+                            spacing: 8
+                            PropertyKeyframeRow {
+                                width: (parent.width - parent.spacing) / 2
+                                propDef: row.prop("sketchLength", qsTr("Segment"), 1)
+                                keyframeList: row.keyframes("sketchLength")
+                                useSlider: true
+                                sliderFrom: 0
+                                sliderTo: 60
+                                unit: "px"
+                            }
+                            PropertyKeyframeRow {
+                                width: (parent.width - parent.spacing) / 2
+                                propDef: row.prop("sketchDeviation", qsTr("Wobble"), 1)
+                                keyframeList: row.keyframes("sketchDeviation")
+                                useSlider: true
+                                sliderFrom: 0
+                                sliderTo: 30
+                                unit: "px"
+                            }
+                        }
+
+                        Column {
+                            width: (parent.width - 8) / 2
+                            spacing: 4
+                            Text {
+                                text: qsTr("Seed")
+                                color: Theme.c.shadingLayerRow.foregroundMuted
+                                font.pixelSize: Theme.fontSizeXs
+                                font.family: Theme.fontFamily
+                            }
+                            ThemedNumberField {
+                                id: sketchSeedField
+                                width: parent.width
+                                decimals: 0
+                                step: 1
+                                from: 0
+                                to: 9999
+                                Binding on value {
+                                    when: !sketchSeedField.activeFocus
+                                    value: Number(row.layerData.sketchSeed) || 0
+                                }
+                                onEdited: v => row.setLayer({ "sketchSeed": Math.round(v) })
+                            }
                         }
                     }
                 }
-                color: Theme.c.shadingLayerRow.foregroundMuted
-                font.pixelSize: Theme.fontSizeXs
-                font.family: Theme.fontFamily
-            }
-            ThemedSlider {
-                id: darkenSlider
-                lockWhilePlaying: true
-                width: parent.width
-                label: qsTr("Darken")
-                from: 0
-                to: 1
-                stepSize: 0.01
-                Binding on value {
-                    when: !darkenSlider.pressed
-                    value: Number(row.layerData.extrudeDarken) || 0
+
+                Column {
+                    width: parent.width - parent.leftPadding - parent.rightPadding
+                    spacing: 4
+                    visible: row.kind === "shadow" || row.kind === "glow" || row.kind === "extrude"
+                    Text {
+                        text: qsTr("Colour")
+                        color: Theme.c.shadingLayerRow.foregroundMuted
+                        font.pixelSize: Theme.fontSizeXs
+                        font.family: Theme.fontFamily
+                    }
+                    ColorSwatchField {
+                        hex: row.paint.color || "#ff000000"
+                        tooltip: qsTr("Choose the layer colour")
+                        onEdited: value => row.setLayer({ "paint": { "color": value } })
+                    }
                 }
-                onMoved: {
-                    if (pressed)
-                        EditorState.previewSetStyleLayer(EditorState.selectedTrack, EditorState.selectedClip,
-                                                        row.layerId, { "extrudeDarken": value })
-                    else
-                        row.setLayer({ "extrudeDarken": value })
+
+                Row {
+                    width: parent.width - parent.leftPadding - parent.rightPadding
+                    spacing: 8
+                    visible: row.kind === "shadow"
+
+                    PropertyKeyframeRow {
+                        width: (parent.width - parent.spacing) / 2
+                        propDef: row.prop("offsetX", qsTr("Offset X"), 1)
+                        keyframeList: row.keyframes("offsetX")
+                        useSlider: true
+                        sliderFrom: -500
+                        sliderTo: 500
+                        unit: "px"
+                    }
+                    PropertyKeyframeRow {
+                        width: (parent.width - parent.spacing) / 2
+                        propDef: row.prop("offsetY", qsTr("Offset Y"), 1)
+                        keyframeList: row.keyframes("offsetY")
+                        useSlider: true
+                        sliderFrom: -500
+                        sliderTo: 500
+                        unit: "px"
+                    }
                 }
-                onPressedChanged: {
-                    if (pressed)
-                        EditorState.beginPreviewDrag(qsTr("Adjust extrude"))
-                    else
-                        EditorState.commitPreviewDrag()
+
+                Row {
+                    width: parent.width - parent.leftPadding - parent.rightPadding
+                    spacing: 8
+                    visible: row.kind === "shadow" || row.kind === "glow"
+
+                    PropertyKeyframeRow {
+                        width: (parent.width - parent.spacing) / 2
+                        propDef: row.prop("blur", row.kind === "glow" ? qsTr("Radius") : qsTr("Blur"), 1)
+                        keyframeList: row.keyframes("blur")
+                        useSlider: true
+                        sliderFrom: 0
+                        sliderTo: 200
+                        unit: "px"
+                    }
+                    PropertyKeyframeRow {
+                        width: (parent.width - parent.spacing) / 2
+                        propDef: row.prop("spread", qsTr("Spread"), 1)
+                        keyframeList: row.keyframes("spread")
+                        useSlider: true
+                        sliderFrom: -50
+                        sliderTo: 100
+                        unit: "px"
+                    }
+                }
+
+                Row {
+                    width: parent.width - parent.leftPadding - parent.rightPadding
+                    spacing: 8
+                    visible: row.kind === "extrude"
+
+                    PropertyKeyframeRow {
+                        width: (parent.width - parent.spacing) / 2
+                        propDef: row.prop("width", qsTr("Depth"), 1)
+                        keyframeList: row.keyframes("width")
+                        useSlider: true
+                        sliderFrom: 0
+                        sliderTo: 100
+                        unit: "px"
+                    }
+
+                    Column {
+                        width: (parent.width - parent.spacing) / 2
+                        spacing: 4
+                        Text {
+                            text: qsTr("Angle")
+                            color: Theme.c.shadingLayerRow.foregroundMuted
+                            font.pixelSize: Theme.fontSizeXs
+                            font.family: Theme.fontFamily
+                        }
+                        ThemedNumberField {
+                            id: extrudeAngleField
+                            width: parent.width
+                            decimals: 0
+                            step: 5
+                            from: -360
+                            to: 360
+                            unit: "°"
+                            Binding on value {
+                                when: !extrudeAngleField.activeFocus
+                                value: Number(row.layerData.extrudeAngle) || 0
+                            }
+                            onEdited: v => row.setLayer({ "extrudeAngle": v })
+                        }
+                    }
+                }
+
+                Column {
+                    width: parent.width - parent.leftPadding - parent.rightPadding
+                    spacing: 4
+                    visible: row.kind === "extrude"
+                    Text {
+                        text: qsTr("Darken")
+                        HoverHandler { id: darkenHover }
+                        // Dafin: made on the first hover or focus, not with the control. Hundreds were built with every
+                        // panel and most never show. visible is bound after creation so the reveal delay still applies.
+                        Loader {
+                            id: tipLoader
+                            visible: false
+                            readonly property bool want: darkenHover.hovered
+                            property bool made: false
+                            onWantChanged: if (want) made = true
+                            active: made || want
+                            sourceComponent: Component {
+                                ThemedToolTip {
+                                    parent: tipLoader.parent
+                                    text: qsTr("How much the extruded side fades toward black")
+                                    Component.onCompleted: visible = Qt.binding(() => tipLoader.want)
+                                }
+                            }
+                        }
+                        color: Theme.c.shadingLayerRow.foregroundMuted
+                        font.pixelSize: Theme.fontSizeXs
+                        font.family: Theme.fontFamily
+                    }
+                    ThemedSlider {
+                        id: darkenSlider
+                        lockWhilePlaying: true
+                        width: parent.width
+                        label: qsTr("Darken")
+                        from: 0
+                        to: 1
+                        stepSize: 0.01
+                        Binding on value {
+                            when: !darkenSlider.pressed
+                            value: Number(row.layerData.extrudeDarken) || 0
+                        }
+                        onMoved: {
+                            if (pressed)
+                                EditorState.previewSetStyleLayer(EditorState.selectedTrack, EditorState.selectedClip,
+                                                                row.layerId, { "extrudeDarken": value })
+                            else
+                                row.setLayer({ "extrudeDarken": value })
+                        }
+                        onPressedChanged: {
+                            if (pressed)
+                                EditorState.beginPreviewDrag(qsTr("Adjust extrude"))
+                            else
+                                EditorState.commitPreviewDrag()
+                        }
+                    }
                 }
             }
         }
