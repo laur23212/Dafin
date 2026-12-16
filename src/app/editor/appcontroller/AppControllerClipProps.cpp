@@ -2019,6 +2019,65 @@ void AppController::setClipAudioMuted(int trackIndex, int clipIndex, bool muted)
     finishEdit(muted ? tr("Clip muted") : tr("Clip unmuted"));
 }
 
+QList<QPair<int, int>> AppController::audioMuteTargets(int trackIndex, int clipIndex) const
+{
+    QList<QPair<int, int>> candidates;
+    if (m_selection.size() > 1 && m_selection.contains(qMakePair(trackIndex, clipIndex)))
+        candidates = m_selection;
+    else
+        candidates = {qMakePair(trackIndex, clipIndex)};
+
+    QList<QPair<int, int>> out;
+    for (const QPair<int, int> &pair : std::as_const(candidates)) {
+        if (!isValidClipIndex(pair.first, pair.second))
+            continue;
+        const drift::Clip &clip = m_project.tracks().at(pair.first).clips.at(pair.second);
+        if (clip.type != drift::ClipType::Video && clip.type != drift::ClipType::Audio
+            && clip.type != drift::ClipType::Composite)
+            continue;
+        if (!out.contains(pair))
+            out.append(pair);
+    }
+    return out;
+}
+
+bool AppController::clipsAudioMuted(int trackIndex, int clipIndex) const
+{
+    const QList<QPair<int, int>> targets = audioMuteTargets(trackIndex, clipIndex);
+    if (targets.isEmpty())
+        return false;
+    for (const QPair<int, int> &pair : targets) {
+        if (!m_project.tracks().at(pair.first).clips.at(pair.second).audioMuted)
+            return false;
+    }
+    return true;
+}
+
+void AppController::setClipsAudioMuted(int trackIndex, int clipIndex, bool muted)
+{
+    const QList<QPair<int, int>> targets = audioMuteTargets(trackIndex, clipIndex);
+    if (targets.isEmpty())
+        return;
+    const drift::Project before = m_project;
+    int changed = 0;
+    for (const QPair<int, int> &pair : targets) {
+        drift::Clip &clip = m_project.tracks()[pair.first].clips[pair.second];
+        if (clip.audioMuted == muted)
+            continue;
+        clip.audioMuted = muted;
+        ++changed;
+    }
+    if (changed == 0)
+        return;
+    if (changed == 1) {
+        pushProjectEdit(before, muted ? tr("Mute clip") : tr("Unmute clip"));
+        finishEdit(muted ? tr("Clip muted") : tr("Clip unmuted"));
+        return;
+    }
+    pushProjectEdit(before, muted ? tr("Mute clips") : tr("Unmute clips"));
+    finishEdit(muted ? tr("Clips muted") : tr("Clips unmuted"));
+}
+
 bool AppController::setClipFrameInterpolation(int trackIndex, int clipIndex, const QString &mode)
 {
     if (!isValidClipIndex(trackIndex, clipIndex))

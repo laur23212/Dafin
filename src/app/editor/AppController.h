@@ -1300,6 +1300,12 @@ public:
     // Dafin: Mute / Unmute on the clip's right-click menu. A muted clip plays no sound; its volume line, fades
     // and effects are kept. One undo step. Only clips that carry sound (video, audio, composite).
     Q_INVOKABLE void setClipAudioMuted(int trackIndex, int clipIndex, bool muted);
+    // Dafin: the same Mute / Unmute for a whole selection. When (trackIndex, clipIndex) is one of two or
+    // more selected clips, every selected clip that carries sound is set, as one undo step; otherwise
+    // only that clip is. clipsAudioMuted() is true when every clip that action would reach is muted
+    // (so the menu says "Unmute"), false when any of them still plays sound.
+    Q_INVOKABLE void setClipsAudioMuted(int trackIndex, int clipIndex, bool muted);
+    Q_INVOKABLE bool clipsAudioMuted(int trackIndex, int clipIndex) const;
     // Dafin: what a video clip shows between two of its real frames, which is most of what slow
     // motion shows — "sampling" (hold the frame, the default), "blending" (mix the two) or
     // "flow" (build the frame between them along the motion, blending where it cannot).
@@ -2798,6 +2804,9 @@ protected:
     void restoreFilmstripsAfterLoad();
     void normalizeSelection();
     bool isValidClipIndex(int trackIndex, int clipIndex) const;
+    // The sound-carrying clips a Mute / Unmute on (trackIndex, clipIndex) reaches: the whole selection when
+    // that clip is one of several selected, else just that clip.
+    QList<QPair<int, int>> audioMuteTargets(int trackIndex, int clipIndex) const;
     void splitAtPlayheadImpl(const QSet<QString> *onlyIds);
     void selectClipsById(const QStringList &clipIds);
     // Indices of the tracks removeEmptyTracks() would delete, ascending.
