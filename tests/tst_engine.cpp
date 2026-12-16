@@ -11248,13 +11248,14 @@ void EngineTest::transitionCatalogLoadsAllPackages()
 }
 
 // Dafin: as dafinsChromaKeyBeatsTheAddonsCopy, for transitions. transitions.core has the upstream
-// copies of these three, which hold still for part of their window: Dafin's have to win, and only they.
+// copies: three hold still for part of their window, and crossfade darkens see-through clips. Dafin's
+// have to win, and only they.
 void EngineTest::dafinsChangedTransitionsBeatTheAddonsCopies()
 {
     QTemporaryDir dir;
     QVERIFY(dir.isValid());
     const QStringList changed{QStringLiteral("ink_bleed"), QStringLiteral("luma_fade"),
-                              QStringLiteral("plasma_burn")};
+                              QStringLiteral("plasma_burn"), QStringLiteral("crossfade")};
     const QString plain = QStringLiteral("wipe_left");
     const QString fromAddon = QStringLiteral("From the add-on");
     for (const QString &id : changed + QStringList{plain}) {

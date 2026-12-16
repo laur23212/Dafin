@@ -25,10 +25,11 @@ float w=mix(.007,.035,tapeWidth);
  float line=(p*1.6-.28)+(uv.y-.5)*(diagonal-.5)*.68;
  float reveal=1.-smoothstep(line-w,line+w,uv.x);
  vec4 result=alphaMix(a,b,reveal);
- float seam=1.-smoothstep(.0,w+.008,abs(uv.x-line));
- float seamAlpha=seam*(1.-smoothstep(.89,.97,p))*(1.-smoothstep(.0,.11,p));
+ // A strip of tape over the soft join. It starts and ends outside the picture, so it needs no fade.
+ float px=1.5/max(u_resolution.x,1.);
+ float seam=1.-smoothstep(w+.008-px,w+.008+px,abs(uv.x-line));
  vec3 seamInk=vec3(.64,.60,.51)*(1.-tapeShade*.38);
- result.rgb=mix(result.rgb,seamInk,seamAlpha*tapeShade*.58);
+ result.rgb=mix(result.rgb,seamInk,seam*tapeShade);
  fragColor=result;
 }
 

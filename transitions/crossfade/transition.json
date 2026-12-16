@@ -2,6 +2,7 @@
   "id": "crossfade",
   "displayName": "Crossfade",
   "category": "basic",
+  "overridesAddon": true,
   "previewStrip": "preview_strip.webp",
   "order": 100,
   "parameters": [],

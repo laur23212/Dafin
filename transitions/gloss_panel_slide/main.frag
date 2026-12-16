@@ -128,12 +128,12 @@ void dfnAnimate() {
     if (direction > 2.5) s = vec2(1.0 - uv.y, uv.x);
     else if (direction > 1.5) s = vec2(uv.y, 1.0 - uv.x);
     else if (direction > 0.5) s = vec2(1.0 - uv.x, uv.y);
-    float t = easeInOut(0.68 * p) / easeInOut(0.68);
+    float t = easeInOut(p);
     float w = edgeWidth;
-    // Leading edge of the whole stack (accent bar, then gloss bar, then the clip).
-    // The clip covers everything up to 2w past it, and throws its shadow 0.08 ahead.
+    // Leading edge of the whole stack: accent bar, then gloss bar, then the clip 2w behind.
+    // The stack throws its shadow 0.08 ahead.
     float room = 0.5 * abs(skew);
-    float lead = mix(1.0 + room + max(2.0 * w, 0.08), 2.0 * w - room - 0.005, t);
+    float lead = mix(1.0 + room + 0.08, -2.0 * w - room - 0.005, t);
     float edge = (lead + skew * (s.y - 0.5)) - s.x;
     vec2 back = s;
     back.x += t * parallax * 0.3;
@@ -146,12 +146,12 @@ void dfnAnimate() {
     vec4 a = sampleA(auv);
     a.rgb *= 1.0 - 0.25 * t;
     // Incoming clip trails 2w behind the lead edge; its own picture slides with it.
-    float clipEdge = edge - 2.0 * w;
+    float clipEdge = edge + 2.0 * w;
     vec2 buv = uv;
     vec4 b = texture(u_toTexture, buv);
     float px = 1.5 / max(u_resolution.x, 1.0);
     float inAccent = smoothstep(px, -px, edge);
-    float inGloss = smoothstep(px, -px, edge - w);
+    float inGloss = smoothstep(px, -px, edge + w);
     float inClip = smoothstep(px, -px, clipEdge);
     vec4 outc = a;
     // Soft shadow the stack throws ahead of itself onto the outgoing clip.
