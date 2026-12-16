@@ -1,3 +1,20 @@
+# HANDOFF: drag-select autoscroll eases in, branch `claude/marquee-ease-in`
+which follows CLAUDE.md rules 2-3 (idle check, Tests, merge).
+From the user's recording of Filmora: with the pointer held past the bottom edge during a drag-select, nothing
+moved for about 1.5 s, then the view crept and sped up to about 200 px/s. Dafin started at once and faster.
+Done (row "Drag-select scrolls the timeline" in `DAFIN.md`, extended):
+- `TimelineMarqueeScroll.qml`: `holdDelay` 1500 ms, `rampTime` 1000 ms (eased in, starts at 20 % of full speed),
+  slower speeds (`step()`: 2 px/tick at the band up to 5 px/tick far out, was 4 to 20). The hold restarts when the
+  pointer leaves the band or swings to another edge. Edge rules (`axisStep`) are unchanged.
+- `tst_marqueescroll.qml`: delays shortened to 150 ms in `init()`; new tests for the curve, the hold, leaving
+  the edge, swinging to the other edge, and a brush of the edge. `step` test updated to the new cap.
+- Files: `src/qml/components/timeline/TimelineMarqueeScroll.qml`, `tests/qml/marqueescroll/tst_marqueescroll.qml`,
+  `DAFIN.md`, `HANDOFF.md`.
+Run: the 14 QML tests pass offscreen on Qt 6.12.1 (QtQuickTest). The whole app was NOT built; CI is the first compile.
+Check after the build (Windows): drag a box past the bottom edge and hold: about 1.5 s of nothing, then a slow
+start that speeds up. Brush the edge and come back: no scroll. Swing from bottom to top: the hold starts over.
+Wheel during a drag still works at once. Tuning: `holdDelay`, `rampTime`, `rampStart`, `step()` in the scroller.
+
 # HANDOFF: text box hugs its text, font follows the box size, branch `claude/text-box-hug`
 Done (row "Text box hugs its text, font follows the box size" in `DAFIN.md`):
 - New `AppController::textBoxHuggingText(track, clip, wrapWidth, pixelSize)`: {width, height} of the wrapped text.
