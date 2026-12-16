@@ -412,6 +412,7 @@ private slots:
     void previewSetTextRectScalesPixelSize();
     void fitTextPixelSizeFollowsTheBox();
     void textHeightForWidthGrowsAsTheBoxNarrows();
+    void textBoxHuggingTextWrapsTheLongestLine();
     void controlsDefaultToFilmoraAndValidate();
     void previewDragUndoEdges();
     void fontCatalogIsExposedToQml();
@@ -7539,6 +7540,37 @@ void EditorStateTest::textHeightForWidthGrowsAsTheBoxNarrows()
     // Unknown clips and widths give 0, which the handle reads as "keep the height".
     QCOMPARE(state.textHeightForWidth(-1, -1, 300.0), 0.0);
     QCOMPARE(state.textHeightForWidth(track, clip, 0.0), 0.0);
+#endif
+}
+
+void EditorStateTest::textBoxHuggingTextWrapsTheLongestLine()
+{
+#ifndef DRIFT_WITH_SKIA
+    QSKIP("text is measured with DRIFT_WITH_SKIA");
+#else
+    AssetLibrary library;
+    AppController state(&library);
+    state.addTextClip(QStringLiteral("Hearing devices"), 0.0);
+    const int track = state.selectedTrack();
+    const int clip = state.selectedClip();
+
+    // A wide wrap width leaves one line: the box is as wide as that line, not as wide as the wrap.
+    const QVariantMap wide = state.textBoxHuggingText(track, clip, 4000.0, 0);
+    QVERIFY(!wide.isEmpty());
+    QVERIFY(wide.value(QStringLiteral("width")).toDouble() > 0.0);
+    QVERIFY(wide.value(QStringLiteral("width")).toDouble() < 4000.0);
+    // A narrower wrap makes it taller and no wider than the wrap.
+    const QVariantMap narrow = state.textBoxHuggingText(track, clip, 200.0, 0);
+    QVERIFY(narrow.value(QStringLiteral("height")).toDouble() > wide.value(QStringLiteral("height")).toDouble());
+    QVERIFY(narrow.value(QStringLiteral("width")).toDouble() <= 200.0);
+    // A bigger font gives a bigger hugging box.
+    const QVariantMap small = state.textBoxHuggingText(track, clip, 4000.0, 40);
+    const QVariantMap large = state.textBoxHuggingText(track, clip, 4000.0, 80);
+    QVERIFY(large.value(QStringLiteral("width")).toDouble() > small.value(QStringLiteral("width")).toDouble());
+    QVERIFY(large.value(QStringLiteral("height")).toDouble() > small.value(QStringLiteral("height")).toDouble());
+    // Unknown clips and widths give an empty map, which the handle reads as "keep the box".
+    QVERIFY(state.textBoxHuggingText(-1, -1, 300.0, 0).isEmpty());
+    QVERIFY(state.textBoxHuggingText(track, clip, 0.0, 0).isEmpty());
 #endif
 }
 

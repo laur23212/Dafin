@@ -1876,6 +1876,44 @@ int AppController::fitTextPixelSize(int trackIndex, int clipIndex, double widthP
 #endif
 }
 
+QVariantMap AppController::textBoxHuggingText(int trackIndex, int clipIndex, double wrapWidthPixels,
+                                              int pixelSize) const
+{
+#ifdef DRIFT_WITH_SKIA
+    if (trackIndex < 0 || trackIndex >= m_project.tracks().size() || wrapWidthPixels <= 0.0)
+        return {};
+    const drift::Track &track = m_project.tracks().at(trackIndex);
+    if (clipIndex < 0 || clipIndex >= track.clips.size())
+        return {};
+    const drift::Clip &clip = track.clips.at(clipIndex);
+    if (clip.type != drift::ClipType::Text)
+        return {};
+    const QString shown = drift::applyTextCase(clip.textContent, clip.textStyle.textCase);
+    if (shown.trimmed().isEmpty())
+        return {};
+    drift::TextStyle style = clip.textStyle;
+    if (pixelSize > 0)
+        style.pixelSize = qBound(8, pixelSize, 800);
+    const drift::TextMeasure m = drift::text::measureText(shown, style, wrapWidthPixels, 1.0);
+    if (m.height <= 0.0 || m.widest <= 0.0)
+        return {};
+    // Bent text is drawn on an arc, so its line widths say nothing about the room it needs.
+    if (drift::text::textBendRise(style) > 0.0)
+        return {};
+    QVariantMap out;
+    // A little over the longest line, so the box wraps at the same places the text did.
+    out.insert(QStringLiteral("width"), qMin(wrapWidthPixels, std::ceil(m.widest) + 2.0));
+    out.insert(QStringLiteral("height"), std::ceil(m.height));
+    return out;
+#else
+    Q_UNUSED(trackIndex);
+    Q_UNUSED(clipIndex);
+    Q_UNUSED(wrapWidthPixels);
+    Q_UNUSED(pixelSize);
+    return {};
+#endif
+}
+
 double AppController::textHeightForWidth(int trackIndex, int clipIndex, double widthPixels) const
 {
 #ifdef DRIFT_WITH_SKIA

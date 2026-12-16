@@ -143,12 +143,39 @@ Item {
                 }
             }
         }
+        // Dafin: the box of a text clip hugs its text. A side dot only re-wraps (the glyphs keep their
+        // size, the top edge stays put). Any other handle scales the glyphs in proportion to the box
+        // (a corner by the mean of its two ratios, a top or bottom dot by its height ratio), the
+        // text wraps at the same places, and the box shrinks around the result. The anchor side
+        // does not move, so what the pointer drags is the size, not an empty margin.
+        const fitText = EditorState.preferences.controls.textResizeFit !== "off"
         let heightSign = dySign
-        if (grip.wrapsText) {
-            const needed = EditorState.textHeightForWidth(frameItem.box.track, frameItem.box.clip, w)
-            h = needed > 0 ? needed : frameItem.dragStartH
-            heightSign = 1
-            guideY = -1
+        let textSize = frameItem.dragStartPixelSize
+        let hugsText = false
+        if (frameItem.isText && fitText) {
+            let wrapAt = w
+            if (!grip.wrapsText) {
+                const rw = w / Math.max(1, frameItem.dragStartW)
+                const rh = h / Math.max(1, frameItem.dragStartH)
+                const scale = grip.isCorner ? (rw + rh) / 2 : rh
+                textSize = Math.max(8, Math.min(800, Math.round(frameItem.dragStartPixelSize * scale)))
+                wrapAt = Math.max(1, frameItem.dragStartW * scale)
+            }
+            const hug = EditorState.textBoxHuggingText(frameItem.box.track, frameItem.box.clip,
+                                                       wrapAt, textSize)
+            if (hug.width > 0 && hug.height > 0) {
+                w = hug.width
+                h = hug.height
+                hugsText = true
+                if (grip.wrapsText) {
+                    heightSign = 1
+                    guideY = -1
+                }
+            } else if (grip.wrapsText) {
+                h = frameItem.dragStartH
+                heightSign = 1
+                guideY = -1
+            }
         }
         frameItem.publishGuides(guideX, guideY)
 
@@ -167,30 +194,18 @@ Item {
         frameItem.liveY = y
         frameItem.liveW = w
         frameItem.liveH = h
-        // Settings > Controls: with "text follows the box" off, only a corner scales the glyphs.
-        const fitText = EditorState.preferences.controls.textResizeFit !== "off"
-        if (grip.wrapsText) {
+        if (frameItem.isText && (hugsText || grip.wrapsText)) {
             EditorState.previewSetTextRect(
                 frameItem.box.track,
                 frameItem.box.clip,
-                x, y, w, h, frameItem.dragStartPixelSize)
-        } else if (frameItem.isText && (fitText || grip.isCorner)) {
-            // Dafin: the text follows the box, as in Filmora, instead of being cut off by it. The
-            // box is the wrap width; the glyphs shrink until the wrapped text is no taller than the
-            // box (any handle, edges too). They only grow back when the box gets bigger in both
-            // directions, by the same ratio, and never past what fits.
-            const grow = Math.max(1, Math.min(w / Math.max(1, frameItem.dragStartW),
-                                              h / Math.max(1, frameItem.dragStartH)))
-            const size = !fitText
-                ? Math.round(frameItem.dragStartPixelSize * h / Math.max(1, frameItem.dragStartH))
-                : EditorState.fitTextPixelSize(
-                frameItem.box.track,
-                frameItem.box.clip,
-                w, h, Math.round(frameItem.dragStartPixelSize * grow))
+                x, y, w, h, textSize)
+        } else if (frameItem.isText && grip.isCorner) {
+            // "Text follows the box" is off: a corner scales the glyphs with the box height.
             EditorState.previewSetTextRect(
                 frameItem.box.track,
                 frameItem.box.clip,
-                x, y, w, h, size)
+                x, y, w, h,
+                Math.round(frameItem.dragStartPixelSize * h / Math.max(1, frameItem.dragStartH)))
         } else {
             EditorState.previewSetClipRect(
                 frameItem.box.track,

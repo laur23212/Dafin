@@ -920,6 +920,12 @@ public:
     // unknown). The side handles of a text box re-wrap the text at the new width, as in Filmora, and
     // the box takes this height so no empty row is left under the last line.
     Q_INVOKABLE double textHeightForWidth(int trackIndex, int clipIndex, double widthPixels) const;
+    // Dafin: the box that hugs the text of this clip when it is wrapped at `wrapWidthPixels` and drawn at
+    // `pixelSize` (0 = its current size): {width, height} in project pixels, the width of the longest
+    // line and the height of all the lines, rounded up, so no empty margin is left around the text.
+    // Empty when unknown (no Skia, not a text clip, blank text), which callers read as "keep the box".
+    Q_INVOKABLE QVariantMap textBoxHuggingText(int trackIndex, int clipIndex, double wrapWidthPixels,
+                                               int pixelSize) const;
     Q_INVOKABLE void previewSetClipRotation(int trackIndex, int clipIndex, double degrees);
     Q_INVOKABLE void previewSetClipKeyframe(int trackIndex, int clipIndex, const QString &prop,
                                             double atSeconds, double value);

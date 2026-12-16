@@ -1,3 +1,15 @@
+# HANDOFF: text box hugs its text, font follows the box size, branch `claude/text-box-hug`
+Done (row "Text box hugs its text, font follows the box size" in `DAFIN.md`):
+- New `AppController::textBoxHuggingText(track, clip, wrapWidth, pixelSize)`: {width, height} of the wrapped text.
+- Both resize grips: while resizing a text box the box is that size (no empty margins); corners scale the font by
+  the mean of the width and height ratios, top/bottom dots by the height ratio; side dots re-wrap and the box
+  narrows to the longest line. The old `fitTextPixelSize` is no longer called from QML (left in place).
+  `AndroidTransformResizeGrip.qml`, `tests/tst_editorstate.cpp`, `DAFIN.md`, `HANDOFF.md`.
+Check after the build (Windows): drag each corner and dot on a one-line title ("Hearing devices"), a wrapped
+paragraph and a rotated box: box stays tight around the text, font grows/shrinks smoothly with the box, opposite
+side stays put, one undo step; setting *text follows the box* off behaves as before. Known: space above/below
+the glyphs from the font's ascent/descent remains (box follows line boxes, not ink).
+
 # HANDOFF: screenshot button feedback and bigger, adjustable time, branch `claude/preview-screenshot-feedback-time-size`
 
 Base: `origin/dafin-edition` (038fa16). One commit. NOT pushed: the user asked for files for a push chat,
