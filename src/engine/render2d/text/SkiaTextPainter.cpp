@@ -361,10 +361,10 @@ class AnimatedTextPainter final : public VectorPainter
 public:
     AnimatedTextPainter(QSize size, quint64 key, const TextPaintRequest &request,
                         std::shared_ptr<const BlockGeometry> geometry, const Bend &bend, const Warp &warp,
-                        double bleedPx)
+                        double bleedPx, double bleedYPx)
         : m_size(size), m_key(key == 0 ? 0 : (key | 1)), m_style(request.style), m_scale(request.renderScale),
           m_set(request.set), m_geometry(std::move(geometry)), m_frame(request.frame), m_bend(bend), m_warp(warp),
-          m_bleed(bleedPx), m_timeSec(request.timeSec), m_frameRate(request.frameRate),
+          m_bleed(bleedPx), m_bleedY(bleedYPx), m_timeSec(request.timeSec), m_frameRate(request.frameRate),
           m_grouping(request.anchorGrouping),
           m_alignment(request.anchorAlignment)
     {
@@ -377,7 +377,7 @@ public:
 
     void paint(SkCanvas &canvas) const override
     {
-        canvas.translate(float(m_bleed), float(m_bleed));
+        canvas.translate(float(m_bleed), float(m_bleedY));
         SkPaint fill;
         fill.setAntiAlias(true);
 
@@ -865,6 +865,7 @@ private:
     Bend m_bend;
     Warp m_warp;
     double m_bleed;
+    double m_bleedY; // m_bleed, plus how far the letters reach above or below the box
     double m_timeSec;
     double m_frameRate;
     TextAnchorGrouping m_grouping;
@@ -1006,11 +1007,18 @@ TextPainterResult makeTextPainter(const TextPaintRequest &request)
         warpReach = qMax(0.0, warpReach);
     }
     const double bleed = std::ceil(text::bleedFor(style) * scale + envelope + warpReach) + 2.0;
+    // Dafin: the box never cuts the letters. Tight lines, or a box shorter than its text, let them
+    // reach above or below it, and the picture grows by that much, within what a texture can hold.
+    constexpr double kTallestImage = 8192.0;
+    const QRectF &ink = request.set->ink;
+    double overhang = ink.isEmpty() ? 0.0 : qMax(-ink.top(), ink.bottom() - request.layoutRect.height());
+    overhang = qMin(overhang, (kTallestImage - request.layoutRect.height()) * 0.5 - bleed);
+    const double bleedY = bleed + std::ceil(qMax(0.0, overhang));
     const int imageW = qMax(1, qRound(request.layoutRect.width() + bleed * 2.0));
-    const int imageH = qMax(1, qRound(request.layoutRect.height() + bleed * 2.0));
+    const int imageH = qMax(1, qRound(request.layoutRect.height() + bleedY * 2.0));
 
     TextPainterResult result;
-    result.rect = QRectF(request.layoutRect.x() - bleed, request.layoutRect.y() - bleed, imageW, imageH);
+    result.rect = QRectF(request.layoutRect.x() - bleed, request.layoutRect.y() - bleedY, imageW, imageH);
     result.block = request.frame.block;
 
     std::shared_ptr<const BlockGeometry> geometry =
@@ -1022,7 +1030,7 @@ TextPainterResult makeTextPainter(const TextPaintRequest &request)
                                                qRound(scale * 1000.0), request.frame.poseHash)
                                   : 0;
     result.painter = std::make_shared<AnimatedTextPainter>(QSize(imageW, imageH), key, request, std::move(geometry),
-                                                           bend, warp, bleed);
+                                                           bend, warp, bleed, bleedY);
     return result;
 }
 

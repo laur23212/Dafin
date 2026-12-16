@@ -495,6 +495,10 @@ TextLayoutResult layoutStyledText(const QString &text, const drift::TextStyle &s
         blockTop = (blockHeight - totalH) * 0.5;
     else if (style.valign == drift::TextVAlign::Bottom)
         blockTop = blockHeight - totalH;
+    // Dafin: lines set tighter than the font's own spacing give up the room above and below the
+    // letters alike. Taken from below only, the letters hung out under the box that holds them.
+    if (style.lineHeight < 1.0 && !steps.isEmpty())
+        blockTop -= steps.first() * (1.0 / qMax(0.1, style.lineHeight) - 1.0) * 0.5;
     layoutData->blockTop = blockTop;
     layoutData->totalHeight = totalH;
     for (int i = 0; i < lineCount; ++i) {
@@ -1161,7 +1165,23 @@ drift::TextMeasure measureText(const QString &text, const drift::TextStyle &styl
         fragmentsFor(text, style, wrapWidth, 0.0, renderScale, -1, WordSplit::Whole);
     if (set && set->paragraph) {
         out.widest = set->paragraph->widestLine;
-        out.height = set->paragraph->totalHeight;
+        // The line steps say how tall the block is, not how far the letters reach: with tight lines
+        // (or a font that draws past its own metrics) they stick out. Dafin: the box is tall enough
+        // for the letters too, wherever the vertical alignment puts them in it.
+        const double lines = set->paragraph->totalHeight;
+        out.height = lines;
+        if (!set->ink.isEmpty()) {
+            // Laid out in a box of height 0, so the alignment offset is all in the ink's position.
+            const double start = style.valign == drift::TextVAlign::Middle   ? -lines * 0.5
+                                 : style.valign == drift::TextVAlign::Bottom ? -lines
+                                                                             : 0.0;
+            const double above = qMax(0.0, start - set->ink.top());
+            const double below = qMax(0.0, set->ink.bottom() - start - lines);
+            // Room added to a centred block is shared by both sides, so it takes twice the larger.
+            out.height += style.valign == drift::TextVAlign::Middle   ? 2.0 * qMax(above, below)
+                          : style.valign == drift::TextVAlign::Bottom ? above
+                                                                      : below;
+        }
         out.softWrapped = set->paragraph->softWrapped;
     }
     return out;

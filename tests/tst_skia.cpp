@@ -322,6 +322,9 @@ private slots:
     void inlineCaretRunsRightToLeftInArabic();
     void justifyStretchesWrappedLinesToTheBox();
     void contentHeightGrowsWithTheLineCount();
+    void tightLinesStayInsideTheirBox_data();
+    void tightLinesStayInsideTheirBox();
+    void aShortBoxNeverCutsTheLetters();
     void inlineCaretNeverStopsInsideASinhalaConjunct();
     void inlineHitTestInvertsCaretRect();
     void inlineCaretOnEmptyAndBlankLines();
@@ -1947,6 +1950,68 @@ void SkiaTest::contentHeightGrowsWithTheLineCount()
     QVERIFY(one > 20.0);
     QVERIFY2(qAbs(three - 3.0 * one) < 3.0, qPrintable(QStringLiteral("%1 vs %2").arg(one).arg(three)));
     QCOMPARE(text::contentHeightFor(QString(), style, 600.0, 1.0), 0.0);
+}
+
+void SkiaTest::tightLinesStayInsideTheirBox_data()
+{
+    QTest::addColumn<QString>("string");
+    QTest::addColumn<double>("lineHeight");
+    QTest::addColumn<int>("valign");
+    const QString one = QStringLiteral("Volume up");
+    const QString two = QStringLiteral("Power\nbutton gj");
+    for (const double lineHeight : {0.5, 0.58, 0.8, 1.0, 1.08}) {
+        for (const TextVAlign valign : {TextVAlign::Top, TextVAlign::Middle, TextVAlign::Bottom}) {
+            const QString name = QStringLiteral("%1 %2").arg(lineHeight).arg(int(valign));
+            QTest::newRow(qPrintable(name + QStringLiteral(" one line"))) << one << lineHeight << int(valign);
+            QTest::newRow(qPrintable(name + QStringLiteral(" two lines"))) << two << lineHeight << int(valign);
+        }
+    }
+}
+
+// Reported: a title with a line height of 0.58 was cut at the bottom, and resizing it fitted the
+// box to the line step again, so it could not be uncovered. The measured box holds the letters.
+void SkiaTest::tightLinesStayInsideTheirBox()
+{
+    QFETCH(QString, string);
+    QFETCH(double, lineHeight);
+    QFETCH(int, valign);
+    reloadFontCatalog({QString::fromUtf8(DRIFT_TEST_FONTS_DIR)});
+    SKIP_WITHOUT_FONTS();
+    TextStyle style = layoutTestStyle();
+    style.pixelSize = 225;
+    style.lineHeight = lineHeight;
+    style.valign = TextVAlign(valign);
+    const TextMeasure m = text::measureText(string, style, 2000.0, 1.0);
+    QVERIFY(m.height > 0.0);
+    const auto set = text::fragmentsFor(string, style, 2000.0, m.height, 1.0, -1, text::WordSplit::Whole);
+    QVERIFY(set && !set->ink.isEmpty());
+    const QString seen = QStringLiteral("ink %1..%2 in a box of %3").arg(set->ink.top()).arg(set->ink.bottom()).arg(m.height);
+    QVERIFY2(set->ink.top() >= -0.5, qPrintable(seen));
+    QVERIFY2(set->ink.bottom() <= m.height + 0.5, qPrintable(seen));
+}
+
+// A box can still be shorter than its text (an older project, the size slider): the picture then
+// reaches past the box instead of cutting the letters at its edge.
+void SkiaTest::aShortBoxNeverCutsTheLetters()
+{
+    reloadFontCatalog({QString::fromUtf8(DRIFT_TEST_FONTS_DIR)});
+    SKIP_WITHOUT_FONTS();
+    TextStyle style = layoutTestStyle();
+    style.pixelSize = 120;
+    const QString string = QStringLiteral("Volume up");
+    const Clip clip = textClip(style, string);
+    QRectF tallRect;
+    QRectF shortRect;
+    const QImage tall = skiaText(clip, string, QRectF(0, 0, 900, 400), 1.0, -1, &tallRect);
+    const QImage cut = skiaText(clip, string, QRectF(0, 0, 900, 30), 1.0, -1, &shortRect);
+    QVERIFY(!tall.isNull() && !cut.isNull());
+    const double whole = coverageOf(tall).mass;
+    QVERIFY(whole > 1000.0);
+    QVERIFY2(qAbs(coverageOf(cut).mass - whole) < whole * 0.01,
+             qPrintable(QStringLiteral("%1 vs %2").arg(coverageOf(cut).mass).arg(whole)));
+    // Grown alike above and below, so the box centre (the pivot of a rotation) does not move.
+    QVERIFY(qAbs(shortRect.center().y() - 15.0) < 1.0);
+    QVERIFY(qAbs(tallRect.center().y() - 200.0) < 1.0);
 }
 
 void SkiaTest::inlineCaretRunsRightToLeftInArabic()
