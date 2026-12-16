@@ -2351,6 +2351,8 @@ void EditorStateTest::pasteKeepsTheCopyOnTheRowItCameFrom()
 {
     AssetLibrary library;
     AppController state(&library);
+    // A new project may already hold a track or two: count from where ours start.
+    const int base = state.project()->tracks().size();
     for (int i = 0; i < 3; ++i) {
         drift::Track text{.type = drift::TrackType::Text};
         state.project()->tracks().append(text);
@@ -2360,25 +2362,43 @@ void EditorStateTest::pasteKeepsTheCopyOnTheRowItCameFrom()
     caption.type = drift::ClipType::Text;
     caption.timelineDuration = drift::secondsToUs(2.0);
     caption.srcOut = caption.timelineDuration;
-    state.project()->tracks()[2].clips.append(caption);
+    state.project()->tracks()[base + 1].clips.append(caption);
     state.project()->ensureTrackIds();
+    const QString rowId = state.project()->tracks().at(base + 1).id;
 
-    state.selectClip(2, 0);
+    state.selectClip(base + 1, 0);
     state.copySelection();
     state.setPlayheadSeconds(4.0);
     state.pasteAtPlayhead();
 
-    QCOMPARE(state.project()->tracks().size(), 3);
-    QCOMPARE(state.project()->tracks().at(0).clips.size(), 0);
-    QCOMPARE(state.project()->tracks().at(1).clips.size(), 0);
-    QCOMPARE(state.project()->tracks().at(2).clips.size(), 2);
-    QCOMPARE(state.project()->tracks().at(2).clips.at(1).timelineStart, drift::secondsToUs(4.0));
+    const auto row = [&](const QString &id) -> const drift::Track * {
+        for (const drift::Track &t : state.project()->tracks()) {
+            if (t.id == id)
+                return &t;
+        }
+        return nullptr;
+    };
+    // The copy went to the row it came from, not to the first free text track above it.
+    QVERIFY(row(rowId));
+    QCOMPARE(row(rowId)->clips.size(), 2);
+    QCOMPARE(row(rowId)->clips.at(1).timelineStart, drift::secondsToUs(4.0));
+    int textClips = 0;
+    for (const drift::Track &t : state.project()->tracks()) {
+        if (t.type == drift::TrackType::Text)
+            textClips += t.clips.size();
+    }
+    QCOMPARE(textClips, 2);
 
     // Pasting over the original (row taken at the playhead) falls back to another free track.
     state.setPlayheadSeconds(0.0);
     state.pasteAtPlayhead();
-    QCOMPARE(state.project()->tracks().at(2).clips.size(), 2);
-    QCOMPARE(state.project()->tracks().at(0).clips.size(), 1);
+    QCOMPARE(row(rowId)->clips.size(), 2);
+    textClips = 0;
+    for (const drift::Track &t : state.project()->tracks()) {
+        if (t.type == drift::TrackType::Text)
+            textClips += t.clips.size();
+    }
+    QCOMPARE(textClips, 3);
 }
 
 void EditorStateTest::removeEmptyTracksKeepsPopulatedAndUndoes()
