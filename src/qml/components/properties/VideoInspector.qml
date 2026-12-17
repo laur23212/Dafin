@@ -584,14 +584,19 @@ Item {
                     width: parent.width
                     spacing: 8
                     RowLabel {
-                        width: parent.width - 148
+                        width: parent.width - 148 - Theme.spacing3xl - 6
                         anchors.verticalCenter: parent.verticalCenter
                         text: qsTr("Select Color")
                     }
                     ColorSwatchField {
                         anchors.verticalCenter: parent.verticalCenter
                         hex: root.chromaKeyHex()
-                        tooltip: qsTr("Pick the backdrop colour (the eyedropper picks it from the preview)")
+                        tooltip: qsTr("Choose the colour to take out by hand")
+                        pickDirect: true
+                        pickTooltip: qsTr("Pick the background from the preview: click this, then click the background")
+                        pickPrompt: qsTr("Click the background in the preview to take it out. Esc cancels.")
+                        onPickedFromWindow: (value) => Toasts.success(
+                            qsTr("Background colour %1 is taken out").arg("#" + String(value).slice(-6).toUpperCase()))
                         // The key is turned off while picking, so the backdrop shows to be picked.
                         onEyedropperStarted: {
                             EditorState.beginPreviewDrag()

@@ -14,6 +14,16 @@ ThemedDialog {
     signal eyedropperStarted()
     signal eyedropperEnded()
 
+    // Dafin: a colour taken with the eyedropper is the answer: it is accepted at once, instead of
+    // waiting here for OK while the picture still shows the old one.
+    property bool acceptOnPick: false
+    property string pickPrompt: ""
+    property bool _pickTaken: false
+    onClosed: {
+        root.dim = true
+        root.opacity = 1
+    }
+
     // Hue is held apart from the colour: a grey or black has no hue, and deriving it back
     // would snap the hue strip to red whenever saturation or value reached zero.
     property real _hue: 0
@@ -49,6 +59,7 @@ ThemedDialog {
 
     function _startEyedropper() {
         hexField.focus = false
+        root._pickTaken = false
         // Faded rather than closed: a LazyLoader-held dialog is destroyed once it hides.
         root.opacity = 0
         root.dim = false
@@ -250,7 +261,9 @@ ThemedDialog {
 
     ColorEyedropper {
         id: eyedropper
+        prompt: root.pickPrompt
         onPicked: (value) => {
+            root._pickTaken = true
             const a = root._alpha
             root._load(value)
             root._alpha = a
@@ -258,6 +271,10 @@ ThemedDialog {
         }
         onClosed: {
             root.eyedropperEnded()
+            if (root.acceptOnPick && root._pickTaken) {
+                root.accept()
+                return
+            }
             root.dim = true
             root.opacity = 1
         }

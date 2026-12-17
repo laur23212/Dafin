@@ -14,6 +14,9 @@ Popup {
 
     signal picked(color value)
 
+    // Dafin: what the pick is for, in place of the general hint at the top of the window.
+    property string prompt: ""
+
     readonly property int zoom: 10
     readonly property int lensSize: Theme.touchUi ? 120 : 104
 
@@ -117,7 +120,8 @@ Popup {
                 id: hintText
                 anchors.verticalCenter: parent.verticalCenter
                 x: Theme.spacing2xl
-                text: Theme.touchUi ? qsTr("Drag to a colour and lift to pick it")
+                text: root.prompt.length > 0 ? root.prompt
+                                    : Theme.touchUi ? qsTr("Drag to a colour and lift to pick it")
                                     : qsTr("Click a colour to pick it. Esc cancels.")
                 color: Theme.c.colorEyedropper.hintForeground
                 font.family: Theme.fontFamily

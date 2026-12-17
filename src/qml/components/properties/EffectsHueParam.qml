@@ -46,7 +46,8 @@ Row {
     }
 
     Text {
-        width: parent.width - 148
+        // The colour field, with its pick button.
+        width: parent.width - 148 - Theme.spacing3xl - 6
         elide: Text.ElideRight
         text: qsTr("Pick %1").arg(row.paramData.label)
         color: Theme.c.effectsHueParam.foregroundMuted
@@ -60,6 +61,10 @@ Row {
                                 hueRow.satParam ? hueRow.currentValue(hueRow.satParam) : 1,
                                 hueRow.valueParam ? hueRow.currentValue(hueRow.valueParam) : 1)
         tooltip: qsTr("Choose %1").arg(row.paramData.label)
+        pickDirect: true
+        pickTooltip: qsTr("Pick %1 from the preview").arg(row.paramData.label)
+        onPickedFromWindow: (value) => Toasts.success(
+            qsTr("%1 is now %2").arg(row.paramData.label).arg("#" + String(value).slice(-6).toUpperCase()))
         onEyedropperStarted: inspector.bypassForEyedropper(effectIndex)
         onEyedropperEnded: EditorState.cancelPreviewDrag()
         onEdited: value => {
