@@ -58,6 +58,7 @@ void ProviderRegistry::registerBuiltins()
     add(std::make_unique<PolyHavenProvider>(this));
     add(std::make_unique<IconifyProvider>(this));
     add(std::make_unique<FlaticonProvider>(this));
+    add(std::make_unique<LordiconProvider>(this));
     add(std::make_unique<LottieFilesProvider>(this));
     add(std::make_unique<GiphyProvider>(this));
     add(std::make_unique<DiceBearProvider>(this));

@@ -66,6 +66,34 @@ private:
                      DownloadSpecCallback callback);
 };
 
+// Lordicon: animated icons as Lottie JSON. API FREE (no fee, free icons only) with the user's token
+// from lordicon.com/account/api as "Authorization: Bearer". Its terms: show Lordicon as the source
+// with a link to lordicon.com, credit Lordicon in work made with free icons, download and keep the
+// files (their links are signed and expire), and report every icon put into a project with
+// POST /v1/download/track. Lists come back as a bare array, paged by headers, so a full page means
+// there may be more. The link a card holds may have expired by download time, so download() reads
+// its expiry from the signed link and asks for a fresh one when needed.
+// https://lordicon.com/docs/api/documentation
+class LordiconProvider : public AssetProvider
+{
+public:
+    using AssetProvider::AssetProvider;
+
+    ProviderInfo info() const override;
+    RequestHandle search(const SearchRequest &request, SearchCallback callback) override;
+    RequestHandle download(const AssetItem &item, DownloadSpecCallback callback) override;
+
+    static SearchPage parse(const QJsonDocument &doc, int pageSize);
+    // The expiry ("exp", seconds since 1970) in the token of a signed Lordicon link; 0 when it has none.
+    static qint64 linkExpiry(const QUrl &url);
+    static QUrl attributionLink();
+
+private:
+    QNetworkRequest apiRequest(const QUrl &url, const QString &token) const;
+    void track(const AssetItem &item, const QString &token);
+    DownloadSpec spec(const AssetItem &item, const QUrl &json, const QString &token) const;
+};
+
 // DiceBear: avatars drawn from a name, as SVG, in 30 styles. No key, nothing to search: the text
 // typed is the seed, and the grid shows that seed in every style (more seeds on later pages).
 // Each style has its own licence (most CC BY 4.0 or CC0); the card says which.

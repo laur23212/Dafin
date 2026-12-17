@@ -29,6 +29,7 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QNetworkAccessManager>
+#include <QNetworkProxy>
 #include <QSettings>
 #include <QSignalSpy>
 #include <QStandardPaths>
@@ -1078,6 +1079,50 @@ private slots:
         ProviderError downloadError;
         flaticon.download(home, [&downloadError](const DownloadSpec &, const ProviderError &e) { downloadError = e; });
         QCOMPARE(downloadError.code, ProviderError::Code::AuthRequired);
+    }
+
+    void lordiconListsFreeLottiesAndKnowsWhenLinksExpire()
+    {
+        const SearchPage page = LordiconProvider::parse(json(kLordiconPage), 3);
+        QCOMPARE(page.items.size(), 1); // the premium icon and the one with no JSON are left out
+        QVERIFY(page.hasMore);          // a full page (three rows came back for three asked)
+        const AssetItem &man = page.items.first();
+        QCOMPARE(man.key(), QStringLiteral("lordicon:wired-outline-3"));
+        QCOMPARE(man.title, QStringLiteral("Avatar Man"));
+        QCOMPARE(man.thumbnailUrl.toString(), QStringLiteral("https://api.lordicon.com/p3.svg"));
+        QCOMPARE(man.previewUrl, man.downloadUrl); // the Lottie itself, drawn by Dafin
+        QCOMPARE(man.extra.value(QStringLiteral("format")).toString(), QStringLiteral("lottie"));
+        QCOMPARE(man.extra.value(QStringLiteral("index")).toInt(), 3);
+        QVERIFY(man.attribution.contains(QStringLiteral("Lordicon")));
+        QVERIFY(LordiconProvider::attributionLink().toString().contains(QStringLiteral("utm_source=dafin")));
+        QVERIFY(!LordiconProvider::parse(json(kLordiconPage), 10).hasMore);
+
+        QCOMPARE(LordiconProvider::linkExpiry(QUrl(QString::fromLatin1(kLordiconLateLink))), qint64(4102444800));
+        QCOMPARE(LordiconProvider::linkExpiry(QUrl(QString::fromLatin1(kLordiconOldLink))), qint64(1000));
+        QCOMPARE(LordiconProvider::linkExpiry(QUrl(QStringLiteral("https://api.lordicon.com/p3.svg"))), qint64(0));
+
+        // download() also reports the use to Lordicon; a dead local proxy keeps that from leaving the machine.
+        QNetworkAccessManager net;
+        net.setProxy(QNetworkProxy(QNetworkProxy::HttpProxy, QStringLiteral("127.0.0.1"), 9));
+        QTemporaryDir dir;
+        AuthManager auth(SecretStore::createFileStore(dir.path()));
+        ProviderRegistry registry(&net, &auth);
+        LordiconProvider lordicon(&registry);
+        QVERIFY(lordicon.info().requiresAccount);
+        ProviderError searchError;
+        lordicon.search(SearchRequest{}, [&searchError](const SearchPage &, const ProviderError &e) { searchError = e; });
+        QCOMPARE(searchError.code, ProviderError::Code::AuthRequired);
+
+        // With a token and a link that is still good, the download is the link itself, saved as .json,
+        // with the token sent only to Lordicon's host.
+        registry.updateCredentials(QStringLiteral("lordicon"), {{QStringLiteral("apiToken"), QStringLiteral("t0k")}});
+        DownloadSpec spec;
+        ProviderError downloadError;
+        lordicon.download(man, [&](const DownloadSpec &s, const ProviderError &e) { spec = s; downloadError = e; });
+        QVERIFY(downloadError.ok());
+        QCOMPARE(spec.request.url(), man.downloadUrl);
+        QVERIFY(spec.suggestedFileName.endsWith(QStringLiteral("[wired-outline-3].json")));
+        QCOMPARE(spec.request.rawHeader("Authorization"), QByteArray("Bearer t0k"));
     }
 
     void modelSourcesReadGlbAndCursors()

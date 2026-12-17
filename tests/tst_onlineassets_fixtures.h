@@ -115,6 +115,18 @@ const char kFlaticonPage[] = R"({"data":[
 
 const char kFlaticonDownload[] = R"({"data":{"filename":"home.svg","url":"https://downloadscdn/home.svg?token=t"}})";
 
+// The shape of Lordicon's /v1/icons answer (a bare array); a premium icon (preview only) and one
+// without a JSON link are left out. kLordiconLateLink expires in 2100, kLordiconOldLink in 1970.
+const char kLordiconLateLink[] = "https://api.lordicon.com/eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJmYW1pbHkiOiJ3aXJlZCIsInN0eWxlIjoib3V0bGluZSIsImluZGV4IjozLCJ0eXBlIjoiSlNPTiIsImV4cCI6NDEwMjQ0NDgwMH0.sig.json";
+const char kLordiconOldLink[] = "https://api.lordicon.com/eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJmYW1pbHkiOiJ3aXJlZCIsInN0eWxlIjoib3V0bGluZSIsImluZGV4IjozLCJ0eXBlIjoiSlNPTiIsImV4cCI6MTAwMH0.sig.json";
+const char kLordiconPage[] = R"([
+              {"family":"wired","style":"outline","index":3,"name":"avatar-man","title":"Avatar Man","premium":false,
+               "files":{"preview":"https://api.lordicon.com/p3.svg","svg":"https://api.lordicon.com/s3.svg",
+                        "json":"https://api.lordicon.com/eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJmYW1pbHkiOiJ3aXJlZCIsInN0eWxlIjoib3V0bGluZSIsImluZGV4IjozLCJ0eXBlIjoiSlNPTiIsImV4cCI6NDEwMjQ0NDgwMH0.sig.json"}},
+              {"family":"system","style":"regular","index":2,"name":"crown","title":"Crown","premium":true,
+               "files":{"preview":"https://api.lordicon.com/p2.svg"}},
+              {"family":"system","style":"solid","index":5,"name":"bin","title":"Bin","premium":false,"files":{}}])";
+
 const char kSketchfabSearch[] = R"({"results":[{"uid":"u1","name":"Red Car","viewerUrl":"https://sketchfab.com/3d-models/red-car-u1",
               "user":{"displayName":"Ann","profileUrl":"https://sketchfab.com/ann"},
               "thumbnails":{"images":[{"url":"https://s/1024.jpg","width":1024},{"url":"https://s/448.jpg","width":448},

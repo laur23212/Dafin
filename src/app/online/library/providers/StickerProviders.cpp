@@ -421,6 +421,206 @@ void FlaticonProvider::requestFile(const AssetItem &item, const QString &format,
     });
 }
 
+// ─── Lordicon ────────────────────────────────────────────────────────────────────────────────
+
+namespace {
+const QString kLordiconApi = QStringLiteral("https://api.lordicon.com/v1");
+} // namespace
+
+QUrl LordiconProvider::attributionLink()
+{
+    // The link the API guidelines ask for (UTM parameters naming the app).
+    return QUrl(QStringLiteral("https://lordicon.com/icons/?utm_source=dafin&utm_medium=referral"));
+}
+
+ProviderInfo LordiconProvider::info() const
+{
+    ProviderInfo i;
+    i.id = QStringLiteral("lordicon");
+    i.name = QStringLiteral("Lordicon");
+    i.kinds = {AssetKind::Sticker};
+    i.description = QObject::tr("Thousands of free animated icons, as Lottie animations you can drag onto the timeline.");
+    i.license = QObject::tr("Lordicon Free licence (credit Lordicon)");
+    i.homepage = attributionLink();
+    i.signupUrl = QUrl(QStringLiteral("https://lordicon.com/account/api"));
+    i.attributionText = QObject::tr("Animated icons by Lordicon");
+    i.attributionUrl = attributionLink();
+    i.requiresAccount = true;
+    i.ownSection = true;
+    i.fields = {{QStringLiteral("apiToken"), QObject::tr("API token"), true, false,
+                 QObject::tr("Paste your Lordicon API token")}};
+    i.accountHint = QObject::tr("Sign in on lordicon.com, open Account > API, register an API project on the free "
+                                "plan (API FREE) and paste its token. Free icons only; credit Lordicon in videos "
+                                "that use them.");
+    // The file links in an answer are signed and expire, so answers are not kept long.
+    i.responseCacheSeconds = 600;
+    return i;
+}
+
+QNetworkRequest LordiconProvider::apiRequest(const QUrl &url, const QString &token) const
+{
+    QNetworkRequest r = makeRequest(url);
+    r.setRawHeader("Authorization", "Bearer " + token.toUtf8());
+    return r;
+}
+
+SearchPage LordiconProvider::parse(const QJsonDocument &doc, int pageSize)
+{
+    SearchPage out;
+    // Documented as a bare array; an object with "data" is read too, in case it is wrapped later.
+    const QJsonArray list = doc.isArray() ? doc.array() : doc.object().value(QStringLiteral("data")).toArray();
+    for (const QJsonValue &v : list) {
+        const QJsonObject o = v.toObject();
+        const QString family = str(o, "family");
+        const QString style = str(o, "style");
+        const int index = o.value(QStringLiteral("index")).toVariant().toInt();
+        const QJsonObject files = o.value(QStringLiteral("files")).toObject();
+        const QString json = str(files, "json");
+        // Premium icons come with a preview only on the free plan: nothing to download, not shown.
+        if (family.isEmpty() || style.isEmpty() || index <= 0 || json.isEmpty()
+            || o.value(QStringLiteral("premium")).toBool())
+            continue;
+        AssetItem a;
+        a.providerId = QStringLiteral("lordicon");
+        a.id = QStringLiteral("%1-%2-%3").arg(family, style).arg(index);
+        a.kind = AssetKind::Sticker;
+        a.title = str(o, "title").simplified();
+        if (a.title.isEmpty())
+            a.title = util::prettyTitle(str(o, "name").replace(QLatin1Char('-'), QLatin1Char(' ')));
+        if (a.title.isEmpty())
+            a.title = QObject::tr("Lordicon icon");
+        a.author = QStringLiteral("Lordicon");
+        a.authorUrl = attributionLink();
+        a.pageUrl = attributionLink();
+        QString still = str(files, "preview");
+        if (still.isEmpty())
+            still = str(files, "svg");
+        a.thumbnailUrl = QUrl(still);
+        // The Lottie itself: Dafin fetches it once and draws the card from the copy it keeps.
+        a.previewUrl = QUrl(json);
+        a.downloadUrl = QUrl(json);
+        a.license = QObject::tr("Lordicon Free licence (credit Lordicon)");
+        a.licenseUrl = QUrl(QStringLiteral("https://lordicon.com/licenses"));
+        a.attribution = QObject::tr("Animated icon \"%1\" by Lordicon (lordicon.com)").arg(a.title);
+        a.extra.insert(QStringLiteral("format"), QStringLiteral("lottie"));
+        a.extra.insert(QStringLiteral("family"), family);
+        a.extra.insert(QStringLiteral("style"), style);
+        a.extra.insert(QStringLiteral("index"), index);
+        out.items.append(a);
+    }
+    // Totals are in response headers only; a full page means there may be another.
+    out.hasMore = list.size() >= pageSize;
+    return out;
+}
+
+qint64 LordiconProvider::linkExpiry(const QUrl &url)
+{
+    // A signed link carries a JWT (header.payload.signature) in its path, perhaps followed by ".json".
+    const QStringList segments = url.path().split(QLatin1Char('/'), Qt::SkipEmptyParts);
+    for (const QString &segment : segments) {
+        const QStringList parts = segment.split(QLatin1Char('.'));
+        if (parts.size() < 3 || !parts.first().startsWith(QLatin1String("eyJ")))
+            continue;
+        const QByteArray payload = QByteArray::fromBase64(parts.at(1).toLatin1(), QByteArray::Base64UrlEncoding);
+        const QJsonValue exp = QJsonDocument::fromJson(payload).object().value(QStringLiteral("exp"));
+        if (exp.isDouble())
+            return qint64(exp.toDouble());
+    }
+    return 0;
+}
+
+RequestHandle LordiconProvider::search(const SearchRequest &request, SearchCallback callback)
+{
+    const QString token = credentials().value(QStringLiteral("apiToken")).toString();
+    if (token.isEmpty()) {
+        callback({}, ProviderError::make(ProviderError::Code::AuthRequired,
+                                         QObject::tr("Add a Lordicon API token in Settings to browse its icons.")));
+        return {};
+    }
+    const int perPage = qBound(1, request.pageSize, 100);
+    QUrl url(kLordiconApi + QStringLiteral("/icons"));
+    QUrlQuery q;
+    const QString typed = request.query.trimmed().left(100);
+    if (!typed.isEmpty())
+        q.addQueryItem(QStringLiteral("search"), typed);
+    q.addQueryItem(QStringLiteral("premium"), QStringLiteral("false"));
+    q.addQueryItem(QStringLiteral("page"), QString::number(qMax(1, request.page)));
+    q.addQueryItem(QStringLiteral("per_page"), QString::number(perPage));
+    url.setQuery(q);
+    return getJson(apiRequest(url, token), [callback, perPage](const QJsonDocument &doc, const ProviderError &error) {
+        if (!error.ok()) {
+            callback({}, error);
+            return;
+        }
+        callback(parse(doc, perPage), ProviderError::none());
+    });
+}
+
+DownloadSpec LordiconProvider::spec(const AssetItem &item, const QUrl &json, const QString &token) const
+{
+    DownloadSpec s = fileSpec(item, json);
+    // The link is signed; the token goes along only to Lordicon's own host.
+    if (json.host() == QLatin1String("api.lordicon.com"))
+        s.request.setRawHeader("Authorization", "Bearer " + token.toUtf8());
+    s.suggestedFileName = util::safeFileName(item.title) + QStringLiteral(" [") + util::safeFileName(item.id)
+                        + QStringLiteral("].json");
+    return s;
+}
+
+void LordiconProvider::track(const AssetItem &item, const QString &token)
+{
+    // Required by the API terms for every icon put into a project. Nothing waits on it.
+    QNetworkRequest r = apiRequest(QUrl(kLordiconApi + QStringLiteral("/download/track")), token);
+    r.setHeader(QNetworkRequest::ContentTypeHeader, QStringLiteral("application/json"));
+    const QJsonObject body{{QStringLiteral("family"), item.extra.value(QStringLiteral("family")).toString()},
+                           {QStringLiteral("style"), item.extra.value(QStringLiteral("style")).toString()},
+                           {QStringLiteral("index"), item.extra.value(QStringLiteral("index")).toInt()}};
+    QNetworkReply *reply = context()->network()->post(r, QJsonDocument(body).toJson(QJsonDocument::Compact));
+    QObject::connect(reply, &QNetworkReply::finished, reply, &QObject::deleteLater);
+}
+
+RequestHandle LordiconProvider::download(const AssetItem &item, DownloadSpecCallback callback)
+{
+    const QString token = credentials().value(QStringLiteral("apiToken")).toString();
+    if (token.isEmpty()) {
+        callback({}, ProviderError::make(ProviderError::Code::AuthRequired,
+                                         QObject::tr("To download from Lordicon, add your API token in Settings > "
+                                                     "Asset Providers.")));
+        return {};
+    }
+    // The card's link still has two minutes or more (or says nothing about expiry): use it.
+    const qint64 expiry = linkExpiry(item.downloadUrl);
+    if (item.downloadUrl.isValid()
+        && (expiry == 0 || expiry > QDateTime::currentSecsSinceEpoch() + 120)) {
+        track(item, token);
+        callback(spec(item, item.downloadUrl, token), ProviderError::none());
+        return {};
+    }
+    // Otherwise ask for this one icon again, for a fresh link.
+    QUrl url(kLordiconApi + QStringLiteral("/icons"));
+    QUrlQuery q;
+    q.addQueryItem(QStringLiteral("family"), item.extra.value(QStringLiteral("family")).toString());
+    q.addQueryItem(QStringLiteral("style"), item.extra.value(QStringLiteral("style")).toString());
+    q.addQueryItem(QStringLiteral("index"), QString::number(item.extra.value(QStringLiteral("index")).toInt()));
+    q.addQueryItem(QStringLiteral("per_page"), QStringLiteral("1"));
+    url.setQuery(q);
+    return getJson(apiRequest(url, token), [this, item, token, callback](const QJsonDocument &doc, const ProviderError &error) {
+        if (!error.ok()) {
+            callback({}, error);
+            return;
+        }
+        for (const AssetItem &fresh : parse(doc, 1).items) {
+            if (fresh.id == item.id) {
+                track(item, token);
+                callback(spec(item, fresh.downloadUrl, token), ProviderError::none());
+                return;
+            }
+        }
+        callback({}, ProviderError::make(ProviderError::Code::NotFound,
+                                         QObject::tr("Lordicon no longer offers this icon for free.")));
+    });
+}
+
 // ─── DiceBear ────────────────────────────────────────────────────────────────────────────────
 
 namespace {
