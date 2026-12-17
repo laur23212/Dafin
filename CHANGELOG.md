@@ -66,6 +66,7 @@ Tracks work done on `main` **since the last public release**. Use this to see wh
 - Crash recovery: a saved crash snapshot that you have not answered yet (Restore or New session) is no longer overwritten by the autosave, a long export or quitting. When one is thrown away unsaved (New session, an import, opening another project, Don't Save) it is moved to the recovery/discarded folder, where the newest three are kept. An export now saves one snapshot as it starts, because autosave stays paused while it renders.
 
 ## ✨ Added
+- **Filmed Screen** effect (Effects › Retro): makes a clip or screen recording look like it was filmed off a real screen. Tilt the screen in 3D, zoom in, choose an LCD monitor, old CRT TV or phone screen with visible pixels, and add focus blur that falls off along the tilt, lens bulge, colour fringes, glow, flicker, glare, a handheld drift and slow push-ins or pans. Every control can be keyframed.
 
 - The "Export finished." notification (the pop-up and its entry in the bell) now has an **Open folder** button that shows the exported file in its folder.
 - Mute / Unmute on a clip's right-click menu now applies to every selected clip when several are selected, as one undo step, instead of only the clip you clicked.

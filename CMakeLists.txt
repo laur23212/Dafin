@@ -497,6 +497,10 @@ list(APPEND DRIFT_CORE_EFFECTS ${DAFIN_CHANGED_EFFECTS})
 # Dafin: the Brushes category (Blur, Lighten and Darken brushes). Dafin's own, in no add-on.
 set(DAFIN_BRUSH_EFFECTS brush_blur brush_darken brush_lighten)
 list(APPEND DRIFT_CORE_EFFECTS ${DAFIN_BRUSH_EFFECTS})
+# Dafin: Filmed Screen (Effects › Retro): a clip shown on a tilted LCD, CRT or phone screen and
+# filmed with a camera (focus fall-off, pixel grid, lens). Dafin's own, in no add-on.
+set(DAFIN_SCREEN_EFFECTS filmed_screen)
+list(APPEND DRIFT_CORE_EFFECTS ${DAFIN_SCREEN_EFFECTS})
 list(APPEND DRIFT_CORE_TRANSITIONS ${DAFIN_HANDOFF_TRANSITIONS})
 # Dafin Motion Pack (docs/gpu-transitions.md "Dafin Motion Pack"): 49 original transitions made from
 # the creator's reference GIFs (zoom distortions, liquid and splash reveals, shape sequences, glitch

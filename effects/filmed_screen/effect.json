@@ -1,0 +1,328 @@
+{
+  "id": "filmed_screen",
+  "displayName": "Filmed Screen",
+  "category": "retro",
+  "categories": [
+    "retro",
+    "impact"
+  ],
+  "tags": [
+    "screen",
+    "monitor",
+    "tv",
+    "crt",
+    "lcd",
+    "phone",
+    "screen recording",
+    "old tv",
+    "pixel grid",
+    "moire",
+    "tilt",
+    "3d camera",
+    "depth of field",
+    "lens"
+  ],
+  "description": "Makes a clip or screen recording look like it was filmed off a real screen: a tilted 3D camera with focus fall-off, a visible pixel grid, lens bulge, colour fringes, glow, flicker and glare. Every control can be keyframed.",
+  "thumbnail": "thumbnail.webp",
+  "order": 7605,
+  "backend": "gpu",
+  "parameters": [
+    {
+      "identifier": "screenType",
+      "displayName": "Screen",
+      "type": "choice",
+      "options": [
+        "LCD monitor",
+        "CRT old TV",
+        "Phone (OLED)",
+        "Clean (no pixels)"
+      ],
+      "defaultValue": 0,
+      "group": "Screen",
+      "description": "Which kind of screen the clip is shown on."
+    },
+    {
+      "identifier": "pixelSize",
+      "displayName": "Pixel size",
+      "type": "float",
+      "minValue": 1,
+      "maxValue": 12,
+      "defaultValue": 2,
+      "group": "Screen",
+      "description": "How big the screen's pixels are. Raise it to make the pixel grid easy to see."
+    },
+    {
+      "identifier": "gridStrength",
+      "displayName": "Pixel grid",
+      "type": "float",
+      "minValue": 0,
+      "maxValue": 1,
+      "defaultValue": 0.6,
+      "group": "Screen",
+      "description": "How strongly the red, green and blue subpixels show."
+    },
+    {
+      "identifier": "moire",
+      "displayName": "Moire",
+      "type": "float",
+      "minValue": 0,
+      "maxValue": 1,
+      "defaultValue": 0.25,
+      "group": "Screen",
+      "description": "Keeps the pixel grid even when it gets tiny, which makes the rainbow ripples you see when filming a screen."
+    },
+    {
+      "identifier": "brightness",
+      "displayName": "Brightness",
+      "type": "float",
+      "minValue": 0.5,
+      "maxValue": 2,
+      "defaultValue": 1.0,
+      "group": "Screen",
+      "description": "Screen brightness."
+    },
+    {
+      "identifier": "glow",
+      "displayName": "Glow",
+      "type": "float",
+      "minValue": 0,
+      "maxValue": 1,
+      "defaultValue": 0.3,
+      "group": "Screen",
+      "description": "Light from bright parts of the screen bleeding into the camera lens."
+    },
+    {
+      "identifier": "flicker",
+      "displayName": "Flicker",
+      "type": "float",
+      "minValue": 0,
+      "maxValue": 1,
+      "defaultValue": 0,
+      "group": "Screen",
+      "description": "Brightness flicker, like a screen filmed at the wrong shutter speed. A CRT also gets a rolling bar."
+    },
+    {
+      "identifier": "flickerSpeed",
+      "displayName": "Flicker speed",
+      "type": "float",
+      "minValue": 0,
+      "maxValue": 1,
+      "defaultValue": 0.4,
+      "group": "Screen",
+      "description": "How fast the flicker and the rolling bar move."
+    },
+    {
+      "identifier": "glare",
+      "displayName": "Glare",
+      "type": "float",
+      "minValue": 0,
+      "maxValue": 1,
+      "defaultValue": 0.25,
+      "group": "Screen",
+      "description": "A soft reflection on the glass that also lifts the blacks a little."
+    },
+    {
+      "identifier": "zoom",
+      "displayName": "Zoom",
+      "type": "float",
+      "minValue": 1,
+      "maxValue": 6,
+      "defaultValue": 3.4,
+      "group": "Camera",
+      "description": "How close the camera is to the screen. 1 shows the whole screen."
+    },
+    {
+      "identifier": "lookAt",
+      "displayName": "Look at",
+      "type": "point",
+      "minValue": [
+        0.0,
+        0.0
+      ],
+      "maxValue": [
+        1.0,
+        1.0
+      ],
+      "defaultValue": [
+        0.5,
+        0.5
+      ],
+      "group": "Camera",
+      "description": "The point of the clip the camera aims at."
+    },
+    {
+      "identifier": "tiltUpDown",
+      "displayName": "Tilt up/down",
+      "type": "float",
+      "minValue": -45,
+      "maxValue": 45,
+      "defaultValue": -8,
+      "group": "Camera",
+      "description": "Tilts the screen forward or back, in degrees."
+    },
+    {
+      "identifier": "tiltLeftRight",
+      "displayName": "Tilt left/right",
+      "type": "float",
+      "minValue": -45,
+      "maxValue": 45,
+      "defaultValue": 18,
+      "group": "Camera",
+      "description": "Turns the screen to the left or right, in degrees."
+    },
+    {
+      "identifier": "roll",
+      "displayName": "Roll",
+      "type": "float",
+      "minValue": -30,
+      "maxValue": 30,
+      "defaultValue": 0,
+      "group": "Camera",
+      "description": "Rotates the camera around its own axis, in degrees."
+    },
+    {
+      "identifier": "pushIn",
+      "displayName": "Push in",
+      "type": "float",
+      "minValue": 0,
+      "maxValue": 1,
+      "defaultValue": 0,
+      "group": "Movement",
+      "description": "Slowly moves the camera closer over the clip."
+    },
+    {
+      "identifier": "panLeftRight",
+      "displayName": "Pan left/right",
+      "type": "float",
+      "minValue": -1,
+      "maxValue": 1,
+      "defaultValue": 0,
+      "group": "Movement",
+      "description": "Slowly slides the camera sideways over the clip."
+    },
+    {
+      "identifier": "panUpDown",
+      "displayName": "Pan up/down",
+      "type": "float",
+      "minValue": -1,
+      "maxValue": 1,
+      "defaultValue": 0,
+      "group": "Movement",
+      "description": "Slowly slides the camera up or down over the clip."
+    },
+    {
+      "identifier": "drift",
+      "displayName": "Handheld drift",
+      "type": "float",
+      "minValue": 0,
+      "maxValue": 1,
+      "defaultValue": 0.25,
+      "group": "Movement",
+      "description": "A gentle handheld wander, so the shot feels filmed by a person."
+    },
+    {
+      "identifier": "focusBlur",
+      "displayName": "Focus blur",
+      "type": "float",
+      "minValue": 0,
+      "maxValue": 1,
+      "defaultValue": 0.5,
+      "group": "Focus",
+      "description": "How blurry the parts of the screen out of focus get. Tilt the screen to see it fall off."
+    },
+    {
+      "identifier": "focusPoint",
+      "displayName": "Focus point",
+      "type": "point",
+      "minValue": [
+        0.0,
+        0.0
+      ],
+      "maxValue": [
+        1.0,
+        1.0
+      ],
+      "defaultValue": [
+        0.5,
+        0.5
+      ],
+      "group": "Focus",
+      "description": "The place in the picture that stays sharp."
+    },
+    {
+      "identifier": "focusRange",
+      "displayName": "Sharp area",
+      "type": "float",
+      "minValue": 0,
+      "maxValue": 1,
+      "defaultValue": 0.25,
+      "group": "Focus",
+      "description": "How deep the sharp zone around the focus point is."
+    },
+    {
+      "identifier": "lensBulge",
+      "displayName": "Lens bulge",
+      "type": "float",
+      "minValue": -1,
+      "maxValue": 1,
+      "defaultValue": 0.35,
+      "group": "Lens",
+      "description": "Curves the picture like a wide lens. Negative values pinch it instead."
+    },
+    {
+      "identifier": "chromatic",
+      "displayName": "Chromatic aberration",
+      "type": "float",
+      "minValue": 0,
+      "maxValue": 1,
+      "defaultValue": 0.4,
+      "group": "Lens",
+      "description": "Colour fringes that grow toward the edges of the frame."
+    },
+    {
+      "identifier": "rgbSplit",
+      "displayName": "RGB split",
+      "type": "float",
+      "minValue": 0,
+      "maxValue": 1,
+      "defaultValue": 0.1,
+      "group": "Lens",
+      "description": "Shifts the red and blue channels sideways on the screen."
+    },
+    {
+      "identifier": "vignette",
+      "displayName": "Vignette",
+      "type": "float",
+      "minValue": 0,
+      "maxValue": 1,
+      "defaultValue": 0.55,
+      "group": "Lens",
+      "description": "Darkens the corners of the frame like a real lens."
+    },
+    {
+      "identifier": "surround",
+      "displayName": "Around the screen",
+      "type": "color",
+      "defaultValue": "#0b0b0d",
+      "group": "Lens",
+      "description": "The colour shown where the camera sees past the edge of the screen."
+    }
+  ],
+  "pipeline": {
+    "intermediateBuffers": [],
+    "passes": [
+      {
+        "passIndex": 0,
+        "fragmentShader": "main.frag",
+        "inputs": [
+          {
+            "type": "source_texture"
+          }
+        ],
+        "output": {
+          "type": "canvas"
+        }
+      }
+    ]
+  }
+}
