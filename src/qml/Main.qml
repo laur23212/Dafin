@@ -1784,8 +1784,13 @@ ApplicationWindow {
         // Failures and cancellation surface through lastMessage, which carries the
         // actual reason; a generic toast here used to blame disk space for everything.
         function onExportFinished(success) {
-            if (success)
-                Toasts.important(qsTr("Export finished."))
+            if (!success)
+                return
+            // Dafin: the toast and its bell entry carry an "Open folder" button that shows the
+            // exported file in its folder (revealLastExport: the last export, so no `keep` here,
+            // or an old entry would open a newer file).
+            Toasts.post("success", qsTr("Export finished."), Toasts.defaultTimeout,
+                        qsTr("Open folder"), () => EditorState.revealLastExport(), true)
         }
 
         // Dafin: the export's worker process crashed or hung (twice: the watchdog restarted it
