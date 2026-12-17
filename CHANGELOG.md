@@ -1,5 +1,6 @@
 # Unreleased changes
 
+- Canvas presets: five more layouts under More (Instagram 1:1, Standard 4:3, Vertical 4:5, Cinema 21:9, Business 3:4).
 - Stickers: 12 new arrow and cursor stickers (Ring and Arrow, Diagonal Nudge, Cartoon, Molded, Plain, Outlined Left, Rounded, Oscillating and Black Shadow arrows; Pixel Click, Heart and Beveled cursors), in **Annotations**; the three cursors are also in **UI & utility**.
 - Stickers › Online: **Lordicon**, with thousands of free animated icons that come in as Lottie stickers and play on the timeline. It needs a free Lordicon API token, added in Settings › Asset Providers. Credit Lordicon in videos that use them.
 - Stickers › Online: **Flaticon**, with millions of free icons and stickers, downloaded as SVG (PNG when an icon has none). It needs a Magnific API key (Freepik's new name; a Freepik key works), added in Settings › Asset Providers. That key is paid per use after a trial credit, so Dafin keeps each search for a day.
