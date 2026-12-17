@@ -899,6 +899,14 @@ if(TARGET Qt6::QuickTest)
     add_test(NAME ChatBrief COMMAND tst_chatbrief)
     set_tests_properties(ChatBrief PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
+    # Export settings worked out from the timeline's files (ExportSuggest.js).
+    qt_add_executable(tst_exportsuggest tst_exportsuggest.cpp)
+    target_compile_definitions(tst_exportsuggest PRIVATE
+        QUICK_TEST_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/qml/exportsuggest")
+    target_link_libraries(tst_exportsuggest PRIVATE Qt6::QuickTest Qt6::Test Qt6::Quick Qt6::Qml)
+    add_test(NAME ExportSuggest COMMAND tst_exportsuggest)
+    set_tests_properties(ExportSuggest PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
     # The donation window's addresses and link, pinned character for character (DonationOptions.js).
     qt_add_executable(tst_donate tst_donate.cpp)
     target_compile_definitions(tst_donate PRIVATE

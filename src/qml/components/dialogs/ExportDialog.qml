@@ -3,6 +3,7 @@ import QtQuick.Controls.Basic
 import Drift
 import "ExportQualityTiers.js" as Tiers
 import "ExportFormats.js" as Fmt
+import "ExportSuggest.js" as Suggest
 
 ThemedDialog {
     id: root
@@ -76,6 +77,7 @@ ThemedDialog {
     onVideoBitrateKbpsChanged: {
         if (qualityTierId !== "" && videoBitrateKbps !== qualityAppliedKbps)
             qualityTierId = ""
+        Qt.callLater(settleSuggestion)
     }
     property string videoCodecId: "h264"
     property string rateControl: "crf"
@@ -110,6 +112,117 @@ ThemedDialog {
         { label: qsTr("Custom"), value: "custom" }
     ]
 
+    // ---- Match my files / Recommended (ExportDialogSuggestSection) -----------------------------
+    // Settings worked out from the files on the timeline (ExportSuggest.js). The ticked one fills in
+    // the size, frame rate and bitrates; the format and the codecs stay as chosen.
+    property string suggestionId: ""   // "" | "match" | "recommended"
+    property bool suggestLoading: false
+    property var suggestFiles: []
+    property var suggestApplied: null  // the plan the settings hold while one is ticked
+    property var suggestBefore: null   // the settings from before, for unticking
+    readonly property var suggestProject: {
+        var sz = projectSize()
+        return { width: sz.width, height: sz.height, fps: EditorState.projectFile.projectFps() }
+    }
+    readonly property var suggestMatch: Suggest.plan("match", suggestFiles, suggestProject, videoCodecId)
+    readonly property var suggestRecommended: Suggest.plan("recommended", suggestFiles, suggestProject, videoCodecId)
+
+    function writeSuggestion(plan) {
+        suggestApplied = plan
+        socialId = ""
+        qualityTierId = ""
+        if (plan.picture) {
+            targetHeight = plan.targetHeight
+            scaleId = resolutionIdForHeight(targetHeight)
+            if (scaleId === "custom")
+                customHeight = targetHeight
+            fpsNum = plan.fpsNum
+            fpsDen = plan.fpsDen
+            frameRateId = frameRateIdFor(fpsNum, fpsDen)
+            videoBitrateKbps = plan.videoKbps
+            if (videoSupportsBitrate && !videoLossless)
+                rateControl = "bitrate"
+        }
+        if (plan.sound) {
+            audioBitrateKbps = plan.audioKbps
+            syncAudioBitrateChoice()
+        }
+        syncComboIndices()
+    }
+
+    // Ticks one ("" unticks and puts the earlier settings back).
+    function applySuggestion(id) {
+        if (id === "") {
+            var b = suggestBefore
+            suggestionId = ""
+            suggestApplied = null
+            suggestBefore = null
+            if (!b)
+                return
+            targetHeight = b.targetHeight
+            scaleId = b.scaleId
+            customHeight = b.customHeight
+            fpsNum = b.fpsNum
+            fpsDen = b.fpsDen
+            frameRateId = b.frameRateId
+            videoBitrateKbps = b.videoBitrateKbps
+            qualityAppliedKbps = b.videoBitrateKbps
+            qualityTierId = b.qualityTierId
+            rateControl = b.rateControl
+            audioBitrateKbps = b.audioBitrateKbps
+            syncAudioBitrateChoice()
+            refreshCodecMeta()
+            syncComboIndices()
+            return
+        }
+        if (suggestionId === "")
+            suggestBefore = { targetHeight: targetHeight, scaleId: scaleId, customHeight: customHeight,
+                              fpsNum: fpsNum, fpsDen: fpsDen, frameRateId: frameRateId,
+                              videoBitrateKbps: videoBitrateKbps, qualityTierId: qualityTierId,
+                              rateControl: rateControl, audioBitrateKbps: audioBitrateKbps }
+        suggestionId = id
+        writeSuggestion(id === "match" ? suggestMatch : suggestRecommended)
+    }
+
+    // Runs once things have settled after any change. A setting changed by hand lets go of the ticked
+    // choice and keeps what was typed; a codec change that moves the plan is followed.
+    function settleSuggestion() {
+        if (suggestionId === "" || !suggestApplied)
+            return
+        var a = suggestApplied
+        var takesBitrate = videoSupportsBitrate && !videoLossless
+        var changed = (a.picture && (targetHeight !== a.targetHeight || fpsNum !== a.fpsNum || fpsDen !== a.fpsDen
+                                     || videoBitrateKbps !== a.videoKbps || qualityTierId !== ""
+                                     || (takesBitrate && rateControl !== "bitrate")))
+                || (a.sound && audioBitrateKbps !== a.audioKbps)
+        if (changed) {
+            suggestionId = ""
+            suggestApplied = null
+            suggestBefore = null
+            return
+        }
+        var plan = suggestionId === "match" ? suggestMatch : suggestRecommended
+        if (!Suggest.samePlan(plan, a))
+            writeSuggestion(plan)
+    }
+    onTargetHeightChanged: Qt.callLater(settleSuggestion)
+    onFpsNumChanged: Qt.callLater(settleSuggestion)
+    onFpsDenChanged: Qt.callLater(settleSuggestion)
+    onRateControlChanged: Qt.callLater(settleSuggestion)
+    onAudioBitrateKbpsChanged: Qt.callLater(settleSuggestion)
+    onQualityTierIdChanged: Qt.callLater(settleSuggestion)
+    onSuggestMatchChanged: Qt.callLater(settleSuggestion)
+    onSuggestRecommendedChanged: Qt.callLater(settleSuggestion)
+
+    Connections {
+        target: EditorState
+        function onExportFileSpecsReady(files) {
+            root.suggestFiles = files
+            root.suggestLoading = false
+            Qt.callLater(root.syncComboIndices) // the size list was rebuilt
+        }
+    }
+
     // The project's own size, from the "same as project" scale entry.
     function projectSize() {
         for (var i = 0; i < scaleOptions.length; ++i) {
@@ -127,7 +240,8 @@ ThemedDialog {
     property int customHeight: 1080
     readonly property var resolutionModel: {
         var sz = projectSize()
-        return Fmt.resolutionRows(sz.width, sz.height, function (t) { return qsTr(t) })
+        var files = suggestMatch.picture ? Math.min(suggestMatch.width, suggestMatch.height) : 0
+        return Fmt.resolutionRows(sz.width, sz.height, function (t) { return qsTr(t) }, files)
     }
     readonly property var exportSize: {
         var sz = projectSize()
@@ -191,6 +305,7 @@ ThemedDialog {
     function applyPlatformPlan() {
         if (exportTab !== "platform")
             return
+        applySuggestion("")
         if (formatId !== "mp4")
             applyFormat("mp4")
         // 8-bit H.264, which every app plays: on the GPU when GPU Acceleration is on.
@@ -461,6 +576,8 @@ ThemedDialog {
             rateControl = "crf"
         else if (!codec.supportsCrf && codec.supportsBitrate)
             rateControl = "bitrate"
+        else if (codec.supportsBitrate && (qualityTierId !== "" || suggestionId !== ""))
+            rateControl = "bitrate" // a chosen Quality level or file match is a bitrate: keep it
         else if (codec.supportsCrf)
             rateControl = "crf"
     }
@@ -480,6 +597,9 @@ ThemedDialog {
     property bool gifFpsApplied: false
     function applyFormat(id) {
         var prevKind = formatKind
+        var next = formatById(id)
+        if (next && next.kind === "gif")
+            applySuggestion("") // a GIF at 4K and the files' frame rate is never wanted
         formatId = id
         var f = currentFormat
         if (!f)
@@ -539,6 +659,12 @@ ThemedDialog {
     function openDialog(startFormatKind) {
         qualityTierId = ""
         qualityStandardId = "auto"
+        suggestionId = ""
+        suggestApplied = null
+        suggestBefore = null
+        suggestFiles = []
+        suggestLoading = true
+        EditorState.requestExportFileSpecs()
         videoCodecs = EditorState.exportVideoCodecs()
         audioCodecs = EditorState.exportAudioCodecs()
         scaleOptions = EditorState.exportScaleOptions()
@@ -828,6 +954,9 @@ ThemedDialog {
             ExportDialogDestination { dialog: root }
 
             ExportDialogWorkAreaCheck { dialog: root }
+
+            // Settings worked out from the files: match the best of them, or the recommended ones.
+            ExportDialogSuggestSection { dialog: root }
 
             // Local: Format · Resolution · Frame rate · Quality in a Filmora-like grid.
             ExportDialogFormatGrid {

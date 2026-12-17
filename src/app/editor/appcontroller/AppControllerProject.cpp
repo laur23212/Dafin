@@ -24,6 +24,7 @@
 #include "engine/EngineTuning.h"
 #include "engine/encode/export/Exporter.h"
 #include "engine/encode/export/EncoderProbe.h"
+#include "engine/encode/export/ExportSpecs.h"
 #include "engine/encode/export/SegmentedExport.h"
 #include "engine/encode/export/HwEncodeFallback.h"
 #include "engine/packages/assets/EmojiCatalog.h"
@@ -427,6 +428,23 @@ int AppController::exportNativeBitrateKbps() const
         }
     }
     return int(qMin<qint64>(best, 2000000));
+}
+
+void AppController::requestExportFileSpecs()
+{
+    const QList<ExportFileUse> uses = exportFileUses(m_project);
+    QPointer<AppController> self(this);
+    // Off the GUI thread: many files, or files on a network drive, take a moment to open.
+    (void)QtConcurrent::run([self, uses]() {
+        const QVariantList files = exportFileSpecs(uses);
+        QMetaObject::invokeMethod(
+            qApp,
+            [self, files]() {
+                if (self)
+                    emit self->exportFileSpecsReady(files);
+            },
+            Qt::QueuedConnection);
+    });
 }
 
 QVariantList AppController::exportFrameRateOptions() const

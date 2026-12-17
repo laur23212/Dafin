@@ -1166,6 +1166,8 @@ add_library(driftengine STATIC
     src/engine/diagnostics/BenchStats.cpp
     src/engine/encode/export/EncoderProbe.h
     src/engine/encode/export/EncoderProbe.cpp
+    src/engine/encode/export/ExportSpecs.h
+    src/engine/encode/export/ExportSpecs.cpp
     src/engine/encode/export/SegmentedExport.h
     src/engine/encode/export/SegmentedExport.cpp
     src/engine/decode/readers/PreviewVideoFrame.h
@@ -2897,6 +2899,7 @@ qt_add_qml_module(drift
         src/qml/components/dialogs/ExportQualityTiers.js
         src/qml/components/dialogs/DonationOptions.js
         src/qml/components/dialogs/ExportFormats.js
+        src/qml/components/dialogs/ExportSuggest.js
         src/qml/components/panels/SubtitleTimingPanel.qml
         src/qml/components/keyframes/KeyframesContextMenu.qml
         src/qml/components/keyframes/KeyframesCurvesInteraction.qml
@@ -3418,6 +3421,7 @@ qt_add_qml_module(drift
         src/qml/components/dialogs/LayoutChooserTemplateRow.qml
         src/qml/components/dialogs/LayoutChooserCategoryButton.qml
         src/qml/components/dialogs/ExportDialogWorkAreaCheck.qml
+        src/qml/components/dialogs/ExportDialogSuggestSection.qml
         src/qml/components/dialogs/ExportDialogVideoSection.qml
         src/qml/components/dialogs/ExportDialogQualitySection.qml
         src/qml/components/dialogs/ExportDoneActions.qml

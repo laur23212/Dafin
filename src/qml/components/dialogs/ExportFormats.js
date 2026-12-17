@@ -55,8 +55,8 @@ function standardName(shortSide) {
 }
 
 // Rows for the Resolution drop-down: "Same as project", the standard sizes (larger ones marked
-// as upscaled), then "Custom…". Each row: id, label, targetHeight, width, height.
-function resolutionRows(projW, projH, qsTr) {
+// as upscaled, unless the timeline has files that large: filesShort is their shorter side), then "Custom…". Each row: id, label, targetHeight, width, height.
+function resolutionRows(projW, projH, qsTr, filesShort) {
     var rows = []
     var own = sizeForHeight(projW, projH, 0)
     var projShort = Math.min(own.width, own.height)
@@ -70,7 +70,7 @@ function resolutionRows(projW, projH, qsTr) {
             continue
         var h = heightForShortSide(projW, projH, st.shortSide)
         var sz = sizeForHeight(projW, projH, h)
-        var up = st.shortSide > projShort
+        var up = st.shortSide > Math.max(projShort, filesShort || 0)
         rows.push({ id: "s" + st.shortSide, targetHeight: h, width: sz.width, height: sz.height,
                     label: qsTr("%1×%2 (%3)").arg(sz.width).arg(sz.height)
                                .arg(up ? qsTr("%1, upscaled").arg(st.name) : st.name) })

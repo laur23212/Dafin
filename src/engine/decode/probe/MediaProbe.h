@@ -11,11 +11,17 @@ struct StreamInfo {
     Type type = Type::Other;
     QString codecName;
     int64_t durationUs = 0;
+    // Bits per second as the file states them (or Matroska's BPS tag); 0 when it does not.
+    int64_t bitRate = 0;
+    // The codec keeps every sample (PCM, FLAC, ALAC, FFV1...).
+    bool lossless = false;
 
     // Video-only fields.
     int width = 0;
     int height = 0;
     double fps = 0.0;
+    // FFmpeg's best guess, for files that state no average (some Matroska files). 0 when unknown.
+    double guessedFps = 0.0;
     int rotationDegrees = 0;
 
     // True for cover-art / thumbnail streams (e.g. embedded album art in
@@ -52,6 +58,7 @@ struct MediaInfo {
     QString errorString;
     QString path;
     int64_t durationUs = 0;
+    int64_t bitRate = 0; // the whole file's, bits per second; 0 when unknown
     QList<StreamInfo> streams;
 };
 

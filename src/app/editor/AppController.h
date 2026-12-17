@@ -2206,6 +2206,9 @@ public:
     // Highest average bitrate (kbps) among the video media used on the timeline: file size over
     // duration, no decoding. 0 when nothing on the timeline is a probed video file.
     Q_INVOKABLE int exportNativeBitrateKbps() const;
+    // Dafin: reads the size, frame rate and bitrates of the files the timeline plays, in the
+    // background; exportFileSpecsReady brings them (engine/encode/export/ExportSpecs.h).
+    Q_INVOKABLE void requestExportFileSpecs();
     // Frame rate choices; the "project" entry is labelled with the current project fps.
     Q_INVOKABLE QVariantList exportFrameRateOptions() const;
     Q_INVOKABLE QVariantList exportVideoCodecs() const;
@@ -2296,6 +2299,7 @@ public:
                                          int rotationCorrection = 0) const;
 
 signals:
+    void exportFileSpecsReady(const QVariantList &files);
     void scenePenChanged();
     void libraryShapeColorChanged();
     void googleFontsReady();

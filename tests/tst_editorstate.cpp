@@ -138,6 +138,7 @@
 #include "core/edit/TimelineOps.h"
 #include "core/animation/SpeedRamp.h"
 #include "engine/encode/export/Exporter.h"
+#include "engine/encode/export/ExportSpecs.h"
 #include "engine/encode/writers/MatteWriter.h"
 #include "app/editor/ProjectFileController.h"
 #include "core/project/MediaReferences.h"
@@ -684,6 +685,8 @@ private slots:
     void memoryWatchTrimsAtMostEveryIntervalAndRelievesAfterwards();
     void lowerProcessPriorityReachesLaterThreads();
     void exportTriesTheEncoderAgainAfterItRanOutOfMemory();
+    void exportFileSpecsDescribeTheTimelinesFiles();
+    void exportFileUsesLeaveOutWhatIsNotHeardOrSeen();
     void undoHistoryShrinksUnderMemoryPressure();
 };
 
@@ -22236,6 +22239,124 @@ void EditorStateTest::exportTriesTheEncoderAgainAfterItRanOutOfMemory()
     QVERIFY2(messages.last().startsWith(QLatin1String("Export complete"))
                  || messages.last().startsWith(QLatin1String("Export finished")),
              qPrintable(joined));
+}
+
+// Dafin: "Match my best files" reads each file's size, frame rate and bitrates, for the files the
+// timeline plays.
+void EditorStateTest::exportFileSpecsDescribeTheTimelinesFiles()
+{
+    if (!Exporter::videoCodecById(QStringLiteral("mpeg4")).value(QStringLiteral("available")).toBool())
+        QSKIP("no MPEG-4 encoder in this FFmpeg build");
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    AssetLibrary library;
+    AppController state(&library);
+    state.m_project.setResolution(320, 180);
+    state.m_project.setFps(25);
+    state.addShapeClip(QStringLiteral("rectangle"), 0.0);
+    QSignalSpy finished(&state, &AppController::exportFinished);
+    const auto render = [&](const QString &name, const QVariantMap &settings) {
+        finished.clear();
+        state.exportWithSettings(QUrl::fromLocalFile(dir.filePath(name)), settings, false);
+        return finished.wait(120000) && finished.first().first().toBool();
+    };
+    QVERIFY(render(QStringLiteral("small.mp4"),
+                   {{QStringLiteral("videoCodecId"), QStringLiteral("mpeg4")}, {QStringLiteral("audioCodecId"), QStringLiteral("aac")},
+                    {QStringLiteral("rateControl"), QStringLiteral("bitrate")}, {QStringLiteral("videoBitrateKbps"), 300}}));
+    QVERIFY(render(QStringLiteral("large.mkv"),
+                   {{QStringLiteral("videoCodecId"), QStringLiteral("mpeg4")}, {QStringLiteral("audioCodecId"), QStringLiteral("pcm16")},
+                    {QStringLiteral("targetHeight"), 360}, {QStringLiteral("fpsNum"), 50}, {QStringLiteral("fpsDen"), 1}}));
+
+    drift::Project project;
+    drift::Track track;
+    track.type = drift::TrackType::Video;
+    const auto clipOf = [&](const QString &name, double start) {
+        drift::Clip clip;
+        clip.type = drift::ClipType::Video;
+        clip.path = dir.filePath(name);
+        clip.timelineStart = drift::secondsToUs(start);
+        clip.timelineDuration = drift::secondsToUs(1.0);
+        clip.srcIn = 0;
+        clip.srcOut = drift::secondsToUs(1.0);
+        return clip;
+    };
+    track.clips = {clipOf(QStringLiteral("small.mp4"), 0), clipOf(QStringLiteral("large.mkv"), 1),
+                   clipOf(QStringLiteral("small.mp4"), 2), clipOf(QStringLiteral("gone.mp4"), 3)};
+    project.tracks() = {track};
+
+    const QVariantList specs = exportFileSpecs(exportFileUses(project));
+    QCOMPARE(specs.size(), 2); // each file once, the missing one left out
+    const QVariantMap small = specs.at(0).toMap();
+    const QVariantMap large = specs.at(1).toMap();
+    QCOMPARE(small.value(QStringLiteral("name")).toString(), QStringLiteral("small.mp4"));
+    QCOMPARE(small.value(QStringLiteral("width")).toInt(), 320);
+    QCOMPARE(small.value(QStringLiteral("height")).toInt(), 180);
+    QCOMPARE(small.value(QStringLiteral("fps")).toDouble(), 25.0);
+    QCOMPARE(small.value(QStringLiteral("pictureSeconds")).toDouble(), 2.0);
+    QVERIFY(small.value(QStringLiteral("videoKbps")).toInt() > 0);
+    QVERIFY(small.value(QStringLiteral("audioKbps")).toInt() > 0);
+    QCOMPARE(small.value(QStringLiteral("audioLossless")).toBool(), false);
+    QCOMPARE(large.value(QStringLiteral("height")).toInt(), 360);
+    QCOMPARE(large.value(QStringLiteral("fps")).toDouble(), 50.0);
+    QVERIFY(large.value(QStringLiteral("videoKbps")).toInt() > 0); // Matroska states no stream bitrate
+    QCOMPARE(large.value(QStringLiteral("audioLossless")).toBool(), true);
+
+    // The window's way: asked for, then brought by the signal.
+    state.m_project.tracks() = {track};
+    QSignalSpy ready(&state, &AppController::exportFileSpecsReady);
+    state.requestExportFileSpecs();
+    QVERIFY(ready.wait(30000));
+    QCOMPARE(ready.first().first().toList().size(), 2);
+}
+
+void EditorStateTest::exportFileUsesLeaveOutWhatIsNotHeardOrSeen()
+{
+    const auto clipOf = [](drift::ClipType type, const QString &path, double seconds, double sourceSeconds) {
+        drift::Clip clip;
+        clip.type = type;
+        clip.path = path;
+        clip.timelineDuration = drift::secondsToUs(seconds);
+        clip.srcOut = drift::secondsToUs(sourceSeconds);
+        return clip;
+    };
+    const auto use = [](const drift::Project &project, const QString &path) {
+        for (const ExportFileUse &u : exportFileUses(project))
+            if (u.path == path)
+                return u;
+        return ExportFileUse{};
+    };
+    drift::Track video;
+    video.type = drift::TrackType::Video;
+    video.clips = {clipOf(drift::ClipType::Video, QStringLiteral("/a.mp4"), 4, 1),
+                   clipOf(drift::ClipType::Video, QStringLiteral("/muted.mp4"), 4, 4),
+                   clipOf(drift::ClipType::Video, QStringLiteral("/detached.mp4"), 4, 8),
+                   clipOf(drift::ClipType::Image, QStringLiteral("/photo.jpg"), 4, 4)};
+    video.clips[1].audioMuted = true;
+    video.clips[2].suppressEmbeddedAudio = true;
+    drift::Track hidden = video;
+    hidden.hidden = true;
+    hidden.clips = {clipOf(drift::ClipType::Video, QStringLiteral("/hidden.mp4"), 4, 4)};
+    drift::Track music;
+    music.type = drift::TrackType::Audio;
+    music.clips = {clipOf(drift::ClipType::Audio, QStringLiteral("/song.mp3"), 4, 4),
+                   clipOf(drift::ClipType::Audio, QStringLiteral("/detached.mp4"), 4, 4)};
+    drift::Project project;
+    project.tracks() = {video, hidden, music};
+
+    QCOMPARE(exportFileUses(project).size(), 4); // not the photo, not the hidden track
+    QCOMPARE(use(project, QStringLiteral("/a.mp4")).rate, 0.25);
+    QCOMPARE(use(project, QStringLiteral("/a.mp4")).soundUs, drift::secondsToUs(4.0));
+    QCOMPARE(use(project, QStringLiteral("/muted.mp4")).soundUs, drift::TimeUs(0));
+    QCOMPARE(use(project, QStringLiteral("/muted.mp4")).pictureUs, drift::secondsToUs(4.0));
+    QCOMPARE(use(project, QStringLiteral("/detached.mp4")).rate, 1.0); // faster than life adds no frames
+    QCOMPARE(use(project, QStringLiteral("/detached.mp4")).soundUs, drift::secondsToUs(4.0));
+
+    project.tracks()[2].muted = true;
+    QCOMPARE(exportFileUses(project).size(), 3); // a muted song is not in the export
+    QCOMPARE(use(project, QStringLiteral("/song.mp3")).soundUs, drift::TimeUs(0));
+    project.tracks()[2].muted = false;
+    project.tracks()[2].solo = true; // a soloed music track silences the pictures' own sound
+    QCOMPARE(use(project, QStringLiteral("/a.mp4")).soundUs, drift::TimeUs(0));
 }
 
 // Dafin: a memory-pressure trim drops the older half of the undo history (never below 20 steps)

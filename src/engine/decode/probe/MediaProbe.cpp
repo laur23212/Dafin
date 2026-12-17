@@ -115,6 +115,15 @@ StreamInfo describeStream(const AVFormatContext *fmt, const AVStream *stream)
     const AVCodecDescriptor *desc = avcodec_descriptor_get(par->codec_id);
     info.codecName = desc ? QString::fromUtf8(desc->name) : QStringLiteral("unknown");
 
+    info.lossless = desc && (desc->props & AV_CODEC_PROP_LOSSLESS) && !(desc->props & AV_CODEC_PROP_LOSSY);
+
+    info.bitRate = qMax<int64_t>(0, par->bit_rate);
+    if (info.bitRate == 0) {
+        // mkvmerge writes "BPS" (older versions "BPS-eng"); the prefix match takes both.
+        if (const AVDictionaryEntry *bps = av_dict_get(stream->metadata, "BPS", nullptr, AV_DICT_IGNORE_SUFFIX))
+            info.bitRate = qMax<int64_t>(0, QByteArray(bps->value).toLongLong());
+    }
+
     if (const AVDictionaryEntry *titleTag = av_dict_get(stream->metadata, "title", nullptr, 0)) {
         if (titleTag->value)
             info.title = QString::fromUtf8(titleTag->value).trimmed();
@@ -137,6 +146,8 @@ StreamInfo describeStream(const AVFormatContext *fmt, const AVStream *stream)
         info.height = par->height;
         if (stream->avg_frame_rate.den != 0)
             info.fps = av_q2d(stream->avg_frame_rate);
+        info.guessedFps = info.fps > 0 ? info.fps
+                        : stream->r_frame_rate.den != 0 ? av_q2d(stream->r_frame_rate) : 0.0;
         info.rotationDegrees = displayRotationOf(stream);
         readPanoramaTags(stream, info);
         info.attachedPicture = (stream->disposition & AV_DISPOSITION_ATTACHED_PIC) != 0;
@@ -188,6 +199,7 @@ MediaInfo MediaProbe::probe(const QString &path)
     }
 
     result.durationUs = fmt->duration != AV_NOPTS_VALUE ? fmt->duration : 0;
+    result.bitRate = qMax<int64_t>(0, fmt->bit_rate);
 
     int audioOrdinal = 0;
     for (unsigned i = 0; i < fmt->nb_streams; ++i) {

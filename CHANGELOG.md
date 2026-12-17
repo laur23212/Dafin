@@ -1,5 +1,7 @@
 # Unreleased changes
 
+- Export: two new check boxes, **Match my best files** and **Recommended**. The first exports with the highest size, frame rate, video bitrate and sound bitrate found among the files on your timeline, and never with more than they have. The second goes by their average, so the file is smaller. Each says the exact settings and the size of the file before you export, and which files they come from.
+- Export: turning GPU Acceleration on or off, or choosing another video encoder, no longer drops the bitrate of the chosen Quality level without saying so.
 Tracks work done on `main` **since the last public release**. Use this to see what is already fixed or added before filing an issue. Cleared when a new release ships.
 
 **Last released version:** `0.9.1`
