@@ -95,11 +95,32 @@ Item {
         return true
     }
 
+    // Dafin: while playing or dragging the playhead the boxes are not rebuilt on every move, which
+    // left a title's frame on the picture after the title, around the next one's text. They are
+    // rebuilt when the playhead reaches the next clip's start or end (boxSpan), once for each.
+    property real _boxesFrom: 0
+    property real _boxesUntil: 0
+    function followPlayhead() {
+        if (interacting)
+            return
+        const now = EditorState.playheadSeconds
+        if (now >= _boxesFrom && now < _boxesUntil)
+            return
+        rebuildBoxes()
+    }
+
     function refreshOverlay() {
         if (interacting)
             return
         if (EditorState.playing)
             return
+        rebuildBoxes()
+    }
+
+    function rebuildBoxes() {
+        const span = EditorState.preview.boxSpan()
+        _boxesFrom = span.from
+        _boxesUntil = span.until
         const next = EditorState.preview.clipsAtPlayhead()
         if (clipsOverlayEqual(overlayClips, next))
             return
@@ -139,7 +160,10 @@ Item {
 
     Connections {
         target: EditorState
-        function onTracksChanged() { root.refreshOverlay() }
+        function onTracksChanged() {
+            root._boxesUntil = 0 // rebuilt on the next move when playing
+            root.refreshOverlay()
+        }
         function onClipPropertiesPreviewed(trackIndex, clipIndex, keys) {
             for (const k of keys) {
                 if (k === "x" || k === "y" || k === "width" || k === "height" || k === "rotation"
@@ -152,8 +176,11 @@ Item {
         function onSelectionChanged() { root.refreshOverlay() }
         // A scrub moves the playhead per scroll event; catch up once when it ends.
         function onPlayheadSecondsChanged() {
-            if (!EditorState.scrubbing)
-                root.refreshOverlay()
+            if (EditorState.scrubbing || EditorState.playing) {
+                root.followPlayhead()
+                return
+            }
+            root.refreshOverlay()
         }
         function onScrubbingChanged() {
             if (!EditorState.scrubbing)

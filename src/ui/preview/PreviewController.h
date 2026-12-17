@@ -361,6 +361,9 @@ public:
                                          double scaleX, double scaleY, double rotationDeg, double dx,
                                          double dy);
     Q_INVOKABLE QVariantList clipsAtPlayhead(int viewport = 0) const;
+    // Dafin: {from, until} seconds around the playhead in which no clip with a picture begins or
+    // ends, so clipsAtPlayhead lists the same clips throughout.
+    Q_INVOKABLE QVariantMap boxSpan() const;
     // Topmost visible clip under a canvas point at the playhead, rotation-aware; empty if none.
     Q_INVOKABLE QVariantMap clipAtCanvasPoint(double canvasX, double canvasY, int viewport = 0) const;
     // Dafin: the clip a click at this canvas point means, Filmora style: the topmost clip whose

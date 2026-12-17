@@ -234,6 +234,46 @@ Item {
         return true
     }
 
+    // Dafin: while playing or dragging the playhead the boxes are not rebuilt on every move, which
+    // left a title's frame on the picture after the title, around the next one's text. They are
+    // rebuilt when the playhead reaches the next clip's start or end (boxSpan), once for each.
+    property real _boxesFrom: 0
+    property real _boxesUntil: 0
+    function followPlayhead() {
+        if (interacting)
+            return
+        const now = EditorState.playheadSeconds
+        if (now >= _boxesFrom && now < _boxesUntil)
+            return
+        rebuildBoxes()
+        followText()
+    }
+
+    // Dafin: the frame of a selected title goes on to the title the playhead reaches next, fitted to
+    // its text, as if that one had been clicked. Only from a title that was selected and on screen:
+    // a clip selected elsewhere on the timeline stays selected.
+    property bool _followsText: false
+    function noteSelectedText() {
+        // Not selectedBox: this runs on selectionChanged, possibly before that binding has.
+        const b = boxFor(EditorState.selectedTrack, EditorState.selectedClip)
+        _followsText = b !== null && b.kind === "text" && EditorState.selectionCount === 1
+    }
+    function followText() {
+        if (boxFor(EditorState.selectedTrack, EditorState.selectedClip) !== null) {
+            noteSelectedText()
+            return
+        }
+        if (!_followsText || EditorState.inlineTextEditing)
+            return
+        let next = null
+        for (const b of overlayClips) {
+            if (b.kind === "text" && (next === null || b.track === EditorState.selectedTrack))
+                next = b
+        }
+        if (next !== null)
+            EditorState.selectClip(next.track, next.clip)
+    }
+
     function refreshOverlay() {
         if (interacting)
             return
@@ -241,6 +281,13 @@ Item {
         // is wasted work and stalls the UI on long timelines.
         if (EditorState.playing)
             return
+        rebuildBoxes()
+    }
+
+    function rebuildBoxes() {
+        const span = EditorState.preview.boxSpan()
+        _boxesFrom = span.from
+        _boxesUntil = span.until
         const camera = EditorState.preview.cameraBox(viewport)
         cameraBox = camera && camera.kind === "camera" ? camera : null
         const next = EditorState.preview.clipsAtPlayhead(viewport)
@@ -697,7 +744,11 @@ Item {
 
     Connections {
         target: EditorState
-        function onTracksChanged() { root.refreshOverlay() }
+        function onTracksChanged() {
+            root._boxesUntil = 0 // rebuilt on the next move when playing
+            root.refreshOverlay()
+            root.noteSelectedText()
+        }
         function onClipPropertiesPreviewed(trackIndex, clipIndex, keys) {
             for (const k of keys) {
                 if (k === "x" || k === "y" || k === "width" || k === "height" || k === "rotation"
@@ -707,11 +758,18 @@ Item {
                 }
             }
         }
-        function onSelectionChanged() { root.refreshOverlay() }
+        function onSelectionChanged() {
+            root.refreshOverlay()
+            root.noteSelectedText()
+        }
         // A scrub moves the playhead per scroll event; catch up once when it ends.
         function onPlayheadSecondsChanged() {
-            if (!EditorState.scrubbing)
-                root.refreshOverlay()
+            if (EditorState.scrubbing || EditorState.playing) {
+                root.followPlayhead()
+                return
+            }
+            root.refreshOverlay()
+            root.followText()
         }
         function onScrubbingChanged() {
             if (!EditorState.scrubbing)

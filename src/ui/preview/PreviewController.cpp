@@ -26,6 +26,7 @@
 #include <QSettings>
 #include <QVector4D>
 
+#include <limits>
 #include <algorithm>
 #include <cmath>
 
@@ -1871,6 +1872,27 @@ QVariantMap PreviewController::dropAsset(const QString &kind, const QString &pay
     if (m_pilot.on)
         pilotSync();
     return plan;
+}
+
+QVariantMap PreviewController::boxSpan() const
+{
+    drift::TimeUs from = 0;
+    drift::TimeUs until = std::numeric_limits<drift::TimeUs>::max();
+    const drift::TimeUs now = m_app.m_playheadUs;
+    for (const drift::Track &track : std::as_const(m_app.m_project).tracks()) {
+        if (track.hidden || track.type == drift::TrackType::Audio)
+            continue;
+        for (const drift::Clip &clip : track.clips) {
+            for (const drift::TimeUs edge : {clip.timelineStart, clip.timelineEnd()}) {
+                if (edge <= now)
+                    from = qMax(from, edge);
+                else
+                    until = qMin(until, edge);
+            }
+        }
+    }
+    return {{QStringLiteral("from"), drift::usToSeconds(from)},
+            {QStringLiteral("until"), drift::usToSeconds(until)}};
 }
 
 QVariantList PreviewController::clipsAtPlayhead(int viewport) const
