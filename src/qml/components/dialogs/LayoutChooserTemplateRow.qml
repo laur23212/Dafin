@@ -76,7 +76,10 @@ ItemDelegate {
                 switch (row.modelData.aspect) {
                 case "9:16": return 12
                 case "4:5": return 16
+                case "3:4": return 16
                 case "1:1": return 20
+                case "4:3": return 22
+                case "21:9": return 28
                 default: return 26
                 }
             }
@@ -84,7 +87,10 @@ ItemDelegate {
                 switch (row.modelData.aspect) {
                 case "9:16": return 22
                 case "4:5": return 20
+                case "3:4": return 22
                 case "1:1": return 20
+                case "4:3": return 16
+                case "21:9": return 12
                 default: return 15
                 }
             }

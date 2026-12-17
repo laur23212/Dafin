@@ -25,7 +25,7 @@ QtObject {
         { id: "more", label: qsTr("More"), icon: Theme.icons.grid }
     ]
 
-    // aspect: "9:16" | "16:9" | "1:1" | "4:5" | "4:3"
+    // aspect: "9:16" | "16:9" | "1:1" | "4:5" | "4:3" | "3:4" | "21:9"
     readonly property var templates: [
         { id: "yt_video", category: "youtube", label: qsTr("YT Video"), detail: "16:9", aspect: "16:9", icon: Theme.icons.brandYoutube },
         { id: "yt_short", category: "youtube", label: qsTr("YT Short"), detail: "9:16", aspect: "9:16", icon: Theme.icons.brandYoutube },
@@ -43,7 +43,12 @@ QtObject {
         { id: "square", category: "more", label: qsTr("Square"), detail: "1:1", aspect: "1:1", icon: Theme.icons.square },
         { id: "landscape", category: "more", label: qsTr("Landscape"), detail: "16:9", aspect: "16:9", icon: Theme.icons.monitor },
         { id: "portrait", category: "more", label: qsTr("Portrait"), detail: "9:16", aspect: "9:16", icon: Theme.icons.smartphone },
-        { id: "classic", category: "more", label: qsTr("Classic"), detail: "4:3", aspect: "4:3", icon: Theme.icons.monitor }
+        { id: "classic", category: "more", label: qsTr("Classic"), detail: "4:3", aspect: "4:3", icon: Theme.icons.monitor },
+        { id: "more_instagram", category: "more", label: qsTr("Instagram"), detail: "1:1", aspect: "1:1", icon: Theme.icons.brandInstagram },
+        { id: "more_standard", category: "more", label: qsTr("Standard"), detail: "4:3", aspect: "4:3", icon: Theme.icons.monitor },
+        { id: "more_vertical", category: "more", label: qsTr("Vertical"), detail: "4:5", aspect: "4:5", icon: Theme.icons.smartphone },
+        { id: "more_cinema", category: "more", label: qsTr("Cinema"), detail: "21:9", aspect: "21:9", icon: Theme.icons.film },
+        { id: "more_business", category: "more", label: qsTr("Business"), detail: "3:4", aspect: "3:4", icon: Theme.icons.smartphone }
     ]
 
     // Deliberately not in `templates`: a free size needs width and height fields to mean
@@ -121,6 +126,14 @@ QtObject {
             w = Math.round(shortEdge * 4 / 3)
             h = shortEdge
             break
+        case "3:4":
+            w = shortEdge
+            h = Math.round(shortEdge * 4 / 3)
+            break
+        case "21:9":
+            w = Math.round(shortEdge * 21 / 9)
+            h = shortEdge
+            break
         case "16:9":
         default:
             w = longEdge
@@ -137,6 +150,8 @@ QtObject {
         case "4:5": return { w: 4, h: 5 }
         case "1:1": return { w: 1, h: 1 }
         case "4:3": return { w: 4, h: 3 }
+        case "3:4": return { w: 3, h: 4 }
+        case "21:9": return { w: 21, h: 9 }
         case "16:9":
         default: return { w: 16, h: 9 }
         }
