@@ -1036,6 +1036,50 @@ private slots:
         QVERIFY(spec.suggestedFileName.endsWith(QStringLiteral(".svg")));
     }
 
+    void flaticonListsFreeIconsAndReadsTheSignedLink()
+    {
+        const SearchPage page = FlaticonProvider::parse(json(kFlaticonPage), 3);
+        QCOMPARE(page.items.size(), 1); // the premium icon and the one with no picture are left out
+        const AssetItem &home = page.items.first();
+        QCOMPARE(home.key(), QStringLiteral("flaticon:25694"));
+        QCOMPARE(home.kind, AssetKind::Sticker);
+        QCOMPARE(home.title, QStringLiteral("Home"));
+        QCOMPARE(home.author, QStringLiteral("Freepik"));
+        QCOMPARE(home.thumbnailUrl.toString(), QStringLiteral("https://cdn/128.png"));
+        QCOMPARE(home.pageUrl.toString(), QStringLiteral("https://www.flaticon.com/free-icon/home_25694"));
+        QCOMPARE(home.authorUrl.toString(), QStringLiteral("https://www.flaticon.com/authors/freepik"));
+        QCOMPARE(home.extra.value(QStringLiteral("format")).toString(), QStringLiteral("svg"));
+        QVERIFY(home.downloadUrl.isEmpty()); // resolved at download, the paid call
+        QVERIFY(home.attribution.contains(QStringLiteral("Flaticon")));
+        QVERIFY(page.hasMore); // page 1 of 4
+        QCOMPARE(page.totalResults, 12);
+
+        QString name;
+        QCOMPARE(FlaticonProvider::downloadLink(json(kFlaticonDownload), &name).toString(),
+                 QStringLiteral("https://downloadscdn/home.svg?token=t"));
+        QCOMPARE(name, QStringLiteral("home.svg"));
+        QVERIFY(FlaticonProvider::downloadLink(json(R"({"data":{}})")).isEmpty());
+        QVERIFY(FlaticonProvider::isPremiumRefusal(
+            403, R"({"message":"The user cannot download this item because it is premium"})"));
+        QVERIFY(!FlaticonProvider::isPremiumRefusal(403, R"({"message":"Invalid API key"})"));
+        QVERIFY(!FlaticonProvider::isPremiumRefusal(401, "premium"));
+
+        // No key: nothing is sent, and the section says where to add one.
+        QNetworkAccessManager net;
+        QTemporaryDir dir;
+        AuthManager auth(SecretStore::createFileStore(dir.path()));
+        ProviderRegistry registry(&net, &auth);
+        FlaticonProvider flaticon(&registry);
+        QVERIFY(flaticon.info().requiresAccount);
+        QVERIFY(flaticon.info().ownSection);
+        ProviderError searchError;
+        flaticon.search(SearchRequest{}, [&searchError](const SearchPage &, const ProviderError &e) { searchError = e; });
+        QCOMPARE(searchError.code, ProviderError::Code::AuthRequired);
+        ProviderError downloadError;
+        flaticon.download(home, [&downloadError](const DownloadSpec &, const ProviderError &e) { downloadError = e; });
+        QCOMPARE(downloadError.code, ProviderError::Code::AuthRequired);
+    }
+
     void modelSourcesReadGlbAndCursors()
     {
         QString next;

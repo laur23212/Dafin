@@ -1,5 +1,6 @@
 # Unreleased changes
 
+- Stickers › Online: **Flaticon**, with millions of free icons and stickers, downloaded as SVG (PNG when an icon has none). It needs a Magnific API key (Freepik's new name; a Freepik key works), added in Settings › Asset Providers. That key is paid per use after a trial credit, so Dafin keeps each search for a day.
 - Timeline: titles, stickers and pictures stay right above the video instead of many empty rows away from it. After an edit they settle onto what is under them, different kinds can share a row, and the picture stays the same. Right-click a track header › Bring elements together does it at once. Settings › Timeline › Keep tracks packed together turns it off.
 - Chroma key: picking a colour now shows its result at once. The new pick button beside Select Color takes the background out the moment you click it, the swatch lights up and a message names the colour. Before, the old colour stayed in the preview until you pressed OK in the colour window.
 - Preview: the frame and handles around a title or any other selected element follow the playhead. When it moves from one title to the next, the frame goes on to the new one and fits its text by itself, while playing or dragging the playhead too. It used to keep the first title's size, or stay on the picture empty, until you stopped and clicked.
