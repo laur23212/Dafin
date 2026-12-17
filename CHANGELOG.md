@@ -1,5 +1,6 @@
 # Unreleased changes
 
+- Stickers: 12 new arrow and cursor stickers (Ring and Arrow, Diagonal Nudge, Cartoon, Molded, Plain, Outlined Left, Rounded, Oscillating and Black Shadow arrows; Pixel Click, Heart and Beveled cursors), in **Annotations**; the three cursors are also in **UI & utility**.
 - Stickers › Online: **Lordicon**, with thousands of free animated icons that come in as Lottie stickers and play on the timeline. It needs a free Lordicon API token, added in Settings › Asset Providers. Credit Lordicon in videos that use them.
 - Stickers › Online: **Flaticon**, with millions of free icons and stickers, downloaded as SVG (PNG when an icon has none). It needs a Magnific API key (Freepik's new name; a Freepik key works), added in Settings › Asset Providers. That key is paid per use after a trial credit, so Dafin keeps each search for a day.
 - Timeline: titles, stickers and pictures stay right above the video instead of many empty rows away from it. After an edit they settle onto what is under them, different kinds can share a row, and the picture stays the same. Right-click a track header › Bring elements together does it at once. Settings › Timeline › Keep tracks packed together turns it off.

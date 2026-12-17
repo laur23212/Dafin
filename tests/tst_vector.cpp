@@ -105,6 +105,7 @@ private slots:
     void compositorRendersVectorClip();
     void compositorFollowsSpeedAndReverse();
     void newLibraryStickersRender();
+    void cleanArrowStickersRender();
 };
 
 void VectorTest::inspectLottieReportsDocument()
@@ -872,6 +873,76 @@ void VectorTest::newLibraryStickersRender()
                 opaque += qAlpha(still.pixel(x, y)) > 100 ? 1 : 0;
         }
         QVERIFY2(opaque > 200, name);
+    }
+}
+
+// The 12 Clean Arrow stickers (2026-12-18 handoff): image-layer Lotties with embedded art, each its
+// own size and length, so they are not held to the 512 x 512 / 4 s shape of the sets above. Six of
+// them (the cartoon, molded, plain, outlined, rounded and black-shadow arrows) are one still image.
+// Each must be in the index under Annotations or UI & utility, parse, and draw at its preview time.
+void VectorTest::cleanArrowStickersRender()
+{
+    struct Arrow { const char *name; int width; int height; double seconds; };
+    static const Arrow arrows[] = {
+        {"ARROW_6658_ring_arrow", 200, 200, 0.48},
+        {"ARROW_6663_diagonal_nudge", 480, 480, 0.63},
+        {"ARROW_6665_cartoon_arrow", 1536, 1536, 1.0},
+        {"ARROW_6667_molded_arrow", 1536, 1152, 1.0},
+        {"ARROW_6669_plain_arrow", 1536, 863, 1.0},
+        {"ARROW_6671_outlined_left", 1536, 865, 1.0},
+        {"ARROW_6673_rounded_arrow", 640, 640, 1.0},
+        {"ARROW_6675_oscillating_arrow", 1500, 1500, 2.0},
+        {"ARROW_6679_pixel_click", 396, 293, 0.6},
+        {"ARROW_6681_heart_cursor", 520, 293, 1.86},
+        {"ARROW_6683_beveled_cursor", 1080, 1080, 1.3},
+        {"ARROW_6686_black_shadow_arrow", 1536, 1431, 1.0},
+    };
+    const QString library = QStringLiteral(DRIFT_TEST_DATA_DIR "/../../asset-library/");
+    QFile indexFile(library + QStringLiteral("index.json"));
+    QVERIFY(indexFile.open(QIODevice::ReadOnly));
+    const QJsonArray items = QJsonDocument::fromJson(indexFile.readAll()).object().value(QStringLiteral("items")).toArray();
+
+    for (const Arrow &arrow : arrows) {
+        const QString file = QStringLiteral("stickers/") + QLatin1String(arrow.name) + QStringLiteral(".json");
+        QJsonObject entry;
+        for (const QJsonValue &v : items) {
+            if (v.toObject().value(QStringLiteral("file")).toString() == file)
+                entry = v.toObject();
+        }
+        QVERIFY2(!entry.isEmpty(), arrow.name);
+        const QString category = entry.value(QStringLiteral("category")).toString();
+        QVERIFY2(category == QStringLiteral("annotations") || category == QStringLiteral("ui"), arrow.name);
+        const double previewAt = entry.value(QStringLiteral("previewAt")).toDouble(-1.0);
+        QVERIFY2(previewAt >= 0.0 && previewAt < arrow.seconds, arrow.name);
+
+        QFile f(library + file);
+        QVERIFY2(f.open(QIODevice::ReadOnly), arrow.name);
+        const QByteArray bytes = f.readAll();
+
+        const vec::InspectReport report = vec::inspectVector(bytes, VectorKind::Lottie);
+        QVERIFY2(report.ok, qPrintable(file + QLatin1Char(' ') + report.error));
+        QVERIFY2(report.unsupported.isEmpty(),
+                 qPrintable(file + QLatin1Char(' ') + report.unsupported.join(QLatin1String("; "))));
+        QVERIFY2(report.expressions.isEmpty(), arrow.name);
+        QCOMPARE(report.width, arrow.width);
+        QCOMPARE(report.height, arrow.height);
+        QCOMPARE(report.fps, 60.0);
+        QVERIFY2(qAbs(report.durationUs - secondsToUs(arrow.seconds)) < 20000, arrow.name);
+
+        VectorSource source;
+        source.kind = VectorKind::Lottie;
+        source.source = QString::fromUtf8(bytes);
+        for (const double seconds : {0.0, arrow.seconds / 2.0, arrow.seconds - 1.0 / 60.0})
+            QVERIFY2(!renderAt(source, seconds, QSize(256, 256)).isNull(), arrow.name);
+
+        const QImage still = renderAt(source, previewAt, QSize(256, 256));
+        QVERIFY2(!still.isNull(), arrow.name);
+        int opaque = 0;
+        for (int y = 0; y < still.height(); ++y) {
+            for (int x = 0; x < still.width(); ++x)
+                opaque += qAlpha(still.pixel(x, y)) > 100 ? 1 : 0;
+        }
+        QVERIFY2(opaque > 200, arrow.name);
     }
 }
 

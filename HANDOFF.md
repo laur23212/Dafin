@@ -1544,3 +1544,11 @@ do not guess. Not creator-approved until a native export is reviewed.
 ## Open creator decisions
 15_A for totalSteps != 5; 15_B 178 px track; 14_A gaps 94/+24; 14_B gaps 71/73; no text wrapping;
 12B_C two fixed items; motion-tracking binding not included.
+# HANDOFF: Clean Arrow stickers (12), branch `claude/clean-arrow-stickers`
+Base `origin/dafin-edition` 065ae87. NOT pushed: the user asked for files for a push chat.
+Details: the "Clean Arrow stickers (12)" row in `DAFIN.md`.
+- One commit: 12 stickers (`ARROW_*.json`, bytes identical to the handoff), `index.json` entries, the `ARROW_*` glob in
+  `CMakeLists.txt`, the test `cleanArrowStickersRender` (Vector), docs.
+- Handoff `Dafin_Master_Sticker_Handoff_2026-12-18_R1`: all 20 SHA-256 PASS; licence HOLD, native gates NOT RUN.
+- NOT run: nothing compiled; no Qt, no Skottie. Six of the twelve are one still image (no motion) - the creator approved them as they are.
+- Before this reaches users: native check in Dafin (preview, tip anchors, transparency, export, Windows/Linux performance) and rights clearance.

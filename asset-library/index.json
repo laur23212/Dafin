@@ -3758,6 +3758,159 @@
    "license": "Original Dafin / ChatGPT artwork",
    "previewAt": 3.0,
    "duration": 4.0
+  },
+  {
+   "id": "dafin-elements-arrow-6658-ring-arrow",
+   "kind": "sticker",
+   "title": "Ring and Arrow",
+   "tags": "annotations arrow ring circle highlight callout pointer annotation look here red clean arrow",
+   "category": "annotations",
+   "file": "stickers/ARROW_6658_ring_arrow.json",
+   "author": "Dafin / ChatGPT",
+   "license": "Original Dafin / ChatGPT artwork (licence review pending)",
+   "previewAt": 0.2,
+   "duration": 0.48
+  },
+  {
+   "id": "dafin-elements-arrow-6663-diagonal-nudge",
+   "kind": "sticker",
+   "title": "Diagonal Nudge Arrow",
+   "tags": "annotations arrow diagonal nudge pointer annotation look here brush red clean arrow",
+   "category": "annotations",
+   "file": "stickers/ARROW_6663_diagonal_nudge.json",
+   "author": "Dafin / ChatGPT",
+   "license": "Original Dafin / ChatGPT artwork (licence review pending)",
+   "previewAt": 0.3,
+   "duration": 0.63
+  },
+  {
+   "id": "dafin-elements-arrow-6665-cartoon-arrow",
+   "kind": "sticker",
+   "title": "Cartoon Arrow",
+   "tags": "annotations arrow cartoon pointer annotation red outline clean arrow",
+   "category": "annotations",
+   "file": "stickers/ARROW_6665_cartoon_arrow.json",
+   "author": "Dafin / ChatGPT",
+   "license": "Original Dafin / ChatGPT artwork (licence review pending)",
+   "previewAt": 0,
+   "duration": 1.0
+  },
+  {
+   "id": "dafin-elements-arrow-6667-molded-arrow",
+   "kind": "sticker",
+   "title": "Molded Arrow",
+   "tags": "annotations arrow molded 3d glossy pointer annotation red clean arrow",
+   "category": "annotations",
+   "file": "stickers/ARROW_6667_molded_arrow.json",
+   "author": "Dafin / ChatGPT",
+   "license": "Original Dafin / ChatGPT artwork (licence review pending)",
+   "previewAt": 0,
+   "duration": 1.0
+  },
+  {
+   "id": "dafin-elements-arrow-6669-plain-arrow",
+   "kind": "sticker",
+   "title": "Plain Arrow",
+   "tags": "annotations arrow plain flat pointer annotation red simple clean arrow",
+   "category": "annotations",
+   "file": "stickers/ARROW_6669_plain_arrow.json",
+   "author": "Dafin / ChatGPT",
+   "license": "Original Dafin / ChatGPT artwork (licence review pending)",
+   "previewAt": 0,
+   "duration": 1.0
+  },
+  {
+   "id": "dafin-elements-arrow-6671-outlined-left",
+   "kind": "sticker",
+   "title": "Outlined Left Arrow",
+   "tags": "annotations arrow left outlined pointer annotation red back previous clean arrow",
+   "category": "annotations",
+   "file": "stickers/ARROW_6671_outlined_left.json",
+   "author": "Dafin / ChatGPT",
+   "license": "Original Dafin / ChatGPT artwork (licence review pending)",
+   "previewAt": 0,
+   "duration": 1.0
+  },
+  {
+   "id": "dafin-elements-arrow-6673-rounded-arrow",
+   "kind": "sticker",
+   "title": "Rounded Arrow",
+   "tags": "annotations arrow rounded line pointer annotation red next right clean arrow",
+   "category": "annotations",
+   "file": "stickers/ARROW_6673_rounded_arrow.json",
+   "author": "Dafin / ChatGPT",
+   "license": "Original Dafin / ChatGPT artwork (licence review pending)",
+   "previewAt": 0,
+   "duration": 1.0
+  },
+  {
+   "id": "dafin-elements-arrow-6675-oscillating-arrow",
+   "kind": "sticker",
+   "title": "Oscillating Arrow",
+   "tags": "annotations arrow oscillating moving sliding pointer annotation red right clean arrow",
+   "category": "annotations",
+   "file": "stickers/ARROW_6675_oscillating_arrow.json",
+   "author": "Dafin / ChatGPT",
+   "license": "Original Dafin / ChatGPT artwork (licence review pending)",
+   "previewAt": 1.0,
+   "duration": 2.0
+  },
+  {
+   "id": "dafin-elements-arrow-6686-black-shadow-arrow",
+   "kind": "sticker",
+   "title": "Black Shadow Arrow",
+   "tags": "annotations arrow black shadow drop shadow bold pointer annotation red diagonal clean arrow",
+   "category": "annotations",
+   "file": "stickers/ARROW_6686_black_shadow_arrow.json",
+   "author": "Dafin / ChatGPT",
+   "license": "Original Dafin / ChatGPT artwork (licence review pending)",
+   "previewAt": 0,
+   "duration": 1.0
+  },
+  {
+   "id": "dafin-elements-arrow-6679-pixel-click",
+   "kind": "sticker",
+   "title": "Pixel Click Cursor",
+   "tags": "ui utility annotations cursor pixel click retro mouse pointer tap tutorial screen red clean arrow",
+   "category": "ui",
+   "categories": [
+    "annotations"
+   ],
+   "file": "stickers/ARROW_6679_pixel_click.json",
+   "author": "Dafin / ChatGPT",
+   "license": "Original Dafin / ChatGPT artwork (licence review pending)",
+   "previewAt": 0.2,
+   "duration": 0.6
+  },
+  {
+   "id": "dafin-elements-arrow-6681-heart-cursor",
+   "kind": "sticker",
+   "title": "Heart Cursor",
+   "tags": "ui utility annotations cursor heart click mouse pointer love like tutorial screen clean arrow",
+   "category": "ui",
+   "categories": [
+    "annotations"
+   ],
+   "file": "stickers/ARROW_6681_heart_cursor.json",
+   "author": "Dafin / ChatGPT",
+   "license": "Original Dafin / ChatGPT artwork (licence review pending)",
+   "previewAt": 1.2,
+   "duration": 1.86
+  },
+  {
+   "id": "dafin-elements-arrow-6683-beveled-cursor",
+   "kind": "sticker",
+   "title": "Beveled Cursor",
+   "tags": "ui utility annotations cursor beveled 3d mouse pointer click tutorial screen red clean arrow",
+   "category": "ui",
+   "categories": [
+    "annotations"
+   ],
+   "file": "stickers/ARROW_6683_beveled_cursor.json",
+   "author": "Dafin / ChatGPT",
+   "license": "Original Dafin / ChatGPT artwork (licence review pending)",
+   "previewAt": 0.6,
+   "duration": 1.3
   }
  ]
 }
