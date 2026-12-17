@@ -1118,7 +1118,15 @@ FrameCompositor::RenderOptions PlaybackEngine::playbackRenderOptions(PreviewStre
             static_cast<double>(streamState.renderHeight) / qMax(1, m_project->height());
         fit = qMin(1.0, qMin(widthScale, heightScale));
     }
-    options.previewScale = qBound(kMinPreviewScale, fit * qualityFraction, 1.0);
+    // Half and Quarter are fractions of the project resolution, not of the panel: a project
+    // shrunk to a small panel and then halved again rendered at a fraction of the pixels the
+    // panel shows and was stretched back up, which looked far softer than other editors' 1/2 and
+    // 1/4. Low-spec and safe mode keep the cheaper panel-relative scale, and Eighth is the
+    // deliberate soft step, so both stay as they were.
+    const bool projectRelative = (m_previewQuality == QStringLiteral("half")
+                                  || m_previewQuality == QStringLiteral("quarter"))
+                                 && !drift::lowspec::active() && !drift::safemode::active();
+    options.previewScale = qBound(kMinPreviewScale, (projectRelative ? 1.0 : fit) * qualityFraction, 1.0);
 
     // Buffer decoded frames ahead of the playhead only while playback is actually
     // running: paused frames have no deadline to miss, and read-ahead during

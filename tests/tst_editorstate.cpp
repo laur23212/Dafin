@@ -17537,6 +17537,18 @@ void EditorStateTest::previewQualityEighthRendersAtOneEighth()
         QCOMPARE(playback->previewRenderScale(), scale);
     }
 
+    // A panel much smaller than the project: Half and Quarter still mean half and a quarter of
+    // the project, not of the panel-fitted frame; Full and Eighth stay panel-relative.
+    playback->setPreviewRenderSize(state.project()->width() / 4, state.project()->height() / 4);
+    playback->setPreviewQuality(QStringLiteral("full"));
+    QCOMPARE(playback->previewRenderScale(), 0.25);
+    playback->setPreviewQuality(QStringLiteral("half"));
+    QCOMPARE(playback->previewRenderScale(), 0.5);
+    playback->setPreviewQuality(QStringLiteral("quarter"));
+    QCOMPARE(playback->previewRenderScale(), 0.25);
+    playback->setPreviewQuality(QStringLiteral("eighth"));
+    QCOMPARE(playback->previewRenderScale(), 0.25 * 0.125);
+
     playback->setPreviewQuality(QStringLiteral("sixteenth"));
     QCOMPARE(playback->previewQuality(), QStringLiteral("eighth"));
 }
