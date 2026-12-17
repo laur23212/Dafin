@@ -1,3 +1,20 @@
+# HANDOFF: GIF title effects (22 templates, 9 Title FX effects, 11 fonts), branch `claude/gif-title-effects`
+Base: `origin/dafin-edition` (065ae87). One commit. NOT pushed: the user asked for files for a push chat, which
+merges it (CLAUDE.md rules 2-3). No Qt in the cloud session: **not compiled or run in Dafin; CI is the first build.**
+Done (row "GIF title effects" in `DAFIN.md`):
+- 22 title templates `presets/text-styles/gif-*.json` (Titles › Text styles; panel categories from `presets/title-index.json`),
+  4 animation presets `presets/text-animations/gif-*.json`, 9 GPU effects `effects/title_fx_*` (new CMake list
+  `DAFIN_TITLE_FX_EFFECTS`, appended to `DRIFT_CORE_EFFECTS`), 11 font folders in `title-fonts/`.
+- `tst_editorstate::assetHandoffPackagesLoadAndApply` now expects 273 `dafin.*`/`chatgpt.*` effects (264 + 9).
+- Checked here: every shader compiled and rendered on Mesa llvmpipe (GL 4.5 core, `#version 330 core`); templates pass a
+  Python mirror of `validateTitleTemplate` (0 errors, 0 warnings); previews at one word, "Hi" and a long wrapped phrase.
+- `dafin --check-template presets/text-styles/gif-<name>.json --out check` for a few (fly-high-script, cartoon-sunset,
+  blink-outline, neon-speed, light-rays): validator clean, quick controls round-trip.
+- Titles › Text styles: add each, type one word, then a long phrase: the box re-wraps, nothing is cut (rays/glow/stars need the
+  padding they have), Romanian letters show (Shrikhand has no ț).
+- Effects panel: the nine Title FX effects list with thumbnails and apply to a text clip.
+- Possible catches: `Blinking Letters` relies on fill opacity per letter (the outline and its stroke stay lit); `3D Swing` leans
+  each glyph (block skew is per fragment); Coiny's descender was fixed in the file (README).
 # HANDOFF: drag-select autoscroll eases in, branch `claude/marquee-ease-in`
 which follows CLAUDE.md rules 2-3 (idle check, Tests, merge).
 From the user's recording of Filmora: with the pointer held past the bottom edge during a drag-select, nothing

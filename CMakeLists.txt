@@ -501,6 +501,13 @@ list(APPEND DRIFT_CORE_EFFECTS ${DAFIN_BRUSH_EFFECTS})
 # filmed with a camera (focus fall-off, pixel grid, lens). Dafin's own, in no add-on.
 set(DAFIN_SCREEN_EFFECTS filmed_screen)
 list(APPEND DRIFT_CORE_EFFECTS ${DAFIN_SCREEN_EFFECTS})
+
+# Dafin: Title FX, the clip effects the GIF title templates (presets/text-styles/gif-*.json) use: made for
+# a title's own see-through image. Dafin's own, in no add-on, so every installer must carry them.
+set(DAFIN_TITLE_FX_EFFECTS
+    title_fx_boil title_fx_bubbles title_fx_doodle_stars title_fx_glitch title_fx_glitter
+    title_fx_glow_pulse title_fx_light_rays title_fx_liquid title_fx_speed_streaks)
+list(APPEND DRIFT_CORE_EFFECTS ${DAFIN_TITLE_FX_EFFECTS})
 list(APPEND DRIFT_CORE_TRANSITIONS ${DAFIN_HANDOFF_TRANSITIONS})
 # Dafin Motion Pack (docs/gpu-transitions.md "Dafin Motion Pack"): 49 original transitions made from
 # the creator's reference GIFs (zoom distortions, liquid and splash reveals, shape sequences, glitch

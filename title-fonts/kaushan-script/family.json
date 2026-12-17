@@ -1,0 +1,14 @@
+{
+  "id": "kaushan-script",
+  "family": "Kaushan Script",
+  "category": "playful",
+  "license": "OFL-1.1",
+  "order": 0,
+  "faces": [
+    {
+      "file": "KaushanScript-Regular.ttf",
+      "weight": 400,
+      "styleName": "Regular"
+    }
+  ]
+}

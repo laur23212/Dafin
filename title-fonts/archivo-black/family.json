@@ -1,0 +1,14 @@
+{
+  "id": "archivo-black",
+  "family": "Archivo Black",
+  "category": "impact",
+  "license": "OFL-1.1",
+  "order": 0,
+  "faces": [
+    {
+      "file": "ArchivoBlack-Regular.ttf",
+      "weight": 400,
+      "styleName": "Regular"
+    }
+  ]
+}

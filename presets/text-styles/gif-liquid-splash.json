@@ -1,0 +1,149 @@
+{
+  "format": 1,
+  "id": "dafin.gif.liquid-splash",
+  "label": "Liquid Splash",
+  "description": "Light watery capitals with rippling edges and droplets splashing up from the letters.",
+  "category": "kids",
+  "kind": "title",
+  "tags": [
+    "liquid",
+    "water",
+    "splash",
+    "drops",
+    "light blue",
+    "fresh",
+    "summer"
+  ],
+  "sampleText": "LIQUID",
+  "requires": {
+    "fonts": [
+      "Montserrat Titles"
+    ]
+  },
+  "style": {
+    "fontFamily": "Montserrat Titles",
+    "fontWeight": 900,
+    "pixelSize": 130,
+    "italic": false,
+    "align": "center",
+    "valign": "center",
+    "wordWrap": true,
+    "lineHeight": 1.1,
+    "letterSpacing": 8,
+    "textCase": "upper",
+    "effectPadding": 120,
+    "layers": [
+      {
+        "id": "fill",
+        "kind": "fill",
+        "paint": {
+          "kind": "solid",
+          "color": "#3cc8ff"
+        }
+      }
+    ],
+    "animation": {
+      "in": {
+        "preset": "blur-in",
+        "params": {
+          "duration": 0.4,
+          "blur": 20
+        }
+      },
+      "out": {
+        "preset": "blur-in",
+        "params": {
+          "duration": 0.3,
+          "ease": "easeIn"
+        }
+      },
+      "timing": {
+        "fit": true,
+        "maxReadMs": 400
+      }
+    }
+  },
+  "effects": [
+    {
+      "key": "liquid",
+      "effect": "dafin.titlefx.liquid",
+      "parameters": {
+        "amount": 1,
+        "colorTop": "#a8ecff",
+        "colorMid": "#4fd2ff",
+        "colorDeep": "#22aef5",
+        "colorBottom": "#1e86e8",
+        "waveSize": 0.75,
+        "speed": 0.8,
+        "level": 1,
+        "wobble": 0.65,
+        "droplets": 0.7
+      }
+    }
+  ],
+  "controls": [
+    {
+      "id": "text",
+      "label": "Text",
+      "type": "text",
+      "bind": "text"
+    },
+    {
+      "id": "font",
+      "label": "Font",
+      "type": "font",
+      "bind": "font.family"
+    },
+    {
+      "id": "size",
+      "label": "Text size",
+      "type": "scalar",
+      "bind": "font.size",
+      "min": 40,
+      "max": 260,
+      "step": 1,
+      "unit": "px"
+    },
+    {
+      "id": "surface",
+      "label": "Light water",
+      "type": "color",
+      "bind": "effect.liquid.colorTop",
+      "group": "Liquid"
+    },
+    {
+      "id": "shallow",
+      "label": "Water",
+      "type": "color",
+      "bind": "effect.liquid.colorMid",
+      "group": "Liquid"
+    },
+    {
+      "id": "deep",
+      "label": "Deep water",
+      "type": "color",
+      "bind": "effect.liquid.colorDeep",
+      "group": "Liquid"
+    },
+    {
+      "id": "drops",
+      "label": "Droplets",
+      "type": "scalar",
+      "bind": "effect.liquid.droplets",
+      "min": 0,
+      "max": 1,
+      "step": 0.01,
+      "group": "Liquid"
+    },
+    {
+      "id": "wobble",
+      "label": "Wobbly edges",
+      "type": "scalar",
+      "bind": "effect.liquid.wobble",
+      "min": 0,
+      "max": 1,
+      "step": 0.01,
+      "group": "Liquid"
+    }
+  ]
+}

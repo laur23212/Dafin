@@ -1,0 +1,17 @@
+{
+  "id": "dafin.titlefx.speed-streaks",
+  "displayName": "Title Speed Streaks",
+  "category": "impact",
+  "tags": ["speed", "streaks", "motion", "neon", "trail", "light", "title", "text"],
+  "thumbnail": "thumbnail.png",
+  "order": 906,
+  "backend": "gpu",
+  "parameters": [
+    { "identifier": "intensity", "displayName": "Intensity", "type": "float", "minValue": 0, "maxValue": 2, "defaultValue": 0.8 },
+    { "identifier": "reach", "displayName": "Length", "type": "float", "minValue": 0, "maxValue": 1, "defaultValue": 0.45 },
+    { "identifier": "flicker", "displayName": "Flicker", "type": "float", "minValue": 0, "maxValue": 1, "defaultValue": 0.5 },
+    { "identifier": "direction", "displayName": "Direction", "type": "float", "minValue": -1, "maxValue": 1, "defaultValue": 0 }
+  ],
+  "pipeline": { "intermediateBuffers": [], "passes": [
+    { "passIndex": 0, "fragmentShader": "main.frag", "inputs": [ { "type": "source_texture" } ], "output": { "type": "canvas" } } ] }
+}

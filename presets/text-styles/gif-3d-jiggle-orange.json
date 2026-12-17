@@ -1,0 +1,175 @@
+{
+  "format": 1,
+  "id": "dafin.gif.3d-jiggle-orange",
+  "label": "3D Jiggle",
+  "description": "Yellow rounded letters on a deep orange 3D block, tilted, every letter jiggling on its own.",
+  "category": "kids",
+  "kind": "title",
+  "tags": [
+    "3d",
+    "extrude",
+    "orange",
+    "yellow",
+    "jiggle",
+    "cartoon",
+    "bold"
+  ],
+  "sampleText": "Text GIF",
+  "requires": {
+    "fonts": [
+      "Coiny"
+    ]
+  },
+  "style": {
+    "fontFamily": "Coiny",
+    "fontWeight": 400,
+    "pixelSize": 130,
+    "italic": false,
+    "align": "center",
+    "valign": "center",
+    "wordWrap": true,
+    "lineHeight": 1.3,
+    "letterSpacing": 0,
+    "textCase": "none",
+    "warp": "rise",
+    "warpAmount": 22,
+    "layers": [
+      {
+        "id": "extrude",
+        "kind": "extrude",
+        "paint": {
+          "kind": "solid",
+          "color": "#ff5a00"
+        },
+        "width": 36,
+        "extrudeAngle": 128,
+        "extrudeDarken": 0.35,
+        "extrudeSteps": 24
+      },
+      {
+        "id": "stroke",
+        "kind": "stroke",
+        "paint": {
+          "kind": "solid",
+          "color": "#ff8c00"
+        },
+        "width": 4,
+        "strokeAlign": "outside"
+      },
+      {
+        "id": "fill",
+        "kind": "fill",
+        "paint": {
+          "kind": "solid",
+          "color": "#ffe600"
+        }
+      }
+    ],
+    "animation": {
+      "in": {
+        "preset": "pop",
+        "params": {
+          "duration": 0.3,
+          "stagger": 0.04,
+          "unit": "character",
+          "ease": "back",
+          "from": 30
+        }
+      },
+      "loop": {
+        "preset": "dafin.gif.letter-wobble",
+        "params": {
+          "angle": 3,
+          "lift": 2.5,
+          "speed": 2.6
+        }
+      },
+      "out": {
+        "preset": "pop",
+        "params": {
+          "duration": 0.2,
+          "ease": "easeIn",
+          "from": 30
+        }
+      },
+      "timing": {
+        "fit": true,
+        "maxReadMs": 400
+      }
+    }
+  },
+  "effects": [],
+  "controls": [
+    {
+      "id": "text",
+      "label": "Text",
+      "type": "text",
+      "bind": "text"
+    },
+    {
+      "id": "font",
+      "label": "Font",
+      "type": "font",
+      "bind": "font.family"
+    },
+    {
+      "id": "size",
+      "label": "Text size",
+      "type": "scalar",
+      "bind": "font.size",
+      "min": 40,
+      "max": 260,
+      "step": 1,
+      "unit": "px"
+    },
+    {
+      "id": "face",
+      "label": "Face",
+      "type": "color",
+      "bind": "layer.fill.color",
+      "group": "Colours"
+    },
+    {
+      "id": "rim",
+      "label": "Rim",
+      "type": "color",
+      "bind": "layer.stroke.color",
+      "group": "Colours"
+    },
+    {
+      "id": "side",
+      "label": "3D side",
+      "type": "color",
+      "bind": "layer.extrude.color",
+      "group": "Colours"
+    },
+    {
+      "id": "depth",
+      "label": "3D depth",
+      "type": "scalar",
+      "bind": "layer.extrude.width",
+      "min": 0,
+      "max": 80,
+      "step": 1,
+      "unit": "px",
+      "group": "3D"
+    },
+    {
+      "id": "tilt",
+      "label": "Tilt",
+      "type": "scalar",
+      "bind": "warpAmount",
+      "min": -60,
+      "max": 60,
+      "step": 1,
+      "group": "3D"
+    },
+    {
+      "id": "jiggle",
+      "label": "Jiggle",
+      "type": "bool",
+      "bind": "animation.loop.enabled",
+      "group": "Motion"
+    }
+  ]
+}

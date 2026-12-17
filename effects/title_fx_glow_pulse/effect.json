@@ -1,0 +1,19 @@
+{
+  "id": "dafin.titlefx.glow-pulse",
+  "displayName": "Title Glow Pulse",
+  "category": "dreamy",
+  "tags": ["glow", "pulse", "neon", "gold", "breathe", "title", "text"],
+  "thumbnail": "thumbnail.png",
+  "order": 908,
+  "backend": "gpu",
+  "parameters": [
+    { "identifier": "intensity", "displayName": "Intensity", "type": "float", "minValue": 0, "maxValue": 2, "defaultValue": 1.2 },
+    { "identifier": "glowSize", "displayName": "Size", "type": "float", "minValue": 0, "maxValue": 1, "defaultValue": 0.7 },
+    { "identifier": "glowColor", "displayName": "Glow colour", "type": "color", "defaultValue": "#ffc21a" },
+    { "identifier": "textColour", "displayName": "Use text colours", "type": "float", "minValue": 0, "maxValue": 1, "defaultValue": 0 },
+    { "identifier": "speed", "displayName": "Pulse speed", "type": "float", "minValue": 0, "maxValue": 4, "defaultValue": 0.7 },
+    { "identifier": "depth", "displayName": "Pulse depth", "type": "float", "minValue": 0, "maxValue": 1, "defaultValue": 0.55 }
+  ],
+  "pipeline": { "intermediateBuffers": [], "passes": [
+    { "passIndex": 0, "fragmentShader": "main.frag", "inputs": [ { "type": "source_texture" } ], "output": { "type": "canvas" } } ] }
+}

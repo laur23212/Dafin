@@ -1,0 +1,14 @@
+{
+  "id": "shrikhand",
+  "family": "Shrikhand",
+  "category": "playful",
+  "license": "OFL-1.1",
+  "order": 0,
+  "faces": [
+    {
+      "file": "Shrikhand-Regular.ttf",
+      "weight": 400,
+      "styleName": "Regular"
+    }
+  ]
+}

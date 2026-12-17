@@ -1,0 +1,159 @@
+{
+  "format": 1,
+  "id": "dafin.gif.3d-swing-lovely",
+  "label": "3D Swing Lovely",
+  "description": "Soft pink letters on a coral 3D block that swing gently back and forth as if hanging in space.",
+  "category": "kids",
+  "kind": "title",
+  "tags": [
+    "3d",
+    "extrude",
+    "pink",
+    "coral",
+    "swing",
+    "cute",
+    "love"
+  ],
+  "sampleText": "Lovely",
+  "requires": {
+    "fonts": [
+      "Rammetto One"
+    ]
+  },
+  "style": {
+    "fontFamily": "Rammetto One",
+    "fontWeight": 400,
+    "pixelSize": 110,
+    "italic": false,
+    "align": "center",
+    "valign": "center",
+    "wordWrap": true,
+    "lineHeight": 0.9,
+    "letterSpacing": 0,
+    "textCase": "none",
+    "warp": "rise",
+    "warpAmount": -18,
+    "layers": [
+      {
+        "id": "extrude",
+        "kind": "extrude",
+        "paint": {
+          "kind": "solid",
+          "color": "#ff6b6b"
+        },
+        "width": 30,
+        "extrudeAngle": 58,
+        "extrudeDarken": 0.0,
+        "extrudeSteps": 20
+      },
+      {
+        "id": "fill",
+        "kind": "fill",
+        "paint": {
+          "kind": "solid",
+          "color": "#ffc4c4"
+        }
+      }
+    ],
+    "animation": {
+      "in": {
+        "preset": "zoom-in",
+        "params": {
+          "duration": 0.4,
+          "from": 40
+        }
+      },
+      "loop": {
+        "preset": "dafin.gif.swing-3d",
+        "params": {
+          "angle": 6,
+          "skew": 10,
+          "speed": 0.3
+        }
+      },
+      "out": {
+        "preset": "fade",
+        "params": {
+          "duration": 0.25,
+          "ease": "easeIn"
+        }
+      },
+      "timing": {
+        "fit": true,
+        "maxReadMs": 400
+      }
+    }
+  },
+  "effects": [],
+  "controls": [
+    {
+      "id": "text",
+      "label": "Text",
+      "type": "text",
+      "bind": "text"
+    },
+    {
+      "id": "font",
+      "label": "Font",
+      "type": "font",
+      "bind": "font.family"
+    },
+    {
+      "id": "size",
+      "label": "Text size",
+      "type": "scalar",
+      "bind": "font.size",
+      "min": 40,
+      "max": 260,
+      "step": 1,
+      "unit": "px"
+    },
+    {
+      "id": "face",
+      "label": "Face",
+      "type": "color",
+      "bind": "layer.fill.color",
+      "group": "Colours"
+    },
+    {
+      "id": "side",
+      "label": "3D side",
+      "type": "color",
+      "bind": "layer.extrude.color",
+      "group": "Colours"
+    },
+    {
+      "id": "depth",
+      "label": "3D depth",
+      "type": "scalar",
+      "bind": "layer.extrude.width",
+      "min": 0,
+      "max": 80,
+      "step": 1,
+      "unit": "px",
+      "group": "3D"
+    },
+    {
+      "id": "swing",
+      "label": "Swing",
+      "type": "scalar",
+      "bind": "animation.loop.param.angle",
+      "min": 0,
+      "max": 20,
+      "step": 0.5,
+      "unit": "°",
+      "group": "Motion"
+    },
+    {
+      "id": "swingSpeed",
+      "label": "Swing speed",
+      "type": "scalar",
+      "bind": "animation.loop.param.speed",
+      "min": 0.05,
+      "max": 3,
+      "step": 0.05,
+      "unit": "Hz",
+      "group": "Motion"
+    }
+  ]
+}

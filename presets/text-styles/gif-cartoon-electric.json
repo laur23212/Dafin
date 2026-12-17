@@ -1,0 +1,217 @@
+{
+  "format": 1,
+  "id": "dafin.gif.cartoon-electric",
+  "label": "Cartoon Electric",
+  "description": "Chunky cartoon letters with a top-to-bottom gradient, a thick outline and a solid 3D edge; each letter rocks on its own.",
+  "category": "kids",
+  "kind": "title",
+  "tags": [
+    "cartoon",
+    "bold",
+    "3d",
+    "gradient",
+    "wobble",
+    "fun",
+    "blue",
+    "teal",
+    "yellow"
+  ],
+  "sampleText": "LIGHT",
+  "requires": {
+    "fonts": [
+      "Sigmar"
+    ]
+  },
+  "style": {
+    "fontFamily": "Sigmar",
+    "fontWeight": 400,
+    "pixelSize": 128,
+    "italic": false,
+    "align": "center",
+    "valign": "center",
+    "wordWrap": true,
+    "lineHeight": 0.8,
+    "letterSpacing": 2,
+    "textCase": "upper",
+    "warp": "rise",
+    "warpAmount": 14,
+    "layers": [
+      {
+        "id": "extrude",
+        "kind": "extrude",
+        "paint": {
+          "kind": "solid",
+          "color": "#1919ff"
+        },
+        "width": 14,
+        "extrudeAngle": 62,
+        "extrudeDarken": 0.12,
+        "extrudeSteps": 12
+      },
+      {
+        "id": "edge",
+        "kind": "shadow",
+        "paint": {
+          "kind": "solid",
+          "color": "#1919ff"
+        },
+        "offsetX": 6.5,
+        "offsetY": 12.5,
+        "blur": 0,
+        "opacity": 1.0
+      },
+      {
+        "id": "stroke",
+        "kind": "stroke",
+        "paint": {
+          "kind": "solid",
+          "color": "#1919ff"
+        },
+        "width": 7,
+        "strokeAlign": "outside"
+      },
+      {
+        "id": "fill",
+        "kind": "fill",
+        "paint": {
+          "kind": "gradient",
+          "gradient": {
+            "kind": "linear",
+            "angle": 90,
+            "space": "line",
+            "stops": [
+              {
+                "pos": 0,
+                "color": "#14e3c8"
+              },
+              {
+                "pos": 1,
+                "color": "#f4f25b"
+              }
+            ]
+          }
+        }
+      }
+    ],
+    "animation": {
+      "in": {
+        "preset": "pop",
+        "params": {
+          "duration": 0.3,
+          "stagger": 0.04,
+          "unit": "character",
+          "ease": "back",
+          "from": 40
+        }
+      },
+      "loop": {
+        "preset": "dafin.gif.letter-wobble",
+        "params": {
+          "angle": 3.5,
+          "lift": 3,
+          "speed": 1.4
+        }
+      },
+      "out": {
+        "preset": "pop",
+        "params": {
+          "duration": 0.2,
+          "ease": "easeIn",
+          "from": 40
+        }
+      },
+      "timing": {
+        "fit": true,
+        "maxReadMs": 400
+      }
+    }
+  },
+  "effects": [],
+  "controls": [
+    {
+      "id": "text",
+      "label": "Text",
+      "type": "text",
+      "bind": "text"
+    },
+    {
+      "id": "font",
+      "label": "Font",
+      "type": "font",
+      "bind": "font.family"
+    },
+    {
+      "id": "size",
+      "label": "Text size",
+      "type": "scalar",
+      "bind": "font.size",
+      "min": 40,
+      "max": 260,
+      "step": 1,
+      "unit": "px"
+    },
+    {
+      "id": "top",
+      "label": "Top colour",
+      "type": "color",
+      "bind": "layer.fill.gradient.stop.0.color",
+      "group": "Colours"
+    },
+    {
+      "id": "bottom",
+      "label": "Bottom colour",
+      "type": "color",
+      "bind": "layer.fill.gradient.stop.1.color",
+      "group": "Colours"
+    },
+    {
+      "id": "outline",
+      "label": "Outline",
+      "type": "color",
+      "bind": "layer.stroke.color",
+      "group": "Colours"
+    },
+    {
+      "id": "edgeColor",
+      "label": "3D edge",
+      "type": "color",
+      "bind": "layer.extrude.color",
+      "group": "Colours"
+    },
+    {
+      "id": "edgeBack",
+      "label": "3D edge back",
+      "type": "color",
+      "bind": "layer.edge.color",
+      "group": "Colours"
+    },
+    {
+      "id": "tilt",
+      "label": "Tilt",
+      "type": "scalar",
+      "bind": "warpAmount",
+      "min": -60,
+      "max": 60,
+      "step": 1,
+      "group": "Shape"
+    },
+    {
+      "id": "wobble",
+      "label": "Wobbling letters",
+      "type": "bool",
+      "bind": "animation.loop.enabled",
+      "group": "Motion"
+    },
+    {
+      "id": "wobbleAngle",
+      "label": "Wobble",
+      "type": "scalar",
+      "bind": "animation.loop.param.angle",
+      "min": 0,
+      "max": 15,
+      "step": 0.5,
+      "unit": "°",
+      "group": "Motion"
+    }
+  ]
+}

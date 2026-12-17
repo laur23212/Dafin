@@ -1,0 +1,177 @@
+{
+  "format": 1,
+  "id": "dafin.gif.blink-outline",
+  "label": "Blink Outline",
+  "description": "Thin white outline letters that light up and go dark at random, each with its own glow, like a sign coming to life.",
+  "category": "neon",
+  "kind": "title",
+  "tags": [
+    "blink",
+    "neon",
+    "outline",
+    "flicker",
+    "sign",
+    "glow",
+    "white"
+  ],
+  "sampleText": "BLINK",
+  "requires": {
+    "fonts": [
+      "Montserrat Titles"
+    ]
+  },
+  "style": {
+    "fontFamily": "Montserrat Titles",
+    "fontWeight": 800,
+    "pixelSize": 150,
+    "italic": false,
+    "align": "center",
+    "valign": "center",
+    "wordWrap": true,
+    "lineHeight": 1.1,
+    "letterSpacing": 3,
+    "textCase": "upper",
+    "layers": [
+      {
+        "id": "stroke",
+        "kind": "stroke",
+        "paint": {
+          "kind": "solid",
+          "color": "#ffffff"
+        },
+        "width": 1.6,
+        "strokeAlign": "center",
+        "opacity": 0.8
+      },
+      {
+        "id": "halo",
+        "kind": "fill",
+        "paint": {
+          "kind": "solid",
+          "color": "#ffffff"
+        },
+        "blur": 16,
+        "opacity": 0.9
+      },
+      {
+        "id": "fill",
+        "kind": "fill",
+        "paint": {
+          "kind": "solid",
+          "color": "#ffffff"
+        }
+      }
+    ],
+    "animation": {
+      "in": {
+        "preset": "fade",
+        "params": {
+          "duration": 0.2
+        }
+      },
+      "loop": {
+        "preset": "dafin.gif.blink-letters",
+        "params": {
+          "lit": 45,
+          "speed": 1.4
+        }
+      },
+      "out": {
+        "preset": "fade",
+        "params": {
+          "duration": 0.2,
+          "ease": "easeIn"
+        }
+      },
+      "timing": {
+        "fit": true,
+        "maxReadMs": 200
+      }
+    }
+  },
+  "effects": [],
+  "controls": [
+    {
+      "id": "text",
+      "label": "Text",
+      "type": "text",
+      "bind": "text"
+    },
+    {
+      "id": "font",
+      "label": "Font",
+      "type": "font",
+      "bind": "font.family"
+    },
+    {
+      "id": "size",
+      "label": "Text size",
+      "type": "scalar",
+      "bind": "font.size",
+      "min": 40,
+      "max": 260,
+      "step": 1,
+      "unit": "px"
+    },
+    {
+      "id": "light",
+      "label": "Lit colour",
+      "type": "color",
+      "bind": "layer.fill.color",
+      "group": "Colours"
+    },
+    {
+      "id": "haloColor",
+      "label": "Glow colour",
+      "type": "color",
+      "bind": "layer.halo.color",
+      "group": "Colours"
+    },
+    {
+      "id": "outline",
+      "label": "Outline",
+      "type": "color",
+      "bind": "layer.stroke.color",
+      "group": "Colours"
+    },
+    {
+      "id": "haloSize",
+      "label": "Glow size",
+      "type": "scalar",
+      "bind": "layer.halo.blur",
+      "min": 0,
+      "max": 40,
+      "step": 1,
+      "unit": "px"
+    },
+    {
+      "id": "lit",
+      "label": "Lit letters",
+      "type": "scalar",
+      "bind": "animation.loop.param.lit",
+      "min": 0,
+      "max": 100,
+      "step": 1,
+      "unit": "%",
+      "group": "Blinking"
+    },
+    {
+      "id": "speed",
+      "label": "Blink speed",
+      "type": "scalar",
+      "bind": "animation.loop.param.speed",
+      "min": 0.2,
+      "max": 8,
+      "step": 0.1,
+      "unit": "Hz",
+      "group": "Blinking"
+    },
+    {
+      "id": "blink",
+      "label": "Blinking",
+      "type": "bool",
+      "bind": "animation.loop.enabled",
+      "group": "Blinking"
+    }
+  ]
+}

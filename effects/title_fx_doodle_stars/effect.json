@@ -1,0 +1,19 @@
+{
+  "id": "dafin.titlefx.doodle-stars",
+  "displayName": "Doodle Stars",
+  "category": "dreamy",
+  "tags": ["stars", "doodle", "hand drawn", "cute", "aesthetic", "title", "text"],
+  "thumbnail": "thumbnail.png",
+  "order": 907,
+  "backend": "gpu",
+  "parameters": [
+    { "identifier": "density", "displayName": "Stars", "type": "float", "minValue": 0, "maxValue": 1, "defaultValue": 0.45 },
+    { "identifier": "starSize", "displayName": "Size", "type": "float", "minValue": 0, "maxValue": 1, "defaultValue": 0.45 },
+    { "identifier": "lineWidth", "displayName": "Line width", "type": "float", "minValue": 0.5, "maxValue": 4, "defaultValue": 1.4 },
+    { "identifier": "starColor", "displayName": "Colour", "type": "color", "defaultValue": "#1a1a1a" },
+    { "identifier": "rate", "displayName": "Wobbles per second", "type": "float", "minValue": 1, "maxValue": 12, "defaultValue": 5, "step": 1 },
+    { "identifier": "spin", "displayName": "Sway", "type": "float", "minValue": 0, "maxValue": 2, "defaultValue": 0.6 }
+  ],
+  "pipeline": { "intermediateBuffers": [], "passes": [
+    { "passIndex": 0, "fragmentShader": "main.frag", "inputs": [ { "type": "source_texture" } ], "output": { "type": "canvas" } } ] }
+}

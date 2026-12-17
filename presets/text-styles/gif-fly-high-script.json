@@ -1,0 +1,177 @@
+{
+  "format": 1,
+  "id": "dafin.gif.fly-high-script",
+  "label": "Fly High Script",
+  "description": "Light-blue brush script with a white rim; the letters fly in on a swoosh and a swash underline draws itself beneath them.",
+  "category": "kinetic",
+  "kind": "title",
+  "tags": [
+    "script",
+    "brush",
+    "sporty",
+    "swash",
+    "fly",
+    "blue"
+  ],
+  "sampleText": "Fly High",
+  "requires": {
+    "fonts": [
+      "Kaushan Script"
+    ]
+  },
+  "style": {
+    "fontFamily": "Kaushan Script",
+    "fontWeight": 400,
+    "pixelSize": 140,
+    "italic": false,
+    "align": "center",
+    "valign": "center",
+    "wordWrap": true,
+    "lineHeight": 0.95,
+    "letterSpacing": 0,
+    "textCase": "none",
+    "underlineEnabled": true,
+    "underlineColor": "#7cb6de",
+    "underlineWidth": 7,
+    "underlineOffset": 16,
+    "layers": [
+      {
+        "id": "shadow",
+        "kind": "shadow",
+        "paint": {
+          "kind": "solid",
+          "color": "#24557a"
+        },
+        "offsetX": 0,
+        "offsetY": 4,
+        "blur": 6,
+        "opacity": 0.25
+      },
+      {
+        "id": "stroke",
+        "kind": "stroke",
+        "paint": {
+          "kind": "solid",
+          "color": "#ffffff"
+        },
+        "width": 3,
+        "strokeAlign": "outside"
+      },
+      {
+        "id": "fill",
+        "kind": "fill",
+        "paint": {
+          "kind": "solid",
+          "color": "#7cb6de"
+        }
+      }
+    ],
+    "animation": {
+      "in": {
+        "preset": "dafin.gif.fly-in",
+        "params": {
+          "duration": 0.45,
+          "stagger": 0.035,
+          "unit": "character",
+          "ease": "back"
+        }
+      },
+      "loop": {
+        "preset": "float",
+        "params": {
+          "amount": 0.05,
+          "speed": 0.4
+        }
+      },
+      "out": {
+        "preset": "blur-in",
+        "params": {
+          "duration": 0.35,
+          "ease": "easeIn"
+        }
+      },
+      "timing": {
+        "fit": true,
+        "maxReadMs": 600
+      }
+    },
+    "keyframes": {
+      "underlineReveal": {
+        "keyframes": [
+          {
+            "timeUs": 300000,
+            "value": 0
+          },
+          {
+            "timeUs": 850000,
+            "value": 1
+          }
+        ]
+      }
+    }
+  },
+  "effects": [],
+  "controls": [
+    {
+      "id": "text",
+      "label": "Text",
+      "type": "text",
+      "bind": "text"
+    },
+    {
+      "id": "font",
+      "label": "Font",
+      "type": "font",
+      "bind": "font.family"
+    },
+    {
+      "id": "size",
+      "label": "Text size",
+      "type": "scalar",
+      "bind": "font.size",
+      "min": 40,
+      "max": 260,
+      "step": 1,
+      "unit": "px"
+    },
+    {
+      "id": "ink",
+      "label": "Letters",
+      "type": "color",
+      "bind": "layer.fill.color",
+      "group": "Colours"
+    },
+    {
+      "id": "rim",
+      "label": "Rim",
+      "type": "color",
+      "bind": "layer.stroke.color",
+      "group": "Colours"
+    },
+    {
+      "id": "swash",
+      "label": "Swash underline",
+      "type": "bool",
+      "bind": "underline.enabled",
+      "group": "Swash"
+    },
+    {
+      "id": "swashColor",
+      "label": "Swash colour",
+      "type": "color",
+      "bind": "underline.color",
+      "group": "Swash"
+    },
+    {
+      "id": "entrance",
+      "label": "Entrance",
+      "type": "scalar",
+      "bind": "animation.in.duration",
+      "min": 0.1,
+      "max": 1.0,
+      "step": 0.01,
+      "unit": "s",
+      "group": "Motion"
+    }
+  ]
+}

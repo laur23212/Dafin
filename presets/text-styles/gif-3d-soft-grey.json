@@ -1,0 +1,161 @@
+{
+  "format": 1,
+  "id": "dafin.gif.3d-soft-grey",
+  "label": "Soft Grey 3D",
+  "description": "Light grey rounded letters with a dark rim on a charcoal 3D block; the letters jiggle softly.",
+  "category": "basic",
+  "kind": "title",
+  "tags": [
+    "3d",
+    "extrude",
+    "grey",
+    "gray",
+    "soft",
+    "rounded",
+    "jiggle"
+  ],
+  "sampleText": "Title",
+  "requires": {
+    "fonts": [
+      "Baloo 2"
+    ]
+  },
+  "style": {
+    "fontFamily": "Baloo 2",
+    "fontWeight": 700,
+    "pixelSize": 140,
+    "italic": false,
+    "align": "center",
+    "valign": "center",
+    "wordWrap": true,
+    "lineHeight": 0.8,
+    "letterSpacing": 0,
+    "textCase": "none",
+    "warp": "rise",
+    "warpAmount": 10,
+    "layers": [
+      {
+        "id": "extrude",
+        "kind": "extrude",
+        "paint": {
+          "kind": "solid",
+          "color": "#3a3a3a"
+        },
+        "width": 26,
+        "extrudeAngle": 150,
+        "extrudeDarken": 0.15,
+        "extrudeSteps": 18
+      },
+      {
+        "id": "stroke",
+        "kind": "stroke",
+        "paint": {
+          "kind": "solid",
+          "color": "#5a5a5a"
+        },
+        "width": 4,
+        "strokeAlign": "outside"
+      },
+      {
+        "id": "fill",
+        "kind": "fill",
+        "paint": {
+          "kind": "solid",
+          "color": "#e2e2e2"
+        }
+      }
+    ],
+    "animation": {
+      "in": {
+        "preset": "rise",
+        "params": {
+          "duration": 0.3,
+          "distance": 0.2
+        }
+      },
+      "loop": {
+        "preset": "dafin.gif.letter-wobble",
+        "params": {
+          "angle": 2.5,
+          "lift": 2,
+          "speed": 2.2
+        }
+      },
+      "out": {
+        "preset": "fade",
+        "params": {
+          "duration": 0.2,
+          "ease": "easeIn"
+        }
+      },
+      "timing": {
+        "fit": true,
+        "maxReadMs": 300
+      }
+    }
+  },
+  "effects": [],
+  "controls": [
+    {
+      "id": "text",
+      "label": "Text",
+      "type": "text",
+      "bind": "text"
+    },
+    {
+      "id": "font",
+      "label": "Font",
+      "type": "font",
+      "bind": "font.family"
+    },
+    {
+      "id": "size",
+      "label": "Text size",
+      "type": "scalar",
+      "bind": "font.size",
+      "min": 40,
+      "max": 260,
+      "step": 1,
+      "unit": "px"
+    },
+    {
+      "id": "face",
+      "label": "Face",
+      "type": "color",
+      "bind": "layer.fill.color",
+      "group": "Colours"
+    },
+    {
+      "id": "rim",
+      "label": "Rim",
+      "type": "color",
+      "bind": "layer.stroke.color",
+      "group": "Colours"
+    },
+    {
+      "id": "side",
+      "label": "3D side",
+      "type": "color",
+      "bind": "layer.extrude.color",
+      "group": "Colours"
+    },
+    {
+      "id": "depth",
+      "label": "3D depth",
+      "type": "scalar",
+      "bind": "layer.extrude.width",
+      "min": 0,
+      "max": 80,
+      "step": 1,
+      "unit": "px",
+      "group": "3D"
+    },
+    {
+      "id": "jiggle",
+      "label": "Jiggle",
+      "type": "bool",
+      "bind": "animation.loop.enabled",
+      "group": "Motion"
+    }
+  ]
+}

@@ -1,0 +1,14 @@
+{
+  "id": "bangers",
+  "family": "Bangers",
+  "category": "impact",
+  "license": "OFL-1.1",
+  "order": 0,
+  "faces": [
+    {
+      "file": "Bangers-Regular.ttf",
+      "weight": 400,
+      "styleName": "Regular"
+    }
+  ]
+}

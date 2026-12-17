@@ -1,0 +1,150 @@
+{
+  "format": 1,
+  "id": "dafin.gif.glitch-scan",
+  "label": "Glitch Scan",
+  "description": "Black grotesque capitals that break into horizontal scan streaks and jumping slices in short bursts.",
+  "category": "gaming",
+  "kind": "title",
+  "tags": [
+    "glitch",
+    "scan",
+    "streak",
+    "digital",
+    "error",
+    "black",
+    "minimal"
+  ],
+  "sampleText": "GLITCH",
+  "requires": {
+    "fonts": [
+      "Inter Display"
+    ]
+  },
+  "style": {
+    "fontFamily": "Inter Display",
+    "fontWeight": 700,
+    "pixelSize": 150,
+    "italic": false,
+    "align": "center",
+    "valign": "center",
+    "wordWrap": true,
+    "lineHeight": 1.0,
+    "letterSpacing": -2,
+    "textCase": "upper",
+    "effectPadding": 90,
+    "layers": [
+      {
+        "id": "fill",
+        "kind": "fill",
+        "paint": {
+          "kind": "solid",
+          "color": "#000000"
+        }
+      }
+    ],
+    "animation": {
+      "in": {
+        "preset": "glitch-in",
+        "params": {
+          "duration": 0.3
+        }
+      },
+      "out": {
+        "preset": "glitch-in",
+        "params": {
+          "duration": 0.2
+        }
+      },
+      "timing": {
+        "fit": true,
+        "maxReadMs": 300
+      }
+    }
+  },
+  "effects": [
+    {
+      "key": "glitch",
+      "effect": "dafin.titlefx.glitch",
+      "parameters": {
+        "amount": 0.85,
+        "bursts": 0.55,
+        "steady": 0.3,
+        "slices": 0.4,
+        "split": 0,
+        "streaks": 1,
+        "seed": 3
+      }
+    }
+  ],
+  "controls": [
+    {
+      "id": "text",
+      "label": "Text",
+      "type": "text",
+      "bind": "text"
+    },
+    {
+      "id": "font",
+      "label": "Font",
+      "type": "font",
+      "bind": "font.family"
+    },
+    {
+      "id": "size",
+      "label": "Text size",
+      "type": "scalar",
+      "bind": "font.size",
+      "min": 40,
+      "max": 260,
+      "step": 1,
+      "unit": "px"
+    },
+    {
+      "id": "ink",
+      "label": "Text colour",
+      "type": "color",
+      "bind": "layer.fill.color",
+      "group": "Colours"
+    },
+    {
+      "id": "amount",
+      "label": "Glitch",
+      "type": "scalar",
+      "bind": "effect.glitch.amount",
+      "min": 0,
+      "max": 1,
+      "step": 0.01,
+      "group": "Glitch"
+    },
+    {
+      "id": "bursts",
+      "label": "Bursts",
+      "type": "scalar",
+      "bind": "effect.glitch.bursts",
+      "min": 0,
+      "max": 1,
+      "step": 0.01,
+      "group": "Glitch"
+    },
+    {
+      "id": "streaks",
+      "label": "Scan streaks",
+      "type": "scalar",
+      "bind": "effect.glitch.streaks",
+      "min": 0,
+      "max": 1,
+      "step": 0.01,
+      "group": "Glitch"
+    },
+    {
+      "id": "slices",
+      "label": "Slices",
+      "type": "scalar",
+      "bind": "effect.glitch.slices",
+      "min": 0,
+      "max": 1,
+      "step": 0.01,
+      "group": "Glitch"
+    }
+  ]
+}

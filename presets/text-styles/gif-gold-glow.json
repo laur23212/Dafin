@@ -1,0 +1,185 @@
+{
+  "format": 1,
+  "id": "dafin.gif.gold-glow",
+  "label": "Gold Glow",
+  "description": "Bold gold letters that lighten to cream at the bottom, inside a warm glow that slowly breathes.",
+  "category": "elegant",
+  "kind": "title",
+  "tags": [
+    "gold",
+    "glow",
+    "luxury",
+    "premium",
+    "shine",
+    "pulse"
+  ],
+  "sampleText": "GOLD EFFECT",
+  "requires": {
+    "fonts": [
+      "Montserrat Titles"
+    ]
+  },
+  "style": {
+    "fontFamily": "Montserrat Titles",
+    "fontWeight": 800,
+    "pixelSize": 130,
+    "italic": false,
+    "align": "center",
+    "valign": "center",
+    "wordWrap": true,
+    "lineHeight": 1.05,
+    "letterSpacing": 0,
+    "textCase": "upper",
+    "effectPadding": 80,
+    "layers": [
+      {
+        "id": "glow",
+        "kind": "glow",
+        "paint": {
+          "kind": "solid",
+          "color": "#ffb000"
+        },
+        "blur": 14,
+        "spread": 0,
+        "opacity": 0.55
+      },
+      {
+        "id": "fill",
+        "kind": "fill",
+        "paint": {
+          "kind": "gradient",
+          "gradient": {
+            "kind": "linear",
+            "angle": 90,
+            "space": "line",
+            "stops": [
+              {
+                "pos": 0,
+                "color": "#ffc524"
+              },
+              {
+                "pos": 1,
+                "color": "#fff3d6"
+              }
+            ]
+          }
+        }
+      }
+    ],
+    "animation": {
+      "in": {
+        "preset": "blur-in",
+        "params": {
+          "duration": 0.35,
+          "ease": "easeOut",
+          "blur": 16
+        }
+      },
+      "loop": {
+        "preset": "breathe",
+        "params": {
+          "amount": 0.04,
+          "speed": 0.35
+        }
+      },
+      "out": {
+        "preset": "fade",
+        "params": {
+          "duration": 0.25,
+          "ease": "easeIn"
+        }
+      },
+      "timing": {
+        "fit": true,
+        "maxReadMs": 350
+      }
+    }
+  },
+  "effects": [
+    {
+      "key": "pulse",
+      "effect": "dafin.titlefx.glow-pulse",
+      "parameters": {
+        "intensity": 1.1,
+        "glowSize": 0.75,
+        "glowColor": "#ffc21a",
+        "textColour": 0,
+        "speed": 0.7,
+        "depth": 0.6
+      }
+    }
+  ],
+  "controls": [
+    {
+      "id": "text",
+      "label": "Text",
+      "type": "text",
+      "bind": "text"
+    },
+    {
+      "id": "font",
+      "label": "Font",
+      "type": "font",
+      "bind": "font.family"
+    },
+    {
+      "id": "size",
+      "label": "Text size",
+      "type": "scalar",
+      "bind": "font.size",
+      "min": 40,
+      "max": 260,
+      "step": 1,
+      "unit": "px"
+    },
+    {
+      "id": "goldTop",
+      "label": "Gold",
+      "type": "color",
+      "bind": "layer.fill.gradient.stop.0.color",
+      "group": "Colours"
+    },
+    {
+      "id": "goldBottom",
+      "label": "Cream",
+      "type": "color",
+      "bind": "layer.fill.gradient.stop.1.color",
+      "group": "Colours"
+    },
+    {
+      "id": "glowColor",
+      "label": "Glow colour",
+      "type": "color",
+      "bind": "effect.pulse.glowColor",
+      "group": "Colours"
+    },
+    {
+      "id": "glowSize",
+      "label": "Glow size",
+      "type": "scalar",
+      "bind": "effect.pulse.glowSize",
+      "min": 0,
+      "max": 1,
+      "step": 0.01,
+      "group": "Glow"
+    },
+    {
+      "id": "pulseSpeed",
+      "label": "Pulse speed",
+      "type": "scalar",
+      "bind": "effect.pulse.speed",
+      "min": 0,
+      "max": 4,
+      "step": 0.05,
+      "unit": "Hz",
+      "group": "Glow"
+    },
+    {
+      "id": "pulse",
+      "label": "Glow",
+      "type": "bool",
+      "bind": "effect.pulse.enabled",
+      "group": "Glow"
+    }
+  ]
+}

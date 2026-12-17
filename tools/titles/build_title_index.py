@@ -180,6 +180,11 @@ FONT_LOOKS = {
     "Rubik One": ["heavy", "chunky", "rounded"], "Archivo Black": ["heavy", "chunky", "bold"],
     "Lobster Two": ["script", "retro", "brush", "handwritten"], "Pacifico": ["script", "handwritten", "brush", "surf"],
     "Noto Sans Symbols 2": [],
+    "Kaushan Script": ["script", "brush", "handwritten", "sporty"], "Caveat Brush": ["handwritten", "brush", "casual"],
+    "Amatic SC": ["handwritten", "hand drawn", "tall", "caps", "sketch"], "Shrikhand": ["retro", "bubbly", "italic", "70s"],
+    "Sigmar": ["chunky", "cartoon", "heavy", "bold"], "Coiny": ["rounded", "bubbly", "chunky", "playful"],
+    "Rammetto One": ["chunky", "soft", "heavy", "friendly"], "Bangers": ["comic", "cartoon", "condensed", "caps"],
+    "Varela Round": ["rounded", "geometric", "clean"], "Montserrat Titles": ["sans", "geometric", "modern", "heavy"],
 }
 # Scene fonts name only a file; the family is in the file name.
 FONT_FILES = [("NotoSerifDisplay", "Noto Serif Display"), ("NotoSerif", "Noto Serif"),

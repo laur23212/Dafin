@@ -1,0 +1,155 @@
+{
+  "format": 1,
+  "id": "dafin.gif.glitch-rgb",
+  "label": "Glitch RGB",
+  "description": "Wide-spaced white capitals that split into red and cyan and slice apart in bursts, then settle clean.",
+  "category": "gaming",
+  "kind": "title",
+  "tags": [
+    "glitch",
+    "rgb",
+    "chromatic",
+    "digital",
+    "cyberpunk",
+    "white"
+  ],
+  "sampleText": "GLITCH",
+  "requires": {
+    "fonts": [
+      "Noto Sans"
+    ]
+  },
+  "style": {
+    "fontFamily": "Noto Sans",
+    "fontWeight": 500,
+    "pixelSize": 130,
+    "italic": false,
+    "align": "center",
+    "valign": "center",
+    "wordWrap": true,
+    "lineHeight": 1.1,
+    "letterSpacing": 18,
+    "textCase": "upper",
+    "effectPadding": 90,
+    "layers": [
+      {
+        "id": "fill",
+        "kind": "fill",
+        "paint": {
+          "kind": "solid",
+          "color": "#ffffff"
+        }
+      }
+    ],
+    "animation": {
+      "in": {
+        "preset": "glitch-in",
+        "params": {
+          "duration": 0.3
+        }
+      },
+      "out": {
+        "preset": "glitch-in",
+        "params": {
+          "duration": 0.2
+        }
+      },
+      "timing": {
+        "fit": true,
+        "maxReadMs": 300
+      }
+    }
+  },
+  "effects": [
+    {
+      "key": "glitch",
+      "effect": "dafin.titlefx.glitch",
+      "parameters": {
+        "amount": 0.85,
+        "bursts": 0.5,
+        "steady": 0.15,
+        "slices": 0.6,
+        "split": 0.7,
+        "streaks": 0,
+        "colorA": "#ff1744",
+        "colorB": "#00e5ff",
+        "seed": 1
+      }
+    }
+  ],
+  "controls": [
+    {
+      "id": "text",
+      "label": "Text",
+      "type": "text",
+      "bind": "text"
+    },
+    {
+      "id": "font",
+      "label": "Font",
+      "type": "font",
+      "bind": "font.family"
+    },
+    {
+      "id": "size",
+      "label": "Text size",
+      "type": "scalar",
+      "bind": "font.size",
+      "min": 40,
+      "max": 260,
+      "step": 1,
+      "unit": "px"
+    },
+    {
+      "id": "ink",
+      "label": "Text colour",
+      "type": "color",
+      "bind": "layer.fill.color",
+      "group": "Colours"
+    },
+    {
+      "id": "fringeA",
+      "label": "Fringe 1",
+      "type": "color",
+      "bind": "effect.glitch.colorA",
+      "group": "Glitch"
+    },
+    {
+      "id": "fringeB",
+      "label": "Fringe 2",
+      "type": "color",
+      "bind": "effect.glitch.colorB",
+      "group": "Glitch"
+    },
+    {
+      "id": "amount",
+      "label": "Glitch",
+      "type": "scalar",
+      "bind": "effect.glitch.amount",
+      "min": 0,
+      "max": 1,
+      "step": 0.01,
+      "group": "Glitch"
+    },
+    {
+      "id": "bursts",
+      "label": "Bursts",
+      "type": "scalar",
+      "bind": "effect.glitch.bursts",
+      "min": 0,
+      "max": 1,
+      "step": 0.01,
+      "group": "Glitch"
+    },
+    {
+      "id": "split",
+      "label": "Colour split",
+      "type": "scalar",
+      "bind": "effect.glitch.split",
+      "min": 0,
+      "max": 1,
+      "step": 0.01,
+      "group": "Glitch"
+    }
+  ]
+}

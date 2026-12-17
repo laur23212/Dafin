@@ -1,0 +1,24 @@
+{
+  "id": "montserrat-titles",
+  "family": "Montserrat Titles",
+  "category": "impact",
+  "license": "OFL-1.1",
+  "order": 0,
+  "faces": [
+    {
+      "file": "MontserratTitles-Bold.ttf",
+      "weight": 700,
+      "styleName": "Bold"
+    },
+    {
+      "file": "MontserratTitles-ExtraBold.ttf",
+      "weight": 800,
+      "styleName": "ExtraBold"
+    },
+    {
+      "file": "MontserratTitles-Black.ttf",
+      "weight": 900,
+      "styleName": "Black"
+    }
+  ]
+}

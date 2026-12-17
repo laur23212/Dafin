@@ -1,0 +1,14 @@
+{
+  "id": "amatic-sc",
+  "family": "Amatic SC",
+  "category": "playful",
+  "license": "OFL-1.1",
+  "order": 0,
+  "faces": [
+    {
+      "file": "AmaticSC-Bold.ttf",
+      "weight": 700,
+      "styleName": "Bold"
+    }
+  ]
+}

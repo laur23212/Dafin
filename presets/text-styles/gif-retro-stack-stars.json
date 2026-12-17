@@ -1,0 +1,220 @@
+{
+  "format": 1,
+  "id": "dafin.gif.retro-stack-stars",
+  "label": "Retro Stack & Stars",
+  "description": "Bubbly retro letters, white with a black outline, stacked over pink and blue outlined copies, with doodled stars around them.",
+  "category": "retro",
+  "kind": "title",
+  "tags": [
+    "retro",
+    "70s",
+    "bubbly",
+    "stacked",
+    "pastel",
+    "stars",
+    "doodle",
+    "aesthetic"
+  ],
+  "sampleText": "good vibes",
+  "requires": {
+    "fonts": [
+      "Shrikhand"
+    ]
+  },
+  "style": {
+    "fontFamily": "Shrikhand",
+    "fontWeight": 400,
+    "pixelSize": 120,
+    "italic": false,
+    "align": "center",
+    "valign": "center",
+    "wordWrap": true,
+    "lineHeight": 0.88,
+    "letterSpacing": 0,
+    "textCase": "none",
+    "effectPadding": 130,
+    "layers": [
+      {
+        "id": "blueline",
+        "kind": "shadow",
+        "paint": {
+          "kind": "solid",
+          "color": "#111111"
+        },
+        "offsetX": 9,
+        "offsetY": 13,
+        "blur": 0,
+        "opacity": 1.0,
+        "spread": 2.5
+      },
+      {
+        "id": "blue",
+        "kind": "shadow",
+        "paint": {
+          "kind": "solid",
+          "color": "#bfe8ff"
+        },
+        "offsetX": 9,
+        "offsetY": 13,
+        "blur": 0,
+        "opacity": 1.0
+      },
+      {
+        "id": "pinkline",
+        "kind": "shadow",
+        "paint": {
+          "kind": "solid",
+          "color": "#111111"
+        },
+        "offsetX": 4.5,
+        "offsetY": 6.5,
+        "blur": 0,
+        "opacity": 1.0,
+        "spread": 2.5
+      },
+      {
+        "id": "pink",
+        "kind": "shadow",
+        "paint": {
+          "kind": "solid",
+          "color": "#f6b8f0"
+        },
+        "offsetX": 4.5,
+        "offsetY": 6.5,
+        "blur": 0,
+        "opacity": 1.0
+      },
+      {
+        "id": "stroke",
+        "kind": "stroke",
+        "paint": {
+          "kind": "solid",
+          "color": "#111111"
+        },
+        "width": 3.5,
+        "strokeAlign": "outside"
+      },
+      {
+        "id": "fill",
+        "kind": "fill",
+        "paint": {
+          "kind": "solid",
+          "color": "#ffffff"
+        }
+      }
+    ],
+    "animation": {
+      "in": {
+        "preset": "pop",
+        "params": {
+          "duration": 0.3,
+          "stagger": 0.06,
+          "unit": "word",
+          "ease": "back",
+          "from": 60
+        }
+      },
+      "out": {
+        "preset": "fade",
+        "params": {
+          "duration": 0.2,
+          "ease": "easeIn"
+        }
+      },
+      "timing": {
+        "fit": true,
+        "maxReadMs": 400
+      }
+    }
+  },
+  "effects": [
+    {
+      "key": "stars",
+      "effect": "dafin.titlefx.doodle-stars",
+      "parameters": {
+        "density": 0.3,
+        "starSize": 0.45,
+        "lineWidth": 1.4,
+        "starColor": "#1a1a1a",
+        "rate": 5,
+        "spin": 0.6
+      }
+    }
+  ],
+  "controls": [
+    {
+      "id": "text",
+      "label": "Text",
+      "type": "text",
+      "bind": "text"
+    },
+    {
+      "id": "font",
+      "label": "Font",
+      "type": "font",
+      "bind": "font.family"
+    },
+    {
+      "id": "size",
+      "label": "Text size",
+      "type": "scalar",
+      "bind": "font.size",
+      "min": 40,
+      "max": 260,
+      "step": 1,
+      "unit": "px"
+    },
+    {
+      "id": "face",
+      "label": "Letters",
+      "type": "color",
+      "bind": "layer.fill.color",
+      "group": "Colours"
+    },
+    {
+      "id": "outline",
+      "label": "Outlines",
+      "type": "color",
+      "bind": "layer.stroke.color",
+      "group": "Colours"
+    },
+    {
+      "id": "pink",
+      "label": "Layer 1",
+      "type": "color",
+      "bind": "layer.pink.color",
+      "group": "Colours"
+    },
+    {
+      "id": "blue",
+      "label": "Layer 2",
+      "type": "color",
+      "bind": "layer.blue.color",
+      "group": "Colours"
+    },
+    {
+      "id": "stars",
+      "label": "Doodle stars",
+      "type": "bool",
+      "bind": "effect.stars.enabled",
+      "group": "Stars"
+    },
+    {
+      "id": "starColor",
+      "label": "Star colour",
+      "type": "color",
+      "bind": "effect.stars.starColor",
+      "group": "Stars"
+    },
+    {
+      "id": "starAmount",
+      "label": "Stars",
+      "type": "scalar",
+      "bind": "effect.stars.density",
+      "min": 0,
+      "max": 1,
+      "step": 0.01,
+      "group": "Stars"
+    }
+  ]
+}

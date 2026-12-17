@@ -1,0 +1,159 @@
+{
+  "format": 1,
+  "id": "dafin.gif.hand-lettered",
+  "label": "Hand Lettered",
+  "description": "Warm red hand lettering that writes itself on from left to right, with an underline and a hand-drawn tremble.",
+  "category": "kinetic",
+  "kind": "title",
+  "tags": [
+    "handwritten",
+    "hand lettering",
+    "brush",
+    "boil",
+    "doodle",
+    "red"
+  ],
+  "sampleText": "Hand Lettered",
+  "requires": {
+    "fonts": [
+      "Caveat Brush"
+    ]
+  },
+  "style": {
+    "fontFamily": "Caveat Brush",
+    "fontWeight": 400,
+    "pixelSize": 140,
+    "italic": false,
+    "align": "center",
+    "valign": "center",
+    "wordWrap": true,
+    "lineHeight": 1.05,
+    "letterSpacing": 0,
+    "textCase": "none",
+    "underlineEnabled": true,
+    "underlineColor": "#d9532c",
+    "underlineWidth": 5,
+    "underlineOffset": 12,
+    "pathBend": 0,
+    "effectPadding": 14,
+    "layers": [
+      {
+        "id": "fill",
+        "kind": "fill",
+        "paint": {
+          "kind": "solid",
+          "color": "#d9532c"
+        }
+      }
+    ],
+    "animation": {
+      "in": {
+        "preset": "wipe",
+        "params": {
+          "duration": 0.7,
+          "angle": 0,
+          "softness": 0.15,
+          "ease": "easeInOut"
+        }
+      },
+      "out": {
+        "preset": "fade",
+        "params": {
+          "duration": 0.25,
+          "ease": "easeIn"
+        }
+      },
+      "timing": {
+        "fit": true,
+        "maxReadMs": 700
+      }
+    }
+  },
+  "effects": [
+    {
+      "key": "boil",
+      "effect": "dafin.titlefx.boil",
+      "parameters": {
+        "amount": 0.35,
+        "rate": 5,
+        "detail": 0.55
+      }
+    }
+  ],
+  "controls": [
+    {
+      "id": "text",
+      "label": "Text",
+      "type": "text",
+      "bind": "text"
+    },
+    {
+      "id": "font",
+      "label": "Font",
+      "type": "font",
+      "bind": "font.family"
+    },
+    {
+      "id": "size",
+      "label": "Text size",
+      "type": "scalar",
+      "bind": "font.size",
+      "min": 40,
+      "max": 260,
+      "step": 1,
+      "unit": "px"
+    },
+    {
+      "id": "ink",
+      "label": "Ink",
+      "type": "color",
+      "bind": "layer.fill.color",
+      "group": "Colours"
+    },
+    {
+      "id": "rule",
+      "label": "Underline",
+      "type": "bool",
+      "bind": "underline.enabled",
+      "group": "Underline"
+    },
+    {
+      "id": "ruleColor",
+      "label": "Underline colour",
+      "type": "color",
+      "bind": "underline.color",
+      "group": "Underline"
+    },
+    {
+      "id": "boil",
+      "label": "Hand-drawn tremble",
+      "type": "scalar",
+      "bind": "effect.boil.amount",
+      "min": 0,
+      "max": 1,
+      "step": 0.01,
+      "group": "Motion"
+    },
+    {
+      "id": "boilRate",
+      "label": "Drawings per second",
+      "type": "scalar",
+      "bind": "effect.boil.rate",
+      "min": 1,
+      "max": 24,
+      "step": 1,
+      "group": "Motion"
+    },
+    {
+      "id": "entrance",
+      "label": "Write-on",
+      "type": "scalar",
+      "bind": "animation.in.duration",
+      "min": 0,
+      "max": 2,
+      "step": 0.05,
+      "unit": "s",
+      "group": "Motion"
+    }
+  ]
+}

@@ -1,0 +1,175 @@
+{
+  "format": 1,
+  "id": "dafin.gif.light-rays",
+  "label": "Light Rays",
+  "description": "White condensed capitals with a golden rim; a light sweeps behind them and throws rays out past the letters.",
+  "category": "cinematic",
+  "kind": "title",
+  "tags": [
+    "light rays",
+    "god rays",
+    "glow",
+    "epic",
+    "trailer",
+    "gold",
+    "white"
+  ],
+  "sampleText": "LIGHT RAYS",
+  "requires": {
+    "fonts": [
+      "Roboto Condensed"
+    ]
+  },
+  "style": {
+    "fontFamily": "Roboto Condensed",
+    "fontWeight": 700,
+    "pixelSize": 130,
+    "italic": false,
+    "align": "center",
+    "valign": "center",
+    "wordWrap": true,
+    "lineHeight": 1.0,
+    "letterSpacing": 1,
+    "textCase": "upper",
+    "effectPadding": 220,
+    "layers": [
+      {
+        "id": "glow",
+        "kind": "glow",
+        "paint": {
+          "kind": "solid",
+          "color": "#ffc400"
+        },
+        "blur": 6,
+        "spread": 2,
+        "opacity": 1.0
+      },
+      {
+        "id": "fill",
+        "kind": "fill",
+        "paint": {
+          "kind": "solid",
+          "color": "#ffffff"
+        }
+      }
+    ],
+    "animation": {
+      "in": {
+        "preset": "zoom-out",
+        "params": {
+          "duration": 0.5,
+          "from": 130,
+          "blur": 12
+        }
+      },
+      "out": {
+        "preset": "fade",
+        "params": {
+          "duration": 0.3,
+          "ease": "easeIn"
+        }
+      },
+      "timing": {
+        "fit": true,
+        "maxReadMs": 450
+      }
+    }
+  },
+  "effects": [
+    {
+      "key": "rays",
+      "effect": "dafin.titlefx.light-rays",
+      "parameters": {
+        "intensity": 1.2,
+        "rayLength": 0.7,
+        "sweep": 0.16,
+        "threshold": 0.25,
+        "rayColor": "#fff6d8",
+        "halo": 0.7,
+        "haloColor": "#ffbf00"
+      }
+    }
+  ],
+  "controls": [
+    {
+      "id": "text",
+      "label": "Text",
+      "type": "text",
+      "bind": "text"
+    },
+    {
+      "id": "font",
+      "label": "Font",
+      "type": "font",
+      "bind": "font.family"
+    },
+    {
+      "id": "size",
+      "label": "Text size",
+      "type": "scalar",
+      "bind": "font.size",
+      "min": 40,
+      "max": 260,
+      "step": 1,
+      "unit": "px"
+    },
+    {
+      "id": "ink",
+      "label": "Letters",
+      "type": "color",
+      "bind": "layer.fill.color",
+      "group": "Colours"
+    },
+    {
+      "id": "rim",
+      "label": "Rim",
+      "type": "color",
+      "bind": "layer.glow.color",
+      "group": "Colours"
+    },
+    {
+      "id": "rays",
+      "label": "Ray colour",
+      "type": "color",
+      "bind": "effect.rays.rayColor",
+      "group": "Colours"
+    },
+    {
+      "id": "halo",
+      "label": "Halo colour",
+      "type": "color",
+      "bind": "effect.rays.haloColor",
+      "group": "Colours"
+    },
+    {
+      "id": "rayAmount",
+      "label": "Rays",
+      "type": "scalar",
+      "bind": "effect.rays.intensity",
+      "min": 0,
+      "max": 2,
+      "step": 0.05,
+      "group": "Rays"
+    },
+    {
+      "id": "rayLength",
+      "label": "Ray length",
+      "type": "scalar",
+      "bind": "effect.rays.rayLength",
+      "min": 0,
+      "max": 1,
+      "step": 0.01,
+      "group": "Rays"
+    },
+    {
+      "id": "sweep",
+      "label": "Sweep speed",
+      "type": "scalar",
+      "bind": "effect.rays.sweep",
+      "min": 0,
+      "max": 2,
+      "step": 0.01,
+      "group": "Rays"
+    }
+  ]
+}

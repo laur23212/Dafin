@@ -1,0 +1,31 @@
+{
+  "format": 1,
+  "id": "dafin.gif.fly-in",
+  "label": "Fly In",
+  "category": "character",
+  "gallery": ["move", "trending"],
+  "sampleText": "Fly High",
+  "slots": ["in", "out"],
+  "order": 798,
+  "defaults": { "unit": "character", "stagger": 0.035, "duration": 0.45, "ease": "back" },
+  "params": [
+    { "id": "distance", "type": "scalar", "label": "Distance", "unit": "em", "min": 0, "max": 6, "step": 0.1, "default": 2.2 },
+    { "id": "lift", "type": "scalar", "label": "Lift", "unit": "em", "min": -3, "max": 3, "step": 0.05, "default": 0.8 },
+    { "id": "spin", "type": "scalar", "label": "Turn", "unit": "\u00b0", "min": -180, "max": 180, "step": 1, "default": -25 },
+    { "id": "size", "type": "scalar", "label": "Start size", "unit": "%", "min": 0, "max": 200, "step": 1, "default": 40 },
+    { "id": "blur", "type": "scalar", "label": "Blur", "unit": "px", "min": 0, "max": 48, "step": 1, "default": 10 }
+  ],
+  "animators": [
+    {
+      "selectors": ["stagger"],
+      "props": {
+        "position": { "x": "{distance}", "y": { "$": "lift", "mul": -1 }, "unit": "em" },
+        "rotation": "{spin}",
+        "scaleX": "{size}",
+        "scaleY": "{size}",
+        "blur": "{blur}",
+        "opacity": 0
+      }
+    }
+  ]
+}

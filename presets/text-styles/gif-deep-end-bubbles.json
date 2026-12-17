@@ -1,0 +1,166 @@
+{
+  "format": 1,
+  "id": "dafin.gif.deep-end-bubbles",
+  "label": "Deep End Bubbles",
+  "description": "Slanted comic capitals in pool blue with a hard black shadow, and air bubbles rising inside the letters.",
+  "category": "kids",
+  "kind": "title",
+  "tags": [
+    "comic",
+    "bubbles",
+    "water",
+    "pool",
+    "blue",
+    "summer",
+    "poster"
+  ],
+  "sampleText": "DEEP END",
+  "requires": {
+    "fonts": [
+      "Bangers"
+    ]
+  },
+  "style": {
+    "fontFamily": "Bangers",
+    "fontWeight": 400,
+    "pixelSize": 160,
+    "italic": false,
+    "align": "center",
+    "valign": "center",
+    "wordWrap": true,
+    "lineHeight": 0.95,
+    "letterSpacing": 2,
+    "textCase": "upper",
+    "effectPadding": 10,
+    "layers": [
+      {
+        "id": "shadow",
+        "kind": "shadow",
+        "paint": {
+          "kind": "solid",
+          "color": "#0a0a0a"
+        },
+        "offsetX": 9,
+        "offsetY": 7,
+        "blur": 0,
+        "opacity": 1.0
+      },
+      {
+        "id": "fill",
+        "kind": "fill",
+        "paint": {
+          "kind": "solid",
+          "color": "#45a8ec"
+        }
+      }
+    ],
+    "animation": {
+      "in": {
+        "preset": "stamp",
+        "params": {
+          "duration": 0.3,
+          "from": 180,
+          "tilt": -6
+        }
+      },
+      "out": {
+        "preset": "fade",
+        "params": {
+          "duration": 0.2,
+          "ease": "easeIn"
+        }
+      },
+      "timing": {
+        "fit": true,
+        "maxReadMs": 300
+      }
+    }
+  },
+  "effects": [
+    {
+      "key": "bubbles",
+      "effect": "dafin.titlefx.bubbles",
+      "parameters": {
+        "amount": 0.3,
+        "bubbleSize": 0.5,
+        "speed": 0.6,
+        "bubbleColor": "#e9f8ff"
+      }
+    }
+  ],
+  "controls": [
+    {
+      "id": "text",
+      "label": "Text",
+      "type": "text",
+      "bind": "text"
+    },
+    {
+      "id": "font",
+      "label": "Font",
+      "type": "font",
+      "bind": "font.family"
+    },
+    {
+      "id": "size",
+      "label": "Text size",
+      "type": "scalar",
+      "bind": "font.size",
+      "min": 60,
+      "max": 300,
+      "step": 1,
+      "unit": "px"
+    },
+    {
+      "id": "ink",
+      "label": "Letters",
+      "type": "color",
+      "bind": "layer.fill.color",
+      "group": "Colours"
+    },
+    {
+      "id": "shadowColor",
+      "label": "Shadow",
+      "type": "color",
+      "bind": "layer.shadow.color",
+      "group": "Colours"
+    },
+    {
+      "id": "shadowX",
+      "label": "Shadow distance",
+      "type": "scalar",
+      "bind": "layer.shadow.offsetX",
+      "min": 0,
+      "max": 30,
+      "step": 0.5,
+      "unit": "px"
+    },
+    {
+      "id": "bubbleColor",
+      "label": "Bubbles",
+      "type": "color",
+      "bind": "effect.bubbles.bubbleColor",
+      "group": "Bubbles"
+    },
+    {
+      "id": "bubbles",
+      "label": "Bubble amount",
+      "type": "scalar",
+      "bind": "effect.bubbles.amount",
+      "min": 0,
+      "max": 1,
+      "step": 0.01,
+      "group": "Bubbles"
+    },
+    {
+      "id": "rise",
+      "label": "Rise speed",
+      "type": "scalar",
+      "bind": "effect.bubbles.speed",
+      "min": 0,
+      "max": 2,
+      "step": 0.05,
+      "group": "Bubbles"
+    }
+  ]
+}

@@ -1,0 +1,23 @@
+{
+  "format": 1,
+  "id": "dafin.gif.blink-letters",
+  "label": "Blinking Letters",
+  "category": "light",
+  "gallery": ["light", "vfx"],
+  "sampleText": "BLINK",
+  "slots": ["loop"],
+  "order": 796,
+  "params": [
+    { "id": "lit", "type": "scalar", "label": "Lit letters", "unit": "%", "min": 0, "max": 100, "step": 1, "default": 45 },
+    { "id": "speed", "type": "scalar", "label": "Speed", "unit": "Hz", "min": 0.2, "max": 8, "step": 0.1, "default": 1.6 }
+  ],
+  "animators": [
+    {
+      "selectors": [ { "driver": "wiggle", "domain": "character", "wave": "noise", "frequencyHz": "{speed}",
+                       "spatialPhaseDeg": 97,
+                       "minAmount": { "$": "lit", "mul": -5 },
+                       "maxAmount": { "$": "lit", "mul": -5, "add": 500 } } ],
+      "props": { "fillOpacity": 0 }
+    }
+  ]
+}

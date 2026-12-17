@@ -375,6 +375,22 @@ Effects that suit titles (they run on the text's own image; generated from the e
 | `beat_shake` | Beat Shake | `amount` 0–1 (0); `rotation` 0–1 (0.35); `seed` 0–1 (0.5) |
 | `strobe_flash` | Strobe | `flash` 0–1 (0); `tint` 0–1 (0.15) |
 
+**Title FX** (`effects/title_fx_*`, Dafin's own): made for a title's see-through image, and shipped in
+every installer, unlike the upstream effects above, which the installers leave to the add-on
+service. Sizes follow the image's shorter side, so one word and a wrapped phrase look alike.
+
+| effect | name | parameters: range (default) |
+|---|---|---|
+| `dafin.titlefx.light-rays` | Title Light Rays | `intensity` 0–2 (1); `rayLength` 0–1 (0.65); `sweep` 0–2 (0.16); `threshold` 0–0.95 (0.25); `rayColor` color; `halo` 0–1 (0.75); `haloColor` color. Needs a large `effectPadding` (about 200) |
+| `dafin.titlefx.glow-pulse` | Title Glow Pulse | `intensity` 0–2 (1.2); `glowSize` 0–1 (0.7); `glowColor` color; `textColour` 0–1 (0: glow colour, 1: the letters' own colours); `speed` 0–4 (0.7); `depth` 0–1 (0.55) |
+| `dafin.titlefx.speed-streaks` | Title Speed Streaks | `intensity` 0–2 (0.8); `reach` 0–1 (0.45); `flicker` 0–1 (0.5); `direction` -1–1 (0 both ways) |
+| `dafin.titlefx.glitch` | Title Glitch | `amount` 0–1 (0.8); `bursts` 0–1 (0.5); `steady` 0–1 (0.15); `slices` 0–1 (0.6); `split` 0–1 (0.6); `streaks` 0–1 (0); `colorA`, `colorB` color; `seed` 0–100 (1) |
+| `dafin.titlefx.boil` | Hand-drawn Boil | `amount` 0–1 (0.4); `rate` 1–24 drawings/s (6); `detail` 0–1 (0.5) |
+| `dafin.titlefx.bubbles` | Title Bubbles | `amount` 0–1 (0.3); `bubbleSize` 0–1 (0.5); `speed` 0–2 (0.6); `bubbleColor` color. Drawn inside the letters only |
+| `dafin.titlefx.glitter` | Title Glitter | `amount` 0–1 (0.85); `flakeSize` 0–1 (0.3); `twinkle` 0–2 (1); `sparkles` 0–1 (0.8); `sparkleColor` color. Only coloured parts glitter; white or grey outlines stay clean |
+| `dafin.titlefx.liquid` | Title Liquid | `amount` 0–1 (1); `colorTop`, `colorMid`, `colorDeep`, `colorBottom` color; `waveSize` 0–1 (0.5); `speed` 0–3 (1); `level` 0–1 (1); `wobble` 0–1 (0.35); `droplets` 0–1 (0) |
+| `dafin.titlefx.doodle-stars` | Doodle Stars | `density` 0–1 (0.45); `starSize` 0–1 (0.45); `lineWidth` 0.5–4 (1.4); `starColor` color; `rate` 1–12 (5); `spin` 0–2 (0.6). Drawn in the padding, never over the letters |
+
 ## 7. Quick controls
 
 ```json

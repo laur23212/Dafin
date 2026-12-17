@@ -1,0 +1,18 @@
+{
+  "id": "dafin.titlefx.glitter",
+  "displayName": "Title Glitter",
+  "category": "dreamy",
+  "tags": ["glitter", "sparkle", "gold", "sequins", "title", "text"],
+  "thumbnail": "thumbnail.png",
+  "order": 902,
+  "backend": "gpu",
+  "parameters": [
+    { "identifier": "amount", "displayName": "Glitter", "type": "float", "minValue": 0, "maxValue": 1, "defaultValue": 0.85 },
+    { "identifier": "flakeSize", "displayName": "Flake size", "type": "float", "minValue": 0, "maxValue": 1, "defaultValue": 0.3 },
+    { "identifier": "twinkle", "displayName": "Twinkle", "type": "float", "minValue": 0, "maxValue": 2, "defaultValue": 1 },
+    { "identifier": "sparkles", "displayName": "Sparkles", "type": "float", "minValue": 0, "maxValue": 1, "defaultValue": 0.8 },
+    { "identifier": "sparkleColor", "displayName": "Sparkle colour", "type": "color", "defaultValue": "#fffbe8" }
+  ],
+  "pipeline": { "intermediateBuffers": [], "passes": [
+    { "passIndex": 0, "fragmentShader": "main.frag", "inputs": [ { "type": "source_texture" } ], "output": { "type": "canvas" } } ] }
+}

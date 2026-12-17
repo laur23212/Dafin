@@ -1,0 +1,24 @@
+{
+  "id": "dafin.titlefx.light-rays",
+  "displayName": "Title Light Rays",
+  "category": "dreamy",
+  "tags": ["god rays", "light", "rays", "glow", "title", "text"],
+  "thumbnail": "thumbnail.png",
+  "order": 900,
+  "backend": "gpu",
+  "parameters": [
+    { "identifier": "intensity", "displayName": "Intensity", "type": "float", "minValue": 0, "maxValue": 2, "defaultValue": 1 },
+    { "identifier": "rayLength", "displayName": "Ray length", "type": "float", "minValue": 0, "maxValue": 1, "defaultValue": 0.65 },
+    { "identifier": "sweep", "displayName": "Sweep speed", "type": "float", "minValue": 0, "maxValue": 2, "defaultValue": 0.16 },
+    { "identifier": "threshold", "displayName": "Threshold", "type": "float", "minValue": 0, "maxValue": 0.95, "defaultValue": 0.25 },
+    { "identifier": "rayColor", "displayName": "Ray colour", "type": "color", "defaultValue": "#fff6d8" },
+    { "identifier": "halo", "displayName": "Halo", "type": "float", "minValue": 0, "maxValue": 1, "defaultValue": 0.75 },
+    { "identifier": "haloColor", "displayName": "Halo colour", "type": "color", "defaultValue": "#ffbf00" }
+  ],
+  "pipeline": {
+    "intermediateBuffers": [],
+    "passes": [
+      { "passIndex": 0, "fragmentShader": "main.frag", "inputs": [ { "type": "source_texture" } ], "output": { "type": "canvas" } }
+    ]
+  }
+}

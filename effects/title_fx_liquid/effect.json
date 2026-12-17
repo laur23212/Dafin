@@ -1,0 +1,23 @@
+{
+  "id": "dafin.titlefx.liquid",
+  "displayName": "Title Liquid",
+  "category": "dreamy",
+  "tags": ["liquid", "water", "waves", "fluid", "drip", "title", "text"],
+  "thumbnail": "thumbnail.png",
+  "order": 903,
+  "backend": "gpu",
+  "parameters": [
+    { "identifier": "amount", "displayName": "Liquid colours", "type": "float", "minValue": 0, "maxValue": 1, "defaultValue": 1 },
+    { "identifier": "colorTop", "displayName": "Surface", "type": "color", "defaultValue": "#86f0ff" },
+    { "identifier": "colorMid", "displayName": "Shallow", "type": "color", "defaultValue": "#16cfff" },
+    { "identifier": "colorDeep", "displayName": "Deep", "type": "color", "defaultValue": "#0a96ff" },
+    { "identifier": "colorBottom", "displayName": "Bottom", "type": "color", "defaultValue": "#1d55ff" },
+    { "identifier": "waveSize", "displayName": "Waves", "type": "float", "minValue": 0, "maxValue": 1, "defaultValue": 0.5 },
+    { "identifier": "speed", "displayName": "Speed", "type": "float", "minValue": 0, "maxValue": 3, "defaultValue": 1 },
+    { "identifier": "level", "displayName": "Fill level", "type": "float", "minValue": 0, "maxValue": 1, "defaultValue": 1 },
+    { "identifier": "wobble", "displayName": "Wobbly edges", "type": "float", "minValue": 0, "maxValue": 1, "defaultValue": 0.35 },
+    { "identifier": "droplets", "displayName": "Droplets", "type": "float", "minValue": 0, "maxValue": 1, "defaultValue": 0 }
+  ],
+  "pipeline": { "intermediateBuffers": [], "passes": [
+    { "passIndex": 0, "fragmentShader": "main.frag", "inputs": [ { "type": "source_texture" } ], "output": { "type": "canvas" } } ] }
+}

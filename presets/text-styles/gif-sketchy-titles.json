@@ -1,0 +1,163 @@
+{
+  "format": 1,
+  "id": "dafin.gif.sketchy-titles",
+  "label": "Sketchy Titles",
+  "description": "Tall hand-drawn capitals with rough marker edges that boil like a cartoon; letters pop up one by one.",
+  "category": "kids",
+  "kind": "title",
+  "tags": [
+    "sketch",
+    "hand drawn",
+    "doodle",
+    "marker",
+    "boil",
+    "yellow"
+  ],
+  "sampleText": "SKETCHY TITLES",
+  "requires": {
+    "fonts": [
+      "Amatic SC"
+    ]
+  },
+  "style": {
+    "fontFamily": "Amatic SC",
+    "fontWeight": 700,
+    "pixelSize": 170,
+    "italic": false,
+    "align": "center",
+    "valign": "center",
+    "wordWrap": true,
+    "lineHeight": 1.0,
+    "letterSpacing": 4,
+    "textCase": "upper",
+    "effectPadding": 14,
+    "layers": [
+      {
+        "id": "stroke",
+        "kind": "stroke",
+        "paint": {
+          "kind": "solid",
+          "color": "#ffbd3c"
+        },
+        "width": 2.5,
+        "strokeAlign": "center",
+        "sketchLength": 7,
+        "sketchDeviation": 1.6,
+        "sketchSeed": 3
+      },
+      {
+        "id": "fill",
+        "kind": "fill",
+        "paint": {
+          "kind": "solid",
+          "color": "#ffbd3c"
+        },
+        "sketchLength": 9,
+        "sketchDeviation": 1.2,
+        "sketchSeed": 7
+      }
+    ],
+    "animation": {
+      "in": {
+        "preset": "fade-up-char",
+        "params": {
+          "duration": 0.3,
+          "stagger": 0.03,
+          "unit": "character",
+          "ease": "smooth",
+          "rise": 0.3
+        }
+      },
+      "out": {
+        "preset": "fade",
+        "params": {
+          "duration": 0.2,
+          "ease": "easeIn"
+        }
+      },
+      "timing": {
+        "fit": true,
+        "maxReadMs": 450
+      }
+    }
+  },
+  "effects": [
+    {
+      "key": "boil",
+      "effect": "dafin.titlefx.boil",
+      "parameters": {
+        "amount": 0.5,
+        "rate": 6,
+        "detail": 0.5
+      }
+    }
+  ],
+  "controls": [
+    {
+      "id": "text",
+      "label": "Text",
+      "type": "text",
+      "bind": "text"
+    },
+    {
+      "id": "font",
+      "label": "Font",
+      "type": "font",
+      "bind": "font.family"
+    },
+    {
+      "id": "size",
+      "label": "Text size",
+      "type": "scalar",
+      "bind": "font.size",
+      "min": 60,
+      "max": 300,
+      "step": 1,
+      "unit": "px"
+    },
+    {
+      "id": "ink",
+      "label": "Marker colour",
+      "type": "color",
+      "bind": "layer.fill.color",
+      "group": "Colours"
+    },
+    {
+      "id": "edge",
+      "label": "Edge colour",
+      "type": "color",
+      "bind": "layer.stroke.color",
+      "group": "Colours"
+    },
+    {
+      "id": "thick",
+      "label": "Thickness",
+      "type": "scalar",
+      "bind": "layer.stroke.width",
+      "min": 0,
+      "max": 8,
+      "step": 0.5,
+      "unit": "px"
+    },
+    {
+      "id": "boil",
+      "label": "Hand-drawn tremble",
+      "type": "scalar",
+      "bind": "effect.boil.amount",
+      "min": 0,
+      "max": 1,
+      "step": 0.01,
+      "group": "Motion"
+    },
+    {
+      "id": "boilRate",
+      "label": "Drawings per second",
+      "type": "scalar",
+      "bind": "effect.boil.rate",
+      "min": 1,
+      "max": 24,
+      "step": 1,
+      "group": "Motion"
+    }
+  ]
+}

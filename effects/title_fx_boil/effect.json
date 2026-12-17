@@ -1,0 +1,16 @@
+{
+  "id": "dafin.titlefx.boil",
+  "displayName": "Hand-drawn Boil",
+  "category": "retro",
+  "tags": ["boil", "hand drawn", "sketch", "wobble", "doodle", "cartoon", "title", "text"],
+  "thumbnail": "thumbnail.png",
+  "order": 904,
+  "backend": "gpu",
+  "parameters": [
+    { "identifier": "amount", "displayName": "Wobble", "type": "float", "minValue": 0, "maxValue": 1, "defaultValue": 0.4 },
+    { "identifier": "rate", "displayName": "Drawings per second", "type": "float", "minValue": 1, "maxValue": 24, "defaultValue": 6, "step": 1 },
+    { "identifier": "detail", "displayName": "Detail", "type": "float", "minValue": 0, "maxValue": 1, "defaultValue": 0.5 }
+  ],
+  "pipeline": { "intermediateBuffers": [], "passes": [
+    { "passIndex": 0, "fragmentShader": "main.frag", "inputs": [ { "type": "source_texture" } ], "output": { "type": "canvas" } } ] }
+}
