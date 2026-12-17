@@ -950,6 +950,8 @@ add_library(driftcore STATIC
     src/core/interchange/OtioReader.cpp
     src/core/edit/TimelineOps.h
     src/core/edit/TimelineOps.cpp
+    src/core/edit/TrackSettle.h
+    src/core/edit/TrackSettle.cpp
     src/core/edit/BeatDuckPlan.h
     src/core/edit/BeatDuckPlan.cpp
     src/core/edit/ShortClipPlan.h

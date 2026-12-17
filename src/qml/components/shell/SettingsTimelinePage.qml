@@ -113,8 +113,8 @@ SettingsPage {
     SettingsRow {
         title: qsTr("Keep tracks packed together")
         searchId: "timeline-keep-tracks-packed"
-        description: qsTr("When dragging or deleting leaves a track empty, remove it so the tracks stay close together instead of leaving empty rows between them. Dropping a clip above or below the tracks still adds one new track right next to the others, as many times as you like.")
-        keywords: "empty tracks gaps stack compact close filmora"
+        description: qsTr("Keeps titles, stickers and pictures right above the video instead of rows away from it. After an edit, a clip with more than one empty row under it moves down to what it stands on, and rows left empty go. Clips of different kinds can share a row, and the picture does not change. Locked, hidden and named rows are left as they are.")
+        keywords: "empty tracks gaps stack compact close filmora titles stickers together settle"
         query: page.query
 
         ThemedSwitch {

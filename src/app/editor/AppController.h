@@ -2027,6 +2027,11 @@ public:
     // Dafin: automation (MCP) hands track indices from one call to the next, so the tracks it works
     // on must not shift under it; it holds "Keep tracks packed together" off around its edits.
     void setTrackPackingSuspended(bool suspended) { m_trackPackingSuspended = suspended; }
+    // Dafin: the same for the settling that follows an edit: held while an MCP call runs.
+    void holdTrackSettle(bool hold) { m_trackSettleHolds += hold ? 1 : -1; }
+    // Dafin: brings every title, sticker and picture down to what it stands on, with no empty row
+    // left under any. One undo step; returns how many clips moved.
+    Q_INVOKABLE int bringElementsTogether();
     Q_INVOKABLE bool hasEmptyTracks() const;
     Q_INVOKABLE void addBookmark(double seconds, const QString &label);
     Q_INVOKABLE void removeBookmark(int index);
@@ -2825,6 +2830,12 @@ protected:
     // tracks. No undo step of its own: the caller's pushProjectEdit records it with the edit.
     // Indices move, so a caller must not hold track indices across it. Returns how many went.
     int packEmptiedTracks(const QStringList &trackIds);
+    // Dafin "Keep tracks packed together", clip by clip (TrackSettle.h). Runs on the next turn of
+    // the event loop, when no caller still holds track indices, and becomes part of the undo step
+    // of the edit that asked for it.
+    void scheduleTrackSettle();
+    void settleTracksAfterEdit();
+    int applyTrackSettle(int allowedEmptyRows);
     // Adds a video Drift rendered to the bin as one undoable edit; returns its asset id.
     QString addRenderedVideoAsset(const QString &path, const QString &name,
                                   const QString &folderId, const MediaInfo &info,
@@ -2993,6 +3004,8 @@ protected:
     // the project from before the new track as its undo state.
     std::optional<drift::Project> m_moveBaseline;
     bool m_trackPackingSuspended = false;
+    int m_trackSettleHolds = 0;
+    bool m_trackSettleOwed = false;
     struct StackPlan
     {
         int track = -1;        // land here …

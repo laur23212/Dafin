@@ -74,6 +74,12 @@ public:
     const Project &after() const { return m_after->project(); }
     const HistoryStatePtr &beforeState() const { return m_before; }
     const HistoryStatePtr &afterState() const { return m_after; }
+    // Dafin: for a tidy-up that belongs to this edit but runs right after it (rows settling): the
+    // step now leads to `after`. Only while this is the last step.
+    void amendAfter(Project after)
+    {
+        m_after = std::make_shared<const HistoryState>(std::move(after), m_after.get());
+    }
 
     // Skips the redo() QUndoStack::push runs, for a command whose project is already in its
     // `after` state (history read back from a saved project).

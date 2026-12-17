@@ -205,6 +205,9 @@ private slots:
     void keepTracksPackedAddsOneAdjacentTrackWhenDroppingAboveOrBelow();
     void keepTracksPackedPacksTracksEmptiedByADeleteAndUndoesInOneStep();
     void keepTracksPackedOffLeavesEmptyTracks();
+    void floatingTitlesSettleWithTheEditThatLeftThem();
+    void automationKeepsItsRows();
+    void boxSpanEndsWhereAClipBeginsOrEnds();
     void snapTimeEnabled();
     void draggedClipSnapsToEitherEdgeAndSticks();
     void projectScannerFindsProjectsAndSkipsAutoSaves();
@@ -22751,6 +22754,113 @@ void EditorStateTest::keepTracksPackedOffLeavesEmptyTracks()
     state.selectClip(2, 0);
     state.deleteSelectedClip();
     QCOMPARE(state.project()->tracks().size(), 3);
+}
+
+// Dafin: three titles at different times on rows of their own, high over the film. Any edit brings
+// them down to one row, the selection stays on its clip, and one undo takes both back.
+namespace {
+void setUpFloatingTitles(AppController &state)
+{
+    const auto make = [](const QString &id, drift::ClipType type, double from, double to) {
+        drift::Clip c;
+        c.id = id;
+        c.name = id;
+        c.type = type;
+        c.timelineStart = drift::secondsToUs(from);
+        c.timelineDuration = drift::secondsToUs(to - from);
+        c.srcOut = c.timelineDuration;
+        return c;
+    };
+    QList<drift::Track> rows;
+    for (int i = 0; i < 3; ++i) {
+        drift::Track t;
+        t.id = QStringLiteral("t%1").arg(i);
+        t.type = drift::TrackType::Text;
+        t.clips = {make(QStringLiteral("title%1").arg(i), drift::ClipType::Text, 2 * i, 2 * i + 1)};
+        rows.append(t);
+    }
+    drift::Track film;
+    film.id = QStringLiteral("film");
+    film.type = drift::TrackType::Video;
+    film.clips = {make(QStringLiteral("shot"), drift::ClipType::Image, 0, 10)};
+    rows.append(film);
+    state.project()->tracks().clear();
+    for (const drift::Track &t : std::as_const(rows))
+        state.project()->tracks().append(t);
+}
+} // namespace
+
+void EditorStateTest::floatingTitlesSettleWithTheEditThatLeftThem()
+{
+    AssetLibrary library;
+    AppController state(&library);
+    state.preferences()->setKeepTracksPacked(true);
+    const auto restore = qScopeGuard([&] { state.preferences()->setKeepTracksPacked(false); });
+    setUpFloatingTitles(state);
+    state.setSnapEnabled(false);
+    const QStringList rows = trackIds(state);
+
+    state.selectClip(0, 0);
+    state.moveClip(0, 0, 0.2);
+    // Callers still hold their indices when the edit returns; the rows settle on the next turn.
+    QCOMPARE(trackIds(state), rows);
+    QTRY_VERIFY(state.project()->tracks().size() < 4);
+    QCOMPARE(state.project()->tracks().constLast().id, QStringLiteral("film"));
+    QVERIFY(state.project()->tracks().size() <= 3);
+    QVERIFY(state.isValidClipIndex(state.selectedTrack(), state.selectedClip()));
+    QCOMPARE(state.project()->tracks().at(state.selectedTrack()).clips.at(state.selectedClip()).id,
+             QStringLiteral("title0"));
+    const QStringList settled = trackIds(state);
+
+    state.undo();
+    QCoreApplication::processEvents();
+    QCOMPARE(trackIds(state), rows);
+    QCOMPARE(state.project()->tracks().at(0).clips.at(0).timelineStart, drift::TimeUs(0));
+    state.redo();
+    QCoreApplication::processEvents();
+    QCOMPARE(trackIds(state), settled);
+
+    // From the menu nothing is left hanging: one row of titles.
+    QVERIFY(state.bringElementsTogether() > 0);
+    QCOMPARE(state.project()->tracks().size(), 2);
+    QCOMPARE(state.project()->tracks().at(0).clips.size(), 3);
+    QCOMPARE(state.bringElementsTogether(), 0);
+}
+
+void EditorStateTest::automationKeepsItsRows()
+{
+    AssetLibrary library;
+    AppController state(&library);
+    state.preferences()->setKeepTracksPacked(true);
+    const auto restore = qScopeGuard([&] { state.preferences()->setKeepTracksPacked(false); });
+    setUpFloatingTitles(state);
+    const QStringList rows = trackIds(state);
+
+    state.holdTrackSettle(true);
+    state.moveClip(0, 0, 0.2);
+    state.holdTrackSettle(false);
+    QCoreApplication::processEvents();
+    QCOMPARE(trackIds(state), rows);
+}
+
+// Dafin: the frames on the preview are rebuilt during playback when the playhead leaves this span,
+// so it has to end at every start and end of a clip with a picture.
+void EditorStateTest::boxSpanEndsWhereAClipBeginsOrEnds()
+{
+    AssetLibrary library;
+    AppController state(&library);
+    setUpFloatingTitles(state); // titles at 0-1, 2-3 and 4-5 over a 10 s picture
+    const auto spanAt = [&](double seconds) {
+        state.setPlayheadSeconds(seconds);
+        const QVariantMap span = state.preview()->boxSpan();
+        return qMakePair(span.value(QStringLiteral("from")).toDouble(), span.value(QStringLiteral("until")).toDouble());
+    };
+    QCOMPARE(spanAt(0.5), qMakePair(0.0, 1.0));
+    QCOMPARE(spanAt(1.0), qMakePair(1.0, 2.0));
+    QCOMPARE(spanAt(2.4), qMakePair(2.0, 3.0));
+    QCOMPARE(spanAt(7.0), qMakePair(5.0, 10.0));
+    state.project()->tracks()[1].hidden = true;
+    QCOMPARE(spanAt(2.4), qMakePair(1.0, 4.0));
 }
 
 QTEST_MAIN(EditorStateTest)

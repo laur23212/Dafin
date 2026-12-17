@@ -147,7 +147,11 @@ Item {
     readonly property bool mediaEditFriendly: (AssetLibrary.badgeRevision,
                                                mediaAssetId.length > 0
                                                && AssetLibrary.isEditFriendly(mediaAssetId))
-    property string trackType: panel.tracks[trackIndex]?.type ?? ""
+    property string rowType: panel.tracks[trackIndex]?.type ?? ""
+    // Dafin: rows hold different kinds of clips, so the menu goes by the clip: a title on a video
+    // row gets a title's menu.
+    readonly property string trackType: clipData.kind === "text" ? "text"
+        : rowType === "video" && clipData.kind ? EditorState.trackTypeForKind(clipData.kind) : rowType
     property var clipEffects: clipData.effects || []
     property var clipAudioEffects: clipData.audioEffects || []
     readonly property bool hasAnyEffects: clipEffects.length > 0 || clipAudioEffects.length > 0

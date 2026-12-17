@@ -718,6 +718,9 @@ const QSet<QString> kRawResultOps = {QStringLiteral("get_waveform"), QStringLite
 
 QJsonObject McpDispatcher::apply(const QJsonObject &args)
 {
+    // Dafin: the rows this call answers with are still there for the next one.
+    m_controller->holdTrackSettle(true);
+    const auto releaseSettle = qScopeGuard([this] { m_controller->holdTrackSettle(false); });
     const QJsonArray ops = args.value(QStringLiteral("ops")).toArray();
     if (ops.isEmpty())
         return err("bad_args", QStringLiteral("ops must be a non-empty array"));
@@ -826,6 +829,9 @@ QJsonObject McpDispatcher::apply(const QJsonObject &args)
 
 QJsonObject McpDispatcher::applyOne(const QString &tool, const QJsonObject &args)
 {
+    // Dafin: the rows this call answers with are still there for the next one.
+    m_controller->holdTrackSettle(true);
+    const auto releaseSettle = qScopeGuard([this] { m_controller->holdTrackSettle(false); });
     if (!isKnownOp(tool))
         return unknownOpError(tool);
     QJsonObject checked = args;

@@ -8,6 +8,7 @@
 #include "app/jobs/vision/SegmentationController.h"
 #include "app/editor/ProjectFileController.h"
 #include "app/editor/PreferencesController.h"
+#include "core/edit/TrackSettle.h"
 #include "core/project/AudioLayoutFingerprint.h"
 #include <cmath>
 #include "ui/preview/PreviewController.h"
@@ -846,6 +847,90 @@ int AppController::packEmptiedTracks(const QStringList &trackIds)
     }
     normalizeAdjustmentLanes(m_project);
     return int(removable.size());
+}
+
+void AppController::scheduleTrackSettle()
+{
+    // An MCP client is holding track indices; the next edit made by hand tidies up after it.
+    if (m_trackSettleOwed || m_trackSettleHolds > 0 || m_mcpController->undoSuspended()
+        || !m_preferences->keepTracksPacked())
+        return;
+    m_trackSettleOwed = true;
+    QTimer::singleShot(0, this, &AppController::settleTracksAfterEdit);
+}
+
+void AppController::settleTracksAfterEdit()
+{
+    m_trackSettleOwed = false;
+    // Typing on the preview names its title by track and clip; the edit that ends it asks again.
+    // With a step to redo the edit has been undone meanwhile and there is nothing to settle.
+    if (m_inlineTextEditing || m_trackSettleHolds > 0 || m_undoStack.canRedo()
+        || m_undoStack.index() <= 0)
+        return;
+    const QUndoCommand *command = m_undoStack.command(m_undoStack.index() - 1);
+    while (command && command->childCount() > 0)
+        command = command->child(command->childCount() - 1);
+    const auto *snapshot = dynamic_cast<const drift::ProjectSnapshotCommand *>(command);
+    if (!snapshot || !applyTrackSettle(1))
+        return;
+    const_cast<drift::ProjectSnapshotCommand *>(snapshot)->amendAfter(m_project);
+    notifyTracksChanged();
+    notifySelectionChanged();
+    m_mcpController->bumpEditRevision();
+}
+
+int AppController::bringElementsTogether()
+{
+    const drift::Project before = m_project;
+    const int moved = applyTrackSettle(0);
+    if (moved == 0) {
+        setLastMessage(tr("Everything is already close together"));
+        return 0;
+    }
+    pushProjectEdit(before, tr("Bring elements together"));
+    finishEdit(tr("Elements brought together"));
+    return moved;
+}
+
+int AppController::applyTrackSettle(int allowedEmptyRows)
+{
+    drift::Project settled = m_project;
+    const int moved = drift::settleFloatingClips(settled, allowedEmptyRows);
+    if (moved == 0)
+        return 0;
+
+    // Clips change rows, so the selection is carried over by clip id.
+    QStringList selectedIds;
+    for (const QPair<int, int> &pair : std::as_const(m_selection)) {
+        if (isValidClipIndex(pair.first, pair.second))
+            selectedIds.append(m_project.tracks().at(pair.first).clips.at(pair.second).id);
+    }
+    const QString primaryId = isValidClipIndex(m_selectedTrack, m_selectedClip)
+        ? m_project.tracks().at(m_selectedTrack).clips.at(m_selectedClip).id : QString();
+    const QString transitionId = isValidClipIndex(m_selectedTransitionTrack, m_selectedTransitionLeftClip)
+        ? m_project.tracks().at(m_selectedTransitionTrack).clips.at(m_selectedTransitionLeftClip).id : QString();
+
+    m_project = settled;
+    normalizeProjectStructure();
+    m_tracksCacheValid = false;
+
+    int track = -1;
+    int clip = -1;
+    m_selection.clear();
+    for (const QString &id : std::as_const(selectedIds)) {
+        if (findClipById(m_project, id, &track, &clip))
+            m_selection.append(qMakePair(track, clip));
+    }
+    m_selectedTrack = m_selectedClip = -1;
+    if (!primaryId.isEmpty() && findClipById(m_project, primaryId, &track, &clip)) {
+        m_selectedTrack = track;
+        m_selectedClip = clip;
+    }
+    if (!transitionId.isEmpty() && findClipById(m_project, transitionId, &track, &clip)) {
+        m_selectedTransitionTrack = track;
+        m_selectedTransitionLeftClip = clip;
+    }
+    return moved;
 }
 
 void AppController::addTrack(const QString &type)

@@ -181,4 +181,10 @@ ThemedContextMenu {
         enabled: trackContextMenu.hasEmptyTracks
         onTriggered: EditorState.removeEmptyTracks()
     }
+    // Dafin: settles every title, sticker and picture onto what is under it, in one undo step.
+    ThemedMenuItem {
+        text: qsTr("Bring elements together")
+        icon.name: Theme.icons.chevronDown
+        onTriggered: EditorState.bringElementsTogether()
+    }
 }

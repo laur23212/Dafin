@@ -916,6 +916,16 @@ void TimelineTrackItem::appendClip(int index, const QRectF &baseRect, bool selec
     double outPoint = row.outPoint;
     effectiveRect(index, &inPoint, &outPoint);
 
+    // Dafin: rows hold different kinds of clips, and each is drawn as what it is: a title on a
+    // video row stays a title, a graphic there a graphic.
+    const QString rowType = row.kind == QLatin1String("text") ? QStringLiteral("text")
+                            : m_trackType == QLatin1String("video")
+                                    && (row.kind == QLatin1String("shape") || row.kind == QLatin1String("vector")
+                                        || row.kind == QLatin1String("model3d") || row.kind == QLatin1String("pdf")
+                                        || row.kind == QLatin1String("scene"))
+                                ? QStringLiteral("shape")
+                                : m_trackType;
+
     ClipVisual visual;
     visual.index = index;
     visual.id = row.id;
@@ -932,8 +942,8 @@ void TimelineTrackItem::appendClip(int index, const QRectF &baseRect, bool selec
                                                                    : s.adjustmentVideo;
     } else {
         const QString type = row.kind == QLatin1String("composite") ? QStringLiteral("composite")
-                             : m_trackType == QLatin1String("shape") ? QStringLiteral("graphic")
-                                                                     : m_trackType;
+                             : rowType == QLatin1String("shape") ? QStringLiteral("graphic")
+                                                                     : rowType;
         base = type == QLatin1String("text")        ? s.clipText
                : type == QLatin1String("subtitle")  ? s.clipSubtitle
                : type == QLatin1String("audio")     ? s.clipAudio
@@ -948,12 +958,12 @@ void TimelineTrackItem::appendClip(int index, const QRectF &baseRect, bool selec
     appendRoundedRect(m_under, rect, s.radiusSm, base, ox);
     const double clipRadius = std::min(s.radiusSm, std::min(rect.width(), rect.height()) / 2.0);
 
-    const bool bandTrack = m_trackType == QLatin1String("video")
-                           || m_trackType == QLatin1String("audio")
-                           || m_trackType == QLatin1String("shape");
+    const bool bandTrack = rowType == QLatin1String("video")
+                           || rowType == QLatin1String("audio")
+                           || rowType == QLatin1String("shape");
     const double band = std::min(s.headerBandHeight, std::max(0.0, rect.height() * 0.5));
     const bool showWaveform = m_clipDisplay == 2;
-    const bool showWaveformBar = m_trackType == QLatin1String("video") && m_clipDisplay == 1
+    const bool showWaveformBar = rowType == QLatin1String("video") && m_clipDisplay == 1
                                  && row.hasEmbeddedAudio && !row.audioMuted && rect.height() - band >= 30.0;
     const double barHeight = std::max(12.0, std::round((rect.height() - band) * 0.3));
 
@@ -963,8 +973,8 @@ void TimelineTrackItem::appendClip(int index, const QRectF &baseRect, bool selec
     const bool hasStripSource = !row.filmstripPath.isEmpty()
                                 || (row.kind == QLatin1String("video") && !row.path.isEmpty());
     const bool filmstrip = hasStripSource && !showWaveform
-                           && (m_trackType == QLatin1String("video")
-                               || m_trackType == QLatin1String("shape")
+                           && (rowType == QLatin1String("video")
+                               || rowType == QLatin1String("shape")
                                || row.kind == QLatin1String("image"));
     if (filmstrip) {
         const QRectF body = rect.adjusted(0.0, bandTrack ? band : 0.0, 0.0,
@@ -973,8 +983,8 @@ void TimelineTrackItem::appendClip(int index, const QRectF &baseRect, bool selec
     }
 
     // --- waveform ----------------------------------------------------------------------------
-    const bool waveform = m_trackType == QLatin1String("audio")
-                          || (m_trackType == QLatin1String("video") && showWaveform)
+    const bool waveform = rowType == QLatin1String("audio")
+                          || (rowType == QLatin1String("video") && showWaveform)
                           || showWaveformBar;
     if (waveform && row.audioMuted) {
         // Dafin: a muted clip has no waveform, so it reads as silent at a glance; the mute icon is
@@ -1128,8 +1138,8 @@ void TimelineTrackItem::appendClip(int index, const QRectF &baseRect, bool selec
                              s.fontSizeTiny, s.onMedia, false});
     }
 
-    if (m_trackType == QLatin1String("text") || m_trackType == QLatin1String("subtitle")) {
-        const QString text = m_trackType == QLatin1String("subtitle")
+    if (rowType == QLatin1String("text") || rowType == QLatin1String("subtitle")) {
+        const QString text = rowType == QLatin1String("subtitle")
                                  ? (row.name.isEmpty() ? tr("Subtitles") : row.name)
                                  : (row.textContent.isEmpty() ? row.name : row.textContent);
         const QFont xsFont = labelFont(m_fontFamily, s.fontSizeXs, false);

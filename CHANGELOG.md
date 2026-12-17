@@ -1,5 +1,8 @@
 # Unreleased changes
 
+- Timeline: titles, stickers and pictures stay right above the video instead of many empty rows away from it. After an edit they settle onto what is under them, different kinds can share a row, and the picture stays the same. Right-click a track header › Bring elements together does it at once. Settings › Timeline › Keep tracks packed together turns it off.
+- Chroma key: picking a colour now shows its result at once. The new pick button beside Select Color takes the background out the moment you click it, the swatch lights up and a message names the colour. Before, the old colour stayed in the preview until you pressed OK in the colour window.
+- Preview: the frame and handles around a title or any other selected element follow the playhead. When it moves from one title to the next, the frame goes on to the new one and fits its text by itself, while playing or dragging the playhead too. It used to keep the first title's size, or stay on the picture empty, until you stopped and clicked.
 - Export: two new check boxes, **Match my best files** and **Recommended**. The first exports with the highest size, frame rate, video bitrate and sound bitrate found among the files on your timeline, and never with more than they have. The second goes by their average, so the file is smaller. Each says the exact settings and the size of the file before you export, and which files they come from.
 - Export: turning GPU Acceleration on or off, or choosing another video encoder, no longer drops the bitrate of the chosen Quality level without saying so.
 Tracks work done on `main` **since the last public release**. Use this to see what is already fixed or added before filing an issue. Cleared when a new release ships.

@@ -699,8 +699,9 @@ QVariantMap AppController::activeVideoClipAtPlayhead() const
             continue;
 
         for (const drift::Clip &clip : track.clips) {
-            // Dafin: pictures share video layers, but the callers want footage.
-            if (clip.type != drift::ClipType::Image && clip.containsTime(m_playheadUs))
+            // Dafin: pictures and titles share video layers, but the callers want footage.
+            if ((clip.type == drift::ClipType::Video || clip.type == drift::ClipType::Composite)
+                && clip.containsTime(m_playheadUs))
                 result = clipToMap(clip);
         }
     }
@@ -796,6 +797,7 @@ void AppController::pushProjectEdit(const drift::Project &before, const QString 
     // Normally finishEdit settles it straight after; this catches an edit that never calls it.
     if (m_undoRefreshOwed)
         QTimer::singleShot(0, this, &AppController::settleUndoRefresh);
+    scheduleTrackSettle();
 }
 
 const drift::HistoryState *AppController::lastHistoryState() const

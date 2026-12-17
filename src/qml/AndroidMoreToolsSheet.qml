@@ -28,7 +28,7 @@ AndroidBottomSheet {
         if (!hasSelection || !panel || !panel.tracks)
             return ""
         const track = panel.tracks[EditorState.selectedTrack]
-        return track ? track.type : ""
+        return clipInfo.kind === "text" ? "text" : track ? track.type : ""
     }
     readonly property bool isTransformClip: clipInfo.kind === "adjustment"
                                             && clipInfo.adjustmentKind === "transform"

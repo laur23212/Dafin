@@ -69,6 +69,13 @@ drift::Mask mediaMask(const QString &path, drift::TimeUs srcOffsetUs, drift::Mas
     return mask;
 }
 
+// Dafin: a title or graphic may share a video row; it is no more paintable there than on its own.
+bool holdsPicture(const drift::Clip &clip)
+{
+    return clip.type == drift::ClipType::Video || clip.type == drift::ClipType::Image
+           || clip.type == drift::ClipType::Composite;
+}
+
 // The picture a matte on `trackIndex` acts on: the nearest video track below it, i.e. the next
 // higher index.
 int trackBelow(const drift::Project &project, int trackIndex)
@@ -1395,7 +1402,7 @@ QVariantMap MaskingController::maskTarget() const
     const drift::Track &track = project.tracks().at(trackIndex);
     const drift::Clip &clip = track.clips.at(clipIndex);
     if (clip.type != drift::ClipType::Adjustment) {
-        if (track.type != drift::TrackType::Video)
+        if (track.type != drift::TrackType::Video || !holdsPicture(clip))
             return targetMap(QStringLiteral("none"), -1, -1, {});
         return targetMap(QStringLiteral("clip"), trackIndex, clipIndex, clip.name);
     }
@@ -2046,7 +2053,7 @@ bool MaskingController::isBrushTarget(int trackIndex, int clipIndex) const
 {
     return m_app->isValidClipIndex(trackIndex, clipIndex)
            && m_app->m_project.tracks().at(trackIndex).type == drift::TrackType::Video
-           && m_app->m_project.tracks().at(trackIndex).clips.at(clipIndex).type != drift::ClipType::Adjustment;
+           && holdsPicture(m_app->m_project.tracks().at(trackIndex).clips.at(clipIndex));
 }
 
 QPair<int, int> MaskingController::selectedCutoutMask(int trackIndex, int clipIndex) const
