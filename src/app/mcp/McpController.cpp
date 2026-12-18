@@ -23,6 +23,7 @@
 #include "engine/compositor/FrameCompositor.h"
 #include "engine/diagnostics/sheets/FrameSheet.h"
 #include "engine/ml/vision/detection/SceneDetect.h"
+#include "app/online/addons/AddonEndpoint.h"
 #include "app/online/addons/AddonManager.h"
 #include "app/bin/AssetLibrary.h"
 #include "app/online/CloudProviders.h"
@@ -5206,6 +5207,33 @@ QJsonObject McpController::installAddons(const QStringList &ids)
     if (cleaned.isEmpty())
         return err("bad_args", QStringLiteral("ids required"));
     const QVariantMap plan = m_app->m_addonManager->planInstall(cleaned);
+    // Dafin: an id that is not in the add-on list at all (a typo, or a kind such as "tts-model")
+    // used to queue nothing and still answer ok. Ids in the list that need nothing (installed,
+    // queued, downloading) keep the empty plan.
+    QJsonArray unknown;
+    const QStringList plannedIds = plan.value(QStringLiteral("ids")).toStringList();
+    for (const QString &id : cleaned) {
+        if (!plannedIds.contains(id) && m_app->m_addonManager->entry(id).isEmpty())
+            unknown.append(id);
+    }
+    if (!unknown.isEmpty()) {
+        // The saved list is read at startup; while a fresh one is being fetched from the store, a
+        // store add-on new since then is not in it yet. That is worth a retry, not a not_found.
+        if (drift::addon::addonServiceConfigured() && m_app->m_addonManager->refreshing()) {
+            QJsonObject out = err("busy", QStringLiteral("The add-on list is still loading from the store; call "
+                                                         "install_addon again in a few seconds"));
+            out.insert(QStringLiteral("retry_after"), 5);
+            out.insert(QStringLiteral("unknown"), unknown);
+            return out;
+        }
+        QString detail = QStringLiteral("No add-on with id %1: list_addons gives the add-on ids").arg(unknown.first().toString());
+        const QString storeStatus = m_app->m_addonManager->status();
+        if (!storeStatus.isEmpty())
+            detail += QStringLiteral(" (%1)").arg(storeStatus);
+        QJsonObject out = err("not_found", detail);
+        out.insert(QStringLiteral("unknown"), unknown);
+        return out;
+    }
     // Dafin: a licence with use restrictions (OpenRAIL-M) is accepted by the user on the add-on's
     // Extras page; installMany would drop it from the queue without a word. Say so up front,
     // and leave the accepting to the user.
@@ -5939,9 +5967,13 @@ QJsonObject McpController::ttsGenerate(const QJsonObject &args)
 QJsonObject McpController::localTtsUnavailable() const
 {
     using namespace drift::mcp;
-    if (!m_app->m_tts->available())
-        return err("addon_missing", QStringLiteral("Local voices need the tts-model addon and ONNX Runtime: "
-                                                   "list_addons, then install_addon."));
+    if (!m_app->m_tts->available()) {
+        // The Speech tab's voice model; "tts-model" is its kind, which install_addon does not take.
+        QJsonObject out = err("addon_missing", QStringLiteral("Local voices need the voice model add-on and ONNX Runtime: "
+                                                              "install_addon({id:\"tts.chatterbox-multilingual\"})."));
+        out.insert(QStringLiteral("addons"), QJsonArray{QStringLiteral("tts.chatterbox-multilingual")});
+        return out;
+    }
     if (m_app->m_tts->running())
         return err("busy", QStringLiteral("A voiceover is already being generated; poll get_job or cancel_job it first"));
     return {};
@@ -6001,7 +6033,7 @@ QJsonObject McpController::localTtsStatus(bool warmUp)
                {QStringLiteral("model_loaded"), tts->modelLoaded()},
                {QStringLiteral("loading"), tts->loading()},
                {QStringLiteral("running"), tts->running()},
-               {QStringLiteral("addon_id"), QStringLiteral("tts-model")},
+               {QStringLiteral("addon_id"), QStringLiteral("tts.chatterbox-multilingual")},
                {QStringLiteral("languages"), languages},
                {QStringLiteral("last_voice"), tts->lastVoice()},
                {QStringLiteral("last_language"), tts->lastLanguage()},

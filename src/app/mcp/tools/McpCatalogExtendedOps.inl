@@ -2080,7 +2080,9 @@
           "Queue an add-on from list_addons for download and install, after whatever it requires "
           "(an AI model pulls in the AI engine). Downloads run one at a time. Async: poll list_addons "
           "for state. Returns the plan {ids, added:[{id, name, reason, forName}], missing, downloadSize}; "
-          "ids is empty when nothing needed doing. A model whose licence the user has not accepted "
+          "ids is empty when nothing needed doing; an id list_addons does not show answers not_found "
+          "{unknown} (busy with retry_after while the list is still loading). A model whose licence "
+          "the user has not accepted "
           "answers terms_required with {addons}: ask the user, and open_settings({page:\"extras\", "
           "addon}) shows them the page — never accept it for them. Not undoable.",
           objectSchema({{QStringLiteral("id"), stringProp(QStringLiteral("Add-on id from list_addons"))}},
@@ -2261,7 +2263,7 @@
         { "add_voice", "voice", "Clone a voice from a sample",
           "Add a voice to the local library from 3-20 s of clean speech: a file (path, absolute) or "
           "a clip's source audio (clip; the clip's trimmed range unless in/out are given). in/out are "
-          "seconds in the source file; a longer range keeps its first 20 s. Needs the tts-model addon. "
+          "seconds in the source file; a longer range keeps its first 20 s. Needs the tts.chatterbox-multilingual add-on. "
           "Async: returns {job_id}; the job result has {voice, name}.",
           objectSchema(mergeProps(clipRefProps(),
                        {{QStringLiteral("path"), stringProp(QStringLiteral("Absolute path of an audio or video file (instead of clip)"))},
@@ -2282,7 +2284,7 @@
           false, true },
         { "voiceover_from_subtitles", "voice", "Speak a subtitle clip",
           "Speak every caption of a subtitle clip with a local voice, each line placed at its cue "
-          "time on new audio tracks (one undo step). Needs the tts-model addon. Async: returns "
+          "time on new audio tracks (one undo step). Needs the tts.chatterbox-multilingual add-on. Async: returns "
           "{job_id}; the job result has {placed, longer} (longer = lines that ran past their caption).",
           objectSchema(mergeProps(clipRefProps(),
                        {{QStringLiteral("voice"), stringProp(QStringLiteral("list_local_voices id; omitted = the last used"))},

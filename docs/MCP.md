@@ -207,7 +207,10 @@ reached (`--attach` with no running Dafin).
 Without `--attach` the call runs in a headless editor started for it, isolated like an
 `--isolated-session` instance: it leaves the user's crash-recovery file, last session and recent
 projects alone. That editor ends when the call returns, so an op that answers `{job_id}` should
-be called with `wait` (or through `--attach`, where the job keeps running in the editor). On
+be called with `wait` (or through `--attach`, where the job keeps running in the editor). The
+same goes for `install_addon`: its download stops when that editor ends, so install through
+`--attach`. An add-on call (`install_addon`, `list_addons`, ...) first waits up to 20 s for the
+store's add-on list, which a freshly started editor is still fetching. On
 Windows, `dafin.exe` attaches to the console it was started from, so the output shows in
 PowerShell and cmd.
 
@@ -444,7 +447,8 @@ until the user also turns on that provider's consent switch.
 ### Local voices
 
 `tts_generate({provider:"local"})` speaks with Chatterbox on this machine: free, no key, no consent
-switch. It needs the `tts-model` addon (`addon_missing` otherwise), and the first run loads the
+switch. It needs the voice model add-on the Speech tab downloads, `tts.chatterbox-multilingual`
+(`addon_missing` with `addons:["tts.chatterbox-multilingual"]` otherwise), and the first run loads the
 model, which takes about a minute.
 
 - **`local_tts_status({warm_up})`** returns `{available, model_loaded, loading, running, addon_id,
@@ -502,7 +506,11 @@ requires}` per add-on; `state` is `available`, `queued`, `downloading`, `install
 (summary, useCases, howTo, unlocks, requires and recommends with installed flags, size).
 `install_addon({id})` and `install_addons({ids})` queue the add-ons plus whatever they require (an AI
 model pulls in the AI engine) and return the plan `{ids, added:[{id, name, reason, forName}], missing,
-downloadSize}`; `ids` is empty when everything was already installed or on its way. Downloads run one
+downloadSize}`; `ids` is empty when everything was already installed or on its way. An id that
+`list_addons` does not show (a typo, or a kind such as `tts-model` instead of the add-on's id) answers
+`not_found` with `{unknown}` instead of an empty plan; while Dafin is still fetching the list from the
+store it answers `busy` with `retry_after:5`, since the id may be a store add-on new since the saved list.
+Downloads run one
 at a time; poll `list_addons` for progress. If a download fails, add-ons queued behind it fail with
 "Needs <name>".
 A model whose licence has use restrictions (OpenRAIL-M) answers `terms_required` with `{addons}`

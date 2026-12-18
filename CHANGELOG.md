@@ -74,6 +74,7 @@ Tracks work done on `main` **since the last public release**. Use this to see wh
 - AI agents can use the installed AI features: restore and upscale video, split voice from music, find highlights and make shorts, tag media by what is in it, and place AI Fill graphics they write, with versions.
 - AI agents can make split screens, draw pen, polygon and brush masks (and blur just the masked area), add face props, use title templates and their controls, add fonts, and mark good takes in Source Lab.
 - Scripts can run one Dafin action without an MCP client: `dafin --call add_text text="Hello"` or `dafin --run edit.json`, headless or into the open editor with `--attach`, printing the result as JSON.
+- AI agents are told the right add-on to install for local text to speech, and installing an add-on id that does not exist now says so instead of doing nothing.
 - AI agents can colour-grade: read and set any grade value, apply, import and manage looks (LUTs), add film grain, bloom and the other finishing effects, grade the whole timeline and copy a grade to every clip.
 - AI agents can use motion tracking: make a title, sticker or overlay follow something in the video in one step, or add point and planar trackers, track them, and attach clips, masks or a stabilize to them.
 - AI agents can uninstall add-ons, install a signed add-on file and check for add-on updates. When a model's licence needs your OK, or a provider needs your API key, the agent opens the right Settings or Extras page for you instead of failing silently.

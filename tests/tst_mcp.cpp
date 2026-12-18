@@ -232,6 +232,7 @@ private slots:
     void creativeOpsReachThePanels();
     void cliParsesTheCommandLine();
     void cliRunsOneCallAndExits();
+    void voiceAddonIdIsInstallable();
     void sceneOpsAcceptClipRef();
     void addEffectReportsHost();
     void graphicsAtTheSameTimeStackOnTheirOwnLanes();
@@ -9767,6 +9768,30 @@ void McpTest::cliRunsOneCallAndExits()
     QCOMPARE(calls, (QStringList{QStringLiteral("add_text"), QStringLiteral("save_project"), QStringLiteral("inspect")}));
 }
 
+void McpTest::voiceAddonIdIsInstallable()
+{
+    QStandardPaths::setTestModeEnabled(true);
+    AssetLibrary library;
+    AddonManager addons;
+    AppController state(&library);
+    state.setAddonManager(&addons);
+    drift::mcp::McpDispatcher dispatcher(&state);
+
+    // The add-on local_tts_status names is in the add-on list the app ships (the Speech tab's model;
+    // tst_mcp does not compile that list in, so read the file).
+    const QString id = dispatcher.applyOne(QStringLiteral("local_tts_status"), {}).value(QStringLiteral("addon_id")).toString();
+    QCOMPARE(id, QStringLiteral("tts.chatterbox-multilingual"));
+    QFile shipped(QStringLiteral(DRIFT_TEST_DATA_DIR "/../../resources/addons/default-catalog.json"));
+    QVERIFY(shipped.open(QIODevice::ReadOnly));
+    QVERIFY(shipped.readAll().contains(QByteArray("\"id\": \"") + id.toUtf8() + '"'));
+    QJsonObject r;
+
+    // ...and an id with nothing to install (here the add-on's kind) is refused instead of a silent ok.
+    r = dispatcher.applyOne(QStringLiteral("install_addon"), {{QStringLiteral("id"), QStringLiteral("tts-model")}});
+    QCOMPARE(r.value(QStringLiteral("error")).toString(), QStringLiteral("not_found"));
+    QVERIFY(r.value(QStringLiteral("unknown")).toArray().contains(QStringLiteral("tts-model")));
+}
+
 // The detail row of one clip from inspect({clip}).
 void McpTest::updateBookmarkKeepsTimeWhenAtOmitted()
 {
@@ -10431,7 +10456,7 @@ void McpTest::localVoiceOpsValidateArgs()
     QVERIFY(status.contains(QStringLiteral("available")));
     QVERIFY(status.contains(QStringLiteral("model_loaded")));
     QVERIFY(status.contains(QStringLiteral("loading")));
-    QCOMPARE(status.value(QStringLiteral("addon_id")).toString(), QStringLiteral("tts-model"));
+    QCOMPARE(status.value(QStringLiteral("addon_id")).toString(), QStringLiteral("tts.chatterbox-multilingual"));
     QVERIFY(!status.value(QStringLiteral("languages")).toArray().isEmpty());
     QVERIFY(!status.value(QStringLiteral("last_voice")).toString().isEmpty());
     QVERIFY(!status.value(QStringLiteral("last_language")).toString().isEmpty());

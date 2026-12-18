@@ -8,12 +8,14 @@
 #include "app/mcp/protocol/McpJson.h"
 #include "app/mcp/transport/McpBridge.h"
 #include "app/mcp/transport/McpServer.h"
+#include "app/online/addons/AddonManager.h"
 
 #include <QApplication>
 #include <QElapsedTimer>
 #include <QEventLoop>
 #include <QFile>
 #include <QFileInfo>
+#include <QJsonArray>
 #include <QJsonDocument>
 #include <QTimer>
 
@@ -155,6 +157,19 @@ int runCliCall(int argc, char *argv[])
             stopHeadlessEditor();
             return finish(failed);
         }
+    }
+
+    // This editor started a moment ago, so it is still fetching the add-on list from the store, and
+    // it ends before the fetch would. An add-on call waits for the list (up to 20 s), or it would
+    // only ever see the saved list, and an unknown id would answer busy on every try.
+    bool touchesAddons = request.tool.contains(QLatin1String("addon"));
+    for (const QJsonValue &op : request.args.value(QStringLiteral("ops")).toArray())
+        touchesAddons = touchesAddons || op.toObject().value(QStringLiteral("tool")).toString().contains(QLatin1String("addon"));
+    if (AddonManager *addons = editor->addonManager(); touchesAddons && addons) {
+        QElapsedTimer timer;
+        timer.start();
+        while (addons->refreshing() && timer.elapsed() < 20000)
+            pump(50);
     }
 
     const mcp::CliRunner runner = [&](const QString &name, const QJsonObject &args) {
