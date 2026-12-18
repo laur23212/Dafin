@@ -55,6 +55,7 @@
 #include "app/style/StyleProfile.h"
 #include "app/style/StyleStore.h"
 #include "app/mcp/protocol/McpJson.h"
+#include "app/mcp/tools/McpMarket.h"
 #include "app/mcp/protocol/McpProtocol.h"
 #include "app/mcp/protocol/McpSession.h"
 #include "app/mcp/transport/McpBridge.h"
@@ -221,6 +222,7 @@ private slots:
     void marketDownloadsListInjectedJobs();
     void marketCancelAndRetryRouteByKind();
     void marketDownloadAliasStillInstalls();
+    void marketLibrarySourcesRouteToTheBridge();
     void sceneOpsAcceptClipRef();
     void addEffectReportsHost();
     void graphicsAtTheSameTimeStackOnTheirOwnLanes();
@@ -8865,6 +8867,168 @@ void McpTest::marketDownloadAliasStillInstalls()
     QCOMPARE(fake.downloadsPosted, 1);
     QFile::remove(job.value(QStringLiteral("result")).toObject().value(QStringLiteral("path")).toString());
     DownloadCenter::instance()->clearFinished();
+}
+
+namespace {
+
+// Stands in for the online asset library (the Stock Media panel's providers): every call the
+// market toolbox routes to a library.* source lands here, and an install drops a real file in
+// the bin so place works.
+class FakeLibrary : public drift::mcp::McpLibraryBridge
+{
+public:
+    explicit FakeLibrary(AssetLibrary &bin) : m_bin(bin) {}
+
+    int searches = 0;
+    QString lastProvider;
+    QString lastQuery;
+    QString cancelled;
+
+    QJsonArray sources(const QString &only) override
+    {
+        QJsonArray rows;
+        for (const char *id : {"library.video", "library.image"}) {
+            if (only.isEmpty() || only == QLatin1String(id))
+                rows.append(QJsonObject{{QStringLiteral("id"), QLatin1String(id)}, {QStringLiteral("kind"), QStringLiteral("library")}});
+        }
+        return rows;
+    }
+    QJsonObject search(const QJsonObject &args) override
+    {
+        ++searches;
+        lastProvider = args.value(QStringLiteral("provider")).toString();
+        if (!args.value(QStringLiteral("more")).toBool())
+            lastQuery = args.value(QStringLiteral("q")).toString();
+        const QJsonObject item{{QStringLiteral("id"), QStringLiteral("internet-archive:reel")},
+                               {QStringLiteral("source"), args.value(QStringLiteral("source"))}};
+        return drift::mcp::ok({{QStringLiteral("source"), args.value(QStringLiteral("source"))},
+                               {QStringLiteral("items"), QJsonArray{item}}});
+    }
+    QJsonObject item(const QJsonObject &args) override
+    {
+        return drift::mcp::ok({{QStringLiteral("item"), QJsonObject{{QStringLiteral("id"), args.value(QStringLiteral("id"))}}}});
+    }
+    QString previewFile(const QJsonObject &, QJsonObject *, QJsonObject *error) override
+    {
+        *error = drift::mcp::err("not_found", QStringLiteral("no preview"));
+        return {};
+    }
+    QJsonObject install(const QJsonObject &args) override { return landFile(args.value(QStringLiteral("id")).toString()); }
+    QJsonArray jobs() override
+    {
+        return {QJsonObject{{QStringLiteral("id"), QStringLiteral("nasa:slow")}, {QStringLiteral("kind"), QStringLiteral("library")},
+                            {QStringLiteral("status"), QStringLiteral("downloading")}}};
+    }
+    bool hasJob(const QString &id) const override { return id == QLatin1String("nasa:slow"); }
+    QJsonObject cancel(const QString &id) override
+    {
+        cancelled = id;
+        return drift::mcp::ok();
+    }
+    QJsonObject retry(const QString &) override { return drift::mcp::ok(); }
+    QJsonObject importUrl(const QJsonObject &args) override
+    {
+        if (!args.value(QStringLiteral("url")).toString().startsWith(QLatin1String("https://")))
+            return drift::mcp::err("bad_args", QStringLiteral("https only"));
+        return landFile(QStringLiteral("link:file"));
+    }
+
+private:
+    QJsonObject landFile(const QString &key)
+    {
+        const QString path = m_dir.filePath(QString(key).replace(QLatin1Char(':'), QLatin1Char('-')) + QStringLiteral(".wav"));
+        QFile file(path);
+        if (!file.open(QIODevice::WriteOnly) || file.write(FakeMarket::toneWav()) <= 0)
+            return drift::mcp::err("io_error", path);
+        file.close();
+        const QStringList ids = m_bin.importLocalPaths({path});
+        return drift::mcp::ok({{QStringLiteral("result"), QJsonObject{{QStringLiteral("asset"), ids.value(0)}, {QStringLiteral("path"), path}}},
+                               {QStringLiteral("job"), QJsonObject{{QStringLiteral("id"), key}, {QStringLiteral("status"), QStringLiteral("done")}}}});
+    }
+
+    AssetLibrary &m_bin;
+    QTemporaryDir m_dir;
+};
+
+} // namespace
+
+// Dafin: the Stock Media panel's providers (library.*) are market sources an agent can find,
+// search, install and place, without the marketplace service; import_url takes a direct link.
+void McpTest::marketLibrarySourcesRouteToTheBridge()
+{
+    QStandardPaths::setTestModeEnabled(true);
+    AssetLibrary library;
+    AppController state(&library);
+    FakeLibrary fake(library);
+    McpMarketContext context;
+    context.library = &fake;
+    state.setMarketplace(context);
+    drift::mcp::McpDispatcher dispatcher(&state);
+
+    QVERIFY(drift::mcp::isKnownOp(QStringLiteral("import_url")));
+    bool listed = false;
+    for (const QJsonValue &tool : drift::mcp::toolboxDirectTools(QStringLiteral("media")))
+        listed = listed || tool.toObject().value(QStringLiteral("name")).toString() == QLatin1String("import_url");
+    QVERIFY(listed);
+
+    const QJsonObject status = apply1(dispatcher, "market_status");
+    QVERIFY2(status.value(QStringLiteral("ok")).toBool(), qPrintable(dump(status)));
+    QVERIFY(!status.value(QStringLiteral("configured")).toBool());
+    QCOMPARE(status.value(QStringLiteral("sources")).toArray().size(), 2);
+    QCOMPARE(apply1(dispatcher, "market_status", {{QStringLiteral("source"), QStringLiteral("library.image")}})
+                 .value(QStringLiteral("sources")).toArray().size(), 1);
+    QCOMPARE(apply1(dispatcher, "market_status", {{QStringLiteral("source"), QStringLiteral("library.hologram")}})
+                 .value(QStringLiteral("error")).toString(), QStringLiteral("not_found"));
+    QCOMPARE(apply1(dispatcher, "market_status", {{QStringLiteral("source"), QStringLiteral("stock.video")}})
+                 .value(QStringLiteral("error")).toString(), QStringLiteral("not_found"));
+    // Marketplace sources still need the service.
+    QCOMPARE(apply1(dispatcher, "market_search", {{QStringLiteral("source"), QStringLiteral("stock.video")}})
+                 .value(QStringLiteral("error")).toString(), QStringLiteral("market_unavailable"));
+
+    const QJsonObject found = apply1(dispatcher, "market_search", {{QStringLiteral("source"), QStringLiteral("library.video")},
+                                                                   {QStringLiteral("provider"), QStringLiteral("internet-archive")},
+                                                                   {QStringLiteral("q"), QStringLiteral("newsreel")}});
+    QVERIFY2(found.value(QStringLiteral("ok")).toBool(), qPrintable(dump(found)));
+    QCOMPARE(fake.lastProvider, QStringLiteral("internet-archive"));
+    QCOMPARE(fake.lastQuery, QStringLiteral("newsreel"));
+    // more:true with no source continues the last (library) search.
+    QVERIFY(apply1(dispatcher, "market_search", {{QStringLiteral("more"), true}}).value(QStringLiteral("ok")).toBool());
+    QCOMPARE(fake.searches, 2);
+
+    const QJsonObject item{{QStringLiteral("source"), QStringLiteral("library.video")}, {QStringLiteral("id"), QStringLiteral("internet-archive:reel")}};
+    QVERIFY(apply1(dispatcher, "market_item", item).value(QStringLiteral("ok")).toBool());
+    QJsonObject variant = item;
+    variant.insert(QStringLiteral("variant"), QStringLiteral("hd"));
+    QCOMPARE(apply1(dispatcher, "market_install", variant).value(QStringLiteral("error")).toString(), QStringLiteral("bad_args"));
+
+    const auto historyTotal = [&] { return apply1(dispatcher, "list_history").value(QStringLiteral("total")).toInt(); };
+    int before = historyTotal();
+    QJsonObject placing = item;
+    placing.insert(QStringLiteral("wait"), 30);
+    placing.insert(QStringLiteral("place"), QJsonObject{{QStringLiteral("at"), 0}});
+    const QJsonObject installed = apply1(dispatcher, "market_install", placing);
+    QVERIFY2(installed.value(QStringLiteral("ok")).toBool(), qPrintable(dump(installed)));
+    QVERIFY(!installed.value(QStringLiteral("clip")).toString().isEmpty());
+    QCOMPARE(historyTotal() - before, 1);
+
+    const QJsonObject downloads = apply1(dispatcher, "market_downloads");
+    QVERIFY2(downloads.value(QStringLiteral("ok")).toBool(), qPrintable(dump(downloads)));
+    QCOMPARE(downloads.value(QStringLiteral("active")).toInt(), 1);
+    QCOMPARE(downloads.value(QStringLiteral("jobs")).toArray().at(0).toObject().value(QStringLiteral("kind")).toString(), QStringLiteral("library"));
+    QVERIFY(apply1(dispatcher, "market_cancel_download", {{QStringLiteral("id"), QStringLiteral("nasa:slow")}}).value(QStringLiteral("ok")).toBool());
+    QCOMPARE(fake.cancelled, QStringLiteral("nasa:slow"));
+
+    QCOMPARE(apply1(dispatcher, "import_url", {{QStringLiteral("url"), QStringLiteral("http://example.com/a.mp4")}})
+                 .value(QStringLiteral("error")).toString(), QStringLiteral("bad_args"));
+    QCOMPARE(apply1(dispatcher, "import_url", {{QStringLiteral("url"), QStringLiteral("https://example.com/a.wav")},
+                                               {QStringLiteral("wait"), 0}, {QStringLiteral("place"), QJsonObject{{QStringLiteral("at"), 0}}}})
+                 .value(QStringLiteral("error")).toString(), QStringLiteral("bad_args"));
+    before = historyTotal();
+    const QJsonObject linked = apply1(dispatcher, "import_url", {{QStringLiteral("url"), QStringLiteral("https://example.com/a.wav")},
+                                                                 {QStringLiteral("place"), QJsonObject{{QStringLiteral("at"), 10}}}});
+    QVERIFY2(linked.value(QStringLiteral("ok")).toBool(), qPrintable(dump(linked)));
+    QVERIFY(!linked.value(QStringLiteral("clip")).toString().isEmpty());
+    QCOMPARE(historyTotal() - before, 1);
 }
 
 // The detail row of one clip from inspect({clip}).

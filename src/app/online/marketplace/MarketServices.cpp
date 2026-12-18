@@ -69,9 +69,10 @@ MarketServices::MarketServices(AssetLibrary &library, EditorState &state, AddonM
         return id;
     });
     bridgeAddons(DownloadCenter::instance(), &addons);
+    libraryBridge = drift::mcp::makeLibraryBridge(&onlineAssets);
 }
 
 McpMarketContext MarketServices::context()
 {
-    return {&manifest, &router, DownloadCenter::instance(), &stock};
+    return {&manifest, &router, DownloadCenter::instance(), &stock, libraryBridge.get()};
 }

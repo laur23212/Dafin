@@ -50,6 +50,8 @@ public:
     AuthManager *auth() const { return m_auth.get(); }
     DownloadManager *downloads() const { return m_downloads.get(); }
     LocalAssetDatabase *database() const { return m_database.get(); }
+    // Dafin: the search front door the panels use, for the agent API (MCP market library.* sources).
+    AssetSearchService *search() const { return m_search.get(); }
 
     static bool isSessionFile(const QString &path);
 
@@ -93,6 +95,9 @@ public:
     // back (undo, imported again: ready again). No-op for files that were never downloaded.
     void setInMedia(const QString &path, bool inMedia);
     Q_INVOKABLE bool importLink(const QString &url);
+    // Dafin: importLink() for the agent API: the download key it queued ("link:<id>" or
+    // "my-lotties:<id>"), or "" with *error set when the link was refused.
+    QString importLinkKey(const QString &url, QString *error = nullptr);
     Q_INVOKABLE void preparePreview(const QVariantMap &item);
     Q_INVOKABLE QString previewPath(const QString &key) const;
     Q_INVOKABLE void fetchDetails(const QVariantMap &item);

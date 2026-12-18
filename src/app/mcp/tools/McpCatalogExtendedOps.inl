@@ -37,6 +37,21 @@
                         {QStringLiteral("name"), stringProp(QStringLiteral("Filename hint (e.g. clip.mp4). Used only when path is omitted."))},
                         {QStringLiteral("path"), stringProp(QStringLiteral("Absolute write path — strongly recommended; parent folders are created"))}},
                        {QStringLiteral("data")}) },
+        { "import_url", "media", "Download a file from a web link into the bin",
+          "Download a direct https link to a media file (mp4, webm, mov, mp3, wav, png, jpg, gif, Lottie .json) "
+          "into the media bin: the Stock Media panel's \"Paste a direct file link\" box. For a page on a site "
+          "(YouTube, Vimeo, Instagram…) use market_resolve instead; to find media use market_search on a "
+          "library.* source (Internet Archive, NASA, Wikimedia Commons…). Blocks for wait seconds (default 120, "
+          "0 returns {job} at once) and returns {result:{asset, path}, job}. place:{at, track, new_track} puts "
+          "it on the timeline once it is in (one undo step) and adds {clip, placed, requested, reason?}. "
+          "A failed download comes back {ok:false, error:download_failed, detail, job}. Not undoable.",
+          objectSchema({{QStringLiteral("url"), stringProp(QStringLiteral("Direct https link to the file"))},
+                        {QStringLiteral("wait"), propWithDefault(integerProp(QStringLiteral("Seconds to block for the download; 0 returns immediately"), 0, 600), 120)},
+                        {QStringLiteral("place"), objectSchema({{QStringLiteral("at"), numberProp(QStringLiteral("Timeline seconds (default: playhead)"))},
+                                                                {QStringLiteral("track"), integerProp(QStringLiteral("Track index"))},
+                                                                {QStringLiteral("new_track"), boolProp(QStringLiteral("Place on a new track"))}})}},
+                       {QStringLiteral("url")}),
+          false, false, false },
 
         { "load_project", "project", "Open a project file",
           "Load a .drift bundle or a JSON document from Save as JSON, replacing the open timeline. "
@@ -2446,11 +2461,15 @@
         { "save_multicam_combined", "multicam", "Bake a single program track",
           "Write the session as one combined program track and end it.",
           objectSchema({}) },
-        { "market_status", "market", "See what the marketplace offers before searching it",
+        { "market_status", "market", "See every media source (Internet Archive, NASA…) before searching",
           "Whether this build has a marketplace and what it serves: {configured, offline, revision, features, "
           "sources:[{id, kind, label, mediaKind, searchable, canResolve, categories (with children), providers?, sorts?}]}. "
           "Sources are stock.<type> (video, photo, audio, music, greenscreen), drift-assets, sfx and "
-          "community.<kind> (effect, transition, audio-effect, look, theme, effect-template). "
+          "community.<kind> (effect, transition, audio-effect, look, theme, effect-template), plus library.<kind> "
+          "(video, image, music, sfx, sticker, title, model3d): the Stock Media, Audio, Stickers, Titles and 3D "
+          "panels' own providers (Internet Archive, NASA, Wikimedia Commons, Europeana, The Met, Smithsonian, "
+          "Library of Congress, Pixabay, Coverr, Freesound, Jamendo and more), with no quota and listed even when "
+          "the marketplace is not configured. Their providers rows are {id, label, usable, own_section, license, account?}. "
           "source:<id> returns that one source in full. layout:true adds pages:[{id, title, sections:[{id, type, "
           "title, source}]}] so a section can be searched by its \"page/section\" name. refresh:true re-reads the "
           "server's manifest first (waits up to 15 s).",
@@ -2458,7 +2477,7 @@
                         {QStringLiteral("layout"), boolProp(QStringLiteral("Include the pages and sections"))},
                         {QStringLiteral("refresh"), boolProp(QStringLiteral("Re-fetch the manifest from the server first"))}}),
           true, false, true },
-        { "market_search", "market", "Find stock media, Dafin assets, sounds or community add-ons",
+        { "market_search", "market", "Find stock media (Internet Archive, NASA…), assets, sounds or add-ons",
           "List one source, or run a section's own binding with section:\"page/section\" (its sort, category and "
           "page size become defaults). Returns {source, items:[{id, title, kind, dur?, w?, h?, by?, tags, category?, "
           "thumb, preview?, variants:n, installed}], next_cursor?, has_more, quota?, warnings?}. Omit q for the "
@@ -2466,6 +2485,10 @@
           "provider \"*\" asks every provider; filters is a map of filter id to value. more:true fetches the next "
           "page of the previous search of that source (earlier ids stay valid); cursor restarts from a returned "
           "next_cursor. type is an alias for source:\"stock.<type>\". Blocks until the service answers. "
+          "library.<kind> sources: provider is a provider id from market_status (e.g. \"internet-archive\", \"nasa\", "
+          "\"wikimedia\") or \"*\" (default: every usable provider that is not own_section, like the panel's All "
+          "row); they return {source, provider, items, page, has_more, next_cursor?, warnings?} and item ids look "
+          "like \"internet-archive:<id>\". "
           "A resolve-only source needs market_resolve. Errors rate_limited, app_too_old and quota_exceeded come back "
           "as {ok:false, error, detail}.",
           objectSchema({{QStringLiteral("source"), stringProp(QStringLiteral("Source id from market_status"))},
@@ -2508,7 +2531,8 @@
                        {QStringLiteral("source"), QStringLiteral("id")}),
           true, false, true },
         { "market_install", "market", "Install a listing into the project or the app",
-          "Install an item: stock media, Dafin assets and sounds land in the media bin; community items install as an "
+          "Install an item: stock media, library.* media (Internet Archive, NASA…), Dafin assets and sounds land in "
+          "the media bin; community items install as an "
           "effect, theme, look or template; face props go to the face-prop library. Stock items SPEND the provider's "
           "per-machine quota (see market_search quota). Not undoable. Without wait it returns {job} at once; with wait:<seconds> "
           "(max 600) it blocks and returns {ok, job, result} where result is {asset} | {prop} | {effect} | {theme} | "
@@ -2529,7 +2553,8 @@
         { "market_downloads", "market", "Poll marketplace, add-on and update downloads",
           "Every transfer the app runs: {active, jobs:[{id, kind, title, status, phase, progress, bytes, total, speed, "
           "error?, error_code?, retryable, cancellable, result?}]}. kind is stock | community | drift-asset | sfx | "
-          "addon | update. status runs waiting -> queued/processing -> downloading -> importing/installing -> done, "
+          "addon | update | library (library.* installs and import_url: id is the item id, status queued | "
+          "downloading | failed; finished ones leave the list).status runs waiting -> queued/processing -> downloading -> importing/installing -> done, "
           "or failed/cancelled. result carries the asset id or path once done. kind filters; clear:true forgets "
           "finished jobs.",
           objectSchema({{QStringLiteral("kind"), stringProp(QStringLiteral("Only jobs of this kind"))},

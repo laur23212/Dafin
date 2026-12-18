@@ -58,6 +58,9 @@ public:
     // empty otherwise. What a "ready" card drags onto the timeline.
     QString localPath(const QString &key) const;
     int revision() const { return m_revision; }
+    // Dafin: the transfers in flight or failed (finished ones leave the list), for the agent API.
+    QStringList jobKeys() const { return m_jobs.keys(); }
+    AssetItem jobItem(const QString &key) const { return m_jobs.value(key).item; }
     // Dafin: re-announces every state (a record changed outside a download, e.g. removed from Media).
     void refresh() { bump(); }
 

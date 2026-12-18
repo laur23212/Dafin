@@ -1,6 +1,7 @@
 #pragma once
 
 #include "app/mcp/tools/McpMarket.h"
+#include "app/mcp/tools/McpLibrary.h"
 #include "app/online/assets/DriftAssetStore.h"
 #include "app/online/assets/SfxLibrary.h"
 #include "app/online/library/OnlineAssets.h"
@@ -31,4 +32,6 @@ public:
     CommunityInstaller community;
     MarketplaceManifest manifest;
     MarketInstallRouter router;
+    // Dafin: onlineAssets for the agent API (market library.* sources, import_url).
+    std::unique_ptr<drift::mcp::McpLibraryBridge> libraryBridge;
 };

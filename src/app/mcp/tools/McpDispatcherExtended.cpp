@@ -4297,6 +4297,45 @@ QJsonObject McpDispatcher::applyOneExtended(const QString &tool, const QJsonObje
     if (tool == QLatin1String("style_read"))
         return styleRead(args);
 
+    // Puts a freshly installed bin asset on the timeline (market_install / import_url with place).
+    const auto placeInstalled = [this, &args](QJsonObject installed) {
+        const QString asset = installed.value(QStringLiteral("result")).toObject().value(QStringLiteral("asset")).toString();
+        if (asset.isEmpty()) {
+            QJsonObject out = err("bad_args", QStringLiteral("place only applies to items that land in the media bin; this one did not"));
+            out.insert(QStringLiteral("job"), installed.value(QStringLiteral("job")));
+            out.insert(QStringLiteral("result"), installed.value(QStringLiteral("result")));
+            return out;
+        }
+        QJsonObject placeArgs = args.value(QStringLiteral("place")).toObject();
+        placeArgs.insert(QStringLiteral("asset"), asset);
+        const QJsonObject placed = applyOne(QStringLiteral("place_clip"), placeArgs);
+        if (!placed.value(QStringLiteral("ok")).toBool()) {
+            QJsonObject out = placed;
+            out.insert(QStringLiteral("job"), installed.value(QStringLiteral("job")));
+            out.insert(QStringLiteral("result"), installed.value(QStringLiteral("result")));
+            return out;
+        }
+        installed.insert(QStringLiteral("clip"), placed.value(QStringLiteral("id")));
+        installed.insert(QStringLiteral("placed"), placed.value(QStringLiteral("placed")));
+        installed.insert(QStringLiteral("requested"), placed.value(QStringLiteral("requested")));
+        if (placed.contains(QStringLiteral("reason")))
+            installed.insert(QStringLiteral("reason"), placed.value(QStringLiteral("reason")));
+        return installed;
+    };
+
+    if (tool == QLatin1String("import_url")) {
+        McpLibraryBridge *library = m_controller->marketplace().library;
+        if (!library)
+            return err("market_unavailable", QStringLiteral("This build has no online asset library"));
+        const bool place = args.contains(QStringLiteral("place"));
+        if (place && args.value(QStringLiteral("wait")).toInt(120) <= 0)
+            return err("bad_args", QStringLiteral("place needs wait > 0 so the file is downloaded before it is placed"));
+        const QJsonObject imported = library->importUrl(args);
+        if (!place || !imported.value(QStringLiteral("ok")).toBool())
+            return imported;
+        return placeInstalled(imported);
+    }
+
     if (tool.startsWith(QLatin1String("market_"))) {
         const McpMarketContext &market = m_controller->marketplace();
         if (tool == QLatin1String("market_status"))
@@ -4323,31 +4362,10 @@ QJsonObject McpDispatcher::applyOneExtended(const QString &tool, const QJsonObje
                 return err("bad_args", QStringLiteral("place needs wait > 0 so the item is installed before it is placed"));
             if (place && args.value(QStringLiteral("source")).toString().startsWith(QLatin1String("community.")))
                 return err("bad_args", QStringLiteral("place only applies to items that land in the media bin"));
-            QJsonObject installed = marketInstall(market, args);
+            const QJsonObject installed = marketInstall(market, args);
             if (!place || !installed.value(QStringLiteral("ok")).toBool())
                 return installed;
-            const QString asset = installed.value(QStringLiteral("result")).toObject().value(QStringLiteral("asset")).toString();
-            if (asset.isEmpty()) {
-                QJsonObject out = err("bad_args", QStringLiteral("place only applies to items that land in the media bin; this one did not"));
-                out.insert(QStringLiteral("job"), installed.value(QStringLiteral("job")));
-                out.insert(QStringLiteral("result"), installed.value(QStringLiteral("result")));
-                return out;
-            }
-            QJsonObject placeArgs = args.value(QStringLiteral("place")).toObject();
-            placeArgs.insert(QStringLiteral("asset"), asset);
-            const QJsonObject placed = applyOne(QStringLiteral("place_clip"), placeArgs);
-            if (!placed.value(QStringLiteral("ok")).toBool()) {
-                QJsonObject out = placed;
-                out.insert(QStringLiteral("job"), installed.value(QStringLiteral("job")));
-                out.insert(QStringLiteral("result"), installed.value(QStringLiteral("result")));
-                return out;
-            }
-            installed.insert(QStringLiteral("clip"), placed.value(QStringLiteral("id")));
-            installed.insert(QStringLiteral("placed"), placed.value(QStringLiteral("placed")));
-            installed.insert(QStringLiteral("requested"), placed.value(QStringLiteral("requested")));
-            if (placed.contains(QStringLiteral("reason")))
-                installed.insert(QStringLiteral("reason"), placed.value(QStringLiteral("reason")));
-            return installed;
+            return placeInstalled(installed);
         }
     }
 

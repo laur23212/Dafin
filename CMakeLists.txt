@@ -1982,6 +1982,8 @@ target_sources(driftapp PRIVATE
     src/app/mcp/protocol/McpValidate.h
     src/app/mcp/protocol/McpValidate.cpp
     src/app/mcp/tools/McpMarket.cpp
+    src/app/mcp/tools/McpLibrary.h
+    src/app/mcp/tools/McpLibrary.cpp
     src/app/mcp/tools/McpSkill.cpp
     src/app/mcp/tools/McpReport.h
     src/app/mcp/tools/McpReport.cpp

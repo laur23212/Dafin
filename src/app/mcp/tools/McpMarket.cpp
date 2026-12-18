@@ -471,9 +471,24 @@ QString cachedPreview(const QString &url, QString *mime, QJsonObject *error)
 
 QJsonObject marketStatus(const McpMarketContext &ctx, const QJsonObject &args)
 {
+    const QString only = stringArg(args, "source");
+    // Dafin: the panels' own providers (library.*) work without the marketplace service.
+    const bool libraryOnly = ctx.library && McpLibraryBridge::owns(only);
+    const QJsonArray libraryRows = ctx.library && (only.isEmpty() || libraryOnly) ? ctx.library->sources(only) : QJsonArray();
+    if (libraryOnly && libraryRows.isEmpty())
+        return err("not_found", QStringLiteral("Unknown source %1").arg(only));
     if (!ctx.valid() || !ctx.stock->configured()) {
         QJsonObject out = ok({{QStringLiteral("configured"), false}});
-        out.insert(QStringLiteral("hint"), QStringLiteral("This build has no marketplace service configured"));
+        if (!only.isEmpty() && !libraryOnly && ctx.library)
+            return err("not_found", QStringLiteral("Unknown source %1").arg(only));
+        if (libraryRows.isEmpty()) {
+            out.insert(QStringLiteral("hint"), QStringLiteral("This build has no marketplace service configured"));
+            return out;
+        }
+        out.insert(QStringLiteral("hint"), QStringLiteral("This build has no marketplace service configured; the library.* "
+                                                          "sources (the Stock Media, Audio, Stickers, Titles and 3D panels' "
+                                                          "own providers) still work"));
+        out.insert(QStringLiteral("sources"), libraryRows);
         return out;
     }
     if (args.value(QStringLiteral("refresh")).toBool()) {
@@ -481,15 +496,16 @@ QJsonObject marketStatus(const McpMarketContext &ctx, const QJsonObject &args)
         waitUntil([&ctx] { return !ctx.manifest->loading(); }, kRefreshWaitMs);
     }
 
-    const QString only = stringArg(args, "source");
     const QVariantMap sources = ctx.manifest->sources();
-    if (!only.isEmpty() && !sources.contains(only))
+    if (!only.isEmpty() && !libraryOnly && !sources.contains(only))
         return err("not_found", QStringLiteral("Unknown source %1").arg(only));
     QJsonArray rows;
     for (auto it = sources.cbegin(); it != sources.cend(); ++it) {
-        if (only.isEmpty() || it.key() == only)
+        if (!libraryOnly && (only.isEmpty() || it.key() == only))
             rows.append(sourceSummary(it.key(), it.value().toMap(), !only.isEmpty()));
     }
+    for (const QJsonValue &row : libraryRows)
+        rows.append(row);
     QJsonObject out = ok({{QStringLiteral("configured"), true},
                           {QStringLiteral("offline"), ctx.manifest->offline()},
                           {QStringLiteral("revision"), ctx.manifest->revision()},
@@ -524,6 +540,19 @@ QJsonObject marketStatus(const McpMarketContext &ctx, const QJsonObject &args)
 
 QJsonObject marketSearch(const McpMarketContext &ctx, const QJsonObject &input)
 {
+    if (ctx.library) {
+        const QString wanted = stringArg(input, "source");
+        const bool more = input.value(QStringLiteral("more")).toBool();
+        if (McpLibraryBridge::owns(wanted) || (wanted.isEmpty() && more && McpLibraryBridge::owns(lastSource()))) {
+            QJsonObject args = input;
+            if (wanted.isEmpty())
+                args.insert(QStringLiteral("source"), lastSource());
+            const QJsonObject out = ctx.library->search(args);
+            if (out.value(QStringLiteral("ok")).toBool())
+                lastSource() = out.value(QStringLiteral("source")).toString();
+            return out;
+        }
+    }
     if (const QJsonObject blocked = gate(ctx); !blocked.isEmpty())
         return blocked;
 
@@ -603,6 +632,8 @@ QJsonObject marketSearch(const McpMarketContext &ctx, const QJsonObject &input)
 
 QJsonObject marketItem(const McpMarketContext &ctx, const QJsonObject &args)
 {
+    if (ctx.library && McpLibraryBridge::owns(stringArg(args, "source")))
+        return ctx.library->item(args);
     if (const QJsonObject blocked = gate(ctx); !blocked.isEmpty())
         return blocked;
     const QString source = stringArg(args, "source");
@@ -638,17 +669,29 @@ QJsonObject marketResolve(const McpMarketContext &ctx, const QJsonObject &args)
     return ok({{QStringLiteral("item"), fullItem(ctx, item)}});
 }
 
+// The reply for a fetched thumbnail or preview: the downscaled image for an image, else the meta.
+static QJsonObject previewReply(QJsonObject meta, const QString &path, const QString &mime, const QString &what,
+                                const QJsonObject &args);
+
 QJsonObject marketPreview(const McpMarketContext &ctx, const QJsonObject &args)
 {
-    if (const QJsonObject blocked = gate(ctx); !blocked.isEmpty())
-        return blocked;
     const QString source = stringArg(args, "source");
     const QString id = stringArg(args, "id");
-    if (source.isEmpty() || id.isEmpty())
-        return err("bad_args", QStringLiteral("source and id required"));
     const QString what = args.value(QStringLiteral("what")).toString(QStringLiteral("thumb"));
     if (what != QLatin1String("thumb") && what != QLatin1String("preview"))
         return err("bad_args", QStringLiteral("what must be thumb or preview"));
+    if (ctx.library && McpLibraryBridge::owns(source)) {
+        QJsonObject meta;
+        QJsonObject error;
+        const QString path = ctx.library->previewFile(args, &meta, &error);
+        if (path.isEmpty())
+            return error;
+        return previewReply(meta, path, meta.value(QStringLiteral("mime")).toString(), what, args);
+    }
+    if (const QJsonObject blocked = gate(ctx); !blocked.isEmpty())
+        return blocked;
+    if (source.isEmpty() || id.isEmpty())
+        return err("bad_args", QStringLiteral("source and id required"));
 
     QJsonObject error;
     const QVariantMap item = lookupItem(source, id, &error);
@@ -665,12 +708,16 @@ QJsonObject marketPreview(const McpMarketContext &ctx, const QJsonObject &args)
     QJsonObject meta{{QStringLiteral("source"), source}, {QStringLiteral("id"), id},
                      {QStringLiteral("what"), what},     {QStringLiteral("path"), path},
                      {QStringLiteral("mime"), mime}};
+    if (item.value(QStringLiteral("durationMs")).toDouble() > 0)
+        meta.insert(QStringLiteral("dur"), item.value(QStringLiteral("durationMs")).toDouble() / 1000.0);
+    return previewReply(meta, path, mime, what, args);
+}
 
-    if (!mime.startsWith(QLatin1String("image/"))) {
-        if (item.value(QStringLiteral("durationMs")).toDouble() > 0)
-            meta.insert(QStringLiteral("dur"), item.value(QStringLiteral("durationMs")).toDouble() / 1000.0);
+static QJsonObject previewReply(QJsonObject meta, const QString &path, const QString &mime, const QString &what,
+                                const QJsonObject &args)
+{
+    if (!mime.startsWith(QLatin1String("image/")))
         return ok(meta);
-    }
     const QImage image(path);
     if (image.isNull())
         return err("market_error", QStringLiteral("The %1 is not an image Dafin can decode (%2)").arg(what, mime));
@@ -698,6 +745,11 @@ QJsonObject marketPreview(const McpMarketContext &ctx, const QJsonObject &args)
 
 QJsonObject marketInstall(const McpMarketContext &ctx, const QJsonObject &args)
 {
+    if (ctx.library && McpLibraryBridge::owns(stringArg(args, "source"))) {
+        if (!stringArg(args, "variant").isEmpty() || !stringArg(args, "dir").isEmpty())
+            return err("bad_args", QStringLiteral("variant and dir do not apply to library.* sources"));
+        return ctx.library->install(args);
+    }
     if (const QJsonObject blocked = gate(ctx); !blocked.isEmpty())
         return blocked;
     const QString source = stringArg(args, "source");
@@ -769,13 +821,24 @@ QJsonObject marketInstall(const McpMarketContext &ctx, const QJsonObject &args)
 
 QJsonObject marketDownloads(const McpMarketContext &ctx, const QJsonObject &args)
 {
-    if (!ctx.valid())
+    if (!ctx.valid() && !ctx.library)
         return unavailable();
-    if (args.value(QStringLiteral("clear")).toBool())
-        ctx.downloads->clearFinished();
     const QString kind = stringArg(args, "kind");
     QJsonArray jobs;
     int active = 0;
+    // Dafin: the panels' own downloads (Stock Media, Audio, Stickers, import_url) as kind "library".
+    if (ctx.library && (kind.isEmpty() || kind == QLatin1String("library"))) {
+        for (const QJsonValue &row : ctx.library->jobs()) {
+            const QString status = row.toObject().value(QStringLiteral("status")).toString();
+            if (status == QLatin1String("queued") || status == QLatin1String("downloading"))
+                ++active;
+            jobs.append(row);
+        }
+    }
+    if (!ctx.valid())
+        return ok({{QStringLiteral("active"), active}, {QStringLiteral("jobs"), jobs}, {QStringLiteral("n"), jobs.size()}});
+    if (args.value(QStringLiteral("clear")).toBool())
+        ctx.downloads->clearFinished();
     for (const QVariant &row : ctx.downloads->jobs()) {
         const QVariantMap job = row.toMap();
         if (!kind.isEmpty() && job.value(QStringLiteral("kind")).toString() != kind)
@@ -789,6 +852,8 @@ QJsonObject marketDownloads(const McpMarketContext &ctx, const QJsonObject &args
 
 QJsonObject marketCancelDownload(const McpMarketContext &ctx, const QString &id)
 {
+    if (ctx.library && ctx.library->hasJob(id))
+        return ctx.library->cancel(id);
     if (!ctx.valid())
         return unavailable();
     if (!ctx.downloads->contains(id))
@@ -805,6 +870,8 @@ QJsonObject marketCancelDownload(const McpMarketContext &ctx, const QString &id)
 
 QJsonObject marketRetryDownload(const McpMarketContext &ctx, const QString &id)
 {
+    if (ctx.library && ctx.library->hasJob(id))
+        return ctx.library->retry(id);
     if (!ctx.valid())
         return unavailable();
     if (!ctx.downloads->contains(id))

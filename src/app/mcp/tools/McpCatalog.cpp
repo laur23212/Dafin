@@ -1366,6 +1366,7 @@ QStringList undoExemptOps()
 {
     static const QStringList k = {
         QStringLiteral("import_media"),        QStringLiteral("import_media_bytes"),
+        QStringLiteral("import_url"),
         QStringLiteral("market_install"),      QStringLiteral("market_download"),
         QStringLiteral("market_cancel_download"), QStringLiteral("market_retry_download"),
         QStringLiteral("market_open"),
@@ -1548,6 +1549,12 @@ QString agentGuideText()
         "lists the sources, market_search finds items, market_preview shows one, and market_install({wait,\n"
         "place}) installs it and can drop it on the timeline in one call. market_downloads lists every\n"
         "transfer including add-on and update downloads.\n"
+        "The Stock Media, Audio, Stickers, Titles and 3D panels' own providers are the library.<kind>\n"
+        "sources of the same tools: Internet Archive, NASA, Wikimedia Commons, Europeana, The Met,\n"
+        "Smithsonian, Library of Congress (public domain, historical footage and photos), Pixabay, Coverr,\n"
+        "Freesound, Jamendo and more. No quota. Example: market_search({source:\"library.video\",\n"
+        "provider:\"internet-archive\", q:\"newsreel 1944\"}) then market_install({source, id, wait:300,\n"
+        "place:{at:0, track:0}}). A direct https link to a file goes in with import_url({url, place}).\n"
         "\n"
         "Titles and captions (text toolbox):\n"
         "1. list_text_presets, then add_text({text, preset}) or apply_text_preset on an existing\n"

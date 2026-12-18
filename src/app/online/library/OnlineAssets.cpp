@@ -345,10 +345,20 @@ void OnlineAssets::reloadCatalog()
 
 bool OnlineAssets::importLink(const QString &text)
 {
+    QString error;
+    if (!importLinkKey(text, &error).isEmpty())
+        return true;
+    emit notice(error);
+    return false;
+}
+
+QString OnlineAssets::importLinkKey(const QString &text, QString *error)
+{
     const QUrl url = QUrl::fromUserInput(text.trimmed());
     if (!url.isValid() || url.scheme() != QLatin1String("https")) {
-        emit notice(tr("Paste a full link that starts with https://"));
-        return false;
+        if (error)
+            *error = tr("Paste a full link that starts with https://");
+        return {};
     }
     const QString path = url.path().toLower();
     const bool lottie = path.endsWith(QLatin1String(".json")) || path.endsWith(QLatin1String(".lottie"))
@@ -374,7 +384,7 @@ bool OnlineAssets::importLink(const QString &text)
                         : AssetKind::Video;
     }
     m_downloads->enqueue(item);
-    return true;
+    return item.key();
 }
 
 // ─── the user's own library (My Lotties, My sounds, imported titles) ─────────────────────────
