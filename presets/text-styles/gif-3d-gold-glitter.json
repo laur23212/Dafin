@@ -92,7 +92,7 @@
       },
       "timing": {
         "fit": true,
-        "maxReadMs": 350
+        "maxReadMs": 200
       }
     }
   },

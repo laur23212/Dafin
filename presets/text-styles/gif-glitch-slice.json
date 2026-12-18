@@ -38,7 +38,7 @@
         "kind": "fill",
         "paint": {
           "kind": "solid",
-          "color": "#000000"
+          "color": "#1c1c1c"
         }
       }
     ],
@@ -60,7 +60,7 @@
       },
       "timing": {
         "fit": true,
-        "maxReadMs": 250
+        "maxReadMs": 200
       }
     }
   },
