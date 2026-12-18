@@ -1016,6 +1016,11 @@ QJsonObject McpDispatcher::applyOneUnchecked(const QString &tool, const QJsonObj
         if (!graded.value(QStringLiteral("error")).toString().startsWith(QLatin1String("unknown_op")))
             return graded;
     }
+    {
+        const QJsonObject featured = opAiFeatures(tool, args);
+        if (!featured.value(QStringLiteral("error")).toString().startsWith(QLatin1String("unknown_op")))
+            return featured;
+    }
     if (drift::scene::tools::toolNames().contains(tool))
         return opSceneCamera(tool, args);
     if (drift::scene::mg::tools::toolNames().contains(tool))

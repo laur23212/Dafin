@@ -13,6 +13,7 @@
 #include "app/editor/AppController.h"
 #include "app/jobs/vision/TrackingController.h"
 #include "app/mcp/protocol/McpJson.h"
+#include "app/mcp/tools/McpAsyncWait.h"
 #include "core/base/Time.h"
 #include "core/project/Project.h"
 
@@ -51,44 +52,6 @@ double number(const QJsonObject &args, const char *key, double fallback)
 bool unitRange(double v)
 {
     return std::isfinite(v) && v >= 0.0 && v <= 1.0;
-}
-
-// The last warning or error the editor put on its status line while this object lived.
-class MessageCapture
-{
-public:
-    explicit MessageCapture(AppController *app)
-        : m_app(app)
-    {
-        m_connection = QObject::connect(app, &AppController::lastMessageChanged, [this] {
-            const QString severity = m_app->lastMessageSeverity();
-            if (severity == QLatin1String("warning") || severity == QLatin1String("error"))
-                m_text = m_app->lastMessage();
-        });
-    }
-    ~MessageCapture() { QObject::disconnect(m_connection); }
-    QString text() const { return m_text; }
-
-private:
-    AppController *m_app = nullptr;
-    QMetaObject::Connection m_connection;
-    QString m_text;
-};
-
-// Runs the event loop until `done` or `ms` elapse, checking every 50 ms. True when `done`.
-template<typename Done>
-bool waitFor(int ms, Done done)
-{
-    QElapsedTimer clock;
-    clock.start();
-    while (!done()) {
-        if (clock.elapsed() >= ms)
-            return false;
-        QEventLoop loop;
-        QTimer::singleShot(50, &loop, &QEventLoop::quit);
-        loop.exec();
-    }
-    return true;
 }
 
 QJsonObject findTracker(TrackingController *tracking, const QString &clipId, const QString &trackerId)

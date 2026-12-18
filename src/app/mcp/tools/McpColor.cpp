@@ -10,6 +10,7 @@
 #include "app/color/ColorController.h"
 #include "app/editor/AppController.h"
 #include "app/mcp/protocol/McpJson.h"
+#include "app/mcp/tools/McpAsyncWait.h"
 #include "core/effects/EffectPreset.h"
 #include "engine/packages/effects/EffectCatalog.h"
 #include "engine/packages/looks/LookCatalog.h"
@@ -41,28 +42,6 @@ const QSet<QString> &colorOps()
     };
     return k;
 }
-
-// The last warning or error the editor put on its status line while this object lived.
-class MessageCapture
-{
-public:
-    explicit MessageCapture(AppController *app)
-        : m_app(app)
-    {
-        m_connection = QObject::connect(app, &AppController::lastMessageChanged, [this] {
-            const QString severity = m_app->lastMessageSeverity();
-            if (severity == QLatin1String("warning") || severity == QLatin1String("error"))
-                m_text = m_app->lastMessage();
-        });
-    }
-    ~MessageCapture() { QObject::disconnect(m_connection); }
-    QString text() const { return m_text; }
-
-private:
-    AppController *m_app = nullptr;
-    QMetaObject::Connection m_connection;
-    QString m_text;
-};
 
 QJsonObject specRow(const drift::EffectParamSpec &spec)
 {

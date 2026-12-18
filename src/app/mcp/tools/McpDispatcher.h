@@ -79,6 +79,8 @@ private:
     QJsonObject opTracking(const QString &tool, const QJsonObject &args);
     // Dafin: the color toolbox (McpColor.cpp). unknown_op for any other tool.
     QJsonObject opColor(const QString &tool, const QJsonObject &args);
+    // Dafin: restore, stems, short clips, media tagging, AI Fill (McpAiFeatures.cpp).
+    QJsonObject opAiFeatures(const QString &tool, const QJsonObject &args);
     QJsonObject opPlaceClip(const QJsonObject &args);
     QJsonObject opMoveClip(const QJsonObject &args);
     QJsonObject opSetDuration(const QJsonObject &args);

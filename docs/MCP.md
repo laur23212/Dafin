@@ -233,6 +233,8 @@ All return `{started:true}` immediately. Every field below except `export` lives
 | `detect_scenes` | `jobs.sceneDetect.{active, progress, status, clip, scenes}` (also present, inactive, while a scan result is loaded) |
 | `run_segmentation`, `segment_clip`, `apply_denoise`, `detect_faces` | No progress field — re-read `inspect({clips:true, detail:true})` and compare |
 | `stabilize_clip` | Per-clip `stabilizing` / `stabilizeProgress` / `stabilizeStatus` on the detail clip row |
+| `restore_clip` | `{job_id}` (or `wait`): poll `get_job`; the result is a new bin item (`asset` when waited) |
+| `separate_stems`, `find_highlights`, `make_short_clips`, `tag_media` | Block for `wait` seconds and return the result; with `wait:0` they return `{started}`: poll `ai_feature_status`, stop with `cancel_ai_feature({feature})` |
 | `transcribe`, `diarize`, `tts_generate`, `sfx_generate`, `add_voice`, `voiceover_from_subtitles`, `estimate_depth` | Return `{job_id}` instead: poll `get_job({id})` until `active` is false, then read `ok` plus `result` or `error`. `cancel_job({id})` stops one. `inspect({detail:true}).jobs.list` keeps recent jobs, finished ones included |
 
 ## Toolbox reference
@@ -253,7 +255,7 @@ All return `{started:true}` immediately. Every field below except `export` lives
 | `keyframes` | Property animation keys and tangents — clip transform, `fx.<i>.<param>`, `mask.<key>`, on text/subtitle clips `text.<key>` (pixelSize, letterSpacing, lineHeight, boxPadding, pathBend, warpAmount) or `text.layer.<id>.<field>` (opacity, offsetX, offsetY, blur, width, spread, trimStart, trimEnd, dashOffset, sketchLength, sketchDeviation, color.r/g/b/a, gradient.angle/offset/scale/center.x/y, gradient.stop.n.pos, effect.<param> for an effect paint's scalar params); the old names outlineWidth, shadowBlur, glowRadius, gradientAngle, color.r… still resolve onto the stroke/shadow/glow/fill layers. On shape clips the same layer fields as `shape.layer.<id>.<field>` (a fresh shape's layers are `fill` and `stroke`) plus `shape.<cornerRadius|points|innerRatio|headSize|thickness|tailX|tailSize>`; on SVG clips `vector.svg.…` (see Motion); on PDF clips `pdf.scrollX`, `pdf.scrollY` (page units) and `pdf.zoom` (0.1..10) (see PDF documents); on 3D model clips `model3d.ambient` and `model3d.light<n>_<x\|y\|z\|intensity\|radius\|cone\|aimX\|aimY>` (n 1..4), with the model placed by the clip transform (see 3D models). `set_keyframe` on a property the clip does not have fails `bad_args` |
 | `speed` | Speed ramps; reading custom fade curves (write them with `set_fade_curve` in `canvas`) |
 | `segmentation` | SAM-style cutout (session or one-shot) |
-| `ai` | Denoise, face detection, auto-reframe, depth estimation for the depth effects (`estimate_depth`, `sample_depth`, `clear_depth`) — see [Depth effects](#depth-effects), add-on install |
+| `ai` | Denoise, face detection, auto-reframe, depth estimation for the depth effects (`estimate_depth`, `sample_depth`, `clear_depth`) — see [Depth effects](#depth-effects), add-on install; the installed AI features — see [AI features](#ai-features): `list_restore_models`, `restore_clip`, `separate_stems`, `find_highlights`, `make_short_clips`, `tag_media`, `list_media_tags`, `remove_media_tags`, `ai_fill`, `ai_fill_versions`, `switch_ai_fill_version`, `ai_feature_status`, `cancel_ai_feature` |
 | `audio` | Waveforms, silence, loudness, ducking, beat detection, beat-synced cuts, clip volume |
 | `scene` | Shot detection, what is in each shot, scene-synced cuts |
 | `camera` | Scene Title camera, masks and motion expressions (docs/scene-camera-ui.md, docs/scene-mask-ui.md, docs/scene-fx-ui.md): `add_scene_camera`, `apply_camera_preset`, `set_camera_keyframe`, `reframe_camera`, `set_camera_shake`, `retime_camera_keys`, `remove_scene_camera`, `set_parent`, `add_null`, `delete_scene_actor`, `set_motion_blur`, `set_depth`; masks and track mattes `add_scene_mask` (drag, freehand stroke or geometry), `set_scene_mask` (constant or keyframe), `remove_scene_mask_key`, `edit_scene_mask_point`, `remove_scene_mask`, `duplicate_scene_mask`, `reorder_scene_mask`, `reset_scene_mask`, `set_scene_matte` (source or `"above"`), `clear_scene_matte`; motion expressions (docs/scene-fx-ui.md) `add_scene_wiggle`, `add_scene_loop`, `add_scene_link`, `set_scene_time_offset`, `add_scene_expression` (text or JSON tree, no scripting), `set_scene_motion`, `reroll_scene_wiggle`, `reset_scene_motion`, `remove_scene_motion`, `set_scene_key_feel` (`overshoot`, `bounce`); read with `describe_scene` (masks and matte per layer, a `motion` section), `list_scene_motion` (modifiers, badges, the Add Motion menu, pick-whip candidates and slider panels), `render_frame`. Each edit is one undo step on the Scene Title clip |
@@ -486,6 +488,23 @@ window: `assetproviders` and `ai` for API keys and sign-ins, `extras` (with `add
 (`GX010023.mp4` in Downloads, “the wedding file”), glob or search with **your own filesystem
 tools**, pass the absolute path to `import_media`, and treat a non-empty `missing:[]` as
 “search again”, not as a bin problem.
+
+### AI features
+
+Each runs on this computer and needs an add-on model. When it is missing the op answers
+`model_missing` with `addons:[id]`: install it with `install_addon({id})` (the user accepts any
+licence in the app) and call again.
+
+- **Restore and upscale** (`restore.models`): `list_restore_models`, then `restore_clip({clip or
+  asset, decompress, upscale})`. The result is a new bin item; swap it in with `replace_asset`.
+- **Voice and music** (`htdemucs.v4`): `separate_stems({clip, output:"vocals"|"music"|"both"})`.
+  `music` removes the singer; `both` puts the music on a new linked audio track.
+- **Shorts from a long video**: `find_highlights({clip, length, keywords})` lists scored moments;
+  `make_short_clips({picks})` writes each as a 9:16 project file beside this one (save first).
+- **Find media by content** (`object.yolox-tiny`, `audio.clap`): `tag_media`, then
+  `list_media_tags({tag:"dog"})`.
+- **AI Fill**: you write the graphic. `ai_fill({start, end, svg | lottie, prompt})` places it as a
+  versioned graphic clip; `ai_fill({clip, svg})` adds a version, `switch_ai_fill_version` goes back.
 
 ### Colour grading
 

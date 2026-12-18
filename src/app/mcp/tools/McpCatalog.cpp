@@ -1288,6 +1288,7 @@ const QList<Op> &ops()
 #include "app/mcp/tools/McpCatalogMotionGraphicsOps.inl"
 #include "app/mcp/tools/McpCatalogTrackingOps.inl"
 #include "app/mcp/tools/McpCatalogColorOps.inl"
+#include "app/mcp/tools/McpCatalogAiFeatureOps.inl"
     };
     return k;
 }
@@ -1406,6 +1407,9 @@ QStringList undoExemptOps()
         QStringLiteral("track_motion"),        QStringLiteral("cancel_tracking"),
         QStringLiteral("import_look"),         QStringLiteral("rename_look"),
         QStringLiteral("remove_look"),         QStringLiteral("grade_bypass"),
+        QStringLiteral("restore_clip"),        QStringLiteral("separate_stems"),
+        QStringLiteral("find_highlights"),     QStringLiteral("make_short_clips"),
+        QStringLiteral("tag_media"),           QStringLiteral("cancel_ai_feature"),
         QStringLiteral("create_effect"),       QStringLiteral("update_effect"),
         QStringLiteral("delete_effect"),       QStringLiteral("export_effect"),
         QStringLiteral("set_acceleration"),    QStringLiteral("switch_angle"),
@@ -1586,6 +1590,11 @@ QString agentGuideText()
         "set_finishing for grain, bloom, vignette; grade_timeline grades everything at once and\n"
         "copy_grade_to_all matches the other clips. Compare with grade_bypass and capture.\n"
         "\n"
+        "AI features (ai toolbox): restore_clip (clean up / upscale), separate_stems (voice vs\n"
+        "music), find_highlights then make_short_clips, tag_media then list_media_tags, and\n"
+        "ai_fill to place an SVG or Lottie graphic you write. A missing model answers\n"
+        "model_missing with the add-on id for install_addon.\n"
+        "\n"
         "Titles and captions (text toolbox):\n"
         "1. list_text_presets, then add_text({text, preset}) or apply_text_preset on an existing\n"
         "   clip — a pack sets font, shading layers AND in/out/loop animation in one go.\n"
@@ -1628,7 +1637,7 @@ QJsonObject catalogPayload(const QJsonObject &args)
         {"model3d", "3D models (.glb) and Gaussian splats (.sog, .ply, .zip, meta.json) as model clips: add, inspect, pick the animation, pose and light them."},
         {"subtitles", "Subtitle clips, import/export, Whisper generation."},
         {"segmentation", "SAM-style cutout and mask output."},
-        {"ai", "Denoise, face detection, auto-reframe, model add-ons (list/install), acceleration."},
+        {"ai", "Denoise, face detection, auto-reframe, restore and upscale, vocal/music separation, highlights and short clips, media auto-tagging, AI Fill graphics, model add-ons (list/install), acceleration."},
         {"audio", "Waveforms, silence, loudness (LUFS, LRA, true peak, gaps), sound events and cut sync, the audio sheet image, sound tags, sound search and speech/music detection (audio.clap / audio.ast addons), ducking, beat detection, beat-synced cuts, clip volume."},
         {"scene", "Detect shots, read what is in them, and cut or assemble against them."},
         {"camera", "Scene Title camera and masks: add a camera and give it a move, reframe it, nulls and parents, depth, motion blur; shape masks (rectangle, ellipse, freehand) with feather and keyframes; track mattes; read the title back, render a frame."},

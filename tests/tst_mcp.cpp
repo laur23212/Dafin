@@ -226,6 +226,7 @@ private slots:
     void batchAOpsReachTheEditor();
     void trackingToolboxDrivesTheTracker();
     void colorToolboxGradesClips();
+    void aiFeatureOpsReachTheControllers();
     void sceneOpsAcceptClipRef();
     void addEffectReportsHost();
     void graphicsAtTheSameTimeStackOnTheirOwnLanes();
@@ -492,10 +493,10 @@ void McpTest::catalogOpsIncludeWhen()
     // Budgets, not targets: ~420 ops (raised for 5.0.0: camera, masks, motion expressions, scene shapes and
     // Motion Graphics toolboxes, ~29.5 KB / ~14.3 KB) with one-line "when" hints. Raise only with new ops.
     const qsizetype compactSize = QJsonDocument(compact).toJson(QJsonDocument::Compact).size();
-    QVERIFY2(compactSize < 33000, qPrintable(QStringLiteral("compact catalog is %1 bytes").arg(compactSize)));
+    QVERIFY2(compactSize < 34000, qPrintable(QStringLiteral("compact catalog is %1 bytes").arg(compactSize)));
     const qsizetype briefSize = QJsonDocument(drift::mcp::catalogPayload({{QStringLiteral("brief"), true}}))
                                     .toJson(QJsonDocument::Compact).size();
-    QVERIFY2(briefSize < 16000, qPrintable(QStringLiteral("brief catalog is %1 bytes").arg(briefSize)));
+    QVERIFY2(briefSize < 16500, qPrintable(QStringLiteral("brief catalog is %1 bytes").arg(briefSize)));
 
     const QJsonObject cat = drift::mcp::catalogPayload(
         {{QStringLiteral("guide"), true}, {QStringLiteral("endpoints"), true}});
@@ -9412,6 +9413,105 @@ void McpTest::colorToolboxGradesClips()
     r = apply1(dispatcher, "grade_timeline");
     QVERIFY(!r.value(QStringLiteral("created")).toBool());
     QCOMPARE(r.value(QStringLiteral("clip")).toString(), timelineGrade);
+}
+
+// Batch D: restore, stems, short clips, tagging and AI Fill. No models are installed here, so the
+// model-backed ops must refuse with model_missing (naming the add-on) or a clear reason; AI Fill
+// needs no model and is exercised end to end when the vector renderer is built in.
+void McpTest::aiFeatureOpsReachTheControllers()
+{
+    QStandardPaths::setTestModeEnabled(true);
+    AssetLibrary library;
+    AppController state(&library);
+    drift::mcp::McpDispatcher dispatcher(&state);
+
+    for (const char *op : {"list_restore_models", "restore_clip", "separate_stems", "find_highlights",
+                           "make_short_clips", "tag_media", "list_media_tags", "remove_media_tags", "ai_fill",
+                           "ai_fill_versions", "switch_ai_fill_version", "ai_feature_status", "cancel_ai_feature"})
+        QVERIFY2(drift::mcp::isKnownOp(QLatin1String(op)), op);
+
+    drift::Track videoTrack{.type = drift::TrackType::Video};
+    drift::Clip video;
+    video.id = QStringLiteral("long-video");
+    video.type = drift::ClipType::Video;
+    video.name = QStringLiteral("talk.mp4");
+    video.path = QStringLiteral("/nonexistent/talk.mp4");
+    video.timelineDuration = drift::secondsToUs(60.0);
+    video.srcOut = drift::secondsToUs(60.0);
+    videoTrack.clips.append(video);
+    state.project()->tracks().append(videoTrack);
+    const QJsonObject onVideo{{QStringLiteral("clip"), video.id}};
+    const auto errorOf = [&](const char *op, const QJsonObject &args = {}) {
+        return apply1(dispatcher, op, args).value(QStringLiteral("error")).toString();
+    };
+
+    // Status and cancel with nothing running.
+    QJsonObject r = apply1(dispatcher, "ai_feature_status");
+    QVERIFY2(r.value(QStringLiteral("ok")).toBool(), qPrintable(dump(r)));
+    QVERIFY(r.contains(QStringLiteral("stems")));
+    QVERIFY(r.contains(QStringLiteral("highlights")));
+    QVERIFY(r.contains(QStringLiteral("tagging")));
+    QCOMPARE(apply1(dispatcher, "cancel_ai_feature", {{QStringLiteral("feature"), QStringLiteral("stems")}})
+                 .value(QStringLiteral("cancelled")).toBool(), false);
+    QCOMPARE(errorOf("cancel_ai_feature", {{QStringLiteral("feature"), QStringLiteral("restore")}}), QStringLiteral("bad_args"));
+
+    // Restore: the model list answers; a run needs models (and a model id).
+    r = apply1(dispatcher, "list_restore_models");
+    QVERIFY2(r.value(QStringLiteral("ok")).toBool(), qPrintable(dump(r)));
+    const QString restoreError = errorOf("restore_clip", onVideo);
+    QVERIFY2(restoreError == QLatin1String(r.value(QStringLiteral("models")).toArray().isEmpty() ? "model_missing" : "bad_args"),
+             qPrintable(restoreError));
+
+    // Stems: no HTDemucs here.
+    r = apply1(dispatcher, "separate_stems", onVideo);
+    QVERIFY(!r.value(QStringLiteral("ok")).toBool());
+    if (r.value(QStringLiteral("error")).toString() == QLatin1String("model_missing"))
+        QVERIFY(r.value(QStringLiteral("addons")).toArray().contains(QStringLiteral("htdemucs.v4")));
+    QCOMPARE(errorOf("separate_stems", {{QStringLiteral("clip"), video.id}, {QStringLiteral("output"), QStringLiteral("drums")}}),
+             QStringLiteral("bad_args")); // the schema's enum refuses it before any model check
+
+    // Short clips: a clip with no bin media cannot be analyzed; nothing to make yet.
+    QCOMPARE(errorOf("find_highlights", onVideo), QStringLiteral("type_mismatch"));
+    QCOMPARE(errorOf("make_short_clips"), QStringLiteral("bad_state"));
+
+    // Tagging: the list answers; tagging needs a model; unknown assets are refused.
+    r = apply1(dispatcher, "list_media_tags");
+    QVERIFY2(r.value(QStringLiteral("ok")).toBool(), qPrintable(dump(r)));
+    QCOMPARE(r.value(QStringLiteral("media")).toArray().size(), 0);
+    if (!r.value(QStringLiteral("canSee")).toBool() && !r.value(QStringLiteral("canHear")).toBool())
+        QCOMPARE(errorOf("tag_media"), QStringLiteral("model_missing"));
+    QCOMPARE(errorOf("remove_media_tags", {{QStringLiteral("asset"), QStringLiteral("no-such-asset")}}), QStringLiteral("not_found"));
+
+    // AI Fill: exactly one source; a non-fill clip has no versions.
+    QCOMPARE(errorOf("ai_fill", {{QStringLiteral("start"), 1.0}, {QStringLiteral("end"), 3.0}}), QStringLiteral("bad_args"));
+    QCOMPARE(errorOf("ai_fill_versions", onVideo), QStringLiteral("not_found"));
+    if (!state.vectorSupportAvailable())
+        return;
+    const auto svgDoc = [](const char *fill) {
+        return QStringLiteral("<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"320\" height=\"180\">"
+                              "<circle cx=\"160\" cy=\"90\" r=\"60\" fill=\"%1\"/></svg>").arg(QLatin1String(fill));
+    };
+    QCOMPARE(errorOf("ai_fill", {{QStringLiteral("start"), 1.0}, {QStringLiteral("end"), 3.0},
+                                 {QStringLiteral("svg"), svgDoc("#ff0000")}, {QStringLiteral("path"), QStringLiteral("/x.svg")}}),
+             QStringLiteral("bad_args"));
+    r = apply1(dispatcher, "ai_fill", {{QStringLiteral("start"), 1.0}, {QStringLiteral("end"), 3.0},
+                                       {QStringLiteral("svg"), svgDoc("#ff0000")}, {QStringLiteral("prompt"), QStringLiteral("a red dot")},
+                                       {QStringLiteral("title"), QStringLiteral("Dot")}});
+    QVERIFY2(r.value(QStringLiteral("ok")).toBool(), qPrintable(dump(r)));
+    const QString fill = r.value(QStringLiteral("id")).toString();
+    QVERIFY(!fill.isEmpty());
+    r = apply1(dispatcher, "ai_fill", {{QStringLiteral("clip"), fill}, {QStringLiteral("svg"), svgDoc("#00aa00")},
+                                       {QStringLiteral("prompt"), QStringLiteral("make it green")}});
+    QVERIFY2(r.value(QStringLiteral("ok")).toBool(), qPrintable(dump(r)));
+    r = apply1(dispatcher, "ai_fill_versions", {{QStringLiteral("clip"), fill}});
+    QVERIFY2(r.value(QStringLiteral("ok")).toBool(), qPrintable(dump(r)));
+    QCOMPARE(r.value(QStringLiteral("versions")).toArray().size(), 2);
+    QCOMPARE(errorOf("switch_ai_fill_version", {{QStringLiteral("clip"), fill}, {QStringLiteral("index"), 5}}), QStringLiteral("bad_args"));
+    r = apply1(dispatcher, "switch_ai_fill_version", {{QStringLiteral("clip"), fill}, {QStringLiteral("index"), 0}});
+    QVERIFY2(r.value(QStringLiteral("ok")).toBool(), qPrintable(dump(r)));
+    QCOMPARE(r.value(QStringLiteral("current")).toInt(), 0);
+    QCOMPARE(errorOf("ai_fill", {{QStringLiteral("clip"), video.id}, {QStringLiteral("svg"), svgDoc("#0000ff")}}),
+             QStringLiteral("not_found"));
 }
 
 // The detail row of one clip from inspect({clip}).
