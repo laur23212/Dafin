@@ -1,9 +1,11 @@
 #include "app/assistant/AssistantController.h"
 
+#include "app/assistant/ChatStore.h"
 #include "app/assistant/LlmTransport.h"
 #include "app/assistant/LocalLlm.h"
 #include "app/assistant/ModelCatalog.h"
 #include "app/editor/AppController.h"
+#include "app/editor/ProjectFileController.h"
 #include "app/mcp/McpController.h"
 #include "app/mcp/tools/McpCatalog.h"
 #include "app/mcp/tools/McpDispatcher.h"
@@ -69,7 +71,12 @@ QJsonObject askUserSchema()
                                   {QStringLiteral("items"), QJsonObject{{QStringLiteral("type"), QStringLiteral("string")}}},
                                   {QStringLiteral("minItems"), 2},
                                   {QStringLiteral("maxItems"), 4}}},
-                     {QStringLiteral("why"), QJsonObject{{QStringLiteral("type"), QStringLiteral("string")}}}}},
+                     {QStringLiteral("why"), QJsonObject{{QStringLiteral("type"), QStringLiteral("string")}}},
+                     // Dafin: "phases" draws the question as the Phases card (the phase map above
+                     // the buttons), for offering to plan a new video first.
+                     {QStringLiteral("style"),
+                      QJsonObject{{QStringLiteral("type"), QStringLiteral("string")},
+                                  {QStringLiteral("enum"), QJsonArray{QStringLiteral("phases")}}}}}},
         {QStringLiteral("required"), QJsonArray{QStringLiteral("question"), QStringLiteral("options")}}};
 }
 
@@ -86,6 +93,9 @@ AssistantController::AssistantController(AppController *app, const QString &sett
     connect(this, &AssistantController::settingsChanged, this, &AssistantController::modelsChanged);
     const QString dir = QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation);
     m_usageLogPath = dir.isEmpty() ? QString() : dir + QStringLiteral("/assistant-usage.csv");
+    // Saved chats live next to the usage log; a controller built for a test keeps none.
+    if (m_settingsFile.isEmpty() && !dir.isEmpty())
+        setChatStoreDir(dir + QStringLiteral("/assistant-chats"));
 }
 
 AssistantController::~AssistantController()
@@ -392,7 +402,8 @@ QList<ToolSpec> AssistantController::toolSpecs() const
                                "result (style, which take, how much to cut). 2-4 short options; the user "
                                "can also Skip or say Not sure. The answer is a preference, never "
                                "permission for anything irreversible. Do not ask what you can find out "
-                               "with a tool."),
+                               "with a tool. style \"phases\" shows it as the Phases card: use it only to "
+                               "offer planning a new video in phases (see the creative-router skill)."),
                 askUserSchema()});
     out.append({QStringLiteral("read_skill_file"),
                 QStringLiteral("Read one file of the editing knowledge (relative path such as "
@@ -736,8 +747,16 @@ void AssistantController::processQueue()
                           {QStringLiteral("text"), text},
                           {QStringLiteral("why"), call.args.value(QStringLiteral("why")).toString().left(200)},
                           {QStringLiteral("options"), options}};
-            addMessage(QStringLiteral("question"), text, {{QStringLiteral("options"), options}});
+            const QString style = call.args.value(QStringLiteral("style")).toString();
+            if (style == QLatin1String("phases"))
+                m_question.insert(QStringLiteral("style"), style);
+            QVariantMap shown{{QStringLiteral("options"), options}};
+            if (m_question.contains(QStringLiteral("style")))
+                shown.insert(QStringLiteral("style"), style);
+            addMessage(QStringLiteral("question"), text, shown);
             emit questionChanged();
+            // Kept now, so a chat closed while it waits for the answer is not lost.
+            saveCurrentChat();
             return; // waits for the panel's buttons
         }
         runToolCall(call);
@@ -860,6 +879,9 @@ void AssistantController::newChat()
 {
     if (m_busy)
         stop();
+    saveCurrentChat();
+    m_chatId.clear();
+    m_chatCreated = {};
     ++m_generation;
     ++m_chatGeneration;
     m_history.clear();
@@ -872,6 +894,7 @@ void AssistantController::newChat()
     m_lastUsage.clear();
     emit messagesChanged();
     emit usageChanged();
+    emit chatsChanged();
 }
 
 void AssistantController::finishTurn(const QString &outcome)
@@ -884,10 +907,120 @@ void AssistantController::finishTurn(const QString &outcome)
                                usageField(m_turnUsage.cacheRead));
     emit usageChanged();
     writeUsageRow(outcome);
+    const bool wasFill = m_fill.active;
     if (m_fill.active)
         finishFill(outcome);
     setBusy(false);
+    // An AI Fill request is not part of the chat, so it saves nothing.
+    if (!wasFill)
+        saveCurrentChat();
     emit turnFinished(outcome);
+}
+
+// ---- Saved chats ------------------------------------------------------------------------------
+
+void AssistantController::setChatStoreDir(const QString &dir)
+{
+    m_store = std::make_unique<ChatStore>(dir);
+    refreshChats();
+}
+
+void AssistantController::refreshChats()
+{
+    m_chats = m_store ? m_store->list() : QVariantList();
+    emit chatsChanged();
+}
+
+void AssistantController::saveCurrentChat()
+{
+    if (!m_store || !m_store->enabled() || m_fill.active || m_messages.isEmpty())
+        return;
+    if (m_chatId.isEmpty()) {
+        m_chatId = ChatStore::newId();
+        m_chatCreated = QDateTime::currentDateTimeUtc();
+    }
+    SavedChat chat;
+    chat.id = m_chatId;
+    chat.created = m_chatCreated;
+    chat.updated = QDateTime::currentDateTimeUtc();
+    // Keep a title the user gave it.
+    for (const QVariant &row : std::as_const(m_chats)) {
+        const QVariantMap r = row.toMap();
+        if (r.value(QStringLiteral("id")).toString() == m_chatId) {
+            chat.title = r.value(QStringLiteral("title")).toString();
+            break;
+        }
+    }
+    if (chat.title.isEmpty())
+        chat.title = ChatStore::titleFor(m_messages);
+    if (m_app && m_app->projectFile())
+        chat.project = m_app->projectFile()->projectName();
+    chat.messages = m_messages;
+    chat.history = m_history;
+    QString error;
+    if (!m_store->save(chat, &error))
+        qWarning("AI Assist: could not save the chat: %s", qPrintable(error));
+    refreshChats();
+}
+
+bool AssistantController::openChat(const QString &id)
+{
+    if (!m_store || id.isEmpty() || id == m_chatId)
+        return id == m_chatId && !id.isEmpty();
+    if (m_busy || m_toolRunning || m_fill.active || !m_question.isEmpty())
+        return false;
+    const auto chat = m_store->load(id);
+    if (!chat)
+        return false;
+    saveCurrentChat();
+    ++m_generation;
+    ++m_chatGeneration;
+    m_queue.clear();
+    m_history = ChatStore::closeDanglingCalls(chat->history);
+    m_messages = chat->messages;
+    m_chatId = chat->id;
+    m_chatCreated = chat->created;
+    m_lastUsage.clear();
+    emit messagesChanged();
+    emit usageChanged();
+    emit chatsChanged();
+    return true;
+}
+
+bool AssistantController::deleteChat(const QString &id)
+{
+    if (!m_store || !ChatStore::validId(id))
+        return false;
+    if (id == m_chatId) {
+        if (m_busy || m_toolRunning || m_fill.active)
+            return false;
+        // Forget the open chat without saving it again.
+        m_chatId.clear();
+        m_chatCreated = {};
+        m_messages.clear();
+        m_history.clear();
+        m_queue.clear();
+        if (!m_question.isEmpty()) {
+            m_question.clear();
+            m_questionCall = {};
+            emit questionChanged();
+        }
+        ++m_generation;
+        ++m_chatGeneration;
+        emit messagesChanged();
+    }
+    const bool removed = m_store->remove(id);
+    refreshChats();
+    return removed;
+}
+
+bool AssistantController::renameChat(const QString &id, const QString &title)
+{
+    if (!m_store)
+        return false;
+    const bool ok = m_store->rename(id, title);
+    refreshChats();
+    return ok;
 }
 
 void AssistantController::writeUsageRow(const QString &outcome)

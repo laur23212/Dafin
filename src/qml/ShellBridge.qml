@@ -42,6 +42,10 @@ QtObject {
     signal motionTrackingRequested()
     // Dafin: the search-bar chat or AI Fill needs an AI service; the header opens Settings › AI & Cloud.
     signal aiAssistSetupRequested()
+    // Dafin: the floating AI chat window (AssistantWindow, hosted by Main.qml). action: "toggle",
+    // "show", "hide", or "send" (opens it and sends `text` to Dafin's AI). chatWindowOpen follows it.
+    signal chatWindowRequested(string action, string text)
+    property bool chatWindowOpen: false
     // Dafin AI Fill "Mark area in preview", shared by the timeline card and the preview overlay
     // (AiFillTargetOverlay). aiFillTarget: { area: {x, y, w, h} | null, point: {x, y} | null } in
     // canvas pixels, or null; always replaced by a fresh object so bindings see the change.

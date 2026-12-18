@@ -55,6 +55,9 @@ Rectangle {
         }
     }
     readonly property bool aiOffered: Assistant.ready || LocalAi.available
+    // Dafin: the conversation lives in the floating chat window (AssistantWindow); the box only
+    // starts it. The web build keeps the conversation in the popup under the box.
+    readonly property bool useChatWindow: Qt.platform.os !== "wasm"
     property bool showChatHint: false
     function looksLikeChat(text) {
         const t = text.trim()
@@ -74,13 +77,18 @@ Rectangle {
                 searchPopup.showAsk()
             else
                 searchPopup.showChat()
-        } else if (hasChat && !searchVisit) {
+        } else if (hasChat && !searchVisit && !searchBox.useChatWindow) {
             searchPopup.showChat()
         } else {
             searchPopup.search(text)
         }
     }
     function openChat() {
+        if (searchBox.useChatWindow && Assistant.ready) {
+            searchPopup.close()
+            ShellBridge.chatWindowRequested("show", "")
+            return
+        }
         searchBox.searchVisit = false
         searchInput.forceActiveFocus()
         searchPopup.showChat()
@@ -91,7 +99,19 @@ Rectangle {
             return
         // An open question is answered only by its buttons, which are in the conversation.
         if ((Assistant.question.id || "").length > 0) {
-            searchPopup.showChat()
+            if (searchBox.useChatWindow) {
+                searchBox.searchFinished()
+                ShellBridge.chatWindowRequested("show", "")
+            } else {
+                searchPopup.showChat()
+            }
+            return
+        }
+        if (searchBox.useChatWindow) {
+            // The window shows the answer; the box goes back to searching.
+            searchInput.text = ""
+            searchBox.searchFinished()
+            ShellBridge.chatWindowRequested("send", text)
             return
         }
         const fromBox = searchPopup.mode !== "chat"

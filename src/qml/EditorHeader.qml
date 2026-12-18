@@ -3,6 +3,7 @@ import QtQuick.Controls.Basic
 import QtQuick.Layouts
 import QtQuick.Window
 import Drift
+import "components/assistant/AssistantChatLogic.js" as ChatLogic
 
 Item {
     id: root
@@ -422,10 +423,10 @@ Item {
         defaults: ({
             "left": ["projects", "save", "file", "edit", "tools", "workspace"],
             "right": ["learnStyle", "tutorial", "downloads", "settings", "separator1", "extras", "notifications", "separator2",
-                      "agent", "shortcuts", "separator3", "exportQueue", "exportBadge", "export"]
+                      "agent", "chat", "shortcuts", "separator3", "exportQueue", "exportBadge", "export"]
         })
-        stored: root.withLearnStyleButton(root.withTutorialButton(root.withShortcutsButton(
-                    root.withMenuButtons(EditorState.preferences.barLayouts["header"]))))
+        stored: root.withChatButton(root.withLearnStyleButton(root.withTutorialButton(root.withShortcutsButton(
+                    root.withMenuButtons(EditorState.preferences.barLayouts["header"])))))
         layer: headerReorderLayer
         onSaveRequested: (layout) => EditorState.preferences.setBarLayout("header", layout)
     }
@@ -462,6 +463,29 @@ Item {
             const at = list.indexOf("agent")
             if (at >= 0 && !placed) {
                 list.splice(at + 1, 0, "shortcuts")
+                placed = true
+            }
+            result[group] = list
+        }
+        return result
+    }
+
+    // Dafin: a header arranged before the AI chat button existed gets it right of Agent, not at
+    // the end of the right side.
+    function withChatButton(saved) {
+        if (!saved)
+            return saved
+        for (const group in saved) {
+            if ((saved[group] || []).indexOf("chat") >= 0)
+                return saved
+        }
+        const result = {}
+        let placed = false
+        for (const group in saved) {
+            const list = (saved[group] || []).slice()
+            const at = list.indexOf("agent")
+            if (at >= 0 && !placed) {
+                list.splice(at + 1, 0, "chat")
                 placed = true
             }
             result[group] = list
@@ -541,6 +565,7 @@ Item {
         "notifications": notificationsComponent,
         "separator2": separatorComponent,
         "agent": agentComponent,
+        "chat": chatComponent,
         "shortcuts": shortcutsComponent,
         "separator3": separatorComponent,
         "exportBadge": exportBadgeComponent,
@@ -612,6 +637,23 @@ Item {
             active: EditorState.mcp.running || agentAccessDialog.opened
             tooltip: EditorState.mcp.running ? qsTr("Agent access is on") : qsTr("Agent access")
             onClicked: root.openAgentAccess()
+        }
+    }
+
+    // Dafin: shows and hides the floating AI chat window (AssistantWindow). Only there when there
+    // is someone to talk to or watch: Dafin's own AI set up, or an outside assistant connected
+    // through Agent access.
+    Component {
+        id: chatComponent
+        IconButton {
+            readonly property bool barVisible: ChatLogic.chatButtonVisible(Assistant.ready, EditorState.mcp.agents)
+            visible: barVisible
+            glyph: Theme.icons.messageCircle
+            variant: "ghost"
+            active: ShellBridge.chatWindowOpen
+            tooltip: ShellBridge.chatWindowOpen ? qsTr("Hide the AI chat") : qsTr("AI chat")
+            Accessible.name: tooltip
+            onClicked: ShellBridge.chatWindowRequested("toggle", "")
         }
     }
 

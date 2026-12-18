@@ -1801,12 +1801,16 @@ target_sources(driftapp PRIVATE
     src/app/mcp/AgentImageLog.cpp
     src/app/mcp/McpController.h
     src/app/mcp/McpController.cpp
+    src/app/mcp/AgentPresence.h
+    src/app/mcp/AgentPresence.cpp
     src/app/mcp/McpSafety.cpp
     src/app/mcp/ChatGptConnector.h
     src/app/mcp/ChatGptConnector.cpp
     src/app/assistant/ModelCatalog.cpp
     src/app/assistant/AssistantController.h
     src/app/assistant/AssistantController.cpp
+    src/app/assistant/ChatStore.h
+    src/app/assistant/ChatStore.cpp
     src/app/assistant/LocalLlm.h
     src/app/assistant/LocalLlm.cpp
     src/app/assistant/LlmProtocol.h
@@ -3472,6 +3476,12 @@ qt_add_qml_module(drift
         src/qml/components/shell/GlobalSearchPopup.qml
         src/qml/components/shell/SearchChatPanel.qml
         src/qml/components/shell/ChatBrief.js
+        src/qml/components/assistant/AssistantWindow.qml
+        src/qml/components/assistant/AssistantChatList.qml
+        src/qml/components/assistant/AssistantConversation.qml
+        src/qml/components/assistant/AssistantAgentActivity.qml
+        src/qml/components/assistant/AssistantPhasesStrip.qml
+        src/qml/components/assistant/AssistantChatLogic.js
         src/qml/components/shell/LocalAiDialog.qml
         src/qml/components/shell/LocalAiInstallLocationDialog.qml
         src/qml/components/shell/ToastHost.qml

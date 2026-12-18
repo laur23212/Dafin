@@ -129,6 +129,20 @@ qt_add_executable(tst_benchstats
 target_include_directories(tst_benchstats PRIVATE ../src)
 target_link_libraries(tst_benchstats PRIVATE Qt6::Test Qt6::Core)
 add_test(NAME BenchStats COMMAND tst_benchstats)
+# Dafin: the AI chat window's saved conversations (pure QtCore, temporary folder).
+qt_add_executable(tst_chatstore
+    tst_chatstore.cpp
+    ../src/app/assistant/ChatStore.cpp)
+target_include_directories(tst_chatstore PRIVATE ../src)
+target_link_libraries(tst_chatstore PRIVATE Qt6::Test Qt6::Core)
+add_test(NAME ChatStore COMMAND tst_chatstore)
+# Dafin: which outside assistants count as connected to Agent access (pure logic, clock passed in).
+qt_add_executable(tst_agentpresence
+    tst_agentpresence.cpp
+    ../src/app/mcp/AgentPresence.cpp)
+target_include_directories(tst_agentpresence PRIVATE ../src)
+target_link_libraries(tst_agentpresence PRIVATE Qt6::Test Qt6::Core)
+add_test(NAME AgentPresence COMMAND tst_agentpresence)
 # Dafin: CUDA <-> GL interop error handling with a simulated driver (no GPU).
 qt_add_executable(tst_cudaglinterop
     tst_cudaglinterop.cpp
@@ -573,10 +587,12 @@ qt_add_executable(tst_mcp
     ../src/app/editor/appcontroller/AppControllerPresetPreview.cpp
     ../src/app/editor/appcontroller/AppControllerTemplates.cpp
     ../src/app/mcp/McpController.cpp
+    ../src/app/mcp/AgentPresence.cpp
     ../src/app/mcp/McpSafety.cpp
     ../src/app/mcp/ChatGptConnector.cpp
     ../src/app/assistant/ModelCatalog.cpp
     ../src/app/assistant/AssistantController.cpp
+    ../src/app/assistant/ChatStore.cpp
     ../src/app/assistant/LocalLlm.cpp
     ../src/app/assistant/LlmProtocol.cpp
     ../src/app/assistant/LlmTransport.cpp
@@ -908,6 +924,14 @@ if(TARGET Qt6::QuickTest)
     target_link_libraries(tst_chatbrief PRIVATE Qt6::QuickTest Qt6::Test Qt6::Quick Qt6::Qml)
     add_test(NAME ChatBrief COMMAND tst_chatbrief)
     set_tests_properties(ChatBrief PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+    # The AI chat window's helpers: chat list groups, assistant switcher, header button (AssistantChatLogic.js).
+    qt_add_executable(tst_assistantchat tst_assistantchat.cpp)
+    target_compile_definitions(tst_assistantchat PRIVATE
+        QUICK_TEST_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/qml/assistantchat")
+    target_link_libraries(tst_assistantchat PRIVATE Qt6::QuickTest Qt6::Test Qt6::Quick Qt6::Qml)
+    add_test(NAME AssistantChat COMMAND tst_assistantchat)
+    set_tests_properties(AssistantChat PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
     # Export settings worked out from the timeline's files (ExportSuggest.js).
     qt_add_executable(tst_exportsuggest tst_exportsuggest.cpp)

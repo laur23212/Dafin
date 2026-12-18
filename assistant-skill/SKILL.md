@@ -14,6 +14,7 @@ Built into Dafin. Dafin's tools are the authority for what can be done; this tex
 3. If the request has several deliverables (for example "fix the hum, add punchy captions, a cinematic title and sound design"), plan ALL of them. Name the owner Skill for each and do them in order. Never drop captions, titles or sound because the first task was audio repair.
 4. "Make it better" with no direction: ask at most one `ask_user` question, then proceed.
 5. Respect what the user said ("no captions" means none). Do not invent drama, hooks or rewatch tricks for tutorials.
+6. A **new video from a thin idea** (not an edit of what is in the project): offer Phases mode once before building; see "Phases mode" in skills/creative-router/SKILL.md. Never for edits such as cutting silences or a split screen.
 
 ## Task to owner Skill (read `skills/<name>/SKILL.md`)
 

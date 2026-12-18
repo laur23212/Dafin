@@ -1,15 +1,47 @@
 # AI Assist (Dafin)
 
-A chat inside the editor (the header search box): type what you want ("cut the pauses longer than a second", "add
+A chat window inside the editor: type what you want ("cut the pauses longer than a second", "add
 bold captions"), and a model edits the open project through Dafin's own MCP tools. It is the
 same tool set Claude or Cursor use from outside (see [MCP.md](MCP.md)), called in-process.
 
 ## Opening it
 
-Type a sentence or a question in the header search box. Enter sends, **Stop** cancels the request
-in flight, **New chat** (+) clears the conversation. The service is set up in **Settings › AI &
+The **speech-bubble button** right of **Agent** in the header opens and hides the **chat window**;
+a sentence or a question typed in the header search box (Enter) opens it too and sends the
+sentence. The button only shows when there is someone to talk to or watch: Dafin's own AI set up,
+or an outside assistant connected through Agent access. The service is set up in **Settings › AI &
 Cloud › AI service for chat and AI Fill**. The header's **Agent** button is something else: it
 opens **Agent access**, which connects Claude Code, ChatGPT, Cursor or Codex to Dafin.
+
+## The chat window
+
+A floating window of its own (`AssistantWindow.qml`), above the editor: move it by its top bar,
+resize it from any edge or corner, hide it with **×** in the top-right corner or Esc. It keeps its
+place, size and sidebar state; a place on a monitor that is gone comes back on the editor's.
+
+- **Box:** Enter sends, Shift+Enter starts a new line, **Stop** cancels the request in flight.
+- **Saved chats (sidebar):** every conversation is kept on this computer
+  (`<AppLocalData>/assistant-chats/`, one JSON file each plus `index.json`, `ChatStore.*`), newest
+  first under Today / Yesterday / Previous 7 days / Earlier. Click one to reopen it (and carry on:
+  the model gets the same history); **…** or a right-click renames or deletes it (asked once).
+  The list button in the top bar hides the sidebar; **+** starts a new chat. Titles are the first
+  question (60 characters) until renamed. Pictures the model saw are not kept, only a note that
+  there were some. At most 300 chats; the oldest go first. Other chats open only once the AI has
+  finished (and no question is waiting).
+- **Who to talk to:** when an outside assistant is connected, a dropdown in the top bar switches
+  between **Dafin AI** and each connected assistant (Claude Code, Codex, Cursor, ChatGPT…).
+  Outside assistants are talked to in their own app: MCP lets them call Dafin, not the other way
+  round, so choosing one shows what it is doing in this project (Agent access's tool log, newest
+  first) instead of a chat. "Connected" means it introduced itself (MCP `initialize`) or called a
+  tool in the last 15 minutes while Agent access is on (`AgentPresence.*`): HTTP keeps no
+  connection open, so this is the best Dafin can know.
+- **Phases card:** for a new video described in a sentence or two (not an edit such as cutting
+  silences or a split screen), the built-in skill has the AI offer once to plan it first: a card
+  with the phase map (Discovery › Previs › Production › Post) and **Plan it with me**, **Quick
+  start**, **Just make it**. It is an `ask_user` question with `style: "phases"`; see
+  `assistant-skill/skills/creative-router/SKILL.md` and `docs/preproduction-pipeline.md`.
+
+The web build keeps the conversation in the popup under the search box.
 
 ## Setting it up
 
@@ -83,16 +115,20 @@ calls, duration, a short project fingerprint before and after, and the outcome (
 
 ## Not yet
 
-Answers arrive whole, not word by word; the panel floats over the editor rather than docking into
-a workspace; a running render or transcription started by the model keeps running after Stop.
+Answers arrive whole, not word by word; the chat window floats over the editor rather than docking
+into a workspace; saved chats are not searchable yet; a running render or transcription started by the model keeps running after Stop.
 
 ## Code
 
 `src/app/assistant/` — `LlmProtocol.*` (request/reply formats of both services, pure),
 `LlmTransport.*` (network, swappable for tests), `AssistantController.*` (conversation, tool
 loop, settings, keys, usage). Tools run through `drift::mcp::runTool` (`McpServer.cpp`), shared
-with the MCP server. UI: `src/qml/components/shell/SearchChatPanel.qml` (chat) and `SettingsAiServiceSection.qml` (settings). AI Fill: `TimelineAiFillOverlay.qml` and `TimelineAiFillCard.qml` (timeline),
+with the MCP server. UI: `src/qml/components/assistant/` (the chat window: `AssistantWindow`, `AssistantChatList`,
+`AssistantConversation`, `AssistantAgentActivity`, `AssistantPhasesStrip`, helpers in
+`AssistantChatLogic.js`), `ChatStore.*` (saved chats), `AgentPresence.*` (connected assistants),
+`src/qml/components/shell/SearchChatPanel.qml` (the web build's chat) and `SettingsAiServiceSection.qml` (settings). AI Fill: `TimelineAiFillOverlay.qml` and `TimelineAiFillCard.qml` (timeline),
 `AiFillTargetOverlay.qml` (the area and point on the preview, state in `ShellBridge.aiFillTarget` /
 `aiFillMarkMode`), `AppController::commitAiFill` / `aiFillVersions`, `GeneratedVersion` (`area`,
-`point`) in `VectorSource.*`. Tests: `tst_mcp` `assistant*` and `aiFill*`, `tst_core`
+`point`) in `VectorSource.*`. Tests: `tst_mcp` `assistant*` and `aiFill*`, `tst_chatstore`, `tst_agentpresence`,
+`tst_assistantchat` (QML helpers), `tst_core`
 `aiFillHistoryKeepsVersions`.

@@ -180,7 +180,24 @@ McpController::McpController(AppController *app, QObject *parent)
             [this](const QString &name, const QString &version) {
                 m_usage.setClient(name, version);
                 emit usageChanged();
+                m_presence.clientSeen(name, version, QDateTime::currentMSecsSinceEpoch());
+                refreshAgents();
             });
+    // Dafin: who counts as connected (AgentPresence). Traffic keeps assistants listed; the
+    // timer drops them after a quiet spell; stopping access forgets them.
+    connect(m_mcp.get(), &drift::mcp::McpServer::toolCallStarted, this, [this]() {
+        m_presence.activity(QDateTime::currentMSecsSinceEpoch());
+        refreshAgents();
+    });
+    connect(m_mcp.get(), &drift::mcp::McpServer::runningChanged, this, [this]() {
+        if (!running())
+            m_presence.clear();
+        refreshAgents();
+    });
+    m_presenceTimer = new QTimer(this);
+    m_presenceTimer->setInterval(60 * 1000);
+    connect(m_presenceTimer, &QTimer::timeout, this, &McpController::refreshAgents);
+    m_presenceTimer->start();
     connect(m_mcp.get(), &drift::mcp::McpServer::webAccessChanged, this,
             &McpController::webAccessChanged);
     // The web path changes with the key, so it follows the same signal.
@@ -219,6 +236,23 @@ void McpController::clearToolLog()
         return;
     m_toolLog.clear();
     emit toolLogChanged();
+}
+
+QVariantList McpController::agents() const
+{
+    return m_presence.agents(QDateTime::currentMSecsSinceEpoch(), running());
+}
+
+void McpController::refreshAgents()
+{
+    // Only a change in who is listed is news; the list is re-read on every tool call.
+    QStringList ids;
+    for (const QVariant &agent : agents())
+        ids.append(agent.toMap().value(QStringLiteral("id")).toString());
+    if (ids == m_agentIds)
+        return;
+    m_agentIds = ids;
+    emit agentsChanged();
 }
 
 bool McpController::running() const

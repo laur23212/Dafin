@@ -893,6 +893,32 @@ ApplicationWindow {
         function onDialogRequested(name, params) {
             if (name === "localAi")
                 localAiDialogLoader.show()
+            else if (name === "agentAccess")
+                window.openAgentAccess()
+        }
+        function onChatWindowRequested(action, text) {
+            if (action === "hide") {
+                if (assistantWindowLoader.item)
+                    assistantWindowLoader.item.visible = false
+                return
+            }
+            const chatWindow = assistantWindowLoader.ensure()
+            if (action === "toggle")
+                chatWindow.toggle()
+            else
+                chatWindow.showWith(action === "send" ? text : "")
+        }
+    }
+
+    // Dafin: the floating AI chat window. Kept once built, so its scroll place and the composer's
+    // text survive hiding it.
+    LazyLoader {
+        id: assistantWindowLoader
+        keepLoaded: true
+        sourceComponent: Component {
+            AssistantWindow {
+                onVisibleChanged: ShellBridge.chatWindowOpen = visible
+            }
         }
     }
     Connections {
@@ -924,7 +950,7 @@ ApplicationWindow {
                 title: qsTr("Your local AI is ready"),
                 tour: [
                     { target: "header.search",
-                      text: qsTr("Type a sentence here to chat with the AI. The box says Search or Chat: a few words search Dafin, a whole sentence or a question goes to the AI, which can also edit your project (\"cut the silences\", \"add a title at the start\").") },
+                      text: qsTr("Type a sentence here to chat with the AI: a few words search Dafin, a whole sentence or a question opens the chat window, where the AI can also edit your project (\"cut the silences\", \"add a title at the start\"). The speech-bubble button in the header opens and hides that window.") },
                     { target: "bar.aiFill",
                       text: qsTr("AI Fill: drag over the timeline to mark a space, then ask for something there, like a lower third, an intro card, or \"blur this face\" after picking it in the preview.") }
                 ]

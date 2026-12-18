@@ -1,6 +1,7 @@
 #pragma once
 
 #include "app/mcp/AgentImageLog.h"
+#include "app/mcp/AgentPresence.h"
 #include "app/mcp/McpUsage.h"
 #include "core/edit/CutOps.h"
 #include "core/project/Project.h"
@@ -25,6 +26,7 @@
 
 class AppController;
 class ChatGptConnector;
+class QTimer;
 
 namespace drift::mcp {
 class McpServer;
@@ -50,6 +52,10 @@ class McpController : public QObject
     // access always starts from an explicit, un-opted-in state rather than quietly
     // carrying an old intent to auto-start past the point the user turned access off.
     Q_PROPERTY(QVariantList toolLog READ toolLog NOTIFY toolLogChanged)
+    // Dafin: outside assistants that count as connected now (AgentPresence): the chat button
+    // shows when one is, and the chat window lists them. [{id, name, label, version, seenAt,
+    // lastActivity}]; empty while access is off.
+    Q_PROPERTY(QVariantList agents READ agents NOTIFY agentsChanged)
     Q_PROPERTY(AgentImageLog *imageLog READ imageLog CONSTANT)
     Q_PROPERTY(bool audioSheetBusy READ audioSheetBusy NOTIFY audioSheetChanged)
     Q_PROPERTY(QVariantMap audioSheetResult READ audioSheetResult NOTIFY audioSheetChanged)
@@ -146,6 +152,7 @@ public:
     Q_INVOKABLE void applyStartOnLaunch();
     QString agentGuide() const;
     QVariantList toolLog() const { return m_toolLog; }
+    QVariantList agents() const;
     Q_INVOKABLE void clearToolLog();
     AgentImageLog *imageLog() const { return m_imageLog; }
 
@@ -433,6 +440,7 @@ signals:
     void confirmationClosed(const QString &requestId);
     void confirmationAnswered();
     void toolLogChanged();
+    void agentsChanged();
     void usageChanged();
     void assistantModelChanged();
     void webAccessChanged();
@@ -471,6 +479,10 @@ private:
 #endif
     QVariantList m_toolLog;
     drift::mcp::McpUsage m_usage;
+    drift::mcp::AgentPresence m_presence;
+    QTimer *m_presenceTimer = nullptr; // re-checks who is still connected once a minute
+    QStringList m_agentIds; // who agents() listed last time agentsChanged was emitted
+    void refreshAgents();
     QString m_assistantModel;
     QString m_codexModel;
     ChatGptConnector *m_chatGpt = nullptr;

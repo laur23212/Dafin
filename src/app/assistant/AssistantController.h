@@ -2,6 +2,7 @@
 
 #include "app/assistant/LlmProtocol.h"
 
+#include <QDateTime>
 #include <QElapsedTimer>
 #include <QHash>
 #include <QObject>
@@ -26,6 +27,7 @@ class McpDispatcher;
 
 namespace dafin::assistant {
 
+class ChatStore;
 class LlmTransport;
 class LocalLlm;
 
@@ -67,6 +69,11 @@ class AssistantController : public QObject
     Q_PROPERTY(bool modelsLoading READ modelsLoading NOTIFY modelsChanged)
     // "" or why the provider's list could not be loaded (the built-in list is shown then).
     Q_PROPERTY(QString modelsMessage READ modelsMessage NOTIFY modelsChanged)
+    // Dafin: the conversations kept on this computer (ChatStore), newest first, for the chat
+    // window's list: [{id, title, updated (ISO 8601), project, count}]. chatId is the open one
+    // ("" for a new chat not saved yet: it is saved after its first answer).
+    Q_PROPERTY(QVariantList chats READ chats NOTIFY chatsChanged)
+    Q_PROPERTY(QString chatId READ chatId NOTIFY chatsChanged)
 
 public:
     static constexpr int kMaxToolCallsPerTurn = 40;
@@ -125,7 +132,20 @@ public:
 
     Q_INVOKABLE void send(const QString &text);
     Q_INVOKABLE void stop();
+    // Saves the open conversation, then starts an empty one.
     Q_INVOKABLE void newChat();
+
+    // Dafin: saved conversations. openChat saves the open one first, then continues the chosen
+    // one where it stopped; false (nothing changed) while the AI is working, a question is open,
+    // AI Fill runs, or the chat cannot be read. Deleting the open chat leaves an empty one.
+    QVariantList chats() const { return m_chats; }
+    QString chatId() const { return m_chatId; }
+    Q_INVOKABLE bool openChat(const QString &id);
+    Q_INVOKABLE bool deleteChat(const QString &id);
+    Q_INVOKABLE bool renameChat(const QString &id, const QString &title);
+    // Where chats are kept: <AppLocalData>/assistant-chats by default; tests pass a temporary
+    // folder (a controller made with a settings file keeps none until this is called).
+    void setChatStoreDir(const QString &dir);
     // Stores the key for the current provider. The key never appears in messages, logs or MCP.
     Q_INVOKABLE bool setApiKey(const QString &key);
     Q_INVOKABLE void clearApiKey();
@@ -160,6 +180,7 @@ signals:
     void turnFinished(const QString &outcome);
     void fillChanged();
     void modelsChanged();
+    void chatsChanged();
 
 private:
     std::unique_ptr<QSettings> settings() const;
@@ -194,6 +215,8 @@ private:
     void updateFill(const QVariantMap &changes);
     void finishFill(const QString &outcome);
     void beginTurn();
+    void saveCurrentChat();
+    void refreshChats();
 
     AppController *m_app = nullptr;
     QPointer<LocalLlm> m_local;
@@ -249,6 +272,12 @@ private:
     QString m_modelsSignature; // provider|address|key hash the loaded list belongs to
     bool m_modelsLoading = false;
     QString m_modelsMessage;
+
+    // Saved conversations (ChatStore).
+    std::unique_ptr<ChatStore> m_store;
+    QString m_chatId;
+    QDateTime m_chatCreated;
+    QVariantList m_chats;
 };
 
 } // namespace dafin::assistant
