@@ -1286,6 +1286,7 @@ const QList<Op> &ops()
 #include "app/mcp/tools/McpCatalogExtendedOps.inl"
 #include "app/mcp/tools/McpCatalogCameraOps.inl"
 #include "app/mcp/tools/McpCatalogMotionGraphicsOps.inl"
+#include "app/mcp/tools/McpCatalogTrackingOps.inl"
     };
     return k;
 }
@@ -1371,7 +1372,7 @@ QStringList toolboxNames()
             QStringLiteral("model3d"),   QStringLiteral("subtitles"), QStringLiteral("segmentation"), QStringLiteral("ai"),
             QStringLiteral("audio"),     QStringLiteral("scene"),    QStringLiteral("camera"),    QStringLiteral("multicam"),
             QStringLiteral("market"),    QStringLiteral("transcript"), QStringLiteral("voice"),
-            QStringLiteral("scenetitle"), QStringLiteral("motiongraphics")};
+            QStringLiteral("scenetitle"), QStringLiteral("motiongraphics"), QStringLiteral("tracking")};
 }
 
 QStringList undoExemptOps()
@@ -1401,6 +1402,7 @@ QStringList undoExemptOps()
         QStringLiteral("install_addon"),       QStringLiteral("cancel_addon_install"),
         QStringLiteral("install_addons"),      QStringLiteral("uninstall_addon"),
         QStringLiteral("install_addon_file"),  QStringLiteral("open_settings"),
+        QStringLiteral("track_motion"),        QStringLiteral("cancel_tracking"),
         QStringLiteral("create_effect"),       QStringLiteral("update_effect"),
         QStringLiteral("delete_effect"),       QStringLiteral("export_effect"),
         QStringLiteral("set_acceleration"),    QStringLiteral("switch_angle"),
@@ -1569,6 +1571,12 @@ QString agentGuideText()
         "provider:\"internet-archive\", q:\"newsreel 1944\"}) then market_install({source, id, wait:300,\n"
         "place:{at:0, track:0}}). A direct https link to a file goes in with import_url({url, place}).\n"
         "\n"
+        "Motion tracking (tracking toolbox): to make a title, sticker or overlay follow something in\n"
+        "the video, look at the frame (capture/frames), then follow_object({clip:<the element>, x, y, at})\n"
+        "with x, y the point in the video (0..1). For full control: add_tracker on the video clip,\n"
+        "track_motion, then attach_to_tracker (follow a clip, move a mask, or stabilize the shot);\n"
+        "add_tracker_mask draws a mask that moves with the track. Check the result with frames.\n"
+        "\n"
         "Titles and captions (text toolbox):\n"
         "1. list_text_presets, then add_text({text, preset}) or apply_text_preset on an existing\n"
         "   clip — a pack sets font, shading layers AND in/out/loop animation in one go.\n"
@@ -1617,6 +1625,7 @@ QJsonObject catalogPayload(const QJsonObject &args)
         {"camera", "Scene Title camera and masks: add a camera and give it a move, reframe it, nulls and parents, depth, motion blur; shape masks (rectangle, ellipse, freehand) with feather and keyframes; track mattes; read the title back, render a frame."},
         {"scenetitle", "Scene Title clips: read their document and edit vector paths (pen points, outline, fill, trim, draw-on) and operators (Repeater, Offset Path, Merge Paths, presets)."},
         {"motiongraphics", "Motion Graphics workspace: make a graphic from a preset or open a Scene clip, pin the controls the timeline shows, save it to Media, insert it, update its uses."},
+        {"tracking", "Motion tracking on video clips: point and planar trackers, track forward/back, make a title, sticker or mask follow a point, lock a shot on screen (stabilize), the toolbar's one-click follow."},
         {"multicam", "Multi-camera session: set up angles, switch at the playhead, save separate or combined."},
         {"market", "The Cutwire marketplace: stock media, Dafin assets, sound effects and community add-ons. Browse sources, preview, install (optionally onto the timeline), and manage Downloads. Stock installs spend a per-machine quota."},
         {"transcript", "Transcript-first editing: transcribe once, read phrases/words with times, cut by words or by source ranges, assemble takes, label speakers."},

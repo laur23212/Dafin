@@ -258,6 +258,7 @@ All return `{started:true}` immediately. Every field below except `export` lives
 | `scene` | Shot detection, what is in each shot, scene-synced cuts |
 | `camera` | Scene Title camera, masks and motion expressions (docs/scene-camera-ui.md, docs/scene-mask-ui.md, docs/scene-fx-ui.md): `add_scene_camera`, `apply_camera_preset`, `set_camera_keyframe`, `reframe_camera`, `set_camera_shake`, `retime_camera_keys`, `remove_scene_camera`, `set_parent`, `add_null`, `delete_scene_actor`, `set_motion_blur`, `set_depth`; masks and track mattes `add_scene_mask` (drag, freehand stroke or geometry), `set_scene_mask` (constant or keyframe), `remove_scene_mask_key`, `edit_scene_mask_point`, `remove_scene_mask`, `duplicate_scene_mask`, `reorder_scene_mask`, `reset_scene_mask`, `set_scene_matte` (source or `"above"`), `clear_scene_matte`; motion expressions (docs/scene-fx-ui.md) `add_scene_wiggle`, `add_scene_loop`, `add_scene_link`, `set_scene_time_offset`, `add_scene_expression` (text or JSON tree, no scripting), `set_scene_motion`, `reroll_scene_wiggle`, `reset_scene_motion`, `remove_scene_motion`, `set_scene_key_feel` (`overshoot`, `bounce`); read with `describe_scene` (masks and matte per layer, a `motion` section), `list_scene_motion` (modifiers, badges, the Add Motion menu, pick-whip candidates and slider panels), `render_frame`. Each edit is one undo step on the Scene Title clip |
 | `motiongraphics` | The Motion Graphics workspace (docs/motion-graphics-workspace.md): `create_motion_graphic` (preset, duration, aspect), `open_in_workspace` (a Scene clip), `pin_property` (path, label, index, unpin), `save_to_media` (name, as_new), `insert_motion_graphic` (asset, time, track), `update_asset_instances` (asset), `add_motion_graphic_layer` (text or shape), `describe_motion_graphic`. Inside the workspace the graphic is an ordinary Scene clip, so the camera tools, `describe_scene` and `render_frame` work on it |
+| `tracking` | Motion tracking on video clips: `follow_object` (the toolbar's one-click follow: clip, x, y, at, host, box, center, wait), `stop_follow`, `add_tracker` (point x, y + points, or planar region), `track_motion` (forward / backward / both, from, wait), `tracking_status`, `cancel_tracking`, `set_tracker` (name, solve, min_confidence, pattern/search size, point or region corrections at `at`), `attach_to_tracker` (follow a clip, move a mask, stabilize via clip or camera with zoom or "fill"), `detach_from_tracker`, `add_tracker_mask`, `remove_tracker`, `list_trackers`, `tracker_frame` |
 | `ui` | Theme, shortcuts, editor preferences, guides |
 | `multicam` | Multi-camera session: set up, switch at the playhead, save |
 | `market` | The Cutwire marketplace: stock media, Dafin assets, sound effects and community add-ons; browse, preview, install (optionally onto the timeline), manage downloads |
@@ -484,6 +485,24 @@ window: `assetproviders` and `ai` for API keys and sign-ins, `extras` (with `add
 (`GX010023.mp4` in Downloads, “the wedding file”), glob or search with **your own filesystem
 tools**, pass the absolute path to `import_media`, and treat a non-empty `missing:[]` as
 “search again”, not as a bin problem.
+
+### Motion tracking
+
+Positions are fractions of the video frame (0..1, top-left origin): look at the frame first
+(`frames` / `capture`) and pick a high-contrast spot. The quick way is `follow_object({clip, x, y,
+at})`, where `clip` is the title, sticker or overlay that should follow and `x, y` is the point in the
+video under it at `at`; Dafin tracks just the stretch the element covers, in the background, and the
+call waits up to `wait` seconds (default 60) for it. Where the point is lost the element holds still
+(`lost:true`); place the point again with another `follow_object` call.
+
+For control, work on the video clip: `add_tracker` (a point, up to 4 points for rotation and scale,
+or a planar `region` of 4+ corners for a screen or sign), `track_motion` (both directions from the
+reference frame by default; each run is one undo step), then `attach_to_tracker`: `mode:"follow"`
+moves another clip with the track, `mode:"mask"` moves a mask on the clip, `mode:"stabilize"` holds
+the tracked object still on screen by moving the clip or the scene camera (`zoom:"fill"` hides the
+edges). `add_tracker_mask` draws a mask that already follows. A point that drifts is corrected with
+`set_tracker({point:{index, x, y}, at})` and tracked again from there; `tracker_frame` and the
+`confidence` strip show where tracking is weak.
 
 ### Motion graphics
 

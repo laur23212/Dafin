@@ -224,6 +224,7 @@ private slots:
     void marketDownloadAliasStillInstalls();
     void marketLibrarySourcesRouteToTheBridge();
     void batchAOpsReachTheEditor();
+    void trackingToolboxDrivesTheTracker();
     void sceneOpsAcceptClipRef();
     void addEffectReportsHost();
     void graphicsAtTheSameTimeStackOnTheirOwnLanes();
@@ -468,7 +469,7 @@ void McpTest::catalogListsToolboxes()
     const QJsonObject cat = drift::mcp::catalogPayload();
     QVERIFY(cat.value(QStringLiteral("ok")).toBool());
     const QJsonArray boxes = cat.value(QStringLiteral("toolboxes")).toArray();
-    QCOMPARE(boxes.size(), 25); // 22 + camera, scenetitle, motiongraphics
+    QCOMPARE(boxes.size(), 26); // 22 + camera, scenetitle, motiongraphics, tracking
     QStringList names;
     for (const QJsonValue &v : boxes)
         names.append(v.toObject().value(QStringLiteral("name")).toString());
@@ -489,9 +490,11 @@ void McpTest::catalogOpsIncludeWhen()
     QVERIFY(!compact.contains(QStringLiteral("hint")));
     // Budgets, not targets: ~420 ops (raised for 5.0.0: camera, masks, motion expressions, scene shapes and
     // Motion Graphics toolboxes, ~29.5 KB / ~14.3 KB) with one-line "when" hints. Raise only with new ops.
-    QVERIFY(QJsonDocument(compact).toJson(QJsonDocument::Compact).size() < 31000);
-    QVERIFY(QJsonDocument(drift::mcp::catalogPayload({{QStringLiteral("brief"), true}}))
-                .toJson(QJsonDocument::Compact).size() < 15000);
+    const qsizetype compactSize = QJsonDocument(compact).toJson(QJsonDocument::Compact).size();
+    QVERIFY2(compactSize < 32000, qPrintable(QStringLiteral("compact catalog is %1 bytes").arg(compactSize)));
+    const qsizetype briefSize = QJsonDocument(drift::mcp::catalogPayload({{QStringLiteral("brief"), true}}))
+                                    .toJson(QJsonDocument::Compact).size();
+    QVERIFY2(briefSize < 15500, qPrintable(QStringLiteral("brief catalog is %1 bytes").arg(briefSize)));
 
     const QJsonObject cat = drift::mcp::catalogPayload(
         {{QStringLiteral("guide"), true}, {QStringLiteral("endpoints"), true}});
@@ -9132,6 +9135,123 @@ void McpTest::batchAOpsReachTheEditor()
                                                  {QStringLiteral("addon"), QStringLiteral("whisper.small")}})
                 .value(QStringLiteral("ok")).toBool());
     QCOMPARE(target, QStringLiteral("addon:whisper.small"));
+}
+
+// Batch B: the tracking toolbox over TrackingController. The video is never decoded here (no
+// track_motion run), so a clip with a missing file is enough: trackers, targets and refusals only.
+void McpTest::trackingToolboxDrivesTheTracker()
+{
+    QStandardPaths::setTestModeEnabled(true);
+    AssetLibrary library;
+    AppController state(&library);
+    drift::mcp::McpDispatcher dispatcher(&state);
+
+    QVERIFY(drift::mcp::toolboxNames().contains(QStringLiteral("tracking")));
+    for (const char *op : {"list_trackers", "add_tracker", "set_tracker", "track_motion", "tracking_status",
+                           "cancel_tracking", "attach_to_tracker", "detach_from_tracker", "add_tracker_mask",
+                           "remove_tracker", "tracker_frame", "follow_object", "stop_follow"})
+        QVERIFY2(drift::mcp::isKnownOp(QLatin1String(op)), op);
+
+    drift::Track videoTrack{.type = drift::TrackType::Video};
+    drift::Clip video;
+    video.id = QStringLiteral("tracked-video");
+    video.type = drift::ClipType::Video;
+    video.name = QStringLiteral("street.mp4");
+    video.path = QStringLiteral("/nonexistent/street.mp4");
+    video.timelineStart = drift::secondsToUs(20.0);
+    video.timelineDuration = drift::secondsToUs(5.0);
+    video.srcOut = drift::secondsToUs(5.0);
+    videoTrack.clips.append(video);
+    state.project()->tracks().append(videoTrack);
+    const QJsonObject onVideo{{QStringLiteral("clip"), video.id}};
+    const auto with = [&](QJsonObject extra) {
+        for (auto it = onVideo.constBegin(); it != onVideo.constEnd(); ++it)
+            extra.insert(it.key(), it.value());
+        return extra;
+    };
+
+    QJsonObject r = apply1(dispatcher, "tracking_status");
+    QVERIFY(r.value(QStringLiteral("ok")).toBool());
+    QVERIFY(!r.value(QStringLiteral("busy")).toBool());
+    QCOMPARE(apply1(dispatcher, "cancel_tracking").value(QStringLiteral("cancelled")).toBool(), false);
+    r = apply1(dispatcher, "list_trackers", onVideo);
+    QVERIFY2(r.value(QStringLiteral("ok")).toBool(), qPrintable(dump(r)));
+    QCOMPARE(r.value(QStringLiteral("trackers")).toArray().size(), 0);
+
+    // add_tracker: a point at 21 s; outside the clip and a three-corner region are refused.
+    QCOMPARE(apply1(dispatcher, "add_tracker", with({{QStringLiteral("x"), 0.5}, {QStringLiteral("y"), 0.4}, {QStringLiteral("at"), 30.0}}))
+                 .value(QStringLiteral("error")).toString(), QStringLiteral("bad_args"));
+    r = apply1(dispatcher, "add_tracker", with({{QStringLiteral("x"), 0.5}, {QStringLiteral("y"), 0.4},
+                                                {QStringLiteral("at"), 21.0}, {QStringLiteral("name"), QStringLiteral("Car")}}));
+    QVERIFY2(r.value(QStringLiteral("ok")).toBool(), qPrintable(dump(r)));
+    const QString point = r.value(QStringLiteral("tracker")).toString();
+    QVERIFY(!point.isEmpty());
+    QCOMPARE(r.value(QStringLiteral("kind")).toString(), QStringLiteral("point"));
+    QCOMPARE(r.value(QStringLiteral("name")).toString(), QStringLiteral("Car"));
+    QVERIFY(std::abs(r.value(QStringLiteral("referenceSeconds")).toDouble() - 21.0) < 0.05);
+
+    QJsonArray three;
+    for (double x : {0.1, 0.9, 0.9})
+        three.append(QJsonObject{{QStringLiteral("x"), x}, {QStringLiteral("y"), 0.2}});
+    QCOMPARE(apply1(dispatcher, "add_tracker", with({{QStringLiteral("region"), three}})).value(QStringLiteral("error")).toString(),
+             QStringLiteral("bad_args"));
+    QJsonArray four = three;
+    four.append(QJsonObject{{QStringLiteral("x"), 0.1}, {QStringLiteral("y"), 0.8}});
+    r = apply1(dispatcher, "add_tracker", with({{QStringLiteral("region"), four}}));
+    QVERIFY2(r.value(QStringLiteral("ok")).toBool(), qPrintable(dump(r)));
+    const QString planar = r.value(QStringLiteral("tracker")).toString();
+    QCOMPARE(r.value(QStringLiteral("kind")).toString(), QStringLiteral("planar"));
+    QCOMPARE(apply1(dispatcher, "list_trackers", onVideo).value(QStringLiteral("trackers")).toArray().size(), 2);
+
+    // set_tracker and tracker_frame.
+    r = apply1(dispatcher, "set_tracker", with({{QStringLiteral("tracker"), point}, {QStringLiteral("solve"), QStringLiteral("translateRotate")},
+                                                {QStringLiteral("min_confidence"), 0.6}}));
+    QVERIFY2(r.value(QStringLiteral("ok")).toBool(), qPrintable(dump(r)));
+    QCOMPARE(r.value(QStringLiteral("solve")).toString(), QStringLiteral("translateRotate"));
+    QVERIFY(std::abs(r.value(QStringLiteral("minConfidence")).toDouble() - 0.6) < 1e-6);
+    r = apply1(dispatcher, "tracker_frame", with({{QStringLiteral("tracker"), point}, {QStringLiteral("at"), 21.0}}));
+    QVERIFY2(r.value(QStringLiteral("ok")).toBool(), qPrintable(dump(r)));
+    const QJsonObject p0 = r.value(QStringLiteral("points")).toArray().at(0).toObject();
+    QVERIFY(std::abs(p0.value(QStringLiteral("x")).toDouble() - 0.5) < 1e-3);
+    QVERIFY(std::abs(p0.value(QStringLiteral("y")).toDouble() - 0.4) < 1e-3);
+    QCOMPARE(r.value(QStringLiteral("confidence")).toArray().size(), 20);
+    QCOMPARE(apply1(dispatcher, "tracker_frame", with({{QStringLiteral("tracker"), QStringLiteral("trk_missing")}}))
+                 .value(QStringLiteral("error")).toString(), QStringLiteral("not_found"));
+
+    // track_motion refusals that need no decoding.
+    QCOMPARE(apply1(dispatcher, "track_motion", with({{QStringLiteral("tracker"), point}, {QStringLiteral("wait"), 0}}))
+                 .value(QStringLiteral("error")).toString(), QStringLiteral("bad_args")); // both needs wait
+    QCOMPARE(apply1(dispatcher, "track_motion", with({{QStringLiteral("tracker"), point}, {QStringLiteral("from"), 2.0}}))
+                 .value(QStringLiteral("error")).toString(), QStringLiteral("bad_args"));
+
+    // attach_to_tracker: a title over the video follows the point; its own clip cannot.
+    r = apply1(dispatcher, "add_text", {{QStringLiteral("text"), QStringLiteral("Taxi")}, {QStringLiteral("at"), 20.5}});
+    QVERIFY2(r.value(QStringLiteral("ok")).toBool(), qPrintable(dump(r)));
+    const QString title = r.value(QStringLiteral("id")).toString();
+    QVERIFY(!title.isEmpty());
+    QCOMPARE(apply1(dispatcher, "attach_to_tracker", with({{QStringLiteral("tracker"), point}, {QStringLiteral("target"), video.id}}))
+                 .value(QStringLiteral("error")).toString(), QStringLiteral("bad_args"));
+    r = apply1(dispatcher, "attach_to_tracker", with({{QStringLiteral("tracker"), point}, {QStringLiteral("target"), title},
+                                                      {QStringLiteral("mode"), QStringLiteral("follow")}}));
+    QVERIFY2(r.value(QStringLiteral("ok")).toBool(), qPrintable(dump(r)));
+    QCOMPARE(r.value(QStringLiteral("targets")).toArray().at(0).toObject().value(QStringLiteral("mode")).toString(),
+             QStringLiteral("followClip"));
+    r = apply1(dispatcher, "list_trackers", {{QStringLiteral("clip"), title}});
+    QCOMPARE(r.value(QStringLiteral("driven_by")).toArray().size(), 1);
+    r = apply1(dispatcher, "detach_from_tracker", with({{QStringLiteral("tracker"), point}, {QStringLiteral("target"), title}}));
+    QVERIFY2(r.value(QStringLiteral("ok")).toBool(), qPrintable(dump(r)));
+    QCOMPARE(r.value(QStringLiteral("targets")).toArray().size(), 0);
+
+    // follow_object / stop_follow refusals.
+    QCOMPARE(apply1(dispatcher, "follow_object", {{QStringLiteral("clip"), title}, {QStringLiteral("x"), 1.5}, {QStringLiteral("y"), 0.5}})
+                 .value(QStringLiteral("error")).toString(), QStringLiteral("bad_args"));
+    QCOMPARE(apply1(dispatcher, "stop_follow", {{QStringLiteral("clip"), title}}).value(QStringLiteral("error")).toString(),
+             QStringLiteral("not_found"));
+
+    // remove_tracker.
+    r = apply1(dispatcher, "remove_tracker", with({{QStringLiteral("tracker"), planar}}));
+    QVERIFY2(r.value(QStringLiteral("ok")).toBool(), qPrintable(dump(r)));
+    QCOMPARE(apply1(dispatcher, "list_trackers", onVideo).value(QStringLiteral("trackers")).toArray().size(), 1);
 }
 
 // The detail row of one clip from inspect({clip}).

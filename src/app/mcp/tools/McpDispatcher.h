@@ -75,6 +75,8 @@ private:
     QJsonObject opRunAction(const QJsonObject &args);
     QJsonObject opAddAdjustmentClip(const QJsonObject &args);
     QJsonObject opSetAudioStream(const QJsonObject &args);
+    // Dafin: the tracking toolbox (McpTracking.cpp). unknown_op for any other tool.
+    QJsonObject opTracking(const QString &tool, const QJsonObject &args);
     QJsonObject opPlaceClip(const QJsonObject &args);
     QJsonObject opMoveClip(const QJsonObject &args);
     QJsonObject opSetDuration(const QJsonObject &args);

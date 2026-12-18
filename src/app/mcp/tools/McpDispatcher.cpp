@@ -1006,6 +1006,11 @@ QJsonObject McpDispatcher::applyOneUnchecked(const QString &tool, const QJsonObj
         return opSetShortcut(args);
     if (tool == QLatin1String("reset_shortcuts"))
         return opResetShortcuts();
+    {
+        const QJsonObject tracked = opTracking(tool, args);
+        if (!tracked.value(QStringLiteral("error")).toString().startsWith(QLatin1String("unknown_op")))
+            return tracked;
+    }
     if (drift::scene::tools::toolNames().contains(tool))
         return opSceneCamera(tool, args);
     if (drift::scene::mg::tools::toolNames().contains(tool))
