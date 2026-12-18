@@ -104,6 +104,48 @@ void printBanner(std::FILE *out, const QString &glLine, bool stdioServing,
 
 } // namespace
 
+namespace {
+AssetLibrary *g_assetLibrary = nullptr;
+} // namespace
+
+EditorState *startHeadlessEditor(const QStringList &positional, bool isolated)
+{
+    PreferencesController::installUiTranslators();
+
+    // Text and caption clips resolve their faces through these, so they are needed even
+    // with nothing on screen.
+    reloadFontCatalog();
+    reloadUserFonts();
+    reloadEmojiCatalog();
+    drift::sweepDenoisePreviews();
+    drift::ReverseProxyCache::instance().load();
+    drift::ReverseProxyCache::instance().beginSession(); // Dafin: proxies last one session
+    drift::ReverseProxyCache::instance().sweep(drift::ReverseProxyCache::kDefaultMaxBytes);
+
+    static AssetLibrary assetLibrary;
+    static EditorState editorState(&assetLibrary);
+    static AddonManager addonManager;
+    editorState.setAddonManager(&addonManager);
+    static MarketServices market(assetLibrary, editorState, addonManager);
+    editorState.setMarketplace(market.context());
+    g_assetLibrary = &assetLibrary;
+
+    // consumeStartupProject() is the hook the QML window normally calls once it is up;
+    // here there is no window to wait for. Only positional arguments are considered, so
+    // the value of --mcp-port is not mistaken for a project path.
+    editorState.projectFile()->setIsolatedSession(isolated);
+    editorState.projectFile()->queueExternalProject(ProjectFileController::startupProjectUrlFromArguments(positional));
+    editorState.projectFile()->consumeStartupProject();
+    return &editorState;
+}
+
+void stopHeadlessEditor()
+{
+    if (g_assetLibrary)
+        g_assetLibrary->stopProxies();
+    drift::ReverseProxyCache::instance().endSession();
+}
+
 int runHeadless(int argc, char *argv[])
 {
     quint16 httpPort = 0;
@@ -139,34 +181,9 @@ int runHeadless(int argc, char *argv[])
     QCoreApplication::setOrganizationName("Dafin");
 
     QApplication app(argc, argv);
-    PreferencesController::installUiTranslators();
-
-    // Text and caption clips resolve their faces through these, so they are needed even
-    // with nothing on screen.
-    reloadFontCatalog();
-    reloadUserFonts();
-    reloadEmojiCatalog();
-    drift::sweepDenoisePreviews();
-    drift::ReverseProxyCache::instance().load();
-    drift::ReverseProxyCache::instance().beginSession(); // Dafin: proxies last one session
-    drift::ReverseProxyCache::instance().sweep(drift::ReverseProxyCache::kDefaultMaxBytes);
-
     const QString glLine = describeOpenGl();
-
-    static AssetLibrary assetLibrary;
-    static EditorState editorState(&assetLibrary);
-    static AddonManager addonManager;
-    editorState.setAddonManager(&addonManager);
-    static MarketServices market(assetLibrary, editorState, addonManager);
-    editorState.setMarketplace(market.context());
-
-    // consumeStartupProject() is the hook the QML window normally calls once it is up;
-    // here there is no window to wait for. Only positional arguments are considered, so
-    // the value of --mcp-port is not mistaken for a project path.
-    editorState.projectFile()->setIsolatedSession(isolated);
     positional.prepend(app.arguments().value(0));
-    editorState.projectFile()->queueExternalProject(ProjectFileController::startupProjectUrlFromArguments(positional));
-    editorState.projectFile()->consumeStartupProject();
+    EditorState &editorState = *startHeadlessEditor(positional, isolated);
 
     drift::mcp::McpServer *server = editorState.mcp()->server();
     server->setHeadless(true);
@@ -204,8 +221,7 @@ int runHeadless(int argc, char *argv[])
 
     const int code = app.exec();
     // Dafin: delete this session's proxies (before the _Exit below can skip it).
-    assetLibrary.stopProxies();
-    drift::ReverseProxyCache::instance().endSession();
+    stopHeadlessEditor();
 
     // aboutToQuit has run by now, so the recovery file and settings are already on disk.
     // What is left is the stdin reader, parked in a blocking read that nothing can wake

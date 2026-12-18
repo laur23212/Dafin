@@ -1994,6 +1994,8 @@ target_sources(driftapp PRIVATE
     src/app/mcp/tools/McpReport.cpp
     src/app/mcp/McpFailureLog.h
     src/app/mcp/McpFailureLog.cpp
+    src/app/mcp/McpCli.h
+    src/app/mcp/McpCli.cpp
     src/app/style/StyleProfile.cpp
     src/app/style/StyleStore.cpp
     src/app/style/StyleLearner.cpp
@@ -2033,6 +2035,8 @@ if(NOT ANDROID AND NOT EMSCRIPTEN)
     target_sources(drift PRIVATE
         src/app/HeadlessApp.h
         src/app/HeadlessApp.cpp
+        src/app/CliCall.h
+        src/app/CliCall.cpp
         src/app/TemplateTool.cpp
         src/app/SceneTool.h
         src/app/SceneTool.cpp

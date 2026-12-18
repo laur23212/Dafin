@@ -50,6 +50,8 @@
 #include "app/mcp/tools/McpSkill.h"
 #include "app/mcp/tools/McpReport.h"
 #include "app/mcp/McpFailureLog.h"
+#include "app/mcp/McpCli.h"
+#include "app/mcp/transport/McpServer.h"
 #include "engine/audio/analysis/FileLoudness.h"
 #include "engine/decode/probe/MediaProbe.h"
 #include "app/style/StyleProfile.h"
@@ -228,6 +230,8 @@ private slots:
     void colorToolboxGradesClips();
     void aiFeatureOpsReachTheControllers();
     void creativeOpsReachThePanels();
+    void cliParsesTheCommandLine();
+    void cliRunsOneCallAndExits();
     void sceneOpsAcceptClipRef();
     void addEffectReportsHost();
     void graphicsAtTheSameTimeStackOnTheirOwnLanes();
@@ -9606,6 +9610,161 @@ void McpTest::creativeOpsReachThePanels()
     QCOMPARE(errorOf("source_marks", {{QStringLiteral("asset"), QStringLiteral("no-such-asset")}}), QStringLiteral("not_found"));
     QCOMPARE(errorOf("rate_asset", {{QStringLiteral("asset"), QStringLiteral("no-such-asset")}, {QStringLiteral("rating"), 3}}),
              QStringLiteral("bad_args"));
+}
+
+void McpTest::cliParsesTheCommandLine()
+{
+    using drift::mcp::parseCliArguments;
+    const QByteArray batch = R"([{"tool":"add_text","args":{"text":"Hi"}},{"tool":"seek","args":{"t":1}}])";
+    const auto reader = [&](const QString &path, bool *ok) {
+        *ok = path == QLatin1String("ops.json") || path == QLatin1String("-") || path == QLatin1String("args.json")
+              || path == QLatin1String("bad.json");
+        if (path == QLatin1String("args.json"))
+            return QByteArray(R"({"text":"From a file"})");
+        if (path == QLatin1String("bad.json"))
+            return QByteArray(R"({"nothing":1})");
+        return batch;
+    };
+    const auto parse = [&](const QStringList &args) { return parseCliArguments(QStringList{QStringLiteral("dafin")} + args, reader); };
+
+    QVERIFY(drift::mcp::isCliCall({QStringLiteral("dafin"), QStringLiteral("--call"), QStringLiteral("inspect")}));
+    QVERIFY(!drift::mcp::isCliCall({QStringLiteral("dafin"), QStringLiteral("--headless")}));
+
+    drift::mcp::CliRequest r = parse({QStringLiteral("--call"), QStringLiteral("inspect")});
+    QVERIFY2(r.error.isEmpty(), qPrintable(r.error));
+    QCOMPARE(r.tool, QStringLiteral("inspect"));
+    QVERIFY(r.args.isEmpty());
+
+    // key=value: JSON values when they parse, text otherwise.
+    r = parse({QStringLiteral("--call"), QStringLiteral("add_text"), QStringLiteral("text=Hello world"), QStringLiteral("at=2.5"),
+               QStringLiteral("bold=true"), QStringLiteral("list=[1,2]"), QStringLiteral("name=\"7\""), QStringLiteral("--compact")});
+    QVERIFY2(r.error.isEmpty(), qPrintable(r.error));
+    QCOMPARE(r.args.value(QStringLiteral("text")).toString(), QStringLiteral("Hello world"));
+    QCOMPARE(r.args.value(QStringLiteral("at")).toDouble(), 2.5);
+    QCOMPARE(r.args.value(QStringLiteral("bold")).toBool(), true);
+    QCOMPARE(r.args.value(QStringLiteral("list")).toArray().size(), 2);
+    QCOMPARE(r.args.value(QStringLiteral("name")).toString(), QStringLiteral("7"));
+    QVERIFY(r.compact);
+
+    r = parse({QStringLiteral("--call"), QStringLiteral("add_text"), QStringLiteral(R"({"text":"Hi","at":1})")});
+    QCOMPARE(r.args.value(QStringLiteral("at")).toInt(), 1);
+    r = parse({QStringLiteral("--call"), QStringLiteral("add_text"), QStringLiteral("@args.json")});
+    QCOMPARE(r.args.value(QStringLiteral("text")).toString(), QStringLiteral("From a file"));
+    QVERIFY(!parse({QStringLiteral("--call"), QStringLiteral("add_text"), QStringLiteral("{bad")}).error.isEmpty());
+    QVERIFY(!parse({QStringLiteral("--call"), QStringLiteral("add_text"), QStringLiteral("@missing.json")}).error.isEmpty());
+    QVERIFY(!parse({QStringLiteral("--call")}).error.isEmpty());
+    QVERIFY(!parse({QStringLiteral("--call"), QStringLiteral("add_text"), QStringLiteral("stray")}).error.isEmpty());
+    QVERIFY(!parse({QStringLiteral("--frobnicate")}).error.isEmpty());
+    QVERIFY(!parse({}).error.isEmpty());
+
+    // --run: a list of ops, apply's own {ops}, or one op; --atomic only for batches.
+    r = parse({QStringLiteral("--run"), QStringLiteral("ops.json"), QStringLiteral("--atomic"), QStringLiteral("--project"),
+               QStringLiteral("film.drift"), QStringLiteral("--save")});
+    QVERIFY2(r.error.isEmpty(), qPrintable(r.error));
+    QCOMPARE(r.tool, QStringLiteral("apply"));
+    QCOMPARE(r.args.value(QStringLiteral("ops")).toArray().size(), 2);
+    QCOMPARE(r.args.value(QStringLiteral("atomic")).toBool(), true);
+    QCOMPARE(r.projectPath, QStringLiteral("film.drift"));
+    QVERIFY(r.save);
+    QVERIFY(!parse({QStringLiteral("--run"), QStringLiteral("bad.json")}).error.isEmpty());
+    QVERIFY(!parse({QStringLiteral("--call"), QStringLiteral("inspect"), QStringLiteral("--atomic")}).error.isEmpty());
+    QVERIFY(!parse({QStringLiteral("--call"), QStringLiteral("inspect"), QStringLiteral("--run"), QStringLiteral("ops.json")}).error.isEmpty());
+
+    // --attach takes an optional pid and never a project.
+    r = parse({QStringLiteral("--call"), QStringLiteral("inspect"), QStringLiteral("--attach"), QStringLiteral("4242")});
+    QVERIFY(r.attach);
+    QCOMPARE(r.pid, qint64(4242));
+    r = parse({QStringLiteral("--attach"), QStringLiteral("--call"), QStringLiteral("inspect")});
+    QVERIFY2(r.error.isEmpty() && r.attach && r.pid == 0, qPrintable(r.error));
+    QVERIFY(!parse({QStringLiteral("--call"), QStringLiteral("inspect"), QStringLiteral("--attach"), QStringLiteral("film.drift")}).error.isEmpty());
+    QVERIFY(parse({QStringLiteral("--call"), QStringLiteral("x"), QStringLiteral("-h")}).help);
+}
+
+void McpTest::cliRunsOneCallAndExits()
+{
+    QStandardPaths::setTestModeEnabled(true);
+    AssetLibrary library;
+    AppController state(&library);
+    drift::mcp::McpDispatcher dispatcher(&state);
+    const drift::mcp::CliRunner real = [&](const QString &name, const QJsonObject &args) {
+        return drift::mcp::runTool(dispatcher, name, args);
+    };
+    const auto request = [](const QString &tool, const QJsonObject &args = {}) {
+        drift::mcp::CliRequest r;
+        r.tool = tool;
+        r.args = args;
+        return r;
+    };
+    const auto json = [](const QByteArray &bytes) { return QJsonDocument::fromJson(bytes).object(); };
+
+    // A tool and an op through the real dispatcher.
+    drift::mcp::CliOutcome o = drift::mcp::runCliRequest(request(QStringLiteral("catalog"), {{QStringLiteral("brief"), true}}), real);
+    QCOMPARE(o.exitCode, 0);
+    QVERIFY2(json(o.out).value(QStringLiteral("toolboxes")).isArray(), o.out.left(200).constData());
+    o = drift::mcp::runCliRequest(request(QStringLiteral("add_text"), {{QStringLiteral("text"), QStringLiteral("Hi")}, {QStringLiteral("at"), 0.0}}), real);
+    QVERIFY2(o.exitCode == 0, o.out.constData());
+    QCOMPARE(json(drift::mcp::runCliRequest(request(QStringLiteral("inspect")), real).out).value(QStringLiteral("clips")).toInt(), 1);
+
+    // A failed op exits 1 with its error; a bad command line exits 2 with the usage.
+    o = drift::mcp::runCliRequest(request(QStringLiteral("seek"), {{QStringLiteral("at"), QStringLiteral("soon")}}), real);
+    QCOMPARE(o.exitCode, 1);
+    QCOMPARE(json(o.out).value(QStringLiteral("ok")).toBool(), false);
+    drift::mcp::CliRequest bad;
+    bad.error = QStringLiteral("Unknown option");
+    o = drift::mcp::runCliRequest(bad, real);
+    QCOMPARE(o.exitCode, 2);
+    QVERIFY(o.err.contains("--call"));
+
+    // No editor to attach to exits 3.
+    const drift::mcp::CliRunner nobody = [](const QString &, const QJsonObject &) {
+        return drift::mcp::textResult(drift::mcp::err("no_instance", QStringLiteral("No running Dafin")));
+    };
+    QCOMPARE(drift::mcp::runCliRequest(request(QStringLiteral("inspect")), nobody).exitCode, 3);
+
+    // An image reply is written to --out, else described.
+    const QByteArray png("\x89PNG fake", 9);
+    const drift::mcp::CliRunner picture = [&](const QString &, const QJsonObject &) {
+        return QJsonObject{{QStringLiteral("content"), QJsonArray{QJsonObject{{QStringLiteral("type"), QStringLiteral("image")},
+                                                                              {QStringLiteral("mimeType"), QStringLiteral("image/png")},
+                                                                              {QStringLiteral("data"), QString::fromLatin1(png.toBase64())}},
+                                                                  QJsonObject{{QStringLiteral("type"), QStringLiteral("text")},
+                                                                              {QStringLiteral("text"), QStringLiteral(R"({"ok":true,"t":1})")}}}},
+                           {QStringLiteral("isError"), false}};
+    };
+    QTemporaryDir dir;
+    drift::mcp::CliRequest capture = request(QStringLiteral("capture"));
+    capture.outPath = dir.filePath(QStringLiteral("frame.png"));
+    o = drift::mcp::runCliRequest(capture, picture);
+    QCOMPARE(o.exitCode, 0);
+    QFile written(capture.outPath);
+    QVERIFY(written.open(QIODevice::ReadOnly));
+    QCOMPARE(written.readAll(), png);
+    QCOMPARE(json(o.out).value(QStringLiteral("content")).toArray().first()[QStringLiteral("written")].toString(), capture.outPath);
+    o = drift::mcp::runCliRequest(request(QStringLiteral("capture")), picture);
+    QVERIFY(json(o.out).value(QStringLiteral("content")).toArray().first()[QStringLiteral("hint")].toString().contains(QStringLiteral("--out")));
+
+    // --save: a failed save exits 1; a clean inspect afterwards reports saved.
+    QStringList calls;
+    bool saveWorks = false;
+    const drift::mcp::CliRunner saving = [&](const QString &name, const QJsonObject &) {
+        calls << name;
+        if (name == QLatin1String("save_project"))
+            return drift::mcp::textResult(saveWorks ? drift::mcp::ok({}) : drift::mcp::err("bad_args", QStringLiteral("never saved")));
+        if (name == QLatin1String("inspect"))
+            return drift::mcp::textResult(drift::mcp::ok({{QStringLiteral("dirty"), false}}));
+        return drift::mcp::textResult(drift::mcp::ok({}));
+    };
+    drift::mcp::CliRequest save = request(QStringLiteral("add_text"));
+    save.save = true;
+    o = drift::mcp::runCliRequest(save, saving);
+    QCOMPARE(o.exitCode, 1);
+    QCOMPARE(json(o.out).value(QStringLiteral("save")).toObject().value(QStringLiteral("error")).toString(), QStringLiteral("bad_args"));
+    saveWorks = true;
+    calls.clear();
+    o = drift::mcp::runCliRequest(save, saving);
+    QCOMPARE(o.exitCode, 0);
+    QCOMPARE(json(o.out).value(QStringLiteral("saved")).toBool(), true);
+    QCOMPARE(calls, (QStringList{QStringLiteral("add_text"), QStringLiteral("save_project"), QStringLiteral("inspect")}));
 }
 
 // The detail row of one clip from inspect({clip}).

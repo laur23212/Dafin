@@ -671,6 +671,7 @@ qt_add_executable(tst_mcp
     ../src/app/mcp/tools/McpSkill.cpp
     ../src/app/mcp/tools/McpReport.cpp
     ../src/app/mcp/McpFailureLog.cpp
+    ../src/app/mcp/McpCli.cpp
     ../src/app/style/StyleProfile.cpp
     ../src/app/style/StyleStore.cpp
     ../src/app/style/StyleSyncPlan.cpp

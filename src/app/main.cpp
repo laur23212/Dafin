@@ -31,6 +31,7 @@
 #include "engine/gpu/device/GpuStatus.h"
 #include "engine/render2d/skia/SkiaRuntime.h"
 #if !defined(Q_OS_ANDROID) && !defined(Q_OS_WASM)
+#include "app/CliCall.h"
 #include "app/HeadlessApp.h"
 #include "app/TemplateTool.h"
 #include "app/SceneTool.h"
@@ -727,6 +728,12 @@ int main(int argc, char *argv[])
             return drift::runTemplateTool(argc, argv);
         if (qstrcmp(argv[i], "--render-scene") == 0)
             return drift::runSceneTool(argc, argv);
+    }
+    // Dafin: one MCP call for a script (--call <op> / --run <ops.json>), headless or into a running
+    // editor with --attach. Checked before --headless, which a one-shot call also accepts.
+    for (int i = 1; i < argc; ++i) {
+        if (qstrcmp(argv[i], "--call") == 0 || qstrcmp(argv[i], "--run") == 0)
+            return drift::runCliCall(argc, argv);
     }
     // --headless is checked first: it also accepts --mcp-stdio, as the transport to serve
     // rather than as a request to attach to an editor running elsewhere.

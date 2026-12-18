@@ -177,6 +177,40 @@ Mesa's llvmpipe covers 3.3 in software; a GPU host can use an EGL platform plugi
 instead. Started without a usable context, Dafin still serves MCP and still edits
 projects — it says so on stderr, and only render, capture and export fail.
 
+## One-shot calls
+
+For a script that needs one op (or one batch), no MCP client is needed: `--call` and `--run`
+make the call, print the reply's JSON and exit.
+
+```bash
+dafin --call catalog brief=true
+dafin --call add_text text="Hello" at=0 --project film.drift --save
+dafin --run edit.json --project film.drift --save --atomic
+dafin --call capture --attach --out frame.png
+```
+
+| Option | Meaning |
+| --- | --- |
+| `--call <name> [args]` | One op (`add_text`, `export_video`, ...) or tool (`catalog`, `search`, `toolbox`, `inspect`, `apply`, `capture`, `frames`, `activity`). Arguments: one JSON object, `@file.json`, `-` for stdin, or `key=value` pairs (a value that parses as JSON is JSON: `at=2.5`, `bold=true`, `ids=["a","b"]`; anything else is text) |
+| `--run <file \| ->` | A batch through `apply`: `[{"tool":"add_text","args":{...}}, ...]`, or apply's own `{"ops":[...], "atomic":true}`. `$ref` works as in `apply` |
+| `--project <file.drift>` | Open this project first (a `.drift` positional does the same) |
+| `--save` | Save the project after a successful call and wait until `inspect` reports it clean |
+| `--attach [pid]` | Call the running Dafin (Agent access on) through the same bridge as `--mcp-stdio`, instead of starting a headless one; `pid` picks an instance |
+| `--atomic` | Roll the whole batch back if one op fails |
+| `--out <file>` | Write the reply's first image (`capture`, `frames`) to a file |
+| `--compact` | One-line JSON |
+
+Exit codes: **0** the call succeeded, **1** the op failed (its JSON error is printed),
+**2** the command line was not understood (the usage goes to stderr), **3** no editor could be
+reached (`--attach` with no running Dafin).
+
+Without `--attach` the call runs in a headless editor started for it, isolated like an
+`--isolated-session` instance: it leaves the user's crash-recovery file, last session and recent
+projects alone. That editor ends when the call returns, so an op that answers `{job_id}` should
+be called with `wait` (or through `--attach`, where the job keeps running in the editor). On
+Windows, `dafin.exe` attaches to the console it was started from, so the output shows in
+PowerShell and cmd.
+
 ## Workflow
 
 The `initialize` reply carries a short `instructions` string with the essentials; the eight homepage tools are:
