@@ -64,6 +64,95 @@ Rules:
 - Shots move through phases on their own. One shot can be in Production while another is still in
   Previs.
 - Phases are a guide, not a lock. Every normal editing tool works in every phase.
+- **Assumed, not approved.** When the user skips a gate ("just make it"), the AI fills it with its
+  own defaults and the gate is marked `assumed`, not `approved`. Assumed gates and brief fields show
+  in amber, so the user can see what was guessed and fix it later.
+
+### 3.1 The phase map
+
+A strip across the top of the Pre-production workspace, and a compact copy in the editor header
+while a project has a production document:
+
+```
+ Discovery ─────────────── Previs ──── Production ───── Post
+ ● Brief  ● Treatment      ○ Animatic   ○ Rough  ○ Fine   ○ Sound ○ Color ○ Delivery
+ ◐ Style frames  ○ Storyboard
+```
+
+- ● approved, ◐ waiting for the user (`pending`), ○ not reached, amber ● assumed.
+- The current phase is highlighted. Clicking a gate shows what was approved (the brief at that
+  moment, the chosen direction, the storyboard) and a **Reopen** button.
+- Each storyboard card carries its own small phase dot, so a mixed project (some shots in Production,
+  some still in Previs) reads at a glance.
+- Under the strip, one line says what happens next, in words: "Next: approve the storyboard (8
+  cards, 58 s)". The same line is what the AI reads from `get_production` to know where to pick up.
+
+### 3.2 How it unfolds for the user
+
+An example. The user types into AI Assist (or Claude, or ChatGPT): *"make a cool video about my
+bakery"*.
+
+1. **The AI pauses before making anything** (3.3) and shows the **Phases card** in the chat:
+   "A one-line idea gives a generic video. A few questions make it yours." with three buttons:
+   **Plan it with me** (marked recommended; about five minutes), **Quick start** (three questions,
+   then a draft), **Just make it**. The card shows a small picture of the phase map.
+2. **Plan it with me** opens the Pre-production workspace beside the chat. The AI asks **one
+   question at a time**, mostly multiple choice with a free-text option: what the video is for, who
+   watches it, where it will be posted (this sets length and aspect), what must be in it, the
+   feeling, the sound. Each answer appears in the **Brief** panel as it is given, so the user sees
+   the brief build up and can edit any field directly.
+3. **References.** The AI asks for photos of the bakery, the logo, a video the user likes. The user
+   drops them on the References board, or skips. The AI writes a note on each ("warm morning light,
+   flour in the air"). Approve **Brief**.
+4. **Directions.** The AI pitches two or three directions as cards, each with a title, three lines and
+   a style frame: "Morning ritual", "From grain to bread", "Customers' faces". The user picks one, or
+   mixes ("the first, with the faces at the end"). Approve **Treatment**, then **Style frames**.
+5. **Storyboard.** Cards appear one by one on the board as the AI writes them, with durations adding
+   up to the target length. The user drags to reorder, edits text, deletes, asks for more ("one more
+   shot of the oven"). Approve **Storyboard**.
+6. **Previs.** The AI turns each card into a grey-box shot and builds the animatic. The user presses
+   play and sees the whole video, rough, with temp voice and music, within minutes. Comments go on a
+   card or a moment: "this one is too long", "start on the bread, not the door". Approve **Animatic**.
+7. **Production.** Card by card, grey boxes become the user's footage, stock media, textured models
+   or generated clips. Each card's dot turns as it is done. For a hero shot the AI may offer a
+   Blender render (section 10).
+8. **Post.** The normal Dafin finish: sound, colour, captions, export, `verify_export`.
+
+At any point the user can say **"just make the rest"**: the AI finishes with its defaults and marks
+the remaining gates assumed. Closing Dafin is safe: the project reopens on the phase map where it
+stopped, and the AI picks up from the "Next:" line.
+
+**Quick start** is the middle road: three questions (what for, who watches, what must be in it), then
+the AI goes straight to a storyboard and an animatic, with every skipped field marked assumed. The
+user can still open any phase later and do it properly.
+
+### 3.3 When the AI steps in (Phases mode)
+
+The AI decides, from the request, whether to offer phases. **It offers; it never blocks.** The user
+always has **Just make it**.
+
+| Request | What the AI does |
+|---|---|
+| An edit on existing material ("cut the pauses", "add captions", "fix the hum") | Does it. Never offers phases |
+| A small creation ("a title for this clip", "a lower third") | Does it. Never offers phases |
+| A new video from an idea, with most of the brief given (purpose, audience, length or platform, content, look) | Offers **Quick start** for the gaps, or starts the storyboard if nothing important is missing |
+| A new video from an idea, with little given ("a cool video about my bakery", "make something epic") | Shows the Phases card before making anything |
+| The user already chose **Just make it** for this project | Does not ask again. It may say once, at the end, which fields it assumed |
+
+What counts as "little given": three or more of the brief's core fields missing (purpose, audience,
+length or platform, what must be in it, look, sound), no media from the user, and mostly generic
+words ("cool", "nice", "epic", "about X"). The skill holds this rule and the examples; Dafin only
+supplies the card, the setting and the assumed state.
+
+Rules:
+- At most **one** Phases card per project. After **Just make it** or **Not now**, the AI does not
+  ask again unless the user opens the phase map or asks to plan.
+- The card says *why* in one line, in plain words, and never lectures.
+- A setting in **Settings › AI & Cloud**: "Plan new videos with me first": **Only when the idea is
+  vague** (default), **Always**, **Never**. The AI respects it; `offer_phases` returns `disabled` when
+  it is **Never**.
+- An outside AI that has no card UI (Claude Code, ChatGPT) asks the same question in its own chat.
+  The skill gives it the same wording and the same three choices.
 
 ## 4. The production document
 
@@ -242,6 +331,8 @@ The AI chat (AI Assist) stays where it is, so the user can talk and watch the bo
 | `build_animatic()` | Section 5 |
 | `get_shot_script({shot})`, `set_shot_script({shot, script, dryRun?})` | Section 6.3 |
 | `request_gate_approval({gate, summary})` | Shows the approval dialog. Returns `{state}` when the user answers; the AI cannot set it |
+| `offer_phases({reason, choices?})` | Shows the Phases card (section 3.3) in AI Assist. Returns `{choice}` (`plan`, `quick`, `just_make_it` or `not_now`), or `disabled` when the setting is Never, or `already_answered` when this project was asked before |
+| `assume_gate({gate, note})` | Marks a gate `assumed` after the user chose Just make it or Quick start. It can never set `approved` |
 | `render_shot_preview({shot, frames?, quality?})` | A contact sheet of the shot at `draft` or `standard` quality (section 9), like `frames` |
 
 All ops that change the document are undoable and work inside `apply`. They appear in `catalog`
@@ -410,6 +501,7 @@ about how to think, what to ask or what is good, it goes in the skill.**
 | In Dafin (C++ / QML) | In the skill (markdown) |
 |---|---|
 | The production document and its storage | How to interview: one question at a time, multiple choice where possible, which questions in which order |
+| The Phases card, the "Plan new videos with me first" setting, the phase map, the `assumed` state | When a request is vague enough to offer phases (section 3.3), and the wording of the offer |
 | Brief, References, Storyboard panels, the workspace | When the brief is "enough" to pitch, and when a phase is ready for its gate |
 | Shots, `card_to_shot`, Clay mode, versions, `build_animatic` | How to pitch 2–3 directions (`decision-contract.md`) |
 | The Shot Script format, its builder, parser and diff-to-ops | Storyboard writing: shot sizes, camera grammar, durations, coverage |
@@ -437,11 +529,11 @@ Each one is useful on its own. M1 and M6 can run in parallel, and so can M9 with
 | # | What | Done when |
 |---|---|---|
 | M1 | Production document in the project, `production` toolbox without the shot ops | An AI can run the whole Discovery phase over MCP; the document saves, reopens, packages, and survives an older build opening the project |
-| M2 | Brief, References and Storyboard panels; the Pre-production workspace | The user can do Discovery by hand, and sees the AI's changes live |
+| M2 | Brief, References and Storyboard panels; the Pre-production workspace; the phase map, the Phases card (`offer_phases`, `assume_gate`) and its setting | The user can do Discovery by hand, and sees the AI's changes live |
 | M3 | `card_to_shot`, Clay mode, versions, `build_animatic`, `render_shot_preview` | A storyboard becomes a playable animatic of grey-box shots |
 | M4 | Shot Script, read-only | The panel shows any shot's script, in step with selection |
 | M5 | Shot Script editing: parser, diff to ops, AI diff view, `set_shot_script` | Edits from the panel and from an AI give the same result, as one undo step, and a no-change Apply runs no ops |
-| M6 | The `pre-production-director` skill and the router changes | A test conversation goes from idea to an approved storyboard without the AI skipping a gate |
+| M6 | The `pre-production-director` skill and the router changes | A test conversation goes from idea to an approved storyboard without the AI skipping a gate; a vague one-line prompt gets the Phases card, an edit request never does, and Just make it is respected |
 | M7 | Standard tier: PBR materials, IBL from the sky | Models look like they do in a PBR glTF viewer |
 | M8 | Spike, then the ray-traced tier | Spike: a decision on Vulkan RT vs relying on the Blender bridge, with numbers on an RTX card. Then: export at Ray traced, hidden on GPUs without it |
 | M9 | Blender bridge, part 1: finding, installing, self-test, tour, `blender_status`, `suggest_blender`, `blender_convert_to_glb`, `blender_cleanup_model`, the `MCP_COMPANION.md` section | On a PC with Blender, Dafin uses it and offers no install; on one without, Install gets a working, self-tested Blender; a `.fbx` becomes a model clip |
@@ -456,6 +548,7 @@ Following Dafin's status words (`NATIVE_TESTED`, `IMPLEMENTED_UNTESTED`, …):
   ops (stable text). A set of edits (move a clip, add a key, add a model, delete a clip, change the
   sun) each gives the expected op list. Bad text gives an error with a line and column, and changes
   nothing.
+- **Phases card:** a second `offer_phases` in the same project returns `already_answered`; with the setting on Never it returns `disabled` and shows nothing; `assume_gate` on an approved gate leaves it approved.
 - **Gates:** no MCP op sets a gate to approved; `request_gate_approval` with no answer leaves it
   `pending`.
 - **Animatic:** running `build_animatic` twice gives the same timeline; edits between shots survive.
