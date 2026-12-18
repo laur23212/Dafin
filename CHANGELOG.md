@@ -9,6 +9,7 @@
 - Preview: the frame and handles around a title or any other selected element follow the playhead. When it moves from one title to the next, the frame goes on to the new one and fits its text by itself, while playing or dragging the playhead too. It used to keep the first title's size, or stay on the picture empty, until you stopped and clicked.
 - Export: two new check boxes, **Match my best files** and **Recommended**. The first exports with the highest size, frame rate, video bitrate and sound bitrate found among the files on your timeline, and never with more than they have. The second goes by their average, so the file is smaller. Each says the exact settings and the size of the file before you export, and which files they come from.
 - Export: turning GPU Acceleration on or off, or choosing another video encoder, no longer drops the bitrate of the chosen Quality level without saying so.
+- Titles: every title now has the favorites star, Scene Titles (the animated ones, Keyboard Shortcuts, installed scenes) included. Before, only text styles and saved templates had it. A starred Scene Title shows in the Favorites list, can be added to a group from its right-click menu, and counts as recently used.
 Tracks work done on `main` **since the last public release**. Use this to see what is already fixed or added before filing an issue. Cleared when a new release ships.
 
 **Last released version:** `0.9.1`

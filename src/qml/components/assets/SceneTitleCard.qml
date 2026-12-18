@@ -58,6 +58,8 @@ Column {
             anchors.fill: parent
             kind: "sceneTitle"
             payload: root.modelData.id
+            groupTab: "titles"
+            groupItem: root.modelData.id
             label: root.modelData.label
             glyph: Theme.icons.type
             onTapped: {
@@ -120,8 +122,34 @@ Column {
                         icon.name: Theme.icons.trash
                         onTriggered: root.deleteRequested(root.modelData)
                     }
+                    ThemedMenuSeparator { }
+                    ThemedMenuItem {
+                        text: AssetGroups.tick >= 0 && EditorState.isAssetFavorite("titles", root.modelData.id)
+                              ? qsTr("Remove from favorites") : qsTr("Add to favorites")
+                        icon.name: Theme.icons.star
+                        onTriggered: EditorState.toggleAssetFavorite("titles", root.modelData.id)
+                    }
+                    AssetGroupSubmenu {
+                        tabId: "titles"
+                        itemId: root.modelData.id
+                        anchorItem: root
+                    }
+                    AssetGroupRemoveItem {
+                        tabId: "titles"
+                        itemId: root.modelData.id
+                    }
                 }
             }
+        }
+
+        // Dafin: Scene Titles can be favorites too, like every other title card (it was missing here,
+        // so the star only showed on text styles and saved templates).
+        AssetFavoriteButton {
+            anchors.left: parent.left
+            anchors.top: parent.top
+            anchors.margins: 3
+            tabId: "titles"
+            itemId: root.modelData.id
         }
     }
 
