@@ -99,22 +99,6 @@ const char kGiphyPage[] = R"({"data":[{"id":"g1","title":"Party Hat Sticker","us
                         "fixed_height_still":{"url":"https://media.giphy.com/media/g1/200_s.gif"}}}],
             "pagination":{"total_count":3,"count":1,"offset":0}})";
 
-// The shape of the Magnific API's icon list (Flaticon's catalogue): a premium icon, one without
-// thumbnails, and a list with more pages.
-const char kFlaticonPage[] = R"({"data":[
-              {"id":25694,"name":"home","slug":"home","free_svg":true,"created":"2016-01-01T00:00:00Z",
-               "style":{"id":1,"name":"Lineal"},"family":{"id":2,"name":"Outline","total":10},
-               "author":{"id":3,"name":"Freepik","slug":"freepik","assets":1},
-               "thumbnails":[{"url":"https://cdn/64.png","width":64,"height":64},
-                             {"url":"https://cdn/512.png","width":512,"height":512},
-                             {"url":"https://cdn/128.png","width":128,"height":128}]},
-              {"id":2,"name":"crown","slug":"crown","free_svg":false,"author":{"name":"Ann"},
-               "thumbnails":[{"url":"https://cdn/crown.png","width":128,"height":128}]},
-              {"id":3,"name":"empty","free_svg":true,"thumbnails":[]}],
-            "meta":{"pagination":{"current_page":1,"per_page":3,"last_page":4,"total":12}}})";
-
-const char kFlaticonDownload[] = R"({"data":{"filename":"home.svg","url":"https://downloadscdn/home.svg?token=t"}})";
-
 // The shape of Lordicon's /v1/icons answer (a bare array); a premium icon (preview only) and one
 // without a JSON link are left out. kLordiconLateLink expires in 2100, kLordiconOldLink in 1970.
 const char kLordiconLateLink[] = "https://api.lordicon.com/eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJmYW1pbHkiOiJ3aXJlZCIsInN0eWxlIjoib3V0bGluZSIsImluZGV4IjozLCJ0eXBlIjoiSlNPTiIsImV4cCI6NDEwMjQ0NDgwMH0.sig.json";

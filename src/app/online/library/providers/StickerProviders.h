@@ -37,35 +37,6 @@ public:
     static SearchPage parse(const QJsonDocument &doc, int offset, int pageSize);
 };
 
-// Flaticon: millions of icons and stickers. Flaticon's own API (api.flaticon.com/v3) now leads to
-// the Magnific API (Freepik's name since April 2026; Freepik keys still work), which serves the
-// Flaticon catalogue: search at api.magnific.com/v1/icons and, per download, a signed link from
-// /v1/icons/{id}/download, both with the user's key in the x-magnific-api-key header. The key is
-// billed per request after a trial credit, so answers are kept a day and nothing is fetched until
-// the section is opened. Only free icons are listed (the API refuses premium ones with 403).
-// SVG first; PNG 512 when the icon has no SVG.
-// https://docs.magnific.com/api-reference/icons/icons-api
-class FlaticonProvider : public AssetProvider
-{
-public:
-    using AssetProvider::AssetProvider;
-
-    ProviderInfo info() const override;
-    RequestHandle search(const SearchRequest &request, SearchCallback callback) override;
-    RequestHandle download(const AssetItem &item, DownloadSpecCallback callback) override;
-
-    static SearchPage parse(const QJsonDocument &doc, int pageSize);
-    // The signed file link of a download answer ({"data":{"filename","url"}}); empty when absent.
-    static QUrl downloadLink(const QJsonDocument &doc, QString *fileName = nullptr);
-    // A 403 that refuses a premium icon, which is not a problem with the key.
-    static bool isPremiumRefusal(int httpStatus, const QByteArray &body);
-
-private:
-    QNetworkRequest apiRequest(const QUrl &url, const QString &key) const;
-    void requestFile(const AssetItem &item, const QString &format, const QString &key, RequestHandle handle,
-                     DownloadSpecCallback callback);
-};
-
 // Lordicon: animated icons as Lottie JSON. API FREE (no fee, free icons only) with the user's token
 // from lordicon.com/account/api as "Authorization: Bearer". Its terms: show Lordicon as the source
 // with a link to lordicon.com, credit Lordicon in work made with free icons, download and keep the
