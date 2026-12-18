@@ -258,6 +258,7 @@ All return `{started:true}` immediately. Every field below except `export` lives
 | `scene` | Shot detection, what is in each shot, scene-synced cuts |
 | `camera` | Scene Title camera, masks and motion expressions (docs/scene-camera-ui.md, docs/scene-mask-ui.md, docs/scene-fx-ui.md): `add_scene_camera`, `apply_camera_preset`, `set_camera_keyframe`, `reframe_camera`, `set_camera_shake`, `retime_camera_keys`, `remove_scene_camera`, `set_parent`, `add_null`, `delete_scene_actor`, `set_motion_blur`, `set_depth`; masks and track mattes `add_scene_mask` (drag, freehand stroke or geometry), `set_scene_mask` (constant or keyframe), `remove_scene_mask_key`, `edit_scene_mask_point`, `remove_scene_mask`, `duplicate_scene_mask`, `reorder_scene_mask`, `reset_scene_mask`, `set_scene_matte` (source or `"above"`), `clear_scene_matte`; motion expressions (docs/scene-fx-ui.md) `add_scene_wiggle`, `add_scene_loop`, `add_scene_link`, `set_scene_time_offset`, `add_scene_expression` (text or JSON tree, no scripting), `set_scene_motion`, `reroll_scene_wiggle`, `reset_scene_motion`, `remove_scene_motion`, `set_scene_key_feel` (`overshoot`, `bounce`); read with `describe_scene` (masks and matte per layer, a `motion` section), `list_scene_motion` (modifiers, badges, the Add Motion menu, pick-whip candidates and slider panels), `render_frame`. Each edit is one undo step on the Scene Title clip |
 | `motiongraphics` | The Motion Graphics workspace (docs/motion-graphics-workspace.md): `create_motion_graphic` (preset, duration, aspect), `open_in_workspace` (a Scene clip), `pin_property` (path, label, index, unpin), `save_to_media` (name, as_new), `insert_motion_graphic` (asset, time, track), `update_asset_instances` (asset), `add_motion_graphic_layer` (text or shape), `describe_motion_graphic`. Inside the workspace the graphic is an ordinary Scene clip, so the camera tools, `describe_scene` and `render_frame` work on it |
+| `color` | Colour grading like the Color panel: `get_grade` (values, specs, finishing), `grade_clip` (params: exposure, contrast, highlights, shadows, whites, blacks, temperature, tint, saturation, vibrance, lift/gamma/gain wheels, curves, HSL bands, look, lookAmount), `reset_grade` (groups, hsl_band), `list_looks`, `apply_look` (look, amount), `import_look` (a .cube path, name, clip), `rename_look`, `remove_look` (force), `set_finishing` (film grain, bloom, chromatic aberration, vignette, halation: on, enabled, params), `grade_timeline`, `copy_grade_to_all`, `grade_bypass` |
 | `tracking` | Motion tracking on video clips: `follow_object` (the toolbar's one-click follow: clip, x, y, at, host, box, center, wait), `stop_follow`, `add_tracker` (point x, y + points, or planar region), `track_motion` (forward / backward / both, from, wait), `tracking_status`, `cancel_tracking`, `set_tracker` (name, solve, min_confidence, pattern/search size, point or region corrections at `at`), `attach_to_tracker` (follow a clip, move a mask, stabilize via clip or camera with zoom or "fill"), `detach_from_tracker`, `add_tracker_mask`, `remove_tracker`, `list_trackers`, `tracker_frame` |
 | `ui` | Theme, shortcuts, editor preferences, guides |
 | `multicam` | Multi-camera session: set up, switch at the playhead, save |
@@ -485,6 +486,23 @@ window: `assetproviders` and `ai` for API keys and sign-ins, `extras` (with `add
 (`GX010023.mp4` in Downloads, “the wedding file”), glob or search with **your own filesystem
 tools**, pass the absolute path to `import_media`, and treat a non-empty `missing:[]` as
 “search again”, not as a bin problem.
+
+### Colour grading
+
+The grade is the Color panel's: one `color.grade` effect on the clip's effect host, so it is the
+same grade the user sees and edits. Start with `get_grade({clip})`: `specs` lists every value with
+its range (exposure is in stops, -4..4; most others are -1..1; the wheels `lift`, `gamma`, `gain`
+are `[x, y]` colour offsets; curves are `[{x, y}, ...]` in 0..1). `grade_clip({clip, params})`
+changes only the keys given, in one undo step; animated values are keyed at the playhead or `at`.
+Check the result with `capture`, and use `grade_bypass({clip, on:true})` then `capture` to see
+the original (turn it off afterwards: it is preview-only, and it stays on the selected clip).
+
+Looks are LUTs: `list_looks({query:"teal"})`, then `apply_look({clip, look, amount})`. A `.cube`
+file the user has goes in with `import_look({path, clip})`; imported looks can be renamed and
+removed (`remove_look` asks the user first when confirmations are on, and refuses while clips use
+the look unless `force`). `set_finishing` adds film grain, bloom, chromatic aberration, vignette or
+halation beside the grade. `grade_timeline` puts one grade over everything (an adjustment clip
+spanning the timeline), and `copy_grade_to_all` copies a clip's grade to every other picture clip.
 
 ### Motion tracking
 

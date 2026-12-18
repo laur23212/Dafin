@@ -903,6 +903,36 @@ int ColorController::applyToAll(bool includeFinishing)
     return applied;
 }
 
+bool ColorController::focusClip(const QString &clipId)
+{
+    int t = -1;
+    int c = -1;
+    if (!locate(clipId, &t, &c))
+        return false;
+    if (m_app->m_selectedTrack != t || m_app->m_selectedClip != c)
+        m_app->selectClip(t, c);
+    refreshTarget();
+    if (m_sourceClipId != clipId || !locate(clipId, &t, &c))
+        return false;
+    return isGradable(m_app->m_project.tracks().at(t).clips.at(c));
+}
+
+QString ColorController::timelineGradeClipId() const
+{
+    const drift::TimeUs durationUs = drift::secondsToUs(m_app->durationSeconds());
+    for (const drift::Track &track : m_app->m_project.tracks()) {
+        if (!isStandaloneAdjustmentTrack(track))
+            continue;
+        for (const drift::Clip &clip : track.clips) {
+            if (clip.type == drift::ClipType::Adjustment && clip.adjustmentKind == drift::AdjustmentKind::VideoEffects
+                && clip.timelineStart <= 0 && clip.timelineEnd() >= durationUs - 1000
+                && effectIndexOf(&clip, kGradeId) >= 0)
+                return clip.id;
+        }
+    }
+    return {};
+}
+
 void ColorController::gradeWholeTimeline()
 {
     const drift::TimeUs durationUs = drift::secondsToUs(m_app->durationSeconds());

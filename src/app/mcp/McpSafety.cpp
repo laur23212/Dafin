@@ -235,6 +235,9 @@ QString McpController::confirmReason(const QString &tool, const QJsonObject &arg
         return tr("Reset all your keyboard shortcuts. This cannot be undone.");
     if (tool == QLatin1String("uninstall_addon"))
         return tr("Uninstall the add-on “%1” and delete its files.").arg(args.value(QStringLiteral("id")).toString());
+    if (tool == QLatin1String("remove_look"))
+        return tr("Delete the imported look “%1” from your look library. This cannot be undone.")
+            .arg(args.value(QStringLiteral("look")).toString());
     if (tool == QLatin1String("install_addon_file"))
         return tr("Install the add-on file “%1”.").arg(QFileInfo(args.value(QStringLiteral("path")).toString()).fileName());
     if (tool == QLatin1String("import_theme") && args.value(QStringLiteral("replace")).toBool())

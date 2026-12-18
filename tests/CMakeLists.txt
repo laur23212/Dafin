@@ -661,6 +661,7 @@ qt_add_executable(tst_mcp
     ../src/app/mcp/tools/McpDispatcher.cpp
     ../src/app/mcp/tools/McpDispatcherExtended.cpp
     ../src/app/mcp/tools/McpTracking.cpp
+    ../src/app/mcp/tools/McpColor.cpp
     ../src/ui/theme/ThemeManager.cpp
     ../src/app/mcp/tools/McpEffectAuthoring.cpp
     ../src/app/mcp/protocol/McpValidate.cpp

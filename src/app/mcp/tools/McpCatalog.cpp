@@ -1287,6 +1287,7 @@ const QList<Op> &ops()
 #include "app/mcp/tools/McpCatalogCameraOps.inl"
 #include "app/mcp/tools/McpCatalogMotionGraphicsOps.inl"
 #include "app/mcp/tools/McpCatalogTrackingOps.inl"
+#include "app/mcp/tools/McpCatalogColorOps.inl"
     };
     return k;
 }
@@ -1372,7 +1373,7 @@ QStringList toolboxNames()
             QStringLiteral("model3d"),   QStringLiteral("subtitles"), QStringLiteral("segmentation"), QStringLiteral("ai"),
             QStringLiteral("audio"),     QStringLiteral("scene"),    QStringLiteral("camera"),    QStringLiteral("multicam"),
             QStringLiteral("market"),    QStringLiteral("transcript"), QStringLiteral("voice"),
-            QStringLiteral("scenetitle"), QStringLiteral("motiongraphics"), QStringLiteral("tracking")};
+            QStringLiteral("scenetitle"), QStringLiteral("motiongraphics"), QStringLiteral("tracking"), QStringLiteral("color")};
 }
 
 QStringList undoExemptOps()
@@ -1403,6 +1404,8 @@ QStringList undoExemptOps()
         QStringLiteral("install_addons"),      QStringLiteral("uninstall_addon"),
         QStringLiteral("install_addon_file"),  QStringLiteral("open_settings"),
         QStringLiteral("track_motion"),        QStringLiteral("cancel_tracking"),
+        QStringLiteral("import_look"),         QStringLiteral("rename_look"),
+        QStringLiteral("remove_look"),         QStringLiteral("grade_bypass"),
         QStringLiteral("create_effect"),       QStringLiteral("update_effect"),
         QStringLiteral("delete_effect"),       QStringLiteral("export_effect"),
         QStringLiteral("set_acceleration"),    QStringLiteral("switch_angle"),
@@ -1577,6 +1580,12 @@ QString agentGuideText()
         "track_motion, then attach_to_tracker (follow a clip, move a mask, or stabilize the shot);\n"
         "add_tracker_mask draws a mask that moves with the track. Check the result with frames.\n"
         "\n"
+        "Colour (color toolbox): get_grade({clip}) lists every grade value (specs) and what is set;\n"
+        "grade_clip({clip, params:{exposure, contrast, temperature, saturation, ...}}) is one undo\n"
+        "step. list_looks / apply_look for a LUT look (import_look takes a .cube file),\n"
+        "set_finishing for grain, bloom, vignette; grade_timeline grades everything at once and\n"
+        "copy_grade_to_all matches the other clips. Compare with grade_bypass and capture.\n"
+        "\n"
         "Titles and captions (text toolbox):\n"
         "1. list_text_presets, then add_text({text, preset}) or apply_text_preset on an existing\n"
         "   clip — a pack sets font, shading layers AND in/out/loop animation in one go.\n"
@@ -1625,6 +1634,7 @@ QJsonObject catalogPayload(const QJsonObject &args)
         {"camera", "Scene Title camera and masks: add a camera and give it a move, reframe it, nulls and parents, depth, motion blur; shape masks (rectangle, ellipse, freehand) with feather and keyframes; track mattes; read the title back, render a frame."},
         {"scenetitle", "Scene Title clips: read their document and edit vector paths (pen points, outline, fill, trim, draw-on) and operators (Repeater, Offset Path, Merge Paths, presets)."},
         {"motiongraphics", "Motion Graphics workspace: make a graphic from a preset or open a Scene clip, pin the controls the timeline shows, save it to Media, insert it, update its uses."},
+        {"color", "Colour grading like the Color panel: exposure, contrast, white balance, wheels, curves, HSL; looks (LUTs) incl. importing .cube files; film grain, bloom, vignette and the rest of the finishing stack; a grade over the whole timeline."},
         {"tracking", "Motion tracking on video clips: point and planar trackers, track forward/back, make a title, sticker or mask follow a point, lock a shot on screen (stabilize), the toolbar's one-click follow."},
         {"multicam", "Multi-camera session: set up angles, switch at the playhead, save separate or combined."},
         {"market", "The Cutwire marketplace: stock media, Dafin assets, sound effects and community add-ons. Browse sources, preview, install (optionally onto the timeline), and manage Downloads. Stock installs spend a per-machine quota."},

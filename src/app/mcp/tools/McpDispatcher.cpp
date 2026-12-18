@@ -1011,6 +1011,11 @@ QJsonObject McpDispatcher::applyOneUnchecked(const QString &tool, const QJsonObj
         if (!tracked.value(QStringLiteral("error")).toString().startsWith(QLatin1String("unknown_op")))
             return tracked;
     }
+    {
+        const QJsonObject graded = opColor(tool, args);
+        if (!graded.value(QStringLiteral("error")).toString().startsWith(QLatin1String("unknown_op")))
+            return graded;
+    }
     if (drift::scene::tools::toolNames().contains(tool))
         return opSceneCamera(tool, args);
     if (drift::scene::mg::tools::toolNames().contains(tool))

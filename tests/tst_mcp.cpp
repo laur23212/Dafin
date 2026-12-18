@@ -225,6 +225,7 @@ private slots:
     void marketLibrarySourcesRouteToTheBridge();
     void batchAOpsReachTheEditor();
     void trackingToolboxDrivesTheTracker();
+    void colorToolboxGradesClips();
     void sceneOpsAcceptClipRef();
     void addEffectReportsHost();
     void graphicsAtTheSameTimeStackOnTheirOwnLanes();
@@ -469,7 +470,7 @@ void McpTest::catalogListsToolboxes()
     const QJsonObject cat = drift::mcp::catalogPayload();
     QVERIFY(cat.value(QStringLiteral("ok")).toBool());
     const QJsonArray boxes = cat.value(QStringLiteral("toolboxes")).toArray();
-    QCOMPARE(boxes.size(), 26); // 22 + camera, scenetitle, motiongraphics, tracking
+    QCOMPARE(boxes.size(), 27); // 22 + camera, scenetitle, motiongraphics, tracking, color
     QStringList names;
     for (const QJsonValue &v : boxes)
         names.append(v.toObject().value(QStringLiteral("name")).toString());
@@ -491,10 +492,10 @@ void McpTest::catalogOpsIncludeWhen()
     // Budgets, not targets: ~420 ops (raised for 5.0.0: camera, masks, motion expressions, scene shapes and
     // Motion Graphics toolboxes, ~29.5 KB / ~14.3 KB) with one-line "when" hints. Raise only with new ops.
     const qsizetype compactSize = QJsonDocument(compact).toJson(QJsonDocument::Compact).size();
-    QVERIFY2(compactSize < 32000, qPrintable(QStringLiteral("compact catalog is %1 bytes").arg(compactSize)));
+    QVERIFY2(compactSize < 33000, qPrintable(QStringLiteral("compact catalog is %1 bytes").arg(compactSize)));
     const qsizetype briefSize = QJsonDocument(drift::mcp::catalogPayload({{QStringLiteral("brief"), true}}))
                                     .toJson(QJsonDocument::Compact).size();
-    QVERIFY2(briefSize < 15500, qPrintable(QStringLiteral("brief catalog is %1 bytes").arg(briefSize)));
+    QVERIFY2(briefSize < 16000, qPrintable(QStringLiteral("brief catalog is %1 bytes").arg(briefSize)));
 
     const QJsonObject cat = drift::mcp::catalogPayload(
         {{QStringLiteral("guide"), true}, {QStringLiteral("endpoints"), true}});
@@ -9252,6 +9253,165 @@ void McpTest::trackingToolboxDrivesTheTracker()
     r = apply1(dispatcher, "remove_tracker", with({{QStringLiteral("tracker"), planar}}));
     QVERIFY2(r.value(QStringLiteral("ok")).toBool(), qPrintable(dump(r)));
     QCOMPARE(apply1(dispatcher, "list_trackers", onVideo).value(QStringLiteral("trackers")).toArray().size(), 1);
+}
+
+// Batch C: the color toolbox over ColorController. Nothing is decoded: grades, looks and finishing
+// effects are project edits, so clips with missing files are enough.
+void McpTest::colorToolboxGradesClips()
+{
+    QStandardPaths::setTestModeEnabled(true);
+    AssetLibrary library;
+    AppController state(&library);
+    drift::mcp::McpDispatcher dispatcher(&state);
+
+    QVERIFY(drift::mcp::toolboxNames().contains(QStringLiteral("color")));
+    for (const char *op : {"get_grade", "grade_clip", "reset_grade", "list_looks", "apply_look", "import_look",
+                           "rename_look", "remove_look", "set_finishing", "grade_timeline", "copy_grade_to_all",
+                           "grade_bypass"})
+        QVERIFY2(drift::mcp::isKnownOp(QLatin1String(op)), op);
+
+    drift::Track videoTrack{.type = drift::TrackType::Video};
+    for (int i = 0; i < 2; ++i) {
+        drift::Clip video;
+        video.id = QStringLiteral("graded-%1").arg(i);
+        video.type = drift::ClipType::Video;
+        video.name = QStringLiteral("shot%1.mp4").arg(i);
+        video.path = QStringLiteral("/nonexistent/shot%1.mp4").arg(i);
+        video.timelineStart = drift::secondsToUs(5.0 * i);
+        video.timelineDuration = drift::secondsToUs(5.0);
+        video.srcOut = drift::secondsToUs(5.0);
+        videoTrack.clips.append(video);
+    }
+    state.project()->tracks().append(videoTrack);
+    drift::Track audioTrack{.type = drift::TrackType::Audio};
+    drift::Clip music;
+    music.id = QStringLiteral("music");
+    music.type = drift::ClipType::Audio;
+    music.path = QStringLiteral("/nonexistent/music.wav");
+    music.timelineDuration = drift::secondsToUs(10.0);
+    music.srcOut = drift::secondsToUs(10.0);
+    audioTrack.clips.append(music);
+    state.project()->tracks().append(audioTrack);
+    const QJsonObject first{{QStringLiteral("clip"), QStringLiteral("graded-0")}};
+    const auto with = [&](QJsonObject extra) {
+        extra.insert(QStringLiteral("clip"), QStringLiteral("graded-0"));
+        return extra;
+    };
+    const auto exposureOf = [](const QJsonObject &grade) {
+        return grade.value(QStringLiteral("params")).toObject().value(QStringLiteral("exposure")).toDouble();
+    };
+
+    // get_grade: neutral, with the value list; audio cannot be graded.
+    QJsonObject r = apply1(dispatcher, "get_grade", first);
+    QVERIFY2(r.value(QStringLiteral("ok")).toBool(), qPrintable(dump(r)));
+    QCOMPARE(r.value(QStringLiteral("clip")).toString(), QStringLiteral("graded-0"));
+    QVERIFY(!r.value(QStringLiteral("hasGrade")).toBool());
+    bool hasExposure = false;
+    for (const QJsonValue &spec : r.value(QStringLiteral("specs")).toArray())
+        hasExposure = hasExposure || spec.toObject().value(QStringLiteral("key")).toString() == QLatin1String("exposure");
+    QVERIFY(hasExposure);
+    QVERIFY(r.value(QStringLiteral("finishingSpecs")).toObject().contains(QStringLiteral("film_grain")));
+    QCOMPARE(apply1(dispatcher, "get_grade", {{QStringLiteral("clip"), QStringLiteral("music")}})
+                 .value(QStringLiteral("error")).toString(), QStringLiteral("type_mismatch"));
+
+    // grade_clip: one undo step; bad keys, ranges and curves change nothing.
+    const int undoBefore = state.undoIndex();
+    r = apply1(dispatcher, "grade_clip", with({{QStringLiteral("params"), QJsonObject{{QStringLiteral("exposure"), 0.5},
+                                                                                     {QStringLiteral("saturation"), 0.75},
+                                                                                     {QStringLiteral("gain"), QJsonArray{0.1, 0.0}}}}}));
+    QVERIFY2(r.value(QStringLiteral("ok")).toBool(), qPrintable(dump(r)));
+    QVERIFY(r.value(QStringLiteral("hasGrade")).toBool());
+    QVERIFY(std::abs(exposureOf(r) - 0.5) < 1e-6);
+    QVERIFY(r.value(QStringLiteral("modifiedGroups")).toArray().contains(QStringLiteral("Light")));
+    QCOMPARE(state.undoIndex(), undoBefore + 1);
+    QCOMPARE(apply1(dispatcher, "grade_clip", with({{QStringLiteral("params"), QJsonObject{{QStringLiteral("glow"), 1.0}}}}))
+                 .value(QStringLiteral("error")).toString(), QStringLiteral("bad_args"));
+    QCOMPARE(apply1(dispatcher, "grade_clip", with({{QStringLiteral("params"), QJsonObject{{QStringLiteral("exposure"), 9.0}}}}))
+                 .value(QStringLiteral("error")).toString(), QStringLiteral("bad_args"));
+    QCOMPARE(apply1(dispatcher, "grade_clip", with({{QStringLiteral("params"), QJsonObject{{QStringLiteral("curveMaster"),
+                                                                                           QJsonArray{QJsonArray{0.5, 0.5}}}}}}))
+                 .value(QStringLiteral("error")).toString(), QStringLiteral("bad_args"));
+    QCOMPARE(state.undoIndex(), undoBefore + 1);
+    r = apply1(dispatcher, "grade_clip", with({{QStringLiteral("params"), QJsonObject{{QStringLiteral("curveMaster"),
+                                                                                     QJsonArray{QJsonArray{0.0, 0.05}, QJsonArray{0.5, 0.55}, QJsonArray{1.0, 1.0}}}}}}));
+    QVERIFY2(r.value(QStringLiteral("ok")).toBool(), qPrintable(dump(r)));
+    QVERIFY(r.value(QStringLiteral("modifiedGroups")).toArray().contains(QStringLiteral("Curves")));
+
+    // reset_grade: one group, then everything.
+    r = apply1(dispatcher, "reset_grade", with({{QStringLiteral("groups"), QJsonArray{QStringLiteral("Light")}}}));
+    QVERIFY2(r.value(QStringLiteral("ok")).toBool(), qPrintable(dump(r)));
+    QVERIFY(std::abs(exposureOf(r)) < 1e-6);
+    QVERIFY(r.value(QStringLiteral("modifiedGroups")).toArray().contains(QStringLiteral("Color")));
+    QCOMPARE(apply1(dispatcher, "reset_grade", with({{QStringLiteral("groups"), QJsonArray{QStringLiteral("Sparkle")}}}))
+                 .value(QStringLiteral("error")).toString(), QStringLiteral("bad_args"));
+    r = apply1(dispatcher, "reset_grade", first);
+    QCOMPARE(r.value(QStringLiteral("modifiedGroups")).toArray().size(), 0);
+
+    // Looks: unknown ids refused; a .cube imports, applies, renames and is removed.
+    QVERIFY(apply1(dispatcher, "list_looks").value(QStringLiteral("ok")).toBool());
+    QCOMPARE(apply1(dispatcher, "apply_look", with({{QStringLiteral("look"), QStringLiteral("no-such-look")}}))
+                 .value(QStringLiteral("error")).toString(), QStringLiteral("not_found"));
+    QCOMPARE(apply1(dispatcher, "import_look", {{QStringLiteral("path"), QStringLiteral("relative.cube")}})
+                 .value(QStringLiteral("error")).toString(), QStringLiteral("bad_args"));
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString cubePath = dir.filePath(QStringLiteral("Warm Test.cube"));
+    {
+        QFile cube(cubePath);
+        QVERIFY(cube.open(QIODevice::WriteOnly | QIODevice::Text));
+        cube.write("TITLE \"Warm Test\"\nLUT_3D_SIZE 2\n"
+                   "0 0 0\n1 0 0\n0 1 0\n1 1 0\n0 0 1\n1 0 1\n0 1 1\n1 1 1\n");
+    }
+    r = apply1(dispatcher, "import_look", with({{QStringLiteral("path"), cubePath}, {QStringLiteral("amount"), 0.6}}));
+    QVERIFY2(r.value(QStringLiteral("ok")).toBool(), qPrintable(dump(r)));
+    const QString lookId = r.value(QStringLiteral("look")).toObject().value(QStringLiteral("id")).toString();
+    QVERIFY(!lookId.isEmpty());
+    QVERIFY(r.value(QStringLiteral("look")).toObject().value(QStringLiteral("userInstalled")).toBool());
+    QCOMPARE(r.value(QStringLiteral("grade")).toObject().value(QStringLiteral("params")).toObject()
+                 .value(QStringLiteral("look")).toString(), lookId);
+    r = apply1(dispatcher, "rename_look", {{QStringLiteral("look"), lookId}, {QStringLiteral("name"), QStringLiteral("Sunset")}});
+    QVERIFY2(r.value(QStringLiteral("ok")).toBool(), qPrintable(dump(r)));
+    QCOMPARE(r.value(QStringLiteral("look")).toObject().value(QStringLiteral("label")).toString(), QStringLiteral("Sunset"));
+    QCOMPARE(apply1(dispatcher, "remove_look", {{QStringLiteral("look"), lookId}}).value(QStringLiteral("error")).toString(),
+             QStringLiteral("conflict")); // graded-0 uses it
+    r = apply1(dispatcher, "apply_look", with({{QStringLiteral("look"), QStringLiteral("none")}}));
+    QVERIFY2(r.value(QStringLiteral("ok")).toBool(), qPrintable(dump(r)));
+    r = apply1(dispatcher, "remove_look", {{QStringLiteral("look"), lookId}});
+    QVERIFY2(r.value(QStringLiteral("ok")).toBool(), qPrintable(dump(r)));
+
+    // Finishing: add, tune, refuse unknown values, remove.
+    r = apply1(dispatcher, "set_finishing", with({{QStringLiteral("effect"), QStringLiteral("film_grain")}, {QStringLiteral("on"), true}}));
+    QVERIFY2(r.value(QStringLiteral("ok")).toBool(), qPrintable(dump(r)));
+    QVERIFY(r.value(QStringLiteral("finishing")).toObject().value(QStringLiteral("present")).toBool());
+    QCOMPARE(apply1(dispatcher, "set_finishing", with({{QStringLiteral("effect"), QStringLiteral("film_grain")},
+                                                       {QStringLiteral("params"), QJsonObject{{QStringLiteral("sparkle"), 1.0}}}}))
+                 .value(QStringLiteral("error")).toString(), QStringLiteral("bad_args"));
+    QCOMPARE(apply1(dispatcher, "set_finishing", with({{QStringLiteral("effect"), QStringLiteral("lens_flare")}}))
+                 .value(QStringLiteral("error")).toString(), QStringLiteral("bad_args"));
+    r = apply1(dispatcher, "set_finishing", with({{QStringLiteral("effect"), QStringLiteral("film_grain")}, {QStringLiteral("on"), false}}));
+    QVERIFY(!r.value(QStringLiteral("finishing")).toObject().value(QStringLiteral("present")).toBool());
+
+    // copy_grade_to_all reaches the other video clip; bypass is preview-only.
+    QVERIFY(apply1(dispatcher, "grade_clip", with({{QStringLiteral("params"), QJsonObject{{QStringLiteral("exposure"), 0.3}}}}))
+                .value(QStringLiteral("ok")).toBool());
+    r = apply1(dispatcher, "copy_grade_to_all", first);
+    QVERIFY2(r.value(QStringLiteral("ok")).toBool(), qPrintable(dump(r)));
+    QCOMPARE(r.value(QStringLiteral("applied")).toInt(), 1);
+    QVERIFY(std::abs(exposureOf(apply1(dispatcher, "get_grade", {{QStringLiteral("clip"), QStringLiteral("graded-1")}})) - 0.3) < 1e-6);
+    const int undoBypass = state.undoIndex();
+    QVERIFY(apply1(dispatcher, "grade_bypass", with({{QStringLiteral("on"), true}})).value(QStringLiteral("bypass")).toBool());
+    QVERIFY(!apply1(dispatcher, "grade_bypass", with({{QStringLiteral("on"), false}})).value(QStringLiteral("bypass")).toBool());
+    QCOMPARE(state.undoIndex(), undoBypass);
+
+    // grade_timeline: made once, found the second time.
+    r = apply1(dispatcher, "grade_timeline", {{QStringLiteral("params"), QJsonObject{{QStringLiteral("contrast"), 0.2}}}});
+    QVERIFY2(r.value(QStringLiteral("ok")).toBool(), qPrintable(dump(r)));
+    QVERIFY(r.value(QStringLiteral("created")).toBool());
+    const QString timelineGrade = r.value(QStringLiteral("clip")).toString();
+    QVERIFY(!timelineGrade.isEmpty());
+    r = apply1(dispatcher, "grade_timeline");
+    QVERIFY(!r.value(QStringLiteral("created")).toBool());
+    QCOMPARE(r.value(QStringLiteral("clip")).toString(), timelineGrade);
 }
 
 // The detail row of one clip from inspect({clip}).

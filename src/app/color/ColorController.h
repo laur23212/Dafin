@@ -73,6 +73,14 @@ public:
     Q_INVOKABLE void selectTimelineGrade();
     Q_INVOKABLE void requestThumbnails();
 
+    // Agents (McpColor.cpp): selects the clip and makes it the grade target straight away. False
+    // when the clip is not there or cannot be graded (audio, subtitle, a mask or audio adjustment).
+    bool focusClip(const QString &clipId);
+    bool editing() const { return m_editing; }
+    // The adjustment clip that grades the whole timeline (what gradeWholeTimeline selects or
+    // makes), empty when there is none.
+    QString timelineGradeClipId() const;
+
     // AddonManager::kindChanged. Looks are the only kind this controller shows.
     void refreshForKind(const QString &kind);
 
