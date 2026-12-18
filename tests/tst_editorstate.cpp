@@ -20940,7 +20940,7 @@ void EditorStateTest::assetHandoffPackagesLoadAndApply()
         QVERIFY2(!effectCategoryLabel(def->meta.category).isEmpty(), qPrintable(id));
         QVERIFY2(QFileInfo::exists(def->thumbnailPath), qPrintable(id));
     }
-    QCOMPARE(effectIds.size(), 273); // 256 + the five Wiggle effects + the three brushes + nine Title FX
+    QCOMPARE(effectIds.size(), 274); // 256 + the five Wiggle effects + the three brushes + nine Title FX + Filmed Screen
 
     const QSet<QString> transitionCats{QStringLiteral("basic"), QStringLiteral("geometric"), QStringLiteral("liquid"),
                                        QStringLiteral("glitch"), QStringLiteral("cinematic")};
