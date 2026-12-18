@@ -233,6 +233,10 @@ QString McpController::confirmReason(const QString &tool, const QJsonObject &arg
         return tr("Replace the whole project with a saved snapshot. This is outside the undo history.");
     if (tool == QLatin1String("reset_shortcuts"))
         return tr("Reset all your keyboard shortcuts. This cannot be undone.");
+    if (tool == QLatin1String("uninstall_addon"))
+        return tr("Uninstall the add-on “%1” and delete its files.").arg(args.value(QStringLiteral("id")).toString());
+    if (tool == QLatin1String("install_addon_file"))
+        return tr("Install the add-on file “%1”.").arg(QFileInfo(args.value(QStringLiteral("path")).toString()).fileName());
     if (tool == QLatin1String("import_theme") && args.value(QStringLiteral("replace")).toBool())
         return tr("Replace an installed theme with “%1”. This cannot be undone.")
             .arg(QFileInfo(args.value(QStringLiteral("path")).toString()).fileName());

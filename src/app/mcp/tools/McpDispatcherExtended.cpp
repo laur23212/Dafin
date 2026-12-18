@@ -4059,6 +4059,19 @@ QJsonObject McpDispatcher::applyOneExtended(const QString &tool, const QJsonObje
     if (tool == QLatin1String("cancel_addon_install"))
         return m_controller->mcp()->cancelAddonInstall(argString(args, QStringLiteral("id")));
 
+    if (tool == QLatin1String("uninstall_addon"))
+        return m_controller->mcp()->uninstallAddon(argString(args, QStringLiteral("id")));
+
+    if (tool == QLatin1String("install_addon_file"))
+        return m_controller->mcp()->installAddonFile(argString(args, QStringLiteral("path")));
+
+    if (tool == QLatin1String("list_addon_updates"))
+        return m_controller->mcp()->listAddonUpdates();
+
+    if (tool == QLatin1String("open_settings"))
+        return m_controller->mcp()->openSettings(argString(args, QStringLiteral("page")),
+                                                 argString(args, QStringLiteral("addon")));
+
     if (tool == QLatin1String("set_acceleration"))
         return m_controller->mcp()->setAcceleration(argString(args, QStringLiteral("variant")));
 

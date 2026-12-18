@@ -70,6 +70,11 @@ private:
     QJsonArray transformedBy(int track) const;
     QJsonObject opRemoveTrack(const QJsonObject &args);
     QJsonObject opSetTrack(const QJsonObject &args);
+    // Dafin: Batch A — the catch-all action runner, standalone adjustment layers and the clip's
+    // audio stream of a multi-track file.
+    QJsonObject opRunAction(const QJsonObject &args);
+    QJsonObject opAddAdjustmentClip(const QJsonObject &args);
+    QJsonObject opSetAudioStream(const QJsonObject &args);
     QJsonObject opPlaceClip(const QJsonObject &args);
     QJsonObject opMoveClip(const QJsonObject &args);
     QJsonObject opSetDuration(const QJsonObject &args);

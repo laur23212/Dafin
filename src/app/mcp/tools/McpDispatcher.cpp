@@ -878,6 +878,12 @@ QJsonObject McpDispatcher::applyOneUnchecked(const QString &tool, const QJsonObj
         return opRemoveTrack(args);
     if (tool == QLatin1String("set_track"))
         return opSetTrack(args);
+    if (tool == QLatin1String("run_action"))
+        return opRunAction(args);
+    if (tool == QLatin1String("add_adjustment_clip"))
+        return opAddAdjustmentClip(args);
+    if (tool == QLatin1String("set_audio_stream"))
+        return opSetAudioStream(args);
     if (tool == QLatin1String("place_clip"))
         return opPlaceClip(args);
     if (tool == QLatin1String("move_clip"))
@@ -1471,9 +1477,180 @@ QJsonObject McpDispatcher::opSetTrack(const QJsonObject &args)
         m_controller->setTrackMuted(track, jsonBool(args.value(QStringLiteral("muted"))));
     if (args.contains(QStringLiteral("hidden")))
         m_controller->setTrackHidden(track, jsonBool(args.value(QStringLiteral("hidden"))));
+    // Dafin: the mixer strip's controls. Volume is linear gain (1 = unchanged), pan -1..1.
+    if (args.contains(QStringLiteral("volume"))) {
+        const double volume = jsonNumber(args.value(QStringLiteral("volume")), -1.0);
+        if (volume < 0.0 || volume > 4.0)
+            return err("bad_args", QStringLiteral("volume is linear gain 0..4 (1 = unchanged)"));
+        m_controller->setTrackVolume(track, volume);
+    }
+    if (args.contains(QStringLiteral("pan"))) {
+        const double pan = jsonNumber(args.value(QStringLiteral("pan")), 2.0);
+        if (pan < -1.0 || pan > 1.0)
+            return err("bad_args", QStringLiteral("pan is -1 (left) .. 1 (right)"));
+        m_controller->setTrackPan(track, pan);
+    }
+    if (args.contains(QStringLiteral("solo")))
+        m_controller->setTrackSolo(track, jsonBool(args.value(QStringLiteral("solo"))));
+    if (args.contains(QStringLiteral("name"))) {
+        if (!args.value(QStringLiteral("name")).isString())
+            return err("bad_args", QStringLiteral("name must be a string (empty clears it)"));
+        m_controller->renameTrack(track, args.value(QStringLiteral("name")).toString().trimmed());
+    }
     return ok({{QStringLiteral("track"), track},
                {QStringLiteral("muted"), m_controller->trackMuted(track)},
-               {QStringLiteral("hidden"), m_controller->trackHidden(track)}});
+               {QStringLiteral("hidden"), m_controller->trackHidden(track)},
+               {QStringLiteral("solo"), m_controller->trackSolo(track)},
+               {QStringLiteral("volume"), m_controller->trackVolume(track)},
+               {QStringLiteral("pan"), m_controller->trackPan(track)},
+               {QStringLiteral("name"), m_controller->project()->tracks().at(track).name}});
+}
+
+namespace {
+
+// Dafin: the editor action ids AppController::triggerAction carries out on its own, without a
+// QML dialog or window. Keep in step with triggerAction (AppControllerTracks.cpp).
+const QStringList &runnableActionIds()
+{
+    static const QStringList k = {
+        QStringLiteral("playPause"), QStringLiteral("delete"), QStringLiteral("undo"), QStringLiteral("redo"),
+        QStringLiteral("clearSelection"), QStringLiteral("selectAll"), QStringLiteral("duplicate"),
+        QStringLiteral("transformTogether"), QStringLiteral("selectTransformLayer"), QStringLiteral("copyEffects"),
+        QStringLiteral("pasteEffects"), QStringLiteral("pasteAttributes"), QStringLiteral("split"),
+        QStringLiteral("merge"), QStringLiteral("separateAudio"), QStringLiteral("unlink"), QStringLiteral("link"),
+        QStringLiteral("copy"), QStringLiteral("cut"), QStringLiteral("paste"),
+        QStringLiteral("timelineWorkspaceNext"), QStringLiteral("timelineWorkspacePrev"),
+        QStringLiteral("nudgeLeft"), QStringLiteral("nudgeRight"), QStringLiteral("toggleGuides"),
+        QStringLiteral("gizmoMove"), QStringLiteral("gizmoRotate"), QStringLiteral("gizmoScale"),
+        QStringLiteral("gizmoOrientation"), QStringLiteral("toggleBookmark"), QStringLiteral("addKeyframe"),
+        QStringLiteral("pilotCamera"), QStringLiteral("toggleSnap"), QStringLiteral("removeAllGaps"),
+        QStringLiteral("chromaKey"), QStringLiteral("syncAudio"), QStringLiteral("beatMarkers"),
+        QStringLiteral("autoDuck"), QStringLiteral("uiScaleUp"), QStringLiteral("uiScaleDown"),
+        QStringLiteral("uiScaleReset"), QStringLiteral("nextBookmark"), QStringLiteral("previousBookmark"),
+        QStringLiteral("markIn"), QStringLiteral("markOut"), QStringLiteral("goToIn"), QStringLiteral("goToOut"),
+        QStringLiteral("clearInOut"), QStringLiteral("toggleLoop"), QStringLiteral("previousEdit"),
+        QStringLiteral("nextEdit"), QStringLiteral("stepBack"), QStringLiteral("stepForward"),
+        QStringLiteral("jumpBack"), QStringLiteral("jumpForward"), QStringLiteral("jumpBackFar"),
+        QStringLiteral("jumpForwardFar"), QStringLiteral("goToStart"), QStringLiteral("goToEnd"),
+        QStringLiteral("deleteLeft"), QStringLiteral("deleteRight"), QStringLiteral("speedUp"),
+        QStringLiteral("speedDown"),
+    };
+    return k;
+}
+
+// Actions that only open a dialog or window, with the op that does the same job.
+QString actionInsteadOp(const QString &id)
+{
+    if (id == QLatin1String("newProject"))
+        return QStringLiteral("new_project");
+    if (id == QLatin1String("open"))
+        return QStringLiteral("load_project");
+    if (id == QLatin1String("save") || id == QLatin1String("saveAs"))
+        return QStringLiteral("save_project");
+    if (id == QLatin1String("multicam"))
+        return QStringLiteral("setup_multicam");
+    return {};
+}
+
+} // namespace
+
+QJsonObject McpDispatcher::opRunAction(const QJsonObject &args)
+{
+    const QString id = args.value(QStringLiteral("id")).toString().trimmed();
+    if (id.isEmpty())
+        return err("bad_args", QStringLiteral("id required — see list_shortcuts (runnable:true)"));
+    if (!runnableActionIds().contains(id)) {
+        const QString instead = actionInsteadOp(id);
+        if (!instead.isEmpty())
+            return err("unsupported", QStringLiteral("%1 opens a dialog; use %2 instead").arg(id, instead));
+        if (id == QLatin1String("motionTrack"))
+            return err("unsupported", QStringLiteral("Motion tracking opens its own window and has no agent op yet"));
+        return err("not_found", QStringLiteral("No runnable action %1 — see list_shortcuts (runnable:true)").arg(id));
+    }
+    // Selection-based actions act on what is selected: clip / clips select first.
+    if (args.contains(QStringLiteral("clip")) || args.contains(QStringLiteral("track"))) {
+        QJsonObject ref;
+        for (const char *key : {"clip", "track", "index"}) {
+            if (args.contains(QLatin1String(key)))
+                ref.insert(QLatin1String(key), args.value(QLatin1String(key)));
+        }
+        const QJsonObject picked = applyOne(QStringLiteral("select_clip"), ref);
+        if (!picked.value(QStringLiteral("ok")).toBool())
+            return picked;
+    } else if (args.contains(QStringLiteral("clips"))) {
+        const QJsonObject picked = applyOne(QStringLiteral("select_clips"), QJsonObject{{QStringLiteral("clips"), args.value(QStringLiteral("clips"))}});
+        if (!picked.value(QStringLiteral("ok")).toBool())
+            return picked;
+    }
+    const int undoBefore = m_controller->undoIndex();
+    m_controller->triggerAction(id);
+    return ok({{QStringLiteral("action"), id},
+               {QStringLiteral("edited"), m_controller->undoIndex() != undoBefore},
+               {QStringLiteral("playhead"), m_controller->playheadSeconds()},
+               {QStringLiteral("playing"), m_controller->playing()}});
+}
+
+QJsonObject McpDispatcher::opAddAdjustmentClip(const QJsonObject &args)
+{
+    QString effect;
+    const QString raw = args.value(QStringLiteral("effect")).toString().trimmed();
+    if (!raw.isEmpty()) {
+        QStringList nearest;
+        effect = resolveCatalogId(raw, catalogIds(m_controller->effectCatalog()), &nearest);
+        if (effect.isEmpty())
+            return unknownCatalogId("effect", raw, nearest, "list_effects");
+        QString why;
+        if (!m_controller->effectFitsTrack(-1, effect, &why))
+            return err("bad_args", why);
+    }
+    const double at = args.contains(QStringLiteral("at"))
+                          ? jsonNumber(args.value(QStringLiteral("at")), m_controller->playheadSeconds())
+                          : m_controller->playheadSeconds();
+    if (at < 0.0)
+        return err("bad_args", QStringLiteral("at must be >= 0"));
+    const double dur = jsonNumber(args.value(QStringLiteral("dur")), -1.0);
+    if (args.contains(QStringLiteral("dur")) && dur <= 0.0)
+        return err("bad_args", QStringLiteral("dur must be > 0"));
+    const int track = args.contains(QStringLiteral("track")) ? jsonInt(args.value(QStringLiteral("track")), -1) : -1;
+    const QSet<QString> before = clipIdSet(m_controller);
+    m_controller->addAdjustmentClipWithEffect(effect, track, at, dur);
+    QString newId;
+    for (const QString &id : clipIdSet(m_controller)) {
+        if (!before.contains(id)) {
+            newId = id;
+            break;
+        }
+    }
+    if (newId.isEmpty())
+        return err("bad_args", QStringLiteral("No adjustment layer was added"));
+    const ClipRef ref = resolveClip(QJsonObject{{QStringLiteral("clip"), newId}});
+    return ok(clipFeedback(ref, effect.isEmpty() ? QJsonObject{} : QJsonObject{{QStringLiteral("effect"), effect}}));
+}
+
+QJsonObject McpDispatcher::opSetAudioStream(const QJsonObject &args)
+{
+    const ClipRef ref = resolveClip(args);
+    if (!ref.valid())
+        return clipRefError(args);
+    const QVariantList streams = m_controller->clipAudioStreams(ref.track, ref.clip);
+    QJsonArray rows;
+    for (const QVariant &v : streams) {
+        const QVariantMap s = v.toMap();
+        rows.append(QJsonObject{{QStringLiteral("index"), s.value(QStringLiteral("index")).toInt()},
+                                {QStringLiteral("label"), s.value(QStringLiteral("label")).toString()},
+                                {QStringLiteral("language"), s.value(QStringLiteral("language")).toString()},
+                                {QStringLiteral("channels"), s.value(QStringLiteral("channels")).toInt()}});
+    }
+    if (args.contains(QStringLiteral("stream"))) {
+        const int stream = jsonInt(args.value(QStringLiteral("stream")), -1);
+        if (stream < 0 || stream >= streams.size())
+            return err("bad_args", QStringLiteral("stream must be 0..%1 — the file has %2 audio stream(s)")
+                                       .arg(qMax(0, int(streams.size()) - 1)).arg(streams.size()));
+        m_controller->setClipAudioStreamIndex(ref.track, ref.clip, stream);
+    }
+    const ClipRef after = resolveClip(QJsonObject{{QStringLiteral("clip"), ref.id}});
+    return ok(clipFeedback(after, {{QStringLiteral("streams"), rows},
+                                   {QStringLiteral("stream"), m_controller->project()->tracks().at(after.track).clips.at(after.clip).audioStreamIndex}}));
 }
 
 QJsonObject McpDispatcher::opPlaceClip(const QJsonObject &args)
@@ -2738,9 +2915,32 @@ QJsonObject McpDispatcher::opSetSpeedCurve(const QJsonObject &args)
     const ClipRef ref = resolveClip(args);
     if (!ref.valid())
         return clipRefError(args);
+    // Dafin: the Speed tab's ramp presets, applied in place (the clip keeps its id).
+    if (args.contains(QStringLiteral("preset"))) {
+        if (args.contains(QStringLiteral("points")))
+            return err("bad_args", QStringLiteral("Pass preset or points, not both"));
+        const QString preset = args.value(QStringLiteral("preset")).toString().trimmed();
+        QStringList ids{QStringLiteral("none")};
+        for (const QVariant &v : m_controller->speedRampPresets())
+            ids.append(v.toMap().value(QStringLiteral("id")).toString());
+        if (!ids.contains(preset))
+            return err("bad_args", QStringLiteral("Unknown preset %1 — one of: %2").arg(preset, ids.join(QStringLiteral(", "))));
+        m_controller->applySpeedRampPreset(ref.track, ref.clip, preset);
+        const ClipRef after = resolveClip(QJsonObject{{QStringLiteral("clip"), ref.id}});
+        if (!after.valid())
+            return err("bad_args", QStringLiteral("Speed ramp was not applied"));
+        const QString now = m_controller->clipSpeedRampPreset(after.track, after.clip);
+        if (now != preset)
+            return err("bad_args", QStringLiteral("This clip cannot take a speed ramp (freeze frames, stills and titles cannot)"));
+        return ok({{QStringLiteral("id"), ref.id},
+                   {QStringLiteral("track"), after.track},
+                   {QStringLiteral("index"), after.clip},
+                   {QStringLiteral("preset"), now},
+                   {QStringLiteral("retimedDuration"), m_controller->clipAt(after.track, after.clip).value(QStringLiteral("duration")).toDouble()}});
+    }
     const QJsonArray pointArray = args.value(QStringLiteral("points")).toArray();
     if (pointArray.size() < 2)
-        return err("bad_args", QStringLiteral("points needs at least two entries"));
+        return err("bad_args", QStringLiteral("points needs at least two entries (or pass preset)"));
     if (m_controller->speedCurve()->active())
         m_controller->speedCurve()->end();
     m_controller->speedCurve()->begin(ref.track, ref.clip, true);
@@ -2809,6 +3009,7 @@ QJsonObject McpDispatcher::opListShortcuts(const QJsonObject &args) const
             {QStringLiteral("id"), id},
             {QStringLiteral("label"), label},
             {QStringLiteral("shortcut"), shortcut},
+            {QStringLiteral("runnable"), runnableActionIds().contains(id)},
         });
     }
     return ok({{QStringLiteral("actions"), actions}, {QStringLiteral("n"), actions.size()}});

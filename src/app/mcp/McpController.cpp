@@ -72,6 +72,7 @@
 #include <QCoreApplication>
 #include <QGuiApplication>
 #include <QJsonDocument>
+#include <QMetaMethod>
 #include <QPointer>
 #include <QRegularExpression>
 #include <QUrl>
@@ -5205,6 +5206,32 @@ QJsonObject McpController::installAddons(const QStringList &ids)
     if (cleaned.isEmpty())
         return err("bad_args", QStringLiteral("ids required"));
     const QVariantMap plan = m_app->m_addonManager->planInstall(cleaned);
+    // Dafin: a licence with use restrictions (OpenRAIL-M) is accepted by the user on the add-on's
+    // Extras page; installMany would drop it from the queue without a word. Say so up front,
+    // and leave the accepting to the user.
+    QJsonArray needsTerms;
+    QStringList planned = plan.value(QStringLiteral("ids")).toStringList();
+    for (const QString &id : cleaned) {
+        if (!planned.contains(id))
+            planned.append(id);
+    }
+    for (const QString &id : planned) {
+        const QVariantMap row = m_app->m_addonManager->entry(id);
+        if (!row.value(QStringLiteral("terms")).toString().isEmpty() && !row.value(QStringLiteral("termsAccepted")).toBool())
+            needsTerms.append(QJsonObject{{QStringLiteral("id"), id},
+                                          {QStringLiteral("name"), row.value(QStringLiteral("name")).toString()},
+                                          {QStringLiteral("license"), row.value(QStringLiteral("license")).toString()}});
+    }
+    if (!needsTerms.isEmpty()) {
+        const QString first = needsTerms.first().toObject().value(QStringLiteral("id")).toString();
+        QJsonObject out = err("terms_required",
+                              QStringLiteral("The user must read and accept the licence of %1 in Extras before it can be "
+                                             "installed. Ask them; open_settings({page:\"extras\", addon:\"%2\"}) shows "
+                                             "them the page. Do not accept it for them.")
+                                  .arg(needsTerms.first().toObject().value(QStringLiteral("name")).toString(), first));
+        out.insert(QStringLiteral("addons"), needsTerms);
+        return out;
+    }
     m_app->m_addonManager->installMany(cleaned);
     return ok(addonPlanReply(plan));
 }
@@ -5238,6 +5265,113 @@ QJsonObject McpController::cancelAddonInstall(const QString &id)
         return err("bad_args", QStringLiteral("Addon manager is only available in the running editor"));
     m_app->m_addonManager->cancel(id);
     return ok({{QStringLiteral("cancelled"), true}, {QStringLiteral("id"), id}});
+}
+
+QJsonObject McpController::uninstallAddon(const QString &id)
+{
+    using namespace drift::mcp;
+    if (!m_app->m_addonManager)
+        return err("bad_args", QStringLiteral("Addon manager is only available in the running editor"));
+    const QString key = id.trimmed();
+    if (key.isEmpty())
+        return err("bad_args", QStringLiteral("id required"));
+    bool installed = false;
+    QString name;
+    for (const drift::addon::InstalledAddon &inst : drift::addon::installedAddons()) {
+        if (inst.id == key) {
+            installed = true;
+            name = inst.name;
+        }
+    }
+    if (!installed)
+        return err("not_found", QStringLiteral("%1 is not installed — see list_addons").arg(key));
+    // The folder is deleted in the background; list_addons shows it gone once it is.
+    m_app->m_addonManager->uninstall(key);
+    return ok({{QStringLiteral("id"), key},
+               {QStringLiteral("name"), name},
+               {QStringLiteral("uninstalling"), m_app->m_addonManager->isUninstalling(key)}});
+}
+
+QJsonObject McpController::installAddonFile(const QString &rawPath)
+{
+    using namespace drift::mcp;
+    if (!m_app->m_addonManager)
+        return err("bad_args", QStringLiteral("Addon manager is only available in the running editor"));
+    QString path = rawPath.trimmed();
+    if (path.startsWith(QLatin1String("file:")))
+        path = QUrl(path).toLocalFile();
+    if (path.isEmpty() || !QFileInfo(path).isAbsolute())
+        return err("bad_args", QStringLiteral("path must be an absolute path to a .driftpkg"));
+    if (!QFileInfo::exists(path))
+        return err("not_found", QStringLiteral("No file at %1").arg(path));
+    const QVariantMap info = m_app->m_addonManager->inspectAddonFile(QUrl::fromLocalFile(path));
+    if (info.contains(QStringLiteral("error")))
+        return err("bad_args", info.value(QStringLiteral("error")).toString());
+    const QString type = info.value(QStringLiteral("type")).toString();
+    if (type == QLatin1String("driftfx")) {
+        m_app->m_addonManager->discardAddonFile();
+        return err("unsupported", QStringLiteral("This is an effect package: install it with import_effect({path})"));
+    }
+    if (type != QLatin1String("driftpkg")) {
+        // A zip carries no signature. Running unverified code is the user's call, made in the app.
+        m_app->m_addonManager->discardAddonFile();
+        return err("unverified", QStringLiteral("An unsigned add-on (zip) is installed only by the user, from Extras > "
+                                                "Install from file, where Dafin asks them to confirm."));
+    }
+    // A signed package. Should its signature not check out, Dafin asks the user in the app rather
+    // than installing it.
+    m_app->m_addonManager->installAddonFile(false);
+    return ok({{QStringLiteral("started"), true},
+               {QStringLiteral("name"), info.value(QStringLiteral("name")).toString()},
+               {QStringLiteral("version"), info.value(QStringLiteral("version")).toString()},
+               {QStringLiteral("replaces"), info.value(QStringLiteral("replaces")).toString()},
+               {QStringLiteral("nativeCode"), info.value(QStringLiteral("nativeCode")).toBool()},
+               {QStringLiteral("hint"), QStringLiteral("Installs in the background; list_addons shows it once it is in.")}});
+}
+
+QJsonObject McpController::listAddonUpdates() const
+{
+    using namespace drift::mcp;
+    if (!m_app->m_addonManager)
+        return err("bad_args", QStringLiteral("Addon manager is only available in the running editor"));
+    QJsonArray rows;
+    for (const QVariant &v : m_app->m_addonManager->updatableAddons())
+        rows.append(QJsonObject::fromVariantMap(v.toMap()));
+    return ok({{QStringLiteral("updates"), rows},
+               {QStringLiteral("n"), rows.size()},
+               {QStringLiteral("hint"), QStringLiteral("install_addon({id}) installs the newer version.")}});
+}
+
+QJsonObject McpController::openSettings(const QString &rawPage, const QString &addon)
+{
+    using namespace drift::mcp;
+    // Keep in step with SettingsPane.qml's pages.
+    static const QStringList kPages = {
+        QStringLiteral("general"),     QStringLiteral("appearance"),  QStringLiteral("layout"),
+        QStringLiteral("workspaces"),  QStringLiteral("timeline"),    QStringLiteral("toolbar"),
+        QStringLiteral("keymap"),      QStringLiteral("controls"),    QStringLiteral("preview"),
+        QStringLiteral("screenshot"),  QStringLiteral("performance"), QStringLiteral("audio"),
+        QStringLiteral("ai"),          QStringLiteral("assetproviders"), QStringLiteral("style"),
+        QStringLiteral("storage"),     QStringLiteral("network"),     QStringLiteral("updates"),
+        QStringLiteral("about"),
+    };
+    const QString page = rawPage.trimmed();
+    const bool extras = page == QLatin1String("extras");
+    if (!extras && !kPages.contains(page))
+        return err("bad_args", QStringLiteral("page is extras or one of: %1").arg(kPages.join(QStringLiteral(", "))));
+    if (!extras && !addon.trimmed().isEmpty())
+        return err("bad_args", QStringLiteral("addon goes with page:\"extras\""));
+    const bool shown = extras ? isSignalConnected(QMetaMethod::fromSignal(&McpController::extrasRequested))
+                              : isSignalConnected(QMetaMethod::fromSignal(&McpController::settingsPageRequested));
+    if (!shown)
+        return err("needs_gui", QStringLiteral("No editor window is open (headless): tell the user where to go instead."));
+    if (extras)
+        emit extrasRequested(addon.trimmed().isEmpty() ? QString() : QStringLiteral("addon:") + addon.trimmed());
+    else
+        emit settingsPageRequested(page);
+    return ok({{QStringLiteral("opened"), true},
+               {QStringLiteral("page"), page},
+               {QStringLiteral("hint"), QStringLiteral("Tell the user what to do on the page; settings, keys and licences are theirs to change.")}});
 }
 
 QJsonObject McpController::setAcceleration(const QString &variant)

@@ -2080,9 +2080,72 @@
           "Queue an add-on from list_addons for download and install, after whatever it requires "
           "(an AI model pulls in the AI engine). Downloads run one at a time. Async: poll list_addons "
           "for state. Returns the plan {ids, added:[{id, name, reason, forName}], missing, downloadSize}; "
-          "ids is empty when nothing needed doing. Not undoable.",
+          "ids is empty when nothing needed doing. A model whose licence the user has not accepted "
+          "answers terms_required with {addons}: ask the user, and open_settings({page:\"extras\", "
+          "addon}) shows them the page — never accept it for them. Not undoable.",
           objectSchema({{QStringLiteral("id"), stringProp(QStringLiteral("Add-on id from list_addons"))}},
                        {QStringLiteral("id")}) },
+        { "uninstall_addon", "ai", "Remove an installed model or pack",
+          "Uninstall an add-on from list_addons and free its disk space. The folder is deleted in the "
+          "background ({uninstalling:true}); list_addons shows it gone once it is. Features that "
+          "need it stop working until it is installed again. Not undoable.",
+          objectSchema({{QStringLiteral("id"), stringProp(QStringLiteral("Installed add-on id from list_addons"))}},
+                       {QStringLiteral("id")}),
+          false, true },
+        { "install_addon_file", "ai", "Install an add-on from a .driftpkg file",
+          "Install a signed .driftpkg add-on file from disk (a model or pack someone sent the user). "
+          "Runs in the background: list_addons shows it once it is in. An unsigned zip answers "
+          "unverified (the user installs those from Extras, where Dafin asks them); a .driftfx "
+          "effect package answers unsupported (use import_effect). Not undoable.",
+          objectSchema({{QStringLiteral("path"), stringProp(QStringLiteral("Absolute path to the .driftpkg"))}},
+                       {QStringLiteral("path")}),
+          false, false, false },
+        { "list_addon_updates", "ai", "Which installed add-ons have a newer version",
+          "Returns {updates:[{id, name, version, installedVersion, downloadSize}], n}. "
+          "install_addon({id}) installs the newer version.",
+          objectSchema({}),
+          true, false, true },
+        { "open_settings", "ui", "Show the user a Settings page or an add-on's Extras page",
+          "For what only the user may do: type an API key or sign in (page assetproviders or ai), accept "
+          "a model's licence (page extras with addon, after install_addon answered terms_required), "
+          "check updates and so on. Opens the page in the editor window; tell the user what to do "
+          "there. Pages: general, appearance, layout, workspaces, timeline, toolbar, keymap, controls, "
+          "preview, screenshot, performance, audio, ai, assetproviders, style, storage, network, "
+          "updates, about, extras. Fails needs_gui when no window is open (headless).",
+          objectSchema({{QStringLiteral("page"), stringProp(QStringLiteral("Settings page id, or extras"))},
+                        {QStringLiteral("addon"), stringProp(QStringLiteral("With page extras: the add-on id to show"))}},
+                       {QStringLiteral("page")}),
+          false, false, true },
+        { "run_action", "ui", "Run any editor menu or shortcut action by id",
+          "The catch-all: runs an editor action exactly as its shortcut would — split, merge, "
+          "removeAllGaps, chromaKey, autoDuck, beatMarkers, syncAudio, markIn, toggleLoop, nudgeLeft, "
+          "nextEdit… Ids come from list_shortcuts (runnable:true). Selection-based actions act on the "
+          "selection: pass clip (or clips) to select first. Actions that only open a dialog answer "
+          "unsupported with the op to use instead (new_project, load_project, save_project, "
+          "setup_multicam). Prefer a dedicated op when one exists: they take arguments and report "
+          "more. Returns {action, edited, playhead, playing}; an edit is one undo step.",
+          objectSchema(mergeProps({{QStringLiteral("id"), stringProp(QStringLiteral("Action id from list_shortcuts"))},
+                                   {QStringLiteral("clips"), arrayProp(stringProp(QStringLiteral("Clip UUID")),
+                                                                       QStringLiteral("Select these clips first"))}},
+                                  clipRefProps()),
+                       {QStringLiteral("id")}) },
+        { "add_adjustment_clip", "effects", "Put an effect over everything below (adjustment layer)",
+          "Add an adjustment layer: a clip on a standalone adjustment track whose effects grade "
+          "everything composited under it (a vignette or look over the whole edit). effect (from "
+          "list_effects) starts it with that effect; add more with add_effect on the new clip. at "
+          "defaults to the playhead, dur to the still-image length. A free adjustment track is "
+          "reused, else one is added on top. Effects that read one clip's faces or depth refuse "
+          "(bad_args). Returns the new clip {id, track, index, …}.",
+          objectSchema({{QStringLiteral("effect"), stringProp(QStringLiteral("Effect id from list_effects (optional)"))},
+                        {QStringLiteral("at"), numberProp(QStringLiteral("Timeline start, seconds (default playhead)"))},
+                        {QStringLiteral("dur"), numberProp(QStringLiteral("Duration, seconds"))},
+                        {QStringLiteral("track"), integerProp(QStringLiteral("An existing adjustment track to use"))}}) },
+        { "set_audio_stream", "audio", "Pick which audio track of a multi-track file a clip plays",
+          "For files with several audio streams (OBS recordings: game, mic, Discord…). Without stream "
+          "it only lists them: {streams:[{index, label, language, channels}], stream}. With stream "
+          "(0-based index from that list) the clip plays that one. One undo step.",
+          objectSchema(mergeProps({{QStringLiteral("stream"), integerProp(QStringLiteral("0-based audio stream index"))}},
+                                  clipRefProps())) },
         { "install_addons", "ai", "Install several add-ons",
           "install_addon for a list, planned together so shared requirements download once. Returns the "
           "same plan. Not undoable.",

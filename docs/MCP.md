@@ -466,6 +466,19 @@ model pulls in the AI engine) and return the plan `{ids, added:[{id, name, reaso
 downloadSize}`; `ids` is empty when everything was already installed or on its way. Downloads run one
 at a time; poll `list_addons` for progress. If a download fails, add-ons queued behind it fail with
 "Needs <name>".
+A model whose licence has use restrictions (OpenRAIL-M) answers `terms_required` with `{addons}`
+until the user accepts it on its Extras page: ask them, and `open_settings({page:"extras", addon})`
+shows them the page. An agent never accepts a licence. `uninstall_addon({id})` removes one (its
+folder is deleted in the background), `install_addon_file({path})` installs a signed `.driftpkg`
+(unsigned zips are the user's call, from Extras), and `list_addon_updates` lists newer versions.
+
+**Pages only the user may act on.** `open_settings({page})` opens a Settings page in the editor
+window: `assetproviders` and `ai` for API keys and sign-ins, `extras` (with `addon`) for licences,
+`updates`, `storage` and the rest. It fails `needs_gui` when Dafin runs headless.
+
+**Any shortcut action.** `run_action({id, clip?})` runs an editor action from `list_shortcuts`
+(`runnable:true`) as its key would: `removeAllGaps`, `chromaKey`, `autoDuck`, `syncAudio`, `markIn`,
+`nextEdit`… Prefer a dedicated op when there is one.
 
 **Finding files.** Dafin does not list directories. When the user names a clip loosely
 (`GX010023.mp4` in Downloads, “the wedding file”), glob or search with **your own filesystem

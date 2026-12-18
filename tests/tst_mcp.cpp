@@ -223,6 +223,7 @@ private slots:
     void marketCancelAndRetryRouteByKind();
     void marketDownloadAliasStillInstalls();
     void marketLibrarySourcesRouteToTheBridge();
+    void batchAOpsReachTheEditor();
     void sceneOpsAcceptClipRef();
     void addEffectReportsHost();
     void graphicsAtTheSameTimeStackOnTheirOwnLanes();
@@ -2793,7 +2794,7 @@ void McpTest::audioToolboxReturnsSchemas()
     const QJsonObject payload = drift::mcp::toolboxPayload(QStringLiteral("audio"));
     QVERIFY(payload.value(QStringLiteral("ok")).toBool());
     const QJsonArray tools = payload.value(QStringLiteral("tools")).toArray();
-    QCOMPARE(tools.size(), 23); // Dafin: + declick_cuts
+    QCOMPARE(tools.size(), 24); // Dafin: + declick_cuts, set_audio_stream
 
     QStringList names;
     for (const QJsonValue &v : tools) {
@@ -9029,6 +9030,108 @@ void McpTest::marketLibrarySourcesRouteToTheBridge()
     QVERIFY2(linked.value(QStringLiteral("ok")).toBool(), qPrintable(dump(linked)));
     QVERIFY(!linked.value(QStringLiteral("clip")).toString().isEmpty());
     QCOMPARE(historyTotal() - before, 1);
+}
+
+// Batch A: the mixer fields on set_track, run_action, adjustment layers, speed-ramp presets, the
+// audio stream choice, the add-on lifecycle and open_settings.
+void McpTest::batchAOpsReachTheEditor()
+{
+    QStandardPaths::setTestModeEnabled(true);
+    AssetLibrary library;
+    AppController state(&library);
+    drift::mcp::McpDispatcher dispatcher(&state);
+
+    for (const char *op : {"run_action", "add_adjustment_clip", "set_audio_stream", "uninstall_addon",
+                           "install_addon_file", "list_addon_updates", "open_settings"})
+        QVERIFY2(drift::mcp::isKnownOp(QLatin1String(op)), op);
+    QVERIFY(drift::mcp::isReadOnlyOp(QStringLiteral("list_addon_updates")));
+
+    // set_track: the mixer strip.
+    QJsonObject r = apply1(dispatcher, "add_track", {{QStringLiteral("type"), QStringLiteral("audio")}});
+    QVERIFY2(r.value(QStringLiteral("ok")).toBool(), qPrintable(dump(r)));
+    const int track = r.value(QStringLiteral("track")).toInt();
+    r = apply1(dispatcher, "set_track", {{QStringLiteral("track"), track}, {QStringLiteral("volume"), 0.5},
+                                         {QStringLiteral("pan"), -0.25}, {QStringLiteral("solo"), true},
+                                         {QStringLiteral("name"), QStringLiteral("Dialog")}});
+    QVERIFY2(r.value(QStringLiteral("ok")).toBool(), qPrintable(dump(r)));
+    QCOMPARE(r.value(QStringLiteral("volume")).toDouble(), 0.5);
+    QCOMPARE(r.value(QStringLiteral("pan")).toDouble(), -0.25);
+    QVERIFY(r.value(QStringLiteral("solo")).toBool());
+    QCOMPARE(r.value(QStringLiteral("name")).toString(), QStringLiteral("Dialog"));
+    QCOMPARE(state.trackVolume(track), 0.5);
+    QCOMPARE(apply1(dispatcher, "set_track", {{QStringLiteral("track"), track}, {QStringLiteral("name"), QString()}})
+                 .value(QStringLiteral("name")).toString(), QString());
+    QCOMPARE(apply1(dispatcher, "set_track", {{QStringLiteral("track"), track}, {QStringLiteral("pan"), 3}})
+                 .value(QStringLiteral("ok")).toBool(), false);
+
+    // run_action: runnable ids run, dialog ids name the op to use instead.
+    bool splitRunnable = false;
+    for (const QJsonValue &v : apply1(dispatcher, "list_shortcuts").value(QStringLiteral("actions")).toArray()) {
+        const QJsonObject a = v.toObject();
+        if (a.value(QStringLiteral("id")).toString() == QLatin1String("split"))
+            splitRunnable = a.value(QStringLiteral("runnable")).toBool();
+        if (a.value(QStringLiteral("id")).toString() == QLatin1String("open"))
+            QVERIFY(!a.value(QStringLiteral("runnable")).toBool());
+    }
+    QVERIFY(splitRunnable);
+    r = apply1(dispatcher, "run_action", {{QStringLiteral("id"), QStringLiteral("goToStart")}});
+    QVERIFY2(r.value(QStringLiteral("ok")).toBool(), qPrintable(dump(r)));
+    QCOMPARE(r.value(QStringLiteral("playhead")).toDouble(), 0.0);
+    r = apply1(dispatcher, "run_action", {{QStringLiteral("id"), QStringLiteral("save")}});
+    QCOMPARE(r.value(QStringLiteral("error")).toString(), QStringLiteral("unsupported"));
+    QVERIFY(r.value(QStringLiteral("detail")).toString().contains(QStringLiteral("save_project")));
+    QCOMPARE(apply1(dispatcher, "run_action", {{QStringLiteral("id"), QStringLiteral("launchRocket")}})
+                 .value(QStringLiteral("error")).toString(), QStringLiteral("not_found"));
+
+    // add_adjustment_clip: a plain adjustment layer at 0 for 2 s; an unknown effect is refused.
+    QVERIFY(!apply1(dispatcher, "add_adjustment_clip", {{QStringLiteral("effect"), QStringLiteral("no.such.effect")}})
+                 .value(QStringLiteral("ok")).toBool());
+    r = apply1(dispatcher, "add_adjustment_clip", {{QStringLiteral("at"), 0}, {QStringLiteral("dur"), 2}});
+    QVERIFY2(r.value(QStringLiteral("ok")).toBool(), qPrintable(dump(r)));
+    const QString adjustment = r.value(QStringLiteral("id")).toString();
+    QVERIFY(!adjustment.isEmpty());
+    const QPair<int, int> at = state.mcp()->locateClip(adjustment);
+    QVERIFY(state.project()->tracks().at(at.first).clips.at(at.second).type == drift::ClipType::Adjustment);
+    QCOMPARE(apply1(dispatcher, "add_adjustment_clip", {{QStringLiteral("dur"), -1}})
+                 .value(QStringLiteral("error")).toString(), QStringLiteral("bad_args"));
+
+    // Speed-ramp presets: checked, and an adjustment layer cannot be ramped.
+    const QJsonObject onAdjustment{{QStringLiteral("clip"), adjustment}};
+    QJsonObject ramp = onAdjustment;
+    ramp.insert(QStringLiteral("preset"), QStringLiteral("hero"));
+    QCOMPARE(apply1(dispatcher, "set_speed_curve", ramp).value(QStringLiteral("error")).toString(), QStringLiteral("bad_args"));
+    ramp.insert(QStringLiteral("points"), QJsonArray{});
+    QVERIFY(apply1(dispatcher, "set_speed_curve", ramp).value(QStringLiteral("detail")).toString().contains(QStringLiteral("not both")));
+
+    // set_audio_stream lists a clip's streams; a clip with none takes no index.
+    r = apply1(dispatcher, "set_audio_stream", onAdjustment);
+    QVERIFY2(r.value(QStringLiteral("ok")).toBool(), qPrintable(dump(r)));
+    QCOMPARE(r.value(QStringLiteral("streams")).toArray().size(), 0);
+    QJsonObject stream = onAdjustment;
+    stream.insert(QStringLiteral("stream"), 1);
+    QCOMPARE(apply1(dispatcher, "set_audio_stream", stream).value(QStringLiteral("error")).toString(), QStringLiteral("bad_args"));
+
+    // No add-on manager here: the lifecycle ops say so instead of crashing.
+    QVERIFY(!apply1(dispatcher, "uninstall_addon", {{QStringLiteral("id"), QStringLiteral("whisper.small")}})
+                 .value(QStringLiteral("ok")).toBool());
+    QVERIFY(!apply1(dispatcher, "list_addon_updates").value(QStringLiteral("ok")).toBool());
+
+    // open_settings: unknown pages refused, no window means needs_gui, a listener gets the page.
+    QCOMPARE(apply1(dispatcher, "open_settings", {{QStringLiteral("page"), QStringLiteral("secrets")}})
+                 .value(QStringLiteral("error")).toString(), QStringLiteral("bad_args"));
+    QCOMPARE(apply1(dispatcher, "open_settings", {{QStringLiteral("page"), QStringLiteral("ai")}})
+                 .value(QStringLiteral("error")).toString(), QStringLiteral("needs_gui"));
+    QString page;
+    QString target;
+    QObject::connect(state.mcp(), &McpController::settingsPageRequested, &state, [&](const QString &p) { page = p; });
+    QObject::connect(state.mcp(), &McpController::extrasRequested, &state, [&](const QString &t) { target = t; });
+    QVERIFY(apply1(dispatcher, "open_settings", {{QStringLiteral("page"), QStringLiteral("assetproviders")}})
+                .value(QStringLiteral("ok")).toBool());
+    QCOMPARE(page, QStringLiteral("assetproviders"));
+    QVERIFY(apply1(dispatcher, "open_settings", {{QStringLiteral("page"), QStringLiteral("extras")},
+                                                 {QStringLiteral("addon"), QStringLiteral("whisper.small")}})
+                .value(QStringLiteral("ok")).toBool());
+    QCOMPARE(target, QStringLiteral("addon:whisper.small"));
 }
 
 // The detail row of one clip from inspect({clip}).

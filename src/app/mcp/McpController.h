@@ -414,6 +414,11 @@ public:
     static QJsonObject addonPlanReply(const QVariantMap &plan);
     QJsonObject addonDetails(const QString &id);
     QJsonObject cancelAddonInstall(const QString &id);
+    // Dafin: Batch A — the rest of the add-on lifecycle, and pages the user has to act on.
+    QJsonObject uninstallAddon(const QString &id);
+    QJsonObject installAddonFile(const QString &path);
+    QJsonObject listAddonUpdates() const;
+    QJsonObject openSettings(const QString &page, const QString &addon);
     QJsonObject setAcceleration(const QString &variant);
 
 signals:
@@ -434,6 +439,10 @@ signals:
     void toolCallStarted(const QString &tool);
     void audioSheetChanged();
     void audioSearchChanged();
+    // open_settings: Main.qml opens the Settings page / the Extras window at `target`
+    // ("addon:<id>", "kind:<kind>", "updates", ...).
+    void settingsPageRequested(const QString &page);
+    void extrasRequested(const QString &target);
 
 private:
     struct ResolvedAudio;

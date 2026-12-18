@@ -257,6 +257,17 @@ ApplicationWindow {
         })
     }
 
+    // Dafin: an agent's open_settings. The phone settings page has no per-page entry point.
+    Connections {
+        target: EditorState.mcp
+        function onSettingsPageRequested(page) {
+            window.openSettings()
+        }
+        function onExtrasRequested(target) {
+            window.openExtrasTarget(target)
+        }
+    }
+
     Connections {
         target: EditorState.bin
         function onEditFinished(ok, message) {

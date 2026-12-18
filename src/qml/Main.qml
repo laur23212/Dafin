@@ -1727,6 +1727,17 @@ ApplicationWindow {
         }
     }
 
+    // Dafin: an agent's open_settings — show the user the page they have to act on.
+    Connections {
+        target: EditorState.mcp
+        function onSettingsPageRequested(page) {
+            window.openSettings(page)
+        }
+        function onExtrasRequested(target) {
+            window.openExtrasTarget(target)
+        }
+    }
+
     Connections {
         target: EditorState
         function onExternalProjectOpenRequested(url) {

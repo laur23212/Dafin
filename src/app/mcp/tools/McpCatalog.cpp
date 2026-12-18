@@ -635,11 +635,17 @@ const QList<Op> &ops()
           objectSchema({{QStringLiteral("track"), integerProp(QStringLiteral("Track index"))}},
                        {QStringLiteral("track")}),
           false, true },
-        { "set_track", "timeline", "Mute or hide a lane",
-          "Set track muted/hidden.",
+        { "set_track", "timeline", "Mute, solo, hide, rename a lane or set its volume and pan",
+          "The track header and mixer strip: muted, hidden, solo, volume (linear gain 0..4, 1 = "
+          "unchanged), pan (-1 left .. 1 right) and name (empty string restores \"Video 1\"-style "
+          "naming). Only the fields given change. Returns every field's current value.",
           objectSchema(mergeProps({{QStringLiteral("track"), integerProp(QStringLiteral("Track index"))},
                                    {QStringLiteral("muted"), boolProp(QStringLiteral("Mute"))},
-                                   {QStringLiteral("hidden"), boolProp(QStringLiteral("Hide from composite"))}},
+                                   {QStringLiteral("hidden"), boolProp(QStringLiteral("Hide from composite"))},
+                                   {QStringLiteral("solo"), boolProp(QStringLiteral("Solo: only soloed tracks are heard"))},
+                                   {QStringLiteral("volume"), numberProp(QStringLiteral("Track gain, linear (1 = unchanged)"), 0, 4)},
+                                   {QStringLiteral("pan"), numberProp(QStringLiteral("Stereo pan"), -1, 1)},
+                                   {QStringLiteral("name"), stringProp(QStringLiteral("Track name; empty clears it"))}},
                                   {}),
                        {QStringLiteral("track")}) },
         { "place_clip", "timeline", "Put media on the timeline",
@@ -1130,12 +1136,17 @@ const QList<Op> &ops()
           "in the same apply reach the new clip with {\"$ref\":\"N.id\"} (N = this op's index); "
           "the old id fails not_found. Works on video, audio and composite clips "
           "(composite ramps are MCP-only; the Custom speed window does not open on them). Fails "
-          "bad_args on clips that cannot carry a curve.",
+          "bad_args on clips that cannot carry a curve. Or pass preset instead of points: the Speed "
+          "tab's ramps montage, hero, bulletTime, jumper, flashIn, flashOut (none removes the ramp), "
+          "applied in place — the clip KEEPS its id; returns {id, track, index, preset, retimedDuration}.",
           objectSchema(mergeProps(
               {{QStringLiteral("points"),
-                arrayProp(speedPointSchema(), QStringLiteral("Speed curve control points, at least two, ordered by pos"))}},
-              clipRefProps()),
-                       {QStringLiteral("points")}) },
+                arrayProp(speedPointSchema(), QStringLiteral("Speed curve control points, at least two, ordered by pos"))},
+               {QStringLiteral("preset"), enumProp(QStringLiteral("A ready-made ramp instead of points"),
+                                                   {QStringLiteral("montage"), QStringLiteral("hero"), QStringLiteral("bulletTime"),
+                                                    QStringLiteral("jumper"), QStringLiteral("flashIn"), QStringLiteral("flashOut"),
+                                                    QStringLiteral("none")})}},
+              clipRefProps())) },
         { "set_easing", "keyframes", "Ease a segment with one of five named curves",
           "The beginner's easing: `preset` is smooth, easeOut, bounce, overshoot or linear. Smooth is "
           "exactly the smoothstep the editor's Ease mode writes and easeOut is exactly easeOutCubic. "
@@ -1258,7 +1269,8 @@ const QList<Op> &ops()
                        {QStringLiteral("theme")}),
           false, false, true },
         { "list_shortcuts", "ui", "List action bindings",
-          "Returns {actions:[{id, label, shortcut}], n} for every editor action.",
+          "Returns {actions:[{id, label, shortcut, runnable}], n} for every editor action. runnable:true "
+          "ids can be run with run_action.",
           objectSchema({{QStringLiteral("q"), stringProp(QStringLiteral("Case-insensitive substring over id/label/shortcut"))}}),
           true, false, true },
         { "set_shortcut", "ui", "Rebind a shortcut",
@@ -1387,7 +1399,8 @@ QStringList undoExemptOps()
         QStringLiteral("list_speed_curve"),    QStringLiteral("list_fade_curve"),
         QStringLiteral("describe_curve"),
         QStringLiteral("install_addon"),       QStringLiteral("cancel_addon_install"),
-        QStringLiteral("install_addons"),
+        QStringLiteral("install_addons"),      QStringLiteral("uninstall_addon"),
+        QStringLiteral("install_addon_file"),  QStringLiteral("open_settings"),
         QStringLiteral("create_effect"),       QStringLiteral("update_effect"),
         QStringLiteral("delete_effect"),       QStringLiteral("export_effect"),
         QStringLiteral("set_acceleration"),    QStringLiteral("switch_angle"),
