@@ -70,7 +70,7 @@ Rules:
 
 ### 3.1 The phase map
 
-A strip across the top of the Pre-production workspace, and a compact copy in the editor header
+A strip across the top of the Plan layout (section 7), and a compact copy in the editor header
 while a project has a production document:
 
 ```
@@ -96,14 +96,19 @@ bakery"*.
    "A one-line idea gives a generic video. A few questions make it yours." with three buttons:
    **Plan it with me** (marked recommended; about five minutes), **Quick start** (three questions,
    then a draft), **Just make it**. The card shows a small picture of the phase map.
-2. **Plan it with me** opens the Pre-production workspace beside the chat. The AI asks **one
+2. **Plan it with me** opens the Plan layout (section 7) beside the chat. The AI asks **one
    question at a time**, mostly multiple choice with a free-text option: what the video is for, who
    watches it, where it will be posted (this sets length and aspect), what must be in it, the
    feeling, the sound. Each answer appears in the **Brief** panel as it is given, so the user sees
    the brief build up and can edit any field directly.
-3. **References.** The AI asks for photos of the bakery, the logo, a video the user likes. The user
-   drops them on the References board, or skips. The AI writes a note on each ("warm morning light,
-   flour in the air"). Approve **Brief**.
+3. **Reference folder.** Early, after the first two or three questions, the AI asks: "Do you have a
+   folder with references: photos of the bakery, the logo, videos you like, sketches?" The user
+   picks it (**Choose folder…**), or presses **Make one for me** and Dafin creates a folder next to
+   the project with a subfolder per kind and opens it in the file manager (section 4.1). Everything
+   in it appears on the References board. The AI writes a note on each ("warm morning light, flour
+   in the air"), and files the user adds later appear by themselves. Links and loose files can
+   still be dropped on the board. If the user has no folder and wants none (**Skip**), the AI goes
+   on from what was said; the folder is asked for, never required. Approve **Brief**.
 4. **Directions.** The AI pitches two or three directions as cards, each with a title, three lines and
    a style frame: "Morning ritual", "From grain to bread", "Customers' faces". The user picks one, or
    mixes ("the first, with the faces at the end"). Approve **Treatment**, then **Style frames**.
@@ -209,6 +214,45 @@ part of milestone M1). It is shared by every workspace.
   card offers "Use a frame from the shot").
 - `stale` is set when a card changes after its shot was made (section 3, reopening).
 
+### 4.1 The reference folder
+
+One folder on disk that holds the project's references. The AI asks for it early (section 3.2), so it
+has one place to look instead of collecting files one by one, and the user can keep adding to it
+from the file manager, a phone sync folder or a download folder without opening Dafin.
+
+```json
+"referenceFolder": { "path": "D:/Bakery ad/References", "createdByDafin": true, "watch": true }
+```
+
+- **The user chooses it.** **Choose folder…** opens the system folder picker; dragging a folder
+  onto the References board does the same. The AI can ask for a folder (`request_reference_folder`,
+  which opens the picker) but can never set a path itself, so it cannot point Dafin at a folder the
+  user did not pick.
+- **Make one for me.** Dafin creates `<project folder>/<project name> References/` with the
+  subfolders `mood`, `look`, `camera`, `characters`, `locations`, `sound`, `style-frames` and `other`,
+  and opens it in the file manager. A subfolder's name sets the role of the files in it (section 4,
+  `role`); files at the top level, or in a folder with another name, get `other`, and the AI suggests
+  a role.
+- **What is read:** images, video, audio, PDF (as PDF clips do), `.glb` / `.gltf` models, and `.txt` /
+  `.md` notes (read as text references). Other files are listed as "not used" and left alone.
+- **Linked, not copied.** Each file is imported as an asset into `Production › References`, linked
+  where it is, so packaging, relinking and zip projects cover it like other media. Dafin never moves,
+  renames or deletes a file in the folder.
+- **Watched.** While the project is open, Dafin watches the folder (`QFileSystemWatcher`, plus a
+  rescan when the project opens). A new file appears on the board marked **New** until the AI or the
+  user has noted it. A file that disappears is marked **Missing**; its reference and notes stay.
+- **What the AI can see.** Names, roles, sizes, durations and the user's notes always. The pictures
+  themselves only when **Allow the assistant to see frames** is on (`docs/assistant.md`); otherwise
+  the AI says it worked from names and notes only.
+- **The one folder an agent may list.** Dafin's MCP has no directory listing on purpose
+  (`docs/MCP.md` › Conventions, Media import). `list_reference_folder` is a scoped exception: it lists
+  only the folder the user chose, never a parent or a sibling.
+- **Asked for, never required.** The AI always asks for a folder, and says why in one line ("References
+  help me understand your idea: your place, your logo, videos you like"). If the user skips, the AI
+  carries on from the conversation alone, and the brief shows *References: none yet*. It may remind
+  once more, at the moment references help most (just before pitching directions), and then not
+  again. References can still be dropped on the board, linked or written as notes at any time.
+
 ## 5. Shots
 
 A **shot** is a composite sequence made from a storyboard card. New: `card_to_shot` creates it with
@@ -242,7 +286,7 @@ because it *is* the timeline. C++ stays the engine underneath.
 
 ### 6.1 What the user sees
 
-A panel (dockable; part of the Pre-production workspace, section 7) with:
+A panel (dockable; part of the Plan layout, section 7) with:
 - the open shot's **Shot Script** as JSON, with syntax highlighting (a `QSyntaxHighlighter` like
   `SpeechScriptHighlighter`), line numbers and folding;
 - the live preview beside it (the normal preview, or the 3D viewport);
@@ -299,14 +343,19 @@ applies it exactly as the panel's Apply does. With `dryRun:true` it returns the 
 the diff, without changing anything. An AI can use the Shot Script or the ordinary ops; both end in
 the same `apply`.
 
-## 7. The Pre-production workspace
+## 7. The Plan layout
 
-New: a workspace layout (like the Motion Graphics workspace, `docs/motion-graphics-workspace.md`)
-with:
+New: a panel layout, switched with a **Plan / Edit** switch in the editor header next to the compact
+phase map (like the Motion Graphics workspace, `docs/motion-graphics-workspace.md`). It is a layout,
+not a separate timeline: the header's **Workspace** menu still switches the project's timelines, and
+Plan and Edit always show the same project and the same timeline, so the user can go back and forth
+at any time. Choosing **Plan it with me** on the Phases card switches to Plan. The layout has:
+- **Phase map** (top): the full strip of section 3.1, with the "Next:" line and its one button.
 - **Brief** (left): the brief fields as a form, the directions with the chosen one marked, the gate
   states with an Approve button on each.
-- **References** (left, tab): a board of the reference assets, links and notes, filterable by role.
-  Drag files in from the file manager or from Media.
+- **References** (left, tab): a board of the reference folder's files (section 4.1), links and notes,
+  filterable by role, with New and Missing marks. **Choose folder…**, **Make one for me** and **Open
+  folder** at the top. Drag files in from the file manager or from Media.
 - **Storyboard** (centre): cards in a grid or a strip, in order. Each card shows its image, title,
   duration and phase, and a mark when it is stale. Drag to reorder. Double-click opens its shot.
   Buttons: "Make shot" (`card_to_shot`), "Build animatic" (`build_animatic`).
@@ -322,6 +371,8 @@ The AI chat (AI Assist) stays where it is, so the user can talk and watch the bo
 | `get_production()` | Read-only. The whole production document |
 | `set_brief({…fields})` | Only given fields change. One undo step |
 | `add_direction({label, summary})`, `choose_direction({id})` | Pitched directions; choosing one does not approve the Treatment gate |
+| `request_reference_folder({reason})` | Shows a card in AI Assist with **Choose folder…** and **Make one for me**. Returns `{path, created}` once the user picks or makes one, or `declined`. The AI cannot pass a path |
+| `list_reference_folder({new?})` | Read-only. The chosen folder's files: `{path, role, kind, status}` with `status` `new`, `noted`, `missing` or `not_used`. `new:true` lists only new files. Never lists outside the folder |
 | `add_reference({asset? \| path? \| url? \| text?, role, note})` | A path is imported into `Production › References` first |
 | `update_reference({id, …})`, `remove_reference({id})` | Removing a media reference does not delete the asset |
 | `add_storyboard_card({title, durationSec, action, camera, sound, image?, references?, at?})` | `at` is the index; default the end |
@@ -500,9 +551,10 @@ about how to think, what to ask or what is good, it goes in the skill.**
 
 | In Dafin (C++ / QML) | In the skill (markdown) |
 |---|---|
+| The production document, the reference folder (picking, making, watching, roles from subfolders) | Asking for the reference folder early (with one reminder before directions if skipped), going on without one, noting each file, and saying when it worked from names only |
 | The production document and its storage | How to interview: one question at a time, multiple choice where possible, which questions in which order |
 | The Phases card, the "Plan new videos with me first" setting, the phase map, the `assumed` state | When a request is vague enough to offer phases (section 3.3), and the wording of the offer |
-| Brief, References, Storyboard panels, the workspace | When the brief is "enough" to pitch, and when a phase is ready for its gate |
+| Brief, References, Storyboard panels, the Plan layout | When the brief is "enough" to pitch, and when a phase is ready for its gate |
 | Shots, `card_to_shot`, Clay mode, versions, `build_animatic` | How to pitch 2–3 directions (`decision-contract.md`) |
 | The Shot Script format, its builder, parser and diff-to-ops | Storyboard writing: shot sizes, camera grammar, durations, coverage |
 | The `production` MCP toolbox | How to block a previs fast (primitives first, which free models to look for) |
@@ -529,7 +581,7 @@ Each one is useful on its own. M1 and M6 can run in parallel, and so can M9 with
 | # | What | Done when |
 |---|---|---|
 | M1 | Production document in the project, `production` toolbox without the shot ops | An AI can run the whole Discovery phase over MCP; the document saves, reopens, packages, and survives an older build opening the project |
-| M2 | Brief, References and Storyboard panels; the Pre-production workspace; the phase map, the Phases card (`offer_phases`, `assume_gate`) and its setting | The user can do Discovery by hand, and sees the AI's changes live |
+| M2 | Brief, References and Storyboard panels; the Plan layout and its Plan / Edit switch; the reference folder (choose, make, watch); the phase map, the Phases card (`offer_phases`, `assume_gate`) and its setting | The user can do Discovery by hand, and sees the AI's changes live |
 | M3 | `card_to_shot`, Clay mode, versions, `build_animatic`, `render_shot_preview` | A storyboard becomes a playable animatic of grey-box shots |
 | M4 | Shot Script, read-only | The panel shows any shot's script, in step with selection |
 | M5 | Shot Script editing: parser, diff to ops, AI diff view, `set_shot_script` | Edits from the panel and from an AI give the same result, as one undo step, and a no-change Apply runs no ops |
@@ -542,6 +594,7 @@ Each one is useful on its own. M1 and M6 can run in parallel, and so can M9 with
 ## 13. Testing
 
 Following Dafin's status words (`NATIVE_TESTED`, `IMPLEMENTED_UNTESTED`, …):
+- **Reference folder:** a picked folder imports its files with roles from subfolder names; a file added while the project is open shows as New; a deleted file shows as Missing and keeps its notes; Make one for me creates the subfolders; `list_reference_folder` never returns a path outside the folder; no op sets the folder without the user's pick.
 - **Document:** round trip (save, reopen, package, unzip) keeps every field; an unknown future key is
   kept.
 - **Shot Script:** for every shot in a fixture project, `fromSequence` → text → parse → diff gives no
