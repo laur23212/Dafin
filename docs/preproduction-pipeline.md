@@ -273,11 +273,136 @@ Choices for the ray-traced tier, to confirm with a spike before building:
   specific to it; quality is an export and preview setting, plus an optional per-shot override.
 - When the GPU has no ray tracing, the tier is hidden, and projects that ask for it export at
   Standard with a note in the export report.
-- An interim option, if the spike shows the native tier is far off: hand a shot to Blender Cycles
-  headless (glTF scene plus camera). By `MCP_COMPANION.md` that is an outside render: baked footage,
-  source kept next to the project, and said plainly to the user.
+- Until the native tier exists, the **Blender bridge** (section 10) gives ray-traced shots through
+  Blender's Cycles renderer. Those are baked footage, so the native tier stays the goal: it keeps
+  shots editable and needs no second program.
 
-## 10. What goes in Dafin and what goes in the skill
+## 10. Blender bridge (optional)
+
+Blender is free (GPL), runs on Windows and Linux, and does what Dafin's 3D cannot do yet. The bridge
+lets Dafin find or install Blender when the user agrees, check that it works, and give the AI a few
+fixed Blender operations. Dafin works fully without it.
+
+| Blender adds | Why it matters here |
+|---|---|
+| Cycles, a ray tracer that uses the GPU (OptiX on RTX, HIP on AMD, oneAPI on Intel Arc) | Ray-traced hero shots now, before section 9's native tier |
+| Import of `.blend`, `.fbx`, `.obj`, `.stl`, `.usd` and more | Models Dafin cannot open become `.glb` it can |
+| Mesh clean-up: decimate, fix normals, bake textures | Heavy downloaded or generated models get light enough for the timeline |
+| Full modelling, sculpting and rigging | A user who knows Blender can hand-edit a shot's 3D and send it back |
+
+### 10.1 Finding Blender
+
+Dafin looks for an existing Blender before it offers to install one: the folder Dafin installed it
+in, `Program Files\Blender Foundation\*`, a Steam library (`steamapps/common/Blender`), `PATH`, and on
+Linux `/usr/bin`, Flatpak (`org.blender.Blender`) and Snap. **Locate…** lets the user pick
+`blender.exe` (or `blender`) by hand. Dafin runs `blender --version` to read the version and refuses
+one older than the oldest version its scripts are tested on (kept in the manifest, 10.2).
+
+**Already installed means no install.** Dafin checks before it offers anything, so the user is never
+asked to install a Blender they already have:
+
+| What Dafin finds | What it shows |
+|---|---|
+| A Blender new enough | **Use this Blender** (path and version). No Install button |
+| Several | The newest one new enough, chosen for them; the others listed, and the user can switch |
+| Only one that is too old | Its version and why it is too old, then **Install Dafin's copy alongside**: a separate portable copy in its own folder. The user's Blender is not touched, updated or removed |
+| None | **Install Blender** (10.2) and **Locate…** |
+
+- A copy Dafin installed has a marker file (`dafin-blender.json`: version, hash, date) in its folder,
+  so Dafin recognises its own copy and never downloads it again.
+- The search runs again right before a download starts, so a Blender installed in the meantime is
+  used instead.
+- Because Dafin uses the portable archive and never runs Blender's installer, there is no "already
+  installed" conflict with a system Blender: the two live in different folders.
+- A download that stops part-way (closed app, lost network) is resumed or cleaned up the next time,
+  never left half-unpacked and treated as installed.
+- The search is cheap (paths and one `--version` call) and runs when the Blender entry or the AI's
+  card opens, not at every start-up.
+
+The bridge lives in a new **Blender** entry under the AI tab's **Extras** (next to Local AI), with
+the state: not found, found (version, path), installing, ready.
+
+### 10.2 Installing it (only when the user clicks)
+
+The user asked for Dafin to install and set up Blender itself. It does, the way it installs local AI
+models (`docs/local-ai.md`):
+
+1. **Install Blender** shows what will happen before anything is downloaded: the source
+   (`download.blender.org`), the version, the download size (about 350 MB), the space it needs and
+   the licence (GPL-3.0).
+2. **Where should Blender be installed?**, the same dialog as Local AI
+   (`LocalAiInstallLocationDialog.qml`): Dafin's folder, or a folder the user picks. Free space is
+   checked first.
+3. Dafin downloads Blender's **portable archive** (Windows `.zip`, Linux `.tar.xz`), not the system
+   installer, so it needs no administrator rights and writes nothing to the registry or system
+   folders.
+4. The file is checked against the **SHA-256 in Dafin's manifest** (`resources/blender/manifest.json`:
+   version, URL and hash for each platform), and must also match the `.sha256` Blender publishes for
+   the release. A mismatch deletes the file and installs nothing. Dafin installs only the version
+   in its manifest, which is updated with Dafin releases after the bridge's scripts pass on it.
+5. **Remove** deletes a Blender that Dafin installed. A Blender the user installed is never removed
+   or changed.
+
+The AI cannot start an install. It can only show the suggestion card (10.4, `suggest_blender`); the
+user presses Install. This matches `MCP_COMPANION.md` ("do not install packages or skills for the
+user"): the agent says what is missing and what it would add, and the user decides.
+
+### 10.3 Setting it up
+
+After an install or a Locate, Dafin runs a **self-test** in the background: Blender starts headless,
+renders a small test frame with Cycles, and reports which GPU it can use (OptiX, CUDA, HIP, oneAPI, or
+CPU only). The Extras entry then shows, for example, "Blender ready · Cycles on NVIDIA OptiX", or
+what failed and what to try.
+
+Dafin never changes the user's own Blender preferences. Every run starts Blender with
+`--factory-startup` (so the user's add-ons and startup file do not run) and sets the Cycles device
+inside Dafin's own script for that run.
+
+A **guided tour** (`TourOverlay.qml`, like the existing ones) walks through it the first time: where
+the Blender entry is, Install or Locate, the self-test result, and where the AI's Blender suggestions
+appear. A **Set up Blender** item in the tutorial list starts it again.
+
+### 10.4 What the AI can do with it (toolbox `blender`)
+
+The AI gets **fixed operations, each a Python script shipped with Dafin**, run as
+`blender -b --factory-startup -P <dafin script> -- <json args>` in a background job (`{job_id}`,
+polled with `get_job` like `transcribe`). The AI never sends Python of its own to Blender: that
+would be code running on the user's PC with their rights. An agent that has a shell can run Blender
+itself under `MCP_COMPANION.md`'s rules, where the user approves each command in that agent.
+
+| Op | Effect |
+|---|---|
+| `blender_status()` | Read-only. `{state, version, path, device, installedByDafin}` |
+| `suggest_blender({reason})` | Shows a card in the AI tab: the reason in one line (for example "Blender would let me render this shot ray-traced"), with **Install** / **Locate** / **Not now**. After **Not now** the op returns `declined` for the rest of the session without showing the card again |
+| `blender_convert_to_glb({path})` | Converts a model file to `.glb` under the app data `models/` folder and returns its path, ready for `add_model3d`. The original is never changed |
+| `blender_cleanup_model({path, targetFaces?, fixNormals?, bakeTextures?})` | Writes a new, lighter `.glb`; the original is never changed |
+| `blender_render_shot({shot, samples?, from?, to?})` | Exports the shot's 3D content (model clips and objects, scene camera and its keys, sun, sky) to Blender, renders it with Cycles to an image sequence with alpha, and imports it as a clip above the shot's 3D clips. The 3D clips are hidden, not deleted. The clip is marked **Baked in Blender**, with **Re-render** and **Back to live 3D** |
+| `blender_open({shot})` | Opens the shot's 3D content in Blender's own window for the user to edit by hand. **Bring back** in Dafin re-imports the saved models and camera into the shot (one undo step) |
+
+Rules:
+- Only 3D content goes to Blender. Text, 2D layers, effects and audio stay in Dafin and are
+  composited over or under the render as usual.
+- Each render keeps its source (`.blend` and the exported scene) in `<project> Blender/<shot>/`
+  next to the project, so it can be redone. The AI says plainly that the result is baked footage
+  (`MCP_COMPANION.md` › Order of preference, item 3).
+- Cycles shades with full PBR materials and Dafin's preview does not (section 9), so a baked shot
+  looks different from the live one. That difference is the point of rendering in Blender, and the
+  render's first frame is shown for approval before the full sequence runs.
+- Everything runs on the user's PC. Dafin's scripts make no network calls, and nothing is uploaded.
+- Community "Blender MCP" add-ons let an outside AI drive Blender's window with free Python. Dafin
+  does not install or set them up. The skill mentions them only as the user's own choice, with that
+  warning.
+
+### 10.5 The skill side
+
+- `MCP_COMPANION.md` gets a **Blender** section: when Blender is worth it (a ray-traced final shot, a
+  model format Dafin cannot open, a model too heavy for the timeline, hand modelling) and when it is
+  not (previs, 2D work, anything Dafin already does natively). Call `suggest_blender` at most once,
+  when a real task needs it, and accept **Not now**.
+- The `pre-production-director` skill offers a Blender render for hero shots in the Production phase,
+  only when `blender_status` says ready, or by one `suggest_blender` card when it is not.
+
+## 11. What goes in Dafin and what goes in the skill
 
 Rule: **if it must survive switching AIs, or the user must see or edit it, it goes in Dafin. If it is
 about how to think, what to ask or what is good, it goes in the skill.**
@@ -291,6 +416,7 @@ about how to think, what to ask or what is good, it goes in the skill.**
 | The `production` MCP toolbox | How to block a previs fast (primitives first, which free models to look for) |
 | Gate approval dialog (only the user approves) | Prompting outside image, video and 3D generators for style frames and assets, and the rules for using them (`MCP_COMPANION.md`) |
 | Render tiers | Critique of each phase's result against the brief |
+| Blender bridge: finding, installing, self-test, tour, the `blender` toolbox and its scripts | When Blender is worth it, and suggesting it once (`MCP_COMPANION.md` › Blender) |
 
 **The skill:** a new owner Skill, `assistant-skill/skills/pre-production-director/SKILL.md`, with
 references for the interview question bank, storyboard conventions and previs blocking. Changes
@@ -304,9 +430,9 @@ to `request_gate_approval` and the new Storyboard gate.
   ChatGPT).
 - **AI Assist** in Dafin: uses the built-in skill as it does today.
 
-## 11. Milestones
+## 12. Milestones
 
-Each one is useful on its own. M1 and M6 can run in parallel.
+Each one is useful on its own. M1 and M6 can run in parallel, and so can M9 with any of M1–M5.
 
 | # | What | Done when |
 |---|---|---|
@@ -317,9 +443,11 @@ Each one is useful on its own. M1 and M6 can run in parallel.
 | M5 | Shot Script editing: parser, diff to ops, AI diff view, `set_shot_script` | Edits from the panel and from an AI give the same result, as one undo step, and a no-change Apply runs no ops |
 | M6 | The `pre-production-director` skill and the router changes | A test conversation goes from idea to an approved storyboard without the AI skipping a gate |
 | M7 | Standard tier: PBR materials, IBL from the sky | Models look like they do in a PBR glTF viewer |
-| M8 | Spike, then the ray-traced tier | Spike: a decision on Vulkan RT vs the Blender interim, with numbers on an RTX card. Then: export at Ray traced, hidden on GPUs without it |
+| M8 | Spike, then the ray-traced tier | Spike: a decision on Vulkan RT vs relying on the Blender bridge, with numbers on an RTX card. Then: export at Ray traced, hidden on GPUs without it |
+| M9 | Blender bridge, part 1: finding, installing, self-test, tour, `blender_status`, `suggest_blender`, `blender_convert_to_glb`, `blender_cleanup_model`, the `MCP_COMPANION.md` section | On a PC with Blender, Dafin uses it and offers no install; on one without, Install gets a working, self-tested Blender; a `.fbx` becomes a model clip |
+| M10 | Blender bridge, part 2: `blender_render_shot`, Re-render / Back to live 3D, `blender_open` and Bring back | A previs shot renders ray-traced in Cycles, lands on the timeline as baked footage with its source kept, and goes back to live 3D in one click |
 
-## 12. Testing
+## 13. Testing
 
 Following Dafin's status words (`NATIVE_TESTED`, `IMPLEMENTED_UNTESTED`, …):
 - **Document:** round trip (save, reopen, package, unzip) keeps every field; an unknown future key is
@@ -333,8 +461,15 @@ Following Dafin's status words (`NATIVE_TESTED`, `IMPLEMENTED_UNTESTED`, …):
 - **Animatic:** running `build_animatic` twice gives the same timeline; edits between shots survive.
 - **Render tiers:** Standard compared with a reference glTF viewer on the Khronos sample models;
   Ray traced on tolerance against Standard for direct light only.
+- **Blender detection:** fixture folders for each case in 10.1 (none, one new enough, several, only
+  one too old, Dafin's own copy with its marker, a half-finished download) give the expected state
+  and buttons. With a Blender found, no code path starts a download.
+- **Blender install:** a wrong hash deletes the file and installs nothing; a download stopped part-way
+  is resumed or cleaned up; Remove never touches a Blender Dafin did not install.
+- **Blender ops:** each shipped script runs headless on the manifest's version against fixture files
+  (convert, clean up, render a two-second shot); no MCP op accepts Python text.
 
-## 13. Open questions
+## 14. Open questions
 
 1. Should the storyboard be per workspace (one per main timeline) or per project? This spec says per
    project.
@@ -344,3 +479,6 @@ Following Dafin's status words (`NATIVE_TESTED`, `IMPLEMENTED_UNTESTED`, …):
    (the AI tab is local-only today), or always leave it to the user's AI and tools?
 4. Do the four phases need their own names in the UI, or are the gate names enough?
 5. OptiX licence against GPL-3.0, if the spike prefers OptiX over Vulkan.
+6. Flatpak Dafin is sandboxed: can it start a Blender outside the sandbox (or the Blender Flatpak)
+   without extra permissions, or does Linux Flatpak get Locate only?
+7. Which Blender version goes in the first manifest, and how often is it moved to a newer one?
