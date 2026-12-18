@@ -58,12 +58,55 @@ Item {
         }
     }
 
+    // Dafin: pick which AI answers, one click, without going through Settings. Same setting as
+    // Settings > AI service (Assistant.provider), so the two always agree. An AI that is not set up
+    // yet (no key, no server) shows the setup prompt below instead of failing silently.
+    Flow {
+        id: picker
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.top: header.bottom
+        anchors.topMargin: Theme.spacingSm
+        spacing: Theme.spacingSm
+        ThemedChip {
+            visible: LocalAi.anyModelInstalled
+            text: qsTr("Qwen (this PC)")
+            selected: Assistant.provider === "local"
+            enabled: !Assistant.busy
+            tooltip: qsTr("Dafin's built-in AI. Runs on this computer, nothing is uploaded, no account.")
+            onClicked: Assistant.provider = "local"
+        }
+        ThemedChip {
+            text: qsTr("Claude")
+            selected: Assistant.provider === "anthropic"
+            enabled: !Assistant.busy
+            tooltip: qsTr("Anthropic's Claude. Needs an API key and sends your requests over the internet.")
+            onClicked: Assistant.provider = "anthropic"
+        }
+        ThemedChip {
+            text: qsTr("OpenAI / Ollama")
+            selected: Assistant.provider === "openai"
+            enabled: !Assistant.busy
+            tooltip: qsTr("OpenAI, or Ollama / LM Studio running on this computer.")
+            onClicked: Assistant.provider = "openai"
+        }
+        ThemedChip {
+            text: qsTr("More…")
+            selected: false
+            tooltip: qsTr("Keys, models and server addresses")
+            onClicked: {
+                root.closeRequested()
+                ShellBridge.aiAssistSetupRequested()
+            }
+        }
+    }
+
     // ---- No AI yet ----
     Column {
         visible: !Assistant.ready
         anchors.left: parent.left
         anchors.right: parent.right
-        anchors.top: header.bottom
+        anchors.top: picker.bottom
         anchors.topMargin: Theme.spacingSm
         spacing: Theme.spacingMd
         ThemedLabel {
@@ -100,7 +143,7 @@ Item {
         visible: Assistant.ready
         anchors.left: parent.left
         anchors.right: parent.right
-        anchors.top: header.bottom
+        anchors.top: picker.bottom
         anchors.bottom: questionBox.top
         anchors.topMargin: Theme.spacingSm
         anchors.bottomMargin: Theme.spacingSm

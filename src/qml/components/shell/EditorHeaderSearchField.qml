@@ -298,6 +298,28 @@ Rectangle {
         iconColor: Theme.c.editorHeaderSearchField.icon
     }
 
+    // Dafin: pressing the magnifying glass or the speech bubble opens the Search / Chat popup, so the
+    // conversation (or the search) can be read without typing and sending something first. The bubble
+    // opens the chat, the magnifying glass the search; the tabs at the top of the popup switch.
+    MouseArea {
+        anchors.fill: searchLens
+        anchors.margins: -Theme.spacingSm
+        cursorShape: Qt.PointingHandCursor
+        Accessible.role: Accessible.Button
+        Accessible.name: searchLens.glyph === Theme.icons.messageCircle ? qsTr("Open the AI chat") : qsTr("Open search")
+        onClicked: {
+            if (searchPopup.visible)
+                return
+            if (searchLens.glyph === Theme.icons.messageCircle && searchBox.aiOffered) {
+                searchBox.openChat()
+            } else {
+                searchBox.searchVisit = true
+                searchInput.forceActiveFocus()
+                searchPopup.search(searchInput.text)
+            }
+        }
+    }
+
     TextField {
         id: searchInput
         anchors.left: searchLens.right

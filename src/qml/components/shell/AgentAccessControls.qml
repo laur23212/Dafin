@@ -31,6 +31,25 @@ Column {
         return EditorState.mcp.running
     }
 
+    // Dafin: one message to paste into ANY AI chat or coding assistant. It carries the address and key
+    // and every way to connect, so the assistant picks the one that fits and can say where to paste
+    // it if it cannot change its own settings. (The Claude Code command alone only works in a
+    // terminal that has the claude program, which is why pasting it into a chat did nothing.)
+    function connectMessage() {
+        const m = EditorState.mcp
+        return ("Please connect yourself to my Dafin video editor, so you can edit my project.\n\n"
+            + "Dafin runs a local MCP server on this computer. Address: %1\n"
+            + "Header to send: Authorization: Bearer %2\n\n"
+            + "Use the way that fits what you are. If you cannot change your own settings, tell me exactly where to paste it.\n\n"
+            + "1) Claude Code: run this in a terminal (it needs the claude program), then restart Claude Code:\n%3\n\n"
+            + "2) Cursor, or any app that takes an MCP JSON config over HTTP: add this, then restart the app:\n%4\n"
+            + "3) Claude Desktop and apps that only start programs: add this to the app's MCP config file "
+            + "(claude_desktop_config.json), then restart the app:\n%5\n"
+            + "Keep the key private. Dafin must stay open with Agent access on. "
+            + "When you are connected, say so and ask me what to edit.")
+            .arg(m.url).arg(m.token).arg(m.claudeCommand).arg(m.cursorSnippet).arg(m.stdioSnippet)
+    }
+
     spacing: Theme.spacingLg
 
     ThemedLabel {
@@ -49,8 +68,8 @@ Column {
         variant: "primary"
         glyph: claudeButton.result === 1 ? Theme.icons.check : Theme.icons.linkTwo
         label: qsTr("Connect Claude Code")
-        copiedText: qsTr("Copied, now paste it into Claude Code")
-        tooltip: qsTr("Copies a command to paste into Claude Code")
+        copiedText: qsTr("Copied: paste it in a terminal, then restart Claude Code")
+        tooltip: qsTr("Copies a command. Paste it in a terminal (PowerShell or Command Prompt) where Claude Code is installed, not in the chat. No terminal or Claude Code? Use \"Any AI\" below instead.")
         copy: function () { return root.ensureOn() && EditorState.mcp.copyClaudeCommand() }
     }
 
@@ -60,7 +79,9 @@ Column {
         width: parent.width
         size: "sm"
         wrapMode: Text.WordWrap
-        text: qsTr("No account? Use an AI that runs on this computer:")
+        text: LocalAi.anyModelInstalled
+              ? qsTr("Dafin's built-in AI is installed. It needs no agent connection:")
+              : qsTr("No account? Use an AI that runs on this computer:")
     }
 
     Flow {
@@ -78,7 +99,22 @@ Column {
                 ShellBridge.dialogRequested("localAi", ({}))
             }
         }
+        // Dafin: a Qwen model is already installed, so use it instead of offering the download again.
         ThemedButton {
+            visible: LocalAi.anyModelInstalled
+            variant: "primary"
+            glyph: Theme.icons.puzzle
+            text: Assistant.provider === "local" ? qsTr("Built-in AI (Qwen) is on") : qsTr("Use built-in AI (Qwen)")
+            enabled: Assistant.provider !== "local"
+            tooltip: qsTr("Makes AI Assist, AI Fill and the search-bar chat use the Qwen model on this computer. Ask it in the search box.")
+            onClicked: {
+                Assistant.provider = "local"
+                root.navigated()
+                Toasts.success(qsTr("Built-in AI is on. Ask it in the search box."))
+            }
+        }
+        ThemedButton {
+            visible: !LocalAi.anyModelInstalled
             variant: "secondary"
             glyph: Theme.icons.puzzle
             text: qsTr("Install built-in AI (Qwen)")
@@ -88,6 +124,15 @@ Column {
                 ShellBridge.main.openExtrasTarget("addon:dafin.llm.qwen35-4b")
             }
         }
+    }
+
+    // Dafin: what to expect from the built-in AI, so nobody is surprised (mirrors docs/local-ai.md).
+    ThemedLabel {
+        width: parent.width
+        size: "sm"
+        wrapMode: Text.WordWrap
+        visible: LocalAi.anyModelInstalled
+        text: qsTr("What to expect: ask it in the search box (it switches to Chat with AI), in AI Fill, or in the Ask AI box. It runs on this computer's processor or graphics card and nothing is uploaded. The first answer can take 10 to 60 seconds while the model loads, and the computer may feel slower while it answers. Small models make mistakes, so check the result. Every change can be undone with Ctrl+Z. It cannot make real video footage, only designs such as titles and slides.")
     }
 
     // ---- Other assistants ----
@@ -113,13 +158,22 @@ Column {
         }
         CopyButton {
             variant: "secondary"
+            label: qsTr("Any AI (copy a message)")
+            copiedText: qsTr("Copied: paste it into the AI's chat")
+            tooltip: qsTr("A message for any AI chat or coding assistant. It holds the address, the key and every way to connect, and the AI connects itself or tells you where to paste it.")
+            copy: function () { return root.ensureOn() && EditorState.mcp.copyText(root.connectMessage()) }
+        }
+        CopyButton {
+            variant: "secondary"
             label: qsTr("Cursor")
+            copiedText: qsTr("Copied: paste it in Cursor Settings > MCP")
             tooltip: qsTr("A setup to paste into Cursor's MCP settings")
             copy: function () { return root.ensureOn() && EditorState.mcp.copyCursorSnippet() }
         }
         CopyButton {
             variant: "secondary"
             label: qsTr("Codex")
+            copiedText: qsTr("Copied: add it to ~/.codex/config.toml")
             tooltip: qsTr("A block to add to ~/.codex/config.toml")
             copy: function () { return root.ensureOn() && EditorState.mcp.copyCodexSnippet() }
         }

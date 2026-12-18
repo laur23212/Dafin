@@ -17,6 +17,7 @@ Tracks work done on `main` **since the last public release**. Use this to see wh
 ---
 
 ## ✅ Fixed
+- Agent access: when a Qwen model is already installed, the window no longer offers to install it again. It says the built-in AI needs no agent connection and offers **Use built-in AI (Qwen)**, and the Agent log says the built-in AI answers in the search box and AI Fill and that agent access is only for outside assistants.
 - **Flatpak build:** FreeType (scene titles) is now bundled as a source instead of downloaded, so the Flatpak builds in its no-network sandbox again.
 
 - Slow motion: **Optical Flow** (Properties › Speed › Frame interpolation) now really builds the in-between frames on ordinary footage, so slowed clips move smoothly. Before, it gave up on almost every frame and blended instead, which left double edges.
@@ -84,6 +85,10 @@ Tracks work done on `main` **since the last public release**. Use this to see wh
 - **Filmed Screen** effect (Effects › Retro): makes a clip or screen recording look like it was filmed off a real screen. Tilt the screen in 3D, zoom in, choose an LCD monitor, old CRT TV or phone screen with visible pixels, and add focus blur that falls off along the tilt, lens bulge, colour fringes, glow, flicker, glare, a handheld drift and slow push-ins or pans. Every control can be keyframed.
 
 - The "Export finished." notification (the pop-up and its entry in the bell) now has an **Open folder** button that shows the exported file in its folder.
+- **Pick the AI in the chat:** chips under the search-box chat header choose which AI answers (Qwen on this PC, Claude, OpenAI / Ollama, More…), the same setting as Settings › AI service.
+- **Connected list in the Agent tab:** says which AI is in use (Qwen, Claude with a key, OpenAI / Ollama) and which outside assistant last connected to agent access (Claude Code, Codex, Cursor, ChatGPT), with a **Use** button for Qwen.
+- **Any AI (copy a message):** one message with the address, the key and every way to connect, for any AI chat or coding assistant. The Claude Code, Cursor and Codex buttons now say where to paste. A note says what to expect from the built-in AI.
+- Pressing the magnifying glass or speech bubble in the header box opens the Search / Chat popup, so a conversation can be read without sending anything.
 - Mute / Unmute on a clip's right-click menu now applies to every selected clip when several are selected, as one undo step, instead of only the clip you clicked.
 - Animation (video, image, element, shape and text clips): a search box above the effects finds an animation by name, or by what it does (type "typing", "blur", "flash"), across all the chips of the In, Out or Loop tab. The Trending chip is gone. Two new In / Out effects: **String blur** (arrives stretched and blurred, then pulls into focus) and **Typewriter** (types the clip in from the left a step at a time, and takes it back out from the right when it leaves).
 - **AI music** (Audio › AI music): make songs with vocals, or instrumentals, on your own computer, free and offline. Three models, each an optional download with one button that also sets up the engine they run on: **ACE-Step 1.5** (fast, songs or instrumentals, MIT, fine for monetised videos), **HeartMuLa** (follows your lyrics closely, Apache-2.0) and **YuE2** (the most polished, but non-commercial only: its licence is accepted before it downloads). Describe the music, add lyrics if you want vocals, pick a length, and the song goes into Media or straight onto the timeline. Each card says whether your computer runs the model well. A note at the top explains what to check before publishing an AI song.

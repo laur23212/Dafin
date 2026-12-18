@@ -86,9 +86,114 @@ PanelFrame {
         }
     }
 
+    // Dafin: what to expect from the built-in AI, shown in every workspace that has this panel
+    // (the AI workspace included). Mirrors docs/local-ai.md.
+    ThemedLabel {
+        id: notice
+        anchors.bottom: footer.top
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.margins: Theme.spacingLg
+        size: "sm"
+        wrapMode: Text.WordWrap
+        visible: LocalAi.anyModelInstalled
+        height: visible ? implicitHeight : 0
+        text: qsTr("Built-in AI: ask it in the search box, AI Fill or the Ask AI box. It runs on this computer and nothing is uploaded. The first answer can take 10 to 60 seconds, and the computer may slow down while it answers. Small models make mistakes, so check the result; Ctrl+Z undoes every change. It cannot make real video footage. This panel is only for outside assistants such as Claude Code.")
+    }
+
+    // Dafin: who is connected, in plain words. The built-in AI, an AI service with a key, and the
+    // outside assistant that last said hello to agent access (Claude Code, Codex, Cursor...).
+    // Agent access is a plain HTTP server, so Dafin can say who connected, not when they left.
+    function agentName(raw) {
+        const n = (raw || "").toLowerCase()
+        if (n.indexOf("claude") >= 0) return qsTr("Claude Code")
+        if (n.indexOf("codex") >= 0) return qsTr("Codex")
+        if (n.indexOf("cursor") >= 0) return qsTr("Cursor")
+        if (n.indexOf("openai") >= 0 || n.indexOf("chatgpt") >= 0) return qsTr("ChatGPT")
+        return raw
+    }
+    readonly property var connectedRows: {
+        const rows = []
+        if (LocalAi.anyModelInstalled)
+            rows.push({ kind: "local", name: qsTr("Qwen (built-in)"),
+                        detail: Assistant.provider === "local" ? Assistant.model : qsTr("installed, not in use"),
+                        active: Assistant.provider === "local" })
+        if (Assistant.ready && Assistant.provider === "anthropic")
+            rows.push({ kind: "service", name: qsTr("Claude (API key)"), detail: Assistant.model, active: true })
+        if (Assistant.ready && Assistant.provider === "openai")
+            rows.push({ kind: "service", name: qsTr("OpenAI / Ollama"), detail: Assistant.model, active: true })
+        if (EditorState.mcp.running && EditorState.mcp.usageClient.length > 0)
+            rows.push({ kind: "agent", name: root.agentName(EditorState.mcp.usageClient),
+                        detail: qsTr("connected to agent access"), active: true })
+        return rows
+    }
+
+    Column {
+        id: connected
+        anchors.top: status.bottom
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.leftMargin: Theme.pagePadding
+        anchors.rightMargin: Theme.pagePadding
+        spacing: Theme.spacingXs
+
+        ThemedLabel {
+            text: root.connectedRows.length > 0 ? qsTr("Connected") : qsTr("Nothing connected yet")
+            tone: "default"
+            size: "sm"
+            font.weight: Font.Medium
+        }
+        Repeater {
+            model: root.connectedRows
+            delegate: Item {
+                id: aiRow
+                required property var modelData
+                width: connected.width
+                height: 28
+
+                Rectangle {
+                    id: aiDot
+                    anchors.left: parent.left
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: 8
+                    height: 8
+                    radius: 4
+                    color: aiRow.modelData.active ? Theme.constructive : Theme.mutedForeground
+                }
+                ThemedLabel {
+                    id: aiName
+                    anchors.left: aiDot.right
+                    anchors.leftMargin: Theme.spacingSm
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: aiRow.modelData.name
+                    size: "sm"
+                }
+                ThemedLabel {
+                    anchors.left: aiName.right
+                    anchors.leftMargin: Theme.spacingSm
+                    anchors.right: useBtn.visible ? useBtn.left : parent.right
+                    anchors.verticalCenter: parent.verticalCenter
+                    elide: Text.ElideRight
+                    size: "sm"
+                    text: aiRow.modelData.detail
+                }
+                ThemedButton {
+                    id: useBtn
+                    anchors.right: parent.right
+                    anchors.verticalCenter: parent.verticalCenter
+                    visible: aiRow.modelData.kind === "local" && !aiRow.modelData.active
+                    variant: "secondary"
+                    text: qsTr("Use")
+                    tooltip: qsTr("Makes the search-box chat, AI Fill and AI Assist use the built-in Qwen")
+                    onClicked: Assistant.provider = "local"
+                }
+            }
+        }
+    }
+
     Row {
         id: tabs
-        anchors.top: status.bottom
+        anchors.top: connected.bottom
         x: Theme.pagePadding
         height: 32
         spacing: Theme.spacingSm
@@ -111,7 +216,7 @@ PanelFrame {
 
     AgentUsageView {
         anchors.top: tabs.bottom
-        anchors.bottom: footer.top
+        anchors.bottom: notice.top
         anchors.left: parent.left
         anchors.right: parent.right
         visible: root.showUsage
@@ -119,20 +224,22 @@ PanelFrame {
 
     EmptyState {
         anchors.top: tabs.bottom
-        anchors.bottom: footer.top
+        anchors.bottom: notice.top
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.margins: Theme.spacingLg
         visible: !root.showUsage && EditorState.mcp.toolLog.length === 0
         glyph: Theme.icons.linkTwo
         title: EditorState.mcp.running ? qsTr("No tool calls yet. What a connected agent does will show up here.")
-                                       : qsTr("Turn on agent access to let an assistant edit this project.")
+                                       : (LocalAi.anyModelInstalled
+                                          ? qsTr("Your built-in AI answers in the search box and AI Fill. Turn on agent access only for outside assistants such as Claude Code.")
+                                          : qsTr("Turn on agent access to let an assistant edit this project."))
     }
 
     ListView {
         id: list
         anchors.top: tabs.bottom
-        anchors.bottom: footer.top
+        anchors.bottom: notice.top
         anchors.left: parent.left
         anchors.right: parent.right
         visible: !root.showUsage && EditorState.mcp.toolLog.length > 0
