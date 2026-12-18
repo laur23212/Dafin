@@ -1981,6 +1981,7 @@ target_sources(driftapp PRIVATE
     src/app/mcp/tools/McpTracking.cpp
     src/app/mcp/tools/McpColor.cpp
     src/app/mcp/tools/McpAiFeatures.cpp
+    src/app/mcp/tools/McpCreative.cpp
     src/app/mcp/tools/McpEffectAuthoring.h
     src/app/mcp/tools/McpEffectAuthoring.cpp
     src/app/mcp/protocol/McpValidate.h

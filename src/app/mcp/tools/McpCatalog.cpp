@@ -1289,6 +1289,7 @@ const QList<Op> &ops()
 #include "app/mcp/tools/McpCatalogTrackingOps.inl"
 #include "app/mcp/tools/McpCatalogColorOps.inl"
 #include "app/mcp/tools/McpCatalogAiFeatureOps.inl"
+#include "app/mcp/tools/McpCatalogCreativeOps.inl"
     };
     return k;
 }
@@ -1410,6 +1411,9 @@ QStringList undoExemptOps()
         QStringLiteral("restore_clip"),        QStringLiteral("separate_stems"),
         QStringLiteral("find_highlights"),     QStringLiteral("make_short_clips"),
         QStringLiteral("tag_media"),           QStringLiteral("cancel_ai_feature"),
+        QStringLiteral("import_face_props"),   QStringLiteral("install_title_template"),
+        QStringLiteral("import_font"),         QStringLiteral("install_google_font"),
+        QStringLiteral("auto_split_source"),
         QStringLiteral("create_effect"),       QStringLiteral("update_effect"),
         QStringLiteral("delete_effect"),       QStringLiteral("export_effect"),
         QStringLiteral("set_acceleration"),    QStringLiteral("switch_angle"),
@@ -1595,6 +1599,11 @@ QString agentGuideText()
         "ai_fill to place an SVG or Lottie graphic you write. A missing model answers\n"
         "model_missing with the add-on id for install_addon.\n"
         "\n"
+        "Creative features: add_split_screen (canvas) puts clips or bin media side by side;\n"
+        "add_mask draws pen / polygon / brush masks and mask_to_effect_layer blurs just that area;\n"
+        "add_face_prop (effects); list_title_templates then add_text({preset}) and\n"
+        "set_template_control (text); set_source_ranges and make_subclips (media, Source Lab).\n"
+        "\n"
         "Titles and captions (text toolbox):\n"
         "1. list_text_presets, then add_text({text, preset}) or apply_text_preset on an existing\n"
         "   clip — a pack sets font, shading layers AND in/out/loop animation in one go.\n"
@@ -1622,12 +1631,12 @@ QJsonObject catalogPayload(const QJsonObject &args)
     };
     static const Box boxes[] = {
         {"media", "Import (absolute paths only — resolve fuzzy names with your own filesystem tools), "
-                   "read the media bin before placing clips, fix a sideways asset."},
+                   "read the media bin before placing clips, fix a sideways asset, Source Lab ranges / markers / ratings."},
         {"timeline", "Tracks, place/move/trim/split/delete clips, ripple/gap, overlap, selection, undo."},
-        {"canvas", "Transform, flip, blend, mask, fade, constant speed, reverse, animation, stabilisation, orientation, shape styling (layers, geometry)."},
+        {"canvas", "Transform, flip, blend, mask, fade, constant speed, reverse, animation, stabilisation, orientation, shape styling (layers, geometry), split screens, pen/polygon/brush masks."},
         {"playback", "Seek, play, pause, In/Out work area."},
-        {"text", "Title/caption clips: style packs, shading layers, looks, gradients/effects, in/out/loop animation presets, fonts."},
-        {"effects", "Video/audio effects and transitions."},
+        {"text", "Title/caption clips: style packs, title templates and their controls, shading layers, looks, gradients/effects, in/out/loop animation presets, fonts (import, Google Fonts)."},
+        {"effects", "Video/audio effects and transitions, face props."},
         {"project", "Canvas size, background, metadata, save, and export."},
         {"keyframes", "Animate clip and effect properties over time."},
         {"speed", "Speed ramps (retimed clips) and reading custom fade curves."},

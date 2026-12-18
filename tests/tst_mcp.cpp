@@ -227,6 +227,7 @@ private slots:
     void trackingToolboxDrivesTheTracker();
     void colorToolboxGradesClips();
     void aiFeatureOpsReachTheControllers();
+    void creativeOpsReachThePanels();
     void sceneOpsAcceptClipRef();
     void addEffectReportsHost();
     void graphicsAtTheSameTimeStackOnTheirOwnLanes();
@@ -493,10 +494,10 @@ void McpTest::catalogOpsIncludeWhen()
     // Budgets, not targets: ~420 ops (raised for 5.0.0: camera, masks, motion expressions, scene shapes and
     // Motion Graphics toolboxes, ~29.5 KB / ~14.3 KB) with one-line "when" hints. Raise only with new ops.
     const qsizetype compactSize = QJsonDocument(compact).toJson(QJsonDocument::Compact).size();
-    QVERIFY2(compactSize < 34000, qPrintable(QStringLiteral("compact catalog is %1 bytes").arg(compactSize)));
+    QVERIFY2(compactSize < 36000, qPrintable(QStringLiteral("compact catalog is %1 bytes").arg(compactSize)));
     const qsizetype briefSize = QJsonDocument(drift::mcp::catalogPayload({{QStringLiteral("brief"), true}}))
                                     .toJson(QJsonDocument::Compact).size();
-    QVERIFY2(briefSize < 16500, qPrintable(QStringLiteral("brief catalog is %1 bytes").arg(briefSize)));
+    QVERIFY2(briefSize < 17000, qPrintable(QStringLiteral("brief catalog is %1 bytes").arg(briefSize)));
 
     const QJsonObject cat = drift::mcp::catalogPayload(
         {{QStringLiteral("guide"), true}, {QStringLiteral("endpoints"), true}});
@@ -9512,6 +9513,99 @@ void McpTest::aiFeatureOpsReachTheControllers()
     QCOMPARE(r.value(QStringLiteral("current")).toInt(), 0);
     QCOMPARE(errorOf("ai_fill", {{QStringLiteral("clip"), video.id}, {QStringLiteral("svg"), svgDoc("#0000ff")}}),
              QStringLiteral("not_found"));
+}
+
+void McpTest::creativeOpsReachThePanels()
+{
+    QStandardPaths::setTestModeEnabled(true);
+    AssetLibrary library;
+    AppController state(&library);
+    drift::mcp::McpDispatcher dispatcher(&state);
+
+    for (const char *op : {"list_split_layouts", "add_split_screen", "get_split_screen", "set_split_screen",
+                           "set_split_cell", "list_masks", "add_mask", "edit_mask", "mask_path_key",
+                           "convert_clip_to_mask", "mask_to_effect_layer", "list_face_props", "add_face_prop",
+                           "import_face_props", "list_title_templates", "template_controls", "set_template_control",
+                           "install_title_template", "import_font", "install_google_font", "source_marks",
+                           "set_source_ranges", "edit_source_markers", "rate_asset", "make_subclips",
+                           "auto_split_source"})
+        QVERIFY2(drift::mcp::isKnownOp(QLatin1String(op)), op);
+
+    drift::Track videoTrack{.type = drift::TrackType::Video};
+    drift::Clip video;
+    video.id = QStringLiteral("picture");
+    video.type = drift::ClipType::Video;
+    video.name = QStringLiteral("shot.mp4");
+    video.path = QStringLiteral("/nonexistent/shot.mp4");
+    video.timelineDuration = drift::secondsToUs(10.0);
+    video.srcOut = drift::secondsToUs(10.0);
+    videoTrack.clips.append(video);
+    state.project()->tracks().append(videoTrack);
+    const QJsonObject onVideo{{QStringLiteral("clip"), video.id}};
+    const auto errorOf = [&](const char *op, const QJsonObject &args = {}) {
+        return apply1(dispatcher, op, args).value(QStringLiteral("error")).toString();
+    };
+
+    // Split screen: the layouts answer; an unknown one is refused; a split screen clip is made and edited.
+    QJsonObject r = apply1(dispatcher, "list_split_layouts");
+    QVERIFY2(r.value(QStringLiteral("ok")).toBool(), qPrintable(dump(r)));
+    const QJsonArray layouts = r.value(QStringLiteral("layouts")).toArray();
+    QVERIFY(!layouts.isEmpty());
+    QCOMPARE(errorOf("add_split_screen", {{QStringLiteral("layout"), QStringLiteral("no-such-layout")}}), QStringLiteral("not_found"));
+    QCOMPARE(errorOf("get_split_screen", onVideo), QStringLiteral("type_mismatch"));
+    QCOMPARE(errorOf("add_split_screen", {{QStringLiteral("layout"), layouts.first()[QStringLiteral("id")].toString()},
+                                          {QStringLiteral("clips"), QJsonArray{video.id}}}),
+             QStringLiteral("bad_args")); // one clip is not a split screen
+    r = apply1(dispatcher, "add_split_screen", {{QStringLiteral("layout"), layouts.first()[QStringLiteral("id")].toString()},
+                                                {QStringLiteral("at"), 20.0}});
+    QVERIFY2(r.value(QStringLiteral("ok")).toBool(), qPrintable(dump(r)));
+    const QString split = r.value(QStringLiteral("clip")).toString();
+    QVERIFY(!split.isEmpty());
+    const int cells = layouts.first()[QStringLiteral("cells")].toInt();
+    QCOMPARE(r.value(QStringLiteral("cellViews")).toArray().size(), cells);
+    r = apply1(dispatcher, "set_split_screen", {{QStringLiteral("clip"), split}, {QStringLiteral("border_width"), 6.0},
+                                                {QStringLiteral("border_color"), QStringLiteral("#ff0000")}});
+    QVERIFY2(r.value(QStringLiteral("ok")).toBool(), qPrintable(dump(r)));
+    QCOMPARE(errorOf("set_split_cell", {{QStringLiteral("clip"), split}, {QStringLiteral("cell"), cells}}), QStringLiteral("bad_args"));
+    QCOMPARE(errorOf("set_split_cell", {{QStringLiteral("clip"), split}, {QStringLiteral("cell"), 0}, {QStringLiteral("zoom"), 2.0}}),
+             QStringLiteral("bad_state")); // an empty cell has nothing to frame
+
+    // Masks: a rectangle is drawn, listed, edited and removed.
+    r = apply1(dispatcher, "list_masks", onVideo);
+    QVERIFY2(r.value(QStringLiteral("ok")).toBool(), qPrintable(dump(r)));
+    QCOMPARE(r.value(QStringLiteral("masks")).toArray().size(), 0);
+    QCOMPARE(errorOf("add_mask", {{QStringLiteral("clip"), video.id}, {QStringLiteral("type"), QStringLiteral("polygon")},
+                                  {QStringLiteral("points"), QJsonArray{QJsonObject{{QStringLiteral("x"), 0.1}, {QStringLiteral("y"), 0.1}}}}}),
+             QStringLiteral("bad_args"));
+    r = apply1(dispatcher, "add_mask", {{QStringLiteral("clip"), video.id}, {QStringLiteral("type"), QStringLiteral("ellipse")}});
+    QVERIFY2(r.value(QStringLiteral("ok")).toBool(), qPrintable(dump(r)));
+    const QString mask = r.value(QStringLiteral("mask")).toString();
+    QVERIFY(!mask.isEmpty());
+    QCOMPARE(r.value(QStringLiteral("masks")).toArray().size(), 1);
+    r = apply1(dispatcher, "edit_mask", {{QStringLiteral("mask"), mask}, {QStringLiteral("invert"), true}});
+    QVERIFY2(r.value(QStringLiteral("ok")).toBool(), qPrintable(dump(r)));
+    QCOMPARE(apply1(dispatcher, "list_masks", onVideo).value(QStringLiteral("masks")).toArray().first()[QStringLiteral("invert")].toBool(), true);
+    QCOMPARE(errorOf("edit_mask", {{QStringLiteral("mask"), QStringLiteral("no-such-mask")}}), QStringLiteral("not_found"));
+    QVERIFY(apply1(dispatcher, "edit_mask", {{QStringLiteral("mask"), mask}, {QStringLiteral("remove"), true}}).value(QStringLiteral("ok")).toBool());
+    QCOMPARE(apply1(dispatcher, "list_masks", onVideo).value(QStringLiteral("masks")).toArray().size(), 0);
+
+    // Face props, title templates and fonts: the lists answer; bad ids and paths are refused.
+    QVERIFY(apply1(dispatcher, "list_face_props").value(QStringLiteral("ok")).toBool());
+    QCOMPARE(errorOf("add_face_prop", {{QStringLiteral("clip"), video.id}, {QStringLiteral("prop"), QStringLiteral("no-such-prop")}}),
+             QStringLiteral("not_found"));
+    QCOMPARE(errorOf("import_face_props", {{QStringLiteral("path"), QStringLiteral("/nonexistent/props.zip")}}), QStringLiteral("not_found"));
+    r = apply1(dispatcher, "list_title_templates", {{QStringLiteral("limit"), 5}});
+    QVERIFY2(r.value(QStringLiteral("ok")).toBool(), qPrintable(dump(r)));
+    QVERIFY(r.value(QStringLiteral("templates")).toArray().size() <= 5);
+    QCOMPARE(errorOf("template_controls", onVideo), QStringLiteral("type_mismatch"));
+    QCOMPARE(errorOf("install_title_template", {{QStringLiteral("path"), QStringLiteral("/nonexistent/title.json")}}), QStringLiteral("not_found"));
+    QCOMPARE(errorOf("import_font", {{QStringLiteral("path"), QStringLiteral("relative.ttf")}}), QStringLiteral("not_found"));
+    QCOMPARE(errorOf("install_google_font"), QStringLiteral("bad_args"));
+
+    // Source Lab: an unknown bin item is refused; ratings are -1..1 (the schema).
+    QCOMPARE(errorOf("source_marks", {{QStringLiteral("asset"), QStringLiteral("no-such-asset")}}), QStringLiteral("not_found"));
+    QCOMPARE(errorOf("rate_asset", {{QStringLiteral("asset"), QStringLiteral("no-such-asset")}, {QStringLiteral("rating"), 3}}),
+             QStringLiteral("bad_args"));
 }
 
 // The detail row of one clip from inspect({clip}).

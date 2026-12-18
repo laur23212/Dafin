@@ -72,6 +72,7 @@ Tracks work done on `main` **since the last public release**. Use this to see wh
 - AI agents can download a direct link to a file (the tab's **Paste a direct file link** box) into Media, and put it on the timeline.
 - AI agents can now run any editor shortcut action, add adjustment layers, set a track's volume, pan, solo and name, apply the Speed tab's ramp presets, and pick which audio track of a multi-track recording a clip plays.
 - AI agents can use the installed AI features: restore and upscale video, split voice from music, find highlights and make shorts, tag media by what is in it, and place AI Fill graphics they write, with versions.
+- AI agents can make split screens, draw pen, polygon and brush masks (and blur just the masked area), add face props, use title templates and their controls, add fonts, and mark good takes in Source Lab.
 - AI agents can colour-grade: read and set any grade value, apply, import and manage looks (LUTs), add film grain, bloom and the other finishing effects, grade the whole timeline and copy a grade to every clip.
 - AI agents can use motion tracking: make a title, sticker or overlay follow something in the video in one step, or add point and planar trackers, track them, and attach clips, masks or a stabilize to them.
 - AI agents can uninstall add-ons, install a signed add-on file and check for add-on updates. When a model's licence needs your OK, or a provider needs your API key, the agent opens the right Settings or Extras page for you instead of failing silently.

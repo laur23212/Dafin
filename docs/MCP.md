@@ -235,22 +235,23 @@ All return `{started:true}` immediately. Every field below except `export` lives
 | `stabilize_clip` | Per-clip `stabilizing` / `stabilizeProgress` / `stabilizeStatus` on the detail clip row |
 | `restore_clip` | `{job_id}` (or `wait`): poll `get_job`; the result is a new bin item (`asset` when waited) |
 | `separate_stems`, `find_highlights`, `make_short_clips`, `tag_media` | Block for `wait` seconds and return the result; with `wait:0` they return `{started}`: poll `ai_feature_status`, stop with `cancel_ai_feature({feature})` |
+| `auto_split_source`, `install_google_font` | Block for `wait` seconds; `auto_split_source` with `wait:0` returns `{started}` (call `source_marks` later) |
 | `transcribe`, `diarize`, `tts_generate`, `sfx_generate`, `add_voice`, `voiceover_from_subtitles`, `estimate_depth` | Return `{job_id}` instead: poll `get_job({id})` until `active` is false, then read `ok` plus `result` or `error`. `cancel_job({id})` stops one. `inspect({detail:true}).jobs.list` keeps recent jobs, finished ones included |
 
 ## Toolbox reference
 
 | Toolbox | When to use |
 |---------|-------------|
-| `media` | Import (paths/bytes, optionally into a bin `folder`), list, rename, remove, replace, export still, bin folders (`list_folders`, `create_folder`, `move_asset_to_folder`, `rename_folder`, `delete_folder`), `set_asset_rotation` (lossless orientation override for a sideways video), PDF clips (`inspect_pdf`, `set_pdf_options`) — see [PDF documents](#pdf-documents) |
+| `media` | Import (paths/bytes, optionally into a bin `folder`), list, rename, remove, replace, export still, bin folders (`list_folders`, `create_folder`, `move_asset_to_folder`, `rename_folder`, `delete_folder`), `set_asset_rotation` (lossless orientation override for a sideways video), PDF clips (`inspect_pdf`, `set_pdf_options`) — see [PDF documents](#pdf-documents); Source Lab marks — see [Creative features](#creative-features): `source_marks`, `set_source_ranges`, `edit_source_markers`, `rate_asset`, `make_subclips`, `auto_split_source`. |
 | `timeline` | Tracks, clips, selection, ripple/gap, bookmarks, copy/paste, A/V link |
-| `canvas` | Transform (including 3D rotation, position Z, anchor point and perspective), flip, blend, mask, fade, speed, reverse, animation, stabilisation, `set_clip_orientation` (lossless 0/90/180/270 for a video clip), shape styling (`set_shape_style`: the same shading-layer stack captions have — `layers` / `layer` patches, `add_shape_layer` … — plus geometry knobs; the legacy flat `fill`/`stroke` keys still land on the `fill`/`stroke` layers) — see [Shapes](#shapes) |
+| `canvas` | Transform (including 3D rotation, position Z, anchor point and perspective), flip, blend, mask, fade, speed, reverse, animation, stabilisation, `set_clip_orientation` (lossless 0/90/180/270 for a video clip), shape styling (`set_shape_style`: the same shading-layer stack captions have — `layers` / `layer` patches, `add_shape_layer` … — plus geometry knobs; the legacy flat `fill`/`stroke` keys still land on the `fill`/`stroke` layers) — see [Shapes](#shapes); Split screens and the Masking panel — see [Creative features](#creative-features): `list_split_layouts`, `add_split_screen`, `get_split_screen`, `set_split_screen`, `set_split_cell`, `list_masks`, `add_mask`, `edit_mask`, `mask_path_key`, `convert_clip_to_mask`, `mask_to_effect_layer`. |
 | `playback` | Seek, play, pause, In/Out work area |
-| `text` | Title and caption clips, style packs (`list_text_presets`, user presets), fonts, shading layers (fill/stroke/shadow/glow/extrude), gradient presets and shader effects, looks, In/Out/Loop animation presets, Lottie preset import |
+| `text` | Title and caption clips, style packs (`list_text_presets`, user presets), fonts, shading layers (fill/stroke/shadow/glow/extrude), gradient presets and shader effects, looks, In/Out/Loop animation presets, Lottie preset import; Title templates and fonts — see [Creative features](#creative-features): `list_title_templates`, `template_controls`, `set_template_control`, `install_title_template`, `import_font`, `install_google_font`. |
 | `shapes` | Builtin shapes, stickers, emoji |
 | `motion` | Lottie animations and SVG drawings as vector clips: add, inspect, swap the document, re-theme through slots or the `svg.*` element overrides |
 | `model3d` | 3D models (glTF binary `.glb`) as model clips: add, inspect, pick the animation, pose and light them — see [3D models](#3d-models) |
 | `subtitles` | Subtitle clips, cues, import/export, Whisper generation |
-| `effects` | Video/audio effects, transitions, templates, effect clipboard, writing new ones into My Effects — see [Custom effects](#custom-effects) |
+| `effects` | Video/audio effects, transitions, templates, effect clipboard, writing new ones into My Effects — see [Custom effects](#custom-effects); Face props: `list_face_props`, `add_face_prop`, `import_face_props`. |
 | `project` | Open/new/save/package, canvas, background, metadata, export |
 | `keyframes` | Property animation keys and tangents — clip transform, `fx.<i>.<param>`, `mask.<key>`, on text/subtitle clips `text.<key>` (pixelSize, letterSpacing, lineHeight, boxPadding, pathBend, warpAmount) or `text.layer.<id>.<field>` (opacity, offsetX, offsetY, blur, width, spread, trimStart, trimEnd, dashOffset, sketchLength, sketchDeviation, color.r/g/b/a, gradient.angle/offset/scale/center.x/y, gradient.stop.n.pos, effect.<param> for an effect paint's scalar params); the old names outlineWidth, shadowBlur, glowRadius, gradientAngle, color.r… still resolve onto the stroke/shadow/glow/fill layers. On shape clips the same layer fields as `shape.layer.<id>.<field>` (a fresh shape's layers are `fill` and `stroke`) plus `shape.<cornerRadius|points|innerRatio|headSize|thickness|tailX|tailSize>`; on SVG clips `vector.svg.…` (see Motion); on PDF clips `pdf.scrollX`, `pdf.scrollY` (page units) and `pdf.zoom` (0.1..10) (see PDF documents); on 3D model clips `model3d.ambient` and `model3d.light<n>_<x\|y\|z\|intensity\|radius\|cone\|aimX\|aimY>` (n 1..4), with the model placed by the clip transform (see 3D models). `set_keyframe` on a property the clip does not have fails `bad_args` |
 | `speed` | Speed ramps; reading custom fade curves (write them with `set_fade_curve` in `canvas`) |
@@ -505,6 +506,28 @@ licence in the app) and call again.
   `list_media_tags({tag:"dog"})`.
 - **AI Fill**: you write the graphic. `ai_fill({start, end, svg | lottie, prompt})` places it as a
   versioned graphic clip; `ai_fill({clip, svg})` adds a version, `switch_ai_fill_version` goes back.
+
+### Creative features
+
+- **Split screen** (`canvas`): `list_split_layouts`, then `add_split_screen({layout, clips})` to put
+  clips already on the timeline into the cells, or `add_split_screen({layout, assets, at})` for a
+  split screen clip filled with bin media. `set_split_cell({clip, cell, asset | clear | swap_with |
+  zoom, pan_x, pan_y | muted})` changes one cell; `set_split_screen` the layout, border and length.
+- **Masks** (`canvas`): `add_mask({clip, type})` draws a rectangle, ellipse, polygon, pen (with
+  curve handles) or brush mask, like the Masking panel (`set_mask` is the clip's own single shape).
+  `list_masks` gives the mask ids for `edit_mask` (feather, invert, combine mode, remove) and
+  `mask_path_key` (shape keys over time). `mask_to_effect_layer({mask, effect})` blurs only the
+  masked area; `convert_clip_to_mask` uses a picture clip as a matte for the clip below.
+- **Face props** (`effects`): `list_face_props`, `add_face_prop({clip, prop})` (the prop follows the
+  face track: `detect_faces` first), `import_face_props({path})` for a .zip or folder.
+- **Title templates and fonts** (`text`): `list_title_templates({q})`, then
+  `add_text({text, preset:<template id>})`; `template_controls` and `set_template_control` change
+  its quick controls. `install_title_template({path})` checks and installs a template .json.
+  `import_font({path})` adds a font file; `install_google_font({family})` downloads one.
+- **Source Lab** (`media`): marks on a bin item, in source seconds. `set_source_ranges` (the good
+  takes), `edit_source_markers`, `rate_asset`; `auto_split_source` makes one range per shot and
+  `make_subclips` turns ranges into bin items.
+- **Export queue**: `export_video` renders now; the app's queued exports are not reachable yet.
 
 ### Colour grading
 
