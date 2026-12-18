@@ -297,8 +297,9 @@ Item {
 
         function step(depth) { return Math.min(24, 6 + depth * 0.4) }
 
-        // Mouse: horizontal only. Slow at the edge of the zone, full speed once the pointer is well
-        // outside the timeline, so one gesture can cross the whole project.
+        // Mouse: left and right, and (Dafin) up and down. Slow at the edge of the zone, full speed
+        // once the pointer is well outside the timeline, so one gesture can cross the whole
+        // project, or reach a track that is scrolled out of sight.
         function mouseScroll() {
             const panel = area.panel
             const viewW = panel.timelineViewW
@@ -313,7 +314,27 @@ Item {
                 depth = px - (viewW - edgeX)
                 dir = 1
             }
-            if (dir === 0) {
+            // Dafin: the same for the top and bottom of the track area (below the ruler). The zone
+            // is narrower than the sideways one, so a clip moved along the first or last visible
+            // row does not set the view running; only a pointer at the edge or beyond does.
+            let depthY = 0
+            let dirY = 0
+            if (panel.seekHeaderHeight !== undefined && panel.timelineViewH !== undefined) {
+                const py = renderer.mapToItem(area.timelineColumn, 0, renderer.dragPointer.y).y
+                           + panel.seekHeaderHeight - panel.timelineViewY
+                const usableTop = panel.seekHeaderHeight
+                const edgeY = Math.min(28, Math.max(0, panel.timelineViewH - usableTop) * 0.15)
+                if (edgeY > 0) {
+                    if (py < usableTop + edgeY) {
+                        depthY = usableTop + edgeY - py
+                        dirY = -1
+                    } else if (py > panel.timelineViewH - edgeY) {
+                        depthY = py - (panel.timelineViewH - edgeY)
+                        dirY = 1
+                    }
+                }
+            }
+            if (dir === 0 && dirY === 0) {
                 heldMs = 0
                 return
             }
@@ -324,8 +345,10 @@ Item {
                 return
             const ease = Math.max(0.2, Math.min(1, (heldMs - 120) / 300))
             const t = Math.min(1, depth / (edgeX + 60))
-            const applied = panel.dragEdgeScroll(dir * (3 + 33 * t) * ease, 0)
-            if (applied.x !== 0)
+            const tY = Math.min(1, depthY / 90)
+            const applied = panel.dragEdgeScroll(dir === 0 ? 0 : dir * (3 + 33 * t) * ease,
+                                                 dirY === 0 ? 0 : dirY * (3 + 27 * tY) * ease)
+            if (applied.x !== 0 || applied.y !== 0)
                 renderer.refreshDrag()
         }
 

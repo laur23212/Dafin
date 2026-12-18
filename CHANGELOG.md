@@ -1,5 +1,6 @@
 # Unreleased changes
 
+- Timeline: the view now also scrolls up and down while you drag. Holding a clip at the top or bottom edge of the tracks scrolls to the tracks (and the empty rows) out of sight, and the same goes for a file or library item dragged over the top or bottom edge. Dragging near the left or right edge already scrolled sideways; files dragged in from the file manager scroll sideways now too.
 - Canvas presets: five more layouts under More (Instagram 1:1, Standard 4:3, Vertical 4:5, Cinema 21:9, Business 3:4).
 - Stickers: 12 new arrow and cursor stickers (Ring and Arrow, Diagonal Nudge, Cartoon, Molded, Plain, Outlined Left, Rounded, Oscillating and Black Shadow arrows; Pixel Click, Heart and Beveled cursors), in **Annotations**; the three cursors are also in **UI & utility**.
 - Stickers › Online: **Lordicon**, with thousands of free animated icons that come in as Lottie stickers and play on the timeline. It needs a free Lordicon API token, added in Settings › Asset Providers. Credit Lordicon in videos that use them.

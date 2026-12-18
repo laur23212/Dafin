@@ -1743,8 +1743,9 @@ PanelFrame {
 
     // Library drags on the desktop are native drags: the pointer cannot be captured, so a drop
     // target must exist under it everywhere it can go. The track-label column has one (below), and
-    // while a drag from inside the app hovers the timeline this timer scrolls the view when the
-    // pointer rests near its left or right edge, so the start (and any far point) can be reached.
+    // while a drag (from inside the app, or a file from the file manager) hovers the timeline this
+    // timer scrolls the view when the pointer rests near its left or right edge, or (Dafin) its
+    // top or bottom edge, so the start, any far point and any track can be reached.
     //
     // `dragPreviewer` re-previews the drag at a content point; it was built from the drag event
     // once, because the event itself is not kept past its handler.
@@ -1754,6 +1755,10 @@ PanelFrame {
     property var dragOwner: null
     property real dragViewX: 0
     property real dragColumnY: 0
+    // Dafin: the pointer's y within the visible timeline (ruler included), kept so the view can be
+    // scrolled up and down when the drag rests near the top or bottom edge. NaN over the label
+    // corner, where the landing row is fixed and there is nothing to scroll toward.
+    property real dragViewY: Number.NaN
     // Set while the drag is over the track labels: the landing stays at 0:00:00 however far the
     // edge auto-scroll has carried the view, instead of following the view's left edge.
     property bool dragPinsToStart: false
@@ -1762,14 +1767,18 @@ PanelFrame {
     // Hover entry point for every timeline drop target. `previewer(x, y)` shows the landing at a
     // content x and track-column y; `viewX` is the pointer's x within the visible timeline (it is
     // negative over the label column). `pinStart` keeps the landing at time 0.
-    function trackAssetDrag(owner, previewer, contentX, columnY, viewX, pinStart) {
+    function trackAssetDrag(owner, previewer, contentX, columnY, viewX, pinStart, noVerticalScroll) {
         dragOwner = owner
         dragPreviewer = previewer
         dragViewX = viewX
         dragColumnY = columnY
+        dragViewY = noVerticalScroll === true ? Number.NaN
+                                              : columnY + flick.headerHeight - flick.contentY
         dragPinsToStart = pinStart === true
         previewInSlotLayout(previewer, Math.max(0, contentX), columnY)
-        if (inAppDragLive && !dragEdgeScrollTimer.running)
+        // Dafin: also for files dragged in from the file manager, which have no in-app flag; the
+        // drop target's exit and drop events end the tracking for them (onExited / onDropped).
+        if (!dragEdgeScrollTimer.running)
             dragEdgeScrollTimer.start()
     }
 
@@ -1787,7 +1796,9 @@ PanelFrame {
     // labels was over nothing that took a drop and was lost. They land it at 0:00:00 in the row
     // under the pointer; `columnY` is that pointer's track-column y.
     function labelsDragHover(owner, drop, columnY) {
-        trackAssetDrag(owner, timelineAssetDrop.previewerFor(drop), 0, columnY, -1, true)
+        // The corner has no row of its own to scroll toward; the headers scroll like the tracks.
+        trackAssetDrag(owner, timelineAssetDrop.previewerFor(drop), 0, columnY, -1, true,
+                       owner === cornerAssetDrop)
     }
 
     function labelsDragExit(owner) {
@@ -1810,10 +1821,11 @@ PanelFrame {
         // Wider than the touch band, and eased: the closer to the edge (or past it, over the
         // labels), the faster, so a clip can be walked to the start without overshooting.
         readonly property real band: 64
+        readonly property real bandVertical: 40
         readonly property real maxSpeed: 18
 
         onTriggered: {
-            if (!root.dragPreviewer || !root.inAppDragLive) {
+            if (!root.dragPreviewer) {
                 root.stopAssetDragTracking()
                 return
             }
@@ -1823,14 +1835,31 @@ PanelFrame {
                 dx = -maxSpeed * Math.min(1, (band - vx) / band)
             else if (vx > flick.width - band)
                 dx = maxSpeed * Math.min(1, (vx - (flick.width - band)) / band)
-            if (dx === 0)
+            // Dafin: up and down, so a track out of sight (or the spare rows past the first and
+            // last track) can be reached with the same drag. Below the ruler only.
+            var dy = 0
+            const vy = root.dragViewY
+            if (!isNaN(vy)) {
+                const top = flick.headerHeight
+                const bandY = Math.min(bandVertical, Math.max(0, flick.height - top) * 0.25)
+                if (bandY > 0) {
+                    if (vy < top + bandY)
+                        dy = -maxSpeed * Math.min(1, (top + bandY - vy) / bandY)
+                    else if (vy > flick.height - bandY)
+                        dy = maxSpeed * Math.min(1, (vy - (flick.height - bandY)) / bandY)
+                }
+            }
+            if (dx === 0 && dy === 0)
                 return
-            const applied = root.dragEdgeScroll(dx, 0)
-            if (applied.x === 0)
+            const applied = root.dragEdgeScroll(dx, dy)
+            if (applied.x === 0 && applied.y === 0)
                 return
             // The pointer has not moved, so no hover event comes: re-preview against the view
             // that just scrolled, or the outline would stay pinned to what scrolled away. Over the
-            // labels the landing is 0:00:00, wherever the view has got to.
+            // labels the landing is 0:00:00, wherever the view has got to. The pointer stays at
+            // the same place in the view, so its track-column y moves with contentY.
+            if (!isNaN(vy))
+                root.dragColumnY = vy - flick.headerHeight + flick.contentY
             root.previewInSlotLayout(root.dragPreviewer,
                                      root.dragPinsToStart ? 0 : Math.max(0, root.dragViewX) + flick.contentX,
                                      root.dragColumnY)
