@@ -160,8 +160,10 @@ Item {
             scroller.lastTick = Date.now() - 5000
             const before = flick.contentY
             scroller.tick()
-            // 1200 px/s for the capped 50 ms is at most 60 px, not 6000.
-            verify(flick.contentY - before <= 61)
+            // The pointer is 60 px into the band: speed(60) px/s for the capped 50 ms (66 px), not
+            // for the 5000 ms of the stall (6600 px).
+            const cap = scroller.speed(60) * 0.05
+            verify(flick.contentY - before <= cap + 1)
         }
     }
 }
