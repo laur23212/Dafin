@@ -1,3 +1,25 @@
+# HANDOFF: drag-select autoscroll follows the pointer like Filmora, branch `claude/marquee-proportional-scroll`
+Base: `origin/dafin-edition` (e9e66fb). One commit. NOT pushed: the user asked for files for a push chat (CLAUDE.md rules 2-3).
+Replaces the hold/ramp of `claude/marquee-ease-in`, which is already in this base: on any conflict in
+`TimelineMarqueeScroll.qml` or `tst_marqueescroll.qml` this branch wins.
+From two new recordings (Filmora and Dafin, same drag-select, 60 fps, frame-by-frame measurement of scroll and pointer):
+- Filmora: no hold, no ramp over time. Speed = about 20 to 23 px/s per pixel of pointer depth: 125 px/s 5 px into the band,
+  425 px/s at the edge of the tracks, 750 to 1150 px/s once outside. Held still, the speed stays constant.
+- Dafin: nothing, then a flat 100 px/s whatever the pointer did.
+Done (row "Drag-select scrolls the timeline" in `DAFIN.md`, rewritten):
+- `TimelineMarqueeScroll.qml`: `holdDelay`, `rampTime`, `rampStart`, `step()`, `ease()`, `heldSince` removed. New
+  `gain` 22, `maxSpeed` 2400, `edge` 20, `speed(depth)`, `axisSpeed()` (px/s); `tick()` moves `speed * dt`, dt = real time
+  since the last tick (first tick 16 ms, capped 50 ms). Edge rules (start inside a band, panel API) unchanged.
+- `tst_marqueescroll.qml`: hold/ramp tests replaced by: starts at once, speed proportional to depth, further out is faster,
+  a brush only creeps, far outside runs fast, back to the middle stops at once, swing reverses at once, a stalled frame
+  does not leap. Original six behaviour tests kept.
+- `CHANGELOG.md`, `DAFIN.md`.
+Run: nothing compiled or run here (no Qt in the cloud session). The numbers were checked in a Python mirror of the scroller
+against the Filmora pointer trace (within about 12 %). CI decides.
+Check after the build (Windows): drag a box and hold the pointer just inside the bottom edge: slow creep; at the edge of the
+tracks: brisk; outside the timeline: fast. Pointer back to the middle: stops. Wheel during a drag still works.
+Tuning: `gain` (feel), `edge` (band width), `maxSpeed` in the scroller. If a short delay is wanted again, add it in `tick()`.
+
 # HANDOFF: GIF title effects (22 templates, 9 Title FX effects, 11 fonts), branch `claude/gif-title-effects`
 Base: `origin/dafin-edition` (065ae87). One commit. NOT pushed: the user asked for files for a push chat, which
 merges it (CLAUDE.md rules 2-3). No Qt in the cloud session: **not compiled or run in Dafin; CI is the first build.**

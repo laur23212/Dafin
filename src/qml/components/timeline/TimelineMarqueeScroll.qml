@@ -3,10 +3,14 @@ import QtQuick
 // Dafin: Filmora's drag-select autoscroll. While the selection box is dragged to an edge of the
 // timeline (or past it), the view scrolls that way and the box stays with the pointer; the corner
 // where the drag began stays with its clip, so the box grows over what scrolls into sight.
-// Like Filmora, the scroll eases in: the pointer has to be held at the edge for `holdDelay`
-// before anything moves, then the speed ramps up over `rampTime` to a calm top speed, so a box
-// that only brushes an edge does not run away and a long hold sweeps the whole timeline.
-// Only QtQuick here, so tests/qml/marquee can load it with a stand-in panel and view.
+//
+// Measured on screen recordings of Filmora and Dafin side by side: Filmora does not wait and does
+// not ramp up over time. The speed is simply proportional to how far the pointer is into the edge
+// band, so it starts the instant the pointer gets there, creeps when the pointer only just touches
+// the band (about 22 px/s for each pixel in), reaches roughly 440 px/s at the very edge of the tracks
+// and over 1000 px/s once the pointer is well outside the timeline. Dafin used to hold 1.5 s
+// and then crawl at a flat 100 to 300 px/s, which felt stuck. Now the pointer is the throttle.
+// Only QtQuick here, so tests/qml/marqueescroll can load it with a stand-in panel and view.
 Item {
     id: scroller
 
@@ -20,68 +24,53 @@ Item {
     property point pointer
     property point pressedAt
 
-    readonly property real edge: 28
+    // Width of the edge band, inside the view, where scrolling starts.
+    readonly property real edge: 20
 
-    // Ease-in, in milliseconds (properties so the test can shorten them). Measured on Filmora:
-    // about 1.5 s at the edge before the view starts to move, then it speeds up over about a second.
-    property int holdDelay: 1500
-    property int rampTime: 1000
-    // Share of the full speed right when the ramp starts (Filmora creeps before it accelerates).
-    readonly property real rampStart: 0.2
+    // Scroll speed in px/s for every pixel the pointer is into the band (or past it). Filmora
+    // measures 20 to 23: about 440 px/s at the edge of the tracks, 880 px/s 20 px further out.
+    property real gain: 22
+    // Safety ceiling for a pointer thrown far off screen, px/s.
+    property real maxSpeed: 2400
 
-    // When the pointer began its current stay in an edge band (ms since epoch), 0 when it is not
-    // in one, and which way it is pushing (so a swing from the bottom edge to the top starts over).
-    property real heldSince: 0
-    property string heldDirection: ""
+    // When the last tick ran (ms since epoch), 0 while the drag is not scrolling: the distance
+    // moved is speed times the real time between ticks, so a slow frame does not slow the view.
+    property real lastTick: 0
 
     function press(p) {
         pressedAt = p
         pointer = p
-        heldSince = 0
-        heldDirection = ""
+        lastTick = 0
     }
 
-    // Pixels per tick at full speed for a pointer `depth` px into the edge band (more than `edge`
-    // once outside): 2 px (125 px/s) where the band begins, up to 5 px (310 px/s) well outside.
-    function step(depth) {
-        return Math.min(5, 2 + depth * 0.1)
+    // Px/s for a pointer `depth` px into the edge band (more than `edge` once outside the view).
+    function speed(depth) {
+        return Math.min(maxSpeed, gain * depth)
     }
 
-    // 0 until the hold delay has passed, then rampStart..1 over the ramp time, eased in.
-    function ease(heldMs) {
-        if (heldMs < holdDelay)
-            return 0
-        const t = Math.min(1, (heldMs - holdDelay) / Math.max(1, rampTime))
-        return rampStart + (1 - rampStart) * t * t
-    }
-
-    // Signed step along one axis; 0 away from the edges. A drag that began inside a band has to
+    // Signed px/s along one axis; 0 away from the edges. A drag that began inside a band has to
     // move towards that edge first, so a box started on the bottom row does not run off on its own.
-    function axisStep(at, from, low, high) {
+    function axisSpeed(at, from, low, high) {
         if (at < low + edge && (at < from - 4 || at < low))
-            return -step(low + edge - at)
+            return -speed(low + edge - at)
         if (at > high - edge && (at > from + 4 || at > high))
-            return step(at - (high - edge))
+            return speed(at - (high - edge))
         return 0
     }
 
     function tick() {
-        const dx = axisStep(pointer.x, pressedAt.x, 0, view.width)
-        const dy = axisStep(pointer.y, pressedAt.y, headerHeight, view.height)
-        if (dx === 0 && dy === 0) {
-            heldSince = 0
-            heldDirection = ""
+        const now = Date.now()
+        // The first tick after the pointer reaches an edge counts as one normal frame; a stall
+        // (a dialog, the machine busy) is capped so the view does not leap afterwards.
+        const dt = lastTick === 0 ? 0.016 : Math.min(0.05, (now - lastTick) / 1000)
+        const vx = axisSpeed(pointer.x, pressedAt.x, 0, view.width)
+        const vy = axisSpeed(pointer.y, pressedAt.y, headerHeight, view.height)
+        if (vx === 0 && vy === 0) {
+            lastTick = 0
             return
         }
-        const direction = Math.sign(dx) + "," + Math.sign(dy)
-        const now = Date.now()
-        if (heldSince === 0 || direction !== heldDirection) {
-            heldSince = now
-            heldDirection = direction
-        }
-        const f = ease(now - heldSince)
-        if (f > 0)
-            panel.dragEdgeScroll(dx * f, dy * f)
+        lastTick = now
+        panel.dragEdgeScroll(vx * dt, vy * dt)
     }
 
     Timer {
@@ -90,10 +79,8 @@ Item {
         running: scroller.panel !== undefined && scroller.panel.marqueeActive
         onTriggered: scroller.tick()
         onRunningChanged: {
-            if (!running) {
-                scroller.heldSince = 0
-                scroller.heldDirection = ""
-            }
+            if (!running)
+                scroller.lastTick = 0
         }
     }
 

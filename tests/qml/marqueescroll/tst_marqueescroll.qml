@@ -41,9 +41,8 @@ Item {
             flick.contentX = 0
             flick.contentY = 0
             fakePanel.updates = 0
-            // The real hold is 1.5 s; shortened so the tests stay quick.
-            scroller.holdDelay = 150
-            scroller.rampTime = 150
+            scroller.gain = 22
+            scroller.maxSpeed = 2400
         }
 
         function drag(from, to) {
@@ -95,64 +94,74 @@ Item {
             compare(flick.contentY, at)
         }
 
-        function test_furtherOutIsFaster() {
-            verify(scroller.step(60) > scroller.step(5))
-            compare(scroller.step(1000), 5)
-        }
-
-        function test_easeCurveHoldsThenRampsUp() {
-            scroller.holdDelay = 1500
-            scroller.rampTime = 1000
-            compare(scroller.ease(0), 0)
-            compare(scroller.ease(1499), 0)
-            compare(scroller.ease(1500), scroller.rampStart)
-            verify(scroller.ease(2000) > scroller.ease(1600))
-            compare(scroller.ease(2500), 1)
-            compare(scroller.ease(60000), 1)
-        }
-
-        function test_nothingMovesUntilTheHoldDelayPasses() {
-            scroller.holdDelay = 400
+        // Filmora starts at once: no hold at the edge before the first pixel moves.
+        function test_startsAtOnceWithNoHold() {
             drag(Qt.point(400, 100), Qt.point(400, 340))
-            wait(200)
-            compare(flick.contentY, 0)
-            tryVerify(() => flick.contentY > 0)
+            wait(120)
+            verify(flick.contentY > 10)
         }
 
-        function test_leavingTheEdgeStartsTheHoldOver() {
-            scroller.holdDelay = 400
+        // The speed is the pointer's depth into the band times the gain, about 22 px/s a pixel.
+        function test_speedIsProportionalToDepth() {
+            compare(scroller.speed(0), 0)
+            compare(scroller.speed(10), 10 * scroller.gain)
+            compare(scroller.speed(scroller.edge), scroller.edge * scroller.gain)
+            compare(scroller.speed(40), 40 * scroller.gain)
+            // About what Filmora measures: 440 px/s at the edge of the tracks.
+            verify(Math.abs(scroller.speed(scroller.edge) - 440) < 40)
+            compare(scroller.speed(100000), scroller.maxSpeed)
+        }
+
+        function test_furtherOutIsFaster() {
+            const edge = scroller.axisSpeed(290, 100, 40, 300)
+            const outside = scroller.axisSpeed(340, 100, 40, 300)
+            verify(edge > 0)
+            verify(outside > edge)
+            compare(scroller.axisSpeed(150, 100, 40, 300), 0)
+            verify(scroller.axisSpeed(10, 200, 40, 300) < 0)
+        }
+
+        // Just touching the band creeps: 3 px in is about 66 px/s, so a quarter second moves ~17 px.
+        function test_aBrushOfTheEdgeOnlyCreeps() {
+            drag(Qt.point(400, 100), Qt.point(400, 283))
+            wait(250)
+            verify(flick.contentY > 0)
+            verify(flick.contentY < 40)
+        }
+
+        // Well outside the view the same quarter second covers far more than at the band's edge.
+        function test_farOutsideRunsFast() {
+            drag(Qt.point(400, 100), Qt.point(400, 360))
+            wait(250)
+            verify(flick.contentY > 150)
+        }
+
+        function test_backToTheMiddleStopsAtOnce() {
             drag(Qt.point(400, 100), Qt.point(400, 340))
             tryVerify(() => flick.contentY > 0)
             scroller.pointer = Qt.point(400, 150)
             wait(60)
-            compare(scroller.heldSince, 0)
             const at = flick.contentY
-            scroller.pointer = Qt.point(400, 340)
-            wait(150)
+            wait(100)
             compare(flick.contentY, at)
-            tryVerify(() => flick.contentY > at)
         }
 
-        function test_swingingToTheOtherEdgeStartsTheHoldOver() {
-            scroller.holdDelay = 400
+        function test_swingingToTheOtherEdgeReversesAtOnce() {
             flick.contentY = 500
             drag(Qt.point(400, 150), Qt.point(400, 340))
             tryVerify(() => flick.contentY > 500)
             scroller.pointer = Qt.point(400, 10)
-            wait(150)
-            const at = flick.contentY
-            wait(100)
-            compare(flick.contentY, at)
-            tryVerify(() => flick.contentY < at)
+            tryVerify(() => flick.contentY < 500)
         }
 
-        function test_aBrushOfTheEdgeDoesNotRunAway() {
-            scroller.holdDelay = 400
+        function test_aStalledFrameDoesNotLeap() {
             drag(Qt.point(400, 100), Qt.point(400, 340))
-            wait(150)
-            scroller.pointer = Qt.point(400, 150)
-            wait(100)
-            compare(flick.contentY, 0)
+            tryVerify(() => flick.contentY > 0)
+            scroller.lastTick = Date.now() - 5000
+            const before = flick.contentY
+            scroller.tick()
+            // 1200 px/s for the capped 50 ms is at most 60 px, not 6000.
+            verify(flick.contentY - before <= 61)
         }
     }
 }
