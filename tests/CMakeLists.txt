@@ -711,6 +711,9 @@ qt_add_executable(tst_mcp
     ../src/app/workers/WorkerChannel.cpp
 )
 target_include_directories(tst_mcp PRIVATE ../src)
+if(MSVC)
+    target_compile_options(tst_mcp PRIVATE /bigobj)
+endif()
 target_link_libraries(tst_mcp PRIVATE Qt6::Test Qt6::Gui Qt6::Quick Qt6::Network Qt6::Multimedia Qt6::Concurrent driftcore driftengine)
 target_compile_definitions(tst_mcp PRIVATE DRIFT_VERSION="${PROJECT_VERSION}"
     DRIFT_TEST_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/data")
