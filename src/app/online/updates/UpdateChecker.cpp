@@ -1,4 +1,5 @@
 #include "app/online/updates/UpdateChecker.h"
+#include "core/base/CacheRetention.h"
 #include "core/base/CacheRoot.h"
 
 #include "app/online/updates/UpdateAsset.h"
@@ -1000,6 +1001,9 @@ void UpdateChecker::restoreStaged()
     const QString attempt = settings.value(settingsKey("attemptVersion")).toString();
     // An install helper still at work (this start came while it waits): judge it next time.
     const bool helperBusy = helperRunning();
+    // Dafin: installers already installed or overtaken do not stay on disk.
+    if (!helperBusy)
+        drift::retention::removeOldInstallers(updatesDir(), kCurrentVersion);
     if (!attempt.isEmpty() && !helperBusy) {
         QString result;
         QFile resultFile(installResultPath());

@@ -1,5 +1,7 @@
 #include "app/editor/ProjectFileController.h"
 #include "app/editor/ProjectSafety.h"
+#include "core/base/CacheRetention.h"
+#include "core/base/CacheRoot.h"
 #include "core/base/ResourceBudget.h"
 #include <optional>
 #include <QLocale>
@@ -82,6 +84,9 @@ QString materializeContentUrl(const QUrl &url);
 #endif
 
 namespace {
+// Dafin: the last two projects that used the cache (core/base/CacheRetention.h).
+const QString kCacheHistoryKey = QStringLiteral("storage/recentCacheUse");
+
 
 // Dafin: a project file is a .drift bundle or a ZIP project (engine/project/ZipProject.h); both
 // give the same manifest.
@@ -196,6 +201,9 @@ ProjectFileController::ProjectFileController(AppController *app, QObject *parent
             if (!m_recoveryAvailable)
                 deleteRecoveryFile();
         }
+        // Dafin: temporary files the last two projects did not use are deleted on the way out.
+        retireDocumentCache();
+        sweepRetiredCache();
     });
 
     // Dafin: the downloads folder is only cleaned of files no project still uses (SessionFiles).
@@ -413,6 +421,12 @@ void ProjectFileController::sweepExtractionDirs()
                 QFile::remove(file.absoluteFilePath());
         }
     }
+    // Dafin: what a crash kept the last run from deleting on the way out.
+    if (!othersRunning) {
+        drift::retention::sweepCache(drift::cacheRoot(),
+                                     QSettings().value(kCacheHistoryKey).toStringList(), liveFiles);
+    }
+
     // Left by the live vid.stab preview path and by the /tmp staging the filtergraph parser once
     // forced; nothing reads either any more.
     QDir(QDir(base).filePath(QStringLiteral("stabilization_temp"))).removeRecursively();
@@ -444,6 +458,41 @@ void ProjectFileController::sweepExtractionDirs()
     // there would be data loss rather than a re-derivable cache miss.
 #endif
 }
+void ProjectFileController::documentReplaced()
+{
+    ++m_documentSerial;
+    retireDocumentCache();
+}
+
+// Dafin: notes that the document being left (or closed) used its cache files, and remembers it as
+// one of the last two projects. See core/base/CacheRetention.h.
+void ProjectFileController::retireDocumentCache()
+{
+    if (!m_isolatedSession && !m_app->m_project.assets().isEmpty()) {
+        const QString root = QDir::cleanPath(drift::cacheRoot()) + QLatin1Char('/');
+        for (const drift::bundle::MediaEntry &media : drift::bundle::collectMedia(m_app->m_project, false)) {
+            if (QDir::cleanPath(media.originalPath).startsWith(root))
+                drift::retention::markUsed(media.originalPath);
+        }
+        QSettings settings;
+        settings.setValue(kCacheHistoryKey,
+                          drift::retention::addToHistory(settings.value(kCacheHistoryKey).toStringList(),
+                                                         m_app->m_project.id(),
+                                                         drift::retention::stintStartMs().load()));
+    }
+    drift::retention::startStint();
+}
+
+void ProjectFileController::sweepRetiredCache()
+{
+    if (m_isolatedSession || drift::instances::otherInstanceRunning())
+        return;
+    // Unsaved work kept for Restore still needs what it names.
+    QSet<QString> keep;
+    collectRecoveryStrings(recoveryFilePath(), &keep);
+    drift::retention::sweepCache(drift::cacheRoot(), QSettings().value(kCacheHistoryKey).toStringList(), keep);
+}
+
 // Brush strokes write a new matte PNG each time, and undo keeps the earlier ones reachable, so the
 // cache only grows during a session. A matte written this session that neither the document, an
 // undo state, a saved project's manifest nor the recovery snapshot names is unreachable. Only this session's mattes are

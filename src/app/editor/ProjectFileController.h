@@ -264,9 +264,11 @@ public:
     void reportMissingCatalogEntries();
     void sweepExtractionDirs();
     void sweepBrushMattes();
+    void retireDocumentCache();
+    void sweepRetiredCache();
     void detectRecoveryFile();
     // Dafin: another document replaced the open one; saves asked for the old one no longer apply.
-    void documentReplaced() { ++m_documentSerial; }
+    void documentReplaced();
 
 signals:
     void projectNameChanged();

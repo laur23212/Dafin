@@ -1,5 +1,6 @@
 #include "engine/media/thumbnails/FilmstripTileCache.h"
 
+#include "core/base/CacheRetention.h"
 #include "engine/media/thumbnails/MediaThumbnail.h"
 
 #include <QFileInfo>
@@ -125,6 +126,7 @@ QString FilmstripTileCache::tile(const QString &sourcePath, int level, qint64 in
     // A tile written by an earlier session is on disk but not in m_ready yet.
     const QString path = MediaThumbnail::tilePath(sourcePath, level, index, rotationCorrection);
     if (QFileInfo::exists(path)) {
+        drift::retention::markUsed(path); // Dafin: still wanted, so not swept
         if (m_ready.size() >= kMaxReadyEntries)
             m_ready.clear();
         m_ready.insert(key, path);

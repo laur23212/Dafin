@@ -1,3 +1,4 @@
+#include "core/base/CacheRetention.h"
 #include <QtTest>
 
 #include <QColor>
@@ -52,6 +53,7 @@ class CoreTest : public QObject
     Q_OBJECT
 
 private slots:
+    void cacheRetentionKeepsTheLastTwoProjects();
     // Dafin: keys made with the add-on's Chroma Key
     void addonChromaKeyMovesOntoDafinsParameters();
     // Dafin: protected source ranges and sampled content hash
@@ -9720,6 +9722,54 @@ void CoreTest::historyClipsJsonCacheGivesTheSameJson()
     QCOMPARE(cache.size(), 0);
 }
 
+
+// Dafin: what neither of the last two projects used is deleted; the rest stays.
+void CoreTest::cacheRetentionKeepsTheLastTwoProjects()
+{
+    namespace retention = drift::retention;
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString tiles = dir.filePath(QStringLiteral("thumbnails"));
+    QVERIFY(QDir().mkpath(tiles));
+    const auto write = [](const QString &path, int ageSeconds) {
+        QFile file(path);
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        file.write("x");
+        file.flush();
+        QVERIFY(file.setFileTime(QDateTime::currentDateTime().addSecs(-ageSeconds),
+                                 QFileDevice::FileModificationTime));
+    };
+    const QString old = tiles + QStringLiteral("/1_v3_t2_0.jpg");
+    const QString used = tiles + QStringLiteral("/1_v3_t2_1.jpg");
+    const QString kept = tiles + QStringLiteral("/1_v3_t2_2.jpg");
+    const QString cover = tiles + QStringLiteral("/1_v3_strip.jpg");
+    for (const QString &path : {old, used, kept, cover})
+        write(path, 3600);
+
+    const qint64 now = QDateTime::currentMSecsSinceEpoch();
+    QStringList history = retention::addToHistory({}, QStringLiteral("a"), now - 600000);
+    QCOMPARE(retention::cutoffMs(history), qint64(0)); // one project: nothing is deleted yet
+    history = retention::addToHistory(history, QStringLiteral("b"), now - 300000);
+    history = retention::addToHistory(history, QStringLiteral("b"), now); // reopened: same two
+    QCOMPARE(history.size(), 2);
+    QCOMPARE(retention::cutoffMs(history), now - 602000);
+
+    retention::startStint();
+    retention::markUsed(used);
+    retention::sweepCache(dir.path(), history, {QFileInfo(kept).absoluteFilePath()});
+    QVERIFY(!QFile::exists(old));
+    QVERIFY(QFile::exists(used));
+    QVERIFY(QFile::exists(kept));
+    QVERIFY(QFile::exists(cover));
+
+    const QString done = dir.filePath(QStringLiteral("Dafin-Setup-4.1.0-x64.exe"));
+    const QString next = dir.filePath(QStringLiteral("Dafin-Setup-5.6.0-x64.exe.part"));
+    write(done, 0);
+    write(next, 0);
+    retention::removeOldInstallers(dir.path(), QStringLiteral("5.5.1"));
+    QVERIFY(!QFile::exists(done));
+    QVERIFY(QFile::exists(next));
+}
 
 QTEST_MAIN(CoreTest)
 #include "tst_core.moc"
