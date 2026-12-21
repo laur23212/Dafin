@@ -18,6 +18,7 @@ Tracks work done on `main` **since the last public release**. Use this to see wh
 ---
 
 ## ✅ Fixed
+- Local AI: downloading a model into a folder you picked (another drive, say) no longer fails at once with "Cannot write to the download cache".
 - Agent access: when a Qwen model is already installed, the window no longer offers to install it again. It says the built-in AI needs no agent connection and offers **Use built-in AI (Qwen)**, and the Agent log says the built-in AI answers in the search box and AI Fill and that agent access is only for outside assistants.
 - **Flatpak build:** FreeType (scene titles) is now bundled as a source instead of downloaded, so the Flatpak builds in its no-network sandbox again.
 

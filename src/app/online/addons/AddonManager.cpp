@@ -1223,9 +1223,7 @@ void AddonManager::startDownload(const QString &id)
     const QString partial = transfer->packagePath + QStringLiteral(".part");
     const qint64 have = QFileInfo(partial).size();
     transfer->file.setFileName(partial);
-    // A model going to another drive: its cache folder is not made at startup.
-    QDir().mkpath(QFileInfo(partial).absolutePath());
-    if (!transfer->file.open(QIODevice::WriteOnly | QIODevice::Append)) {
+    if (!direct::openPartial(transfer->file)) {
         failTransfer(id, QStringLiteral("Cannot write to the download cache"));
         return;
     }
@@ -1500,7 +1498,7 @@ void AddonManager::startDirectFile(const std::shared_ptr<Transfer> &transfer)
     transfer->resumeFrom = have;
     transfer->bodyChecked = have == 0;
     transfer->file.setFileName(partial);
-    if (!transfer->file.open(QIODevice::WriteOnly | QIODevice::Append)) {
+    if (!direct::openPartial(transfer->file)) {
         failTransfer(id, QStringLiteral("Cannot write to the download cache"));
         return;
     }

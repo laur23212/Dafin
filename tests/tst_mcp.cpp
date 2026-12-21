@@ -12113,6 +12113,12 @@ void McpTest::localAiModelCanBeInstalledInAnotherFolder()
     QCOMPARE(drift::addon::addonInstallDir(id), QDir::cleanPath(target));
     QCOMPARE(drift::addon::addonDownloadCacheDir(id), QDir(other.path()).filePath(QStringLiteral("Dafin AI models/cache")));
     QVERIFY(direct::cachePath(*model, 0).startsWith(other.path()));
+    // Nothing has made that cache folder yet: starting the download must, or it fails with
+    // "Cannot write to the download cache".
+    QFile partial(direct::cachePath(*model, 0) + QStringLiteral(".part"));
+    QVERIFY(!QFileInfo::exists(QFileInfo(partial.fileName()).absolutePath()));
+    QVERIFY(direct::openPartial(partial));
+    partial.close();
     QCOMPARE(drift::addon::addonInstallDir(QStringLiteral("some.other.addon")),
              QDir(drift::addon::addonsDir()).filePath(QStringLiteral("some.other.addon")));
 

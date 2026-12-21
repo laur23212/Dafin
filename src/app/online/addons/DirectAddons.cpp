@@ -1447,6 +1447,12 @@ QString cachePath(const Addon &addon, int index)
         .filePath(QStringLiteral("%1-%2-%3-%4%5").arg(addon.id, addon.version).arg(index).arg(tag, name));
 }
 
+bool openPartial(QFile &file)
+{
+    QDir().mkpath(QFileInfo(file.fileName()).absolutePath());
+    return file.open(QIODevice::WriteOnly | QIODevice::Append);
+}
+
 namespace {
 QString termsKey(const Addon &addon)
 {

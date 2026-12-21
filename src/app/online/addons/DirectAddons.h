@@ -8,6 +8,8 @@
 
 #include <functional>
 
+class QFile;
+
 // Dafin: add-ons that do not come from Drift's store.
 //
 // The store (drift-addons.cutwire.org) only serves .driftpkg packs signed with the Drift team's
@@ -122,6 +124,10 @@ QJsonObject indexRow(const Addon &addon);
 // Where file `index` lands in the download cache, finished. While it downloads it is this path
 // plus ".part".
 QString cachePath(const Addon &addon, int index);
+
+// Opens a download's .part for appending, making its folder first: only Dafin's own cache folder
+// exists from startup, not the one beside a model folder the user picked.
+bool openPartial(QFile &file);
 
 // Dafin: whether the terms of this add-on version were accepted on this computer; recording that
 // they were. An add-on without terms counts as accepted.
