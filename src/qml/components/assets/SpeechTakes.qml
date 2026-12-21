@@ -19,7 +19,8 @@ Column {
     readonly property bool busy: EditorState.tts.running || EditorState.voices.encoding
     readonly property string currentKey: JSON.stringify([script.trim(), voiceId, language,
                                                          exaggeration.toFixed(3), options,
-                                                         EditorState.tts.pronunciations])
+                                                         EditorState.tts.pronunciations,
+                                                         EditorState.tts.optionsRevision])
     // The settings this view's takes were made with, and whether it is waiting for one.
     property string madeKey: ""
     property bool waiting: false
@@ -125,6 +126,43 @@ Column {
                 EditorState.tts.insertAtPlayhead(root.script, root.voiceId, root.language,
                                                  root.exaggeration, root.options,
                                                  root.fresh ? root.chosen : -1)
+            }
+        }
+    }
+
+    Row {
+        width: root.width
+        spacing: Theme.spacingSm
+        visible: !EditorState.tts.running
+
+        ThemedButton {
+            width: (root.width - parent.spacing) / 2
+            text: qsTr("Add to media")
+            variant: "secondary"
+            glyph: Theme.icons.plus
+            enabled: root.hasText && !root.busy
+            tooltip: qsTr("Make it an audio file in the media panel, to drag onto the timeline yourself")
+            onClicked: {
+                player.stop()
+                root.resultText = ""
+                EditorState.tts.addToMedia(root.script, root.voiceId, root.language, root.exaggeration,
+                                           root.options, root.fresh ? root.chosen : -1)
+            }
+        }
+
+        ThemedButton {
+            width: (root.width - parent.spacing) / 2
+            text: qsTr("Save file…")
+            variant: "secondary"
+            enabled: root.fresh && !root.busy
+            tooltip: root.fresh ? qsTr("Save the chosen take as an audio file")
+                                : qsTr("Press Preview first")
+            onClicked: {
+                const url = FileDialogs.saveFile(qsTr("Save speech"),
+                                                 [qsTr("FLAC audio (*.flac)"), qsTr("WAV audio (*.wav)")],
+                                                 "speech", "flac")
+                if (url && url.toString() !== "")
+                    EditorState.tts.saveTake(root.chosen, url)
             }
         }
     }

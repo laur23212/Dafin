@@ -54,6 +54,7 @@ AiToolPage {
             language: langBox.currentValue || ""
             tonesAvailable: enginePicker.canUseTones
             toneLimitation: enginePicker.toneLimitation
+            actedTones: enginePicker.engine.actedTones || []
         }
 
         Text {
@@ -68,7 +69,9 @@ AiToolPage {
             width: root.contentWidth
             enabled: !root.busy
             // The engine's own voices (Supertonic) or the voice library (Chatterbox, MOSS).
-            model: enginePicker.usesPresets ? enginePicker.presets : EditorState.voices
+            model: enginePicker.usesPresets ? enginePicker.presets
+                                                        : (enginePicker.mixedVoices ? enginePicker.mixedList
+                                                                                    : EditorState.voices)
             textRole: "name"
             valueRole: "id"
             Component.onCompleted: root.selectVoice(EditorState.tts.lastVoice)
@@ -112,6 +115,16 @@ AiToolPage {
             id: delivery
             width: root.contentWidth
             enabled: !EditorState.tts.running
+            showExpressiveness: !enginePicker.engine.id || !!enginePicker.engine.usesExpressiveness
+        }
+
+        EngineOptions {
+            width: root.contentWidth
+            enabled: !EditorState.tts.running
+            engine: enginePicker.engine
+            language: langBox.currentValue || ""
+            voiceId: voiceBox.currentValue || ""
+            editor: scriptField
         }
 
         SpeechTakes {

@@ -646,9 +646,12 @@ qt_add_executable(tst_mcp
     ../src/app/bin/MediaBinController.cpp
     ../src/app/bin/SourceLabController.cpp
     ../src/app/jobs/audio/TtsController.cpp
-    # Dafin: the voice engines TtsController builds (Chatterbox, Supertonic, MOSS).
+    # Dafin: the voice engines TtsController builds (Chatterbox, Supertonic, MOSS, and the ones
+    # audio.cpp runs, which find its engine through AiMusic).
     ../src/app/jobs/audio/TtsEngine.cpp
     ../src/app/jobs/audio/TtsEngines.cpp
+    ../src/app/jobs/audio/AudioCppTts.cpp
+    ../src/app/jobs/audio/AiMusic.cpp
     ../src/app/jobs/audio/MossTts.cpp
     ../src/app/jobs/audio/VoiceLibrary.cpp
     ../src/ui/preview/Outliner3dModel.cpp

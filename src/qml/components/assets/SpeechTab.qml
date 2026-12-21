@@ -122,6 +122,7 @@ Item {
                     language: langBox.currentValue || ""
                     tonesAvailable: enginePicker.canUseTones
                     toneLimitation: enginePicker.toneLimitation
+                    actedTones: enginePicker.engine.actedTones || []
                 }
 
                 ThemedLabel {
@@ -140,7 +141,9 @@ Item {
                         anchors.verticalCenter: parent.verticalCenter
                         enabled: !root.busy
                         // The engine's own voices (Supertonic) or the voice library (Chatterbox, MOSS).
-                        model: enginePicker.usesPresets ? enginePicker.presets : EditorState.voices
+                        model: enginePicker.usesPresets ? enginePicker.presets
+                                                        : (enginePicker.mixedVoices ? enginePicker.mixedList
+                                                                                    : EditorState.voices)
                         textRole: "name"
                         valueRole: "id"
                         Component.onCompleted: root.selectVoice(EditorState.tts.lastVoice)
@@ -151,19 +154,20 @@ Item {
                         id: previewButton
                         anchors.verticalCenter: parent.verticalCenter
                         readonly property bool playing: voicePlayer.playbackState === MediaPlayer.PlayingState
-                        readonly property string presetUrl: enginePicker.usesPresets
-                                                            ? root.presetSampleUrl(voiceBox.currentValue) : ""
-                        enabled: !enginePicker.usesPresets || presetUrl.length > 0
+                        readonly property bool preset: enginePicker.usesPresets
+                                                       || enginePicker.isPreset(voiceBox.currentValue)
+                        readonly property string presetUrl: preset ? root.presetSampleUrl(voiceBox.currentValue) : ""
+                        enabled: !preset || presetUrl.length > 0
                         glyph: playing ? Theme.icons.pause : Theme.icons.play
                         tooltip: playing ? qsTr("Stop")
-                                         : (enginePicker.usesPresets ? qsTr("Play an AI-generated sample of this voice")
+                                         : (preset ? qsTr("Play an AI-generated sample of this voice")
                                                                      : qsTr("Play the voice sample"))
                         onClicked: {
                             if (playing) {
                                 voicePlayer.stop()
                                 return
                             }
-                            voicePlayer.source = enginePicker.usesPresets
+                            voicePlayer.source = preset
                                                  ? presetUrl : EditorState.voices.referenceUrl(voiceBox.currentValue)
                             voicePlayer.play()
                         }
@@ -177,6 +181,7 @@ Item {
                                                     && !EditorState.voices.isBuiltIn(voiceBox.currentValue)
                         tooltip: qsTr("Tone samples, rename or delete this voice")
                         enabled: voiceBox.currentValue !== undefined && !root.busy && !enginePicker.usesPresets
+                                 && !enginePicker.isPreset(voiceBox.currentValue)
                         onClicked: voiceMenu.popup()
 
                         ThemedContextMenu {
@@ -298,6 +303,16 @@ Item {
                     id: delivery
                     width: parent.width
                     enabled: !EditorState.tts.running
+                    showExpressiveness: !enginePicker.engine.id || !!enginePicker.engine.usesExpressiveness
+                }
+
+                EngineOptions {
+                    width: parent.width
+                    enabled: !EditorState.tts.running
+                    engine: enginePicker.engine
+                    language: langBox.currentValue || ""
+                    voiceId: voiceBox.currentValue || ""
+                    editor: scriptEditor
                 }
 
                 SpeechTakes {

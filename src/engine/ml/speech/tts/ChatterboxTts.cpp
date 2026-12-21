@@ -41,9 +41,6 @@ constexpr int kMaxVoiceSamples = 20 * ChatterboxTts::kSampleRate;
 constexpr int kMaxNewTokens = 1000;
 constexpr int kChunkGapSamples = ChatterboxTts::kSampleRate * 120 / 1000;
 constexpr int kSpeechVocab = 6561; // ids from here up are control tokens, not speech
-// Dafin: how far a take (SpeechOptions::seed != 0) may stray from the most likely reading.
-constexpr float kTakeTemperature = 0.8f;
-constexpr float kTakeMinP = 0.05f;
 constexpr quint32 kVoiceMagic = 0x56425444; // "DTBV"
 constexpr quint32 kVoiceVersion = 1;
 constexpr qint64 kMaxVoiceTensorElements = 64 * 1024 * 1024;
@@ -160,8 +157,8 @@ struct ChatterboxTts::Impl
     std::vector<float> generateChunk(const QString &text, const QString &lang,
                                      const VoiceConditioning &voice, float exaggeration,
                                      const std::function<bool(double)> &progress, double base,
-                                     double span, quint32 seed, bool *cancelled,
-                                     QString *err);
+                                     double span, const SpeechOptions &options, quint32 seed,
+                                     bool *cancelled, QString *err);
 };
 
 bool ChatterboxTts::Impl::loadConstants(QString *err)
@@ -254,8 +251,8 @@ bool ChatterboxTts::Impl::ensureLoaded(QString *err)
 
 std::vector<float> ChatterboxTts::Impl::generateChunk(
     const QString &text, const QString &lang, const VoiceConditioning &voice, float exaggeration,
-    const std::function<bool(double)> &progress, double base, double span, quint32 seed,
-    bool *cancelled, QString *err)
+    const std::function<bool(double)> &progress, double base, double span,
+    const SpeechOptions &options, quint32 seed, bool *cancelled, QString *err)
 {
     std::vector<int64_t> ids = tokenizer.encode(text, lang);
     const int64_t textLen = int64_t(ids.size());
@@ -296,44 +293,65 @@ std::vector<float> ChatterboxTts::Impl::generateChunk(
         const auto textShape = textEmb[0].GetTensorTypeAndShapeInfo().GetShape();
         const int64_t hidden = textShape.back();
 
-        std::vector<float> embeds;
-        embeds.reserve(voice.condEmb.size() + size_t(textLen * hidden));
-        embeds.insert(embeds.end(), voice.condEmb.begin(), voice.condEmb.end());
-        embeds.insert(embeds.end(), textData, textData + textLen * hidden);
-        int64_t seqLen = voice.condEmbShape.at(1) + textLen;
-
-        std::vector<Ort::Value> cache;
-        cache.reserve(lmIn.size());
         const std::vector<float> noData(1);
         const int64_t pastShape[] = {1, numKvHeads, 0, headDim};
-        for (const std::string &name : lmIn) {
-            if (name.rfind("past_key_values.", 0) == 0)
-                cache.push_back(Ort::Value::CreateTensor<float>(
-                    mem, const_cast<float *>(noData.data()), 0, pastShape, 4));
-            else
-                cache.emplace_back(nullptr);
-        }
-
-        std::vector<int64_t> mask(size_t(seqLen), 1);
-        std::vector<char> penalised;
-        std::vector<int64_t> history{startToken};
         const std::vector<const char *> inN = cstrs(lmIn);
         const std::vector<const char *> outN = cstrs(lmOut);
 
-        for (int step = 0; step < kMaxNewTokens; ++step) {
+        // One reading of the script: its own inputs and key/value cache.
+        struct Stream
+        {
+            std::vector<float> embeds;
+            std::vector<Ort::Value> cache;
+        };
+        auto makeStream = [&](bool withText) {
+            Stream s;
+            s.embeds.reserve(voice.condEmb.size() + size_t(textLen * hidden));
+            s.embeds.insert(s.embeds.end(), voice.condEmb.begin(), voice.condEmb.end());
+            s.embeds.insert(s.embeds.end(), textData, textData + textLen * hidden);
+            if (!withText) {
+                // Guidance's other reading: the same voice, the words blanked (the speech start
+                // tokens stay).
+                float *rows = s.embeds.data() + voice.condEmb.size();
+                for (int64_t i = 0; i < textLen; ++i)
+                    if (ids[size_t(i)] < startToken)
+                        std::fill(rows + i * hidden, rows + (i + 1) * hidden, 0.0f);
+            }
+            s.cache.reserve(lmIn.size());
+            for (const std::string &name : lmIn) {
+                if (name.rfind("past_key_values.", 0) == 0)
+                    s.cache.push_back(Ort::Value::CreateTensor<float>(
+                        mem, const_cast<float *>(noData.data()), 0, pastShape, 4));
+                else
+                    s.cache.emplace_back(nullptr);
+            }
+            return s;
+        };
+
+        const float cfg = float(std::clamp(options.cfgWeight, 0.0, 1.0));
+        Stream cond = makeStream(true);
+        Stream uncond;
+        if (cfg > 0.0f)
+            uncond = makeStream(false);
+
+        int64_t seqLen = voice.condEmbShape.at(1) + textLen;
+        std::vector<int64_t> mask(size_t(seqLen), 1);
+
+        // The next-token scores after this stream's inputs; its cache moves on.
+        auto run = [&](Stream &s) {
             const int64_t embShape[] = {1, seqLen, hidden};
             const int64_t maskShape[] = {1, int64_t(mask.size())};
             std::vector<Ort::Value> ins;
             ins.reserve(lmIn.size());
             for (size_t k = 0; k < lmIn.size(); ++k) {
                 if (lmIn[k] == "inputs_embeds")
-                    ins.push_back(Ort::Value::CreateTensor<float>(mem, embeds.data(), embeds.size(),
+                    ins.push_back(Ort::Value::CreateTensor<float>(mem, s.embeds.data(), s.embeds.size(),
                                                                   embShape, 3));
                 else if (lmIn[k] == "attention_mask")
                     ins.push_back(Ort::Value::CreateTensor<int64_t>(mem, mask.data(), mask.size(),
                                                                     maskShape, 2));
                 else
-                    ins.push_back(std::move(cache[k]));
+                    ins.push_back(std::move(s.cache[k]));
             }
             auto outs = languageModel->Run(Ort::RunOptions{nullptr}, inN.data(), ins.data(),
                                            ins.size(), outN.data(), outN.size());
@@ -343,6 +361,24 @@ std::vector<float> ChatterboxTts::Impl::generateChunk(
             const int64_t rows = lshape[lshape.size() - 2];
             const float *last = outs[0].GetTensorData<float>() + (rows - 1) * vocabSize;
             std::vector<float> scores(last, last + vocabSize);
+            for (size_t i = 1; i < outs.size(); ++i)
+                s.cache[size_t(presentToPast[i])] = std::move(outs[i]);
+            return scores;
+        };
+
+        const float penalty = options.repetitionPenalty >= 1.0 ? float(options.repetitionPenalty)
+                                                               : repetitionPenalty;
+        std::vector<char> penalised;
+        std::vector<int64_t> history{startToken};
+
+        for (int step = 0; step < kMaxNewTokens; ++step) {
+            std::vector<float> scores = run(cond);
+            if (cfg > 0.0f) {
+                const std::vector<float> blank = run(uncond);
+                for (size_t i = 0; i < scores.size(); ++i)
+                    scores[i] += cfg * (scores[i] - blank[i]);
+            }
+            const int64_t vocabSize = int64_t(scores.size());
             if (penalised.empty()) {
                 penalised.assign(size_t(vocabSize), 0);
                 penalised[size_t(startToken)] = 1;
@@ -351,11 +387,12 @@ std::vector<float> ChatterboxTts::Impl::generateChunk(
                 if (t < 0 || t >= vocabSize)
                     continue;
                 float &sc = scores[size_t(t)];
-                sc = sc < 0 ? sc * repetitionPenalty : sc / repetitionPenalty;
+                sc = sc < 0 ? sc * penalty : sc / penalty;
             }
             const int64_t next = seed == 0
                 ? std::max_element(scores.begin(), scores.end()) - scores.begin()
-                : int64_t(sampleSpeechToken(scores, kTakeTemperature, kTakeMinP, takeRng));
+                : int64_t(sampleSpeechToken(scores, float(options.temperature), float(options.minP),
+                                            takeRng, float(options.topP)));
             generated.push_back(next);
             if (next == stopToken)
                 break;
@@ -366,14 +403,13 @@ std::vector<float> ChatterboxTts::Impl::generateChunk(
             if (!report(double(step + 1) / expectedTokens * 0.95))
                 return {};
 
-            for (size_t i = 1; i < outs.size(); ++i)
-                cache[size_t(presentToPast[i])] = std::move(outs[i]);
-
             std::vector<int64_t> idv{next}, posv{int64_t(step) + 1};
             auto e = embed(idv, posv);
             const auto eshape = e[0].GetTensorTypeAndShapeInfo().GetShape();
-            embeds.assign(e[0].GetTensorData<float>(),
-                          e[0].GetTensorData<float>() + elementCount(eshape));
+            cond.embeds.assign(e[0].GetTensorData<float>(),
+                               e[0].GetTensorData<float>() + elementCount(eshape));
+            if (cfg > 0.0f)
+                uncond.embeds = cond.embeds;
             seqLen = 1;
             mask.push_back(1);
         }
@@ -610,7 +646,8 @@ std::vector<float> ChatterboxTts::synthesize(const QString &text, const QString 
         // Each chunk of a take gets its own seed, so repeated lines do not come out identical.
         const quint32 seed = options.seed == 0 ? 0 : std::max<quint32>(1, options.seed + done);
         std::vector<float> wav = d->generateChunk(piece.text, lang, voice, exaggeration, progress,
-                                                  double(done) * span, span, seed, &cancelled, err);
+                                                  double(done) * span, span, options, seed, &cancelled,
+                                                  err);
         if (cancelled || wav.empty())
             return {};
         if (std::abs(pace - 1.0) > 0.001) {

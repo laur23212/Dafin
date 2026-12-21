@@ -5,9 +5,11 @@
 #include <QRegularExpression>
 #include <QString>
 #include <QStringList>
+#include <QVariantMap>
 
 #include <algorithm>
 #include <cmath>
+#include <functional>
 #include <iterator>
 #include <random>
 #include <vector>
@@ -24,6 +26,16 @@ struct SpeechOptions
     double pace = 1.0;
     // Silence where the script has a line break.
     int linePauseMs = 250;
+    // Chatterbox's own controls. The defaults are what Dafin always did.
+    // Classifier-free guidance ("CFG/Pace" in Chatterbox's app): 0 off, its app starts at 0.5.
+    // Above 0 the model reads every step twice, so speech takes about twice as long to make.
+    double cfgWeight = 0.0;
+    double temperature = 0.8;
+    double minP = 0.05;
+    double topP = 1.0;              // 1 turns it off
+    double repetitionPenalty = 0.0; // 0: the model's own (1.2)
+    // The chosen engine's own settings, by option id (TtsEngine::options).
+    QVariantMap engine;
 };
 
 struct SpeechSegment
@@ -443,7 +455,7 @@ inline QString dropToneSuggestions(const QString &script)
 // Draws one token from the logits: softmax at `temperature`, ignoring tokens less likely than
 // minP times the best one.
 inline size_t sampleSpeechToken(const std::vector<float> &scores, float temperature, float minP,
-                                std::mt19937 &rng)
+                                std::mt19937 &rng, float topP = 1.0f)
 {
     const size_t best = size_t(std::max_element(scores.begin(), scores.end()) - scores.begin());
     if (scores.empty() || temperature <= 0.0f)
@@ -459,6 +471,24 @@ inline size_t sampleSpeechToken(const std::vector<float> &scores, float temperat
     }
     if (total <= 0.0)
         return best;
+    if (topP > 0.0f && topP < 1.0f) {
+        // Nucleus: only the most likely choices that together make up topP of what is left.
+        std::vector<double> sorted = weights;
+        std::sort(sorted.begin(), sorted.end(), std::greater<double>());
+        double sum = 0.0, floor = sorted.front();
+        for (const double w : sorted) {
+            floor = w;
+            sum += w;
+            if (sum >= total * double(topP))
+                break;
+        }
+        total = 0.0;
+        for (double &w : weights) {
+            if (w < floor)
+                w = 0.0;
+            total += w;
+        }
+    }
     // Not std::discrete_distribution: its draws differ between standard libraries.
     double pick = double(rng()) / (double(std::mt19937::max()) + 1.0) * total;
     for (size_t i = 0; i < weights.size(); ++i) {

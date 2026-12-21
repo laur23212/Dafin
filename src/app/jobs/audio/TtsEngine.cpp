@@ -65,6 +65,99 @@ std::vector<float> speakWithPauses(const SpeakRequest &request, int sampleRate, 
     return out;
 }
 
+EngineOption numberOption(const QString &id, const QString &label, double value, double min, double max,
+                          double step, const QString &hint)
+{
+    EngineOption o;
+    o.id = id;
+    o.label = label;
+    o.hint = hint;
+    o.value = value;
+    o.min = min;
+    o.max = max;
+    o.step = step;
+    return o;
+}
+
+EngineOption intOption(const QString &id, const QString &label, int value, int min, int max,
+                       const QString &hint)
+{
+    EngineOption o = numberOption(id, label, value, min, max, 1.0, hint);
+    o.type = EngineOption::Type::Integer;
+    o.value = value;
+    return o;
+}
+
+EngineOption toggleOption(const QString &id, const QString &label, bool value, const QString &hint)
+{
+    EngineOption o;
+    o.id = id;
+    o.label = label;
+    o.hint = hint;
+    o.type = EngineOption::Type::Toggle;
+    o.value = value;
+    return o;
+}
+
+EngineOption choiceOption(const QString &id, const QString &label, const QStringList &values,
+                          const QStringList &labels, const QString &value, const QString &hint)
+{
+    EngineOption o;
+    o.id = id;
+    o.label = label;
+    o.hint = hint;
+    o.type = EngineOption::Type::Choice;
+    o.choices = values;
+    o.choiceLabels = labels;
+    o.value = value;
+    return o;
+}
+
+EngineOption textOption(const QString &id, const QString &label, const QString &hint)
+{
+    EngineOption o;
+    o.id = id;
+    o.label = label;
+    o.hint = hint;
+    o.type = EngineOption::Type::Text;
+    o.value = QString();
+    return o;
+}
+
+QVariant optionValue(const EngineOption &option, const QVariant &stored)
+{
+    if (!stored.isValid())
+        return option.value;
+    switch (option.type) {
+    case EngineOption::Type::Number:
+    case EngineOption::Type::Integer: {
+        bool ok = false;
+        const double v = stored.toDouble(&ok);
+        if (!ok || !std::isfinite(v))
+            return option.value;
+        const double clamped = std::clamp(v, option.min, option.max);
+        if (option.type == EngineOption::Type::Integer)
+            return int(std::lround(clamped));
+        return clamped;
+    }
+    case EngineOption::Type::Toggle:
+        return stored.toBool();
+    case EngineOption::Type::Choice:
+        return option.choices.contains(stored.toString()) ? QVariant(stored.toString()) : option.value;
+    case EngineOption::Type::Text:
+        return stored.toString();
+    }
+    return option.value;
+}
+
+QVariantMap optionValues(const QList<EngineOption> &options, const QVariantMap &stored)
+{
+    QVariantMap out;
+    for (const EngineOption &o : options)
+        out.insert(o.id, optionValue(o, stored.value(o.id)));
+    return out;
+}
+
 QStringList installedLanguages(const QList<TtsEngine *> &engines)
 {
     QStringList out;

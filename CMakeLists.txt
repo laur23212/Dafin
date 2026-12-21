@@ -1911,6 +1911,7 @@ target_sources(driftapp PRIVATE
     src/app/jobs/audio/TtsEngine.h
     src/app/jobs/audio/TtsEngine.cpp
     src/app/jobs/audio/TtsEngines.cpp
+    src/app/jobs/audio/AudioCppTts.cpp
     src/app/jobs/audio/MossTts.h
     src/app/jobs/audio/MossTts.cpp
     src/app/jobs/audio/AiMusic.h
@@ -2798,6 +2799,7 @@ qt_add_qml_module(drift
         src/qml/components/assets/AiModelDownload.qml
         src/qml/components/assets/SpeechTab.qml
         src/qml/components/assets/SpeechDelivery.qml
+        src/qml/components/assets/EngineOptions.qml
         src/qml/components/assets/SpeechTakes.qml
         src/qml/components/assets/SpeechScriptEditor.qml
         src/qml/components/assets/SpeechNotice.qml

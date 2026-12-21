@@ -53,6 +53,9 @@ class TtsController : public QObject
     Q_PROPERTY(bool suggesting READ suggesting NOTIFY suggestingChanged)
     // Bumped when an engine is installed or removed, or the engine chosen for a language changes.
     Q_PROPERTY(int engineRevision READ engineRevision NOTIFY enginesChanged)
+    // Move when an engine setting changes, and when the voice library's voices do.
+    Q_PROPERTY(int optionsRevision READ optionsRevision NOTIFY optionsChanged)
+    Q_PROPERTY(int voiceRevision READ voiceRevision NOTIFY voiceListChanged)
 
 public:
     static constexpr int kMaxTakes = 5;
@@ -70,7 +73,7 @@ public:
     TtsController(AppController *app, QObject *parent = nullptr);
     ~TtsController() override;
 
-    void setVoices(VoiceLibrary *voices) { m_voices = voices; }
+    void setVoices(VoiceLibrary *voices);
 
     bool available() const { return m_available; }
     bool modelLoaded() const { return m_loaded.load(); }
@@ -123,6 +126,21 @@ public:
     // (speech-samples/samples.json): [{voice, name, lang, text, url, referenceUrl}]. Only clips
     // whose file exists.
     Q_INVOKABLE QVariantList voiceSamples(const QString &engineId) const;
+    // The settings of the engine that reads `lang`: [{id, label, hint, type: "number" | "int" |
+    // "toggle" | "choice" | "text", value, def, min, max, step, choices: [{value, label}]}].
+    Q_INVOKABLE QVariantList engineOptions(const QString &lang, const QString &voiceId) const;
+    Q_INVOKABLE void setEngineOption(const QString &lang, const QString &id, const QVariant &value,
+                                     const QString &voiceId);
+    Q_INVOKABLE void resetEngineOptions(const QString &lang, const QString &voiceId);
+    // For an engine with voices of its own that also copies voices: both lists, [{id, name}].
+    // For the assistant's tools: every language any engine speaks, installed or not; the engine a
+    // preset voice belongs to (empty for a library voice); and what each installed engine offers.
+    QStringList spokenLanguages() const;
+    QString presetEngine(const QString &voiceId, const QString &lang) const;
+    QVariantList engineSummaries(const QString &lang) const;
+    Q_INVOKABLE QVariantList voiceChoices(const QString &lang) const;
+    int optionsRevision() const { return m_optionsRevision; }
+    int voiceRevision() const { return m_voiceRevision; }
     Q_INVOKABLE void warmUp();
     Q_INVOKABLE void cancel();
     // `options` in the calls below: {pace: 0.5..2, linePauseMs}; missing keys use the defaults.
@@ -142,6 +160,11 @@ public:
     Q_INVOKABLE QString insertAtPlayhead(const QString &text, const QString &voiceId,
                                          const QString &lang, double exaggeration,
                                          const QVariantMap &options = {}, int take = -1);
+    // The same speech as a file in the media bin only, to drag onto the timeline by hand.
+    Q_INVOKABLE QString addToMedia(const QString &text, const QString &voiceId, const QString &lang,
+                                   double exaggeration, const QVariantMap &options = {}, int take = -1);
+    // Copies take number `take` to `destination` (.flac or .wav). False, with finished(), on failure.
+    Q_INVOKABLE bool saveTake(int take, const QUrl &destination);
 
     // The subtitle clip at (trackIndex, clipIndex): one voiced clip per caption, on new audio tracks.
     // Each caption is read like a script (tone marks, pauses, pronunciation, pace); `options` as
@@ -158,6 +181,8 @@ public slots:
     void refreshAvailability();
 
 signals:
+    void optionsChanged();
+    void voiceListChanged();
     void availableChanged();
     void loadStateChanged();
     void runningChanged();
@@ -201,7 +226,12 @@ private:
     QList<dafin::speech::TtsEngine *> engineList() const;
     dafin::speech::TtsEngine *engineById(const QString &id) const;
     dafin::speech::TtsEngine *engineForLanguage(const QString &lang) const;
-    QVariantMap engineRow(const dafin::speech::TtsEngine *engine) const;
+    QVariantMap engineRow(const dafin::speech::TtsEngine *engine, const QString &lang = {}) const;
+    // The user's settings for `engine` (every option, defaults where untouched).
+    QVariantMap storedOptions(const dafin::speech::TtsEngine *engine, const QString &lang,
+                              const QString &voiceId) const;
+    QString placeTake(const QString &text, const QString &voiceId, const QString &lang,
+                      double exaggeration, const QVariantMap &options, int take, bool place);
     // Says why nothing can be spoken in `lang`, for finished(false, ...).
     QString noEngineMessage(const QString &lang) const;
     void finishSuggestion(const QString &script, const QStringList &allowed, const QByteArray &body,
@@ -244,4 +274,6 @@ private:
     dafin::speech::MossServer *m_moss = nullptr;
     std::vector<std::unique_ptr<dafin::speech::TtsEngine>> m_engines;
     int m_engineRevision = 0;
+    int m_optionsRevision = 0;
+    int m_voiceRevision = 0;
 };

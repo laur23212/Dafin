@@ -19,6 +19,8 @@ Column {
     // colouring bar is greyed out and `toneLimitation` says why. Marks already in the text stay.
     property bool tonesAvailable: true
     property string toneLimitation: ""
+    // Tones the engine performs without a sample of the voice.
+    property var actedTones: []
 
     readonly property var catalog: EditorState.tts.toneCatalog()
     readonly property var styles: catalog.filter(t => t.style)
@@ -31,7 +33,9 @@ Column {
     readonly property string plain: EditorState.tts.plainText(area.text)
     readonly property var missing: {
         void EditorState.voices.toneRevision
-        return root.tonesAvailable ? EditorState.tts.missingTones(area.text, root.voiceId) : []
+        const acted = root.catalog.filter(t => root.actedTones.indexOf(t.id) >= 0).map(t => t.label)
+        return root.tonesAvailable
+               ? EditorState.tts.missingTones(area.text, root.voiceId).filter(l => acted.indexOf(l) < 0) : []
     }
     readonly property bool suggested: area.text.indexOf("[~") >= 0 && EditorState.tts.hasSuggestions(area.text)
 
@@ -51,11 +55,26 @@ Column {
         area.insert(start, wrapped)
         area.select(start, start + wrapped.length)
         const entry = catalog.find(t => t.id === id)
-        if (have.indexOf(id) < 0)
+        if (have.indexOf(id) < 0 && actedTones.indexOf(id) < 0)
             note = { text: qsTr("%1 is marked, but this voice has no %1 sample yet, so it would be read plainly. Add one: the … button next to the voice › Add a tone sample.").arg(entry.label),
                      warning: true }
         else
             note = null
+    }
+
+    // An engine's own mark (a laugh, a breath) at the cursor. A "word" in it stands for the
+    // selected words.
+    function insertMark(text) {
+        const start = area.selectionStart
+        const end = area.selectionEnd
+        if (start !== end && text.indexOf("word") >= 0) {
+            const wrapped = text.replace("word", area.getText(start, end))
+            area.remove(start, end)
+            area.insert(start, wrapped)
+            return
+        }
+        const before = area.cursorPosition > 0 ? area.getText(area.cursorPosition - 1, area.cursorPosition) : ""
+        area.insert(area.cursorPosition, (before && !/\s/.test(before) ? " " : "") + text + " ")
     }
 
     function clearMarks() {
@@ -133,6 +152,7 @@ Column {
         id: chip
         required property var tone
         readonly property bool available: root.have.indexOf(tone.id) >= 0
+                                          || root.actedTones.indexOf(tone.id) >= 0
 
         hoverEnabled: true
         // Dafin: a click must not take the focus from the script (the caret stays where it was);

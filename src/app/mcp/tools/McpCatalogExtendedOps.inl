@@ -2208,9 +2208,10 @@
           "consent (errors not_configured / consent_required tell you what to ask for). Async: "
           "returns {job_id}; the job result has {asset, clip?, duration, path}. Voice ids come from "
           "list_voices; omitted = the default set in Settings. provider \"local\" runs this machine's voice "
-          "engine for the language instead (Chatterbox; Supertonic 3 or MOSS-TTS v1.5 for Romanian and others, "
-          "whichever is installed and chosen): free, no key (local_tts_status); voice is a list_local_voices id, "
-          "language/exaggeration apply, and place defaults to off (bin only). "
+          "engine for the language instead (Chatterbox, Supertonic 3, MOSS-TTS v1.5, Kitten TTS or Audio8-TTS, "
+          "whichever is installed and chosen): free, no key (local_tts_status); voice is a list_local_voices id "
+          "or an engine's preset voice, language/exaggeration apply, engine and engine_options override the "
+          "user's choice for this one reading, and place defaults to off (bin only). "
           "Local text may mark how parts are read with [id]...[/id] (styles news, theatre, casual, story; "
           "tones cheerful, excited, calm, wistful, sad, irritated, furious, disgusted, nervous, scared, "
           "surprised, sarcastic), stress words with [stress]...[/stress], and pauses with [pause 1.5s]; a mark "
@@ -2219,7 +2220,9 @@
                         {QStringLiteral("text"), stringProp(QStringLiteral("What to say (≤5000 characters)"))},
                         {QStringLiteral("voice"), stringProp(QStringLiteral("Voice id (ElevenLabs voice_id / Fish reference_id / local list_local_voices id)"))},
                         {QStringLiteral("model"), stringProp(QStringLiteral("Model id; omitted = Settings default (eleven_multilingual_v2 / s2.1-pro)"))},
-                        {QStringLiteral("language"), stringProp(QStringLiteral("ElevenLabs: ISO language code to enforce. local: Chatterbox language code (local_tts_status), default the last used"))},
+                        {QStringLiteral("language"), stringProp(QStringLiteral("ElevenLabs: ISO language code to enforce. local: language code (local_tts_status), default the last used"))},
+                        {QStringLiteral("engine"), stringProp(QStringLiteral("local only: an engine id from local_tts_status; default the user's choice"))},
+                        {QStringLiteral("engine_options"), QJsonObject{{QStringLiteral("type"), QStringLiteral("object")}, {QStringLiteral("description"), QStringLiteral("local only: {option_id: value} from that engine's options in local_tts_status")}}},
                         {QStringLiteral("exaggeration"), numberProp(QStringLiteral("local only: expressiveness, default the last used (0.5 at first)"), 0.25, 2)},
                         {QStringLiteral("speed"), numberProp(QStringLiteral("Speaking rate (ElevenLabs 0.7–1.2, Fish 0.5–2)"))},
                         {QStringLiteral("stability"), numberProp(QStringLiteral("ElevenLabs voice setting"), 0, 1)},
@@ -2250,8 +2253,9 @@
           "stt_model}. Keys are never returned.",
           objectSchema({}), true, false, true },
         { "local_tts_status", "voice", "Is local TTS ready",
-          "Local Chatterbox voice model: {available, model_loaded, loading, running, addon_id, "
-          "languages:[{code,label}], last_voice, last_language, last_exaggeration}. available false = "
+          "Local voice engines: {available, model_loaded, loading, running, addon_id, languages:[{code,label}], "
+          "engines:[{id,name,preset_voices,options}] (installed ones, for last_language), last_voice, "
+          "last_language, last_exaggeration}. available false = "
           "install addon_id first. warm_up starts loading the model now (about a minute) so the next "
           "generation doesn't wait; it returns at once.",
           objectSchema({{QStringLiteral("warm_up"), propWithDefault(boolProp(QStringLiteral("Start loading the model if it isn't loaded")), false)}}),

@@ -1,5 +1,6 @@
 # Unreleased changes
 
+- Speech: every voice engine now shows all of its own settings, under **options** below the delivery controls. New voices you can install: **Audio8-TTS** and three **Kitten TTS** models. **Add to media** turns the speech into an audio file you can drag onto the timeline, and **Save file…** saves it as FLAC or WAV.
 - Timeline: dragging the selection box to the edge of the timeline now scrolls the view like Filmora does. It starts at once instead of after a 1.5 s wait, and the further past the edge you hold the pointer, the faster it goes (a slow creep when you only touch the edge, over 1000 px/s when you are well outside). Before, it waited and then crawled at a flat 100 px/s.
 - Timeline: the view now also scrolls up and down while you drag. Holding a clip at the top or bottom edge of the tracks scrolls to the tracks (and the empty rows) out of sight, and the same goes for a file or library item dragged over the top or bottom edge. Dragging near the left or right edge already scrolled sideways; files dragged in from the file manager scroll sideways now too.
 - Canvas presets: five more layouts under More (Instagram 1:1, Standard 4:3, Vertical 4:5, Cinema 21:9, Business 3:4).

@@ -13,6 +13,8 @@
 
 #include <QCoreApplication>
 #include <QDir>
+#include <QSaveFile>
+#include <QDataStream>
 #include <QFileInfo>
 #include <QFile>
 #include <QLocale>
@@ -54,6 +56,35 @@ QString speechPath(const QString &text, const QString &engine = QStringLiteral("
     return QDir(drift::generatedAudioDir())
         .filePath(QStringLiteral("tts-%1-%2-%3.flac")
                       .arg(engine, slugFor(text), QUuid::createUuid().toString(QUuid::Id128).left(8)));
+}
+
+// Sample rate of a take saved as WAV (the engines answer at 24 to 48 kHz).
+constexpr int kSavedWavRate = 48000;
+
+bool writeWav16(const QString &path, const std::vector<float> &pcm, int rate, QString *err)
+{
+    QSaveFile file(path);
+    if (!file.open(QIODevice::WriteOnly)) {
+        *err = file.errorString();
+        return false;
+    }
+    QDataStream out(&file);
+    out.setByteOrder(QDataStream::LittleEndian);
+    const quint32 dataBytes = quint32(pcm.size() * 2);
+    out.writeRawData("RIFF", 4);
+    out << quint32(36 + dataBytes);
+    out.writeRawData("WAVEfmt ", 8);
+    out << quint32(16) << quint16(1) << quint16(1) << quint32(rate) << quint32(rate * 2) << quint16(2)
+        << quint16(16);
+    out.writeRawData("data", 4);
+    out << dataBytes;
+    for (const float v : pcm)
+        out << qint16(std::lround(std::clamp(v, -1.0f, 1.0f) * 32767.0f));
+    if (out.status() != QDataStream::Ok || !file.commit()) {
+        *err = file.errorString();
+        return false;
+    }
+    return true;
 }
 
 // Mid-sentence joins between parts read from different samples (a tone mark inside a sentence).
@@ -194,6 +225,10 @@ TtsController::TtsController(AppController *app, QObject *parent)
         }));
     m_engines.push_back(dafin::speech::makeSupertonicEngine());
     m_engines.push_back(dafin::speech::makeMossEngine(m_moss));
+    m_engines.push_back(dafin::speech::makeAudio8Engine());
+    m_engines.push_back(dafin::speech::makeKittenTts2Engine());
+    m_engines.push_back(dafin::speech::makeKittenTts2MiniEngine());
+    m_engines.push_back(dafin::speech::makeKittenMiniEngine());
     m_poll.setInterval(150);
     connect(&m_poll, &QTimer::timeout, this, &TtsController::pollJob);
     refreshAvailability();
@@ -201,7 +236,7 @@ TtsController::TtsController(AppController *app, QObject *parent)
 
 void TtsController::refreshAvailability()
 {
-    // Any engine will do: Chatterbox, Supertonic or MOSS.
+    // Any engine will do.
     bool now = false;
     for (const auto &e : m_engines)
         now = now || e->isInstalled();
@@ -216,6 +251,57 @@ void TtsController::refreshAvailability()
 void TtsController::setGraphicsMemory(std::function<double()> vramGb)
 {
     m_moss->setGraphicsMemory(std::move(vramGb));
+}
+
+QStringList TtsController::spokenLanguages() const
+{
+    QStringList out;
+    for (const auto &e : m_engines)
+        out.append(e->languages());
+    out.removeDuplicates();
+    return out;
+}
+
+QString TtsController::presetEngine(const QString &voiceId, const QString &lang) const
+{
+    for (const auto &e : m_engines) {
+        const auto presets = e->presetVoices(lang);
+        for (const auto &p : presets) {
+            if (p.id == voiceId)
+                return e->id();
+        }
+    }
+    return {};
+}
+
+QVariantList TtsController::engineSummaries(const QString &lang) const
+{
+    QVariantList out;
+    for (const auto &e : m_engines) {
+        if (!e->isInstalled() || !e->languages().contains(lang))
+            continue;
+        QVariantList settings;
+        const auto options = e->options(lang);
+        for (const dafin::speech::EngineOption &o : options) {
+            QVariantMap row{{QStringLiteral("id"), o.id}, {QStringLiteral("default"), o.value}};
+            if (!o.choices.isEmpty())
+                row.insert(QStringLiteral("choices"), o.choices);
+            else if (o.max > o.min) {
+                row.insert(QStringLiteral("min"), o.min);
+                row.insert(QStringLiteral("max"), o.max);
+            }
+            settings.append(row);
+        }
+        QStringList presets;
+        const auto voices = e->presetVoices(lang);
+        for (const auto &p : voices)
+            presets << p.id;
+        out.append(QVariantMap{{QStringLiteral("id"), e->id()},
+                               {QStringLiteral("name"), e->name()},
+                               {QStringLiteral("preset_voices"), presets},
+                               {QStringLiteral("options"), settings}});
+    }
+    return out;
 }
 
 QList<dafin::speech::TtsEngine *> TtsController::engineList() const
@@ -240,13 +326,154 @@ dafin::speech::TtsEngine *TtsController::engineForLanguage(const QString &lang) 
     return dafin::speech::pickEngine(engineList(), lang, chosen);
 }
 
-QVariantMap TtsController::engineRow(const dafin::speech::TtsEngine *engine) const
+void TtsController::setVoices(VoiceLibrary *voices)
+{
+    m_voices = voices;
+    const auto changed = [this] {
+        ++m_voiceRevision;
+        emit voiceListChanged();
+    };
+    connect(voices, &QAbstractItemModel::rowsInserted, this, changed);
+    connect(voices, &QAbstractItemModel::rowsRemoved, this, changed);
+    connect(voices, &QAbstractItemModel::modelReset, this, changed);
+    connect(voices, &QAbstractItemModel::dataChanged, this, changed);
+}
+
+QVariantList TtsController::voiceChoices(const QString &lang) const
+{
+    QVariantList out;
+    const dafin::speech::TtsEngine *engine = engineForLanguage(lang);
+    if (!engine)
+        return out;
+    for (const dafin::speech::EngineVoice &v : engine->presetVoices(lang))
+        out.append(QVariantMap{{QStringLiteral("id"), v.id}, {QStringLiteral("name"), v.name}});
+    if (!engine->canCopyVoices() || !m_voices)
+        return out;
+    for (int row = 0; row < m_voices->rowCount(); ++row) {
+        const QModelIndex index = m_voices->index(row);
+        const QString id = m_voices->data(index, VoiceLibrary::IdRole).toString();
+        // "Default" is Chatterbox's own voice; these engines bring theirs.
+        if (!out.isEmpty() && id == QLatin1String("default"))
+            continue;
+        out.append(QVariantMap{{QStringLiteral("id"), id},
+                               {QStringLiteral("name"), m_voices->data(index, VoiceLibrary::NameRole)}});
+    }
+    return out;
+}
+
+namespace {
+
+QString optionKey(const dafin::speech::TtsEngine *engine, const dafin::speech::EngineOption &o,
+                  const QString &voiceId)
+{
+    QString key = QStringLiteral("tts/options/%1/%2").arg(engine->id(), o.id);
+    if (o.perVoice)
+        key += QLatin1Char('/') + (voiceId.isEmpty() ? QStringLiteral("default") : voiceId);
+    return key;
+}
+
+} // namespace
+
+QVariantMap TtsController::storedOptions(const dafin::speech::TtsEngine *engine, const QString &lang,
+                                         const QString &voiceId) const
+{
+    if (!engine)
+        return {};
+    const QSettings settings;
+    const QList<dafin::speech::EngineOption> options = engine->options(lang);
+    QVariantMap stored;
+    for (const dafin::speech::EngineOption &o : options) {
+        const QString key = optionKey(engine, o, voiceId);
+        if (settings.contains(key))
+            stored.insert(o.id, settings.value(key));
+    }
+    return dafin::speech::optionValues(options, stored);
+}
+
+QVariantList TtsController::engineOptions(const QString &lang, const QString &voiceId) const
+{
+    using Type = dafin::speech::EngineOption::Type;
+    QVariantList out;
+    const dafin::speech::TtsEngine *engine = engineForLanguage(lang);
+    if (!engine)
+        return out;
+    const QVariantMap values = storedOptions(engine, lang, voiceId);
+    for (const dafin::speech::EngineOption &o : engine->options(lang)) {
+        static const char *const names[] = {"number", "int", "toggle", "choice", "text"};
+        QVariantList choices;
+        for (qsizetype i = 0; i < o.choices.size(); ++i)
+            choices.append(QVariantMap{{QStringLiteral("value"), o.choices.at(i)},
+                                       {QStringLiteral("label"), o.choiceLabels.value(i, o.choices.at(i))}});
+        QVariantMap row{{QStringLiteral("id"), o.id},
+                        {QStringLiteral("label"), o.label},
+                        {QStringLiteral("hint"), o.hint},
+                        {QStringLiteral("type"), QLatin1String(names[int(o.type)])},
+                        {QStringLiteral("value"), values.value(o.id)},
+                        {QStringLiteral("def"), o.value},
+                        {QStringLiteral("choices"), choices}};
+        if (o.type == Type::Number || o.type == Type::Integer) {
+            row.insert(QStringLiteral("min"), o.min);
+            row.insert(QStringLiteral("max"), o.max);
+            row.insert(QStringLiteral("step"), o.step);
+        }
+        out.append(row);
+    }
+    return out;
+}
+
+void TtsController::setEngineOption(const QString &lang, const QString &id, const QVariant &value,
+                                    const QString &voiceId)
+{
+    const dafin::speech::TtsEngine *engine = engineForLanguage(lang);
+    if (!engine)
+        return;
+    for (const dafin::speech::EngineOption &o : engine->options(lang)) {
+        if (o.id != id)
+            continue;
+        const QVariant valid = dafin::speech::optionValue(o, value);
+        const QString key = optionKey(engine, o, voiceId);
+        QSettings settings;
+        if (valid == settings.value(key, o.value))
+            return;
+        // The default is not stored, so a better default later reaches whoever never changed it.
+        if (valid == o.value)
+            settings.remove(key);
+        else
+            settings.setValue(key, valid);
+        ++m_optionsRevision;
+        emit optionsChanged();
+        return;
+    }
+}
+
+void TtsController::resetEngineOptions(const QString &lang, const QString &voiceId)
+{
+    const dafin::speech::TtsEngine *engine = engineForLanguage(lang);
+    if (!engine)
+        return;
+    QSettings settings;
+    for (const dafin::speech::EngineOption &o : engine->options(lang))
+        settings.remove(optionKey(engine, o, voiceId));
+    ++m_optionsRevision;
+    emit optionsChanged();
+}
+
+QVariantMap TtsController::engineRow(const dafin::speech::TtsEngine *engine, const QString &lang) const
 {
     if (!engine)
         return {};
     QVariantList presets;
-    for (const dafin::speech::EngineVoice &v : engine->presetVoices())
+    for (const dafin::speech::EngineVoice &v : engine->presetVoices(lang))
         presets.append(QVariantMap{{QStringLiteral("id"), v.id}, {QStringLiteral("name"), v.name}});
+    QVariantList tags;
+    // Tones the engine performs itself, so the script editor does not ask for a sample of them.
+    QStringList acted;
+    for (const drift::SpeechTone &tone : drift::speechTones()) {
+        if (engine->actsTone(QString::fromUtf8(tone.id)))
+            acted << QString::fromUtf8(tone.id);
+    }
+    for (const dafin::speech::ScriptTag &t : engine->scriptTags())
+        tags.append(QVariantMap{{QStringLiteral("label"), t.label}, {QStringLiteral("text"), t.text}});
     return {{QStringLiteral("id"), engine->id()},
             {QStringLiteral("name"), engine->name()},
             {QStringLiteral("blurb"), engine->blurb()},
@@ -256,6 +483,9 @@ QVariantMap TtsController::engineRow(const dafin::speech::TtsEngine *engine) con
             {QStringLiteral("canUseToneSamples"), engine->canUseToneSamples()},
             {QStringLiteral("toneLimitation"), engine->toneLimitation()},
             {QStringLiteral("presets"), presets},
+            {QStringLiteral("usesExpressiveness"), engine->usesExpressiveness()},
+            {QStringLiteral("scriptTags"), tags},
+            {QStringLiteral("actedTones"), acted},
             {QStringLiteral("addonIds"), engine->addonIds()}};
 }
 
@@ -271,13 +501,13 @@ QVariantList TtsController::enginesFor(const QString &lang) const
 {
     QVariantList out;
     for (dafin::speech::TtsEngine *e : dafin::speech::enginesFor(engineList(), lang))
-        out.append(engineRow(e));
+        out.append(engineRow(e, lang));
     return out;
 }
 
 QVariantMap TtsController::engineFor(const QString &lang) const
 {
-    return engineRow(engineForLanguage(lang));
+    return engineRow(engineForLanguage(lang), lang);
 }
 
 void TtsController::setEngineFor(const QString &lang, const QString &engineId)
@@ -628,7 +858,7 @@ std::vector<float> TtsController::speak(JobContext &ctx, dafin::speech::TtsEngin
         const Piece &piece = pieces.at(i);
         // A mark is read from its sample when the engine takes samples and the voice has one.
         QString tone = piece.sample;
-        if (!tone.isEmpty()
+        if (!tone.isEmpty() && !engine->actsTone(tone)
             && (!engine->canUseToneSamples() || VoiceLibrary::recordingFor(voiceId, tone).isEmpty())) {
             const int index = drift::speechToneIndex(tone);
             const QString label = index >= 0 ? drift::speechToneLabel(drift::speechTones()[size_t(index)]) : tone;
@@ -643,6 +873,7 @@ std::vector<float> TtsController::speak(JobContext &ctx, dafin::speech::TtsEngin
         request.voiceId = voiceId;
         request.tone = tone;
         request.delivery = options;
+        request.options = options.engine;
         // Each piece of a take reads differently but repeatably.
         if (options.seed != 0)
             request.delivery.seed = std::max<quint32>(1, options.seed + quint32(i) * 7919u);
@@ -706,15 +937,28 @@ QString TtsController::generate(const QString &text, const QString &voiceId, con
     if (m_running || script.isEmpty())
         return {};
     dafin::speech::TtsEngine *engine = engineForLanguage(lang);
+    // The assistant may name an engine for this one reading; the user's choice stays.
+    if (dafin::speech::TtsEngine *named = engineById(options.value(QStringLiteral("engineId")).toString());
+        named && named->isInstalled() && named->languages().contains(lang))
+        engine = named;
     if (!engine) {
         emit finished(false, m_available ? noEngineMessage(lang) : tr("Install a voice model first"));
         return {};
     }
     remember(voiceId, lang, exaggeration);
     // An empty map (the assistant's tools) reads with the defaults and leaves the sliders alone.
-    const drift::SpeechOptions delivery = speechOptions(options);
-    if (!options.isEmpty())
+    drift::SpeechOptions delivery = speechOptions(options);
+    if (options.contains(QStringLiteral("pace")) || options.contains(QStringLiteral("linePauseMs")))
         rememberDelivery(delivery);
+    // The user's engine settings, unless the caller (the assistant) names others.
+    delivery.engine = storedOptions(engine, lang, voiceId);
+    const QVariantMap asked = options.value(QStringLiteral("engine")).toMap();
+    if (!asked.isEmpty()) {
+        QVariantMap merged = delivery.engine;
+        for (auto it = asked.cbegin(); it != asked.cend(); ++it)
+            merged.insert(it.key(), it.value());
+        delivery.engine = dafin::speech::optionValues(engine->options(lang), merged);
+    }
     const QString rules = pronunciations();
     const QString plain = drift::plainSpeechText(script).trimmed();
     const QString path = speechPath(plain, engine->id());
@@ -727,6 +971,8 @@ QString TtsController::generate(const QString &text, const QString &voiceId, con
                           {QStringLiteral("text"), plain}};
     if (plain != script)
         generator.insert(QStringLiteral("script"), script);
+    if (!delivery.engine.isEmpty())
+        generator.insert(QStringLiteral("options"), QJsonObject::fromVariantMap(delivery.engine));
     auto notes = std::make_shared<SpeakNotes>();
     m_running = true;
     m_progress = 0.0;
@@ -804,7 +1050,8 @@ QString TtsController::voiceoverFromSubtitles(int trackIndex, int clipIndex, con
     }
     remember(voiceId, lang, exaggeration);
     // Dafin: style, pace and line pauses as in the Speech tab (the defaults when none are given).
-    const drift::SpeechOptions delivery = speechOptions(options);
+    drift::SpeechOptions delivery = speechOptions(options);
+    delivery.engine = storedOptions(engine, lang, voiceId);
     const QString voiceName = voiceNameFor(engine, voiceId);
     const QString engineId = engine->id();
     auto notes = std::make_shared<SpeakNotes>();
@@ -892,7 +1139,9 @@ QString TtsController::takeKeyFor(const QString &text, const QString &voiceId, c
     return QStringList{text.trimmed(), engine ? engine->id() : QString(), voiceId, lang,
                        QString::number(exaggeration, 'f', 3),
                        QString::number(options.pace, 'f', 3), QString::number(options.linePauseMs),
-                       pronunciations()}
+                       pronunciations(),
+                       QString::fromUtf8(QJsonDocument(QJsonObject::fromVariantMap(options.engine))
+                                             .toJson(QJsonDocument::Compact))}
         .join(QChar(0x1f));
 }
 
@@ -921,6 +1170,7 @@ QString TtsController::preview(const QString &text, const QString &voiceId, cons
     remember(voiceId, lang, exaggeration);
     drift::SpeechOptions delivery = speechOptions(options);
     rememberDelivery(delivery);
+    delivery.engine = storedOptions(engine, lang, voiceId);
     const QString key = takeKeyFor(script, voiceId, lang, exaggeration, delivery);
     if (key != m_takesKey)
         dropTakes();
@@ -965,14 +1215,14 @@ QString TtsController::preview(const QString &text, const QString &voiceId, cons
     return m_jobId;
 }
 
-QString TtsController::insertAtPlayhead(const QString &text, const QString &voiceId,
-                                        const QString &lang, double exaggeration,
-                                        const QVariantMap &options, int take)
+QString TtsController::placeTake(const QString &text, const QString &voiceId, const QString &lang,
+                                 double exaggeration, const QVariantMap &options, int take, bool place)
 {
     const QString script = text.trimmed();
     if (m_running || script.isEmpty())
         return {};
-    const drift::SpeechOptions delivery = speechOptions(options);
+    drift::SpeechOptions delivery = speechOptions(options);
+    delivery.engine = storedOptions(engineForLanguage(lang), lang, voiceId);
     if (take >= 0 && take < m_takes.size() && QFile::exists(m_takes.at(take).path)
         && m_takesKey == takeKeyFor(script, voiceId, lang, exaggeration, delivery)) {
         // The project gets its own copy, so the take can still be heard and inserted again.
@@ -995,20 +1245,63 @@ QString TtsController::insertAtPlayhead(const QString &text, const QString &voic
         if (plain != script)
             generator.insert(QStringLiteral("script"), script);
         const AppController::GeneratedAudioImport imported = m_app->importGeneratedAudio(
-            path, generator, true, m_app->playheadSeconds(), -1);
+            path, generator, place, m_app->playheadSeconds(), -1);
         if (!imported.ok) {
             QFile::remove(path);
             setStatus(imported.error);
             emit finished(false, imported.error);
             return {};
         }
-        setStatus(tr("Speech added to the timeline"));
+        setStatus(place ? tr("Speech added to the timeline")
+                        : tr("Speech added to the media bin: drag it onto the timeline"));
         emit finished(true, m_status);
         return QStringLiteral("preview");
     }
-    return generate(script, voiceId, lang, exaggeration, true, -1.0, -1,
+    return generate(script, voiceId, lang, exaggeration, place, -1.0, -1,
                     {{QStringLiteral("pace"), delivery.pace},
                      {QStringLiteral("linePauseMs"), delivery.linePauseMs}});
+}
+
+QString TtsController::insertAtPlayhead(const QString &text, const QString &voiceId,
+                                        const QString &lang, double exaggeration,
+                                        const QVariantMap &options, int take)
+{
+    return placeTake(text, voiceId, lang, exaggeration, options, take, true);
+}
+
+QString TtsController::addToMedia(const QString &text, const QString &voiceId, const QString &lang,
+                                  double exaggeration, const QVariantMap &options, int take)
+{
+    return placeTake(text, voiceId, lang, exaggeration, options, take, false);
+}
+
+bool TtsController::saveTake(int take, const QUrl &destination)
+{
+    const QString target = destination.toLocalFile();
+    const auto fail = [this](const QString &message) {
+        setStatus(message);
+        emit finished(false, message);
+        return false;
+    };
+    if (take < 0 || take >= m_takes.size() || !QFile::exists(m_takes.at(take).path))
+        return fail(tr("Make a preview first"));
+    if (target.isEmpty())
+        return false;
+    const QString source = m_takes.at(take).path;
+    QString err;
+    if (target.endsWith(QLatin1String(".wav"), Qt::CaseInsensitive)) {
+        const std::vector<float> pcm = drift::readMono(source, 0, -1, kSavedWavRate);
+        if (pcm.empty() || !writeWav16(target, pcm, kSavedWavRate, &err))
+            return fail(tr("Could not save the file: %1").arg(err));
+    } else {
+        if (QFile::exists(target))
+            QFile::remove(target);
+        if (!QFile::copy(source, target))
+            return fail(tr("Could not save the file"));
+    }
+    setStatus(tr("Saved to %1").arg(QDir::toNativeSeparators(target)));
+    emit finished(true, m_status);
+    return true;
 }
 
 QVariantList TtsController::toneCatalog() const

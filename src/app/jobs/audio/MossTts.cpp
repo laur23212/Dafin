@@ -395,9 +395,11 @@ std::vector<float> MossTts::synthesize(const QString &text, const QString &lang,
         if (!options.referenceText.trimmed().isEmpty())
             body.insert(QStringLiteral("ref_text"), options.referenceText.trimmed());
     }
-    QJsonObject sampling;
-    if (options.temperature > 0.0f)
-        sampling.insert(QStringLiteral("audio_temperature"), double(options.temperature));
+    QJsonObject sampling = options.sampling;
+    if (options.maxNewTokens > 0)
+        body.insert(QStringLiteral("max_new_tokens"), options.maxNewTokens);
+    if (options.tokenCount > 0)
+        body.insert(QStringLiteral("token_count"), options.tokenCount);
     if (options.seed >= 0)
         sampling.insert(QStringLiteral("seed"), options.seed);
     if (!sampling.isEmpty())

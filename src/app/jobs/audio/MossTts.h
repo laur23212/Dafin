@@ -3,6 +3,7 @@
 #include <QMutex>
 #include <QObject>
 #include <QPointer>
+#include <QJsonObject>
 #include <QString>
 #include <QStringList>
 #include <QTimer>
@@ -96,7 +97,9 @@ public:
         std::vector<float> reference;
         int referenceRate = 0;
         QString referenceText; // what the recording says, when known: closer copies
-        float temperature = 0.0f; // 0: the model's default
+        QJsonObject sampling;     // the server's "sampling" fields; empty keys keep its defaults
+        int maxNewTokens = 0;     // 0: the server's (4096)
+        int tokenCount = 0;       // a length to aim for, 12.5 a second; 0: none
         qint64 seed = -1;         // -1: random
     };
 

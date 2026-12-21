@@ -449,16 +449,20 @@ until the user also turns on that provider's consent switch.
 `tts_generate({provider:"local"})` speaks with Chatterbox on this machine: free, no key, no consent
 switch. It needs the voice model add-on the Speech tab downloads, `tts.chatterbox-multilingual`
 (`addon_missing` with `addons:["tts.chatterbox-multilingual"]` otherwise), and the first run loads the
-model, which takes about a minute.
+model, which takes about a minute. Other engines (Supertonic 3, MOSS-TTS v1.5, Kitten TTS, Audio8-TTS)
+speak the same way once their add-ons are installed.
 
 - **`local_tts_status({warm_up})`** returns `{available, model_loaded, loading, running, addon_id,
-  languages, last_voice, last_language, last_exaggeration}`. `warm_up:true` starts loading the model
-  without waiting.
+  languages, engines, last_voice, last_language, last_exaggeration}`. `engines` lists the installed ones
+  that speak `last_language`, each with `{id, name, preset_voices, options}`. `warm_up:true` starts loading
+  the model without waiting.
 - **`tts_generate({provider:"local", text, voice, language, exaggeration, place})`** takes a
   `list_local_voices` id (default: the last one used), a language code from `local_tts_status`, and
   an exaggeration of 0.25 to 2. Unlike the cloud providers, `place` defaults to off, so the speech
   lands in the bin only; `place:true` or `{at, track}` also puts it on the timeline. One local job
-  runs at a time (`busy`). The job result is `{asset, clip?, duration, path}`.
+  runs at a time (`busy`). The job result is `{asset, clip?, duration, path}`. `voice` may also be an
+  engine's preset voice (`preset_voices`). `engine` names another engine and `engine_options`
+  (`{option_id: value}`) other settings, for this one reading only.
 - **`list_local_voices`**, **`add_voice({name, path | clip, in, out})`**, **`rename_voice`**,
   **`remove_voice`** manage the voice library. A sample is 3 to 20 seconds of clean speech; `in` and
   `out` are seconds in the source file, and a clip defaults to its trimmed range. `add_voice` is

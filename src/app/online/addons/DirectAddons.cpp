@@ -835,7 +835,7 @@ QJsonObject audioCppRequirement()
                        {QStringLiteral("prefer"),
                         QJsonObject{{currentPlatform(), QStringLiteral("dafin.audiocpp.vulkan")}}},
                        {QStringLiteral("default"), QStringLiteral("dafin.audiocpp.vulkan")},
-                       {QStringLiteral("reason"), QStringLiteral("Runs on the AI music engine")}};
+                       {QStringLiteral("reason"), QStringLiteral("Runs on the AI music and voice engine")}};
 }
 
 Addon audioCppEngine(bool vulkan)
@@ -843,15 +843,15 @@ Addon audioCppEngine(bool vulkan)
     Addon a;
     a.id = vulkan ? QStringLiteral("dafin.audiocpp.vulkan") : QStringLiteral("dafin.audiocpp.cpu");
     a.version = QStringLiteral("0.9.8");
-    a.name = vulkan ? QStringLiteral("AI music engine — graphics card (Vulkan)")
-                    : QStringLiteral("AI music engine — processor (CPU)");
+    a.name = vulkan ? QStringLiteral("AI music and voice engine — graphics card (Vulkan)")
+                    : QStringLiteral("AI music and voice engine — processor (CPU)");
     a.description = vulkan
         ? QStringLiteral("Runs the AI music models on any graphics card (NVIDIA, AMD or Intel), and on the processor when a song needs more memory than the card has.")
         : QStringLiteral("Runs the AI music models on the processor, for computers without a graphics card. A song takes many minutes.");
     a.details = QStringLiteral(
         "audio.cpp's command-line program (audiocpp_cli), a C++ program on ggml that runs ACE-Step 1.5, "
-        "HeartMuLa and YuE2 without Python. Dafin starts it once for each song you make, on this computer "
-        "only, and it closes when the song is written, so the memory is given back.");
+        "HeartMuLa, YuE2, Kitten TTS and Audio8-TTS without Python. Dafin starts it for each song or "
+        "piece of speech, on this computer only, and it closes when done, so the memory is given back.");
     a.author = QStringLiteral("ShugoAI LLC and contributors (audio.cpp)");
     a.license = QStringLiteral("Apache-2.0");
     a.licenseText = QString::fromLatin1(kAudioCppNotice);
@@ -950,6 +950,166 @@ Addon musicModel(const MusicModelSpec &spec)
         {QStringLiteral("order"), spec.order},
     };
     return a;
+}
+
+// ---- Dafin voices on audio.cpp: Kitten TTS and Audio8-TTS -----------------------------------------
+
+// Kitten TTS Mini and TTS2 Mini turn text into sounds with eSpeak NG, which audio.cpp's release
+// builds load but do not carry. The espeakng-loader wheel is a zip with the library and its data.
+bool appendEspeak(QList<Addon> &out)
+{
+    Addon a;
+    const QString platform = currentPlatform();
+    QString url;
+    QByteArray sha;
+    qint64 size = 0;
+    if (platform == QLatin1String("win-x64")) {
+        url = QStringLiteral("https://files.pythonhosted.org/packages/9d/ed/"
+                             "a3d872fbad4f3a3f3db0e8c31768ab14e77cd77306de16b8b20b1e1df7ea/"
+                             "espeakng_loader-0.2.4-py3-none-win_amd64.whl");
+        sha = "41f1e08ac9deda2efd1ea9de0b81dab9f5ae3c4b24284f76533d0a7b1dd7abd7";
+        size = 9437292;
+    } else if (platform == QLatin1String("linux-x64")) {
+        url = QStringLiteral("https://files.pythonhosted.org/packages/de/1e/"
+                             "25ec5ab07528c0fbb215a61800a38eca05c8a99445515a02d7fa5debcb32/"
+                             "espeakng_loader-0.2.4-py3-none-manylinux_2_17_x86_64.manylinux2014_x86_64.whl");
+        sha = "08721baf27d13d461f6be6eed9a65277e70d68234ff484fd8b9897b222cdcb6d";
+        size = 10078484;
+    } else {
+        return false;
+    }
+    a.id = QStringLiteral("dafin.espeak-ng");
+    a.version = QStringLiteral("0.2.4");
+    a.name = QStringLiteral("eSpeak NG (pronunciation for Kitten TTS)");
+    a.description = QStringLiteral("Turns text into speech sounds for the two small Kitten TTS voices.");
+    a.details = QStringLiteral("The eSpeak NG library and its language data, as packaged by espeakng-loader on PyPI.");
+    a.author = QStringLiteral("eSpeak NG contributors");
+    a.license = QStringLiteral("GPL-3.0-or-later");
+    a.source = QStringLiteral("https://pypi.org/project/espeakng-loader/0.2.4/ (source: "
+                              "https://github.com/espeak-ng/espeak-ng)");
+    a.kind = QStringLiteral("espeak-ng");
+    a.root = QStringLiteral("espeak-ng");
+    a.extract = true;
+    a.files.append(File{url, QStringLiteral("download/espeak-ng.zip"), size, sha});
+    a.catalogEntry = QJsonObject{
+        {QStringLiteral("id"), a.id},
+        {QStringLiteral("tagline"), QStringLiteral("Pronunciation for Kitten TTS")},
+        {QStringLiteral("summary"), a.description},
+        {QStringLiteral("categories"), QJsonArray{QStringLiteral("engines-runtimes")}},
+        {QStringLiteral("keywords"), QJsonArray{QStringLiteral("tts"), QStringLiteral("espeak")}},
+        {QStringLiteral("icon"), QStringLiteral("audio")},
+        {QStringLiteral("order"), 46},
+    };
+    out.append(a);
+    return true;
+}
+
+struct VoiceModelSpec
+{
+    const char *id;
+    const char *version;
+    const char *name;
+    const char *kind;
+    const char *root;
+    const char *repo;
+    QString pattern;
+    qint64 approxSize;
+    const char *description;
+    const char *author;
+    const char *license;
+    const char *terms; // nullptr: none to accept
+    const char *source;
+    bool espeak;
+    int order;
+};
+
+Addon voiceModel(const VoiceModelSpec &spec)
+{
+    Addon a;
+    a.id = QLatin1String(spec.id);
+    a.version = QLatin1String(spec.version);
+    a.name = QString::fromUtf8(spec.name);
+    a.description = QString::fromUtf8(spec.description);
+    a.details = a.description;
+    a.author = QString::fromUtf8(spec.author);
+    a.license = QString::fromUtf8(spec.license);
+    if (spec.terms)
+        a.terms = QString::fromUtf8(spec.terms);
+    a.source = QString::fromUtf8(spec.source);
+    a.kind = QLatin1String(spec.kind);
+    a.root = QLatin1String(spec.root);
+    a.resolve.source = Resolve::Source::HuggingFace;
+    a.resolve.repo = QLatin1String(spec.repo);
+    a.resolve.patterns = {spec.pattern};
+    a.resolve.targetDir = QLatin1String(spec.root);
+    a.resolve.approxSize = spec.approxSize;
+    a.resolve.everyPattern = true;
+    QJsonArray needs{audioCppRequirement()};
+    if (spec.espeak)
+        needs.append(QJsonObject{{QStringLiteral("kind"), QStringLiteral("espeak-ng")},
+                                 {QStringLiteral("default"), QStringLiteral("dafin.espeak-ng")},
+                                 {QStringLiteral("reason"), QStringLiteral("Pronounces the words")}});
+    a.catalogEntry = QJsonObject{
+        {QStringLiteral("id"), a.id},
+        {QStringLiteral("tagline"), a.name},
+        {QStringLiteral("summary"), a.description},
+        {QStringLiteral("categories"), QJsonArray{QStringLiteral("audio-cleanup")}},
+        {QStringLiteral("keywords"), QJsonArray{QStringLiteral("text to speech"), QStringLiteral("tts"),
+                                                QStringLiteral("voice"), QStringLiteral("speech")}},
+        {QStringLiteral("icon"), QStringLiteral("audio")},
+        {QStringLiteral("unlocks"),
+         QJsonArray{QJsonObject{{QStringLiteral("label"), a.name},
+                                {QStringLiteral("location"), QStringLiteral("Speech tab")}}}},
+        {QStringLiteral("requires"), needs},
+        {QStringLiteral("order"), spec.order},
+    };
+    return a;
+}
+
+void appendAudioCppVoices(QList<Addon> &out)
+{
+    if (audioCppAssetPatterns(true).isEmpty())
+        return;
+    const bool espeak = appendEspeak(out);
+    if (espeak) {
+        out.append(voiceModel(VoiceModelSpec{
+            "dafin.tts.kitten-mini", "0.8.0", "Kitten TTS Mini (English, 8 voices)", "tts-kitten-mini",
+            "models/kitten-mini", "audio-cpp/audio.cpp-gguf",
+            QStringLiteral("^KittenTTS-GGUF/kitten-tts-mini-0\\.8-orig\\.gguf$"), 302ll * 1000 * 1000,
+            "A small English voice model with eight voices, quick on any computer.",
+            "KittenML · GGUF by the audio.cpp project", "Apache-2.0", nullptr,
+            "Weights: https://huggingface.co/KittenML (Apache-2.0). GGUF: "
+            "https://huggingface.co/audio-cpp/audio.cpp-gguf", true, 32}));
+        out.append(voiceModel(VoiceModelSpec{
+            "dafin.tts.kitten2-mini", "2.0.0", "Kitten TTS2 Mini (15 languages)", "tts-kitten-mini2",
+            "models/kitten2-mini", "audio-cpp/audio.cpp-gguf",
+            QStringLiteral("^KittenTTS-GGUF/kitten-tts-2-mini-f32\\.gguf$"), 330ll * 1000 * 1000,
+            "A small voice model with preset voices in 15 languages, quick on any computer.",
+            "KittenML · GGUF by the audio.cpp project", "Apache-2.0", nullptr,
+            "Weights: https://huggingface.co/KittenML/kitten-tts-2-mini (Apache-2.0). GGUF: "
+            "https://huggingface.co/audio-cpp/audio.cpp-gguf", true, 33}));
+    }
+    out.append(voiceModel(VoiceModelSpec{
+        "dafin.tts.kitten2", "2.0.0", "Kitten-TTS 2 (100+ voices, voice copying)", "tts-kitten2",
+        "models/kitten-tts-2", "audio-cpp/audio.cpp-gguf",
+        QStringLiteral("^KittenTTS2-GGUF/kitten-tts2-20261021-q8_0\\.gguf$"), 3340ll * 1000 * 1000,
+        "Over 100 prepared voices in 16 languages, voice copying, emotions, laughs and stress.",
+        "Stellon Labs (KittenML) · GGUF by the audio.cpp project", "Stellon Labs Community License",
+        "Kitten-TTS 2's weights are under the Stellon Labs Community License. In short: research, "
+        "non-commercial and limited commercial use are free; the commercial grant ends once you pass "
+        "USD 1,000,000 in yearly revenue or total funding, after which you need a licence from Stellon "
+        "Labs. Passing on the weights or a product built on them needs attribution. The full text at "
+        "https://huggingface.co/KittenML/kitten-tts-2 is binding.",
+        "Weights: https://huggingface.co/KittenML/kitten-tts-2. GGUF: "
+        "https://huggingface.co/audio-cpp/audio.cpp-gguf", false, 34}));
+    out.append(voiceModel(VoiceModelSpec{
+        "dafin.tts.audio8", "0.6.0", "Audio8-TTS Realistic 0.6B (voice copying)", "tts-audio8",
+        "models/audio8", "audio-cpp/Audio8-TTS-Realistic-0.6b-GGUF",
+        QStringLiteral("^audio8-tts-realistic-0\\.6b-q8_0\\.gguf$"), 1430ll * 1000 * 1000,
+        "Copies a voice from a short recording, or speaks in its own, in 23 languages.",
+        "Edge0 AI (Audio8) · GGUF by the audio.cpp project", "Apache-2.0", nullptr,
+        "Weights: https://huggingface.co/Edge0/Audio8-TTS-Realistic-Air (Apache-2.0). GGUF: "
+        "https://huggingface.co/audio-cpp/Audio8-TTS-Realistic-0.6b-GGUF", false, 35}));
 }
 
 void appendAiMusic(QList<Addon> &out)
@@ -1071,6 +1231,7 @@ QList<Addon> buildAddons()
     out.append(supertonicAddon());
     appendMoss(out);
     appendAiMusic(out);
+    appendAudioCppVoices(out);
     appendLocalAi(out);
     return out;
 }

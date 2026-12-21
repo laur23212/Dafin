@@ -23,6 +23,16 @@ Column {
     readonly property var presets: root.engine.presets || []
     // The engine reads with its own fixed voices rather than the voice library's.
     readonly property bool usesPresets: root.presets.length > 0 && !root.engine.canCopyVoices
+    // Voices of its own and copied ones, in one list.
+    readonly property bool mixedVoices: root.presets.length > 0 && !!root.engine.canCopyVoices
+    readonly property var mixedList: {
+        void EditorState.tts.voiceRevision
+        void EditorState.tts.engineRevision
+        return root.mixedVoices ? EditorState.tts.voiceChoices(root.language) : []
+    }
+    function isPreset(voice) {
+        return root.presets.some(p => p.id === voice)
+    }
     readonly property bool canCopyVoices: !root.engine.id || !!root.engine.canCopyVoices
     readonly property bool canUseTones: !root.engine.id || !!root.engine.canUseToneSamples
     readonly property string toneLimitation: root.engine.toneLimitation || ""

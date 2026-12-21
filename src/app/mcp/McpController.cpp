@@ -6025,13 +6025,16 @@ QJsonObject McpController::ttsGenerateLocal(const QJsonObject &args)
     QString voice = args.value(QStringLiteral("voice")).toString().trimmed();
     if (voice.isEmpty())
         voice = tts->lastVoice();
-    if (m_app->m_voices->indexOfId(voice) < 0)
-        return err("not_found", QStringLiteral("Unknown voice %1 (list_local_voices)").arg(voice));
     QString language = args.value(QStringLiteral("language")).toString().trimmed();
     if (language.isEmpty())
         language = tts->lastLanguage();
-    if (!drift::ChatterboxTts::supportedLanguages().contains(language))
+    // A preset voice ("kitten2:Name") comes with its engine; anything else is a library voice.
+    const QString presetOf = tts->presetEngine(voice, language);
+    if (presetOf.isEmpty() && m_app->m_voices->indexOfId(voice) < 0)
+        return err("not_found", QStringLiteral("Unknown voice %1 (list_local_voices, local_tts_status)").arg(voice));
+    if (!tts->spokenLanguages().contains(language))
         return err("bad_args", QStringLiteral("Unsupported language %1 (local_tts_status lists them)").arg(language));
+    const QString engineId = presetOf.isEmpty() ? args.value(QStringLiteral("engine")).toString().trimmed() : presetOf;
     const double exaggeration = args.contains(QStringLiteral("exaggeration"))
                                     ? args.value(QStringLiteral("exaggeration")).toDouble()
                                     : tts->lastExaggeration();
@@ -6045,7 +6048,13 @@ QJsonObject McpController::ttsGenerateLocal(const QJsonObject &args)
     const QJsonObject unavailable = localTtsUnavailable();
     if (!unavailable.isEmpty())
         return unavailable;
-    const QString id = tts->generate(text, voice, language, exaggeration, doPlace, at, track);
+    QVariantMap options;
+    if (!engineId.isEmpty())
+        options.insert(QStringLiteral("engineId"), engineId);
+    const QJsonObject engineOptions = args.value(QStringLiteral("engine_options")).toObject();
+    if (!engineOptions.isEmpty())
+        options.insert(QStringLiteral("engine"), engineOptions.toVariantMap());
+    const QString id = tts->generate(text, voice, language, exaggeration, doPlace, at, track, options);
     if (id.isEmpty())
         return err("internal", QStringLiteral("Could not start the voiceover"));
     return ok({{QStringLiteral("job_id"), id}});
@@ -6069,6 +6078,7 @@ QJsonObject McpController::localTtsStatus(bool warmUp)
                {QStringLiteral("running"), tts->running()},
                {QStringLiteral("addon_id"), QStringLiteral("tts.chatterbox-multilingual")},
                {QStringLiteral("languages"), languages},
+               {QStringLiteral("engines"), QJsonArray::fromVariantList(tts->engineSummaries(tts->lastLanguage()))},
                {QStringLiteral("last_voice"), tts->lastVoice()},
                {QStringLiteral("last_language"), tts->lastLanguage()},
                {QStringLiteral("last_exaggeration"), tts->lastExaggeration()}});
@@ -6185,7 +6195,7 @@ QJsonObject McpController::voiceoverFromSubtitles(int trackIndex, int clipIndex,
     QString language = args.value(QStringLiteral("language")).toString().trimmed();
     if (language.isEmpty())
         language = tts->lastLanguage();
-    if (!drift::ChatterboxTts::supportedLanguages().contains(language))
+    if (!tts->spokenLanguages().contains(language))
         return err("bad_args", QStringLiteral("Unsupported language %1 (local_tts_status lists them)").arg(language));
     const double exaggeration = args.contains(QStringLiteral("exaggeration"))
                                     ? args.value(QStringLiteral("exaggeration")).toDouble()

@@ -10,6 +10,8 @@ Column {
     readonly property real exaggeration: expression.value
     readonly property var options: ({ "pace": pace.value, "linePauseMs": Math.round(linePause.value) })
     property bool showWords: false
+    // Only Chatterbox has this control.
+    property bool showExpressiveness: true
 
     // Starting points, not finished sounds: each one only sets the three sliders.
     readonly property var styles: [
@@ -54,12 +56,14 @@ Column {
     }
 
     ThemedLabel {
+        visible: root.showExpressiveness
         text: qsTr("Expressiveness: %1").arg(expression.value.toFixed(2))
         size: "sm"
     }
 
     ThemedSlider {
         id: expression
+        visible: root.showExpressiveness
         width: root.width
         label: qsTr("Expressiveness")
         from: 0.25
@@ -100,7 +104,9 @@ Column {
     }
 
     AiHint {
-        text: qsTr("For a longer pause write [pause 1.5s] in the script. Higher expressiveness also tends to speak faster.")
+        text: root.showExpressiveness
+              ? qsTr("For a longer pause write [pause 1.5s] in the script. Higher expressiveness also tends to speak faster.")
+              : qsTr("For a longer pause write [pause 1.5s] in the script.")
     }
 
     ThemedChip {

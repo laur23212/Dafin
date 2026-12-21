@@ -45,7 +45,8 @@ ThemedDialog {
             width: parent.width
             enabled: !EditorState.tts.running
             // The engine's own voices (Supertonic) or the voice library (Chatterbox, MOSS).
-            model: enginePicker.usesPresets ? enginePicker.presets : EditorState.voices
+            model: enginePicker.usesPresets ? enginePicker.presets
+                   : (enginePicker.mixedVoices ? enginePicker.mixedList : EditorState.voices)
             textRole: "name"
             valueRole: "id"
             onModelChanged: currentIndex = Math.max(0, indexOfValue(EditorState.tts.lastVoice))

@@ -37,6 +37,23 @@ CollapsibleSection {
                        how: qsTr("Once installed: choose Romanian and a voice; if Supertonic is installed too, pick MOSS under Voice engine."),
                        installed: installed("moss"), samples: "moss",
                        tryUrl: "https://huggingface.co/spaces/OpenMOSS-Team/MOSS-TTS-v1.5" })
+        const small = [
+            { id: "dafin.tts.kitten-mini", engine: "kittenmini", name: qsTr("Kitten TTS Mini"),
+              use: qsTr("English, eight ready-made voices. About 300 MB, runs on any computer. It cannot copy a voice.") },
+            { id: "dafin.tts.kitten2-mini", engine: "kittenmini2", name: qsTr("Kitten TTS2 Mini"),
+              use: qsTr("15 languages with ready-made voices, runs on any computer. It cannot copy a voice; no Romanian.") },
+            { id: "dafin.tts.kitten2", engine: "kitten2", name: qsTr("Kitten-TTS 2"),
+              use: qsTr("Over 100 voices in 16 languages, voice copying, emotions and laughs. About 3.3 GB; best with a graphics card. No Romanian."),
+              terms: qsTr("Its licence is free only below USD 1,000,000 of yearly revenue or funding.") },
+            { id: "dafin.tts.audio8", engine: "audio8", name: qsTr("Audio8-TTS"),
+              use: qsTr("Copies a voice or speaks in its own, 23 languages. About 1.4 GB. No Romanian.") }
+        ]
+        for (const m of small) {
+            if (Addons.entry(m.id).id !== undefined)
+                out.push({ id: m.id, name: m.name, use: m.use, terms: m.terms,
+                           how: qsTr("Once installed: choose a language, then pick it under Voice engine."),
+                           installed: installed(m.engine) })
+        }
         const pack = Addons.entry("tts.voices.dafin")
         if (pack.id !== undefined)
             out.push({ id: "tts.voices.dafin", name: qsTr("More voices"),

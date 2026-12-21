@@ -1,3 +1,22 @@
+# HANDOFF: every TTS option, Kitten TTS, Audio8-TTS, save speech as a file, branch `claude/tts-options`
+Base: `origin/dafin-edition` (e83fe70). One commit. NOT pushed: the user asked for files for a push chat, which
+merges it (CLAUDE.md rules 2-3).
+Done (row "Speech: every engine's own settings; Kitten TTS and Audio8-TTS" in `DAFIN.md`): engine settings panel
+(`EngineOptions.qml`), Audio8 and three Kitten engines on audio.cpp (`AudioCppTts.cpp`), their add-ons and eSpeak NG,
+Add to media / Save file in the takes, `engine` + `engine_options` for the assistant, `docs/MCP.md`, `CHANGELOG.md`.
+Run: changed C++ compiled file by file against Qt 6.4.2 headers (not the 6.10 the project needs), `tst_romanianspeech`
+syntax-checked, `EngineOptions.qml` loaded offscreen with stand-in controls, qmllint found no syntax errors.
+**Not built, not linked, no test run, no model downloaded or run. CI is the first build.**
+i18n not regenerated (CI runs `update_translations`).
+Check after the build (Windows): Speech tab, each installed engine: open options, move a slider, Preview; reopen the
+app, the value is kept. Install Audio8 and each Kitten model and Preview once (this proves the audio.cpp release has
+these families and that the command lines are right). Add to media, drag onto the timeline; Save file as FLAC and WAV.
+Chatterbox with CFG weight 0 sounds as before; 0.5 is slower but clean.
+Risks: audio.cpp v0.9.8 release builds are assumed to include `audio8_tts`, `kitten_tts`, `kitten_tts2`; the GGUF
+file patterns were read from the Hugging Face listings and not downloaded.
+Left out: Chatterbox Turbo and voice conversion, MOSS instruction and quality fields, an import button for
+Supertonic custom voices, Japanese in Kitten TTS2 Mini.
+
 # HANDOFF: drag-select autoscroll follows the pointer like Filmora, branch `claude/marquee-proportional-scroll`
 Base: `origin/dafin-edition` (e9e66fb). One commit. NOT pushed: the user asked for files for a push chat (CLAUDE.md rules 2-3).
 Replaces the hold/ramp of `claude/marquee-ease-in`, which is already in this base: on any conflict in
