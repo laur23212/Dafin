@@ -1123,6 +1123,8 @@ QJsonObject textStyleToJson(const TextStyle &s)
         json.insert(QStringLiteral("underlineReveal"), s.underlineReveal);
     if (s.effectPadding > 0.0)
         json.insert(QStringLiteral("effectPadding"), s.effectPadding);
+    if (s.frameInset > 0.0)
+        json.insert(QStringLiteral("frameInset"), s.frameInset);
     if (!s.templateId.isEmpty())
         json.insert(QStringLiteral("templateId"), s.templateId);
     // Dafin: a straight text carries no shape keys, so the compact inspect row stays small.
@@ -1231,6 +1233,7 @@ TextStyle textStyleFromJson(const QJsonObject &o)
     s.underlineOffset = o.value(QStringLiteral("underlineOffset")).toDouble(s.underlineOffset);
     s.underlineReveal = qBound(0.0, o.value(QStringLiteral("underlineReveal")).toDouble(1.0), 1.0);
     s.effectPadding = qBound(0.0, o.value(QStringLiteral("effectPadding")).toDouble(0.0), 2000.0);
+    s.frameInset = qBound(0.0, o.value(QStringLiteral("frameInset")).toDouble(0.0), 0.45);
     s.templateId = o.value(QStringLiteral("templateId")).toString();
     s.strikethroughEnabled = o.value(QStringLiteral("strikethroughEnabled")).toBool(s.strikethroughEnabled);
     s.accent =wordAccentFromJson(o.value(QStringLiteral("accent")).toObject());

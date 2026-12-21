@@ -76,6 +76,9 @@ struct WordAccent
     bool operator==(const WordAccent &) const = default; // Dafin: lets undo history share unchanged clips
 };
 
+// Dafin: the inset of a full-frame title: the middle 30% of the frame, the band text clips start in.
+inline constexpr double kTitleFrameInset = 0.35;
+
 struct TextStyle
 {
     QString packId; // last applied style pack; cleared once the style is hand-edited
@@ -124,6 +127,9 @@ struct TextStyle
     // glows, particles) have pixels to draw into beyond the shading layers' own reach. Effects
     // run on that raster, after the shading, and cannot draw outside it.
     double effectPadding = 0.0;
+    // Dafin: the share of the box height kept empty above and below the text. A title from the
+    // library has a box the size of the frame; this margin puts its words where the old band was.
+    double frameInset = 0.0;
     // Dafin: the title template this style came from (its id), kept through hand edits so the
     // inspector can offer "Update template" and "Reset". Empty for hand-made styles.
     QString templateId;

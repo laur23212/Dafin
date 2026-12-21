@@ -67,8 +67,10 @@ void AppController::addTextClip(const QString &text, double atSeconds, const QSt
     clip.srcIn = 0;
     clip.srcOut = drift::kTextClipDurationUs;
     // Dafin: through the template path, so a title template's clip effects come along.
-    if (preset)
+    if (preset) {
         applyTitleTemplate(clip, *preset);
+        clip.textStyle.frameInset = drift::kTitleFrameInset;
+    }
     applyDefaultVisualLayout(clip, m_project.width(), m_project.height());
 
     track.clips.append(clip);

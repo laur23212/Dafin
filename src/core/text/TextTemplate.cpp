@@ -1039,7 +1039,7 @@ const QSet<QString> &knownStyleKeys()
         const QJsonObject probe = textStyleToJson(TextStyle{});
         for (auto it = probe.constBegin(); it != probe.constEnd(); ++it)
             k.insert(it.key());
-        for (const char *extra : {"lookId", "lookParams", "keyframes", "underlineReveal", "effectPadding", "templateId",
+        for (const char *extra : {"lookId", "lookParams", "keyframes", "underlineReveal", "effectPadding", "frameInset", "templateId",
                                   "color", "outlineEnabled", "outlineColor", "outlineWidth", "outlineOutside",
                                   "shadowEnabled", "shadowColor", "shadowOffsetX", "shadowOffsetY", "shadowBlur",
                                   "shadowOpacity", "glowEnabled", "glowColor", "glowRadius", "glowOpacity",

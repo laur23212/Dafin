@@ -498,8 +498,10 @@ void AppController::addTemplateTitle(const QString &text, const QString &presetI
     clip.srcOut = duration;
     if (!presetId.isEmpty()) {
         // Dafin: through the template path, so a title template's clip effects come along.
-        if (const std::optional<drift::TextPreset> preset = drift::textPresetForId(presetId))
+        if (const std::optional<drift::TextPreset> preset = drift::textPresetForId(presetId)) {
             applyTitleTemplate(clip, *preset);
+            clip.textStyle.frameInset = drift::kTitleFrameInset;
+        }
     }
     applyDefaultVisualLayout(clip, m_project.width(), m_project.height());
 

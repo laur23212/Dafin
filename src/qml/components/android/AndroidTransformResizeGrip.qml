@@ -23,11 +23,17 @@ Item {
     readonly property bool lockRatio: isCorner
             && (frameItem.box.kind === "video"
                 || frameItem.box.kind === "image"
-                || frameItem.box.kind === "composite")
+                || frameItem.box.kind === "composite"
+                || grip.fullFrame)
+
+    // Dafin: a title from the library has a box the size of the frame. Its corners scale the whole
+    // thing, words and box together, so nothing moves about under the pointer.
+    readonly property bool fullFrame: frameItem.isText && frameItem.box.fullFrame === true
 
     // Dafin: the left and right handles of a text box re-wrap the text at the new width and keep the
     // glyph size; the box takes the height of the wrapped text, its top staying put.
     readonly property bool wrapsText: frameItem.isText && modelData.dx !== 0 && modelData.dy === 0
+                                      && !grip.fullFrame
                                       && EditorState.preferences.controls.textResizeFit !== "off"
 
     x: (modelData.dx === 0 ? frameItem.width / 2
@@ -152,7 +158,15 @@ Item {
         let heightSign = dySign
         let textSize = frameItem.dragStartPixelSize
         let hugsText = false
-        if (frameItem.isText && fitText) {
+        const scalesFrame = grip.fullFrame && grip.isCorner && locked
+        if (scalesFrame) {
+            // Glyph sizes are whole pixels: the box follows the size, so the two never drift apart.
+            const start = Math.max(1, frameItem.dragStartPixelSize)
+            textSize = Math.max(8, Math.min(800, Math.round(start * w / Math.max(1, frameItem.dragStartW))))
+            w = frameItem.dragStartW * textSize / start
+            h = frameItem.dragStartH * textSize / start
+            hugsText = true
+        } else if (frameItem.isText && !grip.fullFrame && fitText) {
             let hug
             if (grip.wrapsText) {
                 hug = EditorState.textBoxHuggingText(frameItem.box.track, frameItem.box.clip, w, textSize)
@@ -200,7 +214,7 @@ Item {
                 frameItem.box.track,
                 frameItem.box.clip,
                 x, y, w, h, textSize)
-        } else if (frameItem.isText && grip.isCorner) {
+        } else if (frameItem.isText && grip.isCorner && !grip.fullFrame) {
             // "Text follows the box" is off: a corner scales the glyphs with the box height.
             EditorState.previewSetTextRect(
                 frameItem.box.track,

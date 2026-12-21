@@ -1528,7 +1528,11 @@ void applyDefaultVisualLayout(drift::Clip &clip, int canvasW, int canvasH, doubl
         return;
     }
     if (clip.type == drift::ClipType::Text) {
-        setClipLayoutPixels(clip, 0, canvasH * 0.35, canvasW, canvasH * 0.30);
+        // Dafin: a title from the library takes the whole frame (see TextStyle::frameInset).
+        if (clip.textStyle.frameInset > 0.0)
+            setClipLayoutPixels(clip, 0, 0, canvasW, canvasH);
+        else
+            setClipLayoutPixels(clip, 0, canvasH * 0.35, canvasW, canvasH * 0.30);
         return;
     }
     if (clip.type == drift::ClipType::Subtitle) {

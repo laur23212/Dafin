@@ -1980,6 +1980,7 @@ QVariantList PreviewController::clipsAtPlayhead(int viewport) const
                 {QStringLiteral("parents"), parentChain},
                 {QStringLiteral("name"), clip.name},
                 {QStringLiteral("pixelSize"), clip.textStyle.pixelSize},
+                {QStringLiteral("fullFrame"), clip.textStyle.frameInset > 0.0},
                 {QStringLiteral("x"), x},
                 {QStringLiteral("y"), y},
                 {QStringLiteral("width"), w},
@@ -2713,6 +2714,13 @@ QVariantMap PreviewController::maskEditorState() const
     QVariantMap frame;
     if (hostClip >= 0) {
         frame = clipFrameMap(hostTrack, hostClip);
+        // Dafin: a mask on a library title is measured against the band the title is drawn in.
+        const drift::Clip &host = m_app.m_project.tracks().at(hostTrack).clips.at(hostClip);
+        if (host.type == drift::ClipType::Text && host.textStyle.frameInset > 0.0) {
+            const double height = frame.value(QStringLiteral("height")).toDouble();
+            frame.insert(QStringLiteral("y"), frame.value(QStringLiteral("y")).toDouble() + height * host.textStyle.frameInset);
+            frame.insert(QStringLiteral("height"), height * (1.0 - 2.0 * host.textStyle.frameInset));
+        }
     } else {
         const drift::TransformParent parent =
             hostTrack >= 0 ? m_app.transformParentFor(hostTrack) : drift::TransformParent{};

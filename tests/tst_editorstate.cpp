@@ -297,6 +297,7 @@ private slots:
     void addTextClipEmptyUsesPlaceholder();
     void addTextClipWithTextDoesNotRequestEdit();
     void addTextClipWithPresetAppliesStyle();
+    void fullFrameTitleDrawsWhereTheBandDid();
     void titleFilesAreToldFromLotties();
     void goldPopIsInTheTitleLibrary();
     void goldPopControlsReachThePreview();
@@ -1162,6 +1163,22 @@ void EditorStateTest::addTextClipWithPresetAppliesStyle()
     const QVariantMap style = clip.value(QStringLiteral("textStyle")).toMap();
     QCOMPARE(style.value(QStringLiteral("packId")).toString(), QStringLiteral("neon"));
     QCOMPARE(style.value(QStringLiteral("fontFamily")).toString(), QStringLiteral("Bebas Neue"));
+
+    // Dafin: a library title's box is the whole frame, and typing over it leaves the box alone.
+    const int track = state.selectedTrack();
+    const int index = state.selectedClip();
+    const auto at = [&](const char *property) {
+        return state.clipKeyframes(track, index, QLatin1String(property)).value(0).toMap()
+            .value(QStringLiteral("value")).toDouble();
+    };
+    const double width = at("width");
+    const double height = at("height");
+    QCOMPARE(at("x"), 0.0);
+    QCOMPARE(at("y"), 0.0);
+    QVERIFY(width > 0.0 && height > width * 0.5);
+    state.commitTextEdit(track, index, QStringLiteral("A"));
+    QCOMPARE(at("width"), width);
+    QCOMPARE(at("height"), height);
 }
 
 // Dafin: Gold Pop (chatgpt.gold-pop), the first title ChatGPT designed, through the editor's own
@@ -1559,6 +1576,23 @@ void EditorStateTest::olderTitlesStillWork()
                      qPrintable(QStringLiteral("nothing drawn for ") + id));
         at += 10.0;
     }
+}
+
+// Dafin: a library title's box is the frame, and the picture is the one the old 30% band gave.
+void EditorStateTest::fullFrameTitleDrawsWhereTheBandDid()
+{
+    if (!GpuCompositor::isAvailable())
+        QSKIP("needs a GPU to draw the program frame");
+    AssetLibrary library;
+    AppController state(&library);
+    state.addTextClip(QString(), 0.0, QStringLiteral("neon"));
+    drift::Project band = *state.project();
+    drift::Clip &clip = band.tracks()[state.selectedTrack()].clips[state.selectedClip()];
+    QCOMPARE(clip.textStyle.frameInset, drift::kTitleFrameInset);
+    clip.textStyle.frameInset = 0.0;
+    clip.transformY.setKeyframe(0, band.height() * 0.35);
+    clip.transformH.setKeyframe(0, band.height() * 0.30);
+    QCOMPARE(programFrame(state.project(), 1000), programFrame(&band, 1000));
 }
 
 void EditorStateTest::undoRedoClipAdd()

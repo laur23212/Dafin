@@ -76,7 +76,10 @@ static Effect makeTemplateEffect(const Effect &spec, const EffectPresetEntry &de
 
 int applyTitleTemplate(Clip &clip, const TextPreset &preset)
 {
+    // Dafin: restyling keeps the clip's kind of box, so its words stay where they are.
+    const double frameInset = clip.textStyle.frameInset;
     clip.textStyle = preset.style;
+    clip.textStyle.frameInset = frameInset;
     clip.textStyle.packId = preset.id;
     clip.textStyle.templateId = preset.id;
     int missing = 0;

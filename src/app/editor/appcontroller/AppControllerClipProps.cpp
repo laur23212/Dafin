@@ -673,7 +673,8 @@ bool fitTextBoxToText(drift::Clip &clip, const drift::TextBox &ref, const QStrin
                       int projectWidth, int projectHeight)
 {
 #ifdef DRIFT_WITH_SKIA
-    if (clip.type != drift::ClipType::Text || clip.transformW.keyframes().size() > 1
+    // A full-frame title is never fitted to its words: its box is the frame.
+    if (clip.type != drift::ClipType::Text || clip.textStyle.frameInset > 0.0 || clip.transformW.keyframes().size() > 1
         || clip.transformH.keyframes().size() > 1)
         return false;
     const drift::TextStyle &style = clip.textStyle;

@@ -1092,6 +1092,12 @@ void layoutRectForClip(const drift::Clip &clip, drift::TimeUs timelineUs, int pr
     *yOut = transformValue(clip.transformY, relative, 0.0) * renderScale;
     *wOut = transformValue(clip.transformW, relative, static_cast<double>(projectWidth)) * scale;
     *hOut = transformValue(clip.transformH, relative, static_cast<double>(projectHeight)) * scale;
+    // Dafin: a library title's box is the frame it is edited by; it is drawn, with its animation and
+    // effects, in the band inside the box's inset (TextStyle::frameInset). Same centre either way.
+    if (clip.type == drift::ClipType::Text && clip.textStyle.frameInset > 0.0) {
+        *yOut += *hOut * clip.textStyle.frameInset;
+        *hOut *= 1.0 - 2.0 * clip.textStyle.frameInset;
+    }
     if (rotationOut)
         *rotationOut = transformValue(clip.rotation, relative, 0.0);
 }
