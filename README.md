@@ -1,14 +1,24 @@
 <p align="center">
-  <img width="120" height="120" alt="video_editor_icon copy" src="https://github.com/user-attachments/assets/ec300d25-f92d-4cfb-b991-e00a86c05ff7" />
+  <img width="100%" alt="Dafin: open-source video editor" src="docs/img/banner.jpg" />
+</p>
+
+<p align="center">
+  <a href="https://github.com/laur23212/Dafin/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/laur23212/Dafin?label=release&color=2469e0" /></a>
+  <img alt="Platform: Windows and Linux" src="https://img.shields.io/badge/platform-Windows%20%C2%B7%20Linux-3dbd6e" />
+  <a href="LICENSE"><img alt="License: GPL-3.0" src="https://img.shields.io/badge/license-GPL--3.0-1fb4ce" /></a>
+</p>
+
+<p align="center">
+  <a href="https://github.com/laur23212/Dafin/releases/latest"><img alt="Download the Windows installer" src="https://img.shields.io/badge/%E2%AC%87%20Windows-Installer-2ea44f?style=for-the-badge&labelColor=555555" /></a>
+  <a href="https://github.com/laur23212/Dafin/releases/latest"><img alt="Download the Windows portable ZIP" src="https://img.shields.io/badge/Windows-Portable%20ZIP-24292f?style=for-the-badge&labelColor=555555" /></a>
+  <a href="https://github.com/laur23212/Dafin/releases/latest"><img alt="Download the Linux AppImage" src="https://img.shields.io/badge/%E2%AC%87%20Linux-AppImage-2ea44f?style=for-the-badge&labelColor=555555" /></a>
 </p>
 
 Dafin
 
-Dafin is an open-source video editor forked from Dafin by Cutwire Studios, developed by Laurențiu Lucaci using Claude and ChatGPT for code and asset generation.
+Dafin is an open-source video editor forked from Drift by CutWire Studios, developed by Laurențiu Lucaci using Claude and ChatGPT for code and asset generation.
 
 While AI tools made this fork possible, Dafin is strictly human-directed—not "vibe-coded" or AI slop. This isn't a weekend project; it represents long-term, dedicated development driven by my experience as a YouTuber. My goal is to make Dafin the best editor it can be, and I plan to keep improving it for a long time to come. I hope you enjoy using it and find it valuable for your own projects!
-
-Check out the newest version: https://github.com/laur23212/Dafin/releases
 
 <img width="1920" height="1028" alt="image" src="https://github.com/user-attachments/assets/dfb1c3f1-3497-4ffc-9142-669e4b07834e" />
 
