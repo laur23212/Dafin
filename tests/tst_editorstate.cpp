@@ -360,6 +360,7 @@ private slots:
     void playbackRateStepsThroughTheOfferedRates();
     void previewQualityEighthRendersAtOneEighth();
     void playbackSuspendsThumbnailAndWaveformDecoding();
+    void pauseKeepsThePlayheadWhereItStopped();
     void displayRefreshRateIgnoresDriverPlaceholders();
     void workAreaMarkClearAndUndo();
     void bookmarkSnapTarget();
@@ -17607,6 +17608,27 @@ void EditorStateTest::playbackSuspendsThumbnailAndWaveformDecoding()
     state.setPlaying(false);
     QVERIFY(!state.m_filmstripTiles.isSuspended());
     QVERIFY(!state.m_waveformBlocks.isSuspended());
+}
+
+// Pausing keeps the position playback had reached, not the last one published before the pause.
+void EditorStateTest::pauseKeepsThePlayheadWhereItStopped()
+{
+    AssetLibrary library;
+    TestController state(&library);
+    appendTwoVideoClips(*state.project());
+    state.notifyTracksChanged();
+
+    state.setPlaying(true);
+    if (!state.playback()->isPlaying())
+        QSKIP("Playback did not start in this environment");
+    QTRY_VERIFY_WITH_TIMEOUT(state.playheadSeconds() > 0.1, 3000);
+    const double published = state.playheadSeconds();
+    // No event processing: the clock runs on while nothing new is published.
+    QTest::qSleep(200);
+    state.setPlaying(false);
+
+    QCOMPARE(state.playheadSeconds(), drift::usToSeconds(state.playback()->playheadUs()));
+    QVERIFY(state.playheadSeconds() >= published + 0.15);
 }
 
 // A track whose first clip starts late has a gap from 0, and closing it moves the whole track to

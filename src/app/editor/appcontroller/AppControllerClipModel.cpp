@@ -1966,6 +1966,13 @@ void AppController::setPlaying(bool playing)
             return;
         }
         m_playback.pause();
+        // Dafin: m_playing is already false, so the playheadUsChanged that pause() emits was
+        // ignored. Take the stop position here, or the needle snaps back to the last one published
+        // during playback and the next Play starts from there.
+        m_playheadUs = m_playback.playheadUs();
+        emit playingChanged();
+        emit playheadSecondsChanged();
+        return;
     }
     emit playingChanged();
 }

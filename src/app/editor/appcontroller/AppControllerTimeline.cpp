@@ -450,7 +450,10 @@ void AppController::stopAudioRecording()
     if (m_playback.isPlaying() || m_playing) {
         m_playing = false;
         m_playback.pause();
+        // Dafin: as in setPlaying(), pause()'s own position signal is ignored by now.
+        m_playheadUs = m_playback.playheadUs();
         emit playingChanged();
+        emit playheadSecondsChanged();
     }
 
     if (recordedPath.isEmpty() || recordedDurationUs < drift::secondsToUs(0.2)) {
