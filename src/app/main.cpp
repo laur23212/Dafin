@@ -5,6 +5,7 @@
 #include "engine/EngineTuning.h"
 #include "engine/encode/writers/AudioFileWriter.h"
 #include "core/base/CacheRoot.h"
+#include "core/base/SafeMode.h"
 #include "app/bin/MediaBinController.h"
 #include "app/brand/RenameMigration.h"
 #include "app/editor/PreferencesController.h"
