@@ -15,6 +15,10 @@ class QNetworkAccessManager;
 class QNetworkReply;
 class QCryptographicHash;
 
+namespace drift {
+struct InstallScriptArgs;
+}
+
 // Once a day, reads the newest release from the feed (Dafin: GitHub's releases/latest for
 // laur23212/Dafin) and raises a badge in the header when it is newer than this build. On Windows
 // only an installed copy checks — the portable zip and a build tree have no uninstaller beside
@@ -268,6 +272,10 @@ private:
     void abandonInstall();
     void finishStage();
     void launchStagedInstall();
+#if defined(Q_OS_LINUX) && !defined(Q_OS_ANDROID)
+    QString prepareLinuxInstallWindow(const QString &dir, const QString &target, const QString &plainScript,
+                                      drift::InstallScriptArgs args) const;
+#endif
     static QString updatesDir();
     QString startedMarkerPath() const;
     QString macBundleName() const;

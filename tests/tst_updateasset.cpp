@@ -7,7 +7,10 @@
 #include "app/online/updates/UpdateSafety.h"
 
 #include <QCryptographicHash>
+#include <QFileInfo>
+#include <QProcess>
 #include <QRegularExpression>
+#include <QTemporaryDir>
 #include <QTemporaryFile>
 
 class UpdateAssetTest : public QObject
@@ -31,6 +34,11 @@ private slots:
     void installWindowTextsAreQuoted();
     void installResultsReadAsMessages();
     void silentUpdateRelaunchIsNotElevated();
+#if defined(Q_OS_LINUX) && !defined(Q_OS_ANDROID)
+    void linuxInstallRuns_data();
+    void linuxInstallRuns();
+    void linuxLauncherFallsBackWithoutAWindow();
+#endif
 };
 
 void UpdateAssetTest::versionText()
@@ -375,6 +383,147 @@ void UpdateAssetTest::silentUpdateRelaunchIsNotElevated()
     QVERIFY2(line.contains(QLatin1String("Parameters: \"\"\"{app}\\{#MyAppExeName}\"\"\"")), qPrintable(line));
     QVERIFY(!line.contains(QLatin1String("runascurrentuser")));
 }
+
+#if defined(Q_OS_LINUX) && !defined(Q_OS_ANDROID)
+namespace {
+
+QString quoted(const QString &path)
+{
+    return QLatin1Char('\'') + QString(path).replace(QLatin1Char('\''), QStringLiteral("'\\''")) + QLatin1Char('\'');
+}
+
+QString contents(const QString &path)
+{
+    QFile file(path);
+    return file.open(QIODevice::ReadOnly) ? QString::fromUtf8(file.readAll()) : QString();
+}
+
+// A stand-in AppImage: logs its name, then says it started or dies at once.
+void writeApp(const QString &path, const QString &name, bool starts, const QString &log, const QString &marker)
+{
+    QFile file(path);
+    QVERIFY(file.open(QIODevice::WriteOnly | QIODevice::Truncate));
+    file.write(QStringLiteral("#!/bin/sh\n[ \"$1\" = --install-update-window ] && exit 1\necho %1 >> %2\n%3\n")
+                       .arg(name, quoted(log), starts ? QStringLiteral("echo 1 > ") + quoted(marker)
+                                                      : QStringLiteral("exit 1"))
+                       .toUtf8());
+    file.close();
+    QVERIFY(file.setPermissions(file.permissions() | QFileDevice::ExeOwner));
+}
+
+struct LinuxInstall
+{
+    QTemporaryDir dir;
+    // An apostrophe and a space, as in a real home folder.
+    QString target = dir.filePath(QStringLiteral("it's Dafin.AppImage"));
+    QString staged = dir.filePath(QStringLiteral("staged"));
+    QString log = dir.filePath(QStringLiteral("log"));
+    QString marker = dir.filePath(QStringLiteral("started-ok"));
+    QString result = dir.filePath(QStringLiteral("result"));
+    QString step = dir.filePath(QStringLiteral("step"));
+    QString script = dir.filePath(QStringLiteral("install.sh"));
+    drift::InstallScriptArgs args;
+
+    explicit LinuxInstall(bool newStarts)
+    {
+        writeApp(target, QStringLiteral("old"), true, log, marker);
+        writeApp(staged, QStringLiteral("new"), newStarts, log, marker);
+        args.pid = QStringLiteral("999999999"); // no such process: Dafin has closed
+        args.staged = quoted(staged);
+        args.target = quoted(target);
+        args.temp = quoted(target + QStringLiteral(".drift-update"));
+        args.previous = quoted(target + QStringLiteral(".previous"));
+        args.marker = quoted(marker);
+        args.result = quoted(result);
+        args.running = quoted(dir.filePath(QStringLiteral("running")));
+        args.relaunchRequest = quoted(dir.filePath(QStringLiteral("relaunch")));
+        args.step = quoted(step);
+    }
+
+    void writeScript()
+    {
+        QFile file(script);
+        QVERIFY(file.open(QIODevice::WriteOnly | QIODevice::Truncate));
+        file.write(drift::linuxInstallScript(args).toUtf8());
+    }
+};
+
+} // namespace
+
+// Runs the script itself, with shell scripts standing in for the two AppImages.
+void UpdateAssetTest::linuxInstallRuns_data()
+{
+    QTest::addColumn<bool>("window");
+    QTest::addColumn<bool>("relaunch");
+    QTest::addColumn<bool>("newStarts");
+    QTest::addColumn<QByteArray>("answer");
+    QTest::addColumn<QString>("installed");
+    QTest::addColumn<QString>("started");
+    QTest::addColumn<QString>("result");
+    const QString oldApp = QStringLiteral("old"), newApp = QStringLiteral("new");
+    const QString ok = QStringLiteral("ok"), back = QStringLiteral("rolledback");
+    QTest::newRow("no window, restart") << false << true << true << QByteArray() << newApp << newApp << ok;
+    QTest::newRow("no window, on close") << false << false << true << QByteArray() << newApp << QString() << ok;
+    QTest::newRow("no window, new one dies") << false << true << false << QByteArray() << oldApp << "new old" << back;
+    QTest::newRow("open") << true << false << true << QByteArray("open\n") << newApp << newApp << ok;
+    QTest::newRow("close") << true << true << true << QByteArray("close\n") << newApp << QString() << ok;
+    QTest::newRow("open, new one dies") << true << true << false << QByteArray("open\n") << oldApp << "new old" << back;
+    QTest::newRow("window gone, restart") << true << true << true << QByteArray() << newApp << newApp << ok;
+    QTest::newRow("window gone, on close") << true << false << true << QByteArray() << newApp << QString() << ok;
+}
+
+void UpdateAssetTest::linuxInstallRuns()
+{
+    QFETCH(bool, window);
+    QFETCH(bool, relaunch);
+    QFETCH(bool, newStarts);
+    QFETCH(QByteArray, answer);
+    QFETCH(QString, installed);
+    QFETCH(QString, started);
+    QFETCH(QString, result);
+
+    LinuxInstall install(newStarts);
+    install.args.window = window;
+    install.args.relaunch = relaunch;
+    install.writeScript();
+    QProcess sh;
+    sh.start(QStringLiteral("/bin/sh"), {install.script});
+    QVERIFY(sh.waitForStarted());
+    sh.write(answer);
+    sh.closeWriteChannel();
+    QVERIFY(sh.waitForFinished(20000));
+    QCOMPARE(sh.exitCode(), 0);
+
+    // A restored copy is started without waiting for it.
+    QTRY_COMPARE(contents(install.log).simplified(), started);
+    QVERIFY(contents(install.target).contains(QStringLiteral("echo %1 >>").arg(installed)));
+    QVERIFY(QFileInfo(install.target).isExecutable());
+    QVERIFY(contents(install.target + QStringLiteral(".previous")).contains(QStringLiteral("echo old >>")));
+    QCOMPARE(contents(install.result).trimmed(), result);
+    QCOMPARE(contents(install.step).trimmed(), window ? QStringLiteral("done") : QString());
+    QVERIFY(!QFile::exists(install.staged));
+    QVERIFY(!QFile::exists(install.dir.filePath(QStringLiteral("running"))));
+}
+
+// The window cannot open (here the installed copy refuses): the update installs all the same.
+void UpdateAssetTest::linuxLauncherFallsBackWithoutAWindow()
+{
+    LinuxInstall install(true);
+    install.args.relaunch = true;
+    install.writeScript();
+    const QString launcher = install.dir.filePath(QStringLiteral("launcher.sh"));
+    QFile file(launcher);
+    QVERIFY(file.open(QIODevice::WriteOnly));
+    file.write(drift::linuxInstallLauncher(install.args.target, quoted(install.dir.filePath(QStringLiteral("job"))),
+                                           quoted(install.dir.filePath(QStringLiteral("window-started"))),
+                                           install.args.running, quoted(install.script))
+                       .toUtf8());
+    file.close();
+    QCOMPARE(QProcess::execute(QStringLiteral("/bin/sh"), {launcher}), 0);
+    QCOMPARE(contents(install.log).simplified(), QStringLiteral("new"));
+    QCOMPARE(contents(install.result).trimmed(), QStringLiteral("ok"));
+}
+#endif
 
 QTEST_GUILESS_MAIN(UpdateAssetTest)
 #include "tst_updateasset.moc"

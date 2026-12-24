@@ -69,6 +69,9 @@
 #include "app/online/assets/SfxLibrary.h"
 #include "app/online/updates/UpdateChecker.h"
 #include "app/online/updates/FlatpakUpdater.h"
+#if defined(Q_OS_LINUX) && !defined(Q_OS_ANDROID)
+#include "app/online/updates/InstallWindow_linux.h"
+#endif
 #include "app/editor/export/ExportQueue.h"
 #include "app/editor/export/ExportQueueEditor.h"
 #include "engine/face/props/FacePropCatalog.h"
@@ -714,6 +717,13 @@ int main(int argc, char *argv[])
         if (qstrcmp(argv[i], "--crash-dialog") == 0)
             return dafin::runCrashDialog(argc, argv);
     }
+#if defined(Q_OS_LINUX) && !defined(Q_OS_ANDROID)
+    // Dafin: the window that shows an AppImage update being installed, after the editor closed.
+    for (int i = 1; i < argc; ++i) {
+        if (qstrcmp(argv[i], "--install-update-window") == 0)
+            return drift::runInstallWindow(argc, argv);
+    }
+#endif
     // Dafin: --check-qml builds the whole QML shell, logs every QML error, and quits by itself
     // (the ShellQmlLoads test). Its own settings and data folders, so it never touches the real ones.
     for (int i = 1; i < argc; ++i) {

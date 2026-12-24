@@ -1107,7 +1107,8 @@ QString UpdateChecker::relaunchRequestPath()
 
 QString UpdateChecker::installWindowPath()
 {
-    // Written by the Windows helper (drift::windowsInstallScript) while its window is up.
+    // Written while the progress window is up, by the Windows helper (drift::windowsInstallScript)
+    // or the Linux window (InstallWindow_linux.cpp).
     return updatesDir() + QStringLiteral("/install-window");
 }
 
@@ -1139,7 +1140,7 @@ bool UpdateChecker::continueWhileInstalling()
 {
     if (kFeedUrl.isEmpty() || !helperRunning())
         return true;
-#if defined(Q_OS_WIN)
+#if defined(Q_OS_WIN) || (defined(Q_OS_LINUX) && !defined(Q_OS_ANDROID))
     // Dafin: the helper shows its progress window (it writes its pid to install-window once the
     // window is up). No question then: this start asks the helper to bring the window forward,
     // lets it take the foreground, and closes. Open Dafin in that window opens the new version.
@@ -1150,12 +1151,21 @@ bool UpdateChecker::continueWhileInstalling()
                 return qint64(0);
             return QString::fromUtf8(file.readAll()).trimmed().toLongLong();
         };
+#if defined(Q_OS_WIN)
         const qint64 helperPid = readPid(helperRunningPath());
-        if (helperPid > 0 && readPid(installWindowPath()) == helperPid) {
+        const bool windowUp = helperPid > 0 && readPid(installWindowPath()) == helperPid;
+#else
+        // On Linux the window and the script it runs are two processes.
+        const qint64 windowPid = readPid(installWindowPath());
+        const bool windowUp = windowPid > 0 && drift::instances::processAlive(windowPid);
+#endif
+        if (windowUp) {
             QFile request(relaunchRequestPath());
             if (request.open(QIODevice::WriteOnly | QIODevice::Truncate))
                 request.write("1");
+#if defined(Q_OS_WIN)
             AllowSetForegroundWindow(DWORD(helperPid));
+#endif
             return false;
         }
     }
@@ -1715,6 +1725,52 @@ void UpdateChecker::finishStage()
     }
 }
 
+#if defined(Q_OS_LINUX) && !defined(Q_OS_ANDROID)
+// Writes what the progress window needs (its job, the script it runs, the launcher) and returns
+// the launcher's path, or an empty string when a file could not be written.
+QString UpdateChecker::prepareLinuxInstallWindow(const QString &dir, const QString &target,
+                                                 const QString &plainScript,
+                                                 drift::InstallScriptArgs args) const
+{
+    const auto write = [](const QString &path, const QByteArray &data) {
+        QFile file(path);
+        return file.open(QIODevice::WriteOnly | QIODevice::Truncate) && file.write(data) == data.size();
+    };
+    const QString scriptPath = dir + QStringLiteral("/install-update-window.sh");
+    const QString jobPath = dir + QStringLiteral("/install-window.json");
+    const QString launcherPath = dir + QStringLiteral("/install-launcher.sh");
+    const QString startedPath = dir + QStringLiteral("/install-window-started");
+    const QString stepPath = dir + QStringLiteral("/install-step");
+    QFile::remove(stepPath);
+    QFile::remove(installWindowPath());
+
+    args.window = true;
+    args.step = shellSingleQuote(stepPath);
+    QJsonObject texts;
+    for (const auto &[key, value] : drift::installWindowTexts(m_latestVersion))
+        texts.insert(key, value);
+    texts.insert(QStringLiteral("FailedCopy"), drift::installResultMessage(QStringLiteral("failed:copy")));
+    const QJsonObject job{{QStringLiteral("script"), scriptPath},
+                          {QStringLiteral("step"), stepPath},
+                          {QStringLiteral("started"), startedPath},
+                          {QStringLiteral("window"), installWindowPath()},
+                          {QStringLiteral("marker"), startedMarkerPath()},
+                          {QStringLiteral("relaunchRequest"), relaunchRequestPath()},
+                          {QStringLiteral("target"), target},
+                          {QStringLiteral("staged"), m_stagedPath},
+                          {QStringLiteral("previous"), target + QStringLiteral(".previous")},
+                          {QStringLiteral("temp"), target + QStringLiteral(".drift-update")},
+                          {QStringLiteral("texts"), texts}};
+    const QString launcher = drift::linuxInstallLauncher(shellSingleQuote(target), shellSingleQuote(jobPath),
+                                                         shellSingleQuote(startedPath), args.running,
+                                                         shellSingleQuote(plainScript));
+    if (!write(scriptPath, drift::linuxInstallScript(args).toUtf8())
+        || !write(jobPath, QJsonDocument(job).toJson()) || !write(launcherPath, launcher.toUtf8()))
+        return {};
+    return launcherPath;
+}
+#endif
+
 void UpdateChecker::launchStagedInstall()
 {
     if (!m_installOnQuit || m_stagedPath.isEmpty() || !QFileInfo::exists(m_stagedPath))
@@ -1858,17 +1914,19 @@ void UpdateChecker::launchStagedInstall()
     args.relaunch = m_relaunch;
     script.write(drift::linuxInstallScript(args).toUtf8());
     script.close();
+    // Dafin: the progress window, as on Windows. The script above stays as the way out when the
+    // window cannot open.
+    const QString launcherPath = prepareLinuxInstallWindow(dir, target, scriptPath, args);
 
     // The AppImage runtime and AppRun point these at this copy's mount, which is gone once we
     // exit. The relaunched AppImage sets its own.
     QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
-    for (const char *name : {"APPIMAGE", "APPDIR", "ARGV0", "OWD", "LD_LIBRARY_PATH", "QT_PLUGIN_PATH",
-                             "QML2_IMPORT_PATH", "QML_IMPORT_PATH", "QT_QPA_PLATFORM_PLUGIN_PATH"})
-        env.remove(QString::fromLatin1(name));
+    for (const QString &name : drift::appImageEnvironment())
+        env.remove(name);
 
     QProcess helper;
     helper.setProgram(QStringLiteral("/bin/sh"));
-    helper.setArguments({scriptPath});
+    helper.setArguments({launcherPath.isEmpty() ? scriptPath : launcherPath});
     helper.setProcessEnvironment(env);
     helper.startDetached();
 #else

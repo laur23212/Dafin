@@ -44,6 +44,7 @@ QString fill(QString text, const InstallScriptArgs &args)
     text.replace(QStringLiteral("{RESULT}"), args.result.isEmpty() ? none : args.result);
     text.replace(QStringLiteral("{RUNNING}"), args.running.isEmpty() ? none : args.running);
     text.replace(QStringLiteral("{RELAUNCHREQ}"), args.relaunchRequest.isEmpty() ? none : args.relaunchRequest);
+    text.replace(QStringLiteral("{STEP}"), args.step.isEmpty() ? none : args.step);
     text.replace(QStringLiteral("{TIMEOUT}"), QString::number(kStartedOkTimeoutSeconds));
     return text;
 }
@@ -52,6 +53,10 @@ QString fill(QString text, const InstallScriptArgs &args)
 
 QString linuxInstallScript(const InstallScriptArgs &args)
 {
+    // Tells the progress window where the install is; nothing without one.
+    const auto step = [&args](const char *name) {
+        return args.window ? QStringLiteral("echo %1 > {STEP}\n").arg(QLatin1String(name)) : QString();
+    };
     // Copied next to the target first so the final mv is a rename on one filesystem: a launcher
     // that starts the app mid-update gets the old file or the new one, never half of either.
     QString body = QStringLiteral(
@@ -59,24 +64,48 @@ QString linuxInstallScript(const InstallScriptArgs &args)
             "running={RUNNING}\n"
             "echo $$ > \"$running\"\n"
             "trap 'rm -f \"$running\"' EXIT\n"
-            "rm -f {RESULT}\n"
+            "rm -f {RESULT}\n")
+        + step("closing")
+        + QStringLiteral(
             "while kill -0 {PID} 2>/dev/null; do\n"
             "  sleep 0.4\n"
-            "done\n"
-            "if [ -f {TARGET} ]; then cp -f {TARGET} {PREVIOUS} || rm -f {PREVIOUS}; fi\n"
+            "done\n")
+        + step("backup")
+        + QStringLiteral(
+            "if [ -f {TARGET} ]; then cp -f {TARGET} {PREVIOUS} || rm -f {PREVIOUS}; fi\n")
+        + step("install")
+        + QStringLiteral(
             "if ! { cp -f {STAGED} {TEMP} && chmod 755 {TEMP} && mv -f {TEMP} {TARGET}; }; then\n"
             "  rm -f {TEMP}\n"
-            "  echo failed:copy > {RESULT}\n"
+            "  echo failed:copy > {RESULT}\n");
+    if (args.window) {
+        // The window says so and offers the version that is still there.
+        body += QStringLiteral(
+                "  rm -f \"$running\"\n"
+                "  echo failed > {STEP}\n"
+                "  if read -r choice && [ \"$choice\" = open ]; then\n"
+                "    nohup {TARGET} >/dev/null 2>&1 </dev/null &\n"
+                "  fi\n");
+    }
+    body += QStringLiteral(
             "  exit 1\n"
             "fi\n"
             "echo ok > {RESULT}\n"
             "rm -f \"$running\"\n"
             "rm -f {STAGED}\n");
-    if (args.relaunch) {
+    if (args.window) {
+        // As on Windows, Dafin opens when the user presses Open Dafin. A window that is gone
+        // without an answer leaves what was asked for before the install.
+        body += QStringLiteral("rm -f {RELAUNCHREQ} {MARKER}\n") + step("done")
+            + QStringLiteral("read -r choice || choice=%1\n"
+                             "[ \"$choice\" = open ] || exit 0\n")
+                  .arg(args.relaunch ? QStringLiteral("open") : QStringLiteral("close"));
+    }
+    if (args.relaunch || args.window) {
         body += QStringLiteral(
                 "rm -f {RELAUNCHREQ}\n"
                 "rm -f {MARKER}\n"
-                "nohup {TARGET} >/dev/null 2>&1 &\n"
+                "nohup {TARGET} >/dev/null 2>&1 </dev/null &\n"
                 "newpid=$!\n"
                 "waited=0\n"
                 "while [ \"$waited\" -lt {TIMEOUT} ]; do\n"
@@ -91,7 +120,7 @@ QString linuxInstallScript(const InstallScriptArgs &args)
                 "if [ -f {PREVIOUS} ]; then\n"
                 "  if cp -f {PREVIOUS} {TEMP} && chmod 755 {TEMP} && mv -f {TEMP} {TARGET}; then\n"
                 "    echo rolledback > {RESULT}\n"
-                "    nohup {TARGET} >/dev/null 2>&1 &\n"
+                "    nohup {TARGET} >/dev/null 2>&1 </dev/null &\n"
                 "  else\n"
                 "    rm -f {TEMP}\n"
                 "  fi\n"
@@ -106,6 +135,26 @@ QString linuxInstallScript(const InstallScriptArgs &args)
                 "fi\n");
     }
     return fill(body, args);
+}
+
+QString linuxInstallLauncher(const QString &target, const QString &job, const QString &started,
+                             const QString &running, const QString &plainScript)
+{
+    // The running marker is written here too: the window takes a moment to start, and a Dafin
+    // opened in that moment has to know an install is under way.
+    return QStringLiteral("#!/bin/sh\n"
+                          "echo $$ > %1\n"
+                          "rm -f %2\n").arg(running, started)
+        + QStringLiteral("%1 --install-update-window %2 >/dev/null 2>&1 </dev/null\n").arg(target, job)
+        + QStringLiteral("[ -f %1 ] || exec /bin/sh %2\n"
+                         "rm -f %1\n").arg(started, plainScript);
+}
+
+QStringList appImageEnvironment()
+{
+    return {QStringLiteral("APPIMAGE"), QStringLiteral("APPDIR"), QStringLiteral("ARGV0"), QStringLiteral("OWD"),
+            QStringLiteral("LD_LIBRARY_PATH"), QStringLiteral("QT_PLUGIN_PATH"), QStringLiteral("QML2_IMPORT_PATH"),
+            QStringLiteral("QML_IMPORT_PATH"), QStringLiteral("QT_QPA_PLATFORM_PLUGIN_PATH")};
 }
 
 namespace {
@@ -744,7 +793,7 @@ QString powerShellLiteral(const QString &text)
 
 } // namespace
 
-QString windowsInstallTexts(const QString &version)
+QList<QPair<QString, QString>> installWindowTexts(const QString &version)
 {
     const auto tr = [](const char *text) { return QCoreApplication::translate("UpdateChecker", text); };
     const QList<QPair<const char *, QString>> texts = {
@@ -772,9 +821,17 @@ QString windowsInstallTexts(const QString &version)
         {"Close", tr("Close")},
         {"Minimize", tr("Minimize")},
     };
-    QString out = QStringLiteral("@{\n");
+    QList<QPair<QString, QString>> out;
     for (const auto &[key, value] : texts)
-        out += QStringLiteral("    %1 = %2\n").arg(QLatin1String(key), powerShellLiteral(value));
+        out.append({QString::fromLatin1(key), value});
+    return out;
+}
+
+QString windowsInstallTexts(const QString &version)
+{
+    QString out = QStringLiteral("@{\n");
+    for (const auto &[key, value] : installWindowTexts(version))
+        out += QStringLiteral("    %1 = %2\n").arg(key, powerShellLiteral(value));
     out += QLatin1Char('}');
     return out;
 }
