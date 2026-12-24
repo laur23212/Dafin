@@ -1,5 +1,7 @@
 # Unreleased changes
 
+- Linux: on a laptop with two graphics cards, Dafin now runs on the NVIDIA one, as it already did on Windows. On a Ryzen 7 / RTX 3050 laptop a 4K test project went from about 21 to 66 frames per second in the preview, and exported almost three times as fast. Settings › Preview › **Graphics card** now shows on Linux too; Power saving keeps the built-in graphics.
+- Linux: the AppImage now checks for new versions and can install them, like the Windows version. Earlier AppImages never looked, so this one has to be downloaded by hand once.
 - Timeline: pausing now leaves the playhead where playback stopped. It used to jump back a few pixels, and the next Play started from the earlier place.
 - Speech: every voice engine now shows all of its own settings, under **options** below the delivery controls. New voices you can install: **Audio8-TTS** and three **Kitten TTS** models. **Add to media** turns the speech into an audio file you can drag onto the timeline, and **Save file…** saves it as FLAC or WAV.
 - Timeline: dragging the selection box to the edge of the timeline now scrolls the view like Filmora does. It starts at once instead of after a 1.5 s wait, and the further past the edge you hold the pointer, the faster it goes (a slow creep when you only touch the edge, over 1000 px/s when you are well outside). Before, it waited and then crawled at a flat 100 px/s.

@@ -110,11 +110,11 @@ set(DRIFT_MARKET_CLIENT_KEY "5409a0bebab4446f88e51d06024a5cf9a694ee141a6a1c6be7a
 # nag is noise the user cannot act on (Flathub's quality guidelines say as much).
 # Dafin: its own releases on GitHub (published by the "Dafin release" workflow). The version comes
 # from the same request — the release's tag — not from upstream's DNS record, which names Drift's
-# releases. Windows only by default, since those releases carry the Windows installer alone, and
-# there only an installed copy checks (see UpdateChecker::supported()). Pass the URL on other
-# platforms once their packages are published too.
+# releases. On by default for what those releases carry: Windows (where only an installed copy
+# checks, see UpdateChecker::supported()) and the Linux AppImage, which replaces itself. A Flatpak
+# or distribution package is updated by its package manager and stays off.
 set(_dafin_update_feed "")
-if(WIN32)
+if(WIN32 OR DRIFT_DISTRIBUTION STREQUAL "appimage")
     set(_dafin_update_feed "https://api.github.com/repos/laur23212/Dafin/releases/latest")
 endif()
 set(DRIFT_UPDATE_FEED_URL "${_dafin_update_feed}"
@@ -1436,6 +1436,7 @@ add_library(driftengine STATIC
     src/engine/project/ZipProject.cpp
     src/engine/project/ProjectDependencies.h
     src/engine/project/ProjectDependencies.cpp
+    src/engine/gpu/device/GpuOffload.h
     src/engine/gpu/device/GpuPreference.h
     src/engine/gpu/device/GpuPreference.cpp
     src/engine/gpu/device/CardMemory.h

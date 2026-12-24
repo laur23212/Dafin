@@ -5,6 +5,7 @@
 
 #include "app/StartupGuard.h"
 #include "core/base/LowSpec.h"
+#include "engine/gpu/device/GpuPreference.h"
 #include "engine/gpu/device/GpuStatus.h"
 
 #include <QCoreApplication>
@@ -84,8 +85,8 @@ bool parseOriginalGl(const QString &value, bool *hadGl, int *major, int *minor)
     return okMajor && okMinor;
 }
 
-// Starts this program again on software OpenGL, with the environment main() started with.
-bool relaunchOnSoftwareGl(const GlFound &gl)
+// The environment for starting this program again: the one main() started with.
+QProcessEnvironment relaunchEnvironment()
 {
     QProcessEnvironment env = g_launchEnvironmentCaptured ? launchEnvironment()
                                                           : QProcessEnvironment::systemEnvironment();
@@ -98,6 +99,26 @@ bool relaunchOnSoftwareGl(const GlFound &gl)
                                  "QT_QPA_PLATFORM_PLUGIN_PATH"})
             env.remove(QString::fromLatin1(name));
     }
+    return env;
+}
+
+bool startAgain(const QProcessEnvironment &env)
+{
+    const QString appImage = qEnvironmentVariable("APPIMAGE");
+    QProcess process;
+    process.setProgram(appImage.isEmpty() ? QCoreApplication::applicationFilePath() : appImage);
+    process.setArguments(QCoreApplication::arguments().mid(1));
+    process.setWorkingDirectory(QDir::currentPath());
+    process.setProcessEnvironment(env);
+    if (process.startDetached())
+        return true;
+    qWarning("Could not relaunch (%s)", qUtf8Printable(process.errorString()));
+    return false;
+}
+
+bool relaunchOnSoftwareGl(const GlFound &gl)
+{
+    QProcessEnvironment env = relaunchEnvironment();
     env.insert(QString::fromLatin1(ls::kSoftwareGlEnv), QStringLiteral("1"));
     env.insert(QString::fromLatin1(ls::kOriginalGlEnv),
                gl.haveGl ? QStringLiteral("%1.%2").arg(gl.major).arg(gl.minor) : QStringLiteral("none"));
@@ -116,16 +137,8 @@ bool relaunchOnSoftwareGl(const GlFound &gl)
     // llvmpipe (OpenGL 4.5), not softpipe or a driver layered on the same old GPU.
     setIfEmpty("GALLIUM_DRIVER", "llvmpipe");
 
-    QProcess process;
-    process.setProgram(appImage.isEmpty() ? QCoreApplication::applicationFilePath() : appImage);
-    process.setArguments(QCoreApplication::arguments().mid(1));
-    process.setWorkingDirectory(QDir::currentPath());
-    process.setProcessEnvironment(env);
-    if (!process.startDetached()) {
-        qWarning("Low-spec: could not relaunch on software OpenGL (%s)",
-                 qUtf8Printable(process.errorString()));
+    if (!startAgain(env))
         return false;
-    }
     qWarning("Low-spec: OpenGL %s; relaunched on software OpenGL",
              gl.haveGl ? qUtf8Printable(QStringLiteral("%1.%2").arg(gl.major).arg(gl.minor)) : "unavailable");
     return true;
@@ -223,6 +236,20 @@ bool decideAtStartup(const GlFound &gl, QSplashScreen *splash)
     // --check-qml and the QML previews run unattended (CI, under llvmpipe): no relaunch, no dialog.
     // Nor for a driver that has 3.3 but no core profile: main.cpp's own message covers that.
     const bool unattended = QStandardPaths::isTestModeEnabled() || !splash;
+
+    // Dafin: the NVIDIA card Dafin asked for itself gave no usable OpenGL (an X server without render
+    // offload, a driver half updated). Not weak hardware: start again on the display's own GPU.
+    const bool glUsable = gl.haveGl && !gl.coreProfileFailed
+        && (gl.major > 3 || (gl.major == 3 && gl.minor >= 3));
+    if (drift::gpu::renderOffloadActive() && !glUsable && !unattended) {
+        QProcessEnvironment env = relaunchEnvironment();
+        env.insert(QStringLiteral("DAFIN_NO_GPU_OFFLOAD"), QStringLiteral("1"));
+        if (startAgain(env)) {
+            qWarning("Graphics card: no usable OpenGL on the NVIDIA card; relaunched on the other GPU");
+            drift::startup::cancelThisLaunch();
+            return true;
+        }
+    }
 
     ls::Decision decision = ls::decide(probe, setting, softwareGlAvailable());
     if (unattended || gl.coreProfileFailed) {

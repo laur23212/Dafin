@@ -1,3 +1,18 @@
+# HANDOFF: Linux runs on the NVIDIA card, AppImage update check, branch `claude/linux-hybrid-gpu`
+Base: `origin/dafin-edition` (bfef3b6). One commit. NOT pushed: the user asked for files for a push chat, which
+merges it (CLAUDE.md rules 2-3).
+Done (row "Linux: fast graphics card, AppImage updates" in `DAFIN.md`):
+- `GpuOffload.h` (rule), `GpuPreference.*` (facts, variables), `main.cpp` (editor, export worker, bench), `LowSpecStartup.cpp`
+  (restart on the other GPU when the NVIDIA card gives no OpenGL), `DebugReport.cpp` (Preferred GPU row on Linux).
+- `CMakeLists.txt`: the update feed is on for `DRIFT_DISTRIBUTION=appimage`; it was Windows only.
+Run: `tst_gpuoffload` compiled and passed; the feed block configured with CMake for appimage / nightly / flatpak / none;
+the variables set inside a running process before its first GLX context do select the NVIDIA card.
+**No Qt here: the changed Qt files were not compiled. CI is the first build.**
+Check after the build (Linux hybrid laptop), started without prime-run: the log's `Resources:` line names the NVIDIA card;
+Settings > Preview > Graphics card is there; Power saving + restart goes back to the integrated GPU; an export uses the
+NVIDIA card; Settings > Updates checks. The AppImage's in-place update has never run: try it on the release after this one.
+Known: scrubbing 4K is slower per step on the NVIDIA card (p50 19 -> 82 ms), a possible next fix.
+
 # HANDOFF: every TTS option, Kitten TTS, Audio8-TTS, save speech as a file, branch `claude/tts-options`
 Base: `origin/dafin-edition` (e83fe70). One commit. NOT pushed: the user asked for files for a push chat, which
 merges it (CLAUDE.md rules 2-3).

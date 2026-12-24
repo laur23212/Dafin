@@ -1053,6 +1053,11 @@ add_test(NAME LowSpec COMMAND tst_lowspec)
 add_executable(tst_cardmemory tst_cardmemory.cpp)
 target_include_directories(tst_cardmemory PRIVATE ../src)
 add_test(NAME CardMemory COMMAND tst_cardmemory)
+# Dafin, pure C++ (no Qt): when a Linux hybrid laptop draws on its NVIDIA card
+# (engine/gpu/device/GpuOffload.h).
+add_executable(tst_gpuoffload tst_gpuoffload.cpp)
+target_include_directories(tst_gpuoffload PRIVATE ../src)
+add_test(NAME GpuOffload COMMAND tst_gpuoffload)
 # Dafin: heavy work in a separate process — the supervisor's heartbeat timeout, crash and cancel
 # handling and the watchdog's restart, against the test binary itself as a stand-in worker.
 qt_add_executable(tst_workers

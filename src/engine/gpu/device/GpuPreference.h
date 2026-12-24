@@ -5,9 +5,10 @@
 #include <QList>
 #include <QString>
 
-// Which GPU the process runs on, for hybrid laptops. Windows only: on Linux that choice belongs to
-// whoever launches Drift (prime-run, DRI_PRIME), not to Drift itself, so everything here is a no-op
-// there and hardwareAdapters() is empty.
+// Which GPU the process runs on, for hybrid laptops. On Windows it
+// goes through the registry and the driver exports. Dafin: on Linux it is NVIDIA's render offload,
+// the variables prime-run sets (applyRenderOffload); a choice made by whoever launches Dafin
+// (prime-run, DRI_PRIME) still wins. hardwareAdapters() is Windows only and empty elsewhere.
 //
 // GPU *identity* — what each adapter is, and which one OpenGL draws on — lives in GpuDevice.h.
 namespace drift::gpu {
@@ -36,7 +37,8 @@ Preference preferenceFromId(const QString &id);
 
 Preference storedPreference();
 
-// Windows with at least two hardware adapters.
+// Windows with at least two hardware adapters, or Linux with an NVIDIA card (its own driver) beside
+// the GPU the computer starts on.
 bool multipleAdapters();
 
 // Running from an MSIX package (the Microsoft Store build). Its HKCU writes land in a private
@@ -54,5 +56,17 @@ void storePreference(Preference preference);
 // executable's current path — the registry is keyed on it, and an update that installs somewhere
 // else would otherwise drop back to the Windows default — and returns the choice.
 Preference applyStoredPreference();
+
+// Dafin, Linux; no-ops elsewhere. The variables are inherited by a restarted copy, where they would
+// look like the launcher's choice and outlive a switch to Power saving: this removes the ones an
+// earlier Dafin set. First thing in main(), before the launch environment is captured.
+void dropInheritedRenderOffload();
+
+// Before any OpenGL context: sends OpenGL to the NVIDIA card of a hybrid laptop unless the stored
+// preference is Power saving (GpuOffload.h has the rule). Child processes inherit it.
+void applyRenderOffload(bool safeMode);
+
+// applyRenderOffload() redirected this process.
+bool renderOffloadActive();
 
 } // namespace drift::gpu

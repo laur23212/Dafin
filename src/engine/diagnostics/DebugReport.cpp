@@ -843,7 +843,7 @@ QVariantMap DebugReport::collect()
     system.append(systemRow(trReport("Preview upload"), previewUploadLabel()));
     system.append(systemRow(trReport("Zero-copy"), zeroCopyLabel()));
     appendRouteRows(system, gpus);
-#if defined(Q_OS_WIN)
+#if defined(Q_OS_WIN) || (defined(Q_OS_LINUX) && !defined(Q_OS_ANDROID))
     if (drift::gpu::preferenceSupported()) {
         QString preference = trReport("Automatic (fast graphics card)");
         switch (drift::gpu::storedPreference()) {
