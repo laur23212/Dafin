@@ -1,6 +1,9 @@
 #pragma once
 
+#include <QList>
+#include <QPair>
 #include <QString>
+#include <QStringList>
 
 namespace drift {
 
@@ -40,12 +43,29 @@ struct InstallScriptArgs
     // Windows: the version being installed, as plain text (not quoted), for the progress window.
     QString version;
     bool relaunch = false;
+    // Linux: run by the progress window (InstallWindow_linux.h), which reads the current step
+    // from `step` and answers the script's question (open Dafin or not) on its standard input.
+    bool window = false;
+    QString step;
 };
 
 // sh script: waits for pid to exit, keeps the old AppImage as `previous`, swaps in the new one
 // with one rename. When relaunch is set it starts the new copy and, if that copy dies before
 // writing `marker`, puts the old one back and starts it.
 QString linuxInstallScript(const InstallScriptArgs &args);
+
+// sh script that shows the Linux progress window: starts the installed AppImage as that window
+// and, when the window never got as far as `started`, runs the plain install script instead, so
+// a window that cannot open never costs the update. All arguments are quoted for sh.
+QString linuxInstallLauncher(const QString &target, const QString &job, const QString &started,
+                             const QString &running, const QString &plainScript);
+
+// What the AppImage runtime and AppRun set for their own mount, which is gone once that copy
+// exits: removed from the environment of anything that outlives it.
+QStringList appImageEnvironment();
+
+// The progress window's words, translated, by name: the same on Windows and Linux.
+QList<QPair<QString, QString>> installWindowTexts(const QString &version);
 
 // PowerShell script: waits for pid, copies the install folder to `previous`, runs the Inno
 // installer (UAC). Dafin: it shows a window meanwhile (a progress bar through those steps, then

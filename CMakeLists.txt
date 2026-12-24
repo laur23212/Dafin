@@ -2092,6 +2092,9 @@ endif()
 # CMAKE_SYSTEM_NAME "Android", so it is not in this.
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     target_sources(drift PRIVATE src/app/platform/CrashReport.h src/app/platform/CrashReport_posix.cpp)
+    # The window an AppImage update installs behind.
+    target_sources(drift PRIVATE src/app/online/updates/InstallWindow_linux.h
+                                 src/app/online/updates/InstallWindow_linux.cpp)
 endif()
 
 # Without a bundle macOS runs the app as a background process, with no Dock tile or menu bar.

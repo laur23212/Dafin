@@ -1,3 +1,12 @@
+# HANDOFF: Linux update window like Windows, branch `claude/linux-update-window`
+Base: `claude/linux-hybrid-gpu` (ad62a00), whose commit this branch carries too. The user approved merge and release 5.6.2.
+Done (row "Linux: the update window" in `DAFIN.md`).
+Run: `tst_updateasset` 27 passed on Qt 6.10.2 (9 of them run the Linux script and launcher for real); the window compiled
+and run offscreen through open, close, a new copy that dies, a read-only folder and no display; `UpdateChecker.cpp`
+compiled. **`main.cpp` and the whole app were not built here: CI is the first full build.**
+Check on the release after 5.6.2 (the first update a Linux copy can do): Update, Open new version, the window appears
+after Dafin closes, Open Dafin starts the new version, What's new shows.
+
 # HANDOFF: Linux runs on the NVIDIA card, AppImage update check, branch `claude/linux-hybrid-gpu`
 Base: `origin/dafin-edition` (bfef3b6). One commit. NOT pushed: the user asked for files for a push chat, which
 merges it (CLAUDE.md rules 2-3).
