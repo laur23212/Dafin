@@ -220,6 +220,14 @@ static void requestEditorGpuForWorker()
         AmdPowerXpressRequestHighPerformance = 1;
     }
 }
+#elif !defined(Q_OS_ANDROID) && !defined(Q_OS_WASM)
+// Linux: the same card as the editor (drift::gpu::applyRenderOffload).
+static void requestEditorGpuForWorker()
+{
+    QCoreApplication::setApplicationName(QStringLiteral("Dafin"));
+    QCoreApplication::setOrganizationName(QStringLiteral("Dafin"));
+    drift::gpu::applyRenderOffload(false);
+}
 #endif
 
 namespace {
@@ -674,6 +682,7 @@ int main(int argc, char *argv[])
 #if !defined(Q_OS_ANDROID) && !defined(Q_OS_WASM)
     // Dafin: the environment as launched, before anything below adds to it; a software-OpenGL
     // relaunch (low-spec mode) starts from this.
+    drift::gpu::dropInheritedRenderOffload();
     dafin::lowspec::captureLaunchEnvironment();
 #endif
 #if !defined(Q_OS_ANDROID) && !defined(Q_OS_WASM)
@@ -682,21 +691,21 @@ int main(int argc, char *argv[])
     // only keep the dead worker open and overwrite the editor's dafin-log.txt.
     for (int i = 1; i < argc; ++i) {
         if (qstrcmp(argv[i], "--export-worker") == 0) {
-#ifdef Q_OS_WIN
             requestEditorGpuForWorker();
-#endif
             return drift::worker::runExportWorker(argc, argv);
         }
         // Dafin: the CUDA benchmark (BenchTool.h, docs/cuda-benchmark.md). --bench-run is one of
         // its measured runs, started by --bench; like the export worker, the driver reports a crash.
         if (qstrcmp(argv[i], "--bench-run") == 0) {
-#ifdef Q_OS_WIN
             requestEditorGpuForWorker();
-#endif
             return drift::worker::runBenchChild(argc, argv);
         }
-        if (qstrcmp(argv[i], "--bench") == 0)
+        if (qstrcmp(argv[i], "--bench") == 0) {
+#ifndef Q_OS_WIN
+            requestEditorGpuForWorker(); // so the report's machine line names the card the runs use
+#endif
             return drift::worker::runBenchTool(argc, argv);
+        }
     }
 #endif
     // Dafin: `dafin --crash-dialog <report>` is the window a crashed Linux Dafin starts about itself
@@ -867,6 +876,9 @@ int main(int argc, char *argv[])
 #endif
 
 #if defined(Q_OS_LINUX) && !defined(Q_OS_ANDROID)
+    // Dafin: a hybrid laptop otherwise draws, decodes and composites on the integrated GPU.
+    drift::gpu::applyRenderOffload(drift::safemode::active());
+
     // The AppImage bundles no gtk3/kde theme plugin (and cannot load the host's), so file dialogs
     // fall back to Qt's own. The portal plugin is bundled but Qt only picks it inside Flatpak/Snap.
     // linuxdeploy's AppRun hook sets "gtk2" on GNOME/XFCE, which is never bundled, so replace that too.

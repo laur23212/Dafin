@@ -1,5 +1,7 @@
 #include "engine/gpu/device/GpuPreference.h"
 
+#include "engine/gpu/device/GpuOffload.h"
+
 #include <QSettings>
 
 #include <mutex>
@@ -16,6 +18,12 @@
 #include <dxgi.h>
 
 #include <string>
+#elif defined(Q_OS_LINUX) && !defined(Q_OS_ANDROID)
+#include "core/base/LowSpec.h"
+
+#include <QDir>
+#include <QFile>
+#include <QLibrary>
 #endif
 
 namespace drift::gpu {
@@ -70,6 +78,53 @@ void writeRegistryPreference(Preference preference)
                        DWORD((data.size() + 1) * sizeof(wchar_t)));
     }
     RegCloseKey(key);
+}
+#elif defined(Q_OS_LINUX) && !defined(Q_OS_ANDROID)
+// What prime-run sets: GLX picks NVIDIA's library, that library renders on its own card, and
+// Vulkan (Qt Quick, when chosen in Settings) lists only that card.
+constexpr struct { const char *name; const char *value; } kOffloadVariables[] = {
+    {"__NV_PRIME_RENDER_OFFLOAD", "1"},
+    {"__GLX_VENDOR_LIBRARY_NAME", "nvidia"},
+    {"__VK_LAYER_NV_optimus", "NVIDIA_only"},
+};
+// Marks the variables above as Dafin's, for the copy that inherits them.
+constexpr const char *kOffloadMarker = "DAFIN_GPU_OFFLOAD";
+bool g_offloadActive = false;
+
+QByteArray readSysfs(const QString &path)
+{
+    QFile file(path);
+    return file.open(QIODevice::ReadOnly) ? file.readAll().trimmed() : QByteArray();
+}
+
+// The machine's side of OffloadFacts, read once.
+const OffloadFacts &hardwareFacts()
+{
+    static const OffloadFacts facts = [] {
+        OffloadFacts f;
+        // Absent with nouveau, and when prime-select has turned the card off.
+        if (!QFile::exists(QStringLiteral("/proc/driver/nvidia/version")))
+            return f;
+        const QDir drm(QStringLiteral("/sys/class/drm"));
+        for (const QString &card : drm.entryList({QStringLiteral("card*")}, QDir::Dirs)) {
+            if (card.contains(QLatin1Char('-'))) // card0-eDP-1: a connector, not a card
+                continue;
+            const QString device = drm.filePath(card) + QStringLiteral("/device/");
+            const QByteArray vendor = readSysfs(device + QStringLiteral("vendor"));
+            if (vendor == "0x10de")
+                f.nvidiaIsPrimary |= readSysfs(device + QStringLiteral("boot_vga")) == "1";
+            else if (vendor == "0x1002" || vendor == "0x8086")
+                f.otherGpu = true;
+        }
+        // A sandbox may lack NVIDIA's OpenGL library; naming it would then leave no OpenGL at all.
+        if (f.otherGpu && !f.nvidiaIsPrimary) {
+            QLibrary glx(QStringLiteral("GLX_nvidia"), 0);
+            f.nvidiaDriver = glx.load();
+            glx.unload();
+        }
+        return f;
+    }();
+    return facts;
 }
 #endif
 
@@ -153,6 +208,8 @@ bool multipleAdapters()
 {
 #if defined(Q_OS_WIN)
     return hardwareAdapters().size() >= 2;
+#elif defined(Q_OS_LINUX) && !defined(Q_OS_ANDROID)
+    return hybridWithNvidia(hardwareFacts());
 #else
     return false;
 #endif
@@ -191,6 +248,48 @@ Preference applyStoredPreference()
         writeRegistryPreference(preference);
 #endif
     return preference;
+}
+
+void dropInheritedRenderOffload()
+{
+#if defined(Q_OS_LINUX) && !defined(Q_OS_ANDROID)
+    if (qEnvironmentVariableIsEmpty(kOffloadMarker))
+        return;
+    for (const auto &variable : kOffloadVariables)
+        qunsetenv(variable.name);
+    qunsetenv(kOffloadMarker);
+#endif
+}
+
+void applyRenderOffload(bool safeMode)
+{
+#if defined(Q_OS_LINUX) && !defined(Q_OS_ANDROID)
+    OffloadFacts facts = hardwareFacts();
+    facts.powerSaving = storedPreference() == Preference::PowerSaving;
+    facts.chosenByLauncher = !qEnvironmentVariableIsEmpty("DRI_PRIME");
+    for (const auto &variable : kOffloadVariables)
+        facts.chosenByLauncher |= !qEnvironmentVariableIsEmpty(variable.name);
+    facts.softwareGl = !qEnvironmentVariableIsEmpty(drift::lowspec::kSoftwareGlEnv);
+    facts.safeMode = safeMode;
+    facts.disabled = !qEnvironmentVariableIsEmpty("DAFIN_NO_GPU_OFFLOAD");
+    if (!shouldOffload(facts))
+        return;
+    for (const auto &variable : kOffloadVariables)
+        qputenv(variable.name, variable.value);
+    qputenv(kOffloadMarker, "1");
+    g_offloadActive = true;
+#else
+    Q_UNUSED(safeMode);
+#endif
+}
+
+bool renderOffloadActive()
+{
+#if defined(Q_OS_LINUX) && !defined(Q_OS_ANDROID)
+    return g_offloadActive;
+#else
+    return false;
+#endif
 }
 
 } // namespace drift::gpu
