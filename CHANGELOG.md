@@ -1,5 +1,6 @@
 # Unreleased changes
 
+- Color: the new **Color Warper**, like DaVinci Resolve's. In the Color panel's **Warper** tab, and as a **Color Warper** type in the Video Scopes menu, the picture's colours lie on a grid and dragging a point moves the colours near it. Two grids (hue and saturation, colour and brightness), **Auto Lock**, pins, and **Drag colors in the picture**. It is part of the grade, so it copies, resets and exports with it, and agents set it with `grade_clip` (`params.warp`).
 - Linux: on a laptop with two graphics cards, Dafin now runs on the NVIDIA one, as it already did on Windows. On a Ryzen 7 / RTX 3050 laptop a 4K test project went from about 21 to 66 frames per second in the preview, and exported almost three times as fast. Settings › Preview › **Graphics card** now shows on Linux too; Power saving keeps the built-in graphics.
 - Linux: the AppImage now checks for new versions and can install them, like the Windows version. Earlier AppImages never looked, so this one has to be downloaded by hand once.
 - Linux: installing an update now shows the same **Updating Dafin** window as on Windows, with a progress bar, then fireworks and **Open Dafin**. If the update can't be installed, the window says why and opens the version you have.
