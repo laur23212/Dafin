@@ -308,11 +308,11 @@ each `dafin.exe` frame as function, file and line. It takes about a minute and n
 
 ## Flatpak updates
 
-Every **Dafin release** also publishes Dafin's Flatpak to `https://laur23212.github.io/dafin/`.
+Every **Dafin release** also publishes Dafin's Flatpak to `https://laur23212.github.io/Dafin/`.
 Users add it once and then get every release through normal Flatpak updates:
 
     flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
-    flatpak remote-add --user --if-not-exists dafin https://laur23212.github.io/dafin/Dafin.flatpakrepo
+    flatpak remote-add --user --if-not-exists dafin https://laur23212.github.io/Dafin/Dafin.flatpakrepo
     flatpak install --user dafin io.github.laur23212.Dafin
 
 One-time setup on GitHub (once, before the first release that should carry the Flatpak):

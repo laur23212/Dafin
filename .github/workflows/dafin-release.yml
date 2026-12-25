@@ -152,7 +152,7 @@ jobs:
             echo
             echo "  \`\`\`"
             echo "  flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo"
-            echo "  flatpak remote-add --user --if-not-exists dafin https://laur23212.github.io/dafin/Dafin.flatpakrepo"
+            echo "  flatpak remote-add --user --if-not-exists dafin https://laur23212.github.io/Dafin/Dafin.flatpakrepo"
             echo "  flatpak install --user dafin io.github.laur23212.Dafin"
             echo "  \`\`\`"
             echo
