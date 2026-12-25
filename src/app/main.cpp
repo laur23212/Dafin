@@ -98,6 +98,7 @@
 #include "ui/imageproviders/TextStylePreviewImageProvider.h"
 #include "ui/imageproviders/SceneTitlePreviewImageProvider.h"
 #include "playback/stats/PerfLog.h"
+#include "ui/color/ColorWarpPlot.h"
 #include "ui/color/ColorWheelPad.h"
 #include "ui/color/CurvePlot.h"
 #include "ui/keyframes/KeyframeCurvesItem.h"
@@ -1112,6 +1113,8 @@ int main(int argc, char *argv[])
     qmlRegisterType<PolylineDraft>("Drift", 1, 0, "PolylineDraft");
     qmlRegisterType<ColorWheelPad>("Drift", 1, 0, "ColorWheelPad");
     qmlRegisterType<CurvePlot>("Drift", 1, 0, "CurvePlot");
+    qmlRegisterType<ColorWarpGround>("Drift", 1, 0, "ColorWarpGround");
+    qmlRegisterType<ColorWarpPlot>("Drift", 1, 0, "ColorWarpPlot");
     // Dafin: library cards' hover previews at real speed (titles, Lotties, text animations).
     qmlRegisterType<CardFramePlayer>("Drift", 1, 0, "CardFramePlayer");
     qmlRegisterType<KeyframeLanesItem>("Drift", 1, 0, "KeyframeLanesItem");

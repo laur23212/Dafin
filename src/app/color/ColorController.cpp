@@ -4,6 +4,7 @@
 #include "app/color/ScopesController.h"
 #include "app/editor/AppController.h"
 #include "app/mcp/McpDetail.h"
+#include "core/effects/ColorWarp.h"
 #include "core/effects/Effect.h"
 #include "core/project/Project.h"
 #include "engine/color/CubeLut.h"
@@ -116,6 +117,8 @@ bool paramModified(const drift::EffectParamSpec &spec, const QVariant &value)
             drift::parseCurvePoints(value.toString(), spec.curveMode == QLatin1String("hue")),
             spec.curveMode == QLatin1String("hue"));
     }
+    if (spec.type == drift::EffectParamType::Warp)
+        return !drift::colorwarp::isIdentity(value.toString());
     if (spec.isVec2()) {
         const QVariantList v = value.toList();
         return v.size() == 2 && (std::abs(v.at(0).toDouble() - spec.defaultX) > 1e-6

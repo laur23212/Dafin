@@ -37,6 +37,9 @@ enum class EffectParamType {
     Curve,
     // A colour look id (not a path) resolved to a .cube file; baked to a tiled 1089x33 sampler2D.
     Lut,
+    // Dafin: a Color Warper grid stored as a text (core/effects/ColorWarp.h); baked to a tiled
+    // 1089x33 sampler2D, as a look is.
+    Warp,
     // Another track's picture, by track id ("" = none); bound as a sampler2D.
     Track,
     // Another track's folded mask lanes, by track id; bound as a sampler2D.
@@ -103,6 +106,7 @@ struct EffectParamSpec
     {
         return type == EffectParamType::Image || type == EffectParamType::Gradient
                || type == EffectParamType::Curve || type == EffectParamType::Lut
+               || type == EffectParamType::Warp
                || type == EffectParamType::Track
                || type == EffectParamType::TrackMask || type == EffectParamType::Audio;
     }
@@ -129,6 +133,7 @@ struct EffectParamSpec
         case EffectParamType::Gradient:
         case EffectParamType::Curve:
         case EffectParamType::Lut:
+        case EffectParamType::Warp:
             return QVariant(defaultString);
         case EffectParamType::Vec2:
         case EffectParamType::Region:
@@ -192,6 +197,8 @@ struct EffectParamSpec
             return QStringLiteral("curve");
         case EffectParamType::Lut:
             return QStringLiteral("lut");
+        case EffectParamType::Warp:
+            return QStringLiteral("warp");
         case EffectParamType::Track:
             return QStringLiteral("track");
         case EffectParamType::TrackMask:

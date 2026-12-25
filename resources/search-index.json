@@ -153,6 +153,14 @@
       "needs": []
     },
     {
+      "id": "color-warper",
+      "target": "panel:color#tab=5/color-warper",
+      "context": "ColorPanel",
+      "source": "Color Warper",
+      "keywords": "warp web grid hue saturation brightness luma shift one color skin tone lock mesh lattice",
+      "needs": []
+    },
+    {
       "id": "color-hsl",
       "target": "panel:color#tab=3/color-hsl",
       "context": "ColorPanel",

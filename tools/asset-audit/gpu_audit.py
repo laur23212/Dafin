@@ -21,7 +21,7 @@ TYPES = {'bool', 'boolean', 'color', 'colour', 'file', 'clip', 'point', 'vec2', 
          'integer', 'float', 'number', 'seed', 'region', 'image', 'gradient', 'curve', 'lut', 'track',
          'trackMask', 'audio'}
 FEATURES = {'param:int', 'param:point', 'param:choice', 'param:seed', 'param:region', 'param:image',
-            'param:gradient', 'param:curve', 'param:lut', 'curve:spline', 'param:track', 'param:trackMask',
+            'param:gradient', 'param:curve', 'param:lut', 'param:warp', 'curve:spline', 'param:track', 'param:trackMask',
             'param:audio', 'param:color-alpha', 'uniform:audio', 'requires:mask', 'requires:depth',
             'requires:face'}
 ENGINE = {'u_resolution', 'u_time', 'u_timeUs', 'u_frameIndex', 'u_frameRate', 'u_currentTexture',

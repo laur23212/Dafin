@@ -1,5 +1,6 @@
 #include "engine/gpu/GlRuntime.h"
 #include "core/base/FileStamp.h"
+#include "core/effects/ColorWarp.h"
 #include "engine/diagnostics/BenchPhases.h"
 #include "engine/diagnostics/RouteStats.h"
 #include "engine/gpu/CudaGlInterop.h"
@@ -4060,6 +4061,36 @@ GLuint lutTexture(GlRuntime &rt, QOpenGLExtraFunctions *gl, const QString &lookI
     return rt.lutTextures.front().texture;
 }
 
+// Dafin: a Color Warper text baked to 1089x33, kept with the curves (same key and lifetime rules).
+// Half floats, so a colour the warp leaves alone comes back exactly as it was.
+GLuint warpTexture(GlRuntime &rt, QOpenGLExtraFunctions *gl, const QString &text)
+{
+    const QString key = QStringLiteral("warp|") + text;
+    const auto it = std::find_if(rt.bakedLookups.begin(), rt.bakedLookups.end(),
+                                 [&key](const GlRuntime::BakedLookup &entry) { return entry.key == key; });
+    if (it != rt.bakedLookups.end()) {
+        rt.bakedLookups.splice(rt.bakedLookups.begin(), rt.bakedLookups, it);
+        return it->texture;
+    }
+    const QByteArray cube = drift::colorwarp::bakeCube(text);
+    GLuint tex = 0;
+    gl->glGenTextures(1, &tex);
+    gl->glBindTexture(GL_TEXTURE_2D, tex);
+    gl->glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+    gl->glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+    gl->glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+    gl->glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+    gl->glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
+    gl->glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA16F, drift::colorwarp::kCube * drift::colorwarp::kCube,
+                     drift::colorwarp::kCube, 0, GL_RGBA, GL_FLOAT, cube.constData());
+    rt.bakedLookups.push_front({key, tex});
+    while (rt.bakedLookups.size() > GlRuntime::kMaxBakedLookups) {
+        gl->glDeleteTextures(1, &rt.bakedLookups.back().texture);
+        rt.bakedLookups.pop_back();
+    }
+    return tex;
+}
+
 } // namespace
 
 GLuint uploadAudioTexture(GlRuntime &rt, QOpenGLExtraFunctions *gl, const QString &key, const QByteArray &rgba)
@@ -4134,6 +4165,12 @@ GlTarget runPipeline(GlRuntime &rt, QOpenGLExtraFunctions *gl, const QString &ca
             case drift::EffectParamType::Lut: {
                 bool identity = false;
                 paramTextures.push_back(lutTexture(rt, gl, value.toString(), &identity));
+                paramIdentity.back() = identity ? 1.f : 0.f;
+                break;
+            }
+            case drift::EffectParamType::Warp: {
+                const bool identity = drift::colorwarp::isIdentity(value.toString());
+                paramTextures.push_back(identity ? transparentTexture(rt, gl) : warpTexture(rt, gl, value.toString()));
                 paramIdentity.back() = identity ? 1.f : 0.f;
                 break;
             }

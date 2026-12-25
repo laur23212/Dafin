@@ -11,6 +11,7 @@
 #include "app/editor/AppController.h"
 #include "app/mcp/protocol/McpJson.h"
 #include "app/mcp/tools/McpAsyncWait.h"
+#include "core/effects/ColorWarp.h"
 #include "core/effects/EffectPreset.h"
 #include "engine/packages/effects/EffectCatalog.h"
 #include "engine/packages/looks/LookCatalog.h"
@@ -23,6 +24,7 @@
 #include <QRegularExpression>
 #include <QSet>
 
+#include <algorithm>
 #include <cmath>
 #include <optional>
 
@@ -139,6 +141,42 @@ QString curveText(const QJsonValue &value)
     return QString::fromUtf8(QJsonDocument(out).toJson(QJsonDocument::Compact));
 }
 
+// The Color Warper from an agent: its own text ("cw1|..." as get_grade gives it, "" to clear it), or
+// {"hues": 6..24, "sats": 2..16, "moves": [{"hue", "sat", "to_hue", "to_sat", "luma", "lock"}]} in
+// degrees and 0..1, applied to a fresh web. Null when it cannot be read.
+QString warpText(const QJsonValue &value)
+{
+    namespace cw = drift::colorwarp;
+    if (value.isString()) {
+        const QString text = value.toString().trimmed();
+        if (text.isEmpty())
+            return QStringLiteral("");
+        if (!text.startsWith(QLatin1String("cw1|")))
+            return {};
+        const QString clean = cw::format(cw::parse(text));
+        return clean.isNull() ? QStringLiteral("") : clean;
+    }
+    const QJsonObject o = value.toObject();
+    if (!o.value(QStringLiteral("moves")).isArray())
+        return {};
+    cw::Spec spec;
+    spec.web.resize(o.value(QStringLiteral("hues")).toInt(12), o.value(QStringLiteral("sats")).toInt(6));
+    for (const QJsonValue &v : o.value(QStringLiteral("moves")).toArray()) {
+        const QJsonObject m = v.toObject();
+        const double hue = m.value(QStringLiteral("hue")).toDouble(NAN);
+        const double sat = m.value(QStringLiteral("sat")).toDouble(0.5);
+        const double toHue = m.value(QStringLiteral("to_hue")).toDouble(hue);
+        const double toSat = m.value(QStringLiteral("to_sat")).toDouble(sat);
+        const double luma = m.value(QStringLiteral("luma")).toDouble(0.0);
+        if (!std::isfinite(hue) || std::abs(hue) > 3600.0 || std::abs(toHue) > 3600.0 || sat < 0.0 || sat > 1.0
+            || toSat < 0.0 || toSat > 1.0 || luma < -1.0 || luma > 1.0)
+            return {};
+        cw::moveColor(&spec, hue, sat, toHue, toSat, luma, std::clamp(m.value(QStringLiteral("lock")).toInt(2), 0, 12));
+    }
+    const QString text = cw::format(spec);
+    return text.isNull() ? QStringLiteral("") : text;
+}
+
 // Checks every value in `params` against the grade's own parameter list before anything is
 // written, so a bad key leaves the grade untouched.
 QJsonObject checkGradeParams(const QJsonObject &params, QList<GradeWrite> *writes)
@@ -187,6 +225,14 @@ QJsonObject checkGradeParams(const QJsonObject &params, QList<GradeWrite> *write
             w.text = value.toString().trimmed();
             if (!value.isString() || (!w.text.isEmpty() && !drift::lookForId(w.text)))
                 return err("not_found", QStringLiteral("No look %1 — list_looks gives the ids").arg(value.toString()));
+        } else if (spec->type == drift::EffectParamType::Warp) {
+            w.kind = GradeWrite::Text;
+            w.text = warpText(value);
+            if (w.text.isNull())
+                return err("bad_args", QStringLiteral("%1 is the Color Warper: \"\" for none, or {hues, sats, moves: "
+                                                      "[{hue, sat, to_hue, to_sat, luma, lock}]} with hues in degrees, "
+                                                      "sat 0..1, luma -1..1 and lock 0 (soft) or 1+ (steps that follow)")
+                                           .arg(spec->key));
         } else if (spec->isText()) {
             return err("unsupported", QStringLiteral("%1 cannot be set here").arg(spec->key));
         } else {

@@ -5,8 +5,9 @@ import QtQuick.Layouts
 import Drift
 
 // Dafin: Filmora's Video Scopes. A header (title, pop-out, layout, hide) over one to four scopes;
-// each scope has a menu to pick its type (Parade, Waveform, Vectorscope, Histogram) and its channels
-// (the vectorscope has its skin-tone indicator instead). Drawn from the preview's frames by
+// each scope has a menu to pick its type (Parade, Waveform, Vectorscope, Histogram, or the Color
+// Warper, which changes the selected clip) and its channels (the vectorscope has its skin-tone
+// indicator instead). Drawn from the preview's frames by
 // ScopesController as image://color/scope/slot<i>.
 Rectangle {
     id: root
@@ -24,7 +25,8 @@ Rectangle {
         "parade": qsTr("Parade"),
         "waveform": qsTr("Waveform"),
         "vectorscope": qsTr("Vectorscope"),
-        "histogram": qsTr("Histogram")
+        "histogram": qsTr("Histogram"),
+        "warper": qsTr("Color Warper")
     })
     readonly property var layoutChoices: [
         { id: "one", label: qsTr("1 scope") },
@@ -168,13 +170,26 @@ Rectangle {
                 color: Theme.c.scopes.background
                 clip: true
 
+                Loader {
+                    anchors.fill: parent
+                    anchors.margins: Theme.spacingXs
+                    active: tile.slot.kind === "warper"
+                    sourceComponent: ColorWarperScope {
+                        shown: root.active
+                        floating: root.floating
+                        menuWidth: picker.width
+                        barHeight: picker.height
+                    }
+                }
+
                 Image {
+                    visible: tile.slot.kind !== "warper"
                     anchors.fill: parent
                     anchors.topMargin: picker.height + Theme.spacingXs
                     anchors.leftMargin: Theme.spacingSm
                     anchors.rightMargin: Theme.spacingSm
                     anchors.bottomMargin: Theme.spacingSm
-                    source: "image://color/scope/slot" + tile.index + "?s=" + root.scopes.serial
+                    source: visible ? "image://color/scope/slot" + tile.index + "?s=" + root.scopes.serial : ""
                     cache: false
                     fillMode: tile.slot.kind === "vectorscope" ? Image.PreserveAspectFit : Image.Stretch
                     smooth: true
@@ -243,6 +258,11 @@ Rectangle {
                         onTriggered: tile.pickKind("histogram")
                     }
                     ThemedMenuItem {
+                        text: root.kindLabels["warper"]
+                        icon.name: tile.slot.kind === "warper" ? Theme.icons.check : ""
+                        onTriggered: tile.pickKind("warper")
+                    }
+                    ThemedMenuItem {
                         text: qsTr("Channels")
                         sectionHeader: true
                         visible: tile.channelChoices.length > 0
@@ -260,7 +280,7 @@ Rectangle {
                     }
 
                     // The channel choices depend on the type, so they are made as the type changes
-                    // and slotted in after the "Channels" header (the sixth entry above).
+                    // and slotted in after the "Channels" header (the seventh entry above).
                     Instantiator {
                         model: tile.channelChoices
                         delegate: ThemedMenuItem {
@@ -269,7 +289,7 @@ Rectangle {
                             icon.name: tile.slot.channels === modelData.id ? Theme.icons.check : ""
                             onTriggered: root.scopeState.setSlot(tile.index, { channels: modelData.id })
                         }
-                        onObjectAdded: (at, object) => menu.insertItem(6 + at, object)
+                        onObjectAdded: (at, object) => menu.insertItem(7 + at, object)
                         onObjectRemoved: (at, object) => menu.removeItem(object)
                     }
                 }

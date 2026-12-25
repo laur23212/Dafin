@@ -41,6 +41,7 @@ Search order: `DRIFT_EFFECTS_DIR`, `<applicationDir>/effects`, `<AppDataLocation
 | `file` | *(not bound)* | Absolute path string; `fileFilters` for the picker. Used by `model3d` |
 | `curve` | `sampler2D` (256×1) | `defaultValue` is a key array `[{"x", "y", "ease"}]`; keys are baked to a 256-texel curve. Ease `"spline"` (see below) |
 | `lut` | `sampler2D` (1089×33) | `defaultValue` is a look id, `""` for none. The look's `.cube` file, resampled to 33³ and tiled (see below). An empty or unresolved id binds the identity |
+| `warp` | `sampler2D` (1089×33) | `defaultValue` is a Color Warper text (`src/core/effects/ColorWarp.h`), `""` for none. Baked to a 33³ cube of half floats, tiled as a look is; `<key>_identity` is 1 when it changes nothing |
 
 A `lut` parameter's value is a look id from the looks catalog, not a file path. The engine bakes the
 look's `look.cube` to a 33×33×33 lattice laid out as 33 tiles of 33×33 side by side: texel
@@ -64,7 +65,7 @@ A `curve` key's `"ease"` shapes the segment to its right. `"spline"` is a monoto
 (Fritsch–Carlson) through all of the curve's keys, so the curve passes through every key and never
 overshoots between them. The other eases are `linear`, `smooth`, `in`, `out` and `hold`.
 
-Features a package needs from the engine go in `nextFeatures` (`"param:lut"`, `"curve:spline"`,
+Features a package needs from the engine go in `nextFeatures` (`"param:lut"`, `"param:warp"`, `"curve:spline"`,
 …). A feature this build does not know rejects the package with "needs a newer Drift", so a
 package that uses a new param type never loads silently on an older release.
 

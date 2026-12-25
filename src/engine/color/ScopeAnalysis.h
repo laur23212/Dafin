@@ -1,5 +1,7 @@
 #pragma once
 
+#include "core/effects/ColorWarp.h"
+
 #include <array>
 
 #include <QImage>
@@ -27,5 +29,10 @@ QImage renderVectorscope(const QImage &frame, QSize size = {256, 256}, bool skin
 // An unknown channel set falls back to the kind's first one.
 QImage renderScope(const QImage &frame, const QString &kind, const QString &channels, bool skinTone,
                    QSize size = {256, 256});
+
+// Dafin: the picture's colours as a cloud on the Color Warper's web, or on its tone grid (`tone`):
+// the colour at `axisDegrees` to the right, brightness up. Only the cloud, on a clear ground.
+QImage renderWarpCloud(const QImage &frame, colorwarp::Model model, bool tone, double axisDegrees,
+                       QSize size = {320, 320});
 
 } // namespace drift

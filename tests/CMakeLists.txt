@@ -191,6 +191,12 @@ target_include_directories(tst_colorwheel PRIVATE ../src)
 target_link_libraries(tst_colorwheel PRIVATE Qt6::Test Qt6::Core Qt6::Gui)
 add_test(NAME ColorWheel COMMAND tst_colorwheel)
 
+# Dafin: the Color Warper's maths and its text (shared with GIMPCraft).
+qt_add_executable(tst_colorwarp tst_colorwarp.cpp)
+target_include_directories(tst_colorwarp PRIVATE ../src)
+target_link_libraries(tst_colorwarp PRIVATE Qt6::Test Qt6::Core driftcore)
+add_test(NAME ColorWarp COMMAND tst_colorwarp)
+
 # Dafin: HDR10/HLG export maths, converter, half-float LUT bake and real encoded files.
 qt_add_executable(tst_hdrexport tst_hdrexport.cpp)
 target_include_directories(tst_hdrexport PRIVATE ../src)

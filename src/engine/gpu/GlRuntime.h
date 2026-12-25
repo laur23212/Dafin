@@ -240,7 +240,7 @@ public:
     static constexpr size_t kMaxMaskTextures = 16;
     struct BakedLookup
     {
-        QString key; // "gradient|<json>" or "curve|<json>"
+        QString key; // "gradient|<json>", "curve|<json>" or "warp|<text>"
         GLuint texture = 0;
     };
     std::list<BakedLookup> bakedLookups; // most recent first

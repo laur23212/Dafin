@@ -784,6 +784,8 @@ add_library(driftcore STATIC
     src/core/effects/Effect.h
     src/core/effects/Effect.cpp
     src/core/effects/EffectPreset.h
+    src/core/effects/ColorWarp.h
+    src/core/effects/ColorWarp.cpp
     src/core/project/BinFolder.h
     src/core/project/media/MediaAsset.h
     src/core/project/media/SourceLab.h
@@ -1667,6 +1669,8 @@ qt_add_executable(drift
     src/ui/keyframes/KeyframeCurvesItem.cpp
     src/ui/color/CurvePlot.h
     src/ui/color/CurvePlot.cpp
+    src/ui/color/ColorWarpPlot.h
+    src/ui/color/ColorWarpPlot.cpp
     src/ui/preview/TrackerOverlayItem.h
     src/ui/preview/TrackerOverlayItem.cpp
     src/ui/preview/TrackerOverlayMath.h
@@ -2591,6 +2595,7 @@ qt_add_qml_module(drift
         src/qml/components/preview/PreviewTransportBar.qml
         src/qml/components/preview/VideoScopesState.qml
         src/qml/components/preview/VideoScopesView.qml
+        src/qml/components/preview/ColorWarperScope.qml
         src/qml/components/preview/modes/Preview2DMode.qml
         src/qml/components/preview/modes/Preview3DMode.qml
         src/qml/components/preview/modes/Preview3DFlyHint.qml
@@ -2952,6 +2957,9 @@ qt_add_qml_module(drift
         src/qml/components/color/GradeSlider.qml
         src/qml/components/color/ColorWheel.qml
         src/qml/components/color/CurveEditor.qml
+        src/qml/components/color/ColorWarpCanvas.qml
+        src/qml/components/color/ColorWarpPicture.qml
+        src/qml/components/color/ColorWarpEditor.qml
         src/qml/components/panels/HistoryPanel.qml
         src/qml/components/panels/SourceViewerPanel.qml
         src/qml/components/panels/sourcelab/SourceLabViewerPanel.qml

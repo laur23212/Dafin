@@ -604,6 +604,8 @@ private slots:
     void effectPackageLutParamAndNextFeatures();
     void colorGradePackageLoads();
     void colorGradeDefaultsAreIdentity();
+    void colorWarpMatchesItsMaths();
+    void warpCloudShowsThePicturesColours();
     void vignetteDefaultsMatchLegacy();
     void lookCatalogFindsPacksAndUserLooks();
     void bundledLooksLoadAndChangeTheColours();
@@ -19593,6 +19595,72 @@ void EngineTest::colorGradeDefaultsAreIdentity()
                                     .arg(got.red()).arg(got.green()).arg(got.blue())));
         }
     }
+}
+
+// Dafin: the shader reads the Color Warper's baked cube, so what it draws is what the maths says, and
+// colours the warp leaves alone come back exactly.
+void EngineTest::colorWarpMatchesItsMaths()
+{
+    if (!GpuEffectExecutor::instance().isAvailable())
+        QSKIP("OpenGL offscreen context unavailable");
+    const EffectPresetEntry *def = effectDefForId(QStringLiteral("color.grade"));
+    QVERIFY(def);
+    QVERIFY(def->gpu.valid);
+
+    drift::colorwarp::Spec warpSpec;
+    warpSpec.web.resize(12, 6);
+    drift::colorwarp::moveColor(&warpSpec, 90, 0.7, 140, 0.6, 0.0, 1);
+    const QString text = drift::colorwarp::format(warpSpec);
+
+    drift::Effect effect;
+    effect.catalogId = def->meta.id;
+    for (const drift::EffectParamSpec &spec : def->meta.parameters)
+        spec.insertDefault(effect.parameters);
+    effect.parameters.insert(QStringLiteral("warp"), text);
+
+    // Grass, sky, skin, snow, black.
+    const QColor colours[5] = {QColor(92, 140, 41), QColor(64, 128, 217), QColor(204, 148, 120), QColor(237, 237, 237),
+                               QColor(0, 0, 0)};
+    QImage frame(50, 10, QImage::Format_RGBA8888);
+    for (int y = 0; y < frame.height(); ++y) {
+        for (int x = 0; x < frame.width(); ++x)
+            frame.setPixelColor(x, y, colours[x / 10]);
+    }
+    GpuEffectExecutor::ChainStep step;
+    step.cacheKey = QStringLiteral("test.color_warp");
+    step.gpu = &def->gpu;
+    step.parameters = resolvedEffectParameters(effect, *def);
+    const QImage out = GpuEffectExecutor::instance().applyChain({step}, frame, 0);
+    QVERIFY(!out.isNull());
+
+    const drift::colorwarp::Warp warp(drift::colorwarp::parse(text));
+    for (int i = 0; i < 5; ++i) {
+        const QColor got = out.pixelColor(i * 10 + 5, 5);
+        const double in[3] = {colours[i].redF(), colours[i].greenF(), colours[i].blueF()};
+        double want[3];
+        warp.apply(in, want);
+        // The cube has 33 steps, so a moved colour is near rather than equal.
+        const int slack = i == 0 ? 6 : 0;
+        QVERIFY2(std::abs(got.red() - want[0] * 255) <= slack + 0.51 && std::abs(got.green() - want[1] * 255) <= slack + 0.51
+                     && std::abs(got.blue() - want[2] * 255) <= slack + 0.51,
+                 qPrintable(QStringLiteral("%1: out %2,%3,%4 expected %5,%6,%7").arg(i).arg(got.red()).arg(got.green())
+                                .arg(got.blue()).arg(want[0] * 255).arg(want[1] * 255).arg(want[2] * 255)));
+    }
+    QVERIFY(std::abs(out.pixelColor(5, 5).red() - 92) > 8);
+}
+
+void EngineTest::warpCloudShowsThePicturesColours()
+{
+    QImage frame(40, 20, QImage::Format_RGB32);
+    frame.fill(QColor(255, 0, 0)); // full red: the web's outer ring, upper left
+    const QImage web = drift::renderWarpCloud(frame, drift::colorwarp::Model::Hsp, false, 240, QSize(200, 200));
+    const int x = int(100 + std::cos(120 * M_PI / 180) * 100 * drift::colorwarp::kWebReach);
+    const int y = int(100 - std::sin(120 * M_PI / 180) * 100 * drift::colorwarp::kWebReach);
+    QCOMPARE(qAlpha(web.pixel(x, y)), 255);
+    QCOMPARE(qAlpha(web.pixel(100, 100)), 0);
+    frame.fill(QColor(255, 255, 255)); // white: the tone grid's top, in the middle
+    const QImage tone = drift::renderWarpCloud(frame, drift::colorwarp::Model::Hsp, true, 240, QSize(201, 101));
+    QCOMPARE(qAlpha(tone.pixel(100, 0)), 255);
 }
 
 void EngineTest::vignetteDefaultsMatchLegacy()

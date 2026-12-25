@@ -33,7 +33,9 @@ PanelFrame {
     readonly property real bodyH: body.height
     readonly property bool wide: bodyW >= 560
 
-    readonly property var tabs: [qsTr("Basic"), qsTr("Wheels"), qsTr("Curves"), qsTr("HSL"), qsTr("Finishing")]
+    readonly property var tabs: [qsTr("Basic"), qsTr("Wheels"), qsTr("Curves"), qsTr("HSL"), qsTr("Finishing"), qsTr("Warper")]
+    // Left to right; a tab keeps its number, which search links and panel requests name.
+    readonly property var tabOrder: [0, 1, 2, 3, 5, 4]
     readonly property var lightSliders: [
         { key: "exposure", label: qsTr("Exposure"), from: -4, to: 4, def: 0, curvePower: 2 },
         { key: "contrast", label: qsTr("Contrast"), from: -1, to: 1, def: 0 },
@@ -96,6 +98,7 @@ PanelFrame {
     readonly property bool curvesAreModified: modifiedGroups.indexOf("Curves") >= 0
     readonly property bool hueCurvesAreModified: modifiedGroups.indexOf("Hue Curves") >= 0
     readonly property bool hslModified: modifiedGroups.indexOf("HSL") >= 0
+    readonly property bool warpModified: (params.warp || "").length > 0
 
     function isAnimated(key) {
         return animatedKeys.indexOf(key) >= 0
@@ -177,6 +180,8 @@ PanelFrame {
             colorState.resetGroups(["Curves", "Hue Curves"])
         } else if (tab === 3) {
             colorState.resetGroup("HSL")
+        } else if (tab === 5) {
+            colorState.resetGroup("Color Warper")
         }
     }
 
@@ -439,13 +444,12 @@ PanelFrame {
         visible: root.hasTarget
 
         Repeater {
-            model: root.tabs
+            model: root.tabOrder
             delegate: ThemedChip {
-                required property int index
-                required property string modelData
-                text: modelData
-                selected: root.tab === index
-                onClicked: root.tab = index
+                required property int modelData
+                text: root.tabs[modelData]
+                selected: root.tab === modelData
+                onClicked: root.tab = modelData
             }
         }
     }
@@ -470,7 +474,7 @@ PanelFrame {
             id: content
             x: Theme.spacingMd
             width: body.width - Theme.spacingMd * 2
-            height: Math.max(basicTab.height, wheelsTab.height, curvesTab.height, hslTab.height, finishingTab.height)
+            height: Math.max(basicTab.height, wheelsTab.height, curvesTab.height, hslTab.height, finishingTab.height, warpTab.height)
             opacity: root.colorState.bypass ? 0.5 : 1
 
             GridLayout {
@@ -804,6 +808,35 @@ PanelFrame {
                             onEnded: root.colorState.commitEdit()
                         }
                     }
+                }
+            }
+
+            Column {
+                id: warpTab
+                width: parent.width
+                spacing: Theme.spacingMd
+                visible: root.tab === 5
+                height: visible ? implicitHeight : 0
+
+                SectionHeader {
+                    title: qsTr("Color Warper")
+                    modified: root.warpModified
+                    onResetRequested: root.colorState.resetGroup("Color Warper")
+                    SearchAnchor {
+                        searchId: "color-warper"
+                        title: qsTr("Color Warper")
+                        keywords: "warp web grid hue saturation brightness luma shift one color skin tone lock mesh lattice"
+                        searchTarget: "panel:color#tab=5/color-warper"
+                    }
+                }
+                ColorWarpEditor {
+                    width: parent.width
+                    room: root.bodyH
+                    shown: root.shown && root.hasTarget && warpTab.visible
+                    text: root.params.warp || ""
+                    onBegan: root.colorState.beginEdit(qsTr("Warp colors"))
+                    onChanged: text => root.colorState.setText("warp", text)
+                    onEnded: root.colorState.commitEdit()
                 }
             }
 

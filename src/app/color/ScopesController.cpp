@@ -73,6 +73,34 @@ void ScopesController::releaseVideo()
     unhold();
 }
 
+void ScopesController::acquireWarp()
+{
+    ++m_warpHolders;
+    hold();
+    // Another scope already has the frame of a paused preview.
+    if (m_warpHolders == 1 && !m_last.isNull())
+        onScopeFrame(m_last);
+}
+
+void ScopesController::releaseWarp()
+{
+    if (m_warpHolders == 0)
+        return;
+    --m_warpHolders;
+    unhold();
+}
+
+void ScopesController::setWarpText(const QString &text)
+{
+    const drift::colorwarp::Spec spec = drift::colorwarp::parse(text);
+    if (spec.model == m_warpModel && spec.tone.axis == m_warpAxis)
+        return;
+    m_warpModel = spec.model;
+    m_warpAxis = spec.tone.axis;
+    if (m_warpHolders > 0 && !m_last.isNull())
+        onScopeFrame(m_last);
+}
+
 void ScopesController::setVideoSlots(const QVariantList &videoSlots)
 {
     if (m_slots == videoSlots)
@@ -104,17 +132,26 @@ void ScopesController::startJob(const QImage &frame)
     });
     const bool parade = m_parade;
     const bool panel = m_panelHolders > 0;
+    const bool warp = m_warpHolders > 0;
+    const drift::colorwarp::Model model = m_warpModel;
+    const double axis = m_warpAxis;
     const QVariantList slotList = m_videoHolders > 0 ? m_slots : QVariantList();
-    watcher->setFuture(QtConcurrent::run([frame, parade, panel, slotList]() {
+    watcher->setFuture(QtConcurrent::run([frame, parade, panel, warp, model, axis, slotList]() {
         if (panel) {
             publishColorImage(QStringLiteral("scope/histogram"),
                               drift::renderHistogram(drift::computeHistogram(frame)));
             publishColorImage(QStringLiteral("scope/waveform"), drift::renderWaveform(frame, parade));
             publishColorImage(QStringLiteral("scope/vectorscope"), drift::renderVectorscope(frame));
         }
+        if (warp) {
+            publishColorImage(QStringLiteral("scope/warp-web"), drift::renderWarpCloud(frame, model, false, axis));
+            publishColorImage(QStringLiteral("scope/warp-tone"), drift::renderWarpCloud(frame, model, true, axis));
+        }
         for (int i = 0; i < slotList.size(); ++i) {
             const QVariantMap slot = slotList.at(i).toMap();
             const QString kind = slot.value(QStringLiteral("kind")).toString();
+            if (kind == QLatin1String("warper"))
+                continue; // the Color Warper draws its own picture
             const QSize size = kind == QLatin1String("histogram") ? QSize(256, 128) : QSize(256, 256);
             publishColorImage(QStringLiteral("scope/slot%1").arg(i),
                               drift::renderScope(frame, kind, slot.value(QStringLiteral("channels")).toString(),

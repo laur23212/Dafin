@@ -228,6 +228,8 @@ bool parseParameters(const QJsonArray &params, QList<drift::EffectParamSpec> *ou
             spec.type = drift::EffectParamType::Curve;
         else if (type == QLatin1String("lut"))
             spec.type = drift::EffectParamType::Lut;
+        else if (type == QLatin1String("warp"))
+            spec.type = drift::EffectParamType::Warp;
         else if (type == QLatin1String("track"))
             spec.type = drift::EffectParamType::Track;
         else if (type == QLatin1String("trackMask"))
@@ -285,7 +287,7 @@ bool parseParameters(const QJsonArray &params, QList<drift::EffectParamSpec> *ou
                                    .arg(spec.key, spec.regionShape));
                 return false;
             }
-        } else if (spec.type == drift::EffectParamType::Lut) {
+        } else if (spec.type == drift::EffectParamType::Lut || spec.type == drift::EffectParamType::Warp) {
             spec.defaultString = defV.toString();
         } else {
             spec.defaultValue = defV.toDouble(0.0);
@@ -490,6 +492,7 @@ bool checkNextFeatures(const QJsonObject &root, QString *errorOut)
         QStringLiteral("param:region"),     QStringLiteral("param:image"),
         QStringLiteral("param:gradient"),   QStringLiteral("param:curve"),
         QStringLiteral("param:lut"),        QStringLiteral("curve:spline"),
+        QStringLiteral("param:warp"),
         QStringLiteral("param:track"),      QStringLiteral("param:trackMask"),
         QStringLiteral("param:audio"),      QStringLiteral("param:color-alpha"),
         QStringLiteral("uniform:audio"),    QStringLiteral("requires:mask"),

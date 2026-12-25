@@ -1,5 +1,7 @@
 #pragma once
 
+#include "core/effects/ColorWarp.h"
+
 #include <QImage>
 #include <QMetaObject>
 #include <QObject>
@@ -35,6 +37,12 @@ public:
     // held the Scopes panel's three images are not drawn.
     Q_INVOKABLE void acquireVideo();
     Q_INVOKABLE void releaseVideo();
+    // Dafin: the Color Warper's hold. While held, the picture's colours are drawn as clouds for its
+    // two views: image://color/scope/warp-web and image://color/scope/warp-tone.
+    Q_INVOKABLE void acquireWarp();
+    Q_INVOKABLE void releaseWarp();
+    // The warp text the clouds are drawn for (its colour model and tone axis).
+    Q_INVOKABLE void setWarpText(const QString &text);
 
 signals:
     void serialChanged();
@@ -54,6 +62,9 @@ private:
     int m_count = 0;
     int m_panelHolders = 0;
     int m_videoHolders = 0;
+    int m_warpHolders = 0;
+    drift::colorwarp::Model m_warpModel = drift::colorwarp::Model::Hsp;
+    double m_warpAxis = 240.0;
     QVariantList m_slots;
     int m_serial = 0;
     bool m_parade = false;

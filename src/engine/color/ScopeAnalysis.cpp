@@ -387,4 +387,58 @@ QImage renderScope(const QImage &frame, const QString &kind, const QString &chan
     return renderTraces(frame, {{luma}}, size);
 }
 
+QImage renderWarpCloud(const QImage &frame, colorwarp::Model model, bool tone, double axisDegrees, QSize size)
+{
+    QImage img = frame.convertToFormat(QImage::Format_RGB32);
+    // Enough points for a cloud, and the same cost for every preview size.
+    if (img.width() > 480)
+        img = img.scaledToWidth(480, Qt::FastTransformation);
+    const int w = std::max(1, size.width());
+    const int h = std::max(1, size.height());
+    const double half = std::min(w, h) / 2.0 * colorwarp::kWebReach;
+    std::vector<float> count(size_t(w) * h, 0.f);
+    std::vector<float> sum(count.size() * 3, 0.f);
+    for (int sy = 0; sy < img.height(); ++sy) {
+        const QRgb *px = reinterpret_cast<const QRgb *>(img.constScanLine(sy));
+        for (int sx = 0; sx < img.width(); ++sx) {
+            const double rgb[3] = {qRed(px[sx]) / 255.0, qGreen(px[sx]) / 255.0, qBlue(px[sx]) / 255.0};
+            const colorwarp::Hsb c = colorwarp::toHsb(rgb, model);
+            double x = 0.0;
+            double y = 0.0;
+            if (tone) {
+                const colorwarp::Point p = colorwarp::tonePointOf(c, axisDegrees);
+                x = p.x * (w - 1);
+                y = (1.0 - p.y) * (h - 1);
+            } else {
+                const colorwarp::Point p = colorwarp::webToView(colorwarp::planeOf(c));
+                x = w / 2.0 + p.x * half;
+                y = h / 2.0 - p.y * half;
+            }
+            const size_t i = size_t(std::clamp(int(y), 0, h - 1)) * w + std::clamp(int(x), 0, w - 1);
+            count[i] += 1.f;
+            for (int k = 0; k < 3; ++k)
+                sum[i * 3 + k] += float(rgb[k]);
+        }
+    }
+    float peak = 1.f;
+    for (const float c : count)
+        peak = std::max(peak, c);
+    const float logPeak = std::log1p(peak);
+    QImage out(w, h, QImage::Format_ARGB32);
+    out.fill(Qt::transparent);
+    for (int y = 0; y < h; ++y) {
+        QRgb *line = reinterpret_cast<QRgb *>(out.scanLine(y));
+        for (int x = 0; x < w; ++x) {
+            const size_t i = size_t(y) * w + x;
+            if (count[i] <= 0.f)
+                continue;
+            // Halfway to white, so a cloud of dark colours shows on the dark web.
+            const auto channel = [&](int k) { return int(127.5f + 127.5f * sum[i * 3 + k] / count[i]); };
+            const float alpha = 0.5f + 0.5f * std::log1p(count[i]) / logPeak;
+            line[x] = qRgba(channel(0), channel(1), channel(2), int(alpha * 255));
+        }
+    }
+    return out;
+}
+
 } // namespace drift

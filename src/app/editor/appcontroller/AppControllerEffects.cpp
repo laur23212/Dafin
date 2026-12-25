@@ -1242,7 +1242,7 @@ bool AppController::setEffectTextParam(int trackIndex, int clipIndex, int effect
                                      [&](const drift::EffectParamSpec &p) { return p.key == key; });
     if (specIt == def->meta.parameters.cend()
         || (specIt->type != drift::EffectParamType::Curve && specIt->type != drift::EffectParamType::Gradient
-            && specIt->type != drift::EffectParamType::Lut)) {
+            && specIt->type != drift::EffectParamType::Lut && specIt->type != drift::EffectParamType::Warp)) {
         return false;
     }
     if (specIt->type == drift::EffectParamType::Curve) {
@@ -1253,6 +1253,7 @@ bool AppController::setEffectTextParam(int trackIndex, int clipIndex, int effect
     }
 
     const QString undoText = specIt->type == drift::EffectParamType::Lut     ? tr("Change look")
+                             : specIt->type == drift::EffectParamType::Warp  ? tr("Warp colors")
                              : specIt->type == drift::EffectParamType::Curve ? tr("Edit curve")
                                                                              : tr("Edit gradient");
     const drift::Project before = m_project;

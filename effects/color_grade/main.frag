@@ -8,6 +8,7 @@ uniform vec2 lift; uniform float liftLuma; uniform vec2 gamma; uniform float gam
 uniform vec2 gain; uniform float gainLuma;
 uniform sampler2D curveMaster; uniform sampler2D curveR; uniform sampler2D curveG; uniform sampler2D curveB;
 uniform sampler2D look; uniform float lookAmount;
+uniform sampler2D warp;
 uniform sampler2D curveHueHue; uniform sampler2D curveHueSat; uniform sampler2D curveHueLum;
 uniform float hslRedHue; uniform float hslRedSat; uniform float hslRedLum;
 uniform float hslOrangeHue; uniform float hslOrangeSat; uniform float hslOrangeLum;
@@ -20,7 +21,7 @@ uniform float hslMagentaHue; uniform float hslMagentaSat; uniform float hslMagen
 // Set by the runtime when a curve bakes to the identity, or when no look resolves.
 uniform float curveMaster_identity; uniform float curveR_identity; uniform float curveG_identity;
 uniform float curveB_identity; uniform float curveHueHue_identity; uniform float curveHueSat_identity;
-uniform float curveHueLum_identity; uniform float look_identity;
+uniform float curveHueLum_identity; uniform float look_identity; uniform float warp_identity;
 
 float Y(vec3 c) { return dot(c, vec3(0.2126, 0.7152, 0.0722)); }
 
@@ -211,6 +212,10 @@ void main() {
     if (mx > 1.0)
         c = yy >= 1.0 ? vec3(1.0) : yy + (c - yy) * ((1.0 - yy) / (mx - yy));
     c = clamp(c, 0.0, 1.0);
+
+    // The Color Warper comes last before the look, so its grid moves the colours one sees.
+    if (warp_identity < 0.5)
+        c = lutSample(warp, c);
 
     if (look_identity < 0.5)
         c = mix(c, lutSample(look, c), lookAmount);

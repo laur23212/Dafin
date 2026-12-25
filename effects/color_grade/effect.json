@@ -4,7 +4,7 @@
   "category": "color",
   "thumbnail": "thumbnail.webp",
   "order": 5,
-  "nextFeatures": ["param:curve", "curve:spline", "param:lut"],
+  "nextFeatures": ["param:curve", "curve:spline", "param:lut", "param:warp"],
   "parameters": [
     { "identifier": "exposure", "displayName": "Exposure", "type": "float", "group": "Light", "minValue": -4, "maxValue": 4, "defaultValue": 0 },
     { "identifier": "contrast", "displayName": "Contrast", "type": "float", "group": "Light", "minValue": -1, "maxValue": 1, "defaultValue": 0 },
@@ -65,6 +65,7 @@
     { "identifier": "hslMagentaHue", "displayName": "Magenta Hue", "type": "float", "group": "HSL", "groupCollapsed": true, "minValue": -1, "maxValue": 1, "defaultValue": 0 },
     { "identifier": "hslMagentaSat", "displayName": "Magenta Saturation", "type": "float", "group": "HSL", "groupCollapsed": true, "minValue": -1, "maxValue": 1, "defaultValue": 0 },
     { "identifier": "hslMagentaLum", "displayName": "Magenta Luminance", "type": "float", "group": "HSL", "groupCollapsed": true, "minValue": -1, "maxValue": 1, "defaultValue": 0 },
+    { "identifier": "warp", "displayName": "Color Warper", "type": "warp", "group": "Color Warper", "groupCollapsed": true, "defaultValue": "", "ui": { "control": "none" } },
     { "identifier": "look", "displayName": "Look", "type": "lut", "group": "Look", "defaultValue": "" },
     { "identifier": "lookAmount", "displayName": "Look Intensity", "type": "float", "group": "Look", "minValue": 0, "maxValue": 1, "defaultValue": 1 }
   ],
