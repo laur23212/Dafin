@@ -19,6 +19,8 @@
 #define DAFIN_LIVE_UI_SCALE 1
 #endif
 
+#include "app/platform/UiScaleFit.h"
+
 #include <QCoreApplication>
 #include <QDir>
 #include <QDirIterator>
@@ -173,6 +175,8 @@ bool isMachineOrSecretSetting(const QString &key)
         QStringLiteral("proxyPassword"),
         // Dafin: low-spec mode is about this computer's hardware.
         QStringLiteral("lowSpecMode"),
+        // Dafin: how ui/scale is measured depends on this computer's screen.
+        QStringLiteral("scaleIsAbsolute"),
     };
     return key.startsWith(QLatin1String("ui/layout/"))
            || kLeaves.contains(key.section(QLatin1Char('/'), -1));
@@ -1412,6 +1416,41 @@ void PreferencesController::applyStoredUiScale(double osDisplayScale)
         return;
     qputenv("QT_SCALE_FACTOR", QByteArray::number(factor, 'g', 4));
     g_uiScaleFromSettings = true;
+}
+
+void PreferencesController::fitUiScaleToScreen(int shortSide, double devicePixelRatio)
+{
+    // The user's own QT_SCALE_FACTOR stays in charge.
+    if (qEnvironmentVariableIsSet("QT_SCALE_FACTOR") && !g_uiScaleFromSettings)
+        return;
+    // devicePixelRatio already includes any factor applyStoredUiScale set.
+    const double applied = appliedUiScaleFromEnvironment() / g_osDisplayScale;
+    const double osScale = devicePixelRatio / applied;
+    QSettings settings;
+    if (!settings.value(QStringLiteral("ui/scaleIsAbsolute")).toBool()) {
+        // A size the user already chose stays as it is.
+        if (settings.contains(QStringLiteral("ui/scale"))
+            || !drift::uiscale::needsFit(shortSide, osScale))
+            return;
+        settings.setValue(QStringLiteral("ui/scaleIsAbsolute"), true);
+        const double scale = normalizeUiScale(shortSide / 1080.0);
+        qInfo("PreferencesController: interface size %.0f%% for %d rows at %.0f%% system scale",
+              scale * 100.0, shortSide, osScale * 100.0);
+        if (!qFuzzyCompare(scale, 1.0))
+            settings.setValue(QStringLiteral("ui/scale"), scale);
+    }
+#ifdef DAFIN_LIVE_UI_SCALE
+    g_osDisplayScale = osScale;
+    const double factor = storedUiScale() / osScale;
+    QHighDpiScaling::setGlobalFactor(factor);
+    qputenv("QT_SCALE_FACTOR", QByteArray::number(factor, 'g', 4));
+    g_uiScaleFromSettings = true;
+#endif
+}
+
+bool PreferencesController::uiScaleIsAbsolute() const
+{
+    return QSettings().value(QStringLiteral("ui/scaleIsAbsolute")).toBool();
 }
 
 double PreferencesController::appliedUiScale() const

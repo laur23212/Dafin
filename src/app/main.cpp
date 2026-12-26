@@ -123,6 +123,7 @@
 // QApplication (not QGuiApplication) is required so QFileDialog can use the
 // native platform file picker, which routes through xdg-desktop-portal.
 #include <QApplication>
+#include <QScreen>
 #include <QCoreApplication>
 #include <QEvent>
 #include <QFileOpenEvent>
@@ -902,6 +903,17 @@ int main(int argc, char *argv[])
 #endif
 
     QApplication app(argc, argv);
+#if defined(Q_OS_LINUX) && !defined(Q_OS_ANDROID)
+    // Dafin: large system text (X11 folds it into the scale of every app) left a small laptop
+    // screen with too few rows for the editor. Before any window is made.
+    if (const QScreen *screen = QGuiApplication::primaryScreen();
+        screen && QGuiApplication::platformName() == QLatin1String("xcb")) {
+        const double ratio = screen->devicePixelRatio();
+        const QSize size = screen->geometry().size();
+        PreferencesController::fitUiScaleToScreen(
+            qRound(std::min(size.width(), size.height()) * ratio), ratio);
+    }
+#endif
     // Windows: hands back a mouse capture a window kept after the last button went up (it makes
     // the next click anywhere on the desktop land here). No-op elsewhere.
     drift::StaleMouseGuard staleMouseGuard;

@@ -341,6 +341,8 @@ SettingsPage {
         searchId: "appearance-interface-size"
         description: EditorState.preferences.uiScaleNeedsRestart
                      ? qsTr("Restart Drift to apply this size.")
+                     : Qt.platform.os !== "windows" && EditorState.preferences.uiScaleIsAbsolute
+                       ? qsTr("100% fits a 1080p screen, whatever your system's text size is.")
                      : Qt.platform.os === "windows"
                        ? qsTr("100% fits a 1080p screen, whatever your Windows display scale is. Ctrl+Plus, Ctrl+Shift+Minus and Ctrl+0 change it anywhere.")
                        : qsTr("Makes buttons, text, and icons larger, on top of your display settings.")
@@ -354,7 +356,8 @@ SettingsPage {
             model: [
                 { id: 0.8,  label: "80%" },
                 { id: 0.9,  label: "90%" },
-                { id: 1.0,  label: Qt.platform.os === "windows" ? "100%" : qsTr("100% (system)") },
+                { id: 1.0,  label: Qt.platform.os === "windows" || EditorState.preferences.uiScaleIsAbsolute
+                            ? "100%" : qsTr("100% (system)") },
                 { id: 1.1,  label: "110%" },
                 { id: 1.25, label: "125%" },
                 { id: 1.5,  label: "150%" }

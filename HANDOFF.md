@@ -1,3 +1,16 @@
+# HANDOFF: Linux interface size fits small screens, branch `claude/linux-interface-size`
+Base: `origin/dafin-edition` (444e8379). One commit. NOT pushed: the user asked for files for a push chat, which
+merges it (CLAUDE.md rules 2-3).
+Done (row "Linux: interface size on small screens" in `DAFIN.md`).
+Run: `tst_uiscalefit` compiled with g++ and passed. On the user's laptop (1920x1200, 160% text), the released AppImage
+started with the factor this code picks (`QT_SCALE_FACTOR=0.6875`) shows the whole editor; at the default it was cut off.
+**No Qt here: the changed Qt files and QML were not compiled or run. CI is the first build.**
+i18n not regenerated (one new string; CI runs `update_translations`).
+Check after the build (Linux, X11, text scaling 160%, no `QT_SCALE_FACTOR` set): first start shows Export and the video
+track; the log says "interface size 110%"; Settings > Appearance > Interface size changes it at once and survives a
+restart; with text scaling 100% nothing changes. The user's `~/.local/share/applications/dafin.desktop` carries
+`QT_SCALE_FACTOR=0.6875` as a stopgap: remove it once this is installed, or it overrides the setting.
+
 # HANDOFF: Linux update window like Windows, branch `claude/linux-update-window`
 Base: `claude/linux-hybrid-gpu` (ad62a00), whose commit this branch carries too. The user approved merge and release 5.6.2.
 Done (row "Linux: the update window" in `DAFIN.md`).

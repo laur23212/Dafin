@@ -1064,6 +1064,11 @@ add_test(NAME CardMemory COMMAND tst_cardmemory)
 add_executable(tst_gpuoffload tst_gpuoffload.cpp)
 target_include_directories(tst_gpuoffload PRIVATE ../src)
 add_test(NAME GpuOffload COMMAND tst_gpuoffload)
+# Dafin, pure C++ (no Qt): when an enlarged Linux desktop needs the interface fitted to the screen
+# (app/platform/UiScaleFit.h).
+add_executable(tst_uiscalefit tst_uiscalefit.cpp)
+target_include_directories(tst_uiscalefit PRIVATE ../src)
+add_test(NAME UiScaleFit COMMAND tst_uiscalefit)
 # Dafin: heavy work in a separate process — the supervisor's heartbeat timeout, crash and cancel
 # handling and the watchdog's restart, against the test binary itself as a stand-in worker.
 qt_add_executable(tst_workers

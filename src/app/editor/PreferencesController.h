@@ -174,6 +174,9 @@ class PreferencesController : public QObject
     // restart.
     Q_PROPERTY(double uiScale READ uiScale WRITE setUiScale NOTIFY uiScaleChanged)
     Q_PROPERTY(double appliedUiScale READ appliedUiScale CONSTANT)
+    // Dafin: true on a Linux desktop where fitUiScaleToScreen took over: ui/scale is then measured
+    // from 96 DPI, as on Windows.
+    Q_PROPERTY(bool uiScaleIsAbsolute READ uiScaleIsAbsolute CONSTANT)
     Q_PROPERTY(bool uiScaleNeedsRestart READ uiScaleNeedsRestart NOTIFY uiScaleChanged)
     // Which shell to build at startup: "auto", "desktop" or "mobile". QSettings("ui/shell").
     // Shell.qml decides once, so a change needs a restart. appliedShell is the shell actually
@@ -371,6 +374,7 @@ public:
     Q_INVOKABLE void chooseUiLanguage(const QString &code);
     double uiScale() const { return m_uiScale; }
     double appliedUiScale() const;
+    bool uiScaleIsAbsolute() const;
     bool uiScaleNeedsRestart() const;
     void setUiScale(double scale);
     // Snaps to 1.0, 1.25, 1.5, 1.75, or 2.0. Safe before any PreferencesController exists.
@@ -382,6 +386,10 @@ public:
     // osDisplayScale, ui/scale is the absolute size and the factor is divided by it.
     // Call once before QApplication; organization/application names must already be set.
     static void applyStoredUiScale(double osDisplayScale = 0.0);
+    // Dafin, Linux/X11: once the system's scaling leaves too little room (UiScaleFit.h), picks the
+    // size from the screen and ignores that scaling from then on. shortSide is in real pixels.
+    // Call after QApplication, before any window.
+    static void fitUiScaleToScreen(int shortSide, double devicePixelRatio);
     QString interfaceShell() const { return m_interfaceShell; }
     void setInterfaceShell(const QString &shell);
     QString appliedShell() const;
