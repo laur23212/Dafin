@@ -229,6 +229,9 @@ QLocale uiLocaleFromStored()
 
 QString languageLabel(const QString &code)
 {
+    // Qt returns "română" in lower case; the picker shows it like "English".
+    if (code == QLatin1String("ro"))
+        return QStringLiteral("Română");
     const QLocale loc(code);
     QString native = loc.nativeLanguageName();
     if (native.isEmpty())
@@ -1342,6 +1345,9 @@ QVariantList PreferencesController::uiLanguages() const
             codes.append(code);
     }
     codes.sort(Qt::CaseInsensitive);
+    // Romanian is listed second, right under English.
+    if (codes.removeOne(QStringLiteral("ro")))
+        codes.prepend(QStringLiteral("ro"));
     for (const QString &code : codes) {
         QVariantMap entry;
         entry.insert(QStringLiteral("id"), code);
