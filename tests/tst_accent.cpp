@@ -20,6 +20,7 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QSettings>
 #include <QSignalSpy>
 #include <QStandardPaths>
 #include <QTemporaryDir>
@@ -186,8 +187,22 @@ class AccentTest : public QObject
 {
     Q_OBJECT
 
+private:
+    QTemporaryDir m_settingsDir;
+
 private slots:
-    void initTestCase() { QStandardPaths::setTestModeEnabled(true); }
+    void initTestCase()
+    {
+        QStandardPaths::setTestModeEnabled(true);
+        // The accent settings (intonation) go through QSettings(). On Windows that is the registry,
+        // which keeps nothing without an organisation name, so use a throwaway ini file everywhere.
+        QCoreApplication::setOrganizationName(QStringLiteral("DafinTest"));
+        QCoreApplication::setApplicationName(QStringLiteral("tst_accent"));
+        QVERIFY(m_settingsDir.isValid());
+        QSettings::setDefaultFormat(QSettings::IniFormat);
+        QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, m_settingsDir.path());
+        QSettings::setPath(QSettings::IniFormat, QSettings::SystemScope, m_settingsDir.path());
+    }
 
     void cleanup()
     {
