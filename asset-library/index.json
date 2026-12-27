@@ -4079,6 +4079,114 @@
    "license": "CC0 1.0",
    "previewAt": 0,
    "duration": 2.4
+  },
+  {
+   "id": "dafin-rocking-arrow-07",
+   "kind": "sticker",
+   "title": "Rocking Red Cartoon Barb Arrow",
+   "tags": "annotations arrow red pointer pointing continuous rocking side to side loop smooth rocking red cartoon barb arrow",
+   "category": "annotations",
+   "file": "stickers/ARROW_REF01.json",
+   "author": "Dafin / Claude",
+   "license": "CC0 1.0",
+   "previewAt": 0,
+   "duration": 2.4
+  },
+  {
+   "id": "dafin-rocking-arrow-08",
+   "kind": "sticker",
+   "title": "Rocking Red Highlight Arrow",
+   "tags": "annotations arrow red pointer pointing continuous rocking side to side loop smooth rocking red highlight arrow",
+   "category": "annotations",
+   "file": "stickers/ARROW_REF02.json",
+   "author": "Dafin / Claude",
+   "license": "CC0 1.0",
+   "previewAt": 0,
+   "duration": 2.4
+  },
+  {
+   "id": "dafin-rocking-arrow-09",
+   "kind": "sticker",
+   "title": "Rocking Red White Border Arrow",
+   "tags": "annotations arrow red pointer pointing continuous rocking side to side loop smooth rocking red white border arrow",
+   "category": "annotations",
+   "file": "stickers/ARROW_REF03.json",
+   "author": "Dafin / Claude",
+   "license": "CC0 1.0",
+   "previewAt": 0,
+   "duration": 2.4
+  },
+  {
+   "id": "dafin-rocking-arrow-10",
+   "kind": "sticker",
+   "title": "Rocking Red Long Line Arrow",
+   "tags": "annotations arrow red pointer pointing continuous rocking side to side loop smooth rocking red long line arrow",
+   "category": "annotations",
+   "file": "stickers/ARROW_REF04.json",
+   "author": "Dafin / Claude",
+   "license": "CC0 1.0",
+   "previewAt": 0,
+   "duration": 2.4
+  },
+  {
+   "id": "dafin-rocking-arrow-11",
+   "kind": "sticker",
+   "title": "Rocking Red Heavy Outline Arrow",
+   "tags": "annotations arrow red pointer pointing continuous rocking side to side loop smooth rocking red heavy outline arrow",
+   "category": "annotations",
+   "file": "stickers/ARROW_REF05.json",
+   "author": "Dafin / Claude",
+   "license": "CC0 1.0",
+   "previewAt": 0,
+   "duration": 2.4
+  },
+  {
+   "id": "dafin-rocking-arrow-12",
+   "kind": "sticker",
+   "title": "Rocking Red Straight Outline Arrow",
+   "tags": "annotations arrow red pointer pointing continuous rocking side to side loop smooth rocking red straight outline arrow",
+   "category": "annotations",
+   "file": "stickers/ARROW_REF06.json",
+   "author": "Dafin / Claude",
+   "license": "CC0 1.0",
+   "previewAt": 0,
+   "duration": 2.4
+  },
+  {
+   "id": "dafin-rocking-arrow-13",
+   "kind": "sticker",
+   "title": "Rocking Red Plain Flat Arrow",
+   "tags": "annotations arrow red pointer pointing continuous rocking side to side loop smooth rocking red plain flat arrow",
+   "category": "annotations",
+   "file": "stickers/ARROW_REF07.json",
+   "author": "Dafin / Claude",
+   "license": "CC0 1.0",
+   "previewAt": 0,
+   "duration": 2.4
+  },
+  {
+   "id": "dafin-rocking-arrow-14",
+   "kind": "sticker",
+   "title": "Rocking Red Brush Arrow",
+   "tags": "annotations arrow red pointer pointing continuous rocking side to side loop smooth rocking red brush arrow",
+   "category": "annotations",
+   "file": "stickers/ARROW_REF08.json",
+   "author": "Dafin / Claude",
+   "license": "CC0 1.0",
+   "previewAt": 0,
+   "duration": 2.4
+  },
+  {
+   "id": "dafin-rocking-arrow-15",
+   "kind": "sticker",
+   "title": "Rocking Red Black 3D Arrow",
+   "tags": "annotations arrow red pointer pointing continuous rocking side to side loop smooth rocking red black 3d arrow",
+   "category": "annotations",
+   "file": "stickers/ARROW_REF09.json",
+   "author": "Dafin / Claude",
+   "license": "CC0 1.0",
+   "previewAt": 0,
+   "duration": 2.4
   }
  ]
 }
