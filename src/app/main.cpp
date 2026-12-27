@@ -1,3 +1,7 @@
+#include <QtGlobal>
+#ifdef Q_OS_LINUX
+#include <unistd.h>
+#endif
 #include "engine/encode/export/EncoderProbe.h"
 #include "core/base/ResourceBudget.h"
 #include "engine/compositor/FrameCompositor.h"
@@ -686,6 +690,15 @@ private:
 int main(int argc, char *argv[])
 {
     g_dafinStartupClock.start();
+#if defined(Q_OS_LINUX) && !defined(Q_OS_ANDROID)
+    // Dafin: Cinnamon never matches a window to a launcher while its process was started with both
+    // APPIMAGE and APPDIR, so a pinned Dafin got a second icon. Start over without APPDIR (the
+    // AppImage does not need it; APPIMAGE stays, for updates). exec keeps the process and the mount.
+    if (qEnvironmentVariableIsSet("APPIMAGE") && qEnvironmentVariableIsSet("APPDIR")) {
+        qunsetenv("APPDIR");
+        ::execv("/proc/self/exe", argv); // returns only on failure; then carry on as before
+    }
+#endif
 #if !defined(Q_OS_ANDROID) && !defined(Q_OS_WASM)
     // Dafin: the environment as launched, before anything below adds to it; a software-OpenGL
     // relaunch (low-spec mode) starts from this.
