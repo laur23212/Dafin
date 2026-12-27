@@ -4007,6 +4007,78 @@
    "license": "CC0 1.0",
    "previewAt": 1.8,
    "duration": 3.0
+  },
+  {
+   "id": "dafin-rocking-arrow-01",
+   "kind": "sticker",
+   "title": "Rocking Red Block Arrow",
+   "tags": "annotations arrow red pointer pointing continuous rocking side to side loop smooth block",
+   "category": "annotations",
+   "file": "stickers/ARROW_ROCK01_block.json",
+   "author": "Dafin / Claude",
+   "license": "CC0 1.0",
+   "previewAt": 0,
+   "duration": 2.4
+  },
+  {
+   "id": "dafin-rocking-arrow-02",
+   "kind": "sticker",
+   "title": "Rocking Red Diagonal Arrow",
+   "tags": "annotations arrow red pointer pointing continuous rocking side to side loop smooth diagonal",
+   "category": "annotations",
+   "file": "stickers/ARROW_ROCK02_diagonal.json",
+   "author": "Dafin / Claude",
+   "license": "CC0 1.0",
+   "previewAt": 0,
+   "duration": 2.4
+  },
+  {
+   "id": "dafin-rocking-arrow-03",
+   "kind": "sticker",
+   "title": "Rocking Red Line Arrow",
+   "tags": "annotations arrow red pointer pointing continuous rocking side to side loop smooth line",
+   "category": "annotations",
+   "file": "stickers/ARROW_ROCK03_line.json",
+   "author": "Dafin / Claude",
+   "license": "CC0 1.0",
+   "previewAt": 0,
+   "duration": 2.4
+  },
+  {
+   "id": "dafin-rocking-arrow-04",
+   "kind": "sticker",
+   "title": "Rocking Red Cartoon Arrow",
+   "tags": "annotations arrow red pointer pointing continuous rocking side to side loop smooth cartoon",
+   "category": "annotations",
+   "file": "stickers/ARROW_ROCK04_cartoon.json",
+   "author": "Dafin / Claude",
+   "license": "CC0 1.0",
+   "previewAt": 0,
+   "duration": 2.4
+  },
+  {
+   "id": "dafin-rocking-arrow-05",
+   "kind": "sticker",
+   "title": "Rocking Red Curved Arrow",
+   "tags": "annotations arrow red pointer pointing continuous rocking side to side loop smooth curved",
+   "category": "annotations",
+   "file": "stickers/ARROW_ROCK05_curved.json",
+   "author": "Dafin / Claude",
+   "license": "CC0 1.0",
+   "previewAt": 0,
+   "duration": 2.4
+  },
+  {
+   "id": "dafin-rocking-arrow-06",
+   "kind": "sticker",
+   "title": "Rocking Red Trio Arrows",
+   "tags": "annotations arrow red pointer pointing continuous rocking side to side loop smooth trio",
+   "category": "annotations",
+   "file": "stickers/ARROW_ROCK06_trio.json",
+   "author": "Dafin / Claude",
+   "license": "CC0 1.0",
+   "previewAt": 0,
+   "duration": 2.4
   }
  ]
 }

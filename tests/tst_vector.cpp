@@ -905,6 +905,12 @@ void VectorTest::cleanArrowStickersRender()
         {"ARROW_RED06_target_pulse", 512, 512, 2.0},
         {"ARROW_RED07_curved_draw_on", 512, 512, 3.0},
         {"ARROW_RED08_trio_converge", 512, 512, 3.0},
+        {"ARROW_ROCK01_block", 512, 512, 2.4},
+        {"ARROW_ROCK02_diagonal", 512, 512, 2.4},
+        {"ARROW_ROCK03_line", 512, 512, 2.4},
+        {"ARROW_ROCK04_cartoon", 512, 512, 2.4},
+        {"ARROW_ROCK05_curved", 512, 512, 2.4},
+        {"ARROW_ROCK06_trio", 512, 512, 2.4},
     };
     const QString library = QStringLiteral(DRIFT_TEST_DATA_DIR "/../../asset-library/");
     QFile indexFile(library + QStringLiteral("index.json"));
