@@ -2381,7 +2381,8 @@ file(GLOB DAFIN_TEXTURED_STICKERS CONFIGURE_DEPENDS RELATIVE "${CMAKE_SOURCE_DIR
     "${CMAKE_SOURCE_DIR}/asset-library/stickers/WEATHER_CP*.json"
     "${CMAKE_SOURCE_DIR}/asset-library/stickers/NATURE_CP*.json"
     "${CMAKE_SOURCE_DIR}/asset-library/stickers/HALLOWEEN_CP*.json"
-    "${CMAKE_SOURCE_DIR}/asset-library/stickers/ARROW_*.json")
+    "${CMAKE_SOURCE_DIR}/asset-library/stickers/ARROW_*.json"
+    "${CMAKE_SOURCE_DIR}/asset-library/stickers/MARK*.json")
 list(SORT DAFIN_TEXTURED_STICKERS)
 qt_add_resources(drift "drift_asset_library_textured"
     PREFIX "/asset-library"

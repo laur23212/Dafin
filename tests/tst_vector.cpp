@@ -920,6 +920,18 @@ void VectorTest::cleanArrowStickersRender()
         {"ARROW_REF07", 512, 512, 2.4},
         {"ARROW_REF08", 512, 512, 2.4},
         {"ARROW_REF09", 512, 512, 2.4},
+        {"MARK01_crayon_oval", 512, 512, 0.67},
+        {"MARK02_arrows_converge", 512, 512, 2.4},
+        {"MARK03_ring_arrow", 512, 512, 2.4},
+        {"MARK04_pen_ellipse", 512, 512, 0.6},
+        {"MARK05_scribble_circle", 512, 512, 0.5},
+        {"MARK06_shine_ring", 512, 512, 1.6},
+        {"MARK07_flow_wave", 512, 512, 1.0},
+        {"MARK08_wavy_line", 512, 512, 0.3},
+        {"MARK09_underline", 512, 512, 0.58},
+        {"MARK10_wobble_circle", 512, 512, 2.4},
+        {"MARK11_draw_circle", 512, 512, 2.4},
+        {"MARK12_dashed_circle", 512, 512, 2.4},
     };
     const QString library = QStringLiteral(DRIFT_TEST_DATA_DIR "/../../asset-library/");
     QFile indexFile(library + QStringLiteral("index.json"));
