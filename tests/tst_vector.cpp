@@ -896,6 +896,15 @@ void VectorTest::cleanArrowStickersRender()
         {"ARROW_6681_heart_cursor", 520, 293, 1.86},
         {"ARROW_6683_beveled_cursor", 1080, 1080, 1.3},
         {"ARROW_6686_black_shadow_arrow", 1536, 1431, 1.0},
+        // Red pointer arrows: shape-only Lotties.
+        {"ARROW_RED01_block_nudge", 512, 512, 2.0},
+        {"ARROW_RED02_block_diagonal", 512, 512, 2.0},
+        {"ARROW_RED03_line_nudge", 512, 512, 2.0},
+        {"ARROW_RED04_line_draw_on", 512, 512, 3.0},
+        {"ARROW_RED05_cartoon_poke", 512, 512, 2.0},
+        {"ARROW_RED06_target_pulse", 512, 512, 2.0},
+        {"ARROW_RED07_curved_draw_on", 512, 512, 3.0},
+        {"ARROW_RED08_trio_converge", 512, 512, 3.0},
     };
     const QString library = QStringLiteral(DRIFT_TEST_DATA_DIR "/../../asset-library/");
     QFile indexFile(library + QStringLiteral("index.json"));

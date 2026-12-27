@@ -3911,6 +3911,102 @@
    "license": "Original Dafin / ChatGPT artwork (licence review pending)",
    "previewAt": 0.6,
    "duration": 1.3
+  },
+  {
+   "id": "dafin-red-arrow-01",
+   "kind": "sticker",
+   "title": "Red Block Arrow",
+   "tags": "annotations arrow red pointer pointing animated block thick bold nudge",
+   "category": "annotations",
+   "file": "stickers/ARROW_RED01_block_nudge.json",
+   "author": "Dafin / Claude",
+   "license": "CC0 1.0",
+   "previewAt": 0,
+   "duration": 2.0
+  },
+  {
+   "id": "dafin-red-arrow-02",
+   "kind": "sticker",
+   "title": "Red Diagonal Arrow",
+   "tags": "annotations arrow red pointer pointing animated block diagonal up right nudge",
+   "category": "annotations",
+   "file": "stickers/ARROW_RED02_block_diagonal.json",
+   "author": "Dafin / Claude",
+   "license": "CC0 1.0",
+   "previewAt": 0,
+   "duration": 2.0
+  },
+  {
+   "id": "dafin-red-arrow-03",
+   "kind": "sticker",
+   "title": "Red Line Arrow",
+   "tags": "annotations arrow red pointer pointing animated line thin rounded nudge",
+   "category": "annotations",
+   "file": "stickers/ARROW_RED03_line_nudge.json",
+   "author": "Dafin / Claude",
+   "license": "CC0 1.0",
+   "previewAt": 0,
+   "duration": 2.0
+  },
+  {
+   "id": "dafin-red-arrow-04",
+   "kind": "sticker",
+   "title": "Red Draw-On Arrow",
+   "tags": "annotations arrow red pointer pointing animated line draw on reveal",
+   "category": "annotations",
+   "file": "stickers/ARROW_RED04_line_draw_on.json",
+   "author": "Dafin / Claude",
+   "license": "CC0 1.0",
+   "previewAt": 1.0,
+   "duration": 3.0
+  },
+  {
+   "id": "dafin-red-arrow-05",
+   "kind": "sticker",
+   "title": "Red Cartoon Poke Arrow",
+   "tags": "annotations arrow red pointer pointing animated cartoon outline poke",
+   "category": "annotations",
+   "file": "stickers/ARROW_RED05_cartoon_poke.json",
+   "author": "Dafin / Claude",
+   "license": "CC0 1.0",
+   "previewAt": 0,
+   "duration": 2.0
+  },
+  {
+   "id": "dafin-red-arrow-06",
+   "kind": "sticker",
+   "title": "Red Target Pulse Arrow",
+   "tags": "annotations arrow red pointer pointing animated target pulse ring click spot",
+   "category": "annotations",
+   "file": "stickers/ARROW_RED06_target_pulse.json",
+   "author": "Dafin / Claude",
+   "license": "CC0 1.0",
+   "previewAt": 0.2,
+   "duration": 2.0
+  },
+  {
+   "id": "dafin-red-arrow-07",
+   "kind": "sticker",
+   "title": "Red Curved Draw-On Arrow",
+   "tags": "annotations arrow red pointer pointing animated curved hand drawn draw on",
+   "category": "annotations",
+   "file": "stickers/ARROW_RED07_curved_draw_on.json",
+   "author": "Dafin / Claude",
+   "license": "CC0 1.0",
+   "previewAt": 1.2,
+   "duration": 3.0
+  },
+  {
+   "id": "dafin-red-arrow-08",
+   "kind": "sticker",
+   "title": "Red Trio Arrows",
+   "tags": "annotations arrow red pointer pointing animated three trio hand drawn converge",
+   "category": "annotations",
+   "file": "stickers/ARROW_RED08_trio_converge.json",
+   "author": "Dafin / Claude",
+   "license": "CC0 1.0",
+   "previewAt": 1.8,
+   "duration": 3.0
   }
  ]
 }
