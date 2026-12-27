@@ -9433,7 +9433,8 @@ void McpTest::aiFeatureOpsReachTheControllers()
 
     for (const char *op : {"list_restore_models", "restore_clip", "separate_stems", "find_highlights",
                            "make_short_clips", "tag_media", "list_media_tags", "remove_media_tags", "ai_fill",
-                           "ai_fill_versions", "switch_ai_fill_version", "ai_feature_status", "cancel_ai_feature"})
+                           "ai_fill_versions", "switch_ai_fill_version", "ai_feature_status", "cancel_ai_feature",
+                           "list_accents", "improve_accent"})
         QVERIFY2(drift::mcp::isKnownOp(QLatin1String(op)), op);
 
     drift::Track videoTrack{.type = drift::TrackType::Video};
@@ -9460,6 +9461,23 @@ void McpTest::aiFeatureOpsReachTheControllers()
     QCOMPARE(apply1(dispatcher, "cancel_ai_feature", {{QStringLiteral("feature"), QStringLiteral("stems")}})
                  .value(QStringLiteral("cancelled")).toBool(), false);
     QCOMPARE(errorOf("cancel_ai_feature", {{QStringLiteral("feature"), QStringLiteral("restore")}}), QStringLiteral("bad_args"));
+
+    // Accents: each says what it still needs, and a run without it names the same add-ons.
+    r = apply1(dispatcher, "list_accents");
+    const QJsonArray accents = r.value(QStringLiteral("accents")).toArray();
+    QCOMPARE(accents.size(), 9);
+    QCOMPARE(accents.first().toObject().value(QStringLiteral("id")).toString(), QStringLiteral("en-us"));
+    QCOMPARE(errorOf("improve_accent", {{QStringLiteral("track"), 99}}), QStringLiteral("not_found"));
+    QJsonObject accentArgs = onVideo;
+    accentArgs.insert(QStringLiteral("accent"), QStringLiteral("klingon"));
+    QCOMPARE(errorOf("improve_accent", accentArgs), QStringLiteral("bad_args"));
+    if (!accents.last().toObject().value(QStringLiteral("ready")).toBool()) {
+        accentArgs.insert(QStringLiteral("accent"), QStringLiteral("neutral"));
+        r = apply1(dispatcher, "improve_accent", accentArgs);
+        QCOMPARE(r.value(QStringLiteral("error")).toString(), QStringLiteral("model_missing"));
+        QCOMPARE(r.value(QStringLiteral("addons")).toArray(),
+                 accents.last().toObject().value(QStringLiteral("addons")).toArray());
+    }
 
     // Restore: the model list answers; a run needs models (and a model id).
     r = apply1(dispatcher, "list_restore_models");

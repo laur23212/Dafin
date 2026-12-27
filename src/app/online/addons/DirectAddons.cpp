@@ -980,8 +980,8 @@ bool appendEspeak(QList<Addon> &out)
     }
     a.id = QStringLiteral("dafin.espeak-ng");
     a.version = QStringLiteral("0.2.4");
-    a.name = QStringLiteral("eSpeak NG (pronunciation for Kitten TTS)");
-    a.description = QStringLiteral("Turns text into speech sounds for the two small Kitten TTS voices.");
+    a.name = QStringLiteral("eSpeak NG (pronunciation for Kitten TTS and accents)");
+    a.description = QStringLiteral("Turns text into speech sounds for the two small Kitten TTS voices and for Improve accent.");
     a.details = QStringLiteral("The eSpeak NG library and its language data, as packaged by espeakng-loader on PyPI.");
     a.author = QStringLiteral("eSpeak NG contributors");
     a.license = QStringLiteral("GPL-3.0-or-later");
@@ -1112,6 +1112,97 @@ void appendAudioCppVoices(QList<Addon> &out)
         "https://huggingface.co/audio-cpp/Audio8-TTS-Realistic-0.6b-GGUF", false, 35}));
 }
 
+// Dafin: AI › Improve accent (AccentEngine). Both downloads run on the audio.cpp program above.
+void appendAccents(QList<Addon> &out)
+{
+    if (audioCppAssetPatterns(true).isEmpty())
+        return;
+    const auto catalogEntry = [](const Addon &a, const QString &tagline, const QJsonArray &needs, int order) {
+        return QJsonObject{
+            {QStringLiteral("id"), a.id},
+            {QStringLiteral("tagline"), tagline},
+            {QStringLiteral("summary"), a.description},
+            {QStringLiteral("categories"), QJsonArray{QStringLiteral("audio-cleanup")}},
+            {QStringLiteral("keywords"), QJsonArray{QStringLiteral("accent"), QStringLiteral("pronunciation"),
+                                                    QStringLiteral("voice"), QStringLiteral("speech"),
+                                                    QStringLiteral("american"), QStringLiteral("british")}},
+            {QStringLiteral("icon"), QStringLiteral("audio")},
+            {QStringLiteral("unlocks"),
+             QJsonArray{QJsonObject{{QStringLiteral("label"), QStringLiteral("Improve accent")},
+                                    {QStringLiteral("location"), QStringLiteral("AI tab, Speech tab")}}}},
+            {QStringLiteral("requires"), needs},
+            {QStringLiteral("order"), order},
+        };
+    };
+
+    Addon voices;
+    voices.id = QStringLiteral("dafin.accent.voices");
+    voices.version = QStringLiteral("1.0.0");
+    voices.name = QStringLiteral("Accents (American, British and six more)");
+    voices.description = QStringLiteral(
+        "Gives a voice recording a native accent and keeps the speaker's voice. Eight accents, on any computer.");
+    voices.details = QStringLiteral(
+        "Two models: Kokoro 82M reads the recording's words in a native voice, and Chatterbox's voice "
+        "conversion turns that reading back into the speaker's voice. They run one after the other on "
+        "Dafin's audio.cpp engine; the second uses the graphics card when it has 4 GB or more.");
+    voices.author = QStringLiteral("hexgrad (Kokoro) · Resemble AI (Chatterbox) · GGUF by the audio.cpp project");
+    voices.license = QStringLiteral("Apache-2.0 AND MIT");
+    voices.source = QStringLiteral("Weights: https://huggingface.co/hexgrad/Kokoro-82M (Apache-2.0), "
+                                   "https://huggingface.co/ResembleAI/chatterbox (MIT). GGUF: "
+                                   "https://huggingface.co/audio-cpp/audio.cpp-gguf");
+    voices.kind = QStringLiteral("accent-voices");
+    voices.root = QStringLiteral("models/accent-voices");
+    voices.resolve.source = Resolve::Source::HuggingFace;
+    voices.resolve.repo = QStringLiteral("audio-cpp/audio.cpp-gguf");
+    voices.resolve.patterns = {QStringLiteral("^Kokoro-82M-GGUF/kokoro-82m-q8_0\\.gguf$"),
+                               QStringLiteral("^Chatterbox-GGUF/chatterbox-q8_0\\.gguf$")};
+    voices.resolve.targetDir = voices.root;
+    voices.resolve.approxSize = 2280ll * 1000 * 1000;
+    voices.resolve.everyPattern = true;
+    voices.catalogEntry = catalogEntry(
+        voices, QStringLiteral("A native accent in your own voice"),
+        QJsonArray{audioCppRequirement(),
+                   QJsonObject{{QStringLiteral("kind"), QStringLiteral("espeak-ng")},
+                               {QStringLiteral("default"), QStringLiteral("dafin.espeak-ng")},
+                               {QStringLiteral("reason"), QStringLiteral("Pronounces the words")}}},
+        36);
+    out.append(voices);
+
+    Addon neutral;
+    neutral.id = QStringLiteral("dafin.accent.neutral");
+    neutral.version = QStringLiteral("1.0.0");
+    neutral.name = QStringLiteral("Neutral accent (AuK)");
+    neutral.description = QStringLiteral(
+        "Softens the accent of an English or Chinese recording and keeps its delivery and timing. Needs a "
+        "graphics card with at least 6 GB.");
+    neutral.details = QStringLiteral(
+        "AuK-Flash by Tencent Hunyuan, a speech editing model that follows written instructions, with its "
+        "Qwen2.5-Omni 3B listener. Its makers trained the accent edit on Chinese; English works too, by their "
+        "own account less evenly.");
+    neutral.author = QStringLiteral("Tencent Hunyuan (AuK) · GGUF by the audio.cpp project");
+    neutral.license = QStringLiteral("MIT");
+    neutral.source = QStringLiteral("Weights: https://huggingface.co/tencent/AuK-Flash (MIT). GGUF: "
+                                    "https://huggingface.co/audio-cpp/AuK-Base-and-Flash-GGUF");
+    neutral.kind = QStringLiteral("accent-editor");
+    neutral.root = QStringLiteral("models/auk");
+    neutral.resolve.source = Resolve::Source::HuggingFace;
+    neutral.resolve.repo = QStringLiteral("audio-cpp/AuK-Base-and-Flash-GGUF");
+    // AccentEngine's editorComplete() wants every one of these.
+    neutral.resolve.patterns = {QStringLiteral("^auk-flash-f16\\.gguf$"),
+                                QStringLiteral("^qwen2\\.5-omni-3b-q8_0\\.gguf$"),
+                                QStringLiteral("^auk-vae-f32\\.gguf$"),
+                                QStringLiteral("^config/auk-base\\.yaml$"),
+                                QStringLiteral("^config/auk-flash\\.yaml$"),
+                                QStringLiteral("^tokenizer/tokenizer\\.json$"),
+                                QStringLiteral("^tokenizer/tokenizer_config\\.json$")};
+    neutral.resolve.targetDir = neutral.root;
+    neutral.resolve.approxSize = 7960ll * 1000 * 1000;
+    neutral.resolve.everyPattern = true;
+    neutral.catalogEntry = catalogEntry(neutral, QStringLiteral("A softer accent, the same delivery"),
+                                        QJsonArray{audioCppRequirement()}, 37);
+    out.append(neutral);
+}
+
 void appendAiMusic(QList<Addon> &out)
 {
     if (audioCppAssetPatterns(true).isEmpty())
@@ -1232,6 +1323,7 @@ QList<Addon> buildAddons()
     appendMoss(out);
     appendAiMusic(out);
     appendAudioCppVoices(out);
+    appendAccents(out);
     appendLocalAi(out);
     return out;
 }

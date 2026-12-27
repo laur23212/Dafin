@@ -1919,6 +1919,10 @@ target_sources(driftapp PRIVATE
     src/app/jobs/audio/AudioCppTts.cpp
     src/app/jobs/audio/MossTts.h
     src/app/jobs/audio/MossTts.cpp
+    src/app/jobs/audio/AccentEngine.h
+    src/app/jobs/audio/AccentEngine.cpp
+    src/app/jobs/audio/AccentController.h
+    src/app/jobs/audio/AccentController.cpp
     src/app/jobs/audio/AiMusic.h
     src/app/jobs/audio/AiMusic.cpp
     src/app/jobs/audio/AiMusicController.h
@@ -2802,6 +2806,8 @@ qt_add_qml_module(drift
         src/qml/components/assets/AiShortRow.qml
         src/qml/components/assets/AiTaggingPanel.qml
         src/qml/components/assets/AiVocalsPanel.qml
+        src/qml/components/assets/AiAccentPanel.qml
+        src/qml/components/assets/AccentControls.qml
         src/qml/components/assets/AiTranscriptView.qml
         src/qml/components/assets/AiTextEditPanel.qml
         src/qml/components/assets/AiCleanupPanel.qml

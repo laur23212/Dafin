@@ -14,7 +14,12 @@ ThemedContextMenu {
     property bool canRemoveSilence: false
     property bool canSyncByAudio: false
     property bool canReplaceMedia: false
+    // Dafin: Improve accent. With an accent installed the item is a submenu of accents; with none it
+    // opens the tool, where the download button is.
+    property bool canImproveAccent: false
     onAboutToShow: {
+        canImproveAccent = EditorState.accent.available
+                && EditorState.accent.canImprove(owner.trackIndex, owner.clipIndex)
         canRemoveSilence = EditorState.audioAlign.canRemoveSilence(owner.trackIndex, owner.clipIndex)
         canSyncByAudio = EditorState.audioAlign.canSyncByAudio()
         canReplaceMedia = typeof owner.panel.requestReplaceClip === "function"
@@ -28,6 +33,88 @@ ThemedContextMenu {
         clipMuted = EditorState.clipsAudioMuted(owner.trackIndex, owner.clipIndex)
         rebuildMoveToTrackMenu()
         rebuildSpeedMenu()
+        rebuildAccentMenu()
+    }
+
+    property var accentMenu: null
+
+    function rebuildAccentMenu() {
+        if (accentMenu) {
+            removeMenu(accentMenu)
+            accentMenu = null
+        }
+        if (!canImproveAccent || !EditorState.accent.anyReady || EditorState.accent.running)
+            return
+        const sub = accentMenuComponent.createObject(null)
+        const accents = EditorState.accent.accents
+        for (let i = 0; i < accents.length; i++) {
+            // One that is not downloaded yet (download icon, "…") opens the tool on it.
+            const label = accents[i].ready ? accents[i].name : qsTr("%1…").arg(accents[i].name)
+            if (accents[i].fits)
+                sub.addItem(accentItemComponent.createObject(null,
+                    { text: label, accentId: accents[i].id, ready: accents[i].ready }))
+        }
+        if (EditorState.accent.canRestore(EditorState.accent.targetForClip(owner.trackIndex, owner.clipIndex)))
+            sub.addItem(accentRestoreComponent.createObject(null))
+        sub.addItem(accentOptionsComponent.createObject(null))
+        let at = count
+        for (let i = 0; i < count; i++) {
+            if (itemAt(i) === improveAccentItem) {
+                at = i
+                break
+            }
+        }
+        insertMenu(at, sub)
+        accentMenu = sub
+    }
+
+    function openAccentTool(accentId) {
+        if (!owner.selected)
+            EditorState.selectClip(owner.trackIndex, owner.clipIndex)
+        if (accentId.length > 0)
+            EditorState.accent.lastAccent = accentId
+        Qt.callLater(() => ShellBridge.openAiTool("accent"))
+    }
+
+    Component {
+        id: accentMenuComponent
+        ThemedContextMenu {
+            title: qsTr("Improve accent")
+        }
+    }
+    Component {
+        id: accentItemComponent
+        ThemedMenuItem {
+            property string accentId: ""
+            property bool ready: false
+            icon.name: ready ? Theme.icons.languages : Theme.icons.download
+            onTriggered: {
+                if (!ready) {
+                    clipContextMenu.openAccentTool(accentId)
+                    return
+                }
+                EditorState.accent.lastAccent = accentId
+                EditorState.accent.improveClip(clipContextMenu.owner.trackIndex, clipContextMenu.owner.clipIndex,
+                                               accentId)
+            }
+        }
+    }
+    Component {
+        id: accentRestoreComponent
+        ThemedMenuItem {
+            text: qsTr("Use the original recording")
+            icon.name: Theme.icons.reset
+            onTriggered: EditorState.accent.restore(
+                EditorState.accent.targetForClip(clipContextMenu.owner.trackIndex, clipContextMenu.owner.clipIndex))
+        }
+    }
+    Component {
+        id: accentOptionsComponent
+        ThemedMenuItem {
+            text: qsTr("More options…")
+            icon.name: Theme.icons.settings
+            onTriggered: clipContextMenu.openAccentTool("")
+        }
     }
 
     // Dafin: Filmora's Speed submenu (Show Speed Control, Add Freeze Frame, Uniform Speed, Speed
@@ -279,6 +366,15 @@ ThemedContextMenu {
         visible: clipContextMenu.canRemoveSilence
         enabled: !EditorState.audioAlign.running
         onTriggered: EditorState.audioAlign.removeSilence(owner.trackIndex, owner.clipIndex)
+    }
+    ThemedMenuItem {
+        id: improveAccentItem
+        text: EditorState.accent.running ? qsTr("Improving accent… %1%").arg(Math.round(EditorState.accent.progress * 100))
+                                         : qsTr("Improve accent…")
+        icon.name: Theme.icons.languages
+        visible: clipContextMenu.canImproveAccent
+                 && (!EditorState.accent.anyReady || EditorState.accent.running)
+        onTriggered: clipContextMenu.openAccentTool("")
     }
     ThemedMenuItem {
         text: qsTr("Sync by audio")

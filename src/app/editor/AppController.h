@@ -61,6 +61,7 @@ class AudioAlignController;
 class AiToolsController;
 class AudioToolsController;
 class VocalRemoverController;
+class AccentController;
 class DepthController;
 class FaceTrackingController;
 class McpController;
@@ -113,6 +114,7 @@ class AppController : public QObject
     friend class MediaTaggingController;
     friend class AudioToolsController;
     friend class VocalRemoverController;
+    friend class AccentController;
     friend class ColorController;
     friend class KeyframeController;
     friend class MaskingController;
@@ -149,6 +151,7 @@ class AppController : public QObject
     Q_MOC_INCLUDE("app/jobs/ai/AiToolsController.h")
     Q_MOC_INCLUDE("app/jobs/audio/AudioToolsController.h")
     Q_MOC_INCLUDE("app/jobs/ai/VocalRemoverController.h")
+    Q_MOC_INCLUDE("app/jobs/audio/AccentController.h")
     Q_MOC_INCLUDE("app/jobs/vision/DepthController.h")
     Q_MOC_INCLUDE("app/jobs/vision/FaceTrackingController.h")
     Q_MOC_INCLUDE("app/mcp/McpController.h")
@@ -199,6 +202,8 @@ class AppController : public QObject
     Q_PROPERTY(AudioToolsController *audioTools READ audioTools CONSTANT)
     // Dafin: AI › Vocal remover (HTDemucs). QML: EditorState.vocals.
     Q_PROPERTY(VocalRemoverController *vocals READ vocals CONSTANT)
+    // Dafin: AI › Improve accent. QML: EditorState.accent.
+    Q_PROPERTY(AccentController *accent READ accent CONSTANT)
     // Colour grade, finishing effects and looks. QML: EditorState.color.
     Q_PROPERTY(ColorController *color READ color CONSTANT)
     // Keyframe panel editing and clip property rows. QML: EditorState.keyframes.
@@ -459,6 +464,7 @@ public:
     AiToolsController *ai() const { return m_ai; }
     AudioToolsController *audioTools() const { return m_audioTools; }
     VocalRemoverController *vocals() const { return m_vocals; }
+    AccentController *accent() const { return m_accent; }
     ColorController *color() const { return m_color; }
     KeyframeController *keyframes() const { return m_keyframes; }
     MaskingController *masking() const { return m_masking; }
@@ -3133,6 +3139,7 @@ protected:
     AiToolsController *m_ai = nullptr;
     AudioToolsController *m_audioTools = nullptr;
     VocalRemoverController *m_vocals = nullptr;
+    AccentController *m_accent = nullptr;
     ColorController *m_color = nullptr;
     KeyframeController *m_keyframes = nullptr;
     MaskingController *m_masking = nullptr;

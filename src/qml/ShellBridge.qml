@@ -11,6 +11,18 @@ QtObject {
     // object each time, so a repeat request still lands; read on creation too, since the panel
     // may not exist yet.
     property var panelRequest: null
+    // Dafin: the AI tool the assets panel should open next (AiToolsTab's id), taken by it.
+    property string aiToolRequest: ""
+    function takeAiTool() {
+        const tool = ShellBridge.aiToolRequest
+        ShellBridge.aiToolRequest = ""
+        return tool
+    }
+    // Shows the AI tab with this tool open, wherever the assets panel is in this layout.
+    function openAiTool(tool) {
+        ShellBridge.aiToolRequest = tool
+        ShellBridge.navigate("panel:assets.ai")
+    }
     // Dafin: which page of the Speed tab a right-click › Speed entry asked for ("uniform" or
     // "ramping"); the Speed tab takes it and clears it.
     property string speedPageRequest: ""

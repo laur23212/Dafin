@@ -15,6 +15,7 @@
 #include "app/assistant/LocalLlm.h"
 #include "app/style/StyleDriveSync.h"
 #include "app/jobs/audio/TtsController.h"
+#include "app/jobs/audio/AccentController.h"
 #include "app/jobs/audio/AiMusicController.h"
 #include "app/jobs/audio/SpeechScriptHighlighter.h"
 #include "app/style/StyleLearner.h"
@@ -1195,6 +1196,11 @@ int main(int argc, char *argv[])
     aiMusic.setHardware([] { return localLlm.vramGb(); }, [] { return localLlm.ramGb(); });
     QObject::connect(&localLlm, &dafin::assistant::LocalLlm::hardwareChanged, &aiMusic, &AiMusicController::refresh);
     qmlRegisterSingletonInstance("Drift", 1, 0, "AiMusic", &aiMusic);
+    // Dafin: AI › Improve accent runs on the same engine and asks the same probe.
+    editorState.accent()->setHardware([] { return localLlm.vramGb(); }, [] { return localLlm.ramGb(); });
+    QObject::connect(&localLlm, &dafin::assistant::LocalLlm::hardwareChanged, editorState.accent(),
+                     &AccentController::refresh);
+    QObject::connect(&addonManager, &AddonManager::kindChanged, editorState.accent(), &AccentController::refresh);
     // Dafin: learning mode ("Learn my style"). Records nothing until the user switches it on.
     static dafin::style::StyleLearner styleLearner(&editorState);
     qmlRegisterSingletonInstance("Drift", 1, 0, "StyleLearner", &styleLearner);

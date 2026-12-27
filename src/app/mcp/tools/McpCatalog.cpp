@@ -1409,6 +1409,7 @@ QStringList undoExemptOps()
         QStringLiteral("import_look"),         QStringLiteral("rename_look"),
         QStringLiteral("remove_look"),         QStringLiteral("grade_bypass"),
         QStringLiteral("restore_clip"),        QStringLiteral("separate_stems"),
+        QStringLiteral("improve_accent"),
         QStringLiteral("find_highlights"),     QStringLiteral("make_short_clips"),
         QStringLiteral("tag_media"),           QStringLiteral("cancel_ai_feature"),
         QStringLiteral("import_face_props"),   QStringLiteral("install_title_template"),
@@ -1596,7 +1597,7 @@ QString agentGuideText()
         "copy_grade_to_all matches the other clips. Compare with grade_bypass and capture.\n"
         "\n"
         "AI features (ai toolbox): restore_clip (clean up / upscale), separate_stems (voice vs\n"
-        "music), find_highlights then make_short_clips, tag_media then list_media_tags, and\n"
+        "music), improve_accent (a voice recording's accent, same voice), find_highlights then make_short_clips, tag_media then list_media_tags, and\n"
         "ai_fill to place an SVG or Lottie graphic you write. A missing model answers\n"
         "model_missing with the add-on id for install_addon.\n"
         "\n"

@@ -30,6 +30,28 @@
                                                                               QStringLiteral("both"))},
                                    {QStringLiteral("wait"), propWithDefault(integerProp(QStringLiteral("Seconds to block"), 0, 3600), 600)}},
                                   clipRefProps())) },
+        { "list_accents", "ai", "Which accents a voice recording can be given",
+          "Returns {accents:[{id, name, neutral, ready, fits, where, hint, addons}]}. addons: what "
+          "install_addons still needs for that accent; fits:false says why in where.",
+          objectSchema({}), true, false, true },
+        { "improve_accent", "ai", "Change the accent of a voice recording, keeping the voice",
+          "Replaces the recording of a clip, or of every clip on a track ({track} without index), on "
+          "this computer. Timing, volume, fades and effects stay; one undo step. accent: an id from "
+          "list_accents (default the last one used). en-us, en-gb and the other named accents have the "
+          "words read by a native voice and turned back into the speaker's; neutral softens the accent "
+          "and keeps the delivery (needs a graphics card). only_words:true just returns words:[{time, "
+          "text}]; pass corrected lines back as words before converting. any_language:true skips the "
+          "language check. restore:true puts the original recording back. Blocks up to wait seconds "
+          "(default 900) and returns {done, message, words}; otherwise {started} (ai_feature_status, "
+          "cancel_ai_feature). A missing model answers model_missing with addons.",
+          objectSchema(mergeProps({{QStringLiteral("accent"), stringProp(QStringLiteral("Accent id from list_accents"))},
+                                   {QStringLiteral("only_words"), boolProp(QStringLiteral("Only write down what is said"))},
+                                   {QStringLiteral("words"), arrayProp(stringProp(QStringLiteral("One line")),
+                                                                       QStringLiteral("Corrected lines, one for each of the last only_words run"))},
+                                   {QStringLiteral("any_language"), boolProp(QStringLiteral("The recording is in the accent's language even if it sounds like another"))},
+                                   {QStringLiteral("restore"), boolProp(QStringLiteral("Put the original recording back"))},
+                                   {QStringLiteral("wait"), propWithDefault(integerProp(QStringLiteral("Seconds to block"), 0, 3600), 900)}},
+                                  clipRefProps())) },
         { "find_highlights", "ai", "Find the best moments in a long video for shorts",
           "On a video clip of 15 s or more: transcribes it when needed (language, else detected), "
           "measures loudness and finds shots, then proposes highlights of about length seconds "
@@ -103,18 +125,19 @@
           objectSchema({{QStringLiteral("clip"), stringProp(QStringLiteral("AI Fill clip id"))},
                         {QStringLiteral("index"), integerProp(QStringLiteral("Version index"), 0, 9999)}},
                        {QStringLiteral("clip"), QStringLiteral("index")}) },
-        { "ai_feature_status", "ai", "Progress of stem separation, highlights or tagging",
-          "Returns {stems:{running, progress, status, modelReady}, highlights:{busy, analyzing, "
+        { "ai_feature_status", "ai", "Progress of stem separation, accent, highlights or tagging",
+          "Returns {stems:{running, progress, status, modelReady}, accent:{running, progress, status, "
+          "message}, highlights:{busy, analyzing, "
           "creating, progress, status, count, created}, tagging:{running, progress, status, untagged, "
           "canSee, canHear}, restoreModels}. segments:true adds the highlight list. Restore runs are "
           "jobs: get_job.",
           objectSchema({{QStringLiteral("segments"), boolProp(QStringLiteral("Include the highlight list"))}}),
           true, false, true },
         { "cancel_ai_feature", "ai", "Stop a separation, highlight search or tagging run",
-          "feature: stems, highlights, tagging, or restore (with the clip or asset being restored). "
+          "feature: stems, accent, highlights, tagging, or restore (with the clip or asset being restored). "
           "Tagging keeps what it finished. Returns {cancelled}.",
           objectSchema(mergeProps({{QStringLiteral("feature"), enumProp(QStringLiteral("Which run"),
-                                                                        {QStringLiteral("stems"), QStringLiteral("highlights"),
+                                                                        {QStringLiteral("stems"), QStringLiteral("accent"), QStringLiteral("highlights"),
                                                                          QStringLiteral("tagging"), QStringLiteral("restore")})},
                                    {QStringLiteral("asset"), assetRefProp()}},
                                   clipRefProps()),

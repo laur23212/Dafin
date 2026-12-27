@@ -335,6 +335,21 @@ Item {
                 }
             }
 
+            // Dafin: for a voice that is already recorded; the same tool as AI › Improve accent.
+            CollapsibleSection {
+                width: speechColumn.contentWidth
+                visible: EditorState.accent.available
+                title: qsTr("Improve accent")
+                tooltip: qsTr("Change the accent of a voice recording on the timeline, in the same voice.")
+                expanded: false
+
+                Loader {
+                    width: parent.width
+                    active: parent.visible
+                    sourceComponent: Component { AccentControls { } }
+                }
+            }
+
             SpeechExtras {
                 width: speechColumn.contentWidth
                 expanded: !root.ready

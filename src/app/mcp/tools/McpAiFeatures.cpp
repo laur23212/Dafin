@@ -16,6 +16,7 @@
 #include "app/jobs/ai/MediaTaggingController.h"
 #include "app/jobs/ai/ShortClipsController.h"
 #include "app/jobs/ai/VocalRemoverController.h"
+#include "app/jobs/audio/AccentController.h"
 #include "app/jobs/vision/RestoreController.h"
 #include "app/mcp/McpController.h"
 #include "app/mcp/protocol/McpJson.h"
@@ -44,7 +45,8 @@ const QSet<QString> &aiFeatureOps()
         QStringLiteral("list_media_tags"),     QStringLiteral("remove_media_tags"),
         QStringLiteral("ai_fill"),             QStringLiteral("ai_fill_versions"),
         QStringLiteral("switch_ai_fill_version"), QStringLiteral("ai_feature_status"),
-        QStringLiteral("cancel_ai_feature"),
+        QStringLiteral("cancel_ai_feature"),   QStringLiteral("list_accents"),
+        QStringLiteral("improve_accent"),
     };
     return k;
 }
@@ -90,6 +92,7 @@ QJsonObject McpDispatcher::opAiFeatures(const QString &tool, const QJsonObject &
     };
     RestoreController *restore = m_controller->restore();
     VocalRemoverController *vocals = m_controller->vocals();
+    AccentController *accent = m_controller->accent();
     AiToolsController *aiTools = m_controller->ai();
     ShortClipsController *shorts = aiTools ? aiTools->shorts() : nullptr;
     MediaTaggingController *tagging = aiTools ? aiTools->tagging() : nullptr;
@@ -130,6 +133,12 @@ QJsonObject McpDispatcher::opAiFeatures(const QString &tool, const QJsonObject &
                                                             {QStringLiteral("status"), vocals->status()},
                                                             {QStringLiteral("modelReady"), vocals->modelReady()}});
         }
+        if (accent) {
+            out.insert(QStringLiteral("accent"), QJsonObject{{QStringLiteral("running"), accent->running()},
+                                                             {QStringLiteral("progress"), accent->progress()},
+                                                             {QStringLiteral("status"), accent->status()},
+                                                             {QStringLiteral("message"), accent->message()}});
+        }
         if (shorts) {
             QJsonObject h = shortsState();
             if (!args.value(QStringLiteral("segments")).toBool(false))
@@ -158,6 +167,11 @@ QJsonObject McpDispatcher::opAiFeatures(const QString &tool, const QJsonObject &
             vocals->cancel();
             return ok({{QStringLiteral("cancelled"), was}});
         }
+        if (feature == QLatin1String("accent") && accent) {
+            const bool was = accent->running();
+            accent->cancel();
+            return ok({{QStringLiteral("cancelled"), was}});
+        }
         if (feature == QLatin1String("highlights") && shorts) {
             const bool was = shorts->busy();
             shorts->cancel();
@@ -180,7 +194,7 @@ QJsonObject McpDispatcher::opAiFeatures(const QString &tool, const QJsonObject &
             restore->cancel(target);
             return ok({{QStringLiteral("cancelled"), was}});
         }
-        return err("bad_args", QStringLiteral("feature is stems, highlights, tagging or restore"));
+        return err("bad_args", QStringLiteral("feature is stems, accent, highlights, tagging or restore"));
     }
 
     // ---- restore and upscale -------------------------------------------------------------------
@@ -246,6 +260,102 @@ QJsonObject McpDispatcher::opAiFeatures(const QString &tool, const QJsonObject &
                     out.insert(QStringLiteral("asset"), asset.id);
             }
         }
+        return ok(out);
+    }
+
+    // ---- accent --------------------------------------------------------------------------------
+    if (tool == QLatin1String("list_accents") || tool == QLatin1String("improve_accent")) {
+        if (!accent)
+            return err("unsupported", QStringLiteral("Improve accent is not available in this build"));
+        if (tool == QLatin1String("list_accents")) {
+            QJsonArray rows;
+            for (const QVariant &v : accent->accents()) {
+                QJsonObject row = QJsonObject::fromVariantMap(v.toMap());
+                if (!row.value(QStringLiteral("ready")).toBool())
+                    row.insert(QStringLiteral("addons"),
+                               QJsonArray::fromStringList(accent->installIds(row.value(QStringLiteral("id")).toString())));
+                rows.append(row);
+            }
+            return ok({{QStringLiteral("accents"), rows}});
+        }
+        if (accent->running())
+            return err("busy", QStringLiteral("An accent is already being improved — ai_feature_status, or cancel_ai_feature({feature:\"accent\"})"));
+        // {clip} (or {track, index}) is one clip; {track} alone is every clip with sound on it.
+        QString target;
+        if (args.contains(QStringLiteral("track")) && !args.contains(QStringLiteral("index"))
+            && !args.contains(QStringLiteral("clip"))) {
+            const int track = args.value(QStringLiteral("track")).toInt(-1);
+            if (track < 0 || track >= m_controller->project()->tracks().size())
+                return err("not_found", QStringLiteral("No track %1").arg(track));
+            target = QStringLiteral("track:%1").arg(track);
+        } else {
+            const ClipRef ref = resolveClip(args);
+            if (!ref.valid())
+                return clipRefError(args);
+            if (!accent->canImprove(ref.track, ref.clip))
+                return err("type_mismatch", QStringLiteral("This clip has no recording to change (no sound, or its track is locked)"));
+            target = accent->targetForClip(ref.track, ref.clip);
+        }
+        if (args.value(QStringLiteral("restore")).toBool()) {
+            return accent->restore(target) ? ok({{QStringLiteral("restored"), true}})
+                                           : failed(QStringLiteral("Nothing to restore"));
+        }
+        const QString id = args.value(QStringLiteral("accent")).toString(accent->lastAccent());
+        const QStringList missing = accent->installIds(id);
+        bool known = false;
+        for (const QVariant &v : accent->accents())
+            known = known || v.toMap().value(QStringLiteral("id")).toString() == id;
+        if (!known)
+            return err("bad_args", QStringLiteral("No accent %1 — list_accents gives the ids").arg(id));
+        if (!accent->isReady(id) && !missing.isEmpty()) {
+            QJsonObject out = err("model_missing", QStringLiteral("The %1 accent needs add-ons: install_addons({ids}), then try again").arg(id));
+            out.insert(QStringLiteral("addons"), QJsonArray::fromStringList(missing));
+            return out;
+        }
+        const auto wordList = [accent] {
+            QJsonArray out;
+            for (const QVariant &v : accent->words())
+                out.append(QJsonObject::fromVariantMap(v.toMap()));
+            return out;
+        };
+        const QJsonArray words = args.value(QStringLiteral("words")).toArray();
+        if (!words.isEmpty()) {
+            if (accent->wordsTarget() != target || accent->words().size() != words.size())
+                return err("bad_args", QStringLiteral("words replaces the lines of the last only_words run on this clip or track, one string per line (%1 now)")
+                                           .arg(accent->wordsTarget() == target ? accent->words().size() : 0));
+            for (int i = 0; i < words.size(); ++i)
+                accent->setWord(i, words.at(i).toString());
+        }
+        const bool onlyWords = args.value(QStringLiteral("only_words")).toBool();
+        const bool anyLanguage = args.value(QStringLiteral("any_language")).toBool();
+        bool finished = false;
+        bool success = false;
+        QString finishMessage;
+        const QMetaObject::Connection connection =
+            QObject::connect(accent, &AccentController::finished, [&](bool okay, const QString &text) {
+                finished = true;
+                success = okay;
+                finishMessage = text;
+            });
+        if (!(onlyWords ? accent->readWords(target, id, anyLanguage) : accent->improve(target, id, anyLanguage))) {
+            QObject::disconnect(connection);
+            return failed(QStringLiteral("Could not start"));
+        }
+        const int wait = waitSeconds(args, 900);
+        const bool done = wait > 0 && waitFor(wait * 1000, [&] { return finished; });
+        QObject::disconnect(connection);
+        if (!done)
+            return ok({{QStringLiteral("started"), true}, {QStringLiteral("progress"), accent->progress()},
+                       {QStringLiteral("status"), accent->status()}});
+        if (!success) {
+            QJsonObject out = err("failed", finishMessage);
+            if (accent->otherLanguage())
+                out.insert(QStringLiteral("hint"), QStringLiteral("If the recording is in the accent's language after all, pass any_language:true"));
+            return out;
+        }
+        QJsonObject out{{QStringLiteral("done"), true}, {QStringLiteral("message"), finishMessage}};
+        if (!accent->words().isEmpty())
+            out.insert(QStringLiteral("words"), wordList());
         return ok(out);
     }
 

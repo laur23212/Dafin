@@ -271,7 +271,7 @@ All return `{started:true}` immediately. Every field below except `export` lives
 | `run_segmentation`, `segment_clip`, `apply_denoise`, `detect_faces` | No progress field — re-read `inspect({clips:true, detail:true})` and compare |
 | `stabilize_clip` | Per-clip `stabilizing` / `stabilizeProgress` / `stabilizeStatus` on the detail clip row |
 | `restore_clip` | `{job_id}` (or `wait`): poll `get_job`; the result is a new bin item (`asset` when waited) |
-| `separate_stems`, `find_highlights`, `make_short_clips`, `tag_media` | Block for `wait` seconds and return the result; with `wait:0` they return `{started}`: poll `ai_feature_status`, stop with `cancel_ai_feature({feature})` |
+| `separate_stems`, `improve_accent`, `find_highlights`, `make_short_clips`, `tag_media` | Block for `wait` seconds and return the result; with `wait:0` they return `{started}`: poll `ai_feature_status`, stop with `cancel_ai_feature({feature})` |
 | `auto_split_source`, `install_google_font` | Block for `wait` seconds; `auto_split_source` with `wait:0` returns `{started}` (call `source_marks` later) |
 | `transcribe`, `diarize`, `tts_generate`, `sfx_generate`, `add_voice`, `voiceover_from_subtitles`, `estimate_depth` | Return `{job_id}` instead: poll `get_job({id})` until `active` is false, then read `ok` plus `result` or `error`. `cancel_job({id})` stops one. `inspect({detail:true}).jobs.list` keeps recent jobs, finished ones included |
 
@@ -546,6 +546,10 @@ licence in the app) and call again.
   asset, decompress, upscale})`. The result is a new bin item; swap it in with `replace_asset`.
 - **Voice and music** (`htdemucs.v4`): `separate_stems({clip, output:"vocals"|"music"|"both"})`.
   `music` removes the singer; `both` puts the music on a new linked audio track.
+- **Accent of a voice recording** (`list_accents` names the add-ons each accent needs):
+  `improve_accent({clip, accent:"en-us"})`, or `{track:1, accent}` for every clip on a track. Same
+  voice, same timing. `only_words:true` returns the words heard; pass them back corrected as `words`
+  (one string per line) before converting. `restore:true` puts the original recording back.
 - **Shorts from a long video**: `find_highlights({clip, length, keywords})` lists scored moments;
   `make_short_clips({picks})` writes each as a 9:16 project file beside this one (save first).
 - **Find media by content** (`object.yolox-tiny`, `audio.clap`): `tag_media`, then

@@ -11,6 +11,25 @@ track; the log says "interface size 110%"; Settings > Appearance > Interface siz
 restart; with text scaling 100% nothing changes. The user's `~/.local/share/applications/dafin.desktop` carries
 `QT_SCALE_FACTOR=0.6875` as a stopgap: remove it once this is installed, or it overrides the setting.
 
+# HANDOFF: Improve accent, branch `claude/improve-accent`
+Base: `origin/dafin-edition` (444e837). One commit. NOT pushed: the user asked for files for a push chat, which
+merges it (CLAUDE.md rules 2-3).
+Done (row "Improve accent" in `DAFIN.md`): the engine (`AccentEngine.*`), the editor side (`AccentController.*`), the
+panel (AI tab, Speech tab), the clip menu, two add-ons, the assistant's `list_accents` / `improve_accent`, tests, docs.
+Run: the app, `tst_accent` (16 passed) and `tst_mcp` (283 passed, 21 skipped) built and run on Linux with Qt
+6.10.2 (Skia off in that build). The running app was clicked through with a stand-in engine: menu, download
+prompt, track choice, words, run, undo, original after a restart.
+audio.cpp v0.9.8's real program accepts the command lines; option and field names were checked against its source.
+**No model was downloaded or run here (Hugging Face is out of reach), so nobody has heard a result yet.**
+i18n not regenerated (CI runs `update_translations`).
+Check after the build (Windows), on a clip of your own voice:
+1. Right-click › Improve accent, download, American English. Is it your voice, is the accent right, is it in sync?
+2. Neutral on the 8 GB card. Vulkan with AuK is the least proven part: its makers only mention CUDA.
+3. A whole track, Check the words first with one word changed, Use the original recording, Undo.
+Risks: AuK on Vulkan and on 8 GB (it reloads between stages there, so it is slow); Chatterbox on Vulkan (falls back to
+the processor by itself); Kokoro reads names and mixed languages the native way.
+Left out: Romanian and other accents Kokoro has no voice for; keeping background music (denoise or split it first).
+
 # HANDOFF: Linux update window like Windows, branch `claude/linux-update-window`
 Base: `claude/linux-hybrid-gpu` (ad62a00), whose commit this branch carries too. The user approved merge and release 5.6.2.
 Done (row "Linux: the update window" in `DAFIN.md`).

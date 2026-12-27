@@ -441,6 +441,25 @@ target_compile_definitions(tst_vocalremover PRIVATE DRIFT_VERSION="${PROJECT_VER
 add_test(NAME VocalRemover COMMAND tst_vocalremover)
 set_tests_properties(VocalRemover PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
+# AI › Improve accent: cutting, timing and voice matching on synthetic speech, and the editor side
+# (one clip, a track, words, restore, one undo step) with a stand-in for audio.cpp's program, so no
+# model is needed. Built like tst_vocalremover.
+qt_add_executable(tst_accent
+    tst_accent.cpp
+    ../src/app/online/addons/AddonManager.cpp
+    ../src/app/mcp/protocol/McpProtocol.cpp
+    ../src/ui/theme/ThemeManager.cpp
+    ../src/app/online/marketplace/MarketSourceBrowser.cpp
+    ../src/app/online/marketplace/MarketTransport.cpp
+    ../src/app/online/market/MarketIdentity.cpp
+    ../src/ui/imageproviders/TextStylePreviewImageProvider.cpp
+)
+target_include_directories(tst_accent PRIVATE ../src)
+target_link_libraries(tst_accent PRIVATE Qt6::Test Qt6::Gui Qt6::Quick Qt6::Multimedia Qt6::Concurrent Qt6::Network driftapp driftcore driftengine)
+target_compile_definitions(tst_accent PRIVATE DRIFT_VERSION="${PROJECT_VERSION}")
+add_test(NAME Accent COMMAND tst_accent)
+set_tests_properties(Accent PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
 # Dafin's FFmpeg audio tools (loudnorm, afftdn, silencedetect) on synthetic audio.
 qt_add_executable(tst_audiotools tst_audiotools.cpp)
 target_include_directories(tst_audiotools PRIVATE ../src)
@@ -640,6 +659,8 @@ qt_add_executable(tst_mcp
     ../src/app/jobs/ai/MediaTaggingController.cpp
     ../src/app/jobs/audio/AudioToolsController.cpp
     ../src/app/jobs/ai/VocalRemoverController.cpp
+    ../src/app/jobs/audio/AccentController.cpp
+    ../src/app/jobs/audio/AccentEngine.cpp
     ../src/app/color/ColorController.cpp
     ../src/app/color/ScopesController.cpp
     ../src/app/color/LookThumbnailService.cpp

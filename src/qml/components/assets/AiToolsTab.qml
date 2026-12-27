@@ -40,6 +40,9 @@ Item {
         { id: "tts", icon: "megaphone", available: true,
           title: qsTr("Text to speech"),
           description: qsTr("Turn typed text into a natural voice-over.") },
+        { id: "accent", icon: "languages", available: EditorState.accent.available,
+          title: qsTr("Improve accent"),
+          description: qsTr("Give a voice recording an American, British or softer accent, in the same voice.") },
         { id: "cutout", icon: "circle-dashed", available: true,
           title: qsTr("Background removal"),
           description: qsTr("Cut a person or object out of its background.") },
@@ -60,6 +63,16 @@ Item {
                 return root.tools[i]
         }
         return null
+    }
+
+    // A tool asked for from elsewhere (the timeline's menu) while this tab is already loaded.
+    Connections {
+        target: ShellBridge
+        function onAiToolRequestChanged() {
+            const tool = ShellBridge.aiToolRequest.length > 0 ? ShellBridge.takeAiTool() : ""
+            if (tool.length > 0)
+                root.openTool = tool
+        }
     }
 
     // Dafin: low-spec (compatibility) mode turns every local AI tool off for this run.
@@ -209,6 +222,7 @@ Item {
                 case "sceneCut": return sceneCutTool
                 case "denoise": return denoiseTool
                 case "tts": return speechTool
+                case "accent": return accentTool
                 case "cutout": return cutoutTool
                 case "enhance": return enhanceTool
                 case "shorts": return shortsTool
@@ -239,6 +253,10 @@ Item {
     Component {
         id: speechTool
         AiSpeechPanel { }
+    }
+    Component {
+        id: accentTool
+        AiAccentPanel { }
     }
     Component {
         id: cutoutTool

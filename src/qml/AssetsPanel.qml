@@ -1251,7 +1251,7 @@ PanelFrame {
                 opacity: root.tabOpacity
                 sourceComponent: Component {
                     AiToolsTab {
-                        Component.onCompleted: openTool = (root.tabState["ai"] || {}).tool || ""
+                        Component.onCompleted: openTool = ShellBridge.takeAiTool() || (root.tabState["ai"] || {}).tool || ""
                         onOpenToolChanged: root.rememberTab("ai", "tool", openTool)
                     }
                 }
