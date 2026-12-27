@@ -9,4 +9,4 @@ Terminal=false
 Categories=AudioVideo;Video;AudioVideoEditing;
 Keywords=video;editor;movie;clip;ffmpeg;subtitles;
 MimeType=application/x-drift-project;x-scheme-handler/cutwire;
-StartupWMClass=drift
+StartupWMClass=Dafin
