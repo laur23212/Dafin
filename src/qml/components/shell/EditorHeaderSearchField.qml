@@ -232,7 +232,7 @@ Rectangle {
             ThemedMenuItem {
                 text: qsTr("Change layout…")
                 icon.name: Theme.icons.sliders
-                onTriggered: Qt.callLater(() => ShellBridge.main.openSettings("layout"))
+                onTriggered: Qt.callLater(() => ShellBridge.main.openLayoutMenu())
             }
         }
 
@@ -268,6 +268,12 @@ Rectangle {
             }
 
             ThemedMenuSeparator { }
+
+            ThemedMenuItem {
+                text: qsTr("Change layout…")
+                icon.name: Theme.icons.sliders
+                onTriggered: Qt.callLater(() => ShellBridge.main.openLayoutMenu())
+            }
 
             ThemedMenuItem {
                 text: qsTr("Customize layouts in Settings…")

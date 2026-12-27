@@ -3551,6 +3551,7 @@ qt_add_qml_module(drift
         src/qml/components/shell/SettingsAssetProvidersPage.qml
         src/qml/components/shell/AssetProviderSettingsCard.qml
         src/qml/components/shell/LayoutCard.qml
+        src/qml/components/shell/LayoutPopup.qml
         src/qml/components/shell/SettingsLayoutPage.qml
         src/qml/components/shell/SettingsPage.qml
         src/qml/components/shell/SettingsPerformancePage.qml

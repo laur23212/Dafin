@@ -1017,6 +1017,13 @@ ApplicationWindow {
     }
 
     LazyLoader {
+        id: layoutPopupLoader
+        sourceComponent: Component {
+            LayoutPopup { parent: window.Overlay.overlay }
+        }
+    }
+
+    LazyLoader {
         id: shellSwitchDialogLoader
         sourceComponent: Component {
             ShellSwitchDialog { }
@@ -1320,6 +1327,25 @@ ApplicationWindow {
             dialog.openPage(pageId)
         else
             dialog.open()
+    }
+
+    // Dafin: the floating layout menu. In the window's overlay, so it stays put while the panels
+    // under it are rearranged.
+    function openLayoutMenu() {
+        const menu = layoutPopupLoader.ensure()
+        if (!menu.opened) {
+            menu.x = Math.max(0, window.width - menu.width - Theme.spacingXl)
+            menu.y = Theme.controlHeight * 3
+        }
+        menu.open()
+    }
+
+    // A pick on the Layout page of Settings: close the dialog, which hides the editor, and go on
+    // in the floating menu so the change can be seen.
+    function showLayoutFromSettings() {
+        if (settingsDialogLoader.item)
+            settingsDialogLoader.item.close()
+        openLayoutMenu()
     }
 
     function switchShell(target) {

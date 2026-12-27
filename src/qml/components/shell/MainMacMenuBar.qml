@@ -282,7 +282,7 @@ Platform.MenuBar {
         }
         Platform.MenuItem {
             text: qsTr("Change Layout…")
-            onTriggered: Qt.callLater(() => menuBar.appWindow.openSettings("layout"))
+            onTriggered: Qt.callLater(() => menuBar.appWindow.openLayoutMenu())
         }
         Platform.MenuItem {
             text: qsTr("Customize Layouts in Settings…")

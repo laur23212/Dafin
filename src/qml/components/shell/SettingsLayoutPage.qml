@@ -86,7 +86,10 @@ SettingsPage {
                         required property var modelData
                         layout: modelData
                         current: Workspaces.activeId === modelData.id
-                        onPicked: Workspaces.activeId = modelData.id
+                        onPicked: {
+                            Workspaces.activeId = modelData.id
+                            ShellBridge.main.showLayoutFromSettings()
+                        }
                     }
                 }
             }

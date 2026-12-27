@@ -9,13 +9,16 @@ Rectangle {
     // {id, name, description, like, windows, thumb} from Workspaces.layoutsFor().
     required property var layout
     property bool current: false
+    // The floating layout menu's tile: picture and name only, the description as a tooltip.
+    property bool compact: false
     signal picked()
 
-    readonly property real pictureHeight: 86
+    readonly property real pictureHeight: root.compact ? 56 : 86
+    readonly property real inset: root.compact ? Theme.spacingSm : Theme.spacingLg
     readonly property var thumb: root.layout.thumb ?? []
 
     implicitWidth: 196
-    implicitHeight: content.implicitHeight + Theme.spacingLg * 2
+    implicitHeight: content.implicitHeight + root.inset * 2
     radius: Theme.radiusMd
     color: area.containsMouse ? Theme.popoverHover : Theme.raisedBackground
     border.width: root.current || root.activeFocus ? 2 : 1
@@ -55,7 +58,7 @@ Rectangle {
     Column {
         id: content
         anchors.fill: parent
-        anchors.margins: Theme.spacingLg
+        anchors.margins: root.inset
         spacing: Theme.spacingSm
 
         Rectangle {
@@ -84,7 +87,7 @@ Rectangle {
                         width: parent.width - 4
                         horizontalAlignment: Text.AlignHCenter
                         elide: Text.ElideRight
-                        visible: parent.width > 40 && parent.height > 14
+                        visible: !root.compact && parent.width > 40 && parent.height > 14
                         text: root._label(block.modelData.type, block.modelData.tabs)
                         color: Theme.foreground
                         opacity: 0.8
@@ -96,7 +99,7 @@ Rectangle {
 
             // A layout with a second window (Dual) says so, because the picture shows only the main one.
             Rectangle {
-                visible: (root.layout.windows ?? 1) > 1
+                visible: !root.compact && (root.layout.windows ?? 1) > 1
                 anchors.right: parent.right
                 anchors.bottom: parent.bottom
                 anchors.margins: Theme.spacingXs
@@ -141,7 +144,7 @@ Rectangle {
 
         Text {
             width: parent.width
-            visible: text.length > 0
+            visible: !root.compact && text.length > 0
             text: root.layout.like ?? ""
             wrapMode: Text.WordWrap
             maximumLineCount: 2
@@ -153,6 +156,7 @@ Rectangle {
 
         Text {
             width: parent.width
+            visible: !root.compact
             text: root.layout.description ?? ""
             wrapMode: Text.WordWrap
             maximumLineCount: 4
@@ -161,6 +165,11 @@ Rectangle {
             font.family: Theme.fontFamily
             font.pixelSize: Theme.fontSizeXs
         }
+    }
+
+    ThemedToolTip {
+        visible: root.compact && area.containsMouse
+        text: root.layout.description ?? ""
     }
 
     MouseArea {
