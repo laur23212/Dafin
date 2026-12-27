@@ -16,7 +16,8 @@
 //  - A chosen accent (American, British, …): speech recognition writes down what is said and when,
 //    Kokoro reads each phrase in a native voice of that accent, at the speaker's own pace and on the
 //    phrase's own start, and Chatterbox's voice conversion turns that reading back into the speaker's
-//    voice. The accent is really the chosen one; the melody of the sentences is the reader's.
+//    voice. The accent is really the chosen one. What happens to the melody is a choice of its own,
+//    see Melody.
 //  - Neutral: AuK (Tencent) edits the recording itself, "remove the accent", keeping the voice, the
 //    delivery and every pause. It cannot be told which accent to go to, and needs a graphics card.
 //
@@ -41,6 +42,15 @@ struct Accent
 const QList<Accent> &accents();
 const Accent *accent(const QString &id);
 
+// Whose melody a chosen accent has (the neutral one always keeps the speaker's).
+enum class Melody {
+    Reader,    // the native reader's
+    Own,       // the speaker's pitch and emphasis laid over the reading (AccentIntonation.h)
+    Performed, // Vevo2 says the phrase again, following the speaker's melody; non-commercial licence
+};
+// Vevo2 learned six languages; three of them are among the accents.
+bool performs(const Accent &accent);
+
 // The programs and models an accent runs on; empty paths are what is missing.
 struct Tools
 {
@@ -49,17 +59,18 @@ struct Tools
     QString reader;        // Kokoro, a .gguf
     QString matcher;       // Chatterbox, a .gguf
     QString editor;        // AuK, a folder
+    QString performer;     // Vevo2, a .gguf
     QString espeakLibrary; // pronunciation for Kokoro (every language but Chinese)
     QString espeakData;
 };
 Tools installedTools();
 // The add-on folder holds every piece AuK needs.
 bool editorComplete(const QString &folder);
-bool ready(const Accent &accent, const Tools &tools);
+bool ready(const Accent &accent, Melody melody, const Tools &tools);
 
 // Where the heavy step runs. vramGb and ramGb are 0 when unknown.
 enum class Place { Card, CardSaver, Processor, TooSmall };
-Place placeFor(const Accent &accent, bool graphicsBuild, double vramGb, double ramGb);
+Place placeFor(const Accent &accent, Melody melody, bool graphicsBuild, double vramGb, double ramGb);
 
 // One phrase of the recording, in seconds from its start.
 struct Phrase
@@ -111,13 +122,15 @@ QStringList matcherArguments(const Tools &tools, Place place, const QString &req
                              int threads);
 QStringList editorArguments(const Tools &tools, Place place, const QString &requests, const QString &outDir,
                             int threads);
+QStringList performerArguments(const Tools &tools, Place place, const QString &requests, const QString &outDir,
+                               int threads);
 
 using Progress = std::function<void(double fraction, const QString &status)>;
 using Cancelled = std::function<bool()>;
 
 // Converts every recording. Blocks (a worker thread). Returns an empty string on success,
 // "cancelled", or the error for the user.
-QString convert(const Accent &accent, const Tools &tools, Place place, QList<Recording> &recordings,
-                const Progress &progress, const Cancelled &cancelled);
+QString convert(const Accent &accent, Melody melody, const Tools &tools, Place place,
+                QList<Recording> &recordings, const Progress &progress, const Cancelled &cancelled);
 
 } // namespace dafin::accent

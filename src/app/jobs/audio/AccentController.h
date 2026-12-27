@@ -42,6 +42,10 @@ class AccentController : public QObject
     // {value: "clip" | "track:<index>", label, clips}
     Q_PROPERTY(QVariantList targets READ targets NOTIFY targetsChanged)
     Q_PROPERTY(QString lastAccent READ lastAccent WRITE setLastAccent NOTIFY lastAccentChanged)
+    // Whose melody a chosen accent has: "mine" (the default), "reader" or "mine-ai" (Vevo2,
+    // non-commercial). intonations() lists what an accent offers; where it does not offer this one,
+    // "mine" is used.
+    Q_PROPERTY(QString intonation READ intonation WRITE setIntonation NOTIFY accentsChanged)
     // The words heard in the target last read or converted: {time, text}. Editable: what they say is
     // what a chosen accent reads out.
     Q_PROPERTY(QVariantList words READ words NOTIFY wordsChanged)
@@ -72,6 +76,8 @@ public:
     QVariantList targets() const { return m_targets; }
     QString lastAccent() const;
     void setLastAccent(const QString &id);
+    QString intonation() const;
+    void setIntonation(const QString &id);
     QVariantList words() const;
     QString wordsTarget() const { return m_wordsTarget; }
     bool otherLanguage() const { return m_otherLanguage; }
@@ -79,6 +85,8 @@ public:
     // The add-ons this accent still needs on this computer.
     Q_INVOKABLE QStringList installIds(const QString &accentId) const;
     Q_INVOKABLE bool isReady(const QString &accentId) const;
+    // {id, name, hint, nonCommercial}; empty for the neutral accent, which always keeps the speaker's.
+    Q_INVOKABLE QVariantList intonations(const QString &accentId) const;
     // This clip has a recording to convert.
     Q_INVOKABLE bool canImprove(int trackIndex, int clipIndex) const;
     // Starts; false says why in `message` (and as a toast). `anyLanguage` skips the language check.
@@ -152,6 +160,7 @@ private:
     void showWords(const QString &target);
     void refreshTargets();
     dafin::accent::Tools tools() const;
+    dafin::accent::Melody melodyFor(const dafin::accent::Accent &accent) const;
 
     AppController *m_app = nullptr;
     QTimer *m_targetTimer = nullptr;

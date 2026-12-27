@@ -829,6 +829,21 @@ const char kYue2Terms[] =
     "For monetised videos, use ACE-Step 1.5 (MIT) or HeartMuLa (Apache-2.0) instead. "
     "The full licence is installed with the model and is the binding text.";
 
+const char kVevo2Notice[] =
+    "Vevo2 by Xueyao Zhang and others (Amphion). GGUF conversion by the audio.cpp project. Licensed\n"
+    "under the Creative Commons Attribution-NonCommercial-NoDerivatives 4.0 International License\n"
+    "(CC BY-NC-ND 4.0): https://creativecommons.org/licenses/by-nc-nd/4.0/legalcode\n"
+    "\n"
+    "The licence comes with no warranties. The legal code at the address above is the binding text.\n";
+
+const char kVevo2Terms[] =
+    "Vevo2 is licensed for non-commercial use only (CC BY-NC-ND 4.0). By installing it you agree that:\n"
+    "1. you will not use it for commercial purposes: no monetised videos or channels, no sponsored "
+    "content and no paid work;\n"
+    "2. you will only use it on your own voice, or one you have permission for.\n"
+    "For monetised videos use the intonation \"Mine\" instead: it needs no extra model and has no such "
+    "limit. The full licence is the binding text.";
+
 QJsonObject audioCppRequirement()
 {
     return QJsonObject{{QStringLiteral("kind"), QStringLiteral("audiocpp")},
@@ -1167,6 +1182,39 @@ void appendAccents(QList<Addon> &out)
                                {QStringLiteral("reason"), QStringLiteral("Pronounces the words")}}},
         36);
     out.append(voices);
+
+    Addon performer;
+    performer.id = QStringLiteral("dafin.accent.performer");
+    performer.version = QStringLiteral("1.0.0");
+    performer.name = QStringLiteral("Accent intonation by AI (Vevo2, non-commercial only)");
+    performer.description = QStringLiteral(
+        "For Improve accent in English, French and Chinese: says each phrase again in the new accent, on the "
+        "speaker's own melody. NON-COMMERCIAL ONLY (CC BY-NC-ND 4.0): not for monetised videos.");
+    performer.details = QStringLiteral(
+        "Vevo2, 8-bit GGUF, on Dafin's audio.cpp engine. Runs on a graphics card with 6 GB or more, else on "
+        "the processor. Needs the Accents add-on too, whose native voices show it the accent.");
+    performer.author = QStringLiteral("Amphion (Vevo2) · GGUF by the audio.cpp project");
+    performer.license = QStringLiteral("CC-BY-NC-ND-4.0");
+    performer.licenseText = QString::fromLatin1(kVevo2Notice);
+    performer.terms = QString::fromLatin1(kVevo2Terms);
+    performer.source = QStringLiteral("Weights: https://huggingface.co/RMSnow/Vevo2 (CC BY-NC-ND 4.0). GGUF: "
+                                      "https://huggingface.co/audio-cpp/audio.cpp-gguf");
+    performer.kind = QStringLiteral("accent-performer");
+    performer.root = QStringLiteral("models/vevo2");
+    performer.resolve.source = Resolve::Source::HuggingFace;
+    performer.resolve.repo = QStringLiteral("audio-cpp/audio.cpp-gguf");
+    performer.resolve.patterns = {QStringLiteral("^Vevo2-GGUF/vevo2-q8_0\\.gguf$")};
+    performer.resolve.targetDir = performer.root;
+    performer.resolve.approxSize = 3240ll * 1000 * 1000;
+    performer.resolve.everyPattern = true;
+    performer.catalogEntry = catalogEntry(
+        performer, QStringLiteral("Your melody in a new accent, for non-commercial projects"),
+        QJsonArray{audioCppRequirement(),
+                   QJsonObject{{QStringLiteral("kind"), QStringLiteral("accent-voices")},
+                               {QStringLiteral("default"), QStringLiteral("dafin.accent.voices")},
+                               {QStringLiteral("reason"), QStringLiteral("Shows it the accent")}}},
+        38);
+    out.append(performer);
 
     Addon neutral;
     neutral.id = QStringLiteral("dafin.accent.neutral");

@@ -23,6 +23,8 @@
 #include "app/mcp/tools/McpAsyncWait.h"
 #include "core/project/Project.h"
 
+#include <algorithm>
+
 #include <QDir>
 #include <QFileInfo>
 #include <QJsonArray>
@@ -271,12 +273,16 @@ QJsonObject McpDispatcher::opAiFeatures(const QString &tool, const QJsonObject &
             QJsonArray rows;
             for (const QVariant &v : accent->accents()) {
                 QJsonObject row = QJsonObject::fromVariantMap(v.toMap());
+                QJsonArray melodies;
+                for (const QVariant &m : accent->intonations(row.value(QStringLiteral("id")).toString()))
+                    melodies.append(m.toMap().value(QStringLiteral("id")).toString());
+                row.insert(QStringLiteral("intonations"), melodies);
                 if (!row.value(QStringLiteral("ready")).toBool())
                     row.insert(QStringLiteral("addons"),
                                QJsonArray::fromStringList(accent->installIds(row.value(QStringLiteral("id")).toString())));
                 rows.append(row);
             }
-            return ok({{QStringLiteral("accents"), rows}});
+            return ok({{QStringLiteral("accents"), rows}, {QStringLiteral("intonation"), accent->intonation()}});
         }
         if (accent->running())
             return err("busy", QStringLiteral("An accent is already being improved — ai_feature_status, or cancel_ai_feature({feature:\"accent\"})"));
@@ -301,6 +307,14 @@ QJsonObject McpDispatcher::opAiFeatures(const QString &tool, const QJsonObject &
                                            : failed(QStringLiteral("Nothing to restore"));
         }
         const QString id = args.value(QStringLiteral("accent")).toString(accent->lastAccent());
+        if (const QString melody = args.value(QStringLiteral("intonation")).toString(); !melody.isEmpty()) {
+            const QVariantList offered = accent->intonations(id);
+            if (std::none_of(offered.begin(), offered.end(), [&melody](const QVariant &m) {
+                    return m.toMap().value(QStringLiteral("id")).toString() == melody;
+                }))
+                return err("bad_args", QStringLiteral("The accent %1 has no intonation %2 — list_accents gives them").arg(id, melody));
+            accent->setIntonation(melody);
+        }
         const QStringList missing = accent->installIds(id);
         bool known = false;
         for (const QVariant &v : accent->accents())

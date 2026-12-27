@@ -12,11 +12,11 @@ restart; with text scaling 100% nothing changes. The user's `~/.local/share/appl
 `QT_SCALE_FACTOR=0.6875` as a stopgap: remove it once this is installed, or it overrides the setting.
 
 # HANDOFF: Improve accent, branch `claude/improve-accent`
-Base: `origin/dafin-edition` (444e837). One commit. NOT pushed: the user asked for files for a push chat, which
+Base: `origin/dafin-edition` (444e837). Two commits (the second adds Intonation); replaces the first bundle. NOT pushed: the user asked for files for a push chat, which
 merges it (CLAUDE.md rules 2-3).
 Done (row "Improve accent" in `DAFIN.md`): the engine (`AccentEngine.*`), the editor side (`AccentController.*`), the
 panel (AI tab, Speech tab), the clip menu, two add-ons, the assistant's `list_accents` / `improve_accent`, tests, docs.
-Run: the app, `tst_accent` (16 passed) and `tst_mcp` (283 passed, 21 skipped) built and run on Linux with Qt
+Run: the app, `tst_accent` (19 passed) and `tst_mcp` (283 passed, 21 skipped) built and run on Linux with Qt
 6.10.2 (Skia off in that build). The running app was clicked through with a stand-in engine: menu, download
 prompt, track choice, words, run, undo, original after a restart.
 audio.cpp v0.9.8's real program accepts the command lines; option and field names were checked against its source.
@@ -24,10 +24,12 @@ audio.cpp v0.9.8's real program accepts the command lines; option and field name
 i18n not regenerated (CI runs `update_translations`).
 Check after the build (Windows), on a clip of your own voice:
 1. Right-click › Improve accent, download, American English. Is it your voice, is the accent right, is it in sync?
+   Then the same clip with Intonation on Mine, the native speaker's and Mine, by AI.
 2. Neutral on the 8 GB card. Vulkan with AuK is the least proven part: its makers only mention CUDA.
 3. A whole track, Check the words first with one word changed, Use the original recording, Undo.
 Risks: AuK on Vulkan and on 8 GB (it reloads between stages there, so it is slow); Chatterbox on Vulkan (falls back to
-the processor by itself); Kokoro reads names and mixed languages the native way.
+the processor by itself); Vevo2 with an accent sample is a use its makers do not describe, so whether the accent comes through is open;
+Kokoro reads names and mixed languages the native way.
 Left out: Romanian and other accents Kokoro has no voice for; keeping background music (denoise or split it first).
 
 # HANDOFF: Linux update window like Windows, branch `claude/linux-update-window`

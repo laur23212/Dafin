@@ -661,6 +661,7 @@ qt_add_executable(tst_mcp
     ../src/app/jobs/ai/VocalRemoverController.cpp
     ../src/app/jobs/audio/AccentController.cpp
     ../src/app/jobs/audio/AccentEngine.cpp
+    ../src/app/jobs/audio/AccentIntonation.cpp
     ../src/app/color/ColorController.cpp
     ../src/app/color/ScopesController.cpp
     ../src/app/color/LookThumbnailService.cpp

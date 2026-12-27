@@ -1,5 +1,6 @@
 #include "app/jobs/audio/AccentEngine.h"
 
+#include "app/jobs/audio/AccentIntonation.h"
 #include "app/jobs/audio/AiMusic.h"
 #include "engine/addons/AddonRegistry.h"
 #include "engine/audio/dsp/FfmpegAudioFilter.h"
@@ -428,6 +429,29 @@ QString readAloud(const Accent &accent, const Tools &tools, QList<Recording> &re
     return {};
 }
 
+// A model that also runs without a graphics card: when the card fails (an old driver, too little free
+// memory) the processor does it, only slower.
+QString onCardOrProcessor(Place where, const std::function<QString(Place)> &run)
+{
+    const QString error = run(where);
+    if (error.isEmpty() || error == QLatin1String("cancelled") || where == Place::Processor)
+        return error;
+    qWarning("[accent] graphics card failed, using the processor");
+    return run(Place::Processor);
+}
+
+QString writeVoiceSamples(const QList<Recording> &recordings, const QString &dir)
+{
+    for (int r = 0; r < recordings.size(); ++r) {
+        const Recording &rec = recordings.at(r);
+        const std::vector<float> sample =
+            voiceSample(rec.sample.empty() ? rec.pcm : rec.sample, kRate, kSampleSeconds);
+        if (!writeWav(QDir(dir).filePath(QStringLiteral("voice_%1.wav").arg(r)), sample, kRate))
+            return tr("Could not write a temporary file.");
+    }
+    return {};
+}
+
 // Chatterbox: the reading, in the speaker's own voice.
 QString giveVoiceBack(const Tools &tools, Place where, QList<Recording> &recordings, const QString &dir,
                       const Progress &progress, const Cancelled &cancelled)
@@ -437,13 +461,8 @@ QString giveVoiceBack(const Tools &tools, Place where, QList<Recording> &recordi
         return tr("The accent engine wrote silence. Try again.");
     if (const QString error = writePieces(pieces, recordings, true, dir); !error.isEmpty())
         return error;
-    for (int r = 0; r < recordings.size(); ++r) {
-        const Recording &rec = recordings.at(r);
-        const std::vector<float> sample =
-            voiceSample(rec.sample.empty() ? rec.pcm : rec.sample, kRate, kSampleSeconds);
-        if (!writeWav(QDir(dir).filePath(QStringLiteral("voice_%1.wav").arg(r)), sample, kRate))
-            return tr("Could not write a temporary file.");
-    }
+    if (const QString error = writeVoiceSamples(recordings, dir); !error.isEmpty())
+        return error;
     QJsonArray requests;
     for (const Piece &piece : pieces) {
         requests.append(QJsonObject{{QStringLiteral("id"), piece.id},
@@ -451,17 +470,11 @@ QString giveVoiceBack(const Tools &tools, Place where, QList<Recording> &recordi
                                     {QStringLiteral("voice_ref"), QStringLiteral("voice_%1.wav").arg(piece.recording)},
                                     {QStringLiteral("seed"), 7}});
     }
-    const auto run = [&](Place at) {
+    const QString error = onCardOrProcessor(where, [&](Place at) {
         const QStringList args = matcherArguments(tools, at, QStringLiteral("requests.json"), QStringLiteral("out"),
                                                   workerThreads());
         return batch(tools, args, dir, requests, part(progress, 0.0, 1.0, tr("Giving it your voice…")), cancelled);
-    };
-    QString error = run(where);
-    // A card with an old driver or too little free memory: the processor does it too, only slower.
-    if (!error.isEmpty() && error != QLatin1String("cancelled") && where != Place::Processor) {
-        qWarning("[accent] graphics card failed, using the processor");
-        error = run(Place::Processor);
-    }
+    });
     if (!error.isEmpty())
         return error;
     for (Recording &r : recordings)
@@ -469,7 +482,153 @@ QString giveVoiceBack(const Tools &tools, Place where, QList<Recording> &recordi
     return placePieces(pieces, recordings, dir);
 }
 
+// Each phrase of the reading, now in the speaker's voice, takes on how the speaker said it.
+void giveMelodyBack(QList<Recording> &recordings, const Progress &progress, const Cancelled &cancelled)
+{
+    int all = 0, done = 0;
+    for (const Recording &r : std::as_const(recordings))
+        all += int(r.phrases.size());
+    for (Recording &r : recordings) {
+        const qint64 length = qint64(r.pcm.size());
+        for (int p = 0; p < r.phrases.size(); ++p) {
+            if (cancelled && cancelled())
+                return;
+            if (progress)
+                progress(double(done++) / std::max(1, all), tr("Following your intonation…"));
+            const qint64 from = std::clamp<qint64>(qint64(r.phrases.at(p).start * kRate), 0, length);
+            const qint64 next = p + 1 < r.phrases.size()
+                                    ? std::clamp<qint64>(qint64(r.phrases.at(p + 1).start * kRate), from, length)
+                                    : length;
+            // Recognition's times are a little loose at the end; the pause is trimmed off again there.
+            const qint64 said = std::clamp<qint64>(qint64((r.phrases.at(p).end + 0.15) * kRate), from, next);
+            if (said - from < kRate / 5)
+                continue;
+            const auto piece = [](const std::vector<float> &x, qint64 a, qint64 b) {
+                return std::vector<float>(x.begin() + std::ptrdiff_t(a), x.begin() + std::ptrdiff_t(b));
+            };
+            const std::vector<float> spoken = piece(r.pcm, from, said);
+            place(r.made, withIntonation(piece(r.made, from, next), spoken, kRate), from, next - from,
+                  speechLevel(spoken, kRate));
+        }
+    }
+}
+
+// What the reader says for Vevo2 to hear the accent; nobody hears it otherwise.
+QString accentSample(const Accent &accent)
+{
+    if (accent.language == QLatin1String("fr"))
+        return QStringLiteral("Bonjour. Cet après-midi, je suis descendu au port pour regarder les vieux bateaux, "
+                              "et l'eau était calme et claire.");
+    if (accent.language == QLatin1String("zh"))
+        return QStringLiteral("你好，今天下午我去港口看了看那些老船，水面很平静，也很清澈。");
+    return QStringLiteral("Good morning. This afternoon I walked down to the harbour to look at the old boats, "
+                          "and the water was calm and clear.");
+}
+
+// Vevo2: every phrase said again in the speaker's voice, on the speaker's melody, with the accent of
+// a sample Kokoro reads for it.
+QString performAgain(const Accent &accent, const Tools &tools, Place where, QList<Recording> &recordings,
+                     const QString &dir, const Progress &progress, const Cancelled &cancelled)
+{
+    const QString spoken = accentSample(accent);
+    QJsonArray samples;
+    for (const QString &voice : {accent.woman, accent.man}) {
+        samples.append(QJsonObject{{QStringLiteral("id"), QStringLiteral("accent_%1").arg(samples.size())},
+                                   {QStringLiteral("text"), spoken},
+                                   {QStringLiteral("language"), accent.reader},
+                                   {QStringLiteral("voice_id"), voice},
+                                   {QStringLiteral("seed"), 7}});
+    }
+    QString error = batch(tools, readerArguments(tools, QStringLiteral("requests.json"), QStringLiteral("out"),
+                                                 workerThreads()),
+                          dir, samples, part(progress, 0.0, 0.06, tr("Preparing the accent…")), cancelled);
+    if (!error.isEmpty())
+        return error;
+    for (int i = 0; i < 2; ++i) {
+        if (!writeWav(QDir(dir).filePath(QStringLiteral("accent_%1.wav").arg(i)),
+                      trimmed(readOut(dir, QStringLiteral("accent_%1").arg(i)), kRate), kRate))
+            return tr("Could not write a temporary file.");
+    }
+    if (error = writeVoiceSamples(recordings, dir); !error.isEmpty())
+        return error;
+
+    struct Line
+    {
+        int recording;
+        qint64 from;
+        qint64 said; // samples the speaker took
+        qint64 room;
+        QString id;
+        double level;
+    };
+    QList<Line> lines;
+    QJsonArray requests;
+    for (int r = 0; r < recordings.size(); ++r) {
+        const Recording &rec = recordings.at(r);
+        const qint64 length = qint64(rec.pcm.size());
+        const double pitch = medianPitch(rec.pcm, kRate);
+        const int voice = pitch > 0 && pitch < 160 ? 1 : 0;
+        for (int p = 0; p < rec.phrases.size(); ++p) {
+            const Phrase &phrase = rec.phrases.at(p);
+            const QString text = phrase.text.simplified();
+            const qint64 from = std::clamp<qint64>(qint64(phrase.start * kRate), 0, length);
+            const qint64 next = p + 1 < rec.phrases.size()
+                                    ? std::clamp<qint64>(qint64(rec.phrases.at(p + 1).start * kRate), from, length)
+                                    : length;
+            const qint64 to = std::clamp<qint64>(qint64((phrase.end + 0.1) * kRate), from, next);
+            const double level = speechLevel(rec.pcm, kRate, from, to);
+            if (text.isEmpty() || to - from < kRate / 5 || level <= 0)
+                continue;
+            const Line line{r, from, to - from, next - from - kRate / 25, QStringLiteral("line_%1").arg(lines.size()),
+                            level};
+            if (!writeWav(QDir(dir).filePath(line.id + QStringLiteral(".wav")),
+                          std::vector<float>(rec.pcm.begin() + std::ptrdiff_t(from), rec.pcm.begin() + std::ptrdiff_t(to)),
+                          kRate))
+                return tr("Could not write a temporary file.");
+            requests.append(QJsonObject{
+                {QStringLiteral("id"), line.id},
+                {QStringLiteral("task_route"), QStringLiteral("style_converted_vc")},
+                {QStringLiteral("source_audio"), line.id + QStringLiteral(".wav")},
+                {QStringLiteral("target_text"), text},
+                {QStringLiteral("style_ref"), QStringLiteral("accent_%1.wav").arg(voice)},
+                {QStringLiteral("style_ref_text"), spoken},
+                {QStringLiteral("target_voice"), QStringLiteral("voice_%1.wav").arg(r)},
+                {QStringLiteral("seed"), 7}});
+            lines.append(line);
+        }
+    }
+    if (lines.isEmpty())
+        return tr("No words were found in this recording.");
+    error = onCardOrProcessor(where, [&](Place at) {
+        return batch(tools, performerArguments(tools, at, QStringLiteral("requests.json"), QStringLiteral("out"),
+                                               workerThreads()),
+                     dir, requests, part(progress, 0.06, 0.94, tr("Saying it again on your melody…")), cancelled);
+    });
+    if (!error.isEmpty())
+        return error;
+    for (Recording &r : recordings)
+        r.made.assign(r.pcm.size(), 0.0f);
+    for (const Line &line : std::as_const(lines)) {
+        std::vector<float> made = trimmed(readOut(dir, line.id), kRate);
+        if (speechLevel(made, kRate) <= 0)
+            return tr("The accent engine wrote silence. Try again.");
+        const double speed = readingSpeed(double(made.size()) / kRate, double(line.said) / kRate,
+                                          double(line.room) / kRate);
+        if (!stretch(made, kRate, speed, &error))
+            return error;
+        const qint64 length = std::min<qint64>(qint64(made.size()), line.room);
+        if (length > 0)
+            place(recordings[line.recording].made, std::move(made), line.from, length, line.level);
+    }
+    return {};
+}
+
 } // namespace
+
+bool performs(const Accent &a)
+{
+    return a.language == QLatin1String("en") || a.language == QLatin1String("fr") || a.language == QLatin1String("zh");
+}
 
 const QList<Accent> &accents()
 {
@@ -484,7 +643,7 @@ const QList<Accent> &accents()
             a.woman = QLatin1String(woman);
             a.man = QLatin1String(man);
             a.hint = tr("Your words read by a native speaker, in your voice and at your pace. For recordings in "
-                        "that language. The melody of the sentences changes.");
+                        "that language.");
             return a;
         };
         QList<Accent> out{
@@ -540,6 +699,7 @@ Tools installedTools()
     const QStringList native = addonRootsForKind(QStringLiteral("accent-voices"));
     t.reader = findFile(native, QStringLiteral("kokoro-82m-*.gguf"));
     t.matcher = findFile(native, QStringLiteral("chatterbox-*.gguf"));
+    t.performer = findFile(addonRootsForKind(QStringLiteral("accent-performer")), QStringLiteral("vevo2-*.gguf"));
     const QString flow = findFile(addonRootsForKind(QStringLiteral("accent-editor")),
                                   QStringLiteral("auk-flash-*.gguf"));
     if (!flow.isEmpty()) {
@@ -560,23 +720,31 @@ Tools installedTools()
     return t;
 }
 
-bool ready(const Accent &a, const Tools &tools)
+bool ready(const Accent &a, Melody melody, const Tools &tools)
 {
     if (tools.exe.isEmpty())
         return false;
     if (a.neutral)
         return tools.graphics && !tools.editor.isEmpty();
+    if (melody == Melody::Performed && tools.performer.isEmpty())
+        return false;
     return !tools.reader.isEmpty() && !tools.matcher.isEmpty()
            && (!tools.espeakLibrary.isEmpty() || a.language == QLatin1String("zh"));
 }
 
-Place placeFor(const Accent &a, bool graphicsBuild, double vramGb, double ramGb)
+Place placeFor(const Accent &a, Melody melody, bool graphicsBuild, double vramGb, double ramGb)
 {
     if (a.neutral) {
         // AuK does not run on the processor. Its largest part, 4.3 GB, has to fit at once.
         if (!graphicsBuild || (vramGb > 0 && vramGb < 5.5))
             return Place::TooSmall;
         return vramGb >= 11.5 ? Place::Card : Place::CardSaver;
+    }
+    if (melody == Melody::Performed) {
+        // 3.2 GB of weights with nothing to unload in between.
+        if (graphicsBuild && (vramGb <= 0 || vramGb >= 5.5))
+            return Place::Card;
+        return ramGb > 0 && ramGb < 7.5 ? Place::TooSmall : Place::Processor;
     }
     if (graphicsBuild && (vramGb <= 0 || vramGb >= 3.5))
         return vramGb >= 5.5 ? Place::Card : Place::CardSaver;
@@ -658,51 +826,14 @@ double speechLevel(const std::vector<float> &pcm, int rate, qint64 from, qint64 
 
 double medianPitch(const std::vector<float> &pcm, int rate)
 {
-    // An eighth of the detail is plenty for a voice's pitch, and 60 s for its usual one.
-    const int step = std::max(1, rate / 8000);
-    const double low = double(rate) / step;
-    std::vector<float> x;
-    for (size_t i = 0; i + size_t(step) <= pcm.size() && double(x.size()) < 60 * low; i += size_t(step))
-        x.push_back(std::accumulate(pcm.begin() + std::ptrdiff_t(i), pcm.begin() + std::ptrdiff_t(i + size_t(step)), 0.0f)
-                    / float(step));
-    const int frame = int(low * 0.04);
-    const int shortest = int(low / 350);
-    const int longest = int(low / 70);
-    const double pause = pauseLevel(frameLevels(x, int(low), 0, qint64(x.size())));
-    std::vector<double> pitches;
-    std::vector<double> score(size_t(longest + 1));
-    for (size_t at = 0; at + size_t(frame + longest) < x.size(); at += size_t(frame)) {
-        double energy = 0;
-        for (int i = 0; i < frame; ++i)
-            energy += double(x[at + size_t(i)]) * x[at + size_t(i)];
-        if (std::sqrt(energy / frame) <= pause * 1.5)
-            continue;
-        double best = 0;
-        for (int lag = shortest; lag <= longest; ++lag) {
-            double dot = 0, other = 0;
-            for (int i = 0; i < frame; ++i) {
-                const double b = x[at + size_t(i + lag)];
-                dot += x[at + size_t(i)] * b;
-                other += b * b;
-            }
-            score[size_t(lag)] = other > 0 ? dot / std::sqrt(energy * other) : 0;
-            best = std::max(best, score[size_t(lag)]);
-        }
-        if (best < 0.6)
-            continue;
-        // The first lag nearly as good as the best: twice the period fits as well and halves the pitch.
-        for (int lag = shortest + 1; lag < longest; ++lag) {
-            if (score[size_t(lag)] >= best * 0.9 && score[size_t(lag)] >= score[size_t(lag - 1)]
-                && score[size_t(lag)] >= score[size_t(lag + 1)]) {
-                pitches.push_back(low / lag);
-                break;
-            }
-        }
-    }
-    if (pitches.size() < 3)
+    // A minute is plenty for a voice's usual pitch.
+    const size_t most = std::min(pcm.size(), size_t(60) * size_t(rate));
+    std::vector<float> track = pitchTrack({pcm.begin(), pcm.begin() + std::ptrdiff_t(most)}, rate);
+    track.erase(std::remove(track.begin(), track.end(), 0.0f), track.end());
+    if (track.size() < 10)
         return 0;
-    std::nth_element(pitches.begin(), pitches.begin() + std::ptrdiff_t(pitches.size() / 2), pitches.end());
-    return pitches[pitches.size() / 2];
+    std::nth_element(track.begin(), track.begin() + std::ptrdiff_t(track.size() / 2), track.end());
+    return track[track.size() / 2];
 }
 
 std::vector<float> voiceSample(const std::vector<float> &pcm, int rate, double seconds)
@@ -822,10 +953,22 @@ QStringList editorArguments(const Tools &tools, Place where, const QString &requ
     return args;
 }
 
-QString convert(const Accent &a, const Tools &tools, Place where, QList<Recording> &recordings,
+QStringList performerArguments(const Tools &tools, Place where, const QString &requests, const QString &outDir,
+                               int threads)
+{
+    return {QStringLiteral("--task"), QStringLiteral("vc"), QStringLiteral("--family"), QStringLiteral("vevo2"),
+            QStringLiteral("--model"), QDir::toNativeSeparators(tools.performer),
+            QStringLiteral("--backend"),
+            where == Place::Processor ? QStringLiteral("cpu") : QStringLiteral("vulkan"),
+            QStringLiteral("--threads"), QString::number(threads),
+            QStringLiteral("--request-sequence"), requests, QStringLiteral("--out-dir"), outDir,
+            QStringLiteral("--log")};
+}
+
+QString convert(const Accent &a, Melody melody, const Tools &tools, Place where, QList<Recording> &recordings,
                 const Progress &progress, const Cancelled &cancelled)
 {
-    if (!ready(a, tools))
+    if (!ready(a, melody, tools))
         return tr("Download the %1 accent first.").arg(a.name);
     if (where == Place::TooSmall)
         return tr("This accent is too big for this computer.");
@@ -843,9 +986,17 @@ QString convert(const Accent &a, const Tools &tools, Place where, QList<Recordin
                 progress(from + span * f, status);
         };
     };
-    const QString error = readAloud(a, tools, recordings, dir.path(), stage(0.0, 0.35), cancelled);
-    return error.isEmpty() ? giveVoiceBack(tools, where, recordings, dir.path(), stage(0.35, 0.64), cancelled)
-                           : error;
+    if (melody == Melody::Performed)
+        return performAgain(a, tools, where, recordings, dir.path(), stage(0.0, 0.99), cancelled);
+    QString error = readAloud(a, tools, recordings, dir.path(), stage(0.0, 0.35), cancelled);
+    if (error.isEmpty())
+        error = giveVoiceBack(tools, where, recordings, dir.path(), stage(0.35, 0.6), cancelled);
+    if (error.isEmpty() && melody == Melody::Own) {
+        giveMelodyBack(recordings, stage(0.95, 0.05), cancelled);
+        if (cancelled && cancelled())
+            error = QStringLiteral("cancelled");
+    }
+    return error;
 #endif
 }
 

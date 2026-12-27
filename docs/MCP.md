@@ -548,7 +548,8 @@ licence in the app) and call again.
   `music` removes the singer; `both` puts the music on a new linked audio track.
 - **Accent of a voice recording** (`list_accents` names the add-ons each accent needs):
   `improve_accent({clip, accent:"en-us"})`, or `{track:1, accent}` for every clip on a track. Same
-  voice, same timing. `only_words:true` returns the words heard; pass them back corrected as `words`
+  voice, same timing. `intonation`: `mine` (default), `reader`, or `mine-ai` (own add-on, non-commercial
+  licence: never for monetised videos). `only_words:true` returns the words heard; pass them back corrected as `words`
   (one string per line) before converting. `restore:true` puts the original recording back.
 - **Shorts from a long video**: `find_highlights({clip, length, keywords})` lists scored moments;
   `make_short_clips({picks})` writes each as a 9:16 project file beside this one (save first).

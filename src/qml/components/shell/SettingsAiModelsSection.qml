@@ -15,7 +15,7 @@ Column {
                                     "vad-model", "diarize-model", "denoise-model", "sam2-model",
                                     "rvm-model", "restore-model", "tts-model", "face-model",
                                     "depth-model", "audio-tag-model", "audio-class-model", "object-model",
-                                    "separation-model", "accent-voices", "accent-editor"]
+                                    "separation-model", "accent-voices", "accent-performer", "accent-editor"]
 
     readonly property var rows: {
         const out = []

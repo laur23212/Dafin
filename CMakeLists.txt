@@ -1921,6 +1921,8 @@ target_sources(driftapp PRIVATE
     src/app/jobs/audio/MossTts.cpp
     src/app/jobs/audio/AccentEngine.h
     src/app/jobs/audio/AccentEngine.cpp
+    src/app/jobs/audio/AccentIntonation.h
+    src/app/jobs/audio/AccentIntonation.cpp
     src/app/jobs/audio/AccentController.h
     src/app/jobs/audio/AccentController.cpp
     src/app/jobs/audio/AiMusic.h

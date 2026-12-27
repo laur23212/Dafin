@@ -32,6 +32,7 @@ namespace {
 
 constexpr quint64 kAccentScanStreamId = 0xA5'11'5C'A4'00'00'00'41ull;
 constexpr char kLastAccentKey[] = "accent/last";
+constexpr char kIntonationKey[] = "accent/intonation";
 constexpr char kTrackPrefix[] = "track:";
 // A card with less than this gets the processor build of the engine, as AI music does.
 constexpr double kGraphicsBuildGb = 4.0;
@@ -207,13 +208,13 @@ QVariantList AccentController::accents() const
     for (const Accent &a : dafin::accent::accents()) {
         // Before anything is installed: the build installIds() would choose.
         const bool graphics = a.neutral || (t.exe.isEmpty() ? vram >= kGraphicsBuildGb : t.graphics);
-        const Place place = placeFor(a, graphics, vram, ram);
+        const Place place = placeFor(a, melodyFor(a), graphics, vram, ram);
         QString where;
         if (!offered)
             where = tr("There is no accent engine for this kind of computer yet.");
         else if (place == Place::TooSmall)
             where = a.neutral ? tr("Needs a graphics card with at least 6 GB of memory. The other accents run on any computer.")
-                              : tr("Needs a computer with at least 6 GB of memory.");
+                              : tr("Needs a computer with more memory: 6 GB, or 8 GB for the AI intonation.");
         else if (place == Place::Processor)
             where = tr("Runs on the processor. Expect it to take several times as long as the recording.");
         else
@@ -232,7 +233,7 @@ QVariantList AccentController::accents() const
 bool AccentController::isReady(const QString &accentId) const
 {
     const Accent *a = accent(accentId);
-    if (!a || !ready(*a, tools()))
+    if (!a || !ready(*a, melodyFor(*a), tools()))
         return false;
     // A chosen accent has to hear the words first.
     return a->neutral || m_transcriber || drift::WhisperTranscriber::modelPresent();
@@ -271,6 +272,8 @@ QStringList AccentController::installIds(const QString &accentId) const
         ids << QStringLiteral("dafin.espeak-ng");
     if (t.reader.isEmpty() || t.matcher.isEmpty())
         ids << QStringLiteral("dafin.accent.voices");
+    if (melodyFor(*a) == Melody::Performed && t.performer.isEmpty())
+        ids << QStringLiteral("dafin.accent.performer");
     if (!m_transcriber && !drift::WhisperTranscriber::modelPresent())
         ids << QStringLiteral("whisper.small") << QStringLiteral("silero.vad");
     return ids;
@@ -288,6 +291,54 @@ void AccentController::setLastAccent(const QString &id)
         return;
     QSettings().setValue(QLatin1String(kLastAccentKey), id);
     emit lastAccentChanged();
+}
+
+QString AccentController::intonation() const
+{
+    const QString id = QSettings().value(QLatin1String(kIntonationKey)).toString();
+    return id == QLatin1String("reader") || id == QLatin1String("mine-ai") ? id : QStringLiteral("mine");
+}
+
+void AccentController::setIntonation(const QString &id)
+{
+    if (id == intonation())
+        return;
+    QSettings().setValue(QLatin1String(kIntonationKey), id);
+    // What is ready, what fits and what to download all depend on it.
+    emit accentsChanged();
+}
+
+Melody AccentController::melodyFor(const Accent &a) const
+{
+    const QString id = intonation();
+    if (id == QLatin1String("reader"))
+        return Melody::Reader;
+    return id == QLatin1String("mine-ai") && performs(a) ? Melody::Performed : Melody::Own;
+}
+
+QVariantList AccentController::intonations(const QString &accentId) const
+{
+    const Accent *a = accent(accentId);
+    if (!a || a->neutral)
+        return {};
+    const auto row = [](const char *id, const QString &name, const QString &hint, bool nonCommercial) {
+        return QVariantMap{{QStringLiteral("id"), QLatin1String(id)},
+                           {QStringLiteral("name"), name},
+                           {QStringLiteral("hint"), hint},
+                           {QStringLiteral("nonCommercial"), nonCommercial}};
+    };
+    QVariantList out{
+        row("mine", tr("Mine"),
+            tr("The new accent follows your own pitch and emphasis."), false),
+        row("reader", tr("The native speaker's"),
+            tr("Sounds the most native; the melody of the sentences is no longer yours."), false),
+    };
+    if (performs(*a)) {
+        out.append(row("mine-ai", tr("Mine, by AI (non-commercial)"),
+                       tr("Vevo2 says each phrase again on your melody. An extra 3.2 GB. Its licence forbids "
+                          "commercial use, so not for monetised videos."), true));
+    }
+    return out;
 }
 
 // ---- targets ---------------------------------------------------------------------------------
@@ -535,9 +586,10 @@ bool AccentController::start(const QString &asked, const QString &accentId, bool
     if (!isReady(accentId))
         return refuse(tr("Download the %1 accent first.").arg(chosen->name));
     const Tools t = tools();
+    const Melody melody = melodyFor(*chosen);
     const double vram = m_vramGb ? m_vramGb() : 0.0;
     const double ram = m_ramGb ? m_ramGb() : 0.0;
-    const Place place = placeFor(*chosen, t.graphics, vram, ram);
+    const Place place = placeFor(*chosen, melody, t.graphics, vram, ram);
     if (place == Place::TooSmall && !wordsOnly)
         return refuse(tr("The %1 accent is too big for this computer.").arg(chosen->name));
 
@@ -582,7 +634,7 @@ bool AccentController::start(const QString &asked, const QString &accentId, bool
     const QPointer<AccentController> self(this);
     m_jobId = m_app->jobRegistry()->start(
         QStringLiteral("improve-accent"), a.id, JobRegistry::Lane::Model,
-        [self, shared, windows, hear, a, t, place, anyLanguage, wordsOnly, testing](JobContext &ctx) {
+        [self, shared, windows, hear, a, melody, t, place, anyLanguage, wordsOnly, testing](JobContext &ctx) {
             const auto report = [&ctx, self](double fraction, const QString &status) {
                 ctx.progress(fraction, status);
                 QMetaObject::invokeMethod(
@@ -662,7 +714,7 @@ bool AccentController::start(const QString &asked, const QString &accentId, bool
             if (stopped())
                 return;
             const QString error = convert(
-                a, t, place, recordings,
+                a, melody, t, place, recordings,
                 [&](double f, const QString &status) { report(hearing + (0.98 - hearing) * f, status); }, stopped);
             if (error == QLatin1String("cancelled"))
                 return;

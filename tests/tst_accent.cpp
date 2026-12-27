@@ -7,6 +7,7 @@
 #include "app/editor/AppController.h"
 #include "app/jobs/audio/AccentController.h"
 #include "app/jobs/audio/AccentEngine.h"
+#include "app/jobs/audio/AccentIntonation.h"
 #include "app/online/addons/DirectAddons.h"
 #include "engine/decode/readers/ClipReaderPool.h"
 #include "engine/encode/writers/AudioFileWriter.h"
@@ -28,6 +29,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstring>
+#include <functional>
 
 using namespace dafin::accent;
 
@@ -109,6 +111,20 @@ int standIn(const QStringList &args)
             out.resize(out.size() + 300); // a real one is a few samples off
             for (float &s : out)
                 s *= 0.5f;
+        } else if (family == QLatin1String("vevo2")) {
+            // The phrase itself, a third longer, with everything it needs beside it.
+            for (const char *file : {"style_ref", "target_voice"}) {
+                if (readWav(r.value(QLatin1String(file)).toString()).empty())
+                    return 8;
+            }
+            if (r.value(QStringLiteral("task_route")).toString() != QLatin1String("style_converted_vc")
+                || r.value(QStringLiteral("target_text")).toString().isEmpty()
+                || r.value(QStringLiteral("style_ref_text")).toString().isEmpty())
+                return 9;
+            const std::vector<float> in = readWav(r.value(QStringLiteral("source_audio")).toString());
+            out.resize(in.size() * 4 / 3);
+            for (size_t i = 0; i < out.size(); ++i)
+                out[i] = 0.3f * in[i * 3 / 4];
         } else if (family == QLatin1String("auk")) {
             if (!r.value(QStringLiteral("text")).toString().startsWith(QLatin1String("Remove the regional accent")))
                 return 6;
@@ -132,6 +148,7 @@ Tools fakeTools()
     t.reader = QStringLiteral("kokoro.gguf");
     t.matcher = QStringLiteral("chatterbox.gguf");
     t.editor = QStringLiteral("auk");
+    t.performer = QStringLiteral("vevo2.gguf");
     t.espeakLibrary = QStringLiteral("espeak-ng");
     return t;
 }
@@ -274,7 +291,7 @@ private slots:
                      {5.0, 6.2, QStringLiteral("one two three")},
                      {10.5, 12.0, QStringLiteral("a b c d e f g h i j")}};
         QList<Recording> recordings{r};
-        const QString error = convert(*accent(QStringLiteral("en-gb")), fakeTools(), Place::Card, recordings, {}, {});
+        const QString error = convert(*accent(QStringLiteral("en-gb")), Melody::Reader, fakeTools(), Place::Card, recordings, {}, {});
         QVERIFY2(error.isEmpty(), qPrintable(error));
         const std::vector<float> &made = recordings.first().made;
         QCOMPARE(made.size(), r.pcm.size());
@@ -297,6 +314,100 @@ private slots:
         QCOMPARE(first.value(QStringLiteral("language")).toString(), QStringLiteral("en-gb"));
     }
 
+    // The same three "words", said slower and on another melody.
+    void takesOnTheMelody()
+    {
+        // Each word its own colour (harmonics), so they can be told apart; pitch as a function of time.
+        const auto say = [](const std::vector<double> &edges, const std::function<double(double)> &pitch) {
+            std::vector<float> pcm = silence(edges.back() + 0.3);
+            const double colours[3][8] = {{1, .8, .2, .1, .05, .05, .02, .02},
+                                          {.2, .3, 1, .9, .1, .05, .05, .02},
+                                          {.6, .1, .1, .1, .3, 1, .9, .5}};
+            double phase = 0;
+            for (size_t i = 0; i < pcm.size(); ++i) {
+                const double t = double(i) / kRate;
+                phase += 2 * kPi * pitch(t) / kRate;
+                for (size_t w = 0; w < 3; ++w) {
+                    if (t < edges[w * 2] || t >= edges[w * 2 + 1])
+                        continue;
+                    for (int h = 0; h < 8; ++h)
+                        pcm[i] += float(0.08 * colours[w][h] * std::sin(phase * (h + 1)));
+                }
+            }
+            return pcm;
+        };
+        // I went up on the second word and down on the third; the reader is flat, and later each time.
+        const auto mine = [](double t) { return t < 0.9 ? 120.0 : t < 1.5 ? 120 + (t - 0.9) * 80 : 130 - (t - 1.5) * 40; };
+        const std::vector<float> spoken = say({0.3, 0.8, 0.9, 1.4, 1.5, 2.0}, mine);
+        const std::vector<double> later{0.1, 0.8, 0.9, 1.6, 1.7, 2.4};
+        const std::vector<float> made = say(later, [](double) { return 140.0; });
+        const std::vector<float> out = withIntonation(made, spoken, kRate);
+        QCOMPARE(out.size(), made.size());
+
+        const std::vector<float> heard = pitchTrack(out, kRate);
+        const double starts[] = {0.3, 0.9, 1.5};
+        for (int w = 0; w < 3; ++w) {
+            for (const double part : {0.25, 0.5, 0.75}) {
+                const double t = later[size_t(w) * 2] + part * 0.7;
+                const double wanted = mine(starts[w] + part * 0.5);
+                const double got = heard.at(size_t(t / kPitchHop));
+                QVERIFY2(got > 0 && std::abs(12 * std::log2(got / wanted)) < 1.0,
+                         qPrintable(QStringLiteral("word %1 at %2: %3 Hz, wanted %4").arg(w).arg(part).arg(got).arg(wanted)));
+            }
+        }
+        QVERIFY(!speaks(out, 2.45, 2.65));
+        // Nothing to follow: left as it was.
+        QCOMPARE(withIntonation(made, silence(2), kRate), made);
+        // A ratio of one changes nothing that can be heard.
+        const std::vector<float> same = reshapePitch(made, kRate, std::vector<float>(made.size(), 1.0f));
+        double off = 0, all = 0;
+        for (size_t i = 0; i < made.size(); ++i) {
+            off += (double(same[i]) - made[i]) * (double(same[i]) - made[i]);
+            all += double(made[i]) * made[i];
+        }
+        QVERIFY2(off < 0.02 * all, qPrintable(QString::number(off / all)));
+    }
+
+    void ownMelodyInTheWholeChain()
+    {
+        // The stand-in reads at 300 Hz; the speaker is at 200.
+        Recording r;
+        r.pcm = silence(5);
+        addVoice(r.pcm, 1.0, 2.5, 200);
+        addVoice(r.pcm, 3.0, 4.2, 200);
+        r.phrases = {{1.0, 2.5, QStringLiteral("one two three four five")}, {3.0, 4.2, QStringLiteral("one two three four")}};
+        for (const Melody melody : {Melody::Reader, Melody::Own}) {
+            QList<Recording> recordings{r};
+            const QString error =
+                convert(*accent(QStringLiteral("en-us")), melody, fakeTools(), Place::Card, recordings, {}, {});
+            QVERIFY2(error.isEmpty(), qPrintable(error));
+            const std::vector<float> &made = recordings.first().made;
+            QCOMPARE(made.size(), r.pcm.size());
+            QVERIFY(speaks(made, 1.0, 1.1) && !speaks(made, 2.65, 2.95) && speaks(made, 3.05, 3.2));
+            const double pitch = medianPitch(made, kRate);
+            QVERIFY2(std::abs(pitch - (melody == Melody::Own ? 200 : 300)) < 6, qPrintable(QString::number(pitch)));
+        }
+    }
+
+    void performedPhrasesKeepTheirPlace()
+    {
+        Recording r;
+        r.pcm = silence(6);
+        addVoice(r.pcm, 1.0, 2.5, 200);
+        addVoice(r.pcm, 3.0, 4.2, 200);
+        r.phrases = {{1.0, 2.5, QStringLiteral("one two")}, {3.0, 4.2, QStringLiteral("three")}};
+        QList<Recording> recordings{r};
+        const QString error = convert(*accent(QStringLiteral("en-us")), Melody::Performed, fakeTools(), Place::Card,
+                                      recordings, {}, {});
+        QVERIFY2(error.isEmpty(), qPrintable(error));
+        const std::vector<float> &made = recordings.first().made;
+        QCOMPARE(made.size(), r.pcm.size());
+        QVERIFY(!speaks(made, 0, 0.95) && speaks(made, 1.0, 1.1) && speaks(made, 2.3, 2.45));
+        QVERIFY(speaks(made, 3.0, 3.1) && speaks(made, 4.0, 4.15) && !speaks(made, 4.8, 6.0));
+        QVERIFY(std::abs(speechLevel(made, kRate) / speechLevel(r.pcm, kRate) - 1.0) < 0.15);
+        QVERIFY(performs(*accent(QStringLiteral("fr"))) && !performs(*accent(QStringLiteral("hi"))));
+    }
+
     void neutralEditsTheRecordingItself()
     {
         Recording r;
@@ -304,7 +415,7 @@ private slots:
         addVoice(r.pcm, 0.5, 20, 200);
         addVoice(r.pcm, 21, 40, 200);
         QList<Recording> recordings{r};
-        const QString error = convert(*accent(QStringLiteral("neutral")), fakeTools(), Place::Card, recordings, {}, {});
+        const QString error = convert(*accent(QStringLiteral("neutral")), Melody::Own, fakeTools(), Place::Card, recordings, {}, {});
         QVERIFY2(error.isEmpty(), qPrintable(error));
         const std::vector<float> &made = recordings.first().made;
         QCOMPARE(made.size(), r.pcm.size());
@@ -328,10 +439,10 @@ private slots:
         addVoice(r.pcm, 0.5, 2.5, 200);
         r.phrases = {{0.5, 2.5, QStringLiteral("one two three four five six")}};
         QList<Recording> recordings{r};
-        QCOMPARE(convert(*accent(QStringLiteral("en-us")), fakeTools(), Place::Card, recordings, {}, {}), QString());
+        QCOMPARE(convert(*accent(QStringLiteral("en-us")), Melody::Own, fakeTools(), Place::Card, recordings, {}, {}), QString());
         QVERIFY(speaks(recordings.first().made, 0.5, 0.7));
         // AuK has nowhere else to go.
-        QVERIFY(!convert(*accent(QStringLiteral("neutral")), fakeTools(), Place::Card, recordings, {}, {}).isEmpty());
+        QVERIFY(!convert(*accent(QStringLiteral("neutral")), Melody::Own, fakeTools(), Place::Card, recordings, {}, {}).isEmpty());
     }
 
     void cancelStopsTheProgram()
@@ -343,7 +454,7 @@ private slots:
         QList<Recording> recordings{r};
         QElapsedTimer clock;
         clock.start();
-        QCOMPARE(convert(*accent(QStringLiteral("neutral")), fakeTools(), Place::Card, recordings, {},
+        QCOMPARE(convert(*accent(QStringLiteral("neutral")), Melody::Own, fakeTools(), Place::Card, recordings, {},
                          [&clock] { return clock.elapsed() > 500; }),
                  QStringLiteral("cancelled"));
         QVERIFY(clock.elapsed() < 10000);
@@ -353,14 +464,17 @@ private slots:
     {
         const Accent &american = *accent(QStringLiteral("en-us"));
         const Accent &neutral = *accent(QStringLiteral("neutral"));
-        QCOMPARE(placeFor(american, true, 8, 16), Place::Card);
-        QCOMPARE(placeFor(american, true, 4, 16), Place::CardSaver);
-        QCOMPARE(placeFor(american, false, 8, 16), Place::Processor);
-        QCOMPARE(placeFor(american, false, 0, 4), Place::TooSmall);
-        QCOMPARE(placeFor(neutral, true, 12, 32), Place::Card);
-        QCOMPARE(placeFor(neutral, true, 8, 32), Place::CardSaver);
-        QCOMPARE(placeFor(neutral, true, 4, 32), Place::TooSmall);
-        QCOMPARE(placeFor(neutral, false, 24, 64), Place::TooSmall);
+        QCOMPARE(placeFor(american, Melody::Own, true, 8, 16), Place::Card);
+        QCOMPARE(placeFor(american, Melody::Own, true, 4, 16), Place::CardSaver);
+        QCOMPARE(placeFor(american, Melody::Own, false, 8, 16), Place::Processor);
+        QCOMPARE(placeFor(american, Melody::Own, false, 0, 4), Place::TooSmall);
+        QCOMPARE(placeFor(american, Melody::Performed, true, 8, 16), Place::Card);
+        QCOMPARE(placeFor(american, Melody::Performed, true, 4, 16), Place::Processor);
+        QCOMPARE(placeFor(american, Melody::Performed, true, 4, 4), Place::TooSmall);
+        QCOMPARE(placeFor(neutral, Melody::Own, true, 12, 32), Place::Card);
+        QCOMPARE(placeFor(neutral, Melody::Own, true, 8, 32), Place::CardSaver);
+        QCOMPARE(placeFor(neutral, Melody::Own, true, 4, 32), Place::TooSmall);
+        QCOMPARE(placeFor(neutral, Melody::Own, false, 24, 64), Place::TooSmall);
     }
 
     // Every piece AccentEngine looks for is one the add-ons download.
@@ -369,7 +483,8 @@ private slots:
         using namespace drift::addon::direct;
         const Addon *neutral = find(QStringLiteral("dafin.accent.neutral"));
         const Addon *voices = find(QStringLiteral("dafin.accent.voices"));
-        if (!neutral || !voices)
+        const Addon *performer = find(QStringLiteral("dafin.accent.performer"));
+        if (!neutral || !voices || !performer)
             QSKIP("no accent engine for this platform");
         QTemporaryDir dir;
         const auto fetch = [&dir](const Addon &addon, const QStringList &listing) {
@@ -407,6 +522,12 @@ private slots:
                  QString());
         QVERIFY(QFileInfo::exists(dir.filePath(voices->root + QStringLiteral("/Kokoro-82M-GGUF/kokoro-82m-q8_0.gguf"))));
         QVERIFY(QFileInfo::exists(dir.filePath(voices->root + QStringLiteral("/Chatterbox-GGUF/chatterbox-q8_0.gguf"))));
+        QCOMPARE(fetch(*performer, {QStringLiteral("Vevo2-GGUF/vevo2-f16.gguf"), QStringLiteral("Vevo2-GGUF/vevo2-orig.gguf"),
+                                    QStringLiteral("Vevo2-GGUF/vevo2-q8_0.gguf")}),
+                 QString());
+        QVERIFY(QFileInfo::exists(dir.filePath(performer->root + QStringLiteral("/Vevo2-GGUF/vevo2-q8_0.gguf"))));
+        // Its licence is accepted before it downloads.
+        QVERIFY(performer->terms.contains(QStringLiteral("non-commercial")));
     }
 
     void aTrackCutFromOneRecording()
@@ -607,6 +728,20 @@ private slots:
         accents.setForTesting(fakeTools(), [](const auto &, const auto &, const QString &) { return drift::WhisperResult{}; });
         QVERIFY(accents.anyReady());
         QCOMPARE(accents.installIds(QStringLiteral("en-us")), QStringList());
+
+        // The AI intonation is one more download, only where the accent has it.
+        Tools some = fakeTools();
+        some.performer.clear();
+        accents.setForTesting(some, [](const auto &, const auto &, const QString &) { return drift::WhisperResult{}; });
+        QCOMPARE(accents.intonation(), QStringLiteral("mine"));
+        accents.setIntonation(QStringLiteral("mine-ai"));
+        QCOMPARE(accents.installIds(QStringLiteral("en-us")), QStringList(QStringLiteral("dafin.accent.performer")));
+        QVERIFY(!accents.isReady(QStringLiteral("en-us")));
+        QVERIFY(accents.isReady(QStringLiteral("es")));
+        QCOMPARE(accents.intonations(QStringLiteral("en-us")).size(), 3);
+        QCOMPARE(accents.intonations(QStringLiteral("es")).size(), 2);
+        QVERIFY(accents.intonations(QStringLiteral("neutral")).isEmpty());
+        accents.setIntonation(QStringLiteral("mine"));
     }
 };
 

@@ -31,20 +31,25 @@
                                    {QStringLiteral("wait"), propWithDefault(integerProp(QStringLiteral("Seconds to block"), 0, 3600), 600)}},
                                   clipRefProps())) },
         { "list_accents", "ai", "Which accents a voice recording can be given",
-          "Returns {accents:[{id, name, neutral, ready, fits, where, hint, addons}]}. addons: what "
+          "Returns {accents:[{id, name, neutral, ready, fits, where, hint, intonations, addons}], "
+          "intonation (the one in use)}. addons: what "
           "install_addons still needs for that accent; fits:false says why in where.",
           objectSchema({}), true, false, true },
         { "improve_accent", "ai", "Change the accent of a voice recording, keeping the voice",
           "Replaces the recording of a clip, or of every clip on a track ({track} without index), on "
           "this computer. Timing, volume, fades and effects stay; one undo step. accent: an id from "
           "list_accents (default the last one used). en-us, en-gb and the other named accents have the "
-          "words read by a native voice and turned back into the speaker's; neutral softens the accent "
+          "words read by a native voice and turned back into the speaker's; intonation says whose melody "
+          "that has: mine (the speaker's pitch and emphasis, default), reader (the native voice's) or "
+          "mine-ai (Vevo2, needs its add-on; non-commercial licence, never for monetised videos). neutral softens the accent "
           "and keeps the delivery (needs a graphics card). only_words:true just returns words:[{time, "
           "text}]; pass corrected lines back as words before converting. any_language:true skips the "
           "language check. restore:true puts the original recording back. Blocks up to wait seconds "
           "(default 900) and returns {done, message, words}; otherwise {started} (ai_feature_status, "
           "cancel_ai_feature). A missing model answers model_missing with addons.",
           objectSchema(mergeProps({{QStringLiteral("accent"), stringProp(QStringLiteral("Accent id from list_accents"))},
+                                   {QStringLiteral("intonation"), enumProp(QStringLiteral("Whose melody a chosen accent has (default the last one used)"),
+                                                                           {QStringLiteral("mine"), QStringLiteral("reader"), QStringLiteral("mine-ai")})},
                                    {QStringLiteral("only_words"), boolProp(QStringLiteral("Only write down what is said"))},
                                    {QStringLiteral("words"), arrayProp(stringProp(QStringLiteral("One line")),
                                                                        QStringLiteral("Corrected lines, one for each of the last only_words run"))},

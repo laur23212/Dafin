@@ -22,6 +22,18 @@ Column {
     readonly property bool ready: root.chosen.ready === true
     readonly property bool fits: root.chosen.fits === true
 
+    readonly property var intonations: {
+        void root.accent.accents
+        return root.accent.intonations(root.chosen.id || "")
+    }
+    readonly property var melody: root.intonations.find(m => m.id === intonationBox.currentValue) || ({})
+    readonly property var performer: {
+        void Addons.catalog
+        return Addons.entry("dafin.accent.performer")
+    }
+    readonly property bool needsTerms: !root.ready && root.melody.nonCommercial === true
+    readonly property bool termsAccepted: !!root.performer.termsAccepted
+
     readonly property bool restorable: {
         void root.accent.targets
         void root.accent.running
@@ -100,22 +112,76 @@ Column {
         }
 
         AiHint { text: root.chosen.hint || "" }
+    }
+
+    // Whose melody the new accent has; the neutral one always keeps the speaker's.
+    Column {
+        width: root.width
+        spacing: Theme.spacingXs
+        visible: root.intonations.length > 0
+
+        ThemedLabel {
+            text: qsTr("Intonation")
+            tone: "default"
+            size: "sm"
+        }
+
+        ThemedComboBox {
+            id: intonationBox
+            objectName: "accentIntonation"
+            width: root.width
+            enabled: !root.busy
+            model: root.intonations
+            textRole: "name"
+            valueRole: "id"
+            tooltip: qsTr("Whose melody the sentences have")
+            function sync() { currentIndex = Math.max(0, indexOfValue(root.accent.intonation)) }
+            Component.onCompleted: sync()
+            onModelChanged: sync()
+            onActivated: root.accent.intonation = currentValue
+        }
+
         AiHint {
-            visible: text.length > 0
-            warning: !root.fits
-            text: root.chosen.where || ""
+            warning: root.melody.nonCommercial === true
+            text: root.melody.hint || ""
+        }
+    }
+
+    AiHint {
+        visible: text.length > 0
+        warning: !root.fits
+        text: root.chosen.where || ""
+    }
+
+    // Vevo2's licence is accepted here first, as Extras asks for it (installMany refuses otherwise).
+    Column {
+        width: root.width
+        spacing: Theme.spacingXs
+        visible: root.needsTerms && root.fits
+
+        AiHint {
+            warning: true
+            text: root.performer.terms || ""
+        }
+        ThemedCheckBox {
+            width: root.width
+            text: qsTr("I accept: I will use it for non-commercial projects only")
+            checked: root.termsAccepted
+            enabled: !root.termsAccepted
+            onToggled: if (checked) Addons.acceptTerms("dafin.accent.performer")
         }
     }
 
     AiModelDownload {
         width: root.width
-        visible: !root.ready && root.fits
+        visible: !root.ready && root.fits && (!root.needsTerms || root.termsAccepted)
         addonIds: {
             void root.accent.accents
             return root.accent.installIds(root.chosen.id || "")
         }
         purpose: root.chosen.neutral
                  ? qsTr("The neutral accent needs its model (AuK by Tencent, MIT licence).")
+                 : root.needsTerms ? qsTr("The AI intonation needs its model (Vevo2, non-commercial use only), on top of the accents.")
                  : qsTr("Chosen accents need native voices, a voice matcher and speech recognition (Kokoro, Chatterbox and Whisper, free for any use). One download covers all of them.")
         buttonText: qsTr("Download and install")
     }
