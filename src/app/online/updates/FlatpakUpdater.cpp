@@ -15,7 +15,7 @@
 
 namespace {
 const QString kAppId = QStringLiteral("io.github.laur23212.Dafin");
-const QString kPagesUrl = QStringLiteral("https://laur23212.github.io/dafin/");
+const QString kPagesUrl = QStringLiteral("https://laur23212.github.io/Dafin/");
 
 #ifdef DAFIN_HAVE_QTDBUS
 const QString kPortalService = QStringLiteral("org.freedesktop.portal.Flatpak");

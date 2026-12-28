@@ -200,6 +200,9 @@ jobs:
   deploy:
     name: Publish on GitHub Pages
     needs: assemble
+    # A release skips build (already built there), and a skipped job anywhere upstream skips this
+    # one too unless the condition says otherwise.
+    if: always() && needs.assemble.result == 'success'
     runs-on: ubuntu-latest
     permissions:
       pages: write
